@@ -566,9 +566,9 @@ paths:
         - Automations
       x-mint:
         content: >-
-          The run with the event payload it got and its error detail. `404` if the caller cannot see
-          its automation. Only the automation's owner, admins, and roles granting
-          `AutomationsManage` on the deployment can read the run; others get `404`.
+          The run with the event payload it got and its error detail. Only the automation's owner,
+          admins, and roles granting `AutomationsManage` on the deployment can read the run; others
+          get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files:
     get:
       operationId: listAutomationRunFiles
@@ -1271,8 +1271,7 @@ paths:
           while the caller's own Run now is queued joins it and returns that run's `runId`. `202`
           with `status` `started` or `accepted` (queued, start not yet confirmed). `400` for a body
           key other than `data`. `409` when it is paused or has no owner or prompt; `413` for `data`
-          over 64 KB; `503` when the run could not start. Only the automation's owner, an admin or a
-          role granting `AutomationsManage` on the deployment may do this; others get `403`.
+          over 64 KB; `503` when the run could not start.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over:
     post:
       operationId: takeOverAutomation

@@ -16,7 +16,7 @@ activate this feature for your account.
 Use **Deliver a report to Google Sheets** in
 [Automations](/docs/explore-analyze/automations/create) to create a delivery.
 For deliveries already listed on the **Scheduled** page, see
-[Manage deliveries](#manage-deliveries). If **Scheduled** does not show
+[Manage deliveries](#manage-deliveries). If the [Scheduled page][ref-scheduled] does not show
 **Scheduled has moved to Automations**, open **Scheduled → Report deliveries**
 and select **Create delivery** to
 choose the report, spreadsheet, tab, start cell, and schedule. Use **Edit**
@@ -202,7 +202,8 @@ Monday at 8:00 AM Europe/Berlin".
 | **Edit** | Changes the delivery’s settings in workspaces without the **Scheduled has moved to Automations** banner. |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
-These actions also work on several selected rows. If the banner appears,
+**Run now**, **Pause**, **Resume** when available, and **Delete** also work on
+several selected rows. If the banner appears,
 [create a replacement automation](/docs/explore-analyze/automations/create)
 to change the destination, schedule, or owner. Pause the original first to
 avoid duplicate deliveries.
@@ -230,7 +231,7 @@ Click a delivery to see its **Run history**: each run's status, trigger (**Manua
 | **Active** | The last run succeeded, or none has run yet. |
 | **Failing** | The last run failed. The run history shows why. |
 | **Reconnect Google** | The owner's Google connection stopped working. The owner must [reconnect](#connect-a-google-account). |
-| **Orphaned** | The owner was deactivated or deleted. Restore the owner’s access or create a replacement automation. |
+| **Orphaned** | The owner was deactivated or deleted. Restore the owner’s access. Without the banner, an admin or a role granting **Manage all scheduled tasks** can [transfer the delivery](#platform-api). With the banner, create a replacement automation. |
 | **Paused** | Scheduled runs are stopped. |
 | **Running** | A run is in progress. A scheduled run that fires meanwhile is recorded as **Skipped**. |
 
@@ -251,11 +252,11 @@ Common failures:
 | --- | --- |
 | The owner's Google account can't open the spreadsheet | Share the spreadsheet with that account as an editor. |
 | Reconnect the delivery owner's Google account | The owner reconnects on **Connected accounts**. |
-| Writing would overwrite filled cells | Clear the cells next to the block or use a different start cell. |
+| Writing would overwrite filled cells | Clear the cells next to the block or [change the destination](#manage-deliveries) to use a different start cell. |
 | The query no longer returns a column | Restore the column in the report or create a replacement automation. |
 | The report’s columns no longer match the header (append) | Restore the report’s previous columns or create a replacement automation. |
-| The tab or the delivery’s named range is missing | Restore the tab or use a new destination. |
-| Writing would take the spreadsheet over Google's cell limit | Delete unused tabs, rows, or columns, or use another spreadsheet. |
+| The tab or the delivery’s named range is missing | Restore the tab or [change the destination](#manage-deliveries). |
+| Writing would take the spreadsheet over Google's cell limit | Delete unused tabs, rows, or columns, or [change the destination](#manage-deliveries) to use another spreadsheet. |
 
 ## Limits
 
@@ -288,7 +289,7 @@ requests to create, change, or resume a delivery return `403`. See the
 | [`GET /report-deliveries`](/api-reference/report-deliveries/list-report-deliveries) | List deliveries. Filter by `reportId`, `ownerUserId`, `spreadsheet`, or `status` (`active`, `failing`, `needs_reconnect`, `orphaned`). |
 | [`POST /report-deliveries`](/api-reference/report-deliveries/create-a-report-delivery) | Create a delivery. Requires a workspace where the banner is absent. |
 | [`GET /report-deliveries/{id}`](/api-reference/report-deliveries/get-a-report-delivery) | Get a delivery. |
-| [`PUT /report-deliveries/{id}`](/api-reference/report-deliveries/update-a-report-delivery) | Update a delivery. Requires a workspace where the banner is absent. |
+| [`PUT /report-deliveries/{id}`](/api-reference/report-deliveries/update-a-report-delivery) | Update a delivery in a workspace without the banner. Admins and roles granting **Manage all scheduled tasks** can send `ownerUserId` to transfer it. |
 | [`DELETE /report-deliveries/{id}`](/api-reference/report-deliveries/delete-a-report-delivery) | Delete a delivery and its run history. |
 | [`POST /report-deliveries/{id}/pause`](/api-reference/report-deliveries/pause-a-report-delivery) | Pause scheduled runs. |
 | [`POST /report-deliveries/{id}/resume`](/api-reference/report-deliveries/resume-a-paused-report-delivery) | Resume scheduled runs. Requires a workspace where the banner is absent. |
@@ -296,6 +297,7 @@ requests to create, change, or resume a delivery return `403`. See the
 | [`GET /report-deliveries/{id}/runs`](/api-reference/report-deliveries/list-runs-of-a-report-delivery) | List runs, newest first. |
 | [`GET /report-deliveries/{id}/runs/{runId}`](/api-reference/report-deliveries/get-a-report-delivery-run) | Get one run. Poll it after starting a run: `status` stays `running` until the run finishes. |
 
+[ref-scheduled]: /docs/explore-analyze/dashboard-deliveries#schedule-controls
 [ref-cube-for-sheets]: /docs/integrations/google-sheets
 [ref-slack]: /docs/integrations/slack
 [ref-inbox]: /docs/inbox

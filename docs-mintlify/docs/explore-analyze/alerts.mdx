@@ -12,7 +12,7 @@ Existing dashboard alerts are available on [Premium and above plans](https://cub
 <Info>
 
 Use [Alert when a metric changes](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
-in **Automations** to create a new alert. If **Scheduled** does not show **Scheduled has moved to Automations**, you can
+in **Automations** to create a new alert. If the [Scheduled page][ref-scheduled] does not show **Scheduled has moved to Automations**, you can
 also choose **Create alert** in a published chart’s menu. Select the measure,
 rule, and recipients.
 
@@ -197,7 +197,18 @@ Both carriers of a condition offer two actions, on the sidebar card and the
 list's row menu of a dashboard alert, and on the page and the list's row menu
 of a conditional task:
 
-{/* TODO: screenshot — alert row menu with Send now and Check condition */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-row-menu-light.png"
+    alt="Row menu of an alert on the Refreshes, deliveries and alerts tab, with Send now and Check condition above Edit alert"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/alerts/alert-row-menu-dark.png"
+    alt="Row menu of an alert on the Refreshes, deliveries and alerts tab, with Send now and Check condition above Edit alert"
+  />
+</Frame>
 
 - **Send now** sends to everyone now, without checking the condition. On a
   dashboard alert, it sends the dashboard as a plain dashboard delivery would,
@@ -353,6 +364,7 @@ do not run. They run again when you restore it.
 To find existing alerts, ask the agent in [Analytics Chat][ref-chat]
 which alerts are on a dashboard.
 
+[ref-scheduled]: /docs/explore-analyze/dashboard-deliveries#schedule-controls
 [ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary
 [ref-chat]: /docs/explore-analyze/analytics-chat
