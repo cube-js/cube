@@ -294,9 +294,9 @@ SELECT 1.0 * count(CASE WHEN ("users".paying = true) THEN "users".id END) / NULL
 FROM users AS "users"
 ```
 
-See [Measures][ref-calculated-measures] for measures that reference other
-cubes, and for rolling windows, period-to-date and other multi-stage
-calculations.
+See [Calculated measures][ref-calculated-measures] for measures that
+reference other cubes, and [Multi-stage measures][ref-multi-stage-measures]
+for rolling windows, period-to-date and other calculations on aggregated data.
 
 ## Join a second cube
 
@@ -544,6 +544,7 @@ them to answer questions.
 [ref-measures]: /docs/data-modeling/measures
 [ref-dimensions]: /docs/data-modeling/dimensions
 [ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
+[ref-multi-stage-measures]: /docs/data-modeling/measures#multi-stage-measures
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-ai-context]: /docs/data-modeling/ai-context
 [ref-syntax]: /docs/data-modeling/concepts/syntax
