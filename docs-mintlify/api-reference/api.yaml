@@ -567,8 +567,8 @@ paths:
       x-mint:
         content: >-
           The run with the event payload it got and its error detail. `404` if the caller cannot see
-          its automation. Only the automation's owner, admins and roles granting `AutomationsManage`
-          on the deployment; others get `404`.
+          its automation. Only the automation's owner, admins, and roles granting
+          `AutomationsManage` on the deployment can read the run; others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files:
     get:
       operationId: listAutomationRunFiles
@@ -1533,9 +1533,9 @@ paths:
         - Change Requests
       x-mint:
         content: >-
-          Data model changes automations propose, newest first. Only requests of automations the
-          caller owns, or every one for admins and roles granting `AutomationsManage` on the
-          deployment; others' get `404`.
+          Data model changes automations propose, newest first. Results include only requests for
+          automations the caller owns. Admins and roles granting `AutomationsManage` see every
+          request in the deployment.
   /api/v1/deployments/{deploymentId}/change-requests/count:
     get:
       operationId: countChangeRequests
@@ -1571,9 +1571,9 @@ paths:
         - Change Requests
       x-mint:
         content: >-
-          How many match the filters, without listing them. Only requests of automations the caller
-          owns, or every one for admins and roles granting `AutomationsManage` on the deployment;
-          others' get `404`.
+          How many match the filters, without listing them. Results include only requests for
+          automations the caller owns. Admins and roles granting `AutomationsManage` see every
+          request in the deployment.
   /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}:
     get:
       operationId: getChangeRequest
@@ -1602,8 +1602,7 @@ paths:
       x-mint:
         content: >-
           With its revisions, oldest first. Only requests of automations the caller owns, or every
-          one for admins and roles granting `AutomationsManage` on the deployment; others' get
-          `404`.
+          one for admins and roles granting `AutomationsManage` on the deployment; others get `404`.
   /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close:
     post:
       operationId: closeChangeRequest
@@ -1640,7 +1639,7 @@ paths:
         content: >-
           Its branch stays. An optional note says why, and the automation's later runs read it.
           `409` when it is not open. Only requests of automations the caller owns, or every one for
-          admins and roles granting `AutomationsManage` on the deployment; others' get `404`.
+          admins and roles granting `AutomationsManage` on the deployment; others get `404`.
   /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/reopen:
     post:
       operationId: reopenChangeRequest
@@ -1670,7 +1669,7 @@ paths:
         content: >-
           Opens a closed request again. `409` when it is not closed, its branch was deleted, or
           another request is open on its branch. Only requests of automations the caller owns, or
-          every one for admins and roles granting `AutomationsManage` on the deployment; others' get
+          every one for admins and roles granting `AutomationsManage` on the deployment; others get
           `404`.
   /api/v1/deployments/{deploymentId}/chat-history/threads:
     get:
@@ -9477,7 +9476,7 @@ paths:
           again, then merge). `400` when the deployment turns merging off or its repository accepts
           changes only through a pull request. `500` when Cube couldn't check how it merges: try
           again. Only requests of automations the caller owns, or every one for admins and roles
-          granting `AutomationsManage` on the deployment; others' get `404`.
+          granting `AutomationsManage` on the deployment; others get `404`.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/conflicts:
     get:
       operationId: getConflicts
@@ -9512,7 +9511,7 @@ paths:
           branch left, or more than 100 files or 5 MB of text conflict (`code:
           "too_many_conflicts"`: a person resolves those). Only requests of automations the caller
           owns, or every one for admins and roles granting `AutomationsManage` on the deployment;
-          others' get `404`.
+          others get `404`.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/update-branch:
     post:
       operationId: updateBranch
@@ -9559,7 +9558,7 @@ paths:
           conflicted file out, names a file that isn't conflicted or keeps conflict markers, or the
           deployment's repository can't update a branch from Cube (merge with git instead). Only
           requests of automations the caller owns, or every one for admins and roles granting
-          `AutomationsManage` on the deployment; others' get `404`.
+          `AutomationsManage` on the deployment; others get `404`.
   /build/api/v1/deployments/{deploymentId}/commit:
     post:
       operationId: commitChanges
