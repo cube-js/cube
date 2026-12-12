@@ -75,25 +75,28 @@ Creator Mode) instead, see [embedding localization](/embedding/iframe/localizati
 
 ## Time zone
 
-By default your queries run in the deployment's
-[default time zone](/docs/data-modeling/configuration#default-time-zone). If your admin has
-enabled **user time zones** and left personal time zones allowed, you can pick your own
-under **Time zone** on the **Preferences** page — so time dimensions bucket into your
-local day and `today` means your today.
+Pick your own time zone under **Time zone**, so time dimensions bucket into your local
+day and `today` means your today. Until you do, your queries run in the account-wide time
+zone your admin set, or the deployment's
+[default time zone](/docs/data-modeling/configuration#default-time-zone) when there isn't
+one.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/time-zone-picker-light.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/time-zone-picker-dark.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
 </Frame>
 
-Only a zone you pick is applied; Cube never silently switches you to your browser's zone.
-If your device is somewhere else, Cube offers the detected zone as a dismissible
-suggestion rather than applying it.
+Only a zone you pick is applied; Cube never switches you to your device's zone on its own.
+If your device is in another zone, Cube suggests that zone, and you can accept or dismiss
+the suggestion.
 
-Leaving it as **Deployment default** follows the account-wide zone your admin set, or the
-deployment's default time zone when there isn't one. The control is hidden when your admin
-has not enabled the feature, or has turned off personal time zones — in that case
-everyone queries in the account-wide zone.
+The first row of the picker clears your choice. When your admin has set an account-wide
+time zone, that row shows it, marked **Set by your admin**. Otherwise it's **Deployment
+default**, the deployment's default time zone.
+
+The control is hidden while your admin hasn't turned on user time zones. Your queries
+then run in the deployment's default time zone. It's also hidden while personal time
+zones aren't allowed, and your queries then run in the account-wide time zone.
 
 See [Time zones](/admin/time-zones) for what a zone changes and how dashboards carry their
 own.

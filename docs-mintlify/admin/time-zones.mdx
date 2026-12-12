@@ -1,14 +1,15 @@
 ---
 title: Time zones
-description: Run queries in the time zone your readers actually work in — account-wide, per user, and per dashboard.
+description: Make "today" and daily totals match where your users work, with an account-wide time zone, personal time zones, and a time zone per dashboard or exploration.
 ---
 
-By default, every query Cube runs buckets time in the deployment's
-[default time zone](/docs/data-modeling/configuration#default-time-zone) — the
-[`CUBEJS_DEFAULT_TIMEZONE`](/reference/configuration/environment-variables#cubejs_default_timezone)
-environment variable, `UTC` unless you change it. That means "orders today" answers the
-same question for everyone, regardless of where they sit — which is wrong by up to a day
-for anyone outside that zone.
+By default, Cube runs every query in the deployment's
+[default time zone](/docs/data-modeling/configuration#default-time-zone), `UTC` unless
+you change it. For a user in another zone, "orders today" then covers the wrong
+24 hours, and daily totals split at the wrong midnight.
+
+With user time zones turned on, you can set an account-wide time zone, let each user
+pick their own, and give a dashboard or a saved exploration a time zone of its own.
 
 <iframe
   width="100%"
@@ -20,48 +21,36 @@ for anyone outside that zone.
   allowFullScreen
 />
 
-Turning on **user time zones** lets a zone be resolved per account, per user, and per
-dashboard instead.
-
-<Warning>
-
-This feature is **off by default**, and turning it on **moves numbers**. While it is
-off, nothing changes for anyone. Once it is on, a reader whose effective zone differs
-from that default sees different daily, weekly, and monthly totals — because the days
-are cut in a different place.
-
-</Warning>
-
 ## What a time zone changes
 
-The effective zone is applied to every query Cube runs on your behalf:
+The time zone a query runs in decides:
 
-- **Time dimension bucketing** — which rows fall into which day, week, month, or quarter.
-- **Relative dates** — `today`, `yesterday`, `this week`, `last 7 days`, and the dates
-  the agent resolves when you ask about "today".
-- **Date range filters** — the boundaries you type are interpreted in the effective zone.
+- **Time buckets:** which rows fall into which day, week, month or quarter.
+- **Relative dates:** what `today`, `yesterday`, `this week` and `last 7 days` mean,
+  including the date the agent works from when you ask about "today".
+- **Date range filters:** the boundaries you enter are read in that zone.
 
-It applies to charts, dashboards, drill-downs, subtotals and totals, sparklines, period
-comparison, [Analytics Chat](/docs/explore-analyze/analytics-chat), and embedded
-surfaces alike, so a dashboard's charts and its agent panel always agree.
+This covers charts, drill-downs, subtotals and totals, sparklines and period
+comparison in Explore, workbooks and dashboards. It also covers
+[Analytics Chat](/docs/explore-analyze/analytics-chat), the
+[dashboard agent](/docs/explore-analyze/dashboards/dashboard-agent) and
+[embedded](/embedding/iframe/time-zones) content. A dashboard's charts and its agent use
+the same zone, so their answers about "today" match.
 
-A time zone is a **display and bucketing** concern only. It never affects what data a
-user can see — access control still comes from roles and the security context.
+A time zone changes how dates are read, never which rows a user can see. Access still
+comes from roles and the security context.
 
-## Turn it on
+## Turn on user time zones {#turn-it-on}
 
-Go to **Admin → Settings → Time zones**. Three controls, in the order the decisions are
-made:
+In **Admin → Settings**, turn on **Enable user time zones** in the **Time zones**
+section. Then pick the account-wide time zone under **Tenant time zone**. These controls
+apply to every user in the account:
 
 | Control | What it does |
 | --- | --- |
-| **Enable user time zones** | The master switch. Off by default; while off, no surface resolves a zone at all. |
-| **Tenant time zone** | The account-wide zone: everyone gets it unless they override it. Leave it as **Deployment default** to keep using each deployment's own default. |
-| **Allow personal time zones** | Whether users may choose their own zone on their Preferences page. On by default once the feature is enabled. |
-
-The last two appear only while the feature is enabled, and they apply to every user in
-the account. The UI labels the middle control **Tenant time zone**; this page calls the
-zone it sets the *account-wide zone*, matching how the docs scope things.
+| **Enable user time zones** | Turns the feature on for the account. Off by default. |
+| **Tenant time zone** | The account-wide time zone: every user's queries run in it unless they pick their own. **Deployment default** keeps each deployment's default time zone. |
+| **Allow personal time zones** | Lets users pick their own time zone on the **Preferences** page. On by default. |
 
 <Frame>
   <img
@@ -76,28 +65,42 @@ zone it sets the *account-wide zone*, matching how the docs scope things.
   />
 </Frame>
 
-## Personal time zone
+Picking an account-wide time zone, or letting users pick their own, changes numbers.
+A user whose queries move to another time zone sees different daily, weekly and monthly
+totals, because the days split at another midnight.
 
-When **Allow personal time zones** is on, each user can pick their own zone under
-**Preferences → Time zone** (see [Preferences](/docs/preferences#time-zone)). Only a zone
-the user has explicitly chosen is ever applied — Cube never silently uses the browser's
-zone, though it will offer the detected zone as a suggestion.
+Cube builds a copy of each pre-aggregation for each time zone in
+[`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones),
+`UTC` by default. Add every time zone your users query in. Otherwise their queries that
+use pre-aggregations [fail in production](/docs/pre-aggregations/matching-pre-aggregations#common-pitfalls).
 
-Turning **Allow personal time zones** off makes everyone query in the account-wide zone again,
-and existing personal choices stop applying.
+While **Enable user time zones** is off, every query from Cube's interface and agent runs
+in the deployment's default time zone. The **Time zone** control in a dashboard's options
+is grayed out, and the **Preferences** page has no time zone picker.
 
-## Dashboard time zone
+## Let users pick their own time zone {#personal-time-zone}
 
-A dashboard is one artifact many people read, so its zone is a property of the dashboard
-rather than of whoever opens it. Set it in the dashboard builder: click the gear icon
-(**Dashboard options**), then pick a **Time zone** on the **Editing** tab. It offers three
-choices:
+While **Allow personal time zones** is on, each user can pick a time zone on the
+[Preferences](/docs/preferences#time-zone) page. It applies to that user's own work:
+Explore, workbook reports and Analytics Chat. It also applies when they view a dashboard
+or a saved exploration set to **Viewer time zone**. Cube never applies the time zone of a
+user's device on its own. When the device is in another time zone, Cube suggests it.
 
-| Choice | Behavior |
+When you turn **Allow personal time zones** off, personal time zones stop applying.
+Explore, workbook reports and Analytics Chat then run in the account-wide time zone for
+everyone, and so do dashboards and saved explorations set to **Viewer time zone**.
+
+## Set a dashboard's time zone {#dashboard-time-zone}
+
+A dashboard is one artifact that many people view, so its author picks its time zone. In
+the dashboard builder, click **Dashboard options** (the gear icon), and pick a **Time
+zone** on the **Editing** tab:
+
+| Choice | Charts and the dashboard's agent use |
 | --- | --- |
-| **Deployment default** | Inherit — follow the account-wide zone, or the deployment's own default when no account-wide zone is set. |
-| **Viewer time zone** | Resolve per reader, so each viewer sees their own local day. Use this for an operational board. |
-| A named zone | Pin the dashboard — "this dashboard reports in `America/New_York`", and keeps doing so after an admin changes the account-wide zone. |
+| **Deployment default** | The account-wide time zone, or the deployment's default time zone when there is none. |
+| **Viewer time zone** | Each viewer's personal time zone, so everyone sees their own day. Use it for an operational dashboard. A viewer with no personal time zone gets the account-wide one. |
+| A named zone, such as `America/New_York` | That zone, for every viewer, even after an admin changes the account-wide time zone. |
 
 <Frame>
   <img
@@ -112,47 +115,42 @@ choices:
   />
 </Frame>
 
-The zone is stored with the **published** version, so editing a draft does not move the
-numbers on the dashboard people are currently reading. Publish to apply it.
+The time zone is part of the draft, so viewers get it when you
+[publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard.
 
-**Viewer time zone** is offered only while **Allow personal time zones** is on — without
-it, a per-reader promise is one Cube would not keep.
+While personal time zones aren't allowed, **Viewer time zone** is grayed out. A dashboard
+set to it follows the account-wide time zone until an admin allows them again.
 
-### Reading a dashboard in another zone
+### Look at a dashboard in another time zone {#reading-a-dashboard-in-another-zone}
 
-A published dashboard that is pinned to a named zone or set to **Viewer time zone** shows
-the zone its numbers are bucketed in, next to its title, along with where that zone came
-from — **Set by this dashboard**, **Your own time zone**, or **Deployment default**. A
-dashboard on **Deployment default** shows no zone.
-
-Where the dashboard leaves the choice open, that control is also a dropdown: pick another
-zone to look at the same dashboard in it. This is a temporary lens, not an edit — nothing
-is saved, nobody else is affected, and leaving the dashboard drops it.
+On a published dashboard set to **Viewer time zone**, pick a zone from the dropdown next
+to its title to see the dashboard in that zone. The change is only for you, isn't saved,
+and ends when you leave the dashboard. Pick the first row to go back to the dashboard's
+own time zone.
 
 <Frame>
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/admin/time-zones/dashboard-time-zone-lens-v3-light.png"
-    alt="Time zone dropdown next to the title of a published dashboard, with the reader's own time zone, their device's zone, and other zones"
+    alt="Time zone dropdown next to the title of a published dashboard, with the viewer's own time zone, their device's zone, and other zones"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/admin/time-zones/dashboard-time-zone-lens-v3-dark.png"
-    alt="Time zone dropdown next to the title of a published dashboard, with the reader's own time zone, their device's zone, and other zones"
+    alt="Time zone dropdown next to the title of a published dashboard, with the viewer's own time zone, their device's zone, and other zones"
   />
 </Frame>
 
-The zone is shown but **not changeable** when the dashboard is pinned to a named zone, or
-when the account does not allow personal time zones. In both cases the zone is not the
-reader's to reinterpret.
+A dashboard pinned to a named zone shows that zone next to its title instead, and you
+can't change it. Other dashboards show no time zone, and neither does a **Viewer time
+zone** dashboard while personal time zones aren't allowed.
 
-## Exploration time zone
+## Set a saved exploration's time zone {#exploration-time-zone}
 
-A saved exploration carries a zone the same way, chosen from the **Time zone** control in
-the Explore header. The rows mean what they mean on a dashboard: inherit, resolve per
-viewer, or pin a named zone. It saves as soon as you pick it, so anyone who opens the
-exploration afterwards gets that zone; readers with view-only access see the zone but
-cannot change it.
+A saved exploration has a time zone too, with the same choices as a dashboard. Pick it
+from the **Time zone** control in the header of the saved exploration. It's saved as soon
+as you pick it, so everyone who opens the exploration gets it. With view-only access, you
+see the time zone but can't change it.
 
 <Frame>
   <img
@@ -167,36 +165,46 @@ cannot change it.
   />
 </Frame>
 
-## How the zone is resolved
+## How Cube picks the time zone {#how-the-zone-is-resolved}
 
-Highest priority first.
+On a dashboard or a saved exploration, the first of these that is set wins:
 
-**A dashboard or a saved exploration:**
-
-1. A reader's temporary lens, or an embed host's `?timezone=` (see
-   [embedded time zones](/embedding/iframe/time-zones)).
-2. The artifact's own pinned zone.
-3. The reader's personal zone — only when the artifact is set to **Viewer time zone**,
-   and only when the account allows personal zones.
-4. What the artifact inherits: the account-wide embed zone for an embed, otherwise the
-   account-wide zone.
+1. A zone the viewer picked next to the dashboard's title, or one an embedding app
+   passes (see [embedded time zones](/embedding/iframe/time-zones)).
+2. The named zone the dashboard or exploration is pinned to.
+3. The viewer's personal time zone, when the dashboard or exploration is set to **Viewer
+   time zone** and personal time zones are allowed.
+4. The account-wide time zone. Embedded content uses the
+   [account-wide embed time zone](/embedding/iframe/time-zones#account-wide-default)
+   first.
 5. The deployment's default time zone.
 
-**Ad-hoc surfaces** — a new exploration, a standalone chat — resolve the reader's own
-personal zone first, then the account-wide zone. Here the only reader is the person asking, so
-their own zone is the right answer.
+In Explore before you save, in workbook reports and in Analytics Chat, your personal time
+zone wins, then the account-wide one, then the deployment's default time zone.
 
-**Embedded surfaces** follow their own chain, documented in
-[embedded time zones](/embedding/iframe/time-zones).
+## Time zones in APIs {#time-zones-in-apis}
 
-At every level, if nothing resolves, Cube sends no zone and the deployment applies its
-default time zone — exactly as it did before this feature existed.
+User time zones decide the zone that Cube's own interface and agent send with each query.
+When you query Cube through an API, you pass the zone yourself, and it applies whether
+user time zones are on or off:
+
+- the `timezone` [query option](/reference/core-data-apis/queries#time-zone) of the REST
+  (JSON) API and GraphQL API;
+- [`SET TIME ZONE`](/reference/core-data-apis/sql-api/reference#set) in the SQL API;
+- `sessionSettings.timezone` in the [Chat API](/reference/embed-apis/chat-api);
+- the `timezone` argument of the `runQuery` tool on the
+  [MCP server](/docs/integrations/mcp-server#query-and-discovery).
+
+A query without a zone runs in the deployment's
+[default time zone](/docs/data-modeling/configuration#default-time-zone). A Chat API
+session without one is the exception: while user time zones are on, it runs in the
+account-wide time zone.
 
 ## Valid time zone values
 
-Cube accepts [IANA time zone names][link-tzdb] such as `America/New_York` or
-`Asia/Tokyo`. Bare UTC offsets like `+05:30` are **rejected** rather than accepted,
-because Cube would compute them in UTC while reporting the offset back — silently wrong.
-Legacy aliases are understood (`US/Eastern` resolves to `America/New_York`).
+Cube takes [IANA time zone names][link-tzdb], such as `America/New_York` or `Asia/Tokyo`.
+It doesn't take a bare UTC offset, such as `+05:30`. The REST (JSON) API, GraphQL API and
+`runQuery` return an error for one. An embed URL, an embed message and the Chat API
+ignore a bare offset or an unknown name, and use the zone they'd use without it.
 
 [link-tzdb]: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
