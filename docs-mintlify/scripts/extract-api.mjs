@@ -535,6 +535,8 @@ const DROPPED_PARAMS = [
   }
   // Operation descriptions to complete with rules stated only on the docs pages.
   const OP_PROSE = [
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}', 'put', /^Changes the fields sent[\s\S]*$/,
+      '$& In workspaces that have moved to Automations, this endpoint accepts pause-only updates with `{"isEnabled": false}`. Other changes return `403`.'],
     ['/api/v1/email', 'post', /Your\s+email\s+permissions\s+determine\s+who\s+you\s+can\s+send\s+to\./,
       'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
   ];

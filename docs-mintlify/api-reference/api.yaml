@@ -3829,7 +3829,8 @@ paths:
           Changes the fields sent; `cronExpression: null` makes the task Manual. Only the creator,
           an admin or a role granting `ScheduledTasksManage` on the deployment may do this (`403`
           otherwise). A cron fires at most hourly (`400` otherwise), and a user can have 20 active
-          tasks (`409` past that).
+          tasks (`409` past that). In workspaces that have moved to Automations, this endpoint
+          accepts pause-only updates with `{"isEnabled": false}`. Other changes return `403`.
   /api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}/run:
     post:
       operationId: runScheduledTask
