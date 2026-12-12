@@ -17,10 +17,8 @@ them as [cubes][ref-cubes] in [YAML][ref-model-syntax].
 ### Cube Core
 
 Add the `cube_dbt` package to the `requirements.txt` file in the root
-directory of your Cube project, then install it inside the Docker container
-by running `pip install -r requirements.txt`. See [runtimes and
-dependencies][ref-runtimes-dependencies] for other ways to install
-dependencies.
+directory of your Cube project, then install it in a [custom Docker
+image][ref-custom-docker-image].
 
 ### Cube Cloud
 
@@ -226,9 +224,9 @@ print(column)
 
 #### `Model.primary_key`
 
-This method returns the primary key column, if this dbt model has any, as an
-instance of the `Column` class. Returns `None` if there's no primary key in
-this dbt model.
+This property exposes a list of the primary key columns of this dbt model as
+instances of the `Column` class. The list is empty if this dbt model has no
+primary key.
 
 ```python
 from cube_dbt import Dbt
@@ -470,7 +468,7 @@ cubes:
   - {{ model.as_cube() }}
 
     dimensions:
-      {% for column in model.columns() %}
+      {% for column in model.columns %}
       - {{ column.as_dimension() }}
       {% endfor %}
 
@@ -503,7 +501,7 @@ cubes:
 [link-dbt-materializations]: https://docs.getdbt.com/docs/build/materializations
 
 [ref-cubes]: /reference/data-modeling/cube
-[ref-runtimes-dependencies]: /admin#runtimes-and-dependencies
+[ref-custom-docker-image]: /cube-core/deployment#extend-the-docker-image
 [ref-model-syntax]: /docs/data-modeling/concepts/syntax#model-syntax
 [ref-cube-sql-table]: /reference/data-modeling/cube#sql_table
 [ref-dimension-sql]: /reference/data-modeling/dimensions#sql

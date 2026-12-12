@@ -1,98 +1,34 @@
 ---
-title: Data modeling with YAML, Jinja, and Python
-description: Jinja and Python techniques for templating YAML models—loops, includes, and runtime generation—to keep large or multi-tenant schemas maintainable.
+title: Dynamic data models with Jinja and Python
+description: Template YAML data models with Jinja loops and macros, and generate cubes from Python functions, to remove repetition or build the model from an API.
 ---
 
-Cube supports authoring dynamic data models using the [Jinja templating
-language][jinja] and Python. This allows de-duplicating common patterns in your data models
-as well as dynamically generating data models from a remote data source.
+In a YAML data model, you can use the [Jinja][jinja-docs] templating language to
+generate repeated parts of the model with loops, reuse definitions with macros,
+and fill in values from Python functions. Use it to keep a large data model
+short, or to build cubes from definitions that live in an API or a metadata
+store.
 
-Jinja is supported in all YAML data model files.
+Cube renders Jinja in every `.yml` and `.yaml` file that contains Jinja syntax,
+and in every `.jinja` file, such as `orders.yml.jinja`. It parses the rendered
+text as YAML. Jinja processes the whole file, comments included, so `{{` or `{%`
+in a YAML comment is rendered too.
 
-## YAML
+For JavaScript data models, see [dynamic data models with
+JavaScript][ref-dynamic-js]. To generate the data model from dbt models, see
+[the `cube_dbt` package][ref-cube-dbt] and [using dbt][ref-cube-with-dbt].
 
-It is recommended to default to YAML syntax because of its simplicity and readability.
+## Generate members with loops {#loops}
 
-### Folded and literal strings
-
-Sometimes you might want to use multi-line strings in YAML-based data models, e.g.,
-in parameters such as `sql` or `description`. It is recommended to use [literal][ref-yaml-literal]
-(`|`) string style in such cases as it preserves line breaks.
-
-```yaml
-cubes:
-  - name: orders
-    description: |
-      This cube represents customer orders.
-      It includes measures for total sales and order count.
-    sql: |
-      -- Fetch only relevant columns
-      SELECT id, created_at, total_amount
-      FROM staging.orders
-```
-
-## Jinja
-
-Please check the [Jinja documentation][jinja-docs] for details on Jinja syntax.
-
-### Previewing YAML
-
-You can preview the data model code after applying Jinja templates in the **[Data
-Model][ref-data-model-editor]** editor by clicking **... → Jinja preview**
-on files that contain Jinja templates in the sidebar.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dynamic/jinja/jinja-preview-light.png" alt="Jinja preview dialog showing the YAML a Jinja loop renders into: one measure per order status" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dynamic/jinja/jinja-preview-dark.png" alt="Jinja preview dialog showing the YAML a Jinja loop renders into: one measure per order status" />
-</Frame>
-
-<Note>
-
-Currently, there's no way to preview the data model code in YAML after applying
-Jinja templates in Cube Core. Please [track this issue](https://github.com/cube-js/cube/issues/8134).
-
-</Note>
-
-You can also view the resulting data model in [Playground][ref-payground] and [Visual
-Model][ref-visual-model]. Also, you can introspect the data model using the
-[`/v1/meta` REST (JSON) API endpoint][ref-meta-api].
-
-### Loops
-
-Jinja supports [looping][jinja-docs-for-loop] over lists and dictionaries. In
-the following example, we loop over a list of nested properties and generate a
-`LEFT JOIN UNNEST` clause for each one: for each one:
+A Jinja [`for` loop][jinja-docs-for-loop] repeats a part of the model for each
+item of a list or a dictionary. This loop generates a rolling-window measure for
+each period:
 
 ```yaml
-{%- set nested_properties = [
-  "referrer",
-  "href",
-  "host",
-  "pathname",
-  "search"
-] -%}
-
-cubes:
-  - name: analytics
-    sql: |
-      SELECT
-      {%- for prop in nested_properties %}
-        {{ prop | safe }}_prop.value AS {{ prop | safe }}
-      {%- endfor %}
-      FROM public.events
-      {%- for prop in nested_properties %}
-      LEFT JOIN UNNEST(properties) AS {{ prop | safe }}_prop ON {{ prop | safe }}_prop.key = '{{ prop | safe }}'
-      {%- endfor %}
-```
-
-Another useful pattern is to loop over a dictionary of values and generate a
-measure for each one, as in the following example:
-
-```yaml
-{%- set metrics = {
+{%- set periods = {
   "mau": 30,
   "wau": 7,
-  "day": 1
+  "dau": 1
 } %}
 
 cubes:
@@ -100,8 +36,8 @@ cubes:
     sql_table: public.orders
 
     measures:
-      {%- for name, days in metrics | items %}
-      - name: {{ name | safe }}
+      {%- for name, days in periods | items %}
+      - name: {{ name }}
         type: count_distinct
         sql: user_id
         rolling_window:
@@ -110,18 +46,34 @@ cubes:
       {% endfor %}
 ```
 
-### Macros
+The `orders` cube gets the `mau`, `wau` and `dau` measures.
 
-Cube data models also support Jinja macros, which allow you to define reusable
-snippets of code. You can read more about macros in the [Jinja
-documentation][jinja-docs-macros].
-
-In the following example, we define a macro called `dimension()` which generates
-a dimension definition in Cube. This macro is then invoked multiple times to
-generate multiple dimensions:
+A loop works inside SQL too. This one selects a column and joins a property for
+each item of a list, with a comma after every column but the last:
 
 ```yaml
-{# Declare the macro before using it, otherwise Jinja will throw an error. #}
+{%- set properties = ["referrer", "host", "pathname"] -%}
+
+cubes:
+  - name: analytics
+    sql: |
+      SELECT
+      {%- for prop in properties %}
+        {{ prop | safe }}_prop.value AS {{ prop | safe }}{% if not loop.last %},{% endif %}
+      {%- endfor %}
+      FROM public.events
+      {%- for prop in properties %}
+      LEFT JOIN UNNEST(properties) AS {{ prop | safe }}_prop ON {{ prop | safe }}_prop.key = '{{ prop | safe }}'
+      {%- endfor %}
+```
+
+## Reuse definitions with macros {#macros}
+
+A Jinja [macro][jinja-docs-macros] is a reusable snippet with parameters. Use
+one for a member definition or a SQL expression that repeats across the model.
+This macro generates a dimension and is called once per column:
+
+```yaml
 {%- macro dimension(column_name, type='string', primary_key=False) -%}
       - name: {{ column_name }}
         sql: {{ column_name }}
@@ -142,12 +94,14 @@ cubes:
       {{ dimension('completed_at', 'time') }}
 ```
 
-You could also use macros to generate SQL snippets for use in the `sql`
-property:
+Define a macro above the first place that calls it. Calling it earlier fails
+with `unknown function`.
+
+A macro can also return a SQL expression:
 
 ```yaml
 {%- macro cents_to_dollars(column_name, precision=2) -%}
-  ({{ column_name | safe }} / 100)::NUMERIC(16, {{ precision | safe }})
+  ({{ column_name | safe }} / 100)::NUMERIC(16, {{ precision }})
 {%- endmacro -%}
 
 cubes:
@@ -161,25 +115,18 @@ cubes:
 
 ### Reusing macros across files
 
-You can define macros in dedicated `.jinja` files and import them into your
-data model files using Jinja's [`import`][jinja-docs-import] statement. This
-is useful for sharing common patterns across multiple cubes and views.
-
-Consider the following project structure:
+To use the same macros in several files, put them in a `.jinja` file and
+[`import`][jinja-docs-import] it. The import path is relative to the `model`
+folder, not to the importing file:
 
 ```tree
 .
-└── cube/
-    ├── model/
-    │   ├── cubes/
-    │   │   └── orders.yml
-    │   ├── views/
-    │   └── macros/
-    │       └── common_dimensions.jinja
-    └── cube.py
+└── model/
+    ├── cubes/
+    │   └── orders.yml
+    └── macros/
+        └── common_dimensions.jinja
 ```
-
-First, define reusable macros in a `.jinja` file under the `macros/` directory:
 
 ```yaml title="model/macros/common_dimensions.jinja"
 {%- macro dimension(column_name, type='string', primary_key=False) -%}
@@ -192,11 +139,9 @@ First, define reusable macros in a `.jinja` file under the `macros/` directory:
 {% endmacro -%}
 
 {%- macro cents_to_dollars(column_name, precision=2) -%}
-  ({{ column_name | safe }} / 100)::NUMERIC(16, {{ precision | safe }})
+  ({{ column_name | safe }} / 100)::NUMERIC(16, {{ precision }})
 {%- endmacro -%}
 ```
-
-Then, import and use those macros in your data model files:
 
 ```yaml title="model/cubes/orders.yml"
 {%- import "macros/common_dimensions.jinja" as common -%}
@@ -217,125 +162,198 @@ cubes:
           {{ common.cents_to_dollars('amount') }}
 ```
 
-The import path is relative to the `model/` directory. `cents_to_dollars` expands to a
-single line, so the block scalar alone is enough. A macro that can emit more than one line
-also needs the [`indent`][jinja-docs-filters-indent] filter — see [emitting SQL from a
-macro](#emitting-sql-from-a-macro).
+A file with only macros renders to nothing, so it adds nothing to the data
+model.
 
-### Escaping unsafe strings
+`cents_to_dollars` returns a single line, so the block scalar alone is enough.
+If a macro can return more than one line, apply `indent` and then `safe` to the
+call, for example `{{ common.some_macro('amount') | indent(10) | safe }}`. See
+[pass a SQL expression to a macro](#emitting-sql-from-a-macro) for how to pick
+the width.
 
-[Auto-escaping][jinja-docs-autoescaping] of unsafe string values in Jinja
-templates is enabled by default. Substituted values are escaped as JSON
-strings, so they get wrapped in quotes, potentially breaking YAML syntax. This
-applies to every substituted value — not only to strings coming from Python,
-but also to loop variables, macro arguments, and values set in the template
-itself.
+## Preview the rendered YAML {#previewing-yaml}
 
-You can work around that by using the [`safe` Jinja
-filter][jinja-docs-filters-safe] with such string values:
+To check what a template renders into in Cube, open the file in the [Semantic
+Model IDE][ref-data-model-editor] and click **... → Jinja preview** next to it in
+the sidebar.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dynamic/jinja/jinja-preview-light.png" alt="Jinja preview dialog showing the YAML a Jinja loop renders into: one measure per order status" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dynamic/jinja/jinja-preview-dark.png" alt="Jinja preview dialog showing the YAML a Jinja loop renders into: one measure per order status" />
+</Frame>
+
+To see the compiled cubes and members, open [Playground][ref-playground] or
+call the [`/v1/meta`][ref-meta-api] endpoint of the REST (JSON) API. Both work
+in Cube Core too. In Cube, you can also open [Visual Model][ref-visual-model].
+
+## Write multi-line SQL and descriptions {#folded-and-literal-strings}
+
+Write a multi-line `sql` or `description` as a [literal block
+scalar][ref-yaml-literal], which keeps the line breaks. `|` keeps the final line
+break too, and `|-` drops it, which suits a value that a macro inserts:
 
 ```yaml
 cubes:
-  - name: my_cube
-    description: {{ get_unsafe_string() | safe }}
+  - name: orders
+    description: |
+      Customer orders.
+      Includes measures for total sales and order count.
+    sql: |
+      -- Fetch only relevant columns
+      SELECT id, created_at, total_amount
+      FROM staging.orders
 ```
 
-Whether you need `safe` depends on where the value lands. When a value is the
-whole of a YAML value, the quotes are harmless and it compiles as written:
-`type: {{ type }}` renders as `type: "sum"`. As soon as anything is
-concatenated with it, the quotes end up inside the line and break it:
-`{{ name }}_{{ period }}` renders as `"revenue"_"week"`, and the model fails
-with `bad indentation of a mapping entry`. Apply `safe` to every value that is
-concatenated with other text:
+## Insert strings without quotes {#escaping-unsafe-strings}
+
+Apply the [`safe`][jinja-docs-filters-safe] filter to every string that is part
+of a longer value, such as `{{ name | safe }}_daily`, and to every string in a
+block scalar (`|` or `|-`):
 
 ```yaml
 {%- set name = "revenue" -%}
 
 cubes:
   - name: {{ name | safe }}_daily
+    sql_table: public.{{ name | safe }}_daily
     description: Daily {{ name | safe }}, by region
 ```
 
-Alternatively, you can wrap unsafe strings into instances of the following
-class in your Python code, effectively marking them as safe. This is
-particularly useful for library code, e.g., similar to the
-[`cube_dbt`][ref-cube-dbt] package.
+Without it, the string arrives in quotes, because Cube
+[escapes][jinja-docs-autoescaping] every string that a template inserts as a
+JSON string. This applies to every string, wherever it comes from: Python
+functions, `env_var()`, `COMPILE_CONTEXT`, loop variables, macro arguments and
+values set in the template. Numbers are inserted as they are. A
+macro's output is inserted as it is, so a macro call needs no `safe`. Inside the
+macro, the same rules apply to the strings it inserts.
 
-```python
-class SafeString(str):
-  is_safe: bool
+When a string is the whole value on a `key: value` line, YAML removes the
+quotes: `type: {{ type }}` renders as `type: "sum"`. In a block scalar, they
+stay in the text even when the string is alone on its line. At the start of a
+longer value, they break the YAML: `{{ name }}_daily` renders as
+`"revenue"_daily`, and the model fails with `bad indentation of a mapping
+entry`. Further along the line, they stay in the text: `Daily {{ name }}`
+renders as `Daily "revenue"`.
 
-  def __init__(self, v: str):
-    self.is_safe = True
+A Python function can mark its result as safe instead, by returning a
+`SafeString` from the [`cube` package][ref-safe-string]. Then templates can
+insert its result anywhere without `safe`:
+
+```python title="model/globals.py"
+from cube import TemplateContext, SafeString
+
+template = TemplateContext()
+
+@template.function('table_name')
+def table_name(name: str) -> SafeString:
+  return SafeString(f"public.{name}")
 ```
 
-#### Emitting SQL from a macro
+### Pass a SQL expression to a macro {#emitting-sql-from-a-macro}
 
-When a macro takes a SQL expression as an argument, emit it as a
-[literal string](#folded-and-literal-strings) (`|-`) rather than inline. A SQL
-expression is arbitrary text, and inline it has to avoid everything YAML reads
-as syntax: `{CUBE}.amount` starts a flow mapping, `amount # note` truncates at
-the comment, and wrapping the whole thing in double quotes only moves the
-problem to expressions that contain one, such as `{CUBE}."amount"`.
+When a macro takes a SQL expression as an argument, emit it as a [literal block
+scalar](#folded-and-literal-strings) (`|-`), not inline. A SQL expression is
+arbitrary text, and inline it has to avoid everything YAML reads as syntax:
+`{CUBE}.amount` starts a flow mapping, and `amount # note` is cut at the
+comment. Wrapping the expression in double quotes only moves the problem to
+expressions that contain one, such as `{CUBE}."amount"`.
 
-A block scalar ends at the first line indented less than its opening, so a
+A block scalar ends at the first line indented less than its first line, so a
 multi-line expression also needs the [`indent`][jinja-docs-filters-indent]
-filter — without it, the second line of a `CASE` expression closes the block
-and is read as a mapping key. Set the width to the indentation of the block's
-value line, not to some fixed number: the `indent(10)` below is 10 because the
-macro emits `sql: |-` at 8 spaces and the value two further in.
+filter. Without it, the second line of a `CASE` expression closes the block and
+is read as a mapping key. Set the width to the indentation of the block's value
+line: the `indent(10)` below is 10 because `sql: |-` sits at 8 spaces and its
+value two further in.
 
-Apply `indent` *before* `safe`, not after. `indent` returns a fresh, unmarked
-string, so `sql | safe | indent(10)` throws the marker away and the SQL
-arrives quoted, as `"{CUBE}.amount"`. Marking the result of `indent` keeps the
-expression raw:
+Apply `indent` before `safe`. `indent` returns a new string that isn't marked as
+safe, so `sql | safe | indent(10)` loses the mark and the SQL arrives quoted, as
+`"{CUBE}.amount"`.
+
+This macro defines a `sum` measure from a SQL expression, and the cube calls it
+with a one-line and a multi-line expression:
 
 ```yaml
+{%- macro measure(name, sql) %}
+      - name: {{ name }}
         sql: |-
           {{ sql | indent(10) | safe }}
+        type: sum
+{%- endmacro %}
+
+cubes:
+  - name: orders
+    sql_table: public.orders
+
+    measures:
+      {{- measure('revenue', '{CUBE}.amount') }}
+      {{- measure('net_revenue', 'CASE\n  WHEN {CUBE}.status = \'refunded\' THEN 0\n  ELSE {CUBE}.amount\nEND') }}
 ```
 
-Both mistakes surface as a YAML parse error far from the macro that caused
-them. Render the model first — see [previewing YAML](#previewing-yaml).
+A missing `indent` surfaces as a YAML parse error far from the macro that
+caused it. In Cube, [preview the rendered YAML](#previewing-yaml) to find it.
 
-## Python
+## Read environment variables
 
-### Template context
+Templates can read environment variables with `env_var()`. The second argument
+is the default. Without one, a variable that isn't set is an error:
 
-You can use Python to declare functions that can be invoked and variables that can be
-referenced from within a Jinja template. These functions and variables must be defined
-in `model/globals.py` file and registered in the `TemplateContext` instance.
+```yaml
+cubes:
+  - name: orders
+    sql_table: {{ env_var('ORDERS_SCHEMA', 'public') | safe }}.orders
+```
 
-<Note>
+## Use the security context
 
-See the [`TemplateContext` reference][ref-cube-template-context] for more details.
+To generate a different data model for each tenant, map each tenant to its own
+app ID with [`context_to_app_id`][ref-context-to-app-id]. Templates can then read
+the security context from `COMPILE_CONTEXT`, for example
+`{{ COMPILE_CONTEXT.securityContext.tenant_id }}`. See [using
+`COMPILE_CONTEXT`][ref-compile-context].
 
-</Note>
+Cube compiles the model once per app ID, with the context of the first request
+that maps to it, and reuses that context when it recompiles. So read only values
+that are the same for every request with that app ID, such as the tenant ID.
+Branching on a user's role, for example, gives every user of the tenant the model
+rendered for whoever called first.
 
-In the following example, we declare a function called `load_data` that supposedly loads
-data from a remote API endpoint. We will then use the function to generate a data model:
+## Call Python from templates {#python}
 
-```python
+You can declare Python functions and variables and use them in every template:
+to load definitions from an API, or to share logic that's easier to write in
+Python than in Jinja. Declare them in `model/globals.py` and register them in a
+`TemplateContext`. Cube reads only this file, and only from the root of the
+`model` folder. Functions in `cube.py` aren't available to templates. See the
+[`TemplateContext` reference][ref-cube-template-context] for every way to
+register functions, variables and filters.
+
+### Generate cubes from an API
+
+This function loads cube definitions, here from a stub that stands for an API
+client:
+
+```python title="model/globals.py"
 from cube import TemplateContext
- 
+
 template = TemplateContext()
 
 @template.function('load_data')
 def load_data():
-   client = MyApiClient("example.com")
-   return client.load_data()
+  client = MyApiClient("example.com")
+  return client.load_data()
 
 
 class MyApiClient:
   def __init__(self, api_url):
     self.api_url = api_url
 
-  # mock API call
+  # A stub for an API call
   def load_data(self):
-    api_response = {
+    return {
       "cubes": [
         {
-          "name": "cube_from_api",
+          "name": "orders",
+          "table": "public.orders",
           "measures": [
             { "name": "count", "type": "count" },
             { "name": "total", "type": "sum", "sql": "amount" }
@@ -343,7 +361,8 @@ class MyApiClient:
           "dimensions": []
         },
         {
-          "name": "cube_from_api_with_dimensions",
+          "name": "users",
+          "table": "public.users",
           "measures": [
             { "name": "active_users", "type": "count_distinct", "sql": "user_id" }
           ],
@@ -353,52 +372,48 @@ class MyApiClient:
         }
       ]
     }
-    return api_response
 ```
 
-Now that we've decorated our function with the `@template.function` decorator, we can
-call it from within a Jinja template. In the following example, we'll call the
-`load_data()` function and use the result to generate a data model.
+A template calls it and generates a cube for each item:
 
-```yaml
+```yaml title="model/cubes/from_api.yml"
 cubes:
-  {# Here we use the decorated function from earlier #}
   {%- for cube in load_data()["cubes"] %}
-
   - name: {{ cube.name }}
+    sql_table: {{ cube.table }}
 
-  {%- if cube.measures is not none and cube.measures|length > 0 %}
+    {%- if cube.measures %}
     measures:
       {%- for measure in cube.measures %}
       - name: {{ measure.name }}
         type: {{ measure.type }}
-      {%- if measure.sql %}
+        {%- if measure.sql %}
         sql: {{ measure.sql }}
-      {%- endif %}
+        {%- endif %}
       {%- endfor %}
-  {%- endif %}
+    {%- endif %}
 
-  {%- if cube.dimensions is not none and cube.dimensions|length > 0 %}
+    {%- if cube.dimensions %}
     dimensions:
       {%- for dimension in cube.dimensions %}
       - name: {{ dimension.name }}
         type: {{ dimension.type }}
         sql: {{ dimension.sql }}
       {%- endfor %}
-  {%- endif %}
+    {%- endif %}
   {%- endfor %}
 ```
+
+The data model gets the `orders` and `users` cubes.
 
 ### Caching with `memo`
 
 When several templates call a function that loads data from an API, decorate it
-with `@memo` so it runs only once per set of arguments during a data model
-compilation. Every later call, from any template, gets the stored result back.
-Async functions are supported too. Each compilation starts with an empty cache,
-though a template whose content hasn't changed is reused as already rendered,
-without calling any functions:
+with `@memo`. It then runs once per set of arguments during a data model
+compilation, and every later call, from any template, gets the stored result.
+Async functions work too:
 
-```python
+```python title="model/globals.py"
 from cube import TemplateContext, memo
 
 template = TemplateContext()
@@ -406,17 +421,18 @@ template = TemplateContext()
 @template.function('load_data')
 @memo
 def load_data():
-   client = MyApiClient("example.com")
-   return client.load_data()
+  client = MyApiClient("example.com")
+  return client.load_data()
+
+# MyApiClient as defined in the example above
 ```
 
-### Imports
+### Import your own Python modules {#imports}
 
-In the `model/globals.py` file (or the `cube.py` configuration file), you can
-import modules from the current directory. In the following example, we import a function
-from the `utils` module and use it to populate a variable in the template context:
+`model/globals.py` and `cube.py` can import Python modules from the root of the
+project, next to `cube.py`:
 
-```python title="model/utils.py"
+```python title="utils.py"
 def answer_to_main_question() -> str:
   return "42"
 ```
@@ -427,50 +443,51 @@ from utils import answer_to_main_question
 
 template = TemplateContext()
 
-answer = answer_to_main_question()
-template.add_variable('answer', answer)
+template.add_variable('answer', answer_to_main_question())
 ```
-### Dependencies
 
-If you need to use dependencies in your dynamic data model (or your `cube.py`
-configuration file), you can list them in the `requirements.txt` file in the root
-directory of your Cube deployment. They will be automatically installed with `pip` on
-the startup.
+To import a module from the `model` folder, include the folder in the name:
+`from model.utils import answer_to_main_question`.
 
-<Info>
+### Install Python packages {#dependencies}
 
-[`cube` package][ref-cube-package] is available out of the box, it doesn't need to be
-listed in `requirements.txt`.
+To use Python packages in `model/globals.py` or `cube.py`, list them in a
+`requirements.txt` file in the root of the project. Cube installs them when it
+deploys. In Cube Core, install them in a [custom Docker
+image][ref-docker-image-extension]. The [`cube` package][ref-cube-package] is
+always available, so don't list it.
 
-</Info>
+## Limitations
 
-If you use dbt for data transformation, you might find the [`cube_dbt`
-package][ref-cube-dbt-package] useful. It provides a set of utilities that simplify
-defining the data model in YAML [based on dbt models][ref-cube-with-dbt].
+- When Cube recompiles the data model, for example after
+  [`schema_version`][ref-schema-version] returns a new value or `globals.py`
+  changes, it doesn't render templates whose files haven't changed. It doesn't
+  call their Python functions again either, so a model built from an API keeps
+  the old definitions ([#10383](https://github.com/cube-js/cube/issues/10383)).
+  A change to any file that defines a macro renders all templates again. If only
+  some files change, one compilation can mix new results with old ones.
+- In Cube Core, there's no way to preview the rendered YAML
+  ([#8134](https://github.com/cube-js/cube/issues/8134)).
 
-If you need to use dependencies with native extensions, build a [custom Docker
-image][ref-docker-image-extension].
-
-
-[jinja]: https://jinja.palletsprojects.com/
 [jinja-docs]: https://jinja.palletsprojects.com/en/3.1.x/templates/
 [jinja-docs-for-loop]: https://jinja.palletsprojects.com/en/3.1.x/templates/#for
-[jinja-docs-macros]:
-  https://jinja.palletsprojects.com/en/3.1.x/templates/#macros
-[jinja-docs-import]:
-  https://jinja.palletsprojects.com/en/3.1.x/templates/#import
+[jinja-docs-macros]: https://jinja.palletsprojects.com/en/3.1.x/templates/#macros
+[jinja-docs-import]: https://jinja.palletsprojects.com/en/3.1.x/templates/#import
 [jinja-docs-autoescaping]: https://jinja.palletsprojects.com/en/3.1.x/api/#autoescaping
 [jinja-docs-filters-safe]: https://jinja.palletsprojects.com/en/3.1.x/templates/#jinja-filters.safe
 [jinja-docs-filters-indent]: https://jinja.palletsprojects.com/en/stable/templates/#jinja-filters.indent
-[ref-cube-dbt]: /reference/data-modeling/cube_dbt
-[ref-visual-model]: /docs/data-modeling/visual-modeler
-[ref-docker-image-extension]: /admin/deployment/core#extend-the-docker-image
-[ref-cube-package]: /reference/data-modeling/cube-package
-[ref-cube-template-context]: /reference/data-modeling/cube-package#templatecontext-class
-[ref-cube-dbt-package]: /reference/data-modeling/cube_dbt
-[ref-cube-with-dbt]: /recipes/data-modeling/dbt
+[ref-dynamic-js]: /docs/data-modeling/dynamic/javascript
 [ref-data-model-editor]: /docs/data-modeling/data-model-ide
-[ref-payground]: /docs/explore-analyze/playground
+[ref-playground]: /docs/explore-analyze/playground
+[ref-visual-model]: /docs/data-modeling/visual-modeler
 [ref-meta-api]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-yaml-literal]: https://yaml.org/spec/1.2.2/#812-literal-style
-[ref-yaml-folded]: https://yaml.org/spec/1.2.2/#813-folded-style
+[ref-cube-package]: /reference/data-modeling/cube-package
+[ref-safe-string]: /reference/data-modeling/cube-package#safestring-class
+[ref-cube-template-context]: /reference/data-modeling/cube-package#templatecontext-class
+[ref-cube-dbt]: /reference/data-modeling/cube_dbt
+[ref-cube-with-dbt]: /recipes/data-modeling/dbt
+[ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
+[ref-compile-context]: /docs/data-modeling/access-control/context#using-compile_context
+[ref-docker-image-extension]: /cube-core/deployment#extend-the-docker-image
+[ref-schema-version]: /reference/configuration/config#schema_version
