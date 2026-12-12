@@ -3,11 +3,10 @@ title: Security context
 description: Use the verified claims from a request's JWT to filter queries, compile a data model per tenant, and control access to cubes and views.
 ---
 
-Your authentication server issues JWTs to your client application, which, when
-sent as part of the request, are verified and decoded by Cube to get security
-context claims to evaluate access control rules. Cube verifies each JWT with
-your `CUBEJS_API_SECRET`, or with a [JSON Web Key Set (JWKS)][link-auth0-jwks]
-when you configure one, and decodes its claims into the security context.
+Your authentication server issues JWTs to your client application, which sends
+them with each request. Cube verifies each JWT with your `CUBEJS_API_SECRET`, or
+with a [JSON Web Key Set (JWKS)][link-auth0-jwks] when you configure one, and
+decodes its claims into the security context to evaluate access control rules.
 
 For access control or authorization, Cube allows you to define granular access
 control rules for every cube in your data model. Cube uses both the request and
@@ -22,13 +21,14 @@ JWTs can also be used to pass additional information about the user, known as a
 current user that the Cube server can use to ensure that users only have access
 to the data that they are authorized to access.
 
-It will be accessible as the `securityContext` property
-inside:
-
-- The [`query_rewrite`][ref-config-queryrewrite] configuration option in your
-  Cube configuration  file.
-- the [`COMPILE_CONTEXT`][ref-cubes-compile-ctx] global, which is used to
-  support [multi-tenant deployments][link-multitenancy].
+Cube passes it as `securityContext` to the configuration options that receive
+the request context, such as [`query_rewrite`][ref-config-queryrewrite],
+[`context_to_app_id`][ref-config-ctx-to-app-id],
+[`extend_context`][ref-extend-context] and
+[`driver_factory`][ref-config-driver-factory]. The data model reads it as
+[`COMPILE_CONTEXT`][ref-cubes-compile-ctx]`.securityContext`, which supports
+[multi-tenant deployments][link-multitenancy]. The diagram shows the two most
+common paths:
 
 ```mermaid actions={false}
 flowchart TB
@@ -565,6 +565,8 @@ view(`total_revenue_per_customer`, {
   https://auth0.com/docs/tokens/json-web-tokens/json-web-key-sets
 [link-multitenancy]: /embedding/multitenancy
 [ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
+[ref-config-ctx-to-app-id]: /reference/configuration/config#context_to_app_id
+[ref-config-driver-factory]: /reference/configuration/config#driver_factory
 [ref-config-sched-refresh]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-cubes-compile-ctx]: /reference/data-modeling/context-variables#compile_context
 [ref-devtools-playground]: /docs/explore-analyze/playground#switching-the-security-context
