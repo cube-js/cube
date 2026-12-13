@@ -399,10 +399,12 @@ cube(`orders`, {
 ### `public`
 
 Whether the cube is listed in [`/v1/meta`][ref-meta], so that tools show it.
-Defaults to `true`. In development mode and in Playground, `/v1/meta` lists
-the cube either way, so you can test it. Set it to `false` for a cube that only feeds
-[views][ref-views]: views can still include its members. To deny access to a cube, or show it
-only to some people, see [Access control][ref-access-control].
+Defaults to `true`. When [`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and
+in Playground, `/v1/meta` lists the cube either way, so you can test it. Set it
+to `false` for a cube that only feeds [views][ref-views]: views can still include
+its members. To deny access to a cube, use [`access_policy`](#access_policy). To
+show it only to some people, compute `public` from the
+[security context][ref-control-access-cubes-views].
 
 <CodeGroup>
 
@@ -813,7 +815,8 @@ of people can query.
 [ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-config-driverfactory]: /reference/configuration/config#driver_factory
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
-[ref-access-control]: /docs/data-modeling/access-control
+[ref-control-access-cubes-views]: /docs/data-modeling/access-control/context#controlling-access-to-cubes-and-views
+[ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
