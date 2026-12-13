@@ -18,8 +18,10 @@ and, where they apply, links and drilling down.
   allowFullScreen
 />
 
-In the **Chart** tab of a workbook, click **Design** to open the table's settings. They
-have three tabs:
+To make a table chart, pick **Table** in the chart type picker on the **Chart** tab of a
+workbook. If the chart already has a type, click **Design** to open the configuration
+panel, then click the chart type button at the top of it to open the picker. Once it's a
+table, **Design** opens its settings, which have three tabs:
 
 - **Fields** — which columns show, their order, and the [pivot](#pivots).
 - **Style** — how the table looks: headers, values, [row grouping](#row-grouping),
@@ -410,8 +412,9 @@ an inline bar, a sparkline or an image, on its card in the **Columns** section o
 
 ### Inline links
 
-A column renders its values as links when its dimension declares them in the data model.
-See [Inline links](/docs/explore-analyze/charts/chart-types/table/columns#inline-links).
+A column can render its values as the links its dimension declares in the data model.
+They show by default when a link is marked `primary` or the dimension uses `format: link`;
+otherwise, press **Link** on the column's card to turn them on. See [Inline links](/docs/explore-analyze/charts/chart-types/table/columns#inline-links).
 
 ### Inline bars
 
