@@ -190,9 +190,9 @@ wide enough.
 A column shows its values as text by default. Its card can draw them as links, inline bars,
 sparklines or images instead, with the buttons in the row under the width:
 
-- **Value** — shows the value, alone or beside a bar or sparkline. With no other button on,
-  it can't be turned off. Its setting carries over when you switch between bars and a
-  sparkline.
+- **Value** — shows the value, alone or beside a bar or sparkline, the same number the cell
+  shows without them. With no other button on, it can't be turned off. Its setting carries
+  over when you switch between bars and a sparkline.
 - **Bars** and **Sparkline** — on a numeric column. Picking one replaces the other; press the
   active one to turn it off.
 - **Link** — on a column whose dimension declares links or uses `format: link`; see
@@ -200,16 +200,6 @@ sparklines or images instead, with the buttons in the row under the width:
 - **Image** — on a column of image URLs. The image replaces the value. It's a link only with
   **Link** on and [`links`](/docs/data-modeling/dimensions#links) declared on the dimension;
   `format: link` doesn't make a thumbnail a link. See [Images](#images).
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/YV7QtYm-wMU"
-  title="Interactive tables with images and links in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
 
 <Frame>
   <img
@@ -229,6 +219,16 @@ the values show once on the group headers, so its card has none of these buttons
 **Default state** instead, which sets whether that level's groups start expanded or
 collapsed; see [Row grouping](/docs/explore-analyze/charts/chart-types/table#row-grouping).
 
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/YV7QtYm-wMU"
+  title="Interactive tables with images and links in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
 ### Inline links
 
 Turn a column's values into clickable links by declaring them in the data model, not in the
@@ -241,9 +241,11 @@ chart:
 - [`format: link`](/reference/data-modeling/dimensions#format) on the dimension, when the
   value is a URL. Use its object form to show a label instead of the URL.
 
-With **Link** on, the card has a picker for the declared link that renders on the value. It's
-unavailable when the dimension declares one link. A click on the link text opens it; a click
-elsewhere in the cell selects the cell.
+**Link** starts on when the dimension marks a link `primary` or uses `format: link`; press it
+to show the value as plain text. With links declared but none marked `primary`, press **Link**
+to turn them on. With **Link** on, a picker on the card sets which declared link renders on
+the value. The picker is unavailable when the dimension declares only one link. A click on
+the link text opens it; a click elsewhere in the cell selects the cell.
 
 <Frame>
   <img
@@ -275,7 +277,6 @@ viewers can compare rows at a glance.
 
 | Option | Description |
 |---|---|
-| **Value** | Shows the value beside the bar. Turn it off for bars alone. |
 | **Bar colors** | The colors of bars for positive and for negative values. |
 | **Auto range** | Starts each bar at zero and scales it to the column's largest value, so the smallest value still shows a bar. The default. |
 | **Manual range** | Scales the bars between the **Lower bound** and **Higher bound** you enter, in the column's units. They start at the auto range's values, so switching doesn't move the bars. |
@@ -327,7 +328,6 @@ it again yourself.
 | **Line**, **Area** or **Bar** | The sparkline's type. **Area** is the default. |
 | Color | The color of the line, area or bars. |
 | Line width | The width of the line, in pixels, for **Line** and **Area**. |
-| **Value** | Shows the row's value next to the sparkline, the same number the cell shows without it. |
 
 A row needs at least two points to draw a sparkline; with fewer, the cell shows the value.
 Sparklines run background queries, one for each time dimension and granularity in use. A
