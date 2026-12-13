@@ -42,8 +42,8 @@ A data model run can also open a
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/automations/run-results-dark.jpg" alt="Automation run with the Runs list, agent response, and Artifacts panel" />
 </Frame>
 
-Run details are private. If you don't own the automation and don't have
-**Manage all automations**, you see the list of runs but can't open one.
+If you don't own the automation and don't have **Manage all automations**, you
+see the list of runs, and a run you select shows **Run details are private**.
 
 ## Ask about a run
 
@@ -63,8 +63,8 @@ form and select **Configure**:
   Each Slack channel gets one post.
 - **Also tell them when it works again** sends a note after the next run that
   succeeds.
-- **Pause the automation after** a number of failures in a row stops it from
-  running until someone fixes it. It's off by default.
+- **Pause the automation after** a number of failures in a row pauses it until
+  someone unpauses it. It's off by default.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b12df14e-8f73-4268-95e7-991cbe192002/-/format/auto/-/quality/smart/automations-failure-light.png" alt="If it fails section of the automation form with Notify, By, Also tell them when it works again and Pause the automation after" />
@@ -87,7 +87,7 @@ Open the failed run and read why it failed, then fix the cause:
 | The results would overwrite cells that already have data. | Clear those cells, or pick another tab or start cell. |
 | The report's columns changed. | Clear the block in the sheet, or write to a new tab. |
 | The agent this automation runs on was deleted. | Pick another agent in **Runs on**. |
-| The automation's owner has no AI seat. | Give the owner an AI seat, or [take over](#take-over-an-automation) the automation. |
+| The automation's owner has no AI seat. | Give the owner a role with a [Base Role](/admin/users-and-permissions/custom-roles#base-role), or [take over](#take-over-an-automation) the automation. |
 | The spreadsheet wasn't found. | Pick a spreadsheet that exists. |
 | The results would go past the spreadsheet's cell limit. | Filter the report so it returns fewer rows. |
 | The report's query failed, or some of the dashboard's queries failed. | Open the report or dashboard to see which query failed and why. |
@@ -122,6 +122,3 @@ An automation runs as its owner, and only the owner can edit it. To change
 someone else's automation, select **Take over** on its page. You need
 **Manage all automations**. From then on, the automation runs with your data
 access, and the previous owner can no longer edit it.
-
-Only the owner can edit an automation, so to fix someone else's automation,
-take it over first.

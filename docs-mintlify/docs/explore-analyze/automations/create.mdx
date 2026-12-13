@@ -54,9 +54,9 @@ schedule in your browser's time zone, which you can change.
 Google Sheets** run without AI, so they don't count toward AI usage. The other
 templates, and every automation you create with your own instructions, are
 carried out by the agent. To change
-what such a template does beyond its inputs, select **Edit instructions**. The
-instructions become plain text that the agent carries out, and each run then
-counts toward AI usage. **Back to the template** drops your edits and brings
+what any template does beyond its inputs, select **Edit instructions**. The
+instructions become plain text that the agent carries out, so each run counts
+toward AI usage, even for the three templates that otherwise run without AI. **Back to the template** drops your edits and brings
 back the inputs.
 
 ## Describe it to the agent
@@ -132,8 +132,8 @@ formatting without changing your words.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9dcfb0c2-496a-4dff-8625-8f6e8f3524a8/-/format/auto/-/quality/smart/automations-instr-dark.png" alt="Instructions editor with written instructions and the Verify instructions and Tidy up instructions icons above it" />
 </Frame>
 
-When your deployment has [agents](/admin/ai/multi-agent) to choose from, pick
-the one that carries out the instructions in **Runs on**.
+When your deployment has several [agents](/admin/ai/multi-agent), pick the one
+that carries out the instructions under **Runs on**.
 
 After you create the automation,
 [select **Run now**](/docs/explore-analyze/automations/monitor-runs) to try it.
@@ -175,7 +175,8 @@ appear in **Webhook ready** after you save it.
 Send a `POST` to the URL with `Content-Type: application/json` and
 `Authorization: Bearer <secret>`. The run gets the JSON body as its input.
 **Show example** shows a complete request, and **Send test request** sends one
-that starts a real run.
+that starts a real run. For the responses and error codes a sender has to
+handle, see [Create an automation webhook](/api-reference/automations/create-an-automation-webhook).
 
 - If your sender retries, send the same `Webhook-Id` header with each retry of
   an event. Cube starts no second run for a repeated `Webhook-Id`.
@@ -200,9 +201,9 @@ defaults** brings back the defaults.
 | --- | --- | --- |
 | **Run time** | How long one run can take, in minutes. | The most your account allows: 30 minutes, unless an administrator lowered it with the [automation settings API](/api-reference/automation-settings/update-automation-settings). |
 | **AI usage per run** | How much AI usage one run can spend, in dollars. | The most your account allows: $10, unless an administrator lowered it. |
-| **Open change requests** | How many of its change requests can wait for review at once. | 5 |
+| **Open change requests** | How many of its change requests can wait for review at once. | The most your account allows: 5, unless an administrator changed it with the [automation settings API](/api-reference/automation-settings/update-automation-settings). |
 | **Fix merge conflicts** | When a change to the production branch conflicts with one of its open change requests, a run merges it in and resolves the conflict. Each fix counts as a run. | On |
-| **Runs per day** | How many runs events or webhook calls start in 24 hours, up to 50. Events past it start no run. Only for event and webhook triggers. | 50 |
+| **Runs per day** | How many runs its event or webhook trigger can start in 24 hours, up to 50. Events and webhook calls past it start no run. Only for event and webhook triggers. | 50 |
 
 Automations that run without AI have no AI usage or change request limits.
 
