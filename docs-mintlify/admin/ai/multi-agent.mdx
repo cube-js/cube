@@ -225,7 +225,7 @@ spaces:
 | Property | Type | Required | Description |
 | --- | --- | :---: | --- |
 | `name` | string | Yes | Unique identifier of the space. Agents and rule files refer to it by this name. |
-| `title` | string | No | The space's name in Admin. Defaults to `name`. |
+| `title` | string | No | The space's **Name** on its page in Admin. Defaults to `name`. The **Spaces** list can show another name: see [Space scope](#space-scope) and [Create a space](#create-a-space). |
 | `description` | string | No | What the space is for. |
 | `rules` | array | No | [Rules](/admin/ai/rules) of the space, listed inline. |
 | `certified_queries` | array | No | [Certified queries](/admin/ai/certified-queries) of the space, listed inline. |
@@ -273,11 +273,12 @@ records from your configuration is **reconciliation**:
   />
 </Frame>
 
-Reconciliation only creates what's missing. So you reconcile after you add a `name`, and the first time on
-each deployment. An agent belongs to one deployment. A global space is
-available to every deployment, and a space created per deployment only to its
-own. Everything else, such as `llm`, rules and certified queries, is read
-from the configuration and takes effect without reconciling.
+Reconciliation only creates what's missing, so reconcile after you add a
+`name`, and the first time on each deployment. Each deployment needs its own
+agents and per-deployment spaces, while a global space, once created, serves
+every deployment and isn't pending again. Everything else, such as `llm`,
+rules and certified queries, is read from the configuration and takes effect
+without reconciling.
 
 An agent's `space` must name a declared space. Otherwise the data model on that
 branch doesn't compile, and the error names the agent and the missing space.
@@ -365,7 +366,7 @@ Always use fiscal year starting April 1st when analyzing dates.
 ```markdown agents/certified_queries/quarterly-revenue.md
 ---
 space: sales-analytics
-description: "Apply when the user asks about quarterly revenue"
+description: Revenue of non-cancelled orders by quarter
 user_request: "What is the revenue by quarter?"
 ---
 SELECT
@@ -503,7 +504,8 @@ covers every deployment that uses it. It can't be undone. The agents keep
 working, and those not set to `memory_mode: disabled` save new memories from
 then on. Use it, for example, after memories picked up wrong figures, or after
 you switch an agent to `memory_mode: disabled`, which keeps the memories it
-already saved.
+already saved. Auto's `auto` space has no space page, so this doesn't cover
+Auto's memories: see [Memories](/admin/ai/memory-isolation#limitations).
 
 ### Delete a space
 

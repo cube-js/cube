@@ -177,8 +177,8 @@ chats. A memory can carry figures from earlier answers: see
 | `user` | Each user has their own memories. Use it when users have private context. |
 | `disabled` | The agent neither saves nor recalls memories. |
 
-`disabled` keeps the memories the agent already saved. In a multi-agent setup,
-you delete a space's memories with [Delete memories](/admin/ai/multi-agent#delete-memories).
+`disabled` keeps the memories the agent already saved. To delete them, see
+[Deleting memories](/admin/ai/memory-isolation#deleting-memories).
 
 ## Query timeout
 
@@ -255,7 +255,11 @@ suggestions:
   agent's space in Cube. An agent whose space is linked to `agents/config.yml`
   doesn't use queries certified this way. To certify into the data model, set
   the variable to `true`.
-- The agent configured at the root of `agents/config.yml` has no space page in
-  **Admin → Spaces**, so you can't delete its memories in Cube. To keep the
-  agent from using them, set `memory_mode: disabled` at the root of
-  `agents/config.yml` in its deployment.
+- Auto's `auto` space has no space page in **Admin → Spaces**, so you can't
+  delete Auto's memories in Cube. Every deployment of your account shares that
+  space. To keep Auto in a deployment from using them, set
+  `memory_mode: disabled` at the root of `agents/config.yml` in that
+  deployment. In a multi-agent setup, Auto takes no properties: set a default
+  agent and turn off **Let users choose Auto**, as
+  [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
+  describes.
