@@ -155,8 +155,9 @@ confirmation.
 Run an eval under a [security context](/docs/data-modeling/access-control/context)
 to check the answers that users with that context get, for example under
 row-level security. In the UI, pick the context in the **Security context**
-selector in the IDE toolbar, then turn on **Run with my selected security
-context** in the **Run eval** dialog. From the CLI or API, pass the context with the run (see
+selector in the IDE toolbar. In the **Run eval** dialog, pick an agent from the
+`agents` list under **Agent**, then turn on **Run with my selected security
+context**. From the CLI or API, pass the context with the run (see
 [Run evals from CI](#run-evals-from-ci)).
 
 {/* TODO: screenshot — Security context selector in the IDE toolbar */}
@@ -165,13 +166,13 @@ The context you pass is merged over your own. It applies to the ground-truth
 queries and to the queries of agents in the `agents` list of
 `agents/config.yml` (see [Multi-agent](/admin/ai/multi-agent#agents)). The
 **Auto** agent, including a single agent configured at the root of
-`agents/config.yml`, keeps your own context. So to run under a security
-context, pick an agent from the `agents` list under **Agent**, `--agent` or
-`agentName`. If `agents/config.yml` defines a single agent at its root, first
-move it into an `agents` list with a space, as described in
+`agents/config.yml`, keeps your own context. With **Auto**, the agent and the
+ground truth query different data, and the comparison means nothing. So to run
+under a security context, pick an agent from the `agents` list under
+**Agent**, `--agent` or `agentName`. If `agents/config.yml` defines a single
+agent at its root, first move it into an `agents` list with a space, as
+described in
 [What changes from the single-agent setup](/admin/ai/multi-agent#what-changes-from-the-single-agent-setup).
-With **Auto**, the agent and the ground truth query different data, and the
-comparison means nothing.
 
 Passing a security context requires the **Edit deployment**
 (`DeploymentUpdate`) or **Manage deployments (account-wide)**
@@ -276,9 +277,9 @@ To inspect an earlier run, list the runs to find its ID, then check its status
 or fetch its results:
 
 ```bash
-cube evals list "$DEPLOYMENT_ID"
-cube evals status "$DEPLOYMENT_ID" EVAL_RUN_ID
-cube evals results "$DEPLOYMENT_ID" EVAL_RUN_ID
+cube evals list DEPLOYMENT_ID
+cube evals status DEPLOYMENT_ID EVAL_RUN_ID
+cube evals results DEPLOYMENT_ID EVAL_RUN_ID
 ```
 
 See [Agent evals](/reference/cli#agent-evals) in the CLI reference.
@@ -464,16 +465,20 @@ grader compares results this way:
 
 ## Choosing a grader
 
-Keep `exact` for a question that pins its output, such as "What are our top 5
-products by revenue, highest first?". Use `ai` for a question that doesn't,
-such as "Which products sell best?". There, `exact` would fail an answer with
-a different number of rows or without one of the ground truth's columns,
-though the question never asked for particular ones.
+Keep `exact` for a question that pins its rows, such as "What are our top 5
+products by revenue?". Use `ai` for a question that doesn't, such as "Which
+products sell best?". There, `exact` would fail an answer with a different
+number of rows or without one of the ground truth's columns, though the
+question never asked for particular ones.
+
+Neither grader checks row order on its own: `exact` ignores it, and the judge
+runs only when `exact` fails. An answer with the right rows in the wrong order
+passes, even when the question asks for an order.
 
 ```yaml
 eval_questions:
   - name: top_products
-    question: What are our top 5 products by revenue, highest first?
+    question: What are our top 5 products by revenue?
     certifiedQuery: top_products
 
   - name: best_selling_products
@@ -502,9 +507,10 @@ The judge is lenient where the question is silent:
 
 It stays strict about values that disagree, a wrong grain, filter or time
 range, a breakdown where the question asked for a total or the reverse, and
-any count, order or members the question did state. It grades the data only:
-it sees both queries for context, but doesn't read the agent's text answer or
-grade SQL style.
+any count or members the question did state. It checks an order the question
+did state too, but only on an answer that `exact` already failed. It grades
+the data only: it sees both queries for context, but doesn't read the agent's
+text answer or grade SQL style.
 
 A few more things to know about the judge:
 
