@@ -221,7 +221,8 @@ cube(`events`, {
   see which pages get the most events.
 - The [join][ref-joins] links each event to the visitor's session that started
   at or before the event, as long as the visitor's next session hadn't started
-  yet. The `sessions` cube below defines these columns.
+  yet. The `sessions` cube below defines the `session_start_at` and
+  `next_session_start_at` columns that the join uses.
 - `last_event_at` is hidden. The `sessions` cube uses it for session duration.
 
 ### Group events into sessions
@@ -680,8 +681,7 @@ cube(`sessions`, {
 
 `sessions.user_id` is the user's ID for identified visitors, and the
 `anonymous_id` for the others. The link covers every session with that
-`anonymous_id`, including the ones before the visitor signed in. `users_count`
-counts the distinct users, so a user with several sessions counts once.
+`anonymous_id`, including the ones before the visitor signed in.
 
 ## Query
 
@@ -708,8 +708,6 @@ counts the distinct users, so a user with several sessions counts once.
 ```
 
 ## Result
-
-Each row shows a day's sessions and how visitors behaved in them:
 
 | Day | Sessions | Avg. duration, min | Bounce rate | Repeat sessions, % | With form submitted | Users |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
