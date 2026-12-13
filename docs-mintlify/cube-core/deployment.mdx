@@ -128,10 +128,11 @@ services:
       - cubestore_router
 ```
 
-Every image is pinned to a release, so the stack runs the same version until
-you [update it](#update-to-the-latest-version). Use the same tag for the
-`cubejs/cube` and `cubejs/cubestore` images. The project folder is mounted at
-`/cube/conf`, where Cube reads your data model and configuration files.
+The Cube and Cube Store images are pinned to a release, so the stack runs the
+same Cube version until you [update it](#update-to-the-latest-version). Use the
+same tag for the `cubejs/cube` and `cubejs/cubestore` images. The project
+folder is mounted at `/cube/conf`, where Cube reads your data model and
+configuration files.
 
 `deploy.replicas` sets the number of `cube_api` containers.
 
@@ -408,14 +409,15 @@ security context.
 
 ### Set up Cube Store
 
-Run Cube Store in production: it holds pre-aggregations, and Cube keeps its
-cache and queue there by default. Set [`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host]
-on every Cube instance to point it at the router. Keep the cache and queue in
-Cube Store, rather than setting
-[`CUBEJS_CACHE_AND_QUEUE_DRIVER`][ref-env-cache-queue-driver] to `memory`. In
-memory, each instance keeps its own, so several instances load your data source
-more, cause race conditions and serve inconsistent cached data. To scale and
-secure a Cube Store cluster, see [Running in production][ref-caching-cubestore].
+Run Cube Store in production: it holds pre-aggregations, and it holds Cube's
+cache and queue when `NODE_ENV` is `production`, as in the official Docker
+image. Set [`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on every Cube
+instance to point it at the router. Outside that image, Cube keeps the cache
+and queue in memory unless you set `NODE_ENV` to `production` or
+[`CUBEJS_CACHE_AND_QUEUE_DRIVER`][ref-env-cache-queue-driver] to `cubestore`. Keep
+them in Cube Store: in memory, each instance keeps its own, so several instances
+load your data source more, cause race conditions and serve inconsistent cached
+data. To scale and secure a Cube Store cluster, see [Running in production][ref-caching-cubestore].
 
 Some data sources stage a pre-aggregation in the database before Cube Store
 ingests it. For them, Cube needs write access to a dedicated schema in the
