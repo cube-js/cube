@@ -34,7 +34,10 @@ specific deployment: go to **Settings** in the sidebar, then
 turns on the MDX API and the [DAX API][ref-dax-api] together. The DAX API and
 MDX API connect through the SQL API, so **Enable SQL API** must be on too.
 
-{/* TODO: screenshot — Enable DAX API and MDX API toggle under Settings → Configuration */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/021fa6d1-50d0-4357-ae46-3c0c2dba2578/-/format/auto/-/quality/smart/mdx-api-toggle-light.png" alt="Configuration page in deployment settings with the Enable SQL API and Enable DAX API and MDX API toggles turned on" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ab23f1a2-8568-4ed2-ad78-1ae6bf54964e/-/format/auto/-/quality/smart/mdx-api-toggle-dark.png" alt="Configuration page in deployment settings with the Enable SQL API and Enable DAX API and MDX API toggles turned on" />
+</Frame>
 
 ### Performance considerations
 
@@ -95,7 +98,10 @@ select **From Database → From Analysis Services**. As the server name, enter t
 MDX API URL, including the `/cubejs-api/v2/mdx` path. You can copy it from the
 **MDX API** tab of **Settings → API credentials**.
 
-{/* TODO: screenshot — MDX API tab of Settings → API credentials with the server URL */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c67cd81e-52cb-4111-a5e8-dbdc80345149/-/format/auto/-/quality/smart/mdx-api-credentials-light.png" alt="MDX API tab of the API credentials page with the XMLA endpoint, username and password, each with a copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/79461e9b-1c7a-4596-9b90-018fed322d14/-/format/auto/-/quality/smart/mdx-api-credentials-dark.png" alt="MDX API tab of the API credentials page with the XMLA endpoint, username and password, each with a copy button" />
+</Frame>
 
 Then, under **Log on credentials**, enter the user name and password from the same
 **MDX API** tab. Do this on a deployment that uses NTLM too: NTLM checks connections
@@ -229,7 +235,10 @@ set up Kerberos and NTLM on the **Settings → Power BI** page of your deploymen
 [Kerberos][ref-kerberos] and [NTLM][ref-ntlm] for the service account, SPN and keytab
 steps.
 
-{/* TODO: screenshot — Settings → Power BI page with the XMLA service account settings */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4712fe17-dd84-4a8a-8fa0-395b881f057a/-/format/auto/-/quality/smart/power-bi-settings-page-light.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/549e7c92-7072-4ab3-87cb-4db0ee8044a4/-/format/auto/-/quality/smart/power-bi-settings-page-dark.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+</Frame>
 
 To connect Power BI Desktop as yourself, with your own Cube permissions, save a [personal
 credential in Windows][ref-ntlm-desktop] or use a [personal connection URL][ref-personal-urls].

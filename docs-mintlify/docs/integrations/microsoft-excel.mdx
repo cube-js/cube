@@ -255,6 +255,10 @@ keeps going if you navigate away and back; refreshes are written one sheet at
 a time, so a workbook with many sheets refreshes noticeably slower than a
 single placement.
 
+<Frame>
+  <img src="https://lgo0ecceic.ucarecd.net/cd2cd131-4684-4abd-a1f5-1e7d9a067512/-/format/auto/-/quality/smart/excel-refresh-all-run.png" alt="Workbook home of the Cube for Excel pane during Refresh all, with one exploration Refreshing, one Queued, one with No changes, and the 1 of 3 refreshed footer with the Stop button" />
+</Frame>
+
 If you've edited a placement's cells by hand since it last refreshed, its
 range turns red and shows a pencil icon on the workbook home and in the
 list of explorations that opens from the exploration's name at the top of
@@ -281,10 +285,15 @@ targets the wrong cell.
 </Frame>
 
 If an exploration has filters applied, an admin can turn on **Show applied filters
-in reports** (Settings → Spreadsheet Add-ins) to make the filter state
-visible on the sheet itself. When enabled, a summary of active filters is
+in reports** under **Admin → Settings → Spreadsheet add-ins** to make the filter
+state visible on the sheet itself. When enabled, a summary of active filters is
 added above the table, and filtered columns are marked "(filtered)" in
 their header, both when the exploration is inserted and after **Refresh**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bef9770f-903d-4544-924b-5f80f398c6e7/-/format/auto/-/quality/smart/excel-applied-filters-setting-light.png" alt="Spreadsheet add-ins section of the admin settings with the Show applied filters in reports switch" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/46b420ae-54cc-41a0-93f0-ceac38a73a7a/-/format/auto/-/quality/smart/excel-applied-filters-setting-dark.png" alt="Spreadsheet add-ins section of the admin settings with the Show applied filters in reports switch" />
+</Frame>
 
 A single exploration can depart from that default: the **Applied filters**
 control on the editor's **Display** tab takes precedence over the inherited
