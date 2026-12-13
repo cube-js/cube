@@ -103,10 +103,6 @@ To rotate a key, [add a new key](#add-a-key), then
 [rebuild the partitions](#rebuild-partitions) so Cube Store encrypts them with
 it. Keep the old key until no partition uses it.
 
-The refresh worker usually rebuilds only some partitions of an
-[incremental pre-aggregation][ref-pre-aggs-incremental]. Rebuild the rest
-manually.
-
 ### Check which key a partition uses
 
 Query `system.tables` in Cube Store, with [Source SQL in Explore][ref-explore-source-sql]
@@ -174,7 +170,6 @@ one. [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
 [link-base64]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#rebuild-partitions
-[ref-pre-aggs-incremental]: /reference/data-modeling/pre-aggregations#incremental
 [ref-sql-runner]: /docs/data-modeling/sql-runner#querying-data-sources
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-audit-log]: /admin/monitoring/audit-log

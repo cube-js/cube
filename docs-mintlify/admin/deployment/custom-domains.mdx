@@ -1,18 +1,18 @@
 ---
 title: Custom domains
-description: Serve a deployment's HTTP APIs on a domain you own by adding a CNAME record at your DNS provider and setting the domain in the deployment's settings.
+description: Serve a deployment's REST, GraphQL, DAX and MDX APIs on a domain you own by adding a CNAME record at your DNS provider and setting the domain in the deployment's settings.
 ---
 
 Each deployment gets a generated domain, such as
-`colossal-crowville.gcp-us-central1.cubecloudapp.dev`, and serves its HTTP APIs
-there. With a custom domain, the deployment also serves them on a domain you
-own, such as `insights.acme.dev`. You can use it to give applications that call
-the REST (JSON) API or the GraphQL API, and tools that connect over the DAX API
-or the MDX API, an address under your own name.
+`colossal-crowville.gcp-us-central1.cubecloudapp.dev`, and serves its REST
+(JSON), GraphQL, DAX and MDX APIs there. With a custom domain, the deployment
+also serves them on a domain you own, such as `insights.acme.dev`, so the
+applications and tools that connect to them can use an address under your own
+name.
 
-A custom domain doesn't cover the [SQL API][ref-sql-api]: it keeps its own host,
-which you can find by clicking **API credentials** on the deployment's
-**Status** page.
+A custom domain doesn't cover the [SQL API][ref-sql-api] or the
+[Chat API][ref-chat-api]: each keeps its own host, which you can find by
+clicking **API credentials** on the deployment's **Status** page.
 
 <Note>
 
@@ -103,3 +103,4 @@ domain still doesn't respond after 15 minutes, click **Contact us** in the
 
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-chat-api]: /reference/embed-apis/chat-api
