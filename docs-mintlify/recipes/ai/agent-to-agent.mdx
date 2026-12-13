@@ -43,7 +43,10 @@ text.
 - The **Chat API URL** of the Cube agent. Copy it from its settings in
   **Admin → Agents**.
 
-  {/* TODO: screenshot — agent settings in Admin → Agents with the Chat API URL field */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2c1c65d1-4a76-4356-bc7f-a4dcf8558806/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-light.png" alt="Agent settings, Chat API section with the Chat API URL field" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9952e190-0141-495b-86c5-3b61c50c82bf/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-dark.png" alt="Agent settings, Chat API section with the Chat API URL field" />
+  </Frame>
 - An [API key][ref-api-keys] of an admin user, scoped to all deployments or to
   the Cube agent's deployment. The Chat API acts on behalf of other users, so a
   non-admin user's key is rejected.
@@ -66,11 +69,17 @@ in the environment before you run it.
 ```python
 import json
 import os
+import threading
+from collections import defaultdict
+from contextlib import nullcontext
 
 import requests
 
 CUBE_CHAT_API_URL = os.environ["CUBE_CHAT_API_URL"]
 CUBE_API_KEY = os.environ["CUBE_API_KEY"]
+
+# One lock per chat, so a chat gets one question at a time
+chat_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
 
 def query_cube_agent(
@@ -84,22 +93,29 @@ def query_cube_agent(
     if chat_id:
         payload["chatId"] = chat_id
 
-    response = requests.post(
-        chat_api_url,
-        headers={"Authorization": f"Api-Key {CUBE_API_KEY}"},
-        json=payload,
-        stream=True,
-    )
-    response.raise_for_status()
+    with chat_locks[chat_id] if chat_id else nullcontext():
+        response = requests.post(
+            chat_api_url,
+            headers={"Authorization": f"Api-Key {CUBE_API_KEY}"},
+            json=payload,
+            stream=True,
+        )
+        response.raise_for_status()
+        lines = list(response.iter_lines())
 
     answer = ""
     in_current_turn = False
-    for line in response.iter_lines():
+    for line in lines:
         if not line:
             continue
         message = json.loads(line)
         if message.get("error"):
             raise RuntimeError(f"Cube agent error: {message['error']}")
+        if message.get("id") == "__queued__":
+            raise RuntimeError(
+                "The Cube agent is busy with another question in this chat. "
+                "Ask this question in a new chat, without chat_id."
+            )
         if message.get("id") == "__cutoff__":
             chat_id = message["state"]["chatId"]
             in_current_turn = True
@@ -109,6 +125,7 @@ def query_cube_agent(
             and message.get("content")
             and not message.get("isDelta")
             and not message.get("toolCall")
+            and not message.get("isStructuredResponse")
         ):
             answer = message["content"]
 
@@ -128,6 +145,12 @@ function reads it like this:
 - **Failures arrive in the stream.** The response status is `200` even when
   authentication fails or the run stops before it finishes. A line with an
   `error` field reports it, so the function raises an exception.
+- **A chat answers one question at a time.** A question sent while the chat's
+  turn is still running is queued. Its response has a `__queued__` line and no
+  answer, and the answer can stream on the earlier question's response, where
+  the function would return it as that question's answer. So the function sends
+  a chat one question at a time, and raises an exception on a `__queued__` line,
+  which another process using the same chat can still cause.
 
 See the [Chat API reference][ref-chat-api-response] for every field in the
 stream.

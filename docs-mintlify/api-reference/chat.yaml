@@ -66,8 +66,8 @@ paths:
         `isDelta: true`.
 
 
-        Provide `input` to send a new message. Omit `input` (with a `chatId`) to retrieve the
-        current
+        Provide `input` to send a new message. Omit `input` and `messageId` (with a `chatId`) to
+        retrieve the current
 
         thread state. If `chatId` is omitted a new thread is created and its id is returned on the
 
@@ -153,8 +153,8 @@ paths:
             schema:
               $ref: '#/components/schemas/ChatRequest'
         description: >-
-          Chat request. Provide `input` to send a new message, or omit it together with a `chatId`
-          to retrieve the current thread state.
+          Chat request. Provide `input` to send a new message, or send a `chatId` without `input`
+          or `messageId` to retrieve the current thread state.
         required: false
       responses:
         '200':
@@ -419,7 +419,8 @@ paths:
         '403':
           description: >-
             AI features aren't enabled for the account's plan. The Allow AI features in embeds
-            setting doesn't cause it: it refuses with an authentication and session error.
+            setting doesn't cause it: a request it refuses gets a JSON-RPC error object with HTTP
+            status `200`.
         '429':
           description: The account has reached its AI usage limit.
         '503':
@@ -513,8 +514,8 @@ components:
           type: array
         input:
           description: >-
-            User's message/question. If omitted, returns the current thread state for the provided
-            `chatId`.
+            User's message/question. If omitted together with `messageId`, returns the current thread
+            state for the provided `chatId`.
           type: string
         isDefaultBranch:
           description: >-
@@ -602,10 +603,10 @@ components:
           description: >-
             The [session settings](/embedding/iframe/feature-visibility#session-settings) that
             Generate Session takes. The Chat API acts on two of them. `allowAi: false` refuses the
-            request with an authentication and session error, and without `allowAi` the account's
+            request with a JSON-RPC error object and HTTP status `200`, and without `allowAi` the account's
             **Allow AI features in embeds** setting decides. `timezone` applies when
             `sessionSettings.timezone` has no usable value. With Cube token authentication, only
-            `timezone` is used.
+            `timezone` is used, and **Allow AI features in embeds** still applies.
           properties:
             allowAi:
               type: boolean

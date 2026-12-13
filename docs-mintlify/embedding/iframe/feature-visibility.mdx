@@ -76,7 +76,8 @@ body: JSON.stringify({
 <Note>
 The [Chat API](/reference/embed-apis/chat-api) takes this object as
 `sessionSettings.settings`. With an API key it acts on `allowAi` and `timezone`
-in it, and with a Cube token only on `timezone`. Its own
+in it, and with a Cube token only on `timezone`. With a Cube token, the account's
+**Allow AI features in embeds** setting decides whether AI is on. The Chat API's own
 `sessionSettings.timezone` wins when both are sent. There, a time zone applies
 whether user time zones are on or off.
 </Note>

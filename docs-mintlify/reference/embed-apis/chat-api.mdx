@@ -341,7 +341,7 @@ All fields are optional, except `sessionSettings` with
 | `sessionSettings.groups` | string[] | Names of the groups the user belongs to. |
 | `sessionSettings.securityContext` | object | The security context of the agent's queries for this user. With a Cube token, see [Security context in the request body](#security-context-in-the-request-body). |
 | `sessionSettings.timezone` | string | The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube never infers it from `securityContext` or `userAttributes`. Without a usable value, `settings.timezone` applies. Without either, queries run in the account-wide time zone while [user time zones](/admin/time-zones#turn-it-on) are on, and in the deployment's default time zone while they're off. |
-| `sessionSettings.settings` | object | The [session settings](/embedding/iframe/feature-visibility#session-settings) that [Generate Session][ref-generate-session] takes. The Chat API acts on two of them. `allowAi: false` refuses the request with an [authentication and session error](#errors), and without `allowAi` the account's **Allow AI features in embeds** setting decides. `timezone` applies when `sessionSettings.timezone` has no usable value. With a Cube token, only `timezone` is used. |
+| `sessionSettings.settings` | object | The [session settings](/embedding/iframe/feature-visibility#session-settings) that [Generate Session][ref-generate-session] takes. The Chat API acts on two of them. `allowAi: false` refuses the request with an [authentication and session error](#errors), and without `allowAi` the account's **Allow AI features in embeds** setting decides. `timezone` applies when `sessionSettings.timezone` has no usable value. With a Cube token, only `timezone` is used, and **Allow AI features in embeds** still applies. |
 | `activeBranchName` | string | The branch of the deployment to run the agent's queries against. Omit it to use production. |
 | `isDefaultBranch` | boolean | Whether `activeBranchName` is the production branch. Defaults to `false` when `activeBranchName` is set, and to `true` when it isn't. |
 | `streamRunStatus` | boolean | Set to `true` to get the setup phase of the turn as `__status__` frames. See [Run status](#run-status). Defaults to `false`. |
@@ -522,7 +522,7 @@ the message instead of starting a second turn. The response holds a
 The agent answers queued messages when the running turn ends, or during it,
 after its next tool call. That answer streams on the running turn's response
 when it is still open. Otherwise, [read the thread](#request-body) (send
-`chatId` without `input`) to get it. After an [abort](#abort-endpoint), queued
+`chatId` without `input` or `messageId`) to get it. After an [abort](#abort-endpoint), queued
 messages wait, and the agent answers them with the user's next message.
 
 A thread holds up to 50 queued messages. A message over the limit is rejected
@@ -1092,7 +1092,7 @@ The request body has:
 
 The endpoint answers `204 No Content`, with no body, as soon as it has sent the
 abort. It also answers `204` when the turn has already finished, or was
-already aborted.
+already aborted. A body without `chatId` gets `400 Bad Request`.
 
 The aborted turn's response has already returned `200`, so it doesn't fail.
 Instead, its stream sends an `__aborted__` frame:
@@ -1162,8 +1162,9 @@ HTTP status `200`, as the only line of the response. They cover a missing or
 invalid credential, a missing `sessionSettings`, an unknown agent, a `chatId`
 that doesn't exist or belongs to another user, a rejected `sessionSettings`
 field, and AI turned off for the user: `allowAi: false` in
-`sessionSettings.settings`, or, without `allowAi`, **Allow AI features in
-embeds** turned off for the account:
+`sessionSettings.settings`, or **Allow AI features in embeds** turned off for
+the account, when a request with an API key sends no `allowAi` and on every
+request with a Cube token:
 
 ```json
 {"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"sessionSettings are required when using Api-Key authentication"}}
