@@ -7,18 +7,15 @@ description: Trigger Cube queries and pre-aggregation builds from Prefect workfl
 workflows. [Prefect Cloud][prefect-cloud] is a fully managed service for
 Prefect.
 
-This guide demonstrates how to setup Cube and Prefect to work together so that
-Prefect can push changes from upstream data sources to Cube via the
-[Orchestration API][ref-orchestration-api].
+Set up Cube and Prefect so that Prefect can push changes from upstream data
+sources to Cube through the [Orchestration API][ref-orchestration-api].
 
 ## Tasks
 
 In Prefect, each workflow is represented by flows, Python functions decorated
 with a `@flow` decorator. Flows include calls to tasks, Python functions
 decorated with a `@task` decorator, as well as to child flows. Tasks represent
-distinct pieces of work executed within a flow. They can perform various jobs:
-poll for some precondition, perform extract-load-transform (ETL), or trigger
-external systems like Cube.
+distinct pieces of work executed within a flow.
 
 Integration between Cube and Prefect is enabled by the
 [`prefect-cubejs`][github-prefect-cubejs] package.
@@ -63,7 +60,9 @@ pip install prefect-cubejs
 ## Configuration
 
 Pre-aggregation builds need the `jobs` API scope, which no request has by
-default. Enable it as described in [Orchestration API][ref-orchestration-api-config].
+default. To enable it, set [`CUBEJS_DEFAULT_API_SCOPES`][ref-env-api-scopes] on
+your Cube deployment to `meta,data,graphql,sql,jobs`: the default scopes plus
+`jobs`.
 
 Create a new workflow named `cube_query.py` with the following contents. The
 `run_query` task takes a Cube query in the `query` option.
@@ -117,7 +116,7 @@ cube_build_workflow()
 
 ## Running workflows
 
-Now, you can run these workflows:
+Run the workflows:
 
 ```bash
 python cube_query.py
@@ -135,4 +134,4 @@ python cube_build.py
 [ref-ref-jobs-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-orchestration-api]: /reference/orchestration-api
-[ref-orchestration-api-config]: /reference/orchestration-api#configuration
+[ref-env-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes

@@ -26,17 +26,13 @@ Every endpoint except the health checks takes these headers:
 ## `{base_path}/v1/load`
 
 `GET` or `POST`. Runs a query and returns the result. Use `POST` when the query
-is too long for a URL.
+is too long for a URL. The endpoint needs the `data` API scope.
 
 | Parameter | Description | Required |
 | --- | --- | --- |
 | `query` | A [query][ref-query-format], or an array of queries. With `GET`, it's URL-encoded JSON | Yes |
 | `queryType` | Set to `multi` to send an array of queries or a query with [`compareDateRange`][ref-compare-date-range]. Each query in an array needs a time dimension with a granularity, and all of them must use the same granularity | No |
 | `cache` | The [cache control][ref-cache-control] strategy. Default: `stale-if-slow` | No |
-
-`POST /v1/subscribe` and `GET /v1/subscribe` take the same parameters and return
-the same response. The [JavaScript SDK][ref-js-sdk] uses them for
-`subscribe()`. Both endpoints need the `data` API scope.
 
 Set `responseFormat` inside the [query][ref-query-format] to choose the layout
 of `data`:
@@ -48,6 +44,10 @@ of `data`:
 If the query takes too long, the response is `{"error": "Continue wait"}`. Send
 the same request again until you get the result (see
 [`Continue wait`][ref-continue-wait]).
+
+`{base_path}/v1/subscribe` takes `GET` and `POST` with the same parameters, needs
+the same scope, and returns the same response. The [JavaScript SDK][ref-js-sdk]
+uses it for `subscribe()`.
 
 ### Response
 
@@ -87,9 +87,9 @@ specific build (`targetTableName`) and `refreshKeyValues` are returned only in
 
 </Note>
 
-Numbers come back as strings, as the database driver returns them, so that no
-precision is lost. To get JavaScript numbers, use the `castNumerics` option of
-the [JavaScript SDK][ref-js-sdk-load-options] (see
+Numbers come back as the database driver returns them. Most drivers return
+strings, so that no precision is lost. To get JavaScript numbers, use the
+`castNumerics` option of the [JavaScript SDK][ref-js-sdk-load-options] (see
 [Retrieving numeric values on the front-end][ref-recipe-cast-numerics]).
 
 With `queryType` set to `multi`, the response is `{ queryType, results,
@@ -178,7 +178,8 @@ curl \
 `GET` or `POST`. Returns the SQL that Cube generates for a query, without running
 it. Use it to debug a query, to see how Cube translates it, or to show the SQL to
 your users. Running that SQL yourself skips Cube's cache, and when `external` is
-`true`, it reads a Cube Store table, not your data source.
+`true`, it reads a Cube Store table, not your data source. The endpoint needs the
+`sql` API scope.
 
 | Parameter | Description | Required |
 | --- | --- | --- |
@@ -209,13 +210,13 @@ The response has a `sql` object with these properties:
 
 | Property | Description |
 | --- | --- |
-| `status` | `ok`, or `error` if the query can't be planned the way you asked |
+| `status` | `ok`, or `error` when the query needs post-processing: Cube returns no SQL for it |
 | `sql` | A two-element array: the generated query with parameter placeholders, and its parameters. Absent on `error` |
 | `query_type` | `regular` for a [regular query][ref-regular-queries], `post_processing` for a query with [post-processing][ref-query-wpp], `pushdown` for a query with [pushdown][ref-query-wpd] |
 | `error` | Why the query can't be planned. Only on `error` |
 
-For example, with `disable_post_processing=true`, a query that can only run with
-post-processing returns `error`.
+Set `disable_post_processing=true` to plan such a query with pushdown instead. A
+query that can't be pushed down still returns `error`.
 
 In both formats, a [`WATERMARKS`][ref-watermarks] parameter shows as
 `__cube_watermark__:<cube>.<group>`, because Cube sets its value only when the
@@ -253,7 +254,7 @@ The response, shortened:
 }
 ```
 
-A SQL API query with post-processing, planned with and without it:
+A SQL API query that needs post-processing returns `error`:
 
 ```bash
 curl \
@@ -273,6 +274,8 @@ curl \
   }
 }
 ```
+
+With `disable_post_processing=true`, it's planned with pushdown:
 
 ```bash
 curl \
@@ -507,7 +510,8 @@ spells them out, and then adds the new ones.
 - `old` can't be empty. An empty `new` removes the `old` filters.
 
 A filter is a single filter or an `and`/`or` group, as in the
-[REST (JSON) API query format][ref-filters-format]. The limits on a request:
+[REST (JSON) API query format][ref-filters-format]. These rules apply to the
+filters in a request:
 
 - At most 500 filters. Filters inside a group count, and a `contains`,
   `startsWith` or `endsWith` filter, or its negation, counts once per value.
@@ -602,7 +606,8 @@ curl \
 to build a query UI or to find out what can be queried. It leaves out cubes,
 views and members that aren't [public][ref-cubes-public], except in
 [development mode][ref-dev-mode] and to the Playground. In Cube, the
-[Metadata API](#metadata-api) adds data lineage.
+[Metadata API](#metadata-api) adds data lineage. The endpoint needs the `meta`
+API scope.
 
 | Parameter | Description | Required |
 | --- | --- | --- |
@@ -1604,9 +1609,8 @@ curl \
 ### `{base_path}/v1/model-export` {#model-export}
 
 `POST`. Exports the whole data model for catalog integrations that need lineage through
-base cubes that data access policies hide. This endpoint exports every cube,
-view, measure, and dimension in the compiled model selected by the request's
-security context. It includes private definitions and those that
+base cubes that data access policies hide. The request's security context
+selects the data model. The export includes private definitions and those that
 [data access policies][ref-dap] hide from metadata requests, with source-table and
 column lineage, member references, and join SQL. Data access policies still apply
 to queries.
@@ -1626,8 +1630,8 @@ Request body:
 | `cubes` | `array` | Array of cube names to export | No |
 | `views` | `array` | Array of view names to export | No |
 
-If neither filter is provided, all cubes and views are exported. If either filter
-is provided, only entities named in the supplied filters are exported.
+If neither filter is provided, all cubes and views are exported. Otherwise, only
+the cubes and views that the filters name are exported.
 
 Query parameters:
 
