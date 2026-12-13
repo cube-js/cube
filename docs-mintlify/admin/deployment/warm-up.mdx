@@ -74,10 +74,11 @@ each time a new API instance starts, including when
 ## Pre-aggregation warm-up
 
 Without warm-up, the refresh worker builds [pre-aggregations][ref-pre-aggs]
-after the new build starts taking requests. Until a pre-aggregation is built,
-queries can't use it: they go to the data source, which is slower, or fail in
-[rollup-only mode][ref-rollup-only]. Depending on the volume of data, building
-a pre-aggregation takes from seconds to minutes.
+after the new build starts taking requests. Until a new or changed
+pre-aggregation is built, the queries it would serve
+[fail][ref-unbuilt-pre-aggs] with `No pre-aggregation partitions were built
+yet`. Depending on the volume of data, building a pre-aggregation takes from
+seconds to minutes.
 
 With pre-aggregation warm-up, Cube builds and refreshes every pre-aggregation
 with a scheduled refresh before the new API instances start. It builds them for
@@ -142,10 +143,13 @@ page, and the previous build keeps serving requests. Check **Resources & logs**:
   of the new build being ready, the warm-up runs out of time. To deploy without
   waiting, turn off **Warm-up pre-aggregations before deploying API** and deploy
   a new build: the refresh worker then builds the pre-aggregations after the new
-  build takes requests.
+  build takes requests. Until it builds them, queries that new or changed
+  pre-aggregations would serve fail.
 
-In both cases, about 24 hours after the new build is ready, **Pre-Aggregations
-warm up** shows the `Timeout` status, and the notice goes away.
+About 24 hours after the new build is ready, the notice goes away and
+**Pre-Aggregations warm up** shows the `Timeout` status, even if the warm-up
+failed earlier. From then on, look for an error in the `warmup-job` logs before
+you turn warm-up off.
 
 ## Limitations
 
@@ -160,7 +164,7 @@ warm up** shows the `Timeout` status, and the notice goes away.
 [ref-dynamic-data-model]: /docs/data-modeling/dynamic
 [ref-multitenancy]: /embedding/multitenancy#give-each-tenant-its-own-data-model
 [ref-pre-aggs]: /docs/pre-aggregations
-[ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
+[ref-unbuilt-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations

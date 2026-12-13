@@ -110,9 +110,8 @@ it. Keep the old key until no partition uses it.
 
 ### Check which key a partition uses
 
-Query `system.tables` in Cube Store, with [Source SQL in Explore][ref-explore-source-sql]
-on the **Cube Store** data source, or with [SQL Runner][ref-sql-runner] on the
-`cache` data source.
+Query `system.tables` in Cube Store with [Source SQL in Explore][ref-explore-source-sql]
+on the **Cube Store** data source.
 
 For a partition encrypted with a key, the `extension` column contains that
 key's **ID** and **Name**, such as
@@ -175,7 +174,6 @@ one. [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
 [link-base64]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#rebuild-partitions
-[ref-sql-runner]: /docs/data-modeling/sql-runner#querying-data-sources
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-dedicated]: /admin/deployment/deployment-types#dedicated
