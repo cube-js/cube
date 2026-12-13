@@ -92,9 +92,7 @@ return `404` until you turn OIDC on:
 
 ## Enabling OIDC for your account {#enabling-oidc-for-your-tenant}
 
-You need to be an admin. Turn the issuer on, create a token config for each
-audience, set up trust on the cloud side, and point each deployment at its
-identity.
+You need to be an admin.
 
 <Steps>
   <Step title="Turn on the issuer">
@@ -300,8 +298,7 @@ token from a file. Its path differs between deployments, development mode
 and **Test connection**, so don't write it by hand. Set **Target env var** to
 the environment variable that the system reads, and Cube sets it to the right
 path everywhere. For Snowflake, that's `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`;
-leave the password unset. `AWS`, `GCP` and `Azure` configs need no target
-variable, because Cube sets the variables their SDKs read.
+leave the password unset.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/snowflake-token-config-dialog-light.png" alt="Create OIDC token config dialog for Snowflake: Custom audience type, the Snowflake account URL as the custom audience, a Target env var of CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH, and a custom claim scp set to session:role-any." />
@@ -364,9 +361,10 @@ Azure, first add `{component}` to the
 in `:component:cube_store`. On AWS and GCP, one role or service account can
 serve Cube Store in every deployment, such as an AWS role that matches
 `cube:deployment:*:component:cube_store`, and Cube Store keeps each
-deployment's data under its own path. On Azure, add a federated credential for
-each deployment's Cube Store, and give it an app registration of its own,
-because Cube Store gets every role of its app registration. See the guide for
+deployment's data under its own path. On Azure, give Cube Store an app
+registration of its own, so that Cube API, which signs in as the deployment's
+app registration, doesn't also get the CSPS container's role. Then add a
+federated credential to it for each deployment's Cube Store. See the guide for
 your cloud:
 
 - [AWS](/admin/deployment/oidc/aws#cube-store-csps-bucket)
