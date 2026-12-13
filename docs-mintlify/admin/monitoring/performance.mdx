@@ -89,7 +89,10 @@ auto-scaling to 3 API instances covers them:
 In the next deployment, the load seldom drops below 4 API instances and stays at 6 or
 more for much of the day. So, raise the minimum auto-scaling limit to 6 API instances.
 The load also often reaches
-the maximum of 10, where auto-scaling can't add instances, so raise the maximum too:
+the maximum of 10, where auto-scaling can't add instances. 10 is the highest
+maximum you can set yourself, so on the Enterprise plan, [contact
+us][cube-contact-us] to raise it, or move the deployment to a higher [deployment
+tier][ref-scalability-tier]:
 
 <Frame>
   <img
@@ -260,6 +263,8 @@ pre-aggregations refresh late:
 [ref-query-history]: /admin/monitoring/query-history#inspecting-api-queries
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
+[ref-scalability-tier]: /admin/deployment/scalability#raise-throughput-with-a-higher-tier
+[cube-contact-us]: https://cube.dev/contact
 [ref-scalability-cube-store]: /admin/deployment/scalability#sizing-cube-store-workers
 [ref-auto-sus]: /admin/deployment/auto-suspension
 [ref-shared]: /admin/deployment/deployment-types#shared
