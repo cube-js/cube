@@ -433,9 +433,7 @@ up to the last event instead, drop `+ INTERVAL '30 minutes'`. Group sessions by
 
 A bounced session has a single event, a page view or a custom event. A repeat
 session is any session of a visitor after their first one. `is_bounced` and
-`is_first` are [boolean dimensions][ref-dimension-types]. `bounced_count` counts
-the sessions where `is_bounced` is true, and `repeat_count` the sessions where
-`is_first` is false:
+`is_first` are [boolean dimensions][ref-dimension-types]:
 
 <CodeGroup>
 
@@ -519,8 +517,7 @@ cube(`sessions`, {
 
 </CodeGroup>
 
-`bounce_rate` and `repeat_percent` are [calculated measures][ref-calculated-measures]
-that divide by the number of sessions.
+`bounce_rate` and `repeat_percent` are [calculated measures][ref-calculated-measures].
 
 ### Find sessions with a specific event
 
@@ -580,8 +577,8 @@ To list those sessions instead, query `sessions.session_id` with a filter on
 Sessions so far belong to anonymous visitors. When your app identifies a
 visitor, usually on sign-in, Segment writes a row to `identifies` that links
 their `anonymous_id` to a `user_id`. The `identifies` cube keeps the latest
-`user_id` for each `anonymous_id`, so each session joins at most one user, and
-`sessions` joins to it:
+`user_id` for each `anonymous_id`, so each session joins at most one user. The
+`sessions` cube joins to `identifies`:
 
 <CodeGroup>
 
@@ -684,8 +681,7 @@ cube(`sessions`, {
 `sessions.user_id` is the user's ID for identified visitors, and the
 `anonymous_id` for the others. The link covers every session with that
 `anonymous_id`, including the ones before the visitor signed in. `users_count`
-counts the distinct users, so a user with several sessions counts once, and
-`average_sessions_per_user` divides the sessions by it.
+counts the distinct users, so a user with several sessions counts once.
 
 ## Query
 
