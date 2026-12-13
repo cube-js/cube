@@ -104,8 +104,8 @@ repository.
 
 Both tabs have the same two optional fields:
 
-- **Default branch** is the branch Cube deploys to production. Leave it empty
-  to use the repository's default branch.
+- **Default branch** is the production branch: the one Cube deploys to
+  production. Leave it empty to use the repository's default branch.
 - **Project directory (for monorepos)** is the path to the Cube project when
   it isn't at the root of the repository, such as `analytics/cube`. Cube checks
   that the directory holds a `model` or `schema` folder, and shows *Data model
@@ -115,7 +115,7 @@ Both tabs have the same two optional fields:
 
 Once Cube connects to the repository, it shows the **Cube Git webhook URL**.
 Copy it, and add a webhook with this URL in your repository's settings. Enable
-push events for it, so that a push to the default branch, or to a branch
+push events for it, so that a push to the production branch, or to a branch
 already added to Cube, starts a build.
 
 <Frame>
