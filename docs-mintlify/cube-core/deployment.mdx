@@ -170,11 +170,21 @@ server {
 ```
 
 Put the certificate, with its full chain, and its private key in the `ssl`
-folder of the project, as `cert.pem` and `key.pem`. To get a free certificate
-from [Let's Encrypt][link-letsencrypt] and renew it automatically, see [NGINX
-and Let's Encrypt with Docker][medium-letsencrypt-nginx]. Let's Encrypt's HTTP
-challenge needs NGINX to answer on port 80: publish port 80 on `nginx` and add
-the port-80 `server` block from that guide to `nginx/cube.conf`.
+folder of the project, as `cert.pem` and `key.pem`.
+
+To get a free certificate from [Let's Encrypt][link-letsencrypt] instead and
+renew it automatically, follow [NGINX and Let's Encrypt with
+Docker][medium-letsencrypt-nginx]. Applied to this stack, the guide:
+
+- adds a `certbot` service that renews the certificate every 12 hours
+- mounts two folders into both `certbot` and `nginx`: the challenge webroot at
+  `/var/www/certbot` and the certificates at `/etc/letsencrypt`
+- publishes port 80 on `nginx` and adds a port-80 `server` block to
+  `nginx/cube.conf` that answers the challenge from `/var/www/certbot`
+- reloads NGINX every 6 hours, so that it serves the renewed certificate
+- points `ssl_certificate` and `ssl_certificate_key` at `fullchain.pem` and
+  `privkey.pem` in `/etc/letsencrypt/live/cube.my-domain.com/`, in place of the
+  `ssl` folder
 
 The server accepts TLS 1.2 and 1.3 only and uses the NGINX default ciphers. The
 `Upgrade` and `Connection` headers pass WebSocket connections through, for
