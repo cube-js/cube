@@ -320,8 +320,9 @@ docker compose restart nginx
 ```
 
 If you [extended the Docker image](#extend-the-docker-image), set the same tag in
-the `FROM` line of its `Dockerfile` and rebuild the image first. Docker Compose
-can't pull an image that exists only on the host, so run
+the `FROM` line of its `Dockerfile` and rebuild the image first with
+`docker build --pull`, so that it picks up the latest image for that tag. Docker
+Compose can't pull an image that exists only on the host, so run
 `docker compose pull --ignore-pull-failures` instead of `docker compose pull`.
 
 To get patch releases without editing the file, pin a minor tag such as `v1.8`
@@ -368,7 +369,7 @@ ssl
 Build the image:
 
 ```bash
-docker build -t <YOUR-USERNAME>/cube-custom-image .
+docker build --pull -t <YOUR-USERNAME>/cube-custom-image .
 ```
 
 Then switch the `cube_api` and `cube_refresh_worker` services in
