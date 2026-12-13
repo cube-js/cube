@@ -207,7 +207,7 @@ LIMIT 5;
 Please note that, even if `product_description` is in the inner selection, it isn't
 evaluated in the final query as it isn't used in any way.
 
-## Joining views on a shared dimension
+## Joining views on a common dimension {#joining-views-on-a-shared-dimension}
 
 When you join two views on a dimension that resolves to the **same underlying
 cube member** and group by that dimension, Cube doesn't perform a row-level
@@ -239,7 +239,7 @@ next to a measure belongs in the view through its [join path][ref-join-paths],
 not in a join between views.
 
 Write a multi-fact query as one common table expression (CTE) per view,
-aggregated by the shared dimension, and join the CTEs on it:
+aggregated by the common dimension, and join the CTEs on it:
 
 ```sql
 WITH o AS (
@@ -260,7 +260,7 @@ FULL JOIN r ON r.city = o.city
 
 Each CTE is a [regular query][ref-queries-regular] against one view, so every
 measure is aggregated before the join and nothing fans out. [Joining views on a
-shared dimension](#joining-views-on-a-shared-dimension) produces the same
+common dimension](#joining-views-on-a-shared-dimension) produces the same
 subquery-then-join query from a single `SELECT`.
 
 - Put filters inside the CTE they apply to, as `WHERE status = 'completed'`

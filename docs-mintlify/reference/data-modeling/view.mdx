@@ -820,9 +820,9 @@ expression, so a view measure needs no [`multi_stage`][ref-ref-multi-stage].
 This also holds for cubes that don't join to each other at all; see
 [multi-fact views][ref-multi-fact-views].
 
-In a query that uses a [shared view dimension](#shared), a `multi_stage` view
-measure built on measures from includes that remap it fails. If the measure
-doesn't need `multi_stage`, remove it. If it needs `multi_stage` for
+A `multi_stage` view measure fails in a query that uses a [shared view
+dimension](#shared) when the measure is built on measures whose includes remap
+that dimension. If the measure doesn't need `multi_stage`, remove it. If it needs `multi_stage` for
 `time_shift`, `group_by`, `reduce_by` or `rank` and reads one role, define it on
 the cube and include it in that role's include.
 

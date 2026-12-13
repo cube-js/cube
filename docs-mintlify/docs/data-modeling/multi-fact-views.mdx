@@ -27,6 +27,14 @@ with every return of that customer, and inflate every count and sum. A
 multi-fact query avoids this: Cube aggregates each fact on its own and then
 joins the aggregated results on the common dimensions.
 
+## Prerequisites
+
+[Count one fact in several roles](#one-fact-in-several-roles) and [Combine
+facts without a common dimension cube](#facts-with-dimensions-of-their-own) use
+shared view dimensions. They need Cube v1.8.39 or later and Tesseract, the
+default SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract]
+set to `false`, a query that uses a shared view dimension fails.
+
 ## Define the cubes {#how-to-model-it}
 
 In this model, each fact cube joins `customers` and `dates` with a
@@ -727,10 +735,6 @@ served by its own [pre-aggregation][ref-pre-aggregations]: a rollup of
 [Limitations](#limitations) for queries that shared view dimensions don't
 support.
 
-Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default SQL
-planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
-`false`, a query that uses a shared view dimension fails.
-
 ## Combine facts without a common dimension cube {#facts-with-dimensions-of-their-own}
 
 Two facts don't need a common dimension cube to be combined. If each fact has
@@ -959,11 +963,11 @@ to the same cube member, and the query groups by exactly the join key.
 
 ## Limitations
 
-- In a query that uses a shared view dimension, a `multi_stage` view measure
-  built on measures from includes that remap it fails. If the measure doesn't
-  need `multi_stage`, remove it. If it needs `multi_stage` for `time_shift`,
-  `group_by`, `reduce_by` or `rank` and reads one role, define it on the cube
-  and include it in that role's include.
+- A `multi_stage` view measure fails in a query that uses a shared view
+  dimension when the measure is built on measures whose includes remap that
+  dimension. If the measure doesn't need `multi_stage`, remove it. If it needs
+  `multi_stage` for `time_shift`, `group_by`, `reduce_by` or `rank` and reads
+  one role, define it on the cube and include it in that role's include.
 - An [ungrouped query][ref-ungrouped-query] that uses a shared view dimension
   fails when its measures come from includes that remap it to different
   dimensions.

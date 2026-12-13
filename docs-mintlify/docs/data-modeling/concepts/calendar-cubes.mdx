@@ -306,7 +306,9 @@ its own `join_path`, e.g., `subscriptions.purchase_calendar` and
 To count purchases and cancellations side by side by one date, include
 `subscriptions` in the view once per role and map a [shared view
 dimension][ref-view-shared] to the calendar date of each role. See [one fact in
-several roles][ref-multi-fact-roles].
+several roles][ref-multi-fact-roles]. The shared view dimension doesn't keep
+granularities defined with `sql`, so a query by `month` gets Gregorian months;
+see [Limitations](#limitations).
 
 ## Granularities {#overriding-granularities}
 
