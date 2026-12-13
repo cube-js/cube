@@ -5,7 +5,7 @@ description: Provide a library of trusted SQL queries that the agent uses as ref
 
 Certified queries are pre-approved SQL queries that the agent treats as a **library of trusted examples**. They guide the agent toward correct business logic and well-formed query patterns without restricting it to a fixed set of queries.
 
-Certified queries are configured as code in your [data model repository](/admin/ai#agent-configuration), alongside your cubes and views, or [added in the UI](#adding-certified-queries-in-the-ui).
+Certified queries are configured as code in your [data model repository](/admin/ai#agent-configuration), alongside your cubes and views, or [added in the UI](#adding-certified-queries-in-the-ui). You can [review all of them](#reviewing-all-certified-queries) on one page in Admin.
 
 <Note>
 The agent is not limited to running only certified queries. When answering a user request, the agent may:
@@ -79,7 +79,7 @@ Certified queries inlined at the root of `agents/config.yml` are attached to the
 
 ## Adding certified queries in the UI
 
-You can add certified queries to a space without changing the data model repository. Go to **Admin → Spaces**, open a space, and click **Certified queries**. The page lists the certified queries of the space. Click a query to edit it, unless the space is configured in YAML (see below).
+You can add certified queries to a space without changing the data model repository. Go to **Admin → Spaces**, open a space, and click **Certified queries**. The page lists the certified queries of the space. Click a query to edit it.
 
 To add a query, click **Create certified query** and fill in the fields:
 
@@ -105,8 +105,66 @@ While **Description** is empty, the agent suggests a one-sentence description on
 The suggestion needs AI to be enabled for your account, and the space must be scoped to a deployment or used by an agent on one.
 
 <Note>
-If a space is configured in `agents/config.yml`, its **Certified queries** page has no **Create certified query** button. The agent uses the certified queries from the YAML configuration. Queries added in the UI stay listed, and you can view or delete them, but the agent doesn't use them.
+If a space is defined in `agents/config.yml`, the agent uses only the certified queries from the data model. The space's **Certified queries** entry opens [Certified content](#reviewing-all-certified-queries) filtered to that space. Queries added to the space in the UI show as **Not used** there, and you can delete them or add them to the data model.
 </Note>
+
+## Reviewing all certified queries
+
+**Admin → Certified content** lists every certified query of a deployment: those defined in the data model on the deployment's production branch, and those added in the UI to the deployment's spaces. Choose the deployment with the **Deployment** picker. Only admins see this page, and it needs AI to be enabled for your account.
+
+{/* TODO: video — Admin → Certified content: search and filter every certified query, inspect one, and add a Not used query to the data model (GTM-363) */}
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/ai/certified-queries/certified-content-page-light.png"
+    alt="Certified content page with the Deployment picker, the search box, the Space and Status filters, and certified queries from two spaces, one of them Not used"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/ai/certified-queries/certified-content-page-dark.png"
+    alt="Certified content page with the Deployment picker, the search box, the Space and Status filters, and certified queries from two spaces, one of them Not used"
+  />
+</Frame>
+
+The table lists the newest certified queries first, with these columns:
+
+- **Name** — the user request, with the description under it.
+- **Space** — the space the query belongs to.
+- **Status** — **Not used** if the agent ignores the query.
+- **Certified by** and **Certified** — who certified the query and when. For a query in its own Markdown file, these come from the file's first commit. For a query added in the UI, **Certified** is the date it was added. Queries inlined in YAML show neither.
+
+Use the search box to find a query by its user request, description, space, or SQL. The **Space** and **Status** filters narrow the list further. They're kept in the page URL, so you can share a filtered list.
+
+A query added in the UI to a space that is defined in `agents/config.yml` shows as **Not used**: the agent reads the certified queries of that space from the data model only.
+
+If Cube can't read the data model, an alert says so, and the page lists only the queries added in the UI.
+
+### Inspecting a certified query
+
+Click a query to see its SQL, its space, its source, and who certified it and when. The source is the file that defines the query, or **Console** for a query added in the UI. Icons next to the space and the source open related pages:
+
+- **Ask in chat** opens the deployment's home page with the user request in the chat box, on the agent of that space.
+- **Open in the data model** opens the file that defines the query in the IDE.
+- **Edit in space** opens the space's **Certified queries** page, where you can edit a query added in the UI.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/ai/certified-queries/certified-query-inspect-not-used-light.png"
+    alt="Dialog of a Not used certified query with its space, source, certification date and status, its SQL, and the Delete and Add to data model buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/ai/certified-queries/certified-query-inspect-not-used-dark.png"
+    alt="Dialog of a Not used certified query with its space, source, certification date and status, its SQL, and the Delete and Add to data model buttons"
+  />
+</Frame>
+
+For a **Not used** query, the dialog has two more buttons:
+
+- **Delete** removes the query.
+- **Add to data model** opens the query as a Markdown file, with its space in the frontmatter. Choose a file name, and Cube writes the file to `agents/certified_queries/` on a new `certify-*` branch. Your active branch doesn't change. The agent uses the query once you merge that branch into the production branch.
 
 ## Writing effective certified queries
 
