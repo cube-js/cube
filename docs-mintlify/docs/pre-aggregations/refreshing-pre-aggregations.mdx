@@ -1,18 +1,21 @@
 ---
 title: Refreshing pre-aggregations
-description: Run the refresh worker that builds pre-aggregations and keeps them up to date, tune how much it builds at once, and build pre-aggregations over a dedicated connection.
+description: Run the refresh worker so that pre-aggregations are built before queries need them and rebuilt on schedule, tune it, and build pre-aggregations over a dedicated connection.
 ---
 
 The _refresh worker_ is the Cube instance that builds pre-aggregations and
-rebuilds them when their [`refresh_key`][ref-refresh-strategy] changes. By
-default, API instances only read the pre-aggregations that the refresh worker
-has built. Running the refresh worker as a separate instance keeps builds from
-slowing down queries.
+rebuilds them when their [`refresh_key`][ref-refresh-strategy] changes. Run one
+so that queries never wait for a build. Outside development mode, API
+instances only read the pre-aggregations that the refresh worker has built.
+Until the refresh worker has built the pre-aggregation that a query matches,
+the query fails with [`No pre-aggregation partitions were built
+yet`][ref-no-partitions-built].
 
-In Cube, Dedicated and Multi-cluster [deployments][ref-deployment-types] run
-their own refresh worker. Shared deployments don't, and build pre-aggregations
-only on demand. When you run Cube Core yourself, you start the refresh worker
-yourself.
+Dedicated and Multi-cluster [deployments][ref-deployment-types] in Cube run
+their own refresh worker. Shared deployments don't: they build a
+pre-aggregation when a query needs it, so the first such query waits for the
+build.
+When you run Cube Core yourself, you start the refresh worker yourself.
 
 ## Run a refresh worker
 
@@ -24,52 +27,115 @@ instances, and point it at the same Cube Store with
 so that API instances read the tables it builds. [Deployment][ref-core-deployment]
 shows a full setup.
 
-A refresh worker also answers queries sent to it, so a single instance can do
-both, for example while you try Cube out.
-
 When `CUBEJS_REFRESH_WORKER` isn't set, an instance refreshes pre-aggregations
 unless `NODE_ENV` is `production`. The Cube Docker images set `NODE_ENV` to
 `production`, so in them, only the instances where you set
 `CUBEJS_REFRESH_WORKER=true` refresh pre-aggregations.
 
-A [`scheduled_refresh_timer`][ref-scheduled-refresh-timer] of `true` or a
-number in the configuration file also makes an instance a refresh worker, even
-one with `CUBEJS_REFRESH_WORKER=false`. If your API instances share the
-configuration file with the refresh worker, set it to a number and set
+Also configure these, or queries won't find the pre-aggregations they need:
+
+- **Time zones.** A pre-aggregation serves only queries in the time zone it was
+  built for, and the refresh worker builds pre-aggregations for `UTC` only by
+  default. List every time zone that your queries use in
+  [`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones)
+  on the refresh worker.
+- **Schema.** If you set
+  [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema),
+  set the same value on API instances, so that they look for the tables where
+  the refresh worker builds them.
+- **Tenants.** In a [multitenant][ref-multitenancy] deployment, list your
+  tenants' security contexts in
+  [`scheduled_refresh_contexts`][ref-scheduled-refresh-contexts], so that the
+  refresh worker builds each tenant's pre-aggregations.
+
+A refresh worker also answers queries sent to it, so a single instance can do
+both, for example while you try Cube out. In production, run it as a separate
+instance, so that builds don't slow down queries.
+
+## Set how often pre-aggregations rebuild
+
+A pre-aggregation's [`refresh_key`][ref-refresh-key] sets how often the refresh
+worker rebuilds it. For example, this pre-aggregation is rebuilt once an hour:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    pre_aggregations:
+      - name: revenue_by_month
+        # ...
+        refresh_key:
+          every: 1 hour
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  pre_aggregations: {
+    revenue_by_month: {
+      // ...
+      refresh_key: {
+        every: `1 hour`
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+To rebuild only when the data changes, give `refresh_key` a `sql` query instead
+(see [Refresh strategy][ref-refresh-strategy]).
+
+The refresh worker checks refresh keys every 30 seconds. To change this
+interval, set [`scheduled_refresh_timer`][ref-scheduled-refresh-timer]. The
+`refresh_key` still decides when a pre-aggregation rebuilds, but a rebuild can
+wait up to one interval. When API instances load the same configuration file,
+also set
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
-to `true` on every instance: the number then only sets the interval, and only
-the instances with `CUBEJS_REFRESH_WORKER=true` refresh pre-aggregations.
+to `true` on every instance. Otherwise, the option makes each of them a refresh
+worker too.
 
-Outside development mode and Shared deployments, an API instance doesn't build
-pre-aggregations. If the pre-aggregation that
-matches a query hasn't been built yet, the query fails with [`No
-pre-aggregation partitions were built yet`][ref-no-partitions-built] until the
-refresh worker builds it. To let an API instance build pre-aggregations on
-demand, set
+## Build missing pre-aggregations on API instances
+
+Outside development mode, an API instance doesn't build pre-aggregations. To let
+it build them on demand, set
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
-to `true` on it. It then builds a missing pre-aggregation while it answers the
-query, and answers from an outdated one while it rebuilds it in the background.
+to `true` on it. Such an instance builds a missing pre-aggregation while it
+answers the query, so the query waits for the build. When a pre-aggregation is
+outdated, it answers from it and rebuilds it in the background.
 
-## Configuration
+## Keep several pre-aggregations consistent
 
-These environment variables change what the refresh worker does. Set them on
-the refresh worker:
+When several pre-aggregations read source tables that load in batches, put them
+in a [refresh group][ref-refresh-groups]. Queries then read all of them at the
+same load, so a dashboard never shows one rollup from the latest load next to
+another from the load before. Queries switch to a new load once every
+pre-aggregation in the group is built for it.
+
+To set up a refresh group, define it in a cube's [`refresh_groups`][ref-cube-refresh-groups] with a
+`watermark` query that returns the latest load, such as the time it finished.
+Then add cubes to the group with [`refresh_group`][ref-cube-refresh-group]. [Refresh
+groups][ref-refresh-groups] shows a full example.
+
+## Tune the refresh worker {#configuration}
+
+These environment variables change how much the refresh worker builds at once
+and how it handles failures. Set them on the refresh worker:
 
 | Environment variable | What it controls | Default |
 | --- | --- | --- |
 | [`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency) | How many pre-aggregation build queries run against a data source at once. | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) (or `CUBEJS_DS_<NAME>_CONCURRENCY`) for the data source, then the driver's default |
-| [`CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_queries_per_app_id) | How many pre-aggregations are built at once for each app ID, in a [multitenant][ref-multitenancy] deployment. | The lowest pre-aggregation build queue concurrency (1 on the first refresh run) |
-| [`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones) | The time zones to build pre-aggregations for. A pre-aggregation serves only queries in the time zone it was built for. | `UTC` |
-| [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema) | The schema that holds pre-aggregation tables. | `dev_pre_aggregations` in development mode, `prod_pre_aggregations` otherwise |
+| [`CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_queries_per_app_id) | How many pre-aggregations are built at once for each app ID, in a [multitenant][ref-multitenancy] deployment. | The lowest pre-aggregation build queue concurrency |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query to the data source, including a build query, can run. | `10m` |
 | [`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`](/reference/configuration/environment-variables#cubejs_pre_aggregations_backoff_max_time) | The longest wait, in seconds, between retries of a failed build. | `600` |
-| [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch) | Whether to drop pre-aggregation tables that nothing touched within `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`: no rebuild, refresh worker check, unforced build job or query on an instance that builds pre-aggregations. | `true` |
+| [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch) | Whether to drop pre-aggregation tables that weren't touched within [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout), a day by default, such as tables the data model no longer builds. | `true` |
 
-Set the same `CUBEJS_PRE_AGGREGATIONS_SCHEMA` on API instances, so that they
-look for the tables where the refresh worker builds them. List every time zone
-that your queries use in `CUBEJS_SCHEDULED_REFRESH_TIMEZONES`.
-
-## Pre-aggregation data source
+## Build pre-aggregations over a dedicated connection {#pre-aggregation-data-source}
 
 By default, Cube builds a data source's pre-aggregations over the same
 connection that it uses for queries. You can give the builds a dedicated
@@ -101,44 +167,30 @@ CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_DB_PASS=analytics-preagg-pass
 The dedicated connection takes every connection variable of the data source
 with the segment added, such as `_DB_PORT` and `_DB_SSL`, and driver-specific
 ones such as `CUBEJS_PRE_AGGREGATIONS_JDBC_URL`,
-`CUBEJS_PRE_AGGREGATIONS_AWS_REGION` or the export bucket variables. For a
-named data source, variables of the `DB_`, `JDBC_`, `AWS_`, `DATABASE` and
-`FIREBOLT_` families take the segment. The dedicated connection always uses the
-data source's driver, so `CUBEJS_PRE_AGGREGATIONS_DB_TYPE` has no effect.
+`CUBEJS_PRE_AGGREGATIONS_AWS_REGION` or the export bucket variables. It always
+uses the data source's driver, so `CUBEJS_PRE_AGGREGATIONS_DB_TYPE` has no
+effect. A build is still cancelled at `CUBEJS_DB_QUERY_TIMEOUT`, and with most
+drivers, sooner if `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` is lower. Both
+default to `10m`, so to let builds run longer, raise both.
 
 Cube runs the build queries over the dedicated connection. It still runs
 [`refresh_key`][ref-refresh-strategy] and build range queries over the data
-source's own connection. It reads pre-aggregations stored in the data source
-over that connection too, so the dedicated connection must reach the same
-database.
+source's own connection. Queries read a pre-aggregation that's stored in the
+data source, rather than in Cube Store, over that connection too. For such a
+pre-aggregation, the dedicated connection must write to the same database.
 
-<Warning>
-
-Any variable with the segment turns on the dedicated connection, even a
-misspelled one. Each variable is then read on its own: an unset one falls back
-to the driver's default, not to its `CUBEJS_DB_*` counterpart. So configure the
-dedicated connection in full. If you set only `CUBEJS_PRE_AGGREGATIONS_DB_HOST`,
-builds connect to that host with the driver's default user and password.
-
-</Warning>
-
-[`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema),
-[`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder),
-[`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`](/reference/configuration/environment-variables#cubejs_pre_aggregations_backoff_max_time),
-[`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`](/reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match)
-and [`CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_orchestrator_id_from_router)
-share the prefix but don't turn on the dedicated connection. Other variables
-with the prefix do.
+Configure the dedicated connection in full. Each of its variables is read on its
+own: an unset one falls back to the driver's default, not to its `CUBEJS_DB_*`
+counterpart. If you set only `CUBEJS_PRE_AGGREGATIONS_DB_HOST`, builds connect
+to that host with the driver's default user and password. Any variable with the
+segment turns on the dedicated connection, even a misspelled one. Settings such
+as `CUBEJS_PRE_AGGREGATIONS_SCHEMA` share the prefix but don't turn it on: the
+[reference entry][ref-env-preagg-db] lists them.
 
 A custom [`driver_factory`][ref-config-driver-factory] takes precedence over
 these variables. If you configure both, Cube builds pre-aggregations over the
 `driver_factory` connection and logs a `Pre-aggregation driver conflict`
-warning.
-
-## Refresh groups
-
-The refresh worker also checks [refresh groups](/docs/pre-aggregations/refresh-groups),
-which keep several pre-aggregations at a consistent state across a batch load.
+message.
 
 ## Troubleshooting
 
@@ -154,28 +206,40 @@ The refresh worker might log this warning:
 }
 ```
 
-The refresh worker starts a refresh run on an interval, which
-[`scheduled_refresh_timer`][ref-scheduled-refresh-timer] sets: 30 seconds by
-default, and 60 seconds (`60000` milliseconds) in this example. This warning means that the previous run was still
-going when the next one was due, so the refresh worker is overloaded: you have
-many [tenants][ref-multitenancy], many pre-aggregations or partitions to check,
-or both. When the long run ends, Cube logs a `Refresh Scheduler Long Execution`
-warning with its duration.
+It means that a refresh run was still going when the next one was due, so the
+refresh worker is overloaded: you have many [tenants][ref-multitenancy], many
+pre-aggregations or partitions to check, or both. The `60000` in the warning is
+the `scheduled_refresh_timer` interval in milliseconds, here set to 60 seconds.
+When the long run ends, Cube logs a `Refresh Scheduler Long Execution` warning
+with its duration.
 
 To reduce the load:
 
 - Cut the number of partitions. A [lambda pre-aggregation][ref-lambda] can
   serve a long build range with fewer partitions.
 - Give each run more time with a longer `scheduled_refresh_timer`, so that a
-  run can finish before the next one is due. If API instances share the
-  configuration file, set `CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY` too
-  (see [Run a refresh worker](#run-a-refresh-worker)), or every instance
-  becomes a refresh worker.
+  run can finish before the next one is due (see [Set how often pre-aggregations
+  rebuild](#set-how-often-pre-aggregations-rebuild)).
 - With multitenancy, split the tenants across several Cube deployments, each
   with its own refresh worker. In Cube, a [Multi-cluster
   deployment][ref-production-multi-cluster] does this for you.
 
+## Limitations
+
+- The Vertica driver always connects with the `CUBEJS_DB_*` variables, so a
+  dedicated connection has no effect on a Vertica data source.
+- A Materialize data source reads `CUBEJS_DB_SSL` and
+  `CUBEJS_DB_MATERIALIZE_CLUSTER` without the segment, so its dedicated
+  connection uses the same SSL setting and cluster as the data source.
+- Cube looks for the dedicated connection of some named data sources under the
+  wrong variable names. This happens when a part of the name after an
+  underscore is `db`, `jdbc`, `aws` or `firebolt`, or starts with `database`,
+  as in `sales_db`. To give such a data source a dedicated connection, name it
+  without these parts, such as `sales`.
+
 [ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
+[ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
+[ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
 [ref-no-partitions-built]: /docs/pre-aggregations/getting-started-pre-aggregations#no-pre-aggregation-partitions-were-built-yet
 [ref-scheduled-refresh-timer]: /reference/configuration/config#scheduled_refresh_timer
 [ref-deployment-types]: /admin/deployment/deployment-types
@@ -185,3 +249,7 @@ To reduce the load:
 [ref-production-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-config-driver-factory]: /reference/configuration/config#driver_factory
+[ref-scheduled-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
+[ref-cube-refresh-groups]: /reference/data-modeling/cube#refresh_groups
+[ref-cube-refresh-group]: /reference/data-modeling/cube#refresh_group
+[ref-env-preagg-db]: /reference/configuration/environment-variables#cubejs_pre_aggregations_db_
