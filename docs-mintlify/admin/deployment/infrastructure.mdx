@@ -3,8 +3,7 @@ title: Infrastructure options
 description: Choose where your deployments run, find which IP addresses to allowlist for Cube, and find your deployment's region.
 ---
 
-Every deployment runs in a region, and each region uses one of four
-infrastructure options. The options differ in who shares compute and network
+Every deployment runs on one of four infrastructure options. The options differ in who shares compute and network
 with your deployments and where your data at rest is stored. Use this page to
 choose an option for your security and isolation needs, to allowlist Cube's IP
 addresses in systems you own, and to find your region when you set up private
@@ -17,8 +16,8 @@ connectivity or contact support.
 | [Single-tenant with CSPS](#dedicated-infrastructure-with-csps) | A VPC for your account only, in Cube's cloud account | In your object store | Enterprise plan with the single-tenant add-on |
 | [BYOC](#byoc) | In your cloud account | In your cloud account | Add-on on the Enterprise plan |
 
-You choose the infrastructure by choosing a region when you [create a
-deployment][ref-create-deployment]. In the wizard's first step, pick a cloud
+You choose multi-tenant, single-tenant or BYOC infrastructure by choosing a
+region when you [create a deployment][ref-create-deployment]. In the wizard's first step, pick a cloud
 provider, then a region under **Select a region**. The list has the
 multi-tenant regions of that provider and the single-tenant and BYOC regions
 set up for your account. You can't move a deployment to another region later:
@@ -100,7 +99,8 @@ Available on the [Enterprise plan](https://cube.dev/pricing) with the
 With customer-supplied pre-aggregation storage (CSPS), Cube Store reads and
 writes pre-aggregations in an object store you provide, so all data at rest
 stays in your infrastructure. All Cube components still run in your
-single-tenant VPC on Cube's side. Use it when your data at rest must stay in
+single-tenant VPC on Cube's side. CSPS is turned on for a deployment in a
+single-tenant region, not for the region as a whole. Use it when your data at rest must stay in
 your own cloud account, for example for highly sensitive business or personal
 data. See [Pre-aggregation storage][ref-csps] to set it up.
 
@@ -197,8 +197,8 @@ infrastructure and BYOC, where the AI Engineer runs in the region:
 ## Regions {#understanding-cube-cloud-region}
 
 A region is the cloud infrastructure that hosts a deployment: a cloud provider,
-a geographic region of that provider, and one of the infrastructure options
-above. You need your deployment's region identifier when you set up [private
+a geographic region of that provider, and whether the region is multi-tenant,
+single-tenant or BYOC. You need your deployment's region identifier when you set up [private
 connectivity][ref-private-connectivity] or [OIDC][ref-oidc] trust policies, and
 when you contact [support][ref-support].
 

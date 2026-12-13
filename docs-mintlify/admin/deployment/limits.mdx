@@ -50,8 +50,7 @@ us][cube-contact-us] for details.
 
 A [Multi-cluster deployment][ref-multi-cluster] runs 2 to 10 clusters, set
 with **Number of clusters**. On the Enterprise plan, [contact
-us][cube-contact-us] for more. Multi-cluster deployments are available on the
-Premium and Enterprise plans.
+us][cube-contact-us] for more.
 
 ### Queries per day
 
@@ -70,6 +69,8 @@ you can see that the usage limit is reached on its **Status** page. Cube checks 
 about once an hour, so a deployment can run some queries over the limit before
 it pauses.
 
+{/* TODO: screenshot — Status page of a Starter deployment with the usage limit reached notice */}
+
 To keep querying, upgrade to the Premium plan, which has no daily limit. On the
 Starter plan, you can also [switch][ref-deployment-types] a Shared deployment
 to a Dedicated one, which allows more queries per day.
@@ -78,14 +79,23 @@ to a Dedicated one, which allows more queries per day.
 
 [Query History][ref-query-history] records up to a daily number of queries
 and keeps them for its retention period. On the Free plan, it records 1,000
-queries per day across the account and keeps them for 1 day. On other plans,
-both depend on the deployment's [Query History tier][ref-query-history-tiers].
-On paid plans, a Shared deployment always uses the XS tier.
+queries per day across the account and keeps them for 1 day. On paid plans,
+both depend on the deployment's [Query History tier][ref-query-history-tiers],
+and a Shared deployment always uses the XS tier.
 
 When the daily limit is reached, queries keep running, but Query History stops
 recording them until the next day and shows a **Query History limit exceeded**
-banner. To record more queries or keep them longer, choose a larger tier in the
-deployment's **Settings**.
+banner. To record more queries or keep them longer:
+
+- **Dedicated deployment:** choose a larger **Query History Tier** in
+  **Settings → Configuration**. You can choose up to M yourself; for L and XL,
+  [contact support][ref-support].
+- **Shared deployment on a paid plan:** [switch][ref-deployment-types] it to a
+  Dedicated deployment, then choose a larger tier.
+- **Free plan:** upgrade to [another plan][ref-pricing], which allows Dedicated
+  deployments.
+
+{/* TODO: screenshot — Settings → Configuration with the Query History Tier picker */}
 
 ### Audit Log {#data-collected-and-retained-by-audit-log}
 
@@ -155,8 +165,7 @@ You exceeded your Cube Store cluster cache & queue rate limit. Please consider u
 
 To get more headroom, split the workload across a [Multi-cluster
 deployment][ref-multi-cluster], or turn on [Multi-router Cube
-Store][ref-multi-router] on it. Each cluster, and each router with Multi-router
-Cube Store, has its own quotas.
+Store][ref-multi-router] on it.
 
 ## Pre-aggregation storage per Cube Store worker {#pre-aggregation-storage}
 
