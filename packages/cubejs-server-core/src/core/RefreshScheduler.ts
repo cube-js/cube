@@ -194,8 +194,23 @@ export class RefreshScheduler {
   // When each context and set of time zones last updated its snapshots
   protected readonly refreshGroupSnapshotUpdatedAt = new LRUCache<string, number>({ max: 10000 });
 
-  // Snapshot updates build jobs ask for, by security context, time zones and groups
+  // Snapshot updates build jobs ask for, by app, security context, time zones and groups
   protected readonly refreshGroupJobUpdates = new Map<string, { again: boolean, done: Promise<void> }>();
+
+  // One server core serves several apps, which can share a security context: keys name the
+  // app's compiler and orchestrator too
+  protected readonly instanceIds = new WeakMap<object, number>();
+
+  protected nextInstanceId = 0;
+
+  protected instanceId(instance: object): number {
+    let id = this.instanceIds.get(instance);
+    if (id === undefined) {
+      id = this.nextInstanceId++;
+      this.instanceIds.set(instance, id);
+    }
+    return id;
+  }
 
   public constructor(
     protected readonly serverCore: CubejsServerCore,
@@ -817,7 +832,7 @@ export class RefreshScheduler {
     } finally {
       // Workers split the partitions but each one checks every partition of a group, so one does it
       if (queryingOptions.workerIndices.includes(0)) {
-        const key = JSON.stringify([context.securityContext, queryingOptions.timezones]);
+        const key = JSON.stringify([this.instanceId(compilerApi), context.securityContext, queryingOptions.timezones]);
         const updatedAt = this.refreshGroupSnapshotUpdatedAt.get(key);
         const now = Date.now();
         // A pass that stops to wait for a build updates at most once per interval, not to delay the build
@@ -1023,7 +1038,17 @@ export class RefreshScheduler {
     timezones: string[],
     refreshGroups: string[],
   ): Promise<void> {
-    const key = JSON.stringify([context.securityContext, [...timezones].sort(), [...refreshGroups].sort()]);
+    const [compilerApi, orchestratorApi] = await Promise.all([
+      this.serverCore.getCompilerApi(context),
+      this.serverCore.getOrchestratorApi(context),
+    ]);
+    const key = JSON.stringify([
+      this.instanceId(compilerApi),
+      this.instanceId(orchestratorApi),
+      context.securityContext,
+      [...timezones].sort(),
+      [...refreshGroups].sort(),
+    ]);
     const running = this.refreshGroupJobUpdates.get(key);
     if (running) {
       running.again = true;
@@ -1033,7 +1058,6 @@ export class RefreshScheduler {
     const update = { again: false, done: Promise.resolve() };
     update.done = (async () => {
       try {
-        const compilerApi = await this.serverCore.getCompilerApi(context);
         const concurrency = (await this.getSchedulerConcurrency(this.serverCore, context)) || 1;
 
         const check = () => this.updateRefreshGroupSnapshots(context, compilerApi, {
@@ -1176,7 +1200,14 @@ export class RefreshScheduler {
       partitionsWithDependencies.flatMap(({ partitions, dependencies }) => dependencies.concat(partitions))
     ));
     const dataSources = R.uniq(descriptions.map(({ dataSource }) => dataSource || 'default')).sort();
-    const key = JSON.stringify([context.securityContext, [...timezones].sort(), dataSources]);
+    const compilerApi = await this.serverCore.getCompilerApi(context);
+    const key = JSON.stringify([
+      this.instanceId(compilerApi),
+      this.instanceId(orchestratorApi),
+      context.securityContext,
+      [...timezones].sort(),
+      dataSources,
+    ]);
     const build = {
       tableNames: new Set(descriptions.map(({ tableName }) => tableName)),
       preAggregations,

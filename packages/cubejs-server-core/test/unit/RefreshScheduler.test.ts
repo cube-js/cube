@@ -664,6 +664,14 @@ class TestRefreshScheduler extends RefreshScheduler {
   public updateRefreshGroupSnapshots(...args: Parameters<RefreshScheduler['updateRefreshGroupSnapshots']>) {
     return super.updateRefreshGroupSnapshots(...args);
   }
+
+  public updateRefreshGroupsAfterQueue(...args: Parameters<RefreshScheduler['updateRefreshGroupsAfterQueue']>) {
+    return super.updateRefreshGroupsAfterQueue(...args);
+  }
+
+  public updateRefreshGroupsOfBuild(...args: Parameters<RefreshScheduler['updateRefreshGroupsOfBuild']>) {
+    return super.updateRefreshGroupsOfBuild(...args);
+  }
 }
 
 /**
@@ -1772,6 +1780,39 @@ cubes:
 
     expect(checks()).toEqual([[['UTC'], ['Orders.etl']]]);
     expect(refreshScheduler.manualBuildQueueWatches.size).toBe(0);
+  });
+
+  test('Builds of two apps that share a security context are watched and checked apart', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    const scheduler = setupScheduler({ repository: repositoryWithRefreshGroup, skipAssertSecurityContext: true });
+    const { refreshScheduler, serverCore, compilerApi } = scheduler;
+    refreshScheduler.manualBuildQueuePollInterval = 200;
+    const otherCompilerApi = new CompilerApi(repositoryWithRefreshGroup, async () => 'postgres', { logger: testLogger });
+    jest.spyOn(serverCore, 'getCompilerApi')
+      .mockImplementation(async context => (context.authInfo?.app === 'other' ? otherCompilerApi : compilerApi));
+    const ctx = { authInfo: { app: 'one' }, securityContext: {}, requestId: 'refresh-group-app-one' };
+    const otherCtx = { authInfo: { app: 'other' }, securityContext: {}, requestId: 'refresh-group-app-other' };
+    const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
+    const preAggregations = await refreshScheduler.preAggregationPartitions(ctx, {
+      timezones: ['UTC'],
+      preAggregations: [{ id: 'Orders.daily' }],
+    });
+
+    // Each app's build ends in its own watch, under its own context
+    const ofBuild = jest.spyOn(refreshScheduler, 'updateRefreshGroupsOfBuild').mockResolvedValue(undefined);
+    await Promise.all([ctx, otherCtx].map(context => refreshScheduler.updateRefreshGroupsAfterQueue(
+      context, orchestratorApi, ['UTC'], preAggregations
+    )));
+    expect(ofBuild.mock.calls.map(([context]) => context.requestId).sort())
+      .toEqual(['refresh-group-app-one', 'refresh-group-app-other']);
+
+    // Each app's check after build jobs runs with its own compiler
+    const update = jest.spyOn(refreshScheduler, 'updateRefreshGroupSnapshots').mockResolvedValue(true);
+    await Promise.all([ctx, otherCtx].map(context => refreshScheduler.updateRefreshGroupSnapshotsAfterJobs(
+      context, ['UTC'], ['Orders.etl']
+    )));
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update.mock.calls.map(args => args[1])).toEqual(expect.arrayContaining([compilerApi, otherCompilerApi]));
   });
 
   test('A manual build of pre-aggregations in no refresh group checks no group', async () => {
