@@ -143,6 +143,26 @@ module.exports = {
 
 </CodeGroup>
 
+A header in `headers` replaces the value Cube would send for the same header,
+whatever the case of its name. Use it to change the headers Cube sends by
+default, such as `X-Presto-User`, or `X-Presto-Source` to change the source that
+Presto records for Cube's queries, `nodejs-client` by default. To change only
+the source, you can also return `source` from `driver_factory`. Some headers
+replace values that Cube sets for a reason:
+
+- `X-Presto-Session` adds its session properties to the ones Cube sets. If it
+  sets `query_max_run_time`, your value replaces the limit that Cube sets from
+  the query timeout when it streams results.
+- `X-Presto-Trace-Token` replaces the identifier from [Query
+  attribution](#query-attribution), so you can't match a query in Presto to the
+  Cube query that ran it.
+- `X-Presto-Catalog` and `X-Presto-Schema` change where Presto looks up table
+  names that have no catalog or schema. Cube still lists tables, and builds
+  pre-aggregations with an export bucket, in the catalog from
+  `CUBEJS_DB_PRESTO_CATALOG`.
+- `Authorization` replaces the credentials from `CUBEJS_DB_PASS` or
+  `CUBEJS_DB_PRESTO_AUTH_TOKEN`.
+
 To send different headers per tenant, build them from the [security
 context](/docs/data-modeling/access-control/context), for example to tag each
 query with its tenant. That makes it a multitenant setup, so also set these
@@ -323,17 +343,6 @@ but accepts any certificate. To verify the coordinator's certificate, also set
 `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`; in Cube, on the deployment's
 [**Environment variables**][ref-env-vars-page] page. To use your own CA or a client
 certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl].
-
-## Limitations
-
-- Cube sets the `X-Presto-User`, `X-Presto-Source`, `X-Presto-Catalog`,
-  `X-Presto-Schema`, `X-Presto-Trace-Token` and `User-Agent` headers itself,
-  and its values replace the ones you pass in `headers`. Cube also sets
-  `Authorization` when a password or token is set. It sets `X-Presto-Session`
-  when it streams results, such as during a pre-aggregation build with the
-  simple strategy.
-- Presto sees `nodejs-client` as the source. To change it, return `source` from
-  `driver_factory`, not an `X-Presto-Source` header.
 
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
