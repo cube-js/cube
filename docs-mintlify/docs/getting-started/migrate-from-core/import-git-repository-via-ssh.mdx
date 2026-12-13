@@ -33,14 +33,14 @@ created.
 
 ## Create a deployment
 
-Click **Create deployment**, and give the deployment a name. Then select the
-cloud platform and the region to run it in.
-
 <Note>
 
 Microsoft Azure is available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
+
+Click **Create deployment**, and give the deployment a name. Then select the
+cloud platform and the region to run it in.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-light.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
@@ -115,8 +115,9 @@ Both tabs have the same two optional fields:
 
 Once Cube connects to the repository, it shows the **Cube Git webhook URL**.
 Copy it, and add a webhook with this URL in your repository's settings. Enable
-push events for it, so that a push to the production branch, or to a branch
-already added to Cube, starts a build.
+push events for it. Cube then builds production on each push to the production
+branch that changes the Cube project, and syncs any other branch already added
+to Cube.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-webhook-light.png" alt="Webhook step of the Git import with the Cube Git webhook URL and the Connect button" />
@@ -150,8 +151,8 @@ sources][ref-data-sources].
 
 If the test fails, check that the database accepts connections from Cube. The
 form lists the Cube IP addresses to allow in the database's firewall, such as
-a security group on AWS. All of them are under [Egress IP
-addresses][ref-egress-ips].
+a security group on AWS. Once the deployment is created, copy them again from
+**Settings → Configuration**; see [egress IP addresses][ref-egress-ips].
 
 To connect the database later, click **Set up later**.
 
@@ -163,8 +164,7 @@ variables** to fix the deployment's settings.
 
 {/* TODO: screenshot — Failed first build with the Check logs and Update environment variables buttons */}
 
-The deployment's **Status** page shows its builds, its resources and the
-activity log:
+Follow the build on the deployment's **Status** page:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
@@ -176,8 +176,8 @@ or connect your application through the [Core Data APIs][ref-core-data-apis].
 
 ## Start builds from a pipeline or another Git host {#webhook-format}
 
-Cube recognizes push webhooks in the formats that GitLab, Bitbucket and Azure
-DevOps send, so a webhook from those hosts needs no extra configuration. To
+Cube recognizes push webhooks in the formats that GitHub, GitLab, Bitbucket and
+Azure DevOps send, so a webhook from those hosts needs no extra configuration. To
 start a build from a CI/CD pipeline, or from a Git host that sends another
 format (for example, AWS CodeCommit), send a `POST` request to the **Cube Git
 webhook URL** with the `x-git-event: push` header:
@@ -194,15 +194,15 @@ curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
 - The `x-git-event: push` header is required. Without it, Cube doesn't pull
   the repository or list the request in the **Webhook history**.
 - `ref` names the branch to sync, in the `refs/heads/<branch>` form. Without
-  it, Cube syncs the production branch, the **Default branch** you set when
-  connecting, and deploys it to production. A [branch already added to Cube][ref-cd-branches] syncs without
-  changing production.
+  it, Cube syncs the production branch and, in **Deploy with Git** mode,
+  deploys it to production. A [branch already added to Cube][ref-cd-branches]
+  syncs without changing production.
 
 Cube answers before it syncs the branch, with one of these status codes:
 
 | Status | Meaning                                                                    |
 | ------ | -------------------------------------------------------------------------- |
-| `202`  | Cube accepted the event, and syncs and builds the branch in the background  |
+| `202`  | Cube accepted the event, and syncs the branch in the background             |
 | `204`  | Cube ignored the request: it has no recognized Git event                    |
 | `403`  | The `token` query parameter is missing or invalid                           |
 
@@ -225,7 +225,7 @@ with their outcome and response code.
 [ref-env-vars]: /admin/deployment#environment-variables
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-data-sources]: /admin/connect-to-data/data-sources
-[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-egress-ips]: /admin/deployment/infrastructure#deployments
 [ref-control-plane-ips]: /admin/deployment/infrastructure#control-plane
 [ref-cd-branches]: /admin/deployment/continuous-deployment#keeping-your-repository-in-sync
 [ref-playground]: /docs/explore-analyze/playground
