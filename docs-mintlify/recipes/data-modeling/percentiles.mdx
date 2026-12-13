@@ -146,8 +146,8 @@ user". The 95th percentile, 78.55, marks the upper end of the age range: only
 the oldest user is above it.
 
 Percentiles aren't additive, so a rollup pre-aggregation serves them only for
-queries that group by exactly its dimensions or filter each of them to a single
-value. See [accelerating non-additive measures][ref-non-additive].
+queries that, for each of its dimensions, either group by it or filter it to a
+single value. See [accelerating non-additive measures][ref-non-additive].
 
 [ref-type]: /reference/data-modeling/measures#type
 [ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
