@@ -24,8 +24,9 @@ FROM sales_per_store_product
 GROUP BY 1
 ```
 
-A [multi-stage measure][ref-multi-stage] defines both aggregations in one
-measure, so the median works for any dimensions in the query.
+A [multi-stage measure][ref-multi-stage] runs the outer aggregation over a
+regular measure computed at a finer grain, so the median works for any
+dimensions in the query.
 
 ## Data modeling
 
@@ -133,7 +134,8 @@ Cube computes `median_product_sales` in two stages:
 
 ## Query
 
-Query the median by store with the [REST (JSON) API][ref-rest-query]:
+To get the median by store, send this query to the [`/v1/load`
+endpoint][ref-load] of the REST (JSON) API:
 
 ```json
 {
@@ -170,4 +172,4 @@ for product 1 and 220 for product 2, their sales across all stores.
 [ref-grain]: /reference/data-modeling/measures#grain
 [ref-type]: /reference/data-modeling/measures#type
 [ref-percentiles]: /recipes/data-modeling/percentiles
-[ref-rest-query]: /reference/core-data-apis/rest-api/query-format
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load

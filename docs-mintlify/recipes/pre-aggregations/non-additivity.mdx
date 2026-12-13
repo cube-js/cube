@@ -54,7 +54,7 @@ cubes:
         type: avg
 
       - name: p90_age
-        sql: PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY age)
+        sql: PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY {CUBE}.age)
         type: number
 
     pre_aggregations:
@@ -96,7 +96,7 @@ cube(`users`, {
     },
 
     p90_age: {
-      sql: `PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY age)`,
+      sql: `PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY ${CUBE}.age)`,
       type: `number`
     }
   },
