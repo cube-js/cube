@@ -135,8 +135,10 @@ If an onboarding chat opens after the build, click **Skip** and confirm.
 <Step title="Switch to Deploy with CLI">
 
 Go to **Settings → Build & deploy**, select **Deploy with CLI**, and click
-**Apply**. From now on, only `cube deploy` changes production (see [Deploy
-with CLI][ref-deploy-with-cli]).
+**Apply**. From now on, Cube builds production only from what you upload with
+`cube deploy`. Changes to settings, such as environment variables or the Cube
+version, still apply when you save them (see [Deploy with
+CLI][ref-deploy-with-cli]).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/build-deploy-cli-light.png" alt="Deploy with section of the Build & deploy page with Deploy with CLI selected" />
@@ -179,8 +181,10 @@ addresses][ref-egress-ips]).
 
 {/* TODO: screenshot — Settings → Data sources with Allow queries from these IPs expanded */}
 
-Switch the deployment to the **Deploy with CLI** mode. From now on, only
-`cube deploy` changes production (see [Deploy with CLI][ref-deploy-with-cli]).
+Switch the deployment to the **Deploy with CLI** mode. From now on, Cube
+builds production only from what you upload with `cube deploy`. Changes to
+settings, such as environment variables or the Cube version, still apply when
+you save them (see [Deploy with CLI][ref-deploy-with-cli]).
 
 ```bash
 cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
