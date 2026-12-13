@@ -144,11 +144,29 @@ do, the embedded dashboard doesn't load.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/auth/private/share-embed-code-v2-dark.png" alt="Share dialog on a published dashboard with Embed open, showing the iframe code and the Allow signed embedding switch" />
 </Frame>
 
-An admin can also allow it with the [Cube CLI][ref-cli]:
+An admin can also allow it without opening the dashboard:
+
+<Tabs>
+<Tab title="CLI">
+
+Run the [Cube CLI][ref-cli]:
 
 ```bash
 cube embed enable-dashboard YOUR_DASHBOARD_PUBLIC_ID
 ```
+
+</Tab>
+<Tab title="API">
+
+Call [Enable or disable signed embedding for a dashboard][ref-allow-embed-api]
+with this body:
+
+```json
+{ "allowEmbed": true }
+```
+
+</Tab>
+</Tabs>
 
 ### Complete example
 
@@ -271,6 +289,7 @@ embedding locally, or use it as a starting point.
 [ref-generate-session]: /reference/embed-apis/generate-session
 [ref-generate-session-api]: /api-reference/embed/generate-an-embed-session
 [ref-revoke-session]: /api-reference/embed/revoke-an-embed-session
+[ref-allow-embed-api]: /api-reference/embed/enable-or-disable-signed-embedding-for-a-dashboard
 [ref-branch-selection]: /reference/embed-apis/generate-session#branch-selection
 [ref-cli]: /reference/cli
 [ref-cli-auth]: /reference/cli#authentication
