@@ -401,7 +401,9 @@ For a data engineer who edits the data model of one deployment and nothing else.
 
 The change is saved when the picker closes.
 
-See [Manage users][ref-manage-users] for more.
+{/* TODO: screenshot — Role picker on Admin → Users with a built-in role and two custom roles checked */}
+
+See [Manage users][ref-manage-users] for the user's other settings.
 
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 
@@ -504,10 +506,11 @@ The API checks the request, not the role builder's rules:
 - **Base role:** not required. A role with no Base role is valid beside another
   role that carries one. A user whose only role has none has no license tier and
   can't sign in.
-- **Tier:** not checked against the actions. Pick the tier the builder would
-  [force](#auto-bump-to-developer). The builder shows a lower tier as sent, but
-  sets it to Developer as soon as you grant a Developer-only action the role
-  didn't have.
+- **Tier:** not checked against the actions. Send `AIBIDevelop` when the role
+  grants any deployment action outside the [eleven that work at any
+  tier](#auto-bump-to-developer). Otherwise, send the tier its holders need. The
+  builder shows a lower tier as sent, but sets it to Developer as soon as you
+  grant a Developer-only action the role didn't have.
 - **Policies:** a policy with no actions or no resources answers `400`. An
   empty `policies` list is valid: the role grants nothing yet.
 - **Deployment ids:** a slug or a name answers `400`.
@@ -531,6 +534,9 @@ To read, change or remove roles and their assignments:
   `--data` each send policies.
 - **Assigning** and taking a role away are idempotent, so a script can re-run
   them after a failure.
+- **Taking a role away** removes only a direct assignment. A user who holds the
+  role through a [user group][ref-user-groups] keeps it until you remove the
+  role from that group.
 - Reading, updating and deleting a role work on your custom roles only: a
   built-in role's id answers `404`. Assigning a role and taking one away also
   work with built-in roles, by their [fixed ids][ref-built-in-role-ids], but
