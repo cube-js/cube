@@ -152,25 +152,31 @@ add-on.
 
 </Info>
 
-### Reconnect a Google account {#connect-a-google-account}
+### Connect a Google account
 
-Cube writes every run as the delivery owner's Google account, so spreadsheet
-version history shows that account as the editor. If Google stops accepting
-the connection, the owner's deliveries move to **Reconnect Google** on their
-next run. Only the owner can fix it:
+Cube writes every run as the owner's Google account, so spreadsheet version
+history shows that account as the editor. An automation from the **Deliver a
+report to Google Sheets** template needs one too. Its spreadsheet step shows
+**Connect** until you connect an account, so click it there or follow the
+steps below. If Google stops accepting the connection, the owner's deliveries
+move to **Reconnect Google** on their next run, and only the owner can fix it.
+To connect or reconnect:
 
 1. Open **Connected accounts**, listed below **Preferences** in the settings
    sidebar.
-2. Click **Reconnect** and approve the Google consent screen in the pop-up.
+2. In the **Google Sheets** section, click **Connect**, or **Reconnect** if
+   the connection stopped working, and approve the Google consent screen in
+   the pop-up. Cube asks for your email address and access to your Google
+   Sheets spreadsheets.
 3. Optionally, paste the spreadsheet URL under **Test access to a
    spreadsheet** and click **Test access**. Cube opens the spreadsheet as your
    account and lists its tabs. The test confirms that the account can open the
    spreadsheet, not that it can edit it, so make sure the account is an
    editor.
-4. Select **Run now** on the delivery. When the run succeeds, the delivery
-   returns to **Active**.
+4. After a reconnect, select **Run now** on the delivery. When the run
+   succeeds, the delivery returns to **Active**.
 
-{/* TODO: screenshot — Connected accounts page with the Google Sheets section asking to reconnect and its Reconnect button */}
+{/* TODO: screenshot — Connected accounts page, Google Sheets section with its Connect button, and with the reconnect hint and Reconnect button */}
 
 ### Write modes
 

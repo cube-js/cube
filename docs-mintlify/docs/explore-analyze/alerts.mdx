@@ -32,9 +32,10 @@ replace it.
 | A [dashboard delivery][ref-deliveries] | A value on one chart or KPI of the published dashboard | The delivery's notification goes out. |
 | A [scheduled task][ref-existing-tasks] | A measure of the data model | The agent runs the task's instructions and notifies its recipients. |
 
-A task's condition reads its measure grouped by a time dimension, by the last
-complete period. Without a time dimension, only **is above or below** applies,
-and it reads the measure's total over all time.
+A task's condition reads its measure for the last complete period at the
+granularity it sets on its time dimension, for example the last month. Without
+a time dimension, only **is above or below** applies, and it reads the
+measure's total over all time.
 
 ## Rule types
 
@@ -221,10 +222,11 @@ with their own access.
 
 To see what an alert watches and how its last check went, open the dashboard's
 [schedules sidebar](/docs/explore-analyze/dashboard-deliveries#accessing-scheduled-refreshes).
-An alert has an **Alert** tag beside its schedule and a summary of its rule,
-for example "Condition: Count is above 1,000 · Orders count". A **changes by**
-rule ends with what it compares with, for example "vs the previous month", or
-"vs the previous check" on a chart without a time dimension. The
+An alert has an **Alert** tag beside its schedule, a summary of its rule, and
+the title of the chart it reads, for example "Condition: Count is above 1,000 ·
+Orders". In a **changes by** rule, what it compares with comes before the
+chart title, for example "vs the previous month", or "vs the previous check" on
+a chart without a time dimension. The
 **Condition** column of the [Refreshes, deliveries and alerts][ref-all-schedules]
 tab shows the same summary.
 

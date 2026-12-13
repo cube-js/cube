@@ -4104,9 +4104,8 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          In preview: ask Cube support to enable it. Report deliveries can no longer be created, so
-          this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create)
-          to create a delivery.
+          Report deliveries can no longer be created, so this operation returns `403`. Use
+          [Automations](/docs/explore-analyze/automations/create) to create a delivery.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}:
     delete:
       operationId: deleteReportDelivery
@@ -4201,9 +4200,8 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          In preview: ask Cube support to enable it. Report deliveries can no longer be edited or
-          transferred, so this operation returns `403`. Use
-          [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
+          Report deliveries can no longer be edited or transferred, so this operation returns `403`.
+          Use [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/pause:
     post:
       operationId: pauseReportDelivery
@@ -4263,9 +4261,8 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          In preview: ask Cube support to enable it. Report deliveries can no longer be resumed, so
-          this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create)
-          to configure a replacement.
+          Report deliveries can no longer be resumed, so this operation returns `403`. Use
+          [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/runs:
     get:
       operationId: getReportDeliveryRuns

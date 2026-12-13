@@ -13,9 +13,10 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 Refreshes, dashboard deliveries, alerts, and scheduled tasks can no longer be
 created or edited. Create an [automation](/docs/explore-analyze/automations/create)
-instead, from the **Refresh a dashboard**, **Deliver a dashboard**, or
+instead: from the **Refresh a dashboard**, **Deliver a dashboard**, or
 [**Alert when a metric changes**](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
-template. Cube is moving some refreshes, dashboard deliveries, and scheduled
+template for a dashboard's schedules, or with your own instructions for a
+scheduled task. Cube is moving some refreshes, dashboard deliveries, and scheduled
 tasks to [Automations](/docs/explore-analyze/automations) account by account;
 when it moves one, it pauses the original. See which
 [schedules](#replace-a-schedule-with-an-automation) and
@@ -75,8 +76,9 @@ Each card shows what the schedule does and how its last run went:
   with the error, or which [phase](#run-phases) a run in progress is in.
 - **Schedule:** when it runs, in its [time zone](#time-zone), for example
   "Daily at 9:00 AM UTC".
-- **Condition:** on an [alert][ref-alerts], an **Alert** tag and a summary of
-  its rule, for example "Condition: Count is above 1,000 · Orders".
+- **Condition:** on an [alert][ref-alerts], an **Alert** tag, a summary of
+  its rule, and the title of the chart it reads, for example "Condition: Count
+  is above 1,000 · Orders".
 - **Next run:** how long until the next run, or "Disabled" when the schedule
   is paused.
 - **Control values:** the [control values](#control-values) the schedule
@@ -101,8 +103,8 @@ A run renders the published dashboard with the
 [control][ref-controls] values the schedule saved. A control with a saved
 value uses it, a cleared control stays unset, and every other control uses
 its published default. The saved values apply to the dashboard link and the
-attachment of a notification, and to an alert's check. A refresh that
-notifies nobody uses the published defaults.
+attachment of a notification, and to an alert's check. A refresh ignores the
+saved values and uses the published defaults.
 
 A run applies the saved values on each tab container's default tab. Controls
 on other tabs use their own defaults. A saved or cleared value overrides a
@@ -343,9 +345,9 @@ They can also do this with the Platform API:
 [list its runs](/api-reference/scheduled-tasks/list-a-scheduled-tasks-runs).
 
 Cube moves a task to Automations only when the task has no condition, uses the
-default agent, and notifies nobody, or only its owner in Inbox. It creates a blank
-automation with the task's name, instructions, and schedule, and pauses the
-task.
+default agent, and notifies nobody, or only its owner in Inbox. It creates an
+automation from scratch, not from a template, with the task's name,
+instructions, and schedule, and pauses the task.
 To replace any other task, create an
 [automation](/docs/explore-analyze/automations/create) first, then pause or
 delete the task.
