@@ -1954,8 +1954,9 @@ names a member the user can't access. A member reached through a join alias is
 checked as the joined cube's member.
 
 As with `drill_members`, a drilldown query on the cube fails if the drill
-query names a member that isn't [`public`][ref-public], such as the primary
-key. Set `public: true` on those members.
+query's `members` include a member that isn't [`public`][ref-public], such as
+the primary key. Set `public: true` on those members. Members used only in
+`filters` don't need it.
 
 
 [ref-ai-context]: /docs/data-modeling/ai-context

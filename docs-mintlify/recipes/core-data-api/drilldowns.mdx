@@ -109,8 +109,8 @@ cube(`orders`, {
 </CodeGroup>
 
 A primary key isn't [public][ref-public] by default, and the API rejects a
-query that names a member that isn't public. Set `public: true` on `id`, or the
-drilldown query fails.
+query that selects a member that isn't public as a dimension or measure. Set
+`public: true` on `id`, or the drilldown query fails.
 
 Workbooks and dashboards in Cube use the same drill members: a measure with
 `drill_members` gets **Drill down** in the [menu of a clicked
