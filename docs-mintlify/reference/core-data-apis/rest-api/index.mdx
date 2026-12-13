@@ -263,13 +263,10 @@ Cube REST (JSON) API has basic errors and HTTP Error codes for all requests.
 
 ### Request span annotation
 
-For monitoring tools such as Cube, proper request span annotation should be
-provided in `x-request-id` header of a request. Each request id should consist
-of two parts: `spanId` and `requestSequenceId` which define `x-request-id` as
-whole: `${spanId}-span-${requestSequenceId}`. Values of `x-request-id` header
-should be unique for each separate request. `spanId` should define user
-interaction span such as `Continue wait` retry cycle and its value shouldn't
-change during one single interaction.
+Set the `x-request-id` header so that Cube can tie together the requests of
+one user interaction, such as a `Continue wait` retry cycle. Its value is
+`${spanId}-span-${requestSequenceId}`: `spanId` stays the same for the whole
+interaction, and `requestSequenceId` makes each request's ID unique.
 
 <Warning>
 

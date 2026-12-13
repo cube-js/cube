@@ -413,9 +413,10 @@ pre-aggregation on a schedule. The data source decides whether a
 pre-aggregation is streaming. Every pre-aggregation on a
 [ksqlDB](/admin/connect-to-data/data-sources/ksqldb) data source is streaming,
 and ksqlDB is the only data source that supports it. A ksqlDB rollup without
-the cube's primary key dimension makes Cube create a ksqlDB table on each build,
-so Cube needs permission to create and drop tables in ksqlDB. Add the primary
-key dimension to the rollup to avoid it (see [Streaming
+the cube's primary key dimension or `read_only: true` makes Cube create a ksqlDB
+table on each build, so Cube needs permission to create and drop tables in
+ksqlDB. With the primary key dimension, Cube creates nothing in ksqlDB, but Cube
+Store keeps one row per event instead of one per group (see [Streaming
 pre-aggregations](/admin/connect-to-data/data-sources/ksqldb#streaming-pre-aggregations)).
 To combine streaming data with batch data, use [lambda
 pre-aggregations][ref-lambda-preaggs].

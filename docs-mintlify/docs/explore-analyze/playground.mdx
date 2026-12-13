@@ -140,10 +140,16 @@ In Cube, the saved exploration appears in your workspace. See
 
 Click **Run query** on the top to run (or re-run) the query. In Cube, the
 toolbar then shows the query's [cache type][ref-cache-type], such as a
-pre-aggregation or the data source, and its duration. Click the button next to
-them to open the query in [Query History][ref-query-history] and see where the
-time went. In Cube Core, a label in the toolbar says whether a pre-aggregation
-accelerated the query.
+pre-aggregation or the data source, and its duration. Click **Inspect the
+request**, the icon button next to them, to open the query in [Query
+History][ref-query-history] and see where the time went.
+
+{/* TODO: screenshot — Playground toolbar with the cache type bolt icon, the query duration and the Inspect the request button */}
+
+In Cube Core, the toolbar says whether a pre-aggregation accelerated the query.
+If none did, click **Query was not accelerated with pre-aggregation** to get a
+suggested rollup for the query and add it to the data model, as shown in
+[Add a pre-aggregation][ref-add-a-pre-aggregation].
 
 View query results on the **Results** tab. Check the number of rows in the result
 set on the bottom and use the pagination control in the bottom right corner, if needed.
@@ -234,3 +240,4 @@ manually.
 [ref-where-each-part-runs]: /docs/explore-analyze/workbooks/semantic-sql#where-each-part-runs
 [ref-cache-type]: /docs/pre-aggregations#cache-type
 [ref-query-history]: /admin/monitoring/query-history
+[ref-add-a-pre-aggregation]: /cube-core/getting-started/add-a-pre-aggregation

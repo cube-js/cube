@@ -90,8 +90,8 @@ default using the following rules:
 
 ### Alternative order format
 
-Also you can control the ordering of the `order` specification, Cube support
-alternative order format - array of tuples:
+You can also pass `order` as an array of `[member, direction]` pairs, which
+sets the sort order explicitly:
 
 ```json
 {
@@ -637,9 +637,8 @@ provides a convenient shortcut to pass a dimension and a filter as a
   `YYYY-MM-DDTHH:mm:ss.SSS` format. Values should always be local and in query
   `timezone`. Dates in `YYYY-MM-DD` format are
   padded to the start and end of the day if used in start and end of date range
-  interval accordingly. Please note that for timestamp comparison, `>=` and `<=`
-  operators are used. It requires, for example, that the end date range date
-  `2020-01-01` is padded to `2020-01-01T23:59:59.999`. If only one date is
+  interval accordingly, e.g., an end date of `2020-01-01` becomes
+  `2020-01-01T23:59:59.999`. If only one date is
   specified it's equivalent to passing two of the same dates as a date range.
   You can also pass a string with a [relative date
   range][ref-relative-date-range], for example, `last quarter`.
