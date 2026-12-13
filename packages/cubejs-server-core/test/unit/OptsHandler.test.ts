@@ -369,6 +369,54 @@ describe('OptsHandler class', () => {
     expect(core.options.externalDbType).toEqual('cubestore');
   });
 
+  test('must not let devServer: true override an explicit CUBEJS_DEV_MODE=false', async () => {
+    process.env.CUBEJS_DEV_MODE = 'false';
+    process.env.CUBEJS_DB_TYPE = 'postgres';
+
+    const core = new CubejsServerCoreExposed({
+      ...conf,
+      devServer: true,
+      driverFactory: () => ({ type: <DatabaseType>'postgres' }),
+    });
+
+    expect(core.options.devServer).toBe(false);
+    expect(core.options.preAggregationsSchema).toEqual('prod_pre_aggregations');
+  });
+
+  test('must pick the production logger with redaction when CUBEJS_DEV_MODE=false overrides devServer: true', async () => {
+    // The core chooses its logger before OptsHandler runs, so the case above doesn't cover it
+    process.env.CUBEJS_DEV_MODE = 'false';
+    process.env.CUBEJS_DB_TYPE = 'postgres';
+
+    const { logger: _logger, ...confWithoutLogger } = conf;
+    const output: string[] = [];
+    const consoleLog = jest.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+      output.push(args.join(' '));
+    });
+
+    try {
+      const core = new CubejsServerCoreExposed({
+        ...confWithoutLogger,
+        devServer: true,
+        driverFactory: () => ({ type: <DatabaseType>'postgres' }),
+      });
+
+      output.length = 0;
+      core.logger('Query failed', {
+        error: 'boom',
+        query: 'SELECT * FROM t WHERE a = ?',
+        values: ['secret-value'],
+      });
+    } finally {
+      consoleLog.mockRestore();
+    }
+
+    expect(output).toHaveLength(1);
+    // JSON lines from the production logger, with the statement's values redacted
+    expect(JSON.parse(output[0]).message).toEqual('Query failed');
+    expect(output[0]).not.toContain('secret-value');
+  });
+
   test('must not treat an explicit devServer: false as dev mode', async () => {
     process.env.CUBEJS_DEV_MODE = 'true';
     process.env.CUBEJS_DB_TYPE = 'postgres';

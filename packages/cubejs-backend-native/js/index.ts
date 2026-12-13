@@ -149,8 +149,8 @@ export type SQLInterfaceOptions = {
   canSwitchUserForSession: (payload: CanSwitchUserPayload) => unknown | Promise<unknown>,
   // gateway options
   gatewayPort?: number,
-  /** Development mode as server-core resolved it; the native side can only read
-   * CUBEJS_DEV_MODE, which CreateOptions.devServer overrides */
+  /** Development mode as server-core resolved it (resolveDevMode); the native side can
+   * only read CUBEJS_DEV_MODE, which is not the whole rule */
   devServer?: boolean,
 };
 
