@@ -39,12 +39,14 @@ also runs background work, such as pre-aggregation builds.
 
 Users without a valid token see whatever the service account can access. Give
 the service account the least access it needs, such as read-only access to the
-schemas your data model uses. To reject these users' queries instead, make
-`driver_factory` fail for user requests and use the service account only for
-the refresh worker, as in the [per-user OIDC token example][ref-oidc-per-user].
-Fail with a non-empty token that the data source rejects: with an empty token,
-the Databricks and Snowflake drivers read a credential from the environment
-instead.
+schemas your data model uses. To reject these users' queries instead, have
+`driver_factory` return a non-empty token that the data source rejects for
+user requests, and use the service account only for the refresh worker, as in
+the [per-user OIDC token example][ref-oidc-per-user]. Don't throw from
+`driver_factory`: Cube also calls it with the context of an earlier request,
+so an exception fails queries for every user. Don't return an empty token
+either: the Databricks and Snowflake drivers then read a credential from the
+environment instead.
 
 The service account also builds pre-aggregations. So a query that a
 pre-aggregation answers returns the data the service account can see, whoever
@@ -83,7 +85,7 @@ letter. `driver_factory` finds each user's token by this name, as
 
 Pick a **Provider**. **Snowflake** and **Databricks** fill in the OAuth
 endpoints and scopes from a few fields, and show them as read-only **Auth
-URL**, **Token URL** and **Scopes** fields, so you can see what Cube saves.
+URL**, **Token URL** and **Scopes** fields.
 **Custom** works with any other OAuth provider.
 
 Copy the **Redirect URI**: your data source sends users back to Cube at this
@@ -454,11 +456,12 @@ module.exports = {
 ## Authorize the app
 
 Each user authorizes the app once, for their own account, so that their
-queries run under their own identity. Cube never uses one user's token for
-another user. Authorizing needs a role with the **Issue OAuth tokens**
-permission, such as Admin or Developer (see
-[custom roles][ref-custom-roles]). Queries from other users run as the
-service account.
+queries run under their own identity. Authorizing connects only your own
+account: an admin who authorizes the app doesn't connect other users. It
+takes a role with the **Issue OAuth tokens** permission, such as Admin or
+Developer (see [custom roles][ref-custom-roles]). Users whose role
+lacks this permission don't see the app in **Connected accounts**, so their
+queries always run as the service account.
 
 Open **Connected accounts**, listed below **Preferences** in the settings
 sidebar. Under **OAuth**, find the app and click **Authorize**, then sign in to
@@ -469,8 +472,7 @@ the data source in the window that opens.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-authorize-dark.png" alt="Connected accounts page showing the OAuth integration with an Authorize action" />
 </Frame>
 
-Cube refreshes the access token as long as the provider issues a refresh
-token. You have to authorize again only when the refresh token expires or is
+You have to authorize again only when the refresh token expires or is
 revoked. **Connected accounts** shows whether each app is **Active**,
 **Expired**, in **Error**, or **Not authorized**. To get a new token, click
 **Re-authorize**. To remove your token from Cube, click **Disconnect**.
