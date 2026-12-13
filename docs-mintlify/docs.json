@@ -623,7 +623,7 @@
               "reference/cli/deployments",
               "reference/cli/data-model",
               "reference/cli/dbt",
-              "reference/cli/agents",
+              "reference/cli/evals",
               "reference/cli/ossie",
               "reference/cli/databricks-metric-views",
               "reference/cli/workspace",

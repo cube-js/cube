@@ -1,14 +1,13 @@
 ---
 title: Administration commands
-description: Manage account settings, per-user OAuth apps, OIDC token configs, signed embedding and the app configuration from the command line.
+description: Manage account settings, OIDC token configs, signed embedding and the app configuration from the command line.
 ---
 
-These commands configure your Cube account as a whole: its settings, the OAuth
-apps users connect their data source accounts through, the OIDC tokens Cube
-issues to your cloud accounts, and signed embedding. Use them to script an
+These commands configure your Cube account as a whole: its settings, the OIDC
+tokens Cube issues to your cloud accounts, and signed embedding. Use them to script an
 account's setup, or to check it from CI. Most of them need an admin.
 
-The `tenant`, `integrations`, `oidc` and `embed tenant` commands need an API
+The `tenant`, `oidc` and `embed tenant` commands need an API
 key that isn't scoped to specific deployments: a scoped key gets `403`.
 
 ## Account settings
@@ -49,112 +48,6 @@ cube tenant update --data '{"oidcEnabled": true}'
 | Option | Description |
 | --- | --- |
 | [`-d`, `--data`](/reference/cli#request-bodies) | Required. The settings to change. |
-
-## OAuth integrations
-
-An OAuth integration, called an OAuth app in the UI, lets each user query a
-data source under their own account instead of a shared service account. See
-[Set up per-user OAuth](/admin/connect-to-data/oauth-authentication) for the
-whole setup, including the data source configuration that uses the tokens.
-
-<Note>
-
-Per-user OAuth is in beta. Reach out to your account manager to have it
-enabled for your account.
-
-</Note>
-
-### `integrations list`
-
-List the OAuth apps with their IDs, names, types and client IDs.
-
-```bash
-cube integrations list
-```
-
-### `integrations get`
-
-Show an OAuth app's endpoints, scopes, client ID and redirect URI. The client
-secret is never shown.
-
-```bash
-cube integrations get INTEGRATION_ID
-```
-
-### `integrations create`
-
-Register an OAuth app. The body needs `name`, `type` (`oauth`), `authUrl`,
-`tokenUrl`, `clientId`, `clientSecret` and `redirectUri`; `scopes` is
-optional. For `redirectUri`, copy the **Redirect URI** shown in the **Create
-OAuth app** form under **Admin → Integrations → OAuth apps**. Run `cube spec "oauth-integrations" --json` for the full
-schema.
-
-```bash
-cube integrations create --data '{
-  "name": "databricks",
-  "type": "oauth",
-  "authUrl": "https://WORKSPACE.cloud.databricks.com/oidc/v1/authorize",
-  "tokenUrl": "https://WORKSPACE.cloud.databricks.com/oidc/v1/token",
-  "clientId": "CLIENT_ID",
-  "clientSecret": "CLIENT_SECRET",
-  "redirectUri": "REDIRECT_URI",
-  "scopes": ["all-apis", "offline_access"]
-}'
-```
-
-| Option | Description |
-| --- | --- |
-| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The OAuth app to create. |
-
-### `integrations update`
-
-Change an OAuth app. The body takes the same fields as `integrations create`,
-and every one of them is required except `clientSecret` and `scopes`.
-
-```bash
-cube integrations update INTEGRATION_ID --data @databricks-oauth-app.json
-```
-
-| Option | Description |
-| --- | --- |
-| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The full OAuth app. |
-
-### `integrations delete`
-
-Delete an OAuth app.
-
-```bash
-cube integrations delete INTEGRATION_ID
-```
-
-### `integrations tokens list`
-
-List your own OAuth tokens, one per OAuth app you've authorized, with their
-status and expiry. These are the accounts on your **Connected accounts** page.
-
-```bash
-cube integrations tokens list
-```
-
-### `integrations tokens get`, `integrations tokens revoke`
-
-Show your token for an OAuth app, or revoke it to disconnect your account.
-`tokens get` prints `null` when you haven't authorized the app.
-
-```bash
-cube integrations tokens get INTEGRATION_ID
-cube integrations tokens revoke INTEGRATION_ID
-```
-
-### `integrations tokens initiate`
-
-Start authorizing an OAuth app for your own account. The command prints a
-`url`: open it in a browser and sign in to the data source to connect your
-account.
-
-```bash
-cube integrations tokens initiate INTEGRATION_ID
-```
 
 ## OIDC token configs
 
@@ -344,9 +237,6 @@ cube embed tenant delete-group acme-corp GROUP_ID
 
 ## App configuration
 
-These commands show how the Cube app looks and behaves for your account, so a
-script can check the theme and embedding defaults without opening **Admin**.
-
 ### `app config`
 
 Show the account's app-level configuration: the [app
@@ -355,15 +245,6 @@ Settings**, and which features are on.
 
 ```bash
 cube app config
-```
-
-### `app theme`
-
-Show the [app theme](/admin/customization/app-theme): its colors and logo for
-light and dark mode, and whether it applies across the whole console.
-
-```bash
-cube app theme
 ```
 
 ## Limitations

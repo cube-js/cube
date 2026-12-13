@@ -73,7 +73,7 @@ matches and click **Approve**.
 The CLI saves the credentials to
 `~/.config/cube/config.toml` (Linux and macOS) or `%APPDATA%\cube\config.toml`
 (Windows) and refreshes them while you work. Check which user you're logged in
-as:
+as, and your user ID:
 
 ```bash
 cube whoami
@@ -279,12 +279,12 @@ in its area, with an example and their options:
 | [Deployments](/reference/cli/deployments) | `deployments`, `deploy`, `regions`, `github`, `environments`, `variables`, `logs`, `query-history` |
 | [Data model](/reference/cli/data-model) | `data-model`, `validate` |
 | [dbt](/reference/cli/dbt) | `dbt` |
-| [Agents and evals](/reference/cli/agents) | `agents`, `evals`, `meta` |
+| [Evals](/reference/cli/evals) | `evals` |
 | [Apache Ossie](/reference/cli/ossie) | `ossie` |
 | [Databricks Metric Views](/reference/cli/databricks-metric-views) | `dbx-mv` |
 | [Workspace content](/reference/cli/workspace) | `folders`, `workbooks`, `reports`, `workspace`, `notifications` |
-| [Users and access](/reference/cli/users-and-access) | `users`, `groups`, `attributes`, `roles`, `policies`, `api-keys`, `scim` |
-| [Administration](/reference/cli/administration) | `tenant`, `integrations`, `oidc`, `embed`, `app` |
+| [Users and access](/reference/cli/users-and-access) | `users`, `attributes`, `roles`, `api-keys`, `scim` |
+| [Administration](/reference/cli/administration) | `tenant`, `oidc`, `embed`, `app` |
 
 This page covers the rest: `login`, `logout`, `whoami`, `context`, `onboarding`,
 `spec`, `api`, `update` and `completion`.
