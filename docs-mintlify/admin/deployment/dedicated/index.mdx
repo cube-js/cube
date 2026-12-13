@@ -81,13 +81,15 @@ section shows the identifier alone in **Name**.
 
 {/* TODO: screenshot — region page, General section with the read-only Name and Provider fields */}
 
-In the **Path-based routing** section, set **Domain override** and
-**SQL domain override** to the private hostnames on which your clients reach
-the region's APIs. Cube puts these hostnames in the links of the Cube UI, in
-Semantic Layer Sync configs and in API connection details, for every deployment
-in the region. So set them only once the hostnames resolve and are reachable
-from your users' networks. See
-[Private API connectivity on AWS][ref-aws-private-api] for how to choose them.
+In the **Path-based routing** section, set **Domain override** to the private
+HTTP hostname and **SQL domain override** to the private SQL hostname on which
+your clients reach the region's APIs, such as `cube.example.com` and
+`sql.cube.example.com`. Cube puts these hostnames in the links of the Cube UI,
+in Semantic Layer Sync configs and in API connection details, for every
+deployment in the region. So set them only once the hostnames resolve and are
+reachable from your users' networks. See
+[Private API connectivity on AWS][ref-aws-private-api-domains] for how to
+choose them.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/private-api-connectivity-aws/region-domain-override-light.png" alt="Path-based routing card of a region in the Admin panel, with the Domain override and SQL domain override fields" />
@@ -116,6 +118,7 @@ from your users' networks. See
 [ref-azure-private-link]: /admin/deployment/dedicated/azure/private-link
 [ref-gcp-psc]: /admin/deployment/dedicated/gcp/private-service-connect
 [ref-aws-private-api]: /admin/deployment/dedicated/aws/private-api-connectivity
+[ref-aws-private-api-domains]: /admin/deployment/dedicated/aws/private-api-connectivity#configuring-the-private-domain
 [ref-support]: /admin/account-billing/support
 [ref-aws-byoc]: /admin/deployment/dedicated/aws/byoc
 [ref-azure-byoc]: /admin/deployment/dedicated/azure/byoc
