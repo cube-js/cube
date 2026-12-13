@@ -221,10 +221,14 @@ one named data source exists. Adding a data source adds its name, deleting one
 removes it, and names you added by hand stay. Once no named data source is
 left, the page removes the variable.
 
-Some other variables also take the prefix, such as
-[`CUBEJS_CONCURRENCY`](/admin/connect-to-data/concurrency#data-source-concurrency).
-The [environment variables reference][ref-env-vars-reference] says which
-ones do.
+Variables that tune a data source take the prefix too, such as
+[`CUBEJS_CONCURRENCY`][ref-env-concurrency],
+[`CUBEJS_DB_MAX_POOL`][ref-env-max-pool],
+[`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout] and
+[`CUBEJS_DB_SSL`][ref-env-ssl]. For example,
+`CUBEJS_DS_ANALYTICS_CONCURRENCY` sets the
+[concurrency](/admin/connect-to-data/concurrency#data-source-concurrency) of
+the `analytics` data source.
 
 A data source can also build its pre-aggregations over a connection of its
 own, with the `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_*` variables: see
@@ -247,7 +251,10 @@ own, with the `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_*` variables: see
   pre-aggregation connection, name it without these parts, such as `sales`.
 
 [ref-env-vars]: /admin/deployment#environment-variables
-[ref-env-vars-reference]: /reference/configuration/environment-variables
+[ref-env-concurrency]: /reference/configuration/environment-variables#cubejs_concurrency
+[ref-env-max-pool]: /reference/configuration/environment-variables#cubejs_db_max_pool
+[ref-env-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
+[ref-env-ssl]: /reference/configuration/environment-variables#cubejs_db_ssl
 [ref-env-datasources]: /reference/configuration/environment-variables#cubejs_datasources
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
 [ref-vertica]: /admin/connect-to-data/data-sources/vertica
