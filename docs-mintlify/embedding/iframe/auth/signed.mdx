@@ -137,8 +137,14 @@ of content.
 
 Before you embed a dashboard, allow signed embedding on it: open the dashboard,
 click **Share** → **Embed** and turn on **Allow signed embedding**. Until you
-do, the embedded dashboard doesn't load. An admin can also allow it with the
-[Cube CLI][ref-cli]:
+do, the embedded dashboard doesn't load.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/auth/private/share-embed-code-v2-light.png" alt="Share dialog on a published dashboard with Embed open, showing the iframe code and the Allow signed embedding switch" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/auth/private/share-embed-code-v2-dark.png" alt="Share dialog on a published dashboard with Embed open, showing the iframe code and the Allow signed embedding switch" />
+</Frame>
+
+An admin can also allow it with the [Cube CLI][ref-cli]:
 
 ```bash
 cube embed enable-dashboard YOUR_DASHBOARD_PUBLIC_ID
@@ -254,8 +260,9 @@ embedding locally, or use it as a starting point.
 ## Limitations
 
 - Each [embed tenant][ref-embed-tenant] holds up to 50,000 external users.
-  Sessions that don't set `embedTenantName` use the default embed tenant,
-  named after your account, with or without Creator Mode.
+  A session without `embedTenantName` uses the default embed tenant, which is
+  named after your account. This applies to dashboard and Analytics Chat
+  sessions as well as Creator Mode sessions.
   Past the limit, Generate Session rejects new users with `429 Too Many
   Requests`. To raise the limit, contact [support][ref-support].
 
