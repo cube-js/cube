@@ -1,6 +1,6 @@
 ---
 title: Deployment warm-up
-description: Build pre-aggregations and compile the data model before a new build of a Dedicated or Multi-cluster deployment takes requests, so the first queries after a deploy don't wait.
+description: Compile the data model, and on Dedicated deployments build pre-aggregations, before a new build takes requests, so the first queries after a deploy don't wait.
 ---
 
 Deployment warm-up does slow work before a new build takes requests: it builds
@@ -26,6 +26,7 @@ deployments.
 | What it does | Builds and refreshes pre-aggregations | Compiles the data model |
 | When it runs | After the build, before new API instances start | As each new API instance starts |
 | Time limit | 24 hours | 15 minutes |
+| Deployment types | Dedicated | Dedicated, Multi-cluster |
 
 Until the enabled warm-ups finish, the API instances of the previous build keep
 serving requests:
@@ -73,6 +74,8 @@ each time a new API instance starts, including when
 
 ## Pre-aggregation warm-up
 
+Pre-aggregation warm-up runs on Dedicated deployments only.
+
 Without warm-up, the refresh worker builds [pre-aggregations][ref-pre-aggs]
 after the new build starts taking requests. Until a pre-aggregation is built,
 queries can't use it: they go to the data source, which is slower, or fail in
@@ -84,21 +87,21 @@ with a scheduled refresh before the new API instances start. It builds them for
 each security context that [`scheduled_refresh_contexts`][ref-refresh-contexts]
 returns, as the refresh worker does.
 
-While the warm-up runs, the previous build keeps serving requests. If a
-pre-aggregation build fails, Cube retries the warm-up up to 3 times. If it still
-fails, or doesn't finish within 24 hours, the new build isn't deployed, and the
-previous build keeps serving requests.
+If a pre-aggregation build fails, Cube retries the warm-up up to 3 times. If it
+still fails, or doesn't finish within 24 hours, the new build isn't deployed.
 
 While the warm-up runs, the **Status** page shows **Warming up
 pre-aggregations for build #N** to users who can change the deployment, and
 **Pre-Aggregations warm up** in **Resources & logs**, with the logs of the
-warm-up job. The notice goes away when the new build takes requests.
+warm-up job. The notice goes away when the new build takes requests, or when
+the warm-up times out (see
+[Troubleshooting](#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up)).
 
 {/* TODO: screenshot — Status page with the Warming up pre-aggregations for build #N notice */}
 
 With [monitoring integrations][ref-monitoring-integrations], the warm-up job's
-logs are exported under the `warmup-job` input, except with keyless
-authentication to AWS.
+logs are exported under the `warmup-job` input, except with
+[keyless authentication][ref-keyless-auth] to AWS.
 
 ## Data model warm-up
 
@@ -118,21 +121,22 @@ any other security context, the data model is compiled on the first request,
 as without warm-up.
 
 A new API instance has 15 minutes to compile. If it takes longer, the instance
-is restarted and doesn't take requests, while the API instances of the previous
-build keep serving them. A data model that fails to compile doesn't hold the
+is restarted and doesn't take requests. The API instances that are already
+running keep serving them. A data model that fails to compile doesn't hold the
 instance back: the error goes to the instance's logs, and the instance starts
 taking requests.
 
 ## Troubleshooting
 
-### The new build doesn't take requests after pre-aggregation warm-up
+### The new build doesn't take requests after pre-aggregation warm-up {#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up}
 
 The **Warming up pre-aggregations for build #N** notice stays on the **Status**
 page, and **Pre-Aggregations warm up** is gone from **Resources & logs**: the
 warm-up failed, and the previous build keeps serving requests. Find the error,
 such as a pre-aggregation that fails to build, in the `warmup-job` logs of your
-[monitoring integration][ref-monitoring-integrations], or contact support if
-you don't have one. Fix it and deploy a new build.
+[monitoring integration][ref-monitoring-integrations]. If you don't have one, or
+it uses [keyless authentication][ref-keyless-auth] to AWS, contact
+[support][ref-support]. Fix the error and deploy a new build.
 
 About 24 hours after the build, **Pre-Aggregations warm up** comes back with
 the `Timeout` status, and the notice goes away. This happens both after a
@@ -154,3 +158,5 @@ failure and when the warm-up runs out of time.
 [ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
+[ref-keyless-auth]: /admin/monitoring/monitoring-integrations/cloudwatch#keyless-authentication
+[ref-support]: /admin/account-billing/support

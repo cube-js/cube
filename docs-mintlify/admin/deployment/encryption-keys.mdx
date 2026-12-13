@@ -60,8 +60,8 @@ Keep a copy of the key in your key management system.
 <Warning>
 
 Once you add the first key, queries that need existing pre-aggregation
-partitions fail until those partitions are rebuilt. Plan to rebuild all
-pre-aggregations right after you add it: use **Build all** on each
+partitions fail until those partitions are rebuilt. Wait a few minutes for the
+key to take effect, then rebuild all pre-aggregations: use **Build all** on each
 pre-aggregation's [**Partitions**][ref-pre-aggs-build-manually] tab.
 
 </Warning>
@@ -84,9 +84,8 @@ its value.
 ## Rotate a key
 
 To rotate a key, [add a new key](#add-a-key), then rebuild the pre-aggregation
-partitions so Cube Store encrypts them with it. The refresh worker rebuilds
-partitions under their refresh strategy, or you can rebuild them manually. Keep
-the old key until no partition uses it.
+partitions so Cube Store encrypts them with it. Keep the old key until no
+partition uses it.
 
 The refresh worker usually rebuilds only some partitions of an
 [incremental pre-aggregation][ref-pre-aggs-incremental]. Rebuild the rest
