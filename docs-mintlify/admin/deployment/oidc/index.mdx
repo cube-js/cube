@@ -321,17 +321,19 @@ cloud:
   identity. Other data sources use their own credentials, except Snowflake,
   which uses a [custom token config](#custom-token-configs).
 - **Export buckets.** Cube reads the pre-aggregation data with this identity.
-  Athena writes it with the same identity, and Cube gives ClickHouse
-  short-lived credentials for it, so they need nothing more. BigQuery writes
-  it with the same identity too, but needs service account impersonation, and
-  the service account needs **Service Account Token Creator** on itself (see
-  [GCS export bucket][ref-gcs-export-bucket]). Redshift needs an IAM role on the cluster in
-  [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn], Snowflake a
-  [storage integration][ref-export-integration], and Databricks its own access
-  to the bucket.
+  The table below shows what each data source needs to write it.
 - **Your code.** An AWS, GCP or Azure SDK client that you create with no
   credentials, in `driverFactory`, `checkAuth` or a dynamic data model, uses
   this identity.
+
+| Data source | What it needs to write the export bucket |
+| ----------- | ---------------------------------------- |
+| Athena      | Nothing more: it writes with the deployment's identity, or the assumed role. |
+| ClickHouse  | Nothing more: Cube passes it short-lived credentials for the deployment's identity. |
+| BigQuery    | Service account impersonation, with **Service Account Token Creator** on the service account itself (see [GCS export bucket][ref-gcs-export-bucket]). |
+| Redshift    | An IAM role on the cluster in [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn]. |
+| Snowflake   | A [storage integration][ref-export-integration]. |
+| Databricks  | Its own access to the bucket. |
 
 Athena and Redshift can take one more step: with a role in
 `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` or `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`,
@@ -363,10 +365,10 @@ Azure, first add `{component}` to the
 [subject claim format](#subject-claim-format), so that Cube Store's `sub` ends
 in `:component:cube_store`. On AWS and GCP, one role or service account can
 serve Cube Store in every deployment, such as an AWS role that matches
-`cube:deployment:*:component:cube_store`, and Cube Store keeps each
-deployment's data under its own path. On Azure, give Cube Store an app
-registration of its own, so that Cube API, which signs in as the deployment's
-app registration, doesn't also get the CSPS container's role. Then add a
+`cube:deployment:*:component:cube_store`. Cube Store keeps each deployment's
+data under its own path. On Azure, Cube API signs in as the deployment's app
+registration. Give Cube Store an app registration of its own, so that Cube API
+doesn't also get the CSPS container's role. Then add a
 federated credential to it for each deployment's Cube Store. See the guide for
 your cloud:
 

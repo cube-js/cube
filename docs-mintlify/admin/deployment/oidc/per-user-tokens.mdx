@@ -28,10 +28,11 @@ Cube.
 - Your data source trusts your Cube issuer and maps the token's `sub` to its
   own users. For Snowflake, follow
   [OIDC workload identity][ref-oidc-snowflake] on its data source page. For
-  BigQuery, create a Workload Identity Pool and provider as in
-  [GCP Step 1][ref-gcp-pool], set the config's **Custom audience** to the
-  provider's full audience, and grant dataset access to each user's
-  `principal://…/subject/<sub>` member.
+  BigQuery, add a second provider to the pool from [GCP Step 1][ref-gcp-pool]
+  with `--attribute-mapping='google.subject=assertion.sub'`. The Step 1
+  provider maps `cube:component`, which per-user tokens don't have. Set the
+  config's **Custom audience** to the new provider's full audience, and grant
+  dataset access to each user's `principal://…/subject/<sub>` member.
 - A deployment token config for the work that runs without a user, such as
   pre-aggregation builds (see [Work without a user](#work-without-a-user)).
 
@@ -78,8 +79,8 @@ gets no token. Every per-user token also has a `cube:user_id` claim.
 Cube puts the token into the user's [security context][ref-security-context]
 for each query, and never writes it to a file. This works for queries from
 Playground and Analytics Chat and from the REST (JSON), SQL, DAX and MDX APIs.
-When an admin clicks **Impersonate** on a user in **Admin → Users**, their
-queries carry the impersonated user's token. The token is at
+When an admin clicks **Impersonate** on a user in **Admin → Users**, the
+admin's queries carry that user's token. The token is at
 `securityContext.cubeCloud.oidcTokens.<name>`, in one of two shapes:
 
 - `{ status: "active", token, expiresAt, issuedAt }`: a valid token. It lives
