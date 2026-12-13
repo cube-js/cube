@@ -185,9 +185,11 @@ nodes do:
   the partitions, mean that the index is sorted by the query's filters and
   `GROUP BY` columns. Cube Store aggregates the rows as it reads them. This is
   the optimal plan.
-- `Linear…Aggregate` and `PartiallySorted…Aggregate` nodes mean that it isn't.
-  Cube Store then groups the rows in memory, which is slower and takes more
-  memory on large pre-aggregations.
+- `Linear…Aggregate` and `PartiallySorted…Aggregate` nodes mean that it isn't:
+  Cube Store groups the rows in memory, which is slower and takes more memory
+  on large pre-aggregations. The exception is a query with no `GROUP BY`, such
+  as a total count. It always shows `Linear…Aggregate` nodes and is still
+  optimal.
 
 For example, grouping the table above by a column that no index starts with:
 
@@ -218,9 +220,7 @@ physical plan: CoalescePartitions
 ```
 
 To make such a query optimal, add an [index][ref-indexes] whose columns start
-with the query's filters and `GROUP BY` columns. A query with no `GROUP BY`,
-such as a total count, always shows `Linear…Aggregate` nodes and is still
-optimal.
+with the query's filters and `GROUP BY` columns.
 
 ### `DUMP`
 
@@ -343,14 +343,14 @@ Use the first group to look into the queue and to remove stuck items:
 
 | Command | Does |
 | --- | --- |
-| `QUEUE LIST` | Lists the items under a prefix, with their queue ids and status. `id` is the path without the prefix, so add the prefix back to pass it to another command. `WITH_PAYLOAD` adds the payload |
+| `QUEUE LIST` | Lists the items under a prefix, with their queue ids and status. `id` is the path without the prefix, so add the prefix back to pass it to another command. `WITH_PAYLOAD` adds the payload. An item that Cube added with `EXCLUSIVE` is listed only on the connection of the Cube process that added it, so a MySQL client or a Source SQL tab can miss it. Find these items in `system.queue`, whose `exclusive` column marks them |
 | `QUEUE PENDING`, `QUEUE ACTIVE` | The same, for pending or active items only |
 | `QUEUE STALLED` | Lists the active items with no heartbeat for longer than `heartbeat_timeout` milliseconds |
 | `QUEUE ORPHANED` | Lists the pending items added more than `orphaned_timeout` milliseconds ago. An item added with its own `ORPHANED` timeout uses that one instead |
 | `QUEUE TO_CANCEL` | Lists the items that `STALLED` or `ORPHANED` would list |
 | `QUEUE GET` | Returns an item's payload and extra data |
 | `QUEUE CANCEL` | Removes an item and returns its payload |
-| `QUEUE CLEAR` | Removes every item, one at a time, so the cache store must be readable |
+| `QUEUE CLEAR` | Removes every item and every stored result, one at a time, so the cache store must be readable |
 
 For example, to find the queued items and cancel one that is stuck:
 
@@ -390,7 +390,7 @@ Cube sends the second group to run the queue:
 | `QUEUE HEARTBEAT` | Marks an active item as still running |
 | `QUEUE MERGE_EXTRA` | Merges a JSON object into an item's extra data |
 | `QUEUE ACK` | Removes an item and stores its result. With `NULL`, it stores nothing |
-| `QUEUE RESULT` | Returns an item's result. Looked up by path, it's returned once, and later lookups by path return nothing. Looked up by queue id or by a matching `EXTERNAL_ID`, it's returned every time. Either way, Cube Store keeps the result for 5 minutes after the `ACK` |
+| `QUEUE RESULT` | Returns an item's result. Looked up by path, it's returned once, and later lookups by path return nothing. Looked up by queue id or by a matching `EXTERNAL_ID`, it's returned every time. Either way, Cube Store deletes the result `CUBESTORE_QUEUE_RESULTS_EXPIRE` seconds after the `ACK`: 60 by default, from 1 to 300 |
 | `QUEUE RESULT_BLOCKING` | Waits up to `timeout` milliseconds for the result of the item with this queue id |
 
 In `QUEUE GET`, `CANCEL`, `HEARTBEAT`, `MERGE_EXTRA`, `ACK` and `RESULT`, `key`
@@ -474,7 +474,7 @@ SYS PANIC WORKER;
 | Command | Does |
 | --- | --- |
 | `KILL ALL JOBS` | Deletes every job in [`system.jobs`](#system-tables), for example to clear a cluster stuck on a build. Cube Store then reschedules any repartitioning that partitions still need |
-| `REPARTITION` | Moves the rows left in a split partition into its child partitions. Cube Store schedules this itself after a split. Before you run it, check that the partition was split: `active` is `false` in `system.partitions`. Check that it still has active chunks in `system.chunks`. Check that `system.jobs` has no repartition job for it. On an active partition, the jobs fail |
+| `REPARTITION` | Moves the rows left in a split partition into its child partitions. Cube Store schedules this itself after a split. Before you run it, check that the partition was split: `active` is `false` in `system.partitions`. Check that it still has active chunks in `system.chunks`. Check that `system.jobs` has no repartition job for it. On a partition that is still active, the repartition jobs this command schedules fail |
 | `DROP CACHE`, `DROP QUERY CACHE` | Both clear the in-memory cache of query results, `system.query_cache` |
 | `PANIC WORKER` | Makes a worker panic, to test how the cluster handles a failure |
 
@@ -482,8 +482,8 @@ SYS PANIC WORKER;
 
 ### The cache store rejects every command after `WIPE`
 
-If `SYS CACHESTORE WIPE` fails after it has deleted the store, the cache store
-stays closed. Restart the node to open it again.
+If `SYS CACHESTORE WIPE` returns an error and the cache store then rejects
+every command, restart the node to open it again.
 
 ## Limitations
 
