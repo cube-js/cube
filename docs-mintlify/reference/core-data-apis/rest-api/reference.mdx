@@ -637,8 +637,9 @@ Each cube or view has:
 
 Each member has `name` (qualified with the cube or view name), `title`,
 `shortTitle` and `type`, as well as `description`, `meta`, `format` and
-`currency` when the data model sets them. A view member also has `aliasMember`,
-the cube member it comes from. Beyond that:
+`currency` when the data model sets them. Segments have no `type`. Like cubes
+and views, members have `public` and `isVisible`. A view member also has
+`aliasMember`, the cube member it comes from. Beyond that:
 
 - **Measures** have `aggType`, the measure type in the data model (e.g.,
   `count`), while `type` is the type of the value (e.g., `number`). They also
@@ -649,8 +650,9 @@ the cube member it comes from. Beyond that:
   name, and `members` with the qualified names of the members to show, also
   split into `dimensions` and `measures` as `membersGrouped`. `description`,
   `icon`, `order`, `limit` and `filters` appear when set, in the query format.
-- **Dimensions** have `primaryKey` and `suggestFilterValues`. A time dimension
-  with [custom granularities][ref-granularities] lists them under
+- **Dimensions** have `primaryKey` and `suggestFilterValues`. A `number`
+  dimension also has `formatDescription`, unless its format is dynamic. A time
+  dimension with [custom granularities][ref-granularities] lists them under
   `granularities`, each with `name`, `title` and `interval`, as well as `offset`
   or `origin` when set. `order` and `links` appear when set. A
   [`switch` dimension][ref-dimension-type] has `type: string` and lists its
@@ -732,7 +734,8 @@ curl \
 ## `{base_path}/v1/cubesql`
 
 `POST`. Runs a [SQL API][ref-sql-api] query over HTTP and streams the result.
-Use it when you want SQL API queries without a Postgres client.
+Use it when you want SQL API queries without a Postgres client. The endpoint
+needs the `data` API scope.
 
 | Parameter | Description | Required |
 | --- | --- | --- |
@@ -1620,8 +1623,7 @@ Model export requires a token issued by
 `meta-private`. Request `"scopes": ["meta-private"]` when minting the token,
 as described in [Private cubes and members](#private-cubes-and-members). Self-issued
 API-secret tokens and customer identity-provider tokens can't gain export access
-by claiming scopes; the request returns `403`. A token with only `meta` also
-receives `403`.
+by claiming scopes; the request returns `403`.
 
 Request body:
 
@@ -1630,8 +1632,7 @@ Request body:
 | `cubes` | `array` | Array of cube names to export | No |
 | `views` | `array` | Array of view names to export | No |
 
-If neither filter is provided, all cubes and views are exported. Otherwise, only
-the cubes and views that the filters name are exported.
+If neither filter is provided, all cubes and views are exported.
 
 Query parameters:
 
@@ -1679,7 +1680,8 @@ Content-Type: application/json; charset=utf-8
 ### `/livez` {#livez}
 
 `GET`. Reports whether the deployment is still healthy: it tests the open
-connections to every data source and to the cache and queue storage.
+connections to every data source and to the cache and queue storage. With Cube
+Store stopped, it returns `500`:
 
 ```bash
 curl -i http://localhost:4000/livez
