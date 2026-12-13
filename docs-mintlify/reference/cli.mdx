@@ -40,7 +40,10 @@ irm https://raw.githubusercontent.com/cube-js/cube/master/install-cli.ps1 | iex
 ```
 
 The installer downloads the binary of the newest release that ships one for
-your platform and adds it to your `PATH`. Set `CUBE_VERSION` to pin a release
+your platform. On Linux and macOS, it puts the binary in `/usr/local/bin` if it
+can write there, or in `~/.local/bin` otherwise, and prints the line to add if
+that directory isn't on your `PATH`. On Windows, it adds its install directory
+to your user `PATH`. Set `CUBE_VERSION` to pin a release
 tag, or `CUBE_INSTALL_DIR` to change the install location. In CI, set
 `GITHUB_TOKEN` to avoid GitHub's rate limit on release lookups.
 

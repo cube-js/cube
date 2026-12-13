@@ -270,10 +270,18 @@ Add `--agent NAME` to test an agent from the `agents` list of
 `agents/config.yml`; `--file` with a
 path relative to `agents/`, such as `eval_questions/revenue.yml`, to run one
 question file; or `--security-context` with a JSON object to
-[run under a security context](#running-an-eval-under-a-security-context). To
-inspect an earlier run, find its ID with `cube evals list "$DEPLOYMENT_ID"`, then pass it to `cube evals status`
-or `cube evals results`. See [Agent evals](/reference/cli#agent-evals) in the
-CLI reference.
+[run under a security context](#running-an-eval-under-a-security-context).
+
+To inspect an earlier run, list the runs to find its ID, then check its status
+or fetch its results:
+
+```bash
+cube evals list "$DEPLOYMENT_ID"
+cube evals status "$DEPLOYMENT_ID" EVAL_RUN_ID
+cube evals results "$DEPLOYMENT_ID" EVAL_RUN_ID
+```
+
+See [Agent evals](/reference/cli#agent-evals) in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -504,7 +512,8 @@ A few more things to know about the judge:
   the **AI check unavailable** tag, so an outage doesn't look like the agent
   getting worse.
 - **Model:** the judge uses the [small LLM](/admin/ai/bring-your-own-model#small-llm)
-  of the run's agent. It runs on your own models only when that small LLM is a
+  of the run's agent. It runs on your own provider when the agent's small LLM
+  does: a **Small LLM** model you added, or `auto` on an agent whose LLM is a
   bring-your-own-model model.
 - **Large results:** for a result with more than 50 rows, the judge gets the
   first 25 rows in query order and a sample of up to 50 rows, each block capped
