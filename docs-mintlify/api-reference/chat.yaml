@@ -118,8 +118,8 @@ paths:
         is stopped at the next step boundary with its progress saved, and the stream emits
 
         `{ "id": "__suspended__", "type": "suspend", "code": "chat_suspended", "retryable": true,
-        "messageId": "<id>", "error": "<message>" }` before it closes. The content received so far
-        is partial. Resend the same request — the same `chatId`, `input` and `messageId` — and the
+        "messageId": "<id>", "error": "<message>" }`, then the `__usage__` frame, and closes. The
+        content received so far is partial. Resend the same request — the same `chatId`, `input` and `messageId` — and the
         run continues from where it stopped (if the original request had no `chatId`, add the one
         returned as `state.chatId` on its `__cutoff__` frame); the response replays the thread and
         then streams the rest of the turn. `input` may be omitted: `chatId` plus the suspended
@@ -297,6 +297,11 @@ paths:
                     type: boolean
                   isInProcess:
                     description: Whether the message is still being generated.
+                    type: boolean
+                  isStructuredResponse:
+                    description: >-
+                      `true` on text produced inside a tool, such as a sub-agent's output. It
+                      isn't meant for the user.
                     type: boolean
                   queuedMessage:
                     description: >-

@@ -35,10 +35,12 @@ field in **Admin → Agents**:
 
 The second URL talks to the deployment's Auto agent, or to its
 [default agent][ref-default-agent] when an admin has turned Auto off. Copy it
-from the deployment's **Settings → API credentials → Chat API** tab, which shows
-it once [Cube token authentication](#cube-token-authentication) is turned on.
+from the **Endpoint** field of the deployment's **Settings → API credentials →
+Chat API** tab. The tab shows the field only once
+[Cube token authentication](#cube-token-authentication) is turned on. Until
+then, it links to that setting instead.
 
-{/* TODO: screenshot — Settings → API credentials, Chat API tab with the Chat API URL, with Cube token authentication turned on */}
+{/* TODO: screenshot — Settings → API credentials, Chat API tab with the Endpoint field, with Cube token authentication turned on */}
 
 The second URL accepts only Cube token authentication, because an API key
 doesn't name an agent:
@@ -538,15 +540,14 @@ with `400 Bad Request`.
 
 When the server running a chat shuts down, for example during a release or a
 scale-down, the run stops at its next step with its progress saved. The stream sends a
-`__suspended__` frame and closes:
+`__suspended__` frame, then the `__usage__` frame, and closes:
 
 ```json
 {"id":"__suspended__","type":"suspend","code":"chat_suspended","retryable":true,"messageId":"1732512345678-message","error":"The server restarted before the agent finished responding; retry the same request to resume"}
 ```
 
-The HTTP status is still `200`, and the content you received is partial. The
-`__usage__` frame follows, so look for `__suspended__` anywhere in the stream,
-not only on the last line.
+The HTTP status is still `200`, and the content you received is partial. Look
+for `__suspended__` anywhere in the stream, not only on the last line.
 
 To continue the turn, resend the same request: the same `chatId`, `input`
 and `messageId`. If the first request had no `chatId`, add the one from its
@@ -814,7 +815,7 @@ two tables. Don't take the last result: it can be a lookup. Results in older
 chats can have no `purpose`. For those, take the last result.
 
 Look only at the current turn, as in [Get the final answer](#get-the-final-answer).
-A resumed response and a read of the thread replay the earlier turns too:
+Every response replays the thread's earlier turns before the current one:
 
 ```javascript
 // `messages`: every parsed line of the response
@@ -852,10 +853,10 @@ without them. Pass the time zone the agent's queries ran in as `timezone` to
 `/v1/cubesql`: the `sessionSettings.timezone` you sent to the Chat API, or
 `sessionSettings.settings.timezone` if you sent only that. Send only IANA time
 zone names: the Chat API ignores a bare offset such as `+05:30` or an unknown
-name, but `/v1/cubesql` rejects it with a `400` error. If you sent neither and
-[user time zones](/admin/time-zones#turn-it-on) are on, pass the zone picked
-under **Tenant time zone** in **Admin → Settings**, so both queries bucket time
-the same way. Otherwise, omit `timezone`: `/v1/cubesql` then runs in the
+name, but `/v1/cubesql` rejects it with a `400` error. If you sent neither,
+[user time zones](/admin/time-zones#turn-it-on) are on, and **Tenant time zone**
+in **Admin → Settings** names a zone, pass that zone, so both queries bucket
+time the same way. Otherwise, omit `timezone`: `/v1/cubesql` then runs in the
 deployment's default time zone, as the agent's queries did.
 
 `DEPLOYMENT_URL` is in the deployment's **Settings → API credentials**, e.g.
@@ -874,8 +875,8 @@ const response = await fetch(`${DEPLOYMENT_URL}/cubejs-api/v1/cubesql`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', Authorization: cubeToken },
   // `timezone`: sessionSettings.timezone ?? sessionSettings.settings?.timezone
-  // ?? TENANT_TIME_ZONE, the Tenant time zone while user time zones are on and
-  // undefined otherwise
+  // ?? TENANT_TIME_ZONE, the Tenant time zone while user time zones are on;
+  // undefined otherwise, or when it is Deployment default
   body: JSON.stringify({ query: result.sqlQuery, timezone }),
 });
 ```
@@ -985,7 +986,8 @@ async function loadAllRows(sqlQuery, cubeApiToken, timezone) {
 }
 
 // `sessionSettings` is the object you sent to the Chat API. TENANT_TIME_ZONE is
-// the Tenant time zone while user time zones are on, and undefined otherwise.
+// the Tenant time zone while user time zones are on; undefined otherwise, or
+// when it is Deployment default.
 const result = JSON.parse(message.toolCall.result);
 if (result.truncated) {
   // Cache the token per user for its lifetime rather than minting one per result.
