@@ -30,9 +30,7 @@ account setting is the default behind both.
 
 - **Session settings are per-viewer, and the switches are tamper-proof.** Your
   backend decides them when it mints the session, and they are signed into the
-  session token, so a viewer cannot switch on something you withheld. (The two
-  value settings, `locale` and `timezone`, are deliberately softer: a URL
-  parameter overrides them, because neither grants anything.) Everything that
+  session token, so a viewer cannot switch on something you withheld. Everything that
   differs *per customer* — whether sharing exists, whether the AI agent may
   write to the workspace, whether raw member names may be revealed — is a
   session setting. Some of them are enforced on the server, not merely hidden in

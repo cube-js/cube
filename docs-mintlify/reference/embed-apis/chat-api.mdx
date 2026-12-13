@@ -340,7 +340,7 @@ All fields are optional, except `sessionSettings` with
 | `sessionSettings.userAttributes` | array | [User attributes](#user-attributes) as `{ name, value }` pairs. |
 | `sessionSettings.groups` | string[] | Names of the groups the user belongs to. |
 | `sessionSettings.securityContext` | object | The security context of the agent's queries for this user. With a Cube token, see [Security context in the request body](#security-context-in-the-request-body). |
-| `sessionSettings.timezone` | string | The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube never infers it from `securityContext` or `userAttributes`. Without it, or with a value Cube can't use, queries run in the account-wide time zone while user time zones are on, otherwise in the deployment's default time zone. |
+| `sessionSettings.timezone` | string | The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube never infers it from `securityContext` or `userAttributes`. Without a usable value, queries run in the account-wide time zone. While user time zones are off, they run in the deployment's default time zone. |
 | `activeBranchName` | string | The branch of the deployment to run the agent's queries against. Omit it to use production. |
 | `isDefaultBranch` | boolean | Whether `activeBranchName` is the production branch. Defaults to `false` when `activeBranchName` is set, and to `true` when it isn't. |
 | `streamRunStatus` | boolean | Set to `true` to get the setup phase of the turn as `__status__` frames. See [Run status](#run-status). Defaults to `false`. |
@@ -753,7 +753,7 @@ Result fields:
 - `schema` (array): the result's columns, each with its `name` and
   `column_type`.
 - `data` (array): the rows, each an array of values in the order of `schema`.
-  Values are strings.
+  Values are strings, or `null` for an empty value.
 - `totalRows` (number): the number of rows the query returned.
 - `truncated` (boolean): `true` when `data` holds fewer rows than `totalRows`.
   See [Loading all results](#loading-all-results).
@@ -848,9 +848,9 @@ comparison columns aren't part of `sqlQuery`, so the SQL API returns the rows
 without them. Pass the `sessionSettings.timezone` you sent to the Chat API as
 `timezone` to `/v1/cubesql`. Send only IANA time zone names: the Chat API
 ignores a bare offset such as `+05:30` or an unknown name, but `/v1/cubesql`
-rejects it with a `400` error. If you omit `sessionSettings.timezone`, the
-agent's queries run in the account-wide time zone while user time zones are on,
-`/v1/cubesql` runs in the deployment's default time zone, and the two results
+rejects it with a `400` error. Without `sessionSettings.timezone`,
+`/v1/cubesql` runs in the deployment's default time zone. While user time zones
+are on, the agent's queries run in the account-wide one, so the two results can
 bucket time differently.
 
 `DEPLOYMENT_URL` is in the deployment's **Settings → API credentials**, e.g.
@@ -868,8 +868,8 @@ const result = JSON.parse(message.toolCall.result);
 const response = await fetch(`${DEPLOYMENT_URL}/cubejs-api/v1/cubesql`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', Authorization: cubeToken },
-  // `sessionSettings` is the object you sent to the Chat API, if any
-  body: JSON.stringify({ query: result.sqlQuery, timezone: sessionSettings?.timezone }),
+  // `timezone`: the `sessionSettings.timezone` you sent to the Chat API, or undefined
+  body: JSON.stringify({ query: result.sqlQuery, timezone }),
 });
 ```
 

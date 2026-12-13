@@ -89,8 +89,8 @@ paths:
         received so far is partial. The run stops in the background, so a late message, a
         `__state__` frame and the `__usage__` frame can follow it.
 
-        - `__suspended__` — terminal marker emitted when a server restart suspended the run before
-        it finished; resend the same request to resume it.
+        - `__suspended__` — emitted when a server restart suspended the run before it finished.
+        The `__usage__` frame follows it. Resend the same request to resume the run.
 
         - `__summary__` — sent only when the request sets `streamShortAnswer: true`: a one-line
         answer of about 40 characters under `summary`, right before `__usage__`.
