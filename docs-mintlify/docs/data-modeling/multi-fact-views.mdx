@@ -185,13 +185,12 @@ cube(`returns`, {
 
 The facts group by time through the `dates` cube. A time dimension defined on
 one fact, such as a `created_at` dimension of `orders`, belongs to that fact
-only, so a multi-fact query can't group by it.
+only, so a multi-fact query can group by it only through a [shared view
+dimension](#facts-with-dimensions-of-their-own).
 
 A fact can also reach a shared dimension cube through other cubes, for example
 `returns` → `accounts` → `customers`. What matters is that every fact has a
-join path to every dimension the query groups or filters by, or that the view
-maps the dimension to a member of each fact (see [Combine facts without a
-common dimension cube](#facts-with-dimensions-of-their-own)).
+join path to every dimension the query groups or filters by.
 
 ## Create the view
 
@@ -469,11 +468,6 @@ total_refund / NULLIF(total_amount, 0)
 You can query `refund_rate` on its own or next to its parts, grouped by any of
 the shared dimensions.
 
-Facts that share no dimension cube can be combined the same way, such as income
-minus expenses by month and branch, when the view maps its dimensions to each
-fact's own members. See [Combine facts without a common dimension
-cube](#facts-with-dimensions-of-their-own).
-
 One of the fact cubes can own the measure instead, by referencing the other
 fact's measure. Mark such a cube measure [`multi_stage`][ref-multi-stage]:
 without it, the query fails with `Can't find join path to join …`. The
@@ -485,9 +479,7 @@ measure in other views, make them extend the view that defines it, as shown in
 ## Group by a dimension that one fact lacks {#facts-that-dont-share-all-dimensions}
 
 A multi-fact query can group by a dimension only if every fact in it has a join
-path to that dimension's cube, unless the view maps a [shared view
-dimension](#facts-with-dimensions-of-their-own) to a member of each fact. For
-example, an `ad_spend` fact has no customer.
+path to that dimension's cube. For example, an `ad_spend` fact has no customer.
 Include it in the view like the other facts. A query with `ad_spend` and
 `orders` measures grouped by `date` works, but grouped by `name` it fails with `Can't find join path to join …`.
 
@@ -566,14 +558,6 @@ true`][ref-view-shared] that stands for a different dimension in each include.
 Then include the fact once per role. Each include maps the shared view
 dimension to the date of its role with
 [`dimension_remap`][ref-view-dimension-remap]:
-
-<Warning>
-
-Shared view dimensions are powered by Tesseract, the [next-generation data
-modeling engine][link-tesseract], and are available since v1.8.39. The legacy
-SQL planner rejects any query that uses a shared view dimension.
-
-</Warning>
 
 <CodeGroup>
 
@@ -683,6 +667,10 @@ view(`support`, {
 
 </CodeGroup>
 
+Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default SQL
+planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
+`false`, a query that uses a shared view dimension fails.
+
 The view exposes `date`, `opened_count` and `resolved_count`. Each measure reads
 `date` through the remap of its own include: `opened_count` by the open date and
 `resolved_count` by the resolve date. Cube aggregates each role in its own
@@ -734,10 +722,9 @@ that day. A [view measure][ref-view-measures] can combine the roles, such as
 `{CUBE.resolved_count} / NULLIF({CUBE.opened_count}, 0)`. Each role can be
 served by its own [pre-aggregation][ref-pre-aggregations]: a rollup of
 `tickets` by `opened_on.date` serves `opened_count`, and a rollup by
-`resolved_on.date` serves `resolved_count`.
-
-Cube doesn't support every query with a shared view dimension yet; see
-[Limitations](#limitations).
+`resolved_on.date` serves `resolved_count`. See
+[Limitations](#limitations) for queries that shared view dimensions don't
+support.
 
 ## Combine facts without a common dimension cube {#facts-with-dimensions-of-their-own}
 
@@ -819,7 +806,8 @@ view(`finance`, {
 
 </CodeGroup>
 
-Grouped by `branch` and by `date` at the `month` granularity, the query returns
+A query for `finance.income`, `finance.expenses` and `finance.balance`, grouped
+by `finance.branch` and by `finance.date` at the `month` granularity, returns
 the income, the expenses and the balance of each branch per month:
 
 | branch | date | income | expenses | balance |
@@ -966,17 +954,18 @@ to the same cube member, and the query groups by exactly the join key.
 
 ## Limitations
 
-- With a shared view dimension, a query with a `multi_stage` measure built on
-  measures that the shared view dimension remaps fails. Define such a view
+- In a query that uses a shared view dimension, a `multi_stage` measure built
+  on measures that the shared view dimension remaps fails. Define such a view
   measure without `multi_stage`.
-- With a shared view dimension, an [ungrouped query][ref-ungrouped-query]
-  whose measures need different remaps fails.
-- With a shared view dimension, a query fails if a remap reaches a cube whose
-  [access policies][ref-access-policies] mask members for the user, or where
-  no access policy applies to the user. A policy that filters the user's rows
-  fails the query too, unless the remap target is a member of the include's
-  own cube, not one reached through a join, such as `dates` through the
-  `opened_on` alias.
+- In a query that uses a shared view dimension, an [ungrouped
+  query][ref-ungrouped-query] whose measures need different remaps fails.
+- In a query that uses a shared view dimension, the query fails if a remap
+  reaches a cube that has [access policies][ref-access-policies] and either
+  none of them applies to the user or one masks members for the user. A policy
+  that filters the user's rows also fails the query, unless the remap target
+  is a dimension of the include's own cube. A target reached through a join or
+  join alias, such as `dates` through `opened_on`, doesn't count as the
+  include's own cube.
 - A query with a shared view dimension and no measure fails, unless its other
   dimensions come from the view's includes and all of them remap the shared
   view dimension to the same member.
@@ -1005,4 +994,4 @@ to the same cube member, and the query groups by exactly the join key.
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
 [ref-access-policies]: /docs/data-modeling/data-access-policies
-[link-tesseract]: https://cube.dev/blog/introducing-tesseract
+[ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
