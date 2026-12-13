@@ -132,8 +132,12 @@ runs, even on an account where it doesn't suspend.
 
 To find deployments that nobody uses, rather than ones suspended right now, go
 to **Billing → Cost and usage** and, on the **Cost explorer** tab, set
-**Group by** to **Deployments**. A Shared deployment that suspends consumes
-CCUs only for the hours it runs, so a low number means it was rarely used. This page doesn't resume deployments either.
+**Group by** to **Deployments**. This works for deployments that suspend:
+they consume CCUs only for the hours they run, so a low number means a
+deployment was rarely used. A deployment that doesn't suspend, e.g., a
+Dedicated one with auto-suspension turned off, consumes CCUs whether anyone
+queries it or not, so its row can't tell you that. This page doesn't resume
+deployments either.
 
 {/* TODO: screenshot — Cost explorer tab of Billing → Cost and usage with Group by set to Deployments */}
 
@@ -158,8 +162,7 @@ same row, which then reads **Resume deployment**.
 Suspending works on Shared deployments, and on Dedicated deployments with
 auto-suspension turned on. On other deployments, **Suspend** has no effect: to
 suspend a Dedicated deployment manually, first [turn on
-auto-suspension](#configuration). A Multi-cluster deployment can't be
-suspended.
+auto-suspension](#configuration).
 
 {/* TODO: screenshot — Danger zone section in Settings → General with the Suspend deployment row and its Suspend button */}
 

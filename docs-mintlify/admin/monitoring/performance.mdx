@@ -90,9 +90,10 @@ In the next deployment, the load seldom drops below 4 API instances and stays at
 more for much of the day. So, raise the minimum auto-scaling limit to 6 API instances.
 The load also often reaches
 the maximum of 10, where auto-scaling can't add instances. 10 is the highest
-maximum you can set yourself, so on the Enterprise plan, [contact
-us][cube-contact-us] to raise it, or move the deployment to a higher [deployment
-tier][ref-scalability-tier]:
+maximum you can set. On the Enterprise plan, [contact us][cube-contact-us] to
+raise it, or move the deployment to the Performance M [deployment
+tier][ref-scalability-tier], which gives each API instance twice the
+throughput. On other plans, 10 API instances is the limit:
 
 <Frame>
   <img

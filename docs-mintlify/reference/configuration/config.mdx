@@ -426,10 +426,10 @@ distinct ids are routed to separate routers.
 
 This is only relevant for deployments running multiple Cube Store routers (for
 example, when [tenants][ref-multitenancy] are partitioned across routers to
-isolate their pre-aggregation storage and query load). By default this function
-is not set, and all requests use the same Cube Store router. In Cube, on a
-Multi-cluster deployment with [Multi-router Cube
-Store][ref-multi-router-cube-store] enabled, the router id then comes from
+isolate their pre-aggregation storage and query load). When this function is
+not set, all requests use the same Cube Store router. The exception is a
+Multi-cluster deployment in Cube with [Multi-router Cube
+Store][ref-multi-router-cube-store] turned on, where the router id comes from
 [`context_to_orchestrator_id`][self-orchestrator-id].
 
 `context_to_cube_store_router_id` requires
