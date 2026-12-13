@@ -273,9 +273,8 @@ adds later, or check the actions you need:
 | Pre-aggregations | View pre-aggregations          | Open the [Pre-Aggregations][ref-pre-aggregations-page] page to view partitions, build history and build errors, without starting or cancelling builds.                    |
 | Pre-aggregations | Build pre-aggregations         | Open the Pre-Aggregations page, start builds (**Build all**, **Build N selected**) and cancel queued or running builds, and build with `buildPreAggregation` on the [MCP server][ref-mcp-server-pre-aggregations]. **Edit deployment** and **Manage deployments (account-wide)** also allow this. |
 
-When **Full access** is checked, the other actions show as checked and can't be
-changed. So Full access grants more than the built-in Developer role, which
-lacks some of these actions (see [Base role](#base-role)).
+Full access grants more than the built-in Developer role, which lacks some of
+these actions (see [Base role](#base-role)).
 
 <Frame>
   <img
@@ -491,7 +490,8 @@ The API takes a flat list of policies instead of the builder's cards:
       </Tab>
       <Tab title="API">
         [`POST /api/v1/users`][ref-api-create-user] returns the user's `id`
-        when your script creates the user. Pass it to
+        when your script creates the user. For an existing user, find the id
+        with `cube users list`, as in the CLI tab. Pass it to
         [`PUT /api/v1/roles/{roleId}/users/{userId}`][ref-api-assign-role].
       </Tab>
     </Tabs>
@@ -530,10 +530,10 @@ To read, change or remove roles and their assignments:
   `--data` each send policies.
 - **Assigning** and taking a role away are idempotent, so a script can re-run
   them after a failure.
-- The role endpoints work on your custom roles only: a built-in role's id
-  answers `404`. Assigning a role and taking one away also work with built-in
-  roles, by their [fixed ids][ref-built-in-role-ids]. Admin is the exception: it
-  can't be assigned this way.
+- Reading, updating and deleting a role work on your custom roles only: a
+  built-in role's id answers `404`. Assigning a role and taking one away also
+  work with built-in roles, by their [fixed ids][ref-built-in-role-ids], but
+  Admin can't be assigned this way.
 
 [ref-cli-roles]: /reference/cli#role-commands
 [ref-api-roles]: /api-reference/roles/list-custom-roles
