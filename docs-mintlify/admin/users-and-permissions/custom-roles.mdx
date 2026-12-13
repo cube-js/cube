@@ -118,8 +118,8 @@ built-in roles of the same names grant, for comparison:
 
 #### Auto-bump to Developer
 
-Every deployment action needs Developer except these eleven, which work at any
-tier:
+In the role builder, every deployment action requires the Developer Base role
+except these eleven, which you can grant at any tier:
 
 - **Access deployment**, **Access AI agents** and **Download data**
 - **Access chat history** and **View pre-aggregations**
@@ -506,11 +506,15 @@ The API checks the request, not the role builder's rules:
 - **Base role:** not required. A role with no Base role is valid beside another
   role that carries one. A user whose only role has none has no license tier and
   can't sign in.
-- **Tier:** not checked against the actions. Send `AIBIDevelop` when the role
-  grants any deployment action outside the [eleven that work at any
-  tier](#auto-bump-to-developer). Otherwise, send the tier its holders need. The
-  builder shows a lower tier as sent, but sets it to Developer as soon as you
-  grant a Developer-only action the role didn't have.
+- **Tier:** not checked against the actions when you save the role. It sets
+  the license tier of the role's holders. Each action works when a policy
+  grants it, but features tied to a tier also need that tier: creating a
+  workbook needs Explorer, and editing an agent needs Developer. Send
+  `AIBIDevelop` when the role grants any deployment action outside the [eleven
+  the role builder allows at any tier](#auto-bump-to-developer). Otherwise, send
+  the tier its holders need. The builder shows a lower tier as sent, but sets it
+  to Developer as soon as you grant a Developer-only action the role didn't
+  have.
 - **Policies:** a policy with no actions or no resources answers `400`. An
   empty `policies` list is valid: the role grants nothing yet.
 - **Deployment ids:** a slug or a name answers `400`.
@@ -524,6 +528,8 @@ To read, change or remove roles and their assignments:
 | --- | --- | --- |
 | List your custom roles | `cube roles list` | [`GET /api/v1/roles`][ref-api-roles] |
 | Read a role | `cube roles get "$ROLE_ID"` | [`GET /api/v1/roles/{roleId}`][ref-api-get-role] |
+| List the users holding a role | — | [`GET /api/v1/roles/{roleId}/users`][ref-api-role-holders] |
+| List a user's roles | — | [`GET /api/v1/users/{userId}/roles`][ref-api-user-roles] |
 | Update a role | `cube roles update "$ROLE_ID" --data '…'` | [`PUT /api/v1/roles/{roleId}`][ref-api-update-role] |
 | Delete a role | `cube roles delete "$ROLE_ID"` | [`DELETE /api/v1/roles/{roleId}`][ref-api-delete-role] |
 | Take a role away from a user | `cube roles unassign "$ROLE_ID" "$USER_ID"` | [`DELETE /api/v1/roles/{roleId}/users/{userId}`][ref-api-unassign-role] |
@@ -536,11 +542,14 @@ To read, change or remove roles and their assignments:
   them after a failure.
 - **Taking a role away** removes only a direct assignment. A user who holds the
   role through a [user group][ref-user-groups] keeps it until you remove the
-  role from that group.
+  role from that group. Both listing calls mark each role a user holds with
+  `direct` and `groupIds`, so you can tell the two apart ([example
+  response][ref-role-holders-example]).
 - Reading, updating and deleting a role work on your custom roles only: a
-  built-in role's id answers `404`. Assigning a role and taking one away also
-  work with built-in roles, by their [fixed ids][ref-built-in-role-ids], but
-  Admin can't be assigned this way.
+  built-in role's id answers `404`. Listing a role's holders, assigning a role
+  and taking one away also work with built-in roles, by their [fixed
+  ids][ref-built-in-role-ids]. Admin is the exception: its id answers `404` when
+  you list its holders, and it can't be assigned this way.
 
 [ref-cli-roles]: /reference/cli#role-commands
 [ref-api-roles]: /api-reference/roles/list-custom-roles
@@ -549,6 +558,9 @@ To read, change or remove roles and their assignments:
 [ref-api-get-role]: /api-reference/roles/get-a-custom-role
 [ref-api-update-role]: /api-reference/roles/update-a-custom-role
 [ref-api-delete-role]: /api-reference/roles/delete-a-custom-role
+[ref-api-role-holders]: /api-reference/roles/list-the-users-holding-a-role
+[ref-api-user-roles]: /api-reference/users-admin/list-a-users-roles
+[ref-role-holders-example]: /admin/users-and-permissions/roles-and-permissions#replacing-a-built-in-role
 [ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user
 [ref-api-unassign-role]: /api-reference/roles/remove-a-role-from-a-user
 [ref-api-create-user]: /api-reference/users-admin/create-user
