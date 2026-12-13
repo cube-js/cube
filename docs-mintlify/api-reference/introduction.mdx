@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: Cube's HTTP APIs — query your data with the Core Data API, stream agent conversations with the AI API, and manage Cube with the Platform API.
+description: Cube's HTTP APIs — query your data with the Core Data API, stream agent conversations with the Chat API, and manage Cube with the Platform API.
 ---
 
 Cube exposes three HTTP API families:
@@ -8,11 +8,11 @@ Cube exposes three HTTP API families:
 | API | What it's for | Authentication |
 | --- | --- | --- |
 | **Core Data API** | Query your data model over HTTP — run queries (`/v1/load`) and read metadata (`/v1/meta`) | Cube API token (a JWT) sent **directly** in the `Authorization` header — no prefix |
-| **AI API** | Stream conversations with Cube AI agents (`/chat/stream-chat-state`) | Cube API key with the **`Api-Key`** prefix in `Authorization`, or a Cube token in `X-Cube-Auth-Token` |
+| **Chat API** | Stream conversations with Cube AI agents (`/chat/stream-chat-state`) | Cube API key with the **`Api-Key`** prefix in `Authorization`, or a Cube token in `X-Cube-Auth-Token` |
 | **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | **`Bearer`** prefix for REST and SCIM 2.0 |
 
 The Platform and SCIM schemes are detailed on the [Authentication](/api-reference/authentication) page; the Core
-Data and AI headers are also documented on their own reference pages.
+Data and Chat API headers are also documented on their own reference pages.
 
 ## Available endpoints
 
@@ -33,7 +33,9 @@ https://{deployment}.{region}.cubecloudapp.dev/cubejs-api
 | [SQL query](/api-reference/data/sql-query) | `POST /v1/cubesql` |
 | [Metadata](/api-reference/data/load-metadata) | `GET /v1/meta` |
 
-### AI API
+### Chat API
+
+The [Chat API reference](/reference/embed-apis/chat-api) explains how to use it.
 
 Base URL — your agent's Chat API URL (copy it from **Admin → Agents → Chat API URL**)
 without the trailing `/chat/stream-chat-state`:
@@ -42,9 +44,10 @@ without the trailing `/chat/stream-chat-state`:
 https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}
 ```
 
-To talk to a deployment's Auto agent with a Cube token, use the **Endpoint** from
-the deployment's **Settings → API credentials → Chat API** tab, without the
-trailing `/chat/stream-chat-state`:
+To talk to a deployment's Auto agent, or to its default agent when an admin has
+turned Auto off, use the **Endpoint** from the deployment's **Settings → API
+credentials → Chat API** tab with a Cube token, without the trailing
+`/chat/stream-chat-state`:
 
 ```text
 https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}

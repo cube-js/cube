@@ -1135,8 +1135,12 @@ curl -X POST "${CHAT_API_URL/stream-chat-state/abort}" \
 ```
 
 ```python title="Python"
+import os
+
 import requests
 
+CHAT_API_URL = os.environ["CHAT_API_URL"]
+API_KEY = os.environ["API_KEY"]
 ABORT_URL = CHAT_API_URL.replace("/stream-chat-state", "/abort")
 
 response = requests.post(
