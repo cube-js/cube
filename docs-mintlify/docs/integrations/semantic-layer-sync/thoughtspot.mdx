@@ -5,8 +5,11 @@ description: Publish the views of your Cube data model to ThoughtSpot as tables 
 hidden: true
 ---
 
-This page details the support for [ThoughtSpot](https://www.thoughtspot.com)
-in [Semantic Layer Sync](/docs/integrations/semantic-layer-sync).
+A [Semantic Layer Sync](/docs/integrations/semantic-layer-sync) with
+[ThoughtSpot](https://www.thoughtspot.com) publishes the [views][ref-views] of
+your data model, not cubes. In ThoughtSpot, it creates a connection to the Cube
+[SQL API][ref-sql-api] named after the `database` you set, and a table and a
+model for each view. The next runs update them.
 
 <Note>
 
@@ -15,23 +18,20 @@ enable it for your account.
 
 </Note>
 
-A ThoughtSpot sync publishes the [views][ref-views] of your data model, not
-cubes. In ThoughtSpot, it creates a connection to the Cube [SQL API][ref-sql-api]
-named after the `database` you set, and a table and a model for each view. The
-next runs update them.
-
 To connect ThoughtSpot to Cube by hand instead, without syncing the data
 model, see [ThoughtSpot][ref-ts-manual].
 
 ## Prerequisites
 
-By default, queries from ThoughtSpot switch to each ThoughtSpot user with
-`SET USER` (see [Access control](#access-control)). The connection logs in as
-the deployment's SQL API user, set in [`CUBEJS_SQL_USER`][ref-sql-user], so
-this user must be able to switch users: set
-[`CUBEJS_SQL_SUPER_USER`][ref-sql-super-user] to the same user name, or allow
-it in [`can_switch_sql_user`][ref-switch-user]. Otherwise `SET USER` fails, and
-so do the queries.
+Unless you set [`useRlsFilters`](#access-control) to `false`, queries from
+ThoughtSpot run as the ThoughtSpot user. Then:
+
+- The SQL API user in [`CUBEJS_SQL_USER`][ref-sql-user], which the connection
+  logs in as, must be able to switch users: set
+  [`CUBEJS_SQL_SUPER_USER`][ref-sql-super-user] to the same user name, or allow
+  it in [`can_switch_sql_user`][ref-switch-user].
+- Each ThoughtSpot user's email must be the email of a [user][ref-users] in
+  your Cube account. Queries from other ThoughtSpot users fail.
 
 ## Configuration
 
@@ -175,19 +175,20 @@ module.exports = {
 
 ### Access control
 
-Queries from ThoughtSpot run as the ThoughtSpot user, so data access policies
-apply to each user: before each query, the connection switches to the user's
-email with `SET USER`. This needs the SQL API user to be able to switch users
-(see [Prerequisites](#prerequisites)).
+Queries from ThoughtSpot run as the ThoughtSpot user: before each query, the
+connection switches to the user's email with `SET USER`. Cube finds the user
+with that email in your Cube account, so data access policies apply to that
+user.
 
 To run all queries as the SQL API user instead, set `useRlsFilters` to `false`
-on the sync, next to `type` and `name`. Then the SQL API user doesn't need to
-switch users.
+on the sync, next to `type` and `name`. Then the
+[prerequisites](#prerequisites) don't apply.
 
 
 [ref-support]: /admin/account-billing/support
 [ref-views]: /docs/data-modeling/views
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-users]: /admin/users-and-permissions/manage-users
 [ref-switch-user]: /reference/configuration/config#can_switch_sql_user
 [ref-sql-user]: /reference/configuration/environment-variables#cubejs_sql_user
 [ref-sql-super-user]: /reference/configuration/environment-variables#cubejs_sql_super_user
