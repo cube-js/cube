@@ -27,7 +27,7 @@ serving requests:
 ```mermaid actions={false}
 flowchart TB
   accTitle: Warm-up order
-  accDescr: When a new build is ready, pre-aggregations are built and refreshed if pre-aggregation warm-up is turned on. If that fails or takes over 24 hours, the new build isn't deployed. Then new API instances start. If data model warm-up is turned on, each instance compiles the data model: within 15 minutes, the new build takes requests; over 15 minutes, the previous build keeps serving.
+  accDescr: When a new build is ready, pre-aggregations are built and refreshed if pre-aggregation warm-up is turned on. If that fails or takes over 24 hours, the new build isn't deployed. Then new API instances start. If data model warm-up is turned on, each instance compiles the data model: within 15 minutes, the new build takes requests; over 15 minutes, the instance restarts and compiles again while the previous build keeps serving.
   A(["<b>A new build is ready</b>"]):::start
   Q1{{"Is pre-aggregation<br/>warm-up on?"}}:::ask
   P["<b>Build and refresh pre-aggregations</b>"]:::tile
@@ -36,7 +36,7 @@ flowchart TB
   Q2{{"Is data model<br/>warm-up on?"}}:::ask
   M["<b>Compile the data model</b>"]:::tile
   R["<b>The new build takes requests</b>"]:::out
-  X["<b>The new instances restart</b><br/>the previous build keeps serving"]:::out
+  X["<b>The new instances restart and compile again</b><br/>the previous build keeps serving"]:::out
   A -.-> Q1
   Q1 -.->|<b class=yes>Yes</b>| P
   Q1 -.->|<b class=no>No</b>| I
@@ -110,13 +110,13 @@ these contexts don't wait for compiling. If you don't define
 `context_to_app_id`, all requests share one app ID, so none of them wait.
 
 If `context_to_app_id` returns a different app ID per tenant, return a
-security context for each tenant from `scheduled_refresh_contexts`. A tenant
-with no context there compiles the data model on its first request, as without
-warm-up.
+security context for each tenant from `scheduled_refresh_contexts`.
 
 A new API instance has 15 minutes to compile. If it takes longer, the instance
-is restarted and doesn't take requests. The API instances that are already
-running keep serving them. A data model that fails to compile doesn't hold the
+restarts and compiles again, and takes no requests until a compile finishes in
+time. The API instances that are already running keep serving requests (see
+[Troubleshooting](#the-new-build-doesnt-take-requests-after-data-model-warm-up)).
+A data model that fails to compile doesn't hold the
 instance back: the error goes to the instance's logs, and the instance starts
 taking requests.
 
@@ -144,6 +144,16 @@ About 24 hours after the new build is ready, the notice goes away and
 **Pre-Aggregations warm up** shows the `Timeout` status, even if the warm-up
 failed earlier. From then on, look for an error in the `warmup-job` logs before
 you turn warm-up off.
+
+### The new build doesn't take requests after data model warm-up {#the-new-build-doesnt-take-requests-after-data-model-warm-up}
+
+The previous build keeps serving requests, and the new API instances keep
+restarting: compiling the data model for every context that
+`scheduled_refresh_contexts` returns takes them longer than 15 minutes, so they
+restart and compile again. To deploy, turn off **Warm-up data model
+before deploying API** and click **Apply**. The new API instances then take
+requests without compiling first, and compile the data model on the first
+request for each app ID, as without warm-up.
 
 ## Limitations
 
