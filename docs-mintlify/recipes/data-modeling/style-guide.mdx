@@ -77,18 +77,34 @@ cube_project
 
 - List the primary key first among the dimensions.
 - Order the [dimension][ref-dimension-params] and [measure
-  parameters][ref-measure-params] like this:
+  parameters][ref-measure-params] like this, leaving out the ones you don't
+  set:
   - `name`
   - `title`
   - `description`
   - `sql`
+  - `case`
   - `type`
   - `primary_key`
   - `sub_query`
+  - `propagate_filters_to_sub_query`
+  - `multi_stage`
+  - `grain`
+  - `order_by`
+  - `filter`
+  - `rolling_window`
+  - `time_shift`
+  - `granularities`
   - `public`
   - `format`
+  - `currency`
+  - `order`
+  - `mask`
+  - `meta`
   - `filters`
+  - `links`
   - `drill_members`
+  - `drill_queries`
 - Set `title` and `description` on a member when its name alone doesn't tell
   people what it holds or how it's calculated. Tools show them to people, and
   [the agent][ref-ai-context] reads them.
@@ -96,7 +112,8 @@ cube_project
 ### Example cube
 
 This cube follows the conventions above, and the [YAML](#yaml) and
-[JavaScript](#javascript) formatting below:
+[JavaScript](#javascript) formatting below. It joins `users` and `line_items`
+cubes, which aren't shown:
 
 <CodeGroup>
 

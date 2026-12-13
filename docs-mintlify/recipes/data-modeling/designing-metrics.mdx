@@ -19,8 +19,6 @@ There are two ways to build views:
 - **Metrics-first:** a view holds one measure, or metric, with the dimensions
   you can group and filter it by, and is named after it.
 
-This recipe builds both from the same cubes and shows how each is queried.
-
 ## Data modeling
 
 The `base_orders` cube holds orders and joins the `users` cube, which holds the
@@ -389,8 +387,7 @@ view(`average_order_value`, {
 
 ### Query
 
-This query gets the average order value by status. The view's name says which
-metric it holds:
+This query gets the average order value by status:
 
 ```sql
 SELECT

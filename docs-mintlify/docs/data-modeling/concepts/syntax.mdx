@@ -46,7 +46,7 @@ JavaScript file calls `cube()`, `view()` and `view_group()`:
 ```yaml title="YAML"
 cubes:
   - name: orders
-    sql: >
+    sql: |
       SELECT *
       FROM orders
       WHERE deleted_at IS NULL
@@ -711,13 +711,13 @@ cubes:
     sql_table: organisms
 
   - name: animals
-    sql: >
+    sql: |
       SELECT *
       FROM {organisms.sql()} AS organisms
       WHERE kingdom = 'animals'
 
   - name: dogs
-    sql: >
+    sql: |
       SELECT *
       FROM {animals.sql()} AS animals
       WHERE species = 'dogs'
