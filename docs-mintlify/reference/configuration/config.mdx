@@ -427,7 +427,10 @@ distinct ids are routed to separate routers.
 This is only relevant for deployments running multiple Cube Store routers (for
 example, when [tenants][ref-multitenancy] are partitioned across routers to
 isolate their pre-aggregation storage and query load). By default this function
-is not set, and all requests use the same Cube Store router.
+is not set, and all requests use the same Cube Store router. In Cube, on a
+Multi-cluster deployment with [Multi-router Cube
+Store][ref-multi-router-cube-store] enabled, the router id then comes from
+[`context_to_orchestrator_id`][self-orchestrator-id].
 
 `context_to_cube_store_router_id` requires
 [`context_to_orchestrator_id`][self-orchestrator-id] to also be defined.
@@ -487,7 +490,8 @@ module.exports = {
 The example maps tenants onto a fixed set of router ids. In Cube, multiple Cube
 Store routers are available on Multi-cluster deployments with
 [Multi-router Cube Store][ref-multi-router-cube-store] enabled, and the number
-of distinct ids should stay at or below **Number Of Clusters**.
+of distinct ids should stay at or below **Number Of Clusters**: set
+`NUMBER_OF_CLUSTERS` to the deployment's **Number Of Clusters**, or lower.
 
 ### `context_to_pre_aggregation_orchestrator_id`
 

@@ -19,7 +19,7 @@ Click **Apply** to save a change. On a Multi-cluster deployment, each setting
 applies to each cluster.
 
 A Shared deployment runs one API instance and has no Cube Store worker
-settings: you can only [raise its deployment
+settings. On the Enterprise plan, you can [raise its deployment
 tier](#raise-throughput-with-a-higher-tier). To run more instances, [switch it
 to Dedicated][ref-switch-type].
 
@@ -48,8 +48,9 @@ queries against them. Each worker stores up to 150 GB, so more workers give you
 more storage and spread builds and queries across more machines.
 
 Pick the number in the **Cube Store Workers** drop-down: 2, 4, 8 (the default)
-or 16. Use at least 4. As a rough estimate, plan for 2 workers for every 4 GB of
-pre-aggregated data that you build per day. 32 workers are available in select
+or 16. The drop-down marks 4 as the minimum recommended. Above that, as a
+rough estimate, plan for 2 workers for every 4 GB of pre-aggregated data that
+you build per day. 32 workers are available in select
 regions; [contact us][cube-contact-us] for them.
 
 Idle workers hibernate after 10 minutes without activity and don't consume CCUs

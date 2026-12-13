@@ -22,8 +22,8 @@ workload:
 | Cube version | The version you set, which you can pin; on some accounts, always the newest in its [update channel][ref-update-channels] | The version you set, which you can pin | The version you set, which you can pin |
 | Plans | All, including Free | Starter and above | Premium and above |
 
-You can [switch a deployment's type](#switching-between-deployment-types) at
-any time.
+You can [switch a deployment's type](#switching-between-deployment-types)
+later, when its workload changes.
 
 ## Shared {#shared}
 
@@ -37,8 +37,9 @@ A Shared deployment runs one Cube instance on compute shared with other
 deployments in its region. It's for development and testing only: it has no
 high availability and guarantees no response times.
 On the Free and Starter plans, it also has a [daily query limit][ref-limits].
-You can try it for free, with no credit card required: on the Free plan, you
-can have 2 Shared deployments and run 1,000 queries per day across them.
+You can [sign up](https://cubecloud.dev/auth/signup) and try it for free, with
+no credit card required: on the Free plan, you can have 2 Shared deployments
+and run 1,000 queries per day across them.
 
 A Shared deployment suspends after 10 or 30 minutes without
 [activity][ref-auto-sus-activity], depending on the account, and resumes on the
@@ -177,7 +178,8 @@ A request's router id comes from
 Without either, all requests get the same router id and share one router.
 
 Keep the number of distinct router ids at or below **Number Of Clusters**. To
-serve many tenants, map them onto a fixed set of router ids:
+serve many tenants, map them onto a fixed set of router ids. In this example,
+set `NUMBER_OF_CLUSTERS` to the deployment's **Number Of Clusters**, or lower:
 
 <CodeGroup>
 
@@ -260,7 +262,10 @@ subscribe. A type that your plan doesn't include is disabled, and the button
 next to it shows which plan has it.
 
 To switch the type from a script, set `template` to `single` (Shared),
-`simpleCluster` (Dedicated) or `multiCluster` (Multi-cluster):
+`simpleCluster` (Dedicated) or `multiCluster` (Multi-cluster). Replace
+`DEPLOYMENT_ID` with the ID in the deployment's URL. For the API, also replace
+`TENANT` with the subdomain you open Cube at, e.g., `acme` for
+`acme.cubecloud.dev`, and `YOUR_API_KEY` with an [API key][ref-api-keys]:
 
 <Tabs>
 <Tab title="CLI">
@@ -313,3 +318,4 @@ clusters](#set-the-number-of-clusters).
 [ref-update-channels]: /admin/deployment#update-channels
 [ref-api-update-deployment]: /api-reference/deployments/update-a-deployment
 [cube-contact-us]: https://cube.dev/contact
+[ref-api-keys]: /admin/account-billing/api-keys
