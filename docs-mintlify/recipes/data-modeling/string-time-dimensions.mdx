@@ -5,12 +5,11 @@ description: Make a time dimension from a column that stores dates and times as 
 
 ## Use case
 
-A [time dimension][ref-time-dimension] needs a timestamp: Cube groups it by
-granularity, filters it by date range, and converts it to the query's time zone.
-Some tables store dates and times as strings instead, such as
-`'2024-01-31 23:30:00'`. In Postgres, a time dimension over such a column groups
-by granularity, but a date range filter on it fails with `operator does not
-exist: text >= timestamp with time zone`.
+A [time dimension][ref-time-dimension] needs a timestamp, so that Cube can
+filter it by date range. Some tables store dates and times as strings instead,
+such as `'2024-01-31 23:30:00'`. In Postgres, a time dimension over such a
+column still groups by granularity, but a date range filter on it fails with
+`operator does not exist: text >= timestamp with time zone`.
 
 To use the column as a time dimension, parse the strings into timestamps in the
 dimension's `sql`.
