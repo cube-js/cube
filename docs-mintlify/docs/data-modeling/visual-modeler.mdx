@@ -1,14 +1,7 @@
 ---
 title: Visual Model
-description: Walks through Cube’s browser-based Visual Model for no-code modeling, including setup, workflow, and known limitations versus the code editor.
+description: See your data model as a diagram of cubes, views and joins, and add or edit cubes, members, joins, views and access policies without writing YAML.
 ---
-
-Visual Model editor provides the visual, no-code experience for building and enhancing
-the [data model][ref-data-modeling] of your semantic layer from within your web browser.
-
-Unlike the code-first [data model][ref-data-model] editor, Visual Model allows non-technical
-users to participate in data modeling without writing code. However, it does not support
-some advanced data modeling features listed as known [limitations](#limitations).
 
 <Note>
 
@@ -16,114 +9,226 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-<Info>
-
-Visual Model extends and replaces the [Data Graph](https://cube.dev/blog/introducing-data-graph)
-feature.
-
-</Info>
-
-## Prerequisites
-
-Visual Model integrates with the [development mode][ref-dev-mode],
-[environments][ref-environments], and [continuous deployment][ref-continuous-deployment].
+Visual Model shows your [data model][ref-data-modeling] as a diagram of cubes, views
+and the joins between them. You can use it to see how cubes connect, and to add or
+edit cubes, members, joins, views and access policies in dialogs instead of YAML, so
+people who don't write code can work on the data model too. For what the dialogs
+can't edit, use [YAML](#yaml-mode) or the [IDE][ref-ide] (see
+[Limitations](#limitations)).
 
 To open it, go to **Model › Visual Model**.
 
-Once you start editing the data model in the Visual Model editor, you will automatically
-enter the development mode, so you can safely make changes and test them in
-[Playground][ref-playground] without affecting your production deployment.
+Visual Model edits the same YAML files as the IDE. When you save a dialog, Visual
+Model writes the change to the file and compiles the data model. If you aren't in
+[development mode][ref-dev-mode] yet, your first save enters it. Your changes stay
+on your development branch, away from production, until you
+[merge them or open a pull request][ref-dev-mode-ship].
 
-When you are ready to deploy your changes, it is recommended to create a pull request,
-which should be reviewed before merging to the production environment.
+To check a change, click **Explore** in the header. It opens [Explore][ref-explore]
+in a dialog, where you can query the data model you're editing.
 
-## Working with cubes
+The ⋮ menu at the right of the tabs holds Git actions for your branch, such as
+opening its pull request, and **Generate data model**. They work as in the IDE: see
+[Git integration][ref-ide-git] and [Generating data model files][ref-ide-generate].
 
-You can see [cubes][ref-cubes] on the **Cubes** tab of Visual Model.
+## Find your way around the canvas
 
-Cubes are represented as rectangles on the canvas with [joins][ref-joins] between them as
-an [entity-relationship diagram][wiki-erd] (ERD). You can pan and zoom the canvas and
-search cubes using the input box.
+The **Cubes** tab shows every [cube][ref-cubes] as a box with its members, and the
+[joins][ref-joins] between cubes as lines, as an
+[entity-relationship diagram][wiki-erd].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-modeler/cubes-canvas-light.png" alt="Visual Model on the Cubes tab with the users, orders, products and line_items cubes joined on the canvas, the search box, and the Add Cube and Generate Cube buttons" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-modeler/cubes-canvas-dark.png" alt="Visual Model on the Cubes tab with the users, orders, products and line_items cubes joined on the canvas, the search box, and the Add Cube and Generate Cube buttons" />
 </Frame>
 
-### Adding cubes
-
-To add a cube from scratch, click the **Add Cube** button.
-
-You can also generate the data model for a new cube based on the database schema.
-To do so, click the **Generate Cube** button. It will bring up the
-modal window where you can select a table from your data source:
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-model/generate-cube-dialog-light.png" alt="Add Cube dialog on the Tables step with the data source picker and a table selected" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-model/generate-cube-dialog-dark.png" alt="Add Cube dialog on the Tables step with the data source picker and a table selected" />
-</Frame>
-
-### Editing cubes
-
-To edit a cube, click it on the canvas. Then, in the sidebar, click the **Edit**
-button. This will bring up the modal window where you can edit the cube's details:
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-model/edit-cube-dialog-light.png" alt="Cube dialog on the Dimensions tab with the Dimension, Title, SQL, Type and Format columns" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-model/edit-cube-dialog-dark.png" alt="Cube dialog on the Dimensions tab with the Dimension, Title, SQL, Type and Format columns" />
-</Frame>
-
-You can also click **Add → Dimension**, **Add → Measure**, or
-**Add → Access Policy** to quickly add respective members to the cube.
-
-### Working with joins
-
-You can add or edit joins via the **Relationships** tab while you're
-[editing a cube](#editing-cubes).
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-modeler/relationships-tab-light.png" alt="Cube dialog on the Relationships tab with a many_to_one join to users and the Relationship button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-modeler/relationships-tab-dark.png" alt="Cube dialog on the Relationships tab with a many_to_one join to users and the Relationship button" />
-</Frame>
-
-You can also add joins visually by dragging a line on the canvas from the side of one
-dimension to another.
-
-## Working with views
-
-You can see views on the **Views** tab of Visual Model.
-
-Views are represented as rectangles on the canvas. Cubes that are involved in a view
-and provide members for it, are shown to the left of the view.
+The **Views** tab shows one view at a time, with the cubes it takes members from to
+its left. It opens on the first view.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-modeler/views-canvas-light.png" alt="Visual Model on the Views tab with the orders_view view, its source cubes users and orders to its left, and the Add view button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-modeler/views-canvas-dark.png" alt="Visual Model on the Views tab with the orders_view view, its source cubes users and orders to its left, and the Add view button" />
 </Frame>
 
-### Adding views
+To find a cube or view, type its name in the search box. Picking a cube centers the
+canvas on it; picking a view shows it on the **Views** tab. You can also drag the
+canvas to pan it and scroll to zoom, or use the minimap in the bottom-right corner.
 
-To add a view, click the **Add view** button. It will bring up a dialog where you
-can choose the base cube, set the view details such as name and title, and add join paths.
+The controls in the bottom-left corner zoom in, zoom out and fit the whole diagram on
+the screen. **Refresh graph**, the last of them, reloads the data model, for example
+after someone changes it in the IDE.
+
+## Inspect a cube or view
+
+Click a cube or view on the canvas to open its sidebar. From the sidebar, you can see
+what the cube or view holds and start editing it:
+
+- **Add** adds a **Dimension**, a **Measure** or an **Access policy** to a cube (see
+  [Add a member](#add-a-member) and [Set access policies](#set-access-policies)).
+- **Edit** opens the cube or view dialog.
+- **Show** opens the file that defines it in the IDE.
+- **Members** lists the members, grouped into [folders][ref-folders] and
+  [hierarchies][ref-hierarchies]. Hover over a member to highlight it on the canvas.
+- **Access policies** lists the [access policies][ref-dap] of the cube or view, if it
+  has any: one row per policy, with its group and the number of its conditions. In
+  the row's menu,
+  **Edit** opens the policy, and **View in access policies** opens it in the
+  [Access Policies viewer][ref-ap-viewer].
+
+For a cube or view in JavaScript or with Jinja, **Add** and **Edit** are
+unavailable: click **Show** to edit it in the IDE.
+
+{/* TODO: screenshot — Visual Model sidebar of a cube with the Add, Edit and Show buttons, the Members list and the Access policies list */}
+
+## Add a cube
+
+On the **Cubes** tab, you can add a cube in two ways:
+
+- **Add Cube** opens an empty cube dialog (see [Edit a cube](#edit-a-cube)).
+- **Generate Cube** builds a cube from a table of your data source: pick the table,
+  the columns to turn into dimensions and the primary key, then review the cube.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-model/generate-cube-dialog-light.png" alt="Add Cube dialog on the Tables step with the data source picker and a table selected" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-model/generate-cube-dialog-dark.png" alt="Add Cube dialog on the Tables step with the data source picker and a table selected" />
+</Frame>
+
+Visual Model saves a new cube to `cubes/<name>.yml` in your data model folder.
+
+## Edit a cube
+
+To edit a cube, click **Edit** in its sidebar. The cube dialog has four tabs: switch
+between them, or step through them with **Next** in a new cube, and click **Save** to
+write the changes.
+
+**Details** sets where the cube's data comes from, and its name, title and
+description. Pick a **Table** ([`sql_table`][ref-sql-table]), or click
+**Switch to SQL mode** to define the cube with a SQL query ([`sql`][ref-sql]).
+
+{/* TODO: screenshot — cube dialog on the Details tab with the Table picker, the Switch to SQL mode link, and the Cube name, Title and Description fields */}
+
+**Dimensions** and **Measures** list the cube's members, one row each. In a row, you
+can set the name, **Title**, **SQL**, **Type** and **Format**. **SQL** suggests the
+table's columns for a dimension, and the cube's dimensions for a measure.
+
+- Turn on **PK** to make a dimension the cube's [primary key][ref-primary-key].
+- Turn off **Public** so that nobody can query a dimension or measure through the
+  API ([`public`][ref-dimension-public]). To hide it from some groups only, use
+  [access policies](#set-access-policies).
+- Click **Dimension** or **Measure** under the list to add a row, and the trash icon
+  to delete one.
+  If the cube has no `count` measure, the first measure row you add is a `count`
+  measure.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-model/edit-cube-dialog-light.png" alt="Cube dialog on the Dimensions tab with the Dimension, Title, SQL, Type and Format columns" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-model/edit-cube-dialog-dark.png" alt="Cube dialog on the Dimensions tab with the Dimension, Title, SQL, Type and Format columns" />
+</Frame>
+
+{/* TODO: screenshot — retake: the crop hides the PK and Public columns of the Dimensions tab */}
+
+**Relationships** holds the cube's joins (see [Join cubes](#join-cubes)).
+
+### Add a member
+
+To add one dimension or measure without opening the whole cube, click **Add ›
+Dimension** or **Add › Measure** in the cube's sidebar. Pick a **Column**: Visual Model
+fills in the name, title and type from it, and you can change them. Then set the
+**Format (optional)**, **Primary key** and **Public?**, and click **Add**.
+
+To set options that the dialog doesn't show, click **Add with YAML** and write the
+member in YAML. If Visual Model can't load the table's columns, the dialog opens in
+YAML.
+
+{/* TODO: screenshot — Add Dimension dialog with the Column, Name, Title, Type and Format (optional) fields, the Primary key and Public? switches, and the Add with YAML button */}
+
+## Join cubes
+
+To add or change a join:
+
+1. Click **Edit** in the cube's sidebar and go to the **Relationships** tab.
+2. Click **Relationship** under the list to add a join, or **Edit** in a join's row.
+3. Under **From**, pick the dimension of this cube. Under **To**, pick the other cube
+   and its dimension.
+4. Pick the [**Relationship**][ref-relationship]: **One to many**, **Many to one** or
+   **One to one**. For example, `orders` joins `users` on `orders.user_id` and
+   `users.id` as **Many to one**: many orders belong to one user. Visual Model writes
+   the join's SQL from your picks.
+5. Click **Save** in the relationship dialog, then **Save** in the cube dialog to
+   write the join to the file.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-modeler/relationships-tab-light.png" alt="Cube dialog on the Relationships tab with a many_to_one join to users and the Relationship button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-modeler/relationships-tab-dark.png" alt="Cube dialog on the Relationships tab with a many_to_one join to users and the Relationship button" />
+</Frame>
+
+{/* TODO: screenshot — Edit relationship dialog with From, To and its dimension, Relationship, and the generated SQL */}
+
+On the canvas, you can also:
+
+- drag a line from a dimension of one cube to a dimension of another. It opens the
+  relationship dialog with both dimensions picked and **Relationship** set to
+  **One to many**, so check it. Saving adds the join to the cube you dragged from
+  right away;
+- click a join's line to open its cube on the **Relationships** tab.
+
+## Add or edit a view
+
+On the **Views** tab, click **Add view**. To edit a view, click **Edit** in its sidebar.
+The view dialog has two tabs:
+
+- **Details**: the **Base Cube** that the view starts from, the **View name**,
+  **Title** and **Description**.
+- **Cubes**: the members the view takes from each cube. Select members one by one, or
+  check **Include all**. Check **Prefix fields** to put the cube's name in front of
+  its member names. To take members from another cube, click **Add Cube** and pick
+  the cube and its **Join path**. A cube that no join path reaches can't be added.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-model/add-view-dialog-light.png" alt="View dialog on the Details tab with the Base Cube, View name, Title and Description fields" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-model/add-view-dialog-dark.png" alt="View dialog on the Details tab with the Base Cube, View name, Title and Description fields" />
 </Frame>
 
-### Editing views
+{/* TODO: screenshot — view dialog on the Cubes tab with a cube's member checkboxes, Include all, Prefix fields, the Join path picker and the Add Cube button */}
 
-To edit a view, click it on the canvas. Then, in the sidebar, click the **Edit**
-button.
+Visual Model saves a new view to `views/<name>.yml` in your data model folder.
 
-## YAML mode
+## Set access policies
 
-All modal windows mentioned above provide the option to use the _YAML mode_ which can be
-entered by clicking the **Edit with YAML** button.
+[Access policies][ref-dap] control which members and rows each group of users can
+query. To add a policy to a cube, click **Add › Access policy** in its sidebar. To
+change one, click **Edit** in its row's menu under **Access policies**. In the
+dialog:
 
-In this mode, you can see and edit the data model represented using the [YAML syntax][ref-yaml-syntax].
-That allows you to work around known [limitations](#limitations) and use all data modeling
-features while staying in the Visual Model editor.
+1. Pick the group the policy is for from the groups that already have policies, or
+   type the name of another group. For a policy that applies to every user, type `*`.
+2. Under **Conditions**, click **Add condition** to apply the policy only when an
+   expression is true, such as `{ userAttributes.is_EMEA_based }` (see
+   [`conditions`][ref-dap-conditions]). Without conditions, the policy applies to
+   every user in the group.
+3. Under **Member-level access**, choose which members the group can query:
+   **Allow all**, **Disallow some**, **Allow some** or **Disallow all**. For the
+   "some" choices, pick the members (see [member-level access][ref-dap-member-level]).
+   A new policy allows all members.
+4. Under **Row-level access**, click **Add** to filter the rows the group can query
+   by a dimension or a measure, or to group filters in an **AND branch** or an
+   **OR branch** (see [row-level access][ref-dap-row-level]).
+5. Click **Save**.
+
+To remove a policy, click **Delete policy** in its dialog. How the policies of
+several groups combine is described in [Policy evaluation][ref-dap-evaluation].
+
+{/* TODO: screenshot — Edit access control policy dialog with the group picker, Conditions, Member-level access set to Allow some with members picked, and Row-level access with a filter */}
+
+## Edit in YAML {#yaml-mode}
+
+The cube, view and relationship dialogs can show what you're editing as YAML, in the
+[data model syntax][ref-yaml-syntax]. In YAML, you can use every data modeling feature,
+including those that the dialogs don't offer (see [Limitations](#limitations)).
+
+To switch, click **Edit with YAML**. In the cube and view dialogs, the button is
+unavailable until you set the name and fix any errors in the form. To drop your YAML changes and return to the form, click
+**Reset and exit YAML mode**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-model/yaml-mode-light.png" alt="View dialog in YAML mode with the view name, title, description and cubes" />
@@ -132,32 +237,50 @@ features while staying in the Visual Model editor.
 
 ## Limitations
 
-Visual Model does not intend to support all available data modeling features.
-You always have options to use the [YAML mode](#yaml-mode) in Visual Model or switch the
-code-first [data model editor][ref-data-model].
-
-Currently, Visual Model does not support the following features in its UI:
-
-* Editing of [meta information][ref-meta] for cubes, views, and their members.
-* Editing [segments][ref-segments], [hierarchies][ref-hierarchies], and [refresh keys][ref-refresh-keys] in cubes.
-* Editing [folders][ref-folders] in views.
-* Adding [subquery dimensions][ref-sub-query] and time dimensions with [custom granularities][ref-granularities] in cubes.
-* Adding [drill members][ref-drill-members] and [rolling window][ref-rolling-window] measures in cubes.
-* Adding [pre-aggregations][ref-pre-aggregations].
-* Removing cubes and views.
-
-Cubes and views using these data modeling features will still be displayed in
-Visual Model. However, those features can only be edited via the [YAML mode](#yaml-mode)
-or in the code-first data model editor.
-
-Additionally, Visual Model only allows editing of cubes and views that are
-defined using the [YAML syntax][ref-yaml-syntax] (not JavaScript). Also, it does not
-allow editing of [dynamic data models][ref-dynamic-data-models] or models which use
-[Jinja][ref-jinja].
+- Visual Model edits only cubes and views in YAML files without [Jinja][ref-jinja].
+  It shows cubes and views defined in JavaScript or in
+  [dynamic data models][ref-dynamic-data-models], but you edit them in the IDE.
+- The dialogs don't edit [`meta`][ref-meta], [segments][ref-segments],
+  [hierarchies][ref-hierarchies], [refresh keys][ref-refresh-keys],
+  [pre-aggregations][ref-pre-aggregations], or [folders][ref-folders] of views. Use
+  [YAML](#yaml-mode) or the IDE.
+- The dialogs can't add [subquery dimensions][ref-sub-query], time dimensions with
+  [custom granularities][ref-granularities], [drill members][ref-drill-members],
+  [rolling window][ref-rolling-window] measures or
+  [multi-stage][ref-multi-stage] measures. Use [YAML](#yaml-mode) or the IDE.
+- The access policy dialog doesn't edit [member masking][ref-dap-member-masking], or
+  the list of groups of a policy that names several in `groups`. Change them in the
+  IDE.
+- You can add an access policy only to a cube. To add one to a view, use the view
+  dialog's [YAML](#yaml-mode) or the IDE; you can then edit it in Visual Model.
+- You can't delete a cube or view in Visual Model. Delete its file, or its entry in
+  the file, in the IDE.
+- In a data model with more than 200 members, the canvas shows only the dimensions
+  that joins use, so you can't drag a new join from other dimensions. Add the join on
+  the cube's **Relationships** tab.
 
 
 [ref-data-modeling]: /docs/data-modeling/overview
-[ref-data-model]: /docs/data-modeling/data-model-ide
+[ref-ide]: /docs/data-modeling/data-model-ide
+[ref-ide-git]: /docs/data-modeling/data-model-ide#git-integration
+[ref-ide-generate]: /docs/data-modeling/data-model-ide#generating-data-model-files
+[ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-dev-mode-ship]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-explore]: /docs/explore-analyze/explore
+[ref-cubes]: /reference/data-modeling/cube
+[ref-joins]: /reference/data-modeling/joins
+[ref-relationship]: /reference/data-modeling/joins#relationship
+[ref-sql-table]: /reference/data-modeling/cube#sql_table
+[ref-sql]: /reference/data-modeling/cube#sql
+[ref-primary-key]: /reference/data-modeling/dimensions#primary_key
+[ref-dimension-public]: /reference/data-modeling/dimensions#public
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-dap-evaluation]: /docs/data-modeling/data-access-policies#policy-evaluation
+[ref-dap-member-level]: /docs/data-modeling/data-access-policies#member-level-access
+[ref-dap-row-level]: /docs/data-modeling/data-access-policies#row-level-access
+[ref-dap-conditions]: /reference/data-modeling/data-access-policies#conditions
+[ref-dap-member-masking]: /reference/data-modeling/data-access-policies#member_masking
+[ref-ap-viewer]: /docs/data-modeling/access-policies-viewer
 [ref-meta]: /reference/data-modeling/cube#meta
 [ref-segments]: /reference/data-modeling/segments
 [ref-hierarchies]: /reference/data-modeling/hierarchies
@@ -168,13 +291,8 @@ allow editing of [dynamic data models][ref-dynamic-data-models] or models which 
 [ref-granularities]: /reference/data-modeling/dimensions#granularities
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
+[ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-jinja]: /docs/data-modeling/dynamic/jinja
-[ref-continuous-deployment]: /admin/deployment/continuous-deployment
 [ref-yaml-syntax]: /docs/data-modeling/concepts/syntax#model-syntax
-[ref-dev-mode]: /docs/data-modeling/dev-mode
-[ref-environments]: /admin/deployment/environments
-[ref-playground]: /docs/explore-analyze/playground
-[ref-cubes]: /reference/data-modeling/cube
-[ref-joins]: /reference/data-modeling/joins
 [wiki-erd]: https://en.wikipedia.org/wiki/Entity–relationship_model
