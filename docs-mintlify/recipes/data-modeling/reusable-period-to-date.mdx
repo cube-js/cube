@@ -86,8 +86,9 @@ strings without quotes. It emits the SQL as a `|-` block scalar and indents it
 with `indent`, so any SQL expression, including a multi-line one, stays valid
 YAML. `indent` comes before `safe` because `indent` drops the `safe` mark, and
 the SQL would arrive in quotes.
-See [inserting strings without quotes][ref-jinja-escaping] and [passing a SQL
-expression to a macro][ref-jinja-sql-macro] for why. In Cube, [preview the
+The Jinja page covers both rules: [inserting strings without
+quotes][ref-jinja-escaping] and [passing a SQL expression to a
+macro][ref-jinja-sql-macro]. In Cube, [preview the
 rendered YAML][ref-jinja-preview] to check what the macro generates.
 
 ### Apply it to a cube
@@ -249,22 +250,21 @@ measure, because each month's window is the month itself.
 
 ## Follow a fiscal or retail calendar
 
-When a query groups by the time dimension of a [calendar
-cube][ref-calendar-cubes], the generated measures follow its fiscal or retail
-calendar, such as a 4-5-4 calendar, with no change to the macro. A calendar
-cube can redefine what `week`, `month`, `quarter` and `year` mean, and the
-generated measures use those names as their granularity. A query by another
-time dimension, such as `orders.created_at`, gets Gregorian periods, with no
-error.
+When a query groups by a time dimension that redefines `week`, `month`,
+`quarter` or `year` with `sql`, such as the time dimension of a [calendar
+cube][ref-calendar-cubes], the generated measures follow that fiscal or retail
+calendar, such as a 4-5-4 calendar, with no change to the macro. A query by a
+time dimension that doesn't redefine them, such as `orders.created_at` here,
+gets Gregorian periods, with no error.
 See [custom calendars][ref-custom-calendar] for the calendar cube, how a
 `to_date` window behaves over it, and its [pre-aggregation
 requirements][ref-custom-calendar-pre-aggregations].
 
-**Leave out the default periods that the calendar cube doesn't redefine.** A
-calendar cube that redefines `week`, `month` and `year` but not `quarter`
-still accepts `granularity: quarter`. Its QTD measure then follows Gregorian
-quarters, next to retail weeks, months and years, with no error. Leave such a
-period out:
+**Leave out the default periods that the calendar doesn't redefine.** A time
+dimension that redefines `week`, `month` and `year` but not `quarter` still
+accepts `granularity: quarter`. The generated QTD measure then follows
+Gregorian quarters, while WTD, MTD and YTD follow the retail calendar, with no
+error. Leave such a period out:
 
 ```yaml
 {{ ptd.to_date_measures("revenue", "amount", periods=["week", "month", "year"]) }}
