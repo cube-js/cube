@@ -229,18 +229,18 @@ The import guides show where to add the SSH key on
 [GitLab][ref-import-gitlab-step], [Bitbucket][ref-import-bitbucket-step] and
 [other hosts][ref-import-ssh-step].
 
+If your Git host accepts connections only from known IP addresses, first
+allowlist the addresses in the **Cube IPs** card on the same page. Cube reaches
+your repository from these [control plane egress IP
+addresses](/admin/deployment/infrastructure#egress-ip-addresses).
+
+{/* TODO: screenshot — Build & deploy page with the Cube IPs card and its Cube IP allowlist */}
+
 Click **Connect**. It checks only read access, so missing write access shows up
 later, when Cube pushes.
 
 Cube can't create a webhook on these hosts, so add one yourself: see [Set up the
 webhook](#set-up-the-webhook).
-
-If your Git host accepts connections only from known IP addresses, allowlist the
-addresses in the **Cube IPs** card on the same page. Cube reaches your
-repository from these [control plane egress IP
-addresses](/admin/deployment/infrastructure#egress-ip-addresses).
-
-{/* TODO: screenshot — Build & deploy page with the Cube IPs card and its Cube IP allowlist */}
 
 ## Push to the Cube Git remote {#push-to-the-cube-git-remote}
 

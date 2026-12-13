@@ -117,8 +117,9 @@ Both tabs have two optional fields, which you fill in before you click
    [Manage the connected repository][ref-manage-repo]).
 2. In Cube, select the **HTTP** tab. Paste the token into **Personal access
    token**, and enter any name in **Username**, such as `cube`.
-3. In **Git repo URL**, enter the project's **Clone with HTTPS** URL without a
-   user name, such as `https://gitlab.com/<group>/<project>.git`.
+3. In GitLab, click **Code** on the project's page and copy the **Clone with
+   HTTPS** URL, such as `https://gitlab.com/<group>/<project>.git`. In Cube,
+   paste it into **Git repo URL**.
 4. Click **Connect**.
 
 <Frame>
@@ -190,8 +191,10 @@ those variables below. Follow the build on the **Status** page:
 On the deployment's **Settings → Environment variables** page, set
 `CUBEJS_API_SECRET` to the secret of your Cube Core project if your
 applications sign tokens with it. Add the other variables from your `.env`
-file, except the [self-hosting ones](#what-carries-over-from-cube-core) (see
-[Environment variables][ref-env-vars]). If your data model is in `schema`,
+file, except the database ones you entered when you [connected your
+database](#connect-your-database) and the [self-hosting
+ones](#what-carries-over-from-cube-core) (see [Environment
+variables][ref-env-vars]). If your data model is in `schema`,
 also add `CUBEJS_SCHEMA_PATH` with the value `schema`:
 
 <Frame>
