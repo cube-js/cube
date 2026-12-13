@@ -19,7 +19,7 @@ data model reaches Tableau without manual edits.
 Semantic Layer Sync works with Tableau Cloud, Tableau Server, and Tableau
 Desktop. For Tableau Cloud and Tableau Server, Cube publishes the data sources
 for you. In Tableau Desktop, you open the published data sources, or download
-them as files.
+data source files from Cube.
 
 ## Prerequisites
 
@@ -38,8 +38,8 @@ the **Settings** page of the site.
 Go to **IDE → Integrations → Semantic Layer Sync** and click **Create sync**. A
 sync is added to your data model, so you create it in
 [development mode][ref-dev-mode]: if you aren't in development mode yet, Cube
-asks you to pick a branch and starts it. Then choose **Tableau Cloud**,
-**Tableau Server**, or **Tableau Desktop**:
+asks you to pick a branch and enters development mode on it. Then choose
+**Tableau Cloud**, **Tableau Server**, or **Tableau Desktop**:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/create-sync-dialog-light.png" alt="Create sync dialog on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
@@ -212,9 +212,9 @@ config: {
 
 ## What gets synced
 
-Each sync to Tableau Cloud or Tableau Server publishes one data source for each
-cube and view that it can see under your
-[data access policies][ref-sls-dap] to the top-level project. A data source that a sync published
+Each sync to Tableau Cloud or Tableau Server publishes to the top-level project
+one data source for each cube and view that the sync can see under your
+[data access policies][ref-sls-dap]. A data source that a sync published
 before is overwritten, so workbooks built on it get the change. A sync from a
 branch other than the production branch publishes to a separate project, with
 the branch name added to the project name.
@@ -281,11 +281,8 @@ in Cube with SCIM from [Microsoft Entra ID][ref-entra-scim] or
 [user attributes][ref-user-attributes] and [user groups][ref-user-groups] with
 [data access policies][ref-dap] to decide which data each user gets.
 
-Data access policies also decide which cubes, views and members a sync
-publishes. See
-[Data access policies][ref-sls-dap] for the details.
-
-**Who can open the data sources.** Each sync gives the users in
+**Who can open the data sources.** Unless you use
+[least-privilege mode](#least-privilege-mode), each sync gives the users in
 `userNamesWithAccess`, the groups in `groupNamesWithAccess`, and the project's
 owner read and write access to the top-level project. It removes this access
 from all other users. Once you set `groupNamesWithAccess`, it also removes this
