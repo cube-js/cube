@@ -83,8 +83,10 @@ These requests do **not** count as activity:
   their schedule.
 
 To keep a deployment running during work that sends no data queries, send a
-lightweight data query periodically. On a Dedicated deployment, you can also
-raise **Auto-suspension threshold** or turn auto-suspension off.
+lightweight data query periodically. On a Shared deployment, if its
+[configuration flags][ref-configuration-flags] include **Enable instance
+keep-alive**, turn it on instead. On a Dedicated deployment, you can also raise
+**Auto-suspension threshold** or turn auto-suspension off.
 
 ## Effects on experience
 
