@@ -27,9 +27,17 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 - Your tenant name: the leftmost label of your tenant's console URL, such as
   `acme` in `https://acme.cubecloud.dev`.
 
-The commands on this page use placeholders: `<tenant-name>`,
-`<project-id>`, `<project-number>` and `<deployment-id>`. Replace each one
-with your value before you run a command.
+The commands on this page use placeholders. Replace each one with your value
+before you run a command:
+
+- `<tenant-name>`: your tenant name.
+- `<project-number>`: the number of the project that holds the Workload
+  Identity Pool. It's in the provider name that
+  [Step 1](#step-1-create-a-workload-identity-pool-and-provider) prints.
+- `<project-id>`: the ID of the project that holds your service accounts,
+  datasets and buckets. It can differ from the pool's project.
+- `<deployment-id>`: the number after `/d/` in your deployment's URL, such as
+  `9` in `https://acme.cubecloud.dev/d/9`.
 
 ## How GCP federation works
 
@@ -186,8 +194,14 @@ account it impersonates. To skip the service account, use
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or the deployment's data source settings,
-    select **Google BigQuery** and **OIDC workload identity federation**,
-    then fill in:
+    select **Google BigQuery**:
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-light.png" alt="Google BigQuery connection form with the authentication options, the key file upload and paste fields, Project ID and Location" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-dark.png" alt="Google BigQuery connection form with the authentication options, the key file upload and paste fields, Project ID and Location" />
+    </Frame>
+
+    Select **OIDC workload identity federation**, then fill in:
 
     - **WIF pool audience:** the full audience from
       [Step 1](#step-1-create-a-workload-identity-pool-and-provider).
@@ -195,10 +209,7 @@ account it impersonates. To skip the service account, use
       `cube-deployment@<project-id>.iam.gserviceaccount.com`. Leave it empty
       for [direct federation](#direct-federation).
 
-    <Frame>
-      <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-light.png" alt="Set up a database connection step of the deployment wizard with the Google BigQuery form: service account key or OIDC authentication, project ID and location" />
-      <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the Google BigQuery form: service account key or OIDC authentication, project ID and location" />
-    </Frame>
+    {/* TODO: screenshot — Google BigQuery connection form with OIDC workload identity federation selected, showing the WIF pool audience and Service account email fields */}
 
     The two fields set the `GCP_POOL_AUDIENCE` and
     `GCP_SERVICE_ACCOUNT_EMAIL` environment variables. Click
@@ -210,8 +221,8 @@ account it impersonates. To skip the service account, use
 
 ## GCS export bucket
 
-An [export bucket][ref-export-bucket] speeds up large pre-aggregation
-builds: BigQuery unloads the data to the bucket, and Cube Store downloads it
+An [export bucket][ref-export-bucket] speeds up large BigQuery
+pre-aggregation builds: BigQuery unloads the data to the bucket, and Cube Store downloads it
 from there. With OIDC, BigQuery writes to the bucket and Cube reads from it
 with the deployment's identity, so neither needs a key.
 
@@ -388,8 +399,7 @@ requests tokens for the whole tenant, with `cube:component` set to
     - **Provider:** **GCP Vertex AI**.
     - **Model:** the Claude or Gemini model that the agent calls.
     - **Region** and **Project ID:** where Vertex AI runs the model.
-    - **Use OIDC workload identity:** on. This hides the
-      **Service Account Key** field.
+    - **Use OIDC workload identity:** on.
     - **Workload Identity Pool Audience:** the full audience from
       [Step 1](#step-1-create-a-workload-identity-pool-and-provider).
     - **Impersonated Service Account (optional):**
