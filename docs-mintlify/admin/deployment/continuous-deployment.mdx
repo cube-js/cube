@@ -204,18 +204,21 @@ want to keep to the repository first.
 Click **Connect to other GIT repo** in the **Git repository** card and enter
 the repository's URL. For Bitbucket Cloud, use the `git@ssh.bitbucket.org:`
 form of the SSH URL, not the `git@bitbucket.org:` one its **Clone** dialog
-shows. In **Default branch**, enter the production branch, or
-leave it empty to use the repository's default branch. For a monorepo, set
-**Project directory** as described in [Project directory](#project-directory).
+shows. In **Default branch**, enter the production branch, or leave it empty to
+use the repository's default branch. For a monorepo, set **Project directory**
+as described in [Project directory](#project-directory).
+
 For SSH, click **Generate SSH key** if the form doesn't show a key yet, and add
-the key to the Git host with write access before you click **Connect**.
+the key to the Git host with write access. On GitLab, also let the key push to
+the branch if it's protected.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git connection form with the generated SSH key, Git repo URL, Default branch, Project directory and the Connect button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git connection form with the generated SSH key, Git repo URL, Default branch, Project directory and the Connect button" />
 </Frame>
 
-For HTTP, enter the username and the token.
+For HTTP, enter the username and a token that can push to the branch, such as
+a GitLab project access token with the Maintainer role.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8d57ce5b-485d-4f58-906b-817e0ce31483/-/format/auto/-/quality/smart/git-http-light.png" alt="HTTP tab of the Git connection form with Personal access token, Username, Git repo URL, Default branch, Project directory and the Connect button" />
@@ -226,15 +229,18 @@ The import guides show where to add the SSH key on
 [GitLab][ref-import-gitlab-step], [Bitbucket][ref-import-bitbucket-step] and
 [other hosts][ref-import-ssh-step].
 
-Cube can't create a webhook on these hosts, so add one yourself: see [Set up the
-webhook](#set-up-the-webhook).
-
-If your Git host accepts connections only from known IP addresses, allowlist the
-addresses in the **Cube IPs** card on the same page. Cube reaches your
-repository from these [control plane egress IP
+If your Git host accepts connections only from known IP addresses, first
+allowlist the addresses in the **Cube IPs** card on the same page. Cube reaches
+your repository from these [control plane egress IP
 addresses](/admin/deployment/infrastructure#egress-ip-addresses).
 
 {/* TODO: screenshot — Build & deploy page with the Cube IPs card and its Cube IP allowlist */}
+
+Click **Connect**. It checks only read access, so missing write access shows up
+later, when Cube pushes.
+
+Cube can't create a webhook on these hosts, so add one yourself: see [Set up the
+webhook](#set-up-the-webhook).
 
 ## Push to the Cube Git remote {#push-to-the-cube-git-remote}
 
@@ -299,7 +305,7 @@ directory** starts a production build.
 | **Branch** | The production branch. In **Deploy with Git** mode, Cube deploys each push that changes the Cube project. |
 | **Git URL** | The URL of a repository connected over SSH or HTTP. You can't edit it: [change the repository](#change-the-connected-repository) instead. |
 | **Project directory** | The folder of the Cube project inside the repository, for monorepos (see [Project directory](#project-directory)). Cube checks that it holds a data model before saving. |
-| **SSH key** | For a repository connected over SSH, the public key to add to the Git host with read and write access. **Regenerate key** replaces it: add the new key to the Git host, then remove the old one. |
+| **SSH key** | For a repository connected over SSH, the public key to add to the Git host with read and write access. **Regenerate key** replaces it: give the new key the same access as the old one on the Git host, including any [GitLab protected-branch rule][ref-import-gitlab-step], then remove the old one. |
 | **Allow direct commits to this branch** | Off by default, so developers can't commit straight to the production branch in development mode. Their changes reach it only by merging or publishing, which **Allow merging to this branch** controls. |
 | **Allow merging to this branch** | On by default. See [Commit, merge or publish changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). |
 
@@ -382,6 +388,8 @@ reconnect it with the `git@ssh.bitbucket.org:` URL.
     disconnecting clears it. For SSH, make sure the deployment's key, which
     Cube shows again, is on the repository you connect with write access: a key
     added to one repository, such as a GitLab deploy key, doesn't reach another.
+    Give it the same access there as before, including any [GitLab
+    protected-branch rule][ref-import-gitlab-step].
     For HTTP, enter the username and a token with access to that repository.
   </Step>
   <Step title="Replace the webhook">
