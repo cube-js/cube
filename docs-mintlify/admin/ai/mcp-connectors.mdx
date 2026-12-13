@@ -115,7 +115,7 @@ Choose OAuth 2.0 when the server offers it.
 
 | Method | What you enter | What Cube sends to the server |
 | --- | --- | --- |
-| **OAuth 2.0** | Nothing. You authorize Cube with the provider in a pop-up window. | The access token, as a Bearer token. Cube refreshes it when it expires. |
+| **OAuth 2.0** | Nothing, unless the provider doesn't support dynamic client registration (see [below](#advanced-oauth-settings)). You authorize Cube with the provider in a pop-up window. | The access token, as a Bearer token. Cube refreshes it when it expires. |
 | **API key** | An API key or access token. | The key as a Bearer token in the `Authorization` header. A value that already starts with a scheme, such as `Token <key>`, is sent as is. |
 | **Basic Auth** | A **Username** and **Password**. | An HTTP Basic `Authorization` header. |
 | **Custom header** | A **Header name**, such as `X-Api-Key`, and a **Header value**. | The value in that header. |
@@ -136,9 +136,8 @@ in the provider yourself and enter it when you add the connector:
 3. Enter the **OAuth client ID** and, if the provider issued one, the
    **OAuth client secret**.
 
-With a client ID, Cube uses that client and skips dynamic registration. To change the
-client later, delete the connector and add it again. Directory connectors don't take a
-client ID: Cube sets up their OAuth client for you.
+To change the client later, delete the connector and add it again. Directory connectors
+don't take a client ID: Cube sets up their OAuth client for you.
 
 {/* TODO: screenshot — Add custom MCP connector dialog with OAuth 2.0 selected and Advanced OAuth settings expanded, showing Redirect URI, OAuth client ID and OAuth client secret */}
 
@@ -190,15 +189,18 @@ server URL.
 
 ## Connect your own account {#connect-your-own-account}
 
-Some connectors use your own account in the external service rather than a shared one.
-You connect each of these once, and the agent uses its tools on your behalf from then on.
+An OAuth 2.0 connector whose admin turned off **Use as organization service account**
+uses your own account in the external service. You connect each of these once, and the
+agent uses its tools on your behalf from then on.
 
 **In chat.** When the agent needs a connector you haven't connected, its tool call shows
 **Connect**. Select it and approve access in the pop-up window. Cube then asks the agent
 to continue, and it retries the tool.
 
-**On Connected accounts.** In the admin panel, open **Connected accounts**. The
-**MCP connectors** section lists every connector that uses per-user authentication.
+{/* TODO: screenshot — Analytics Chat with an MCP connector's tool call showing the Connect button */}
+
+**On Connected accounts.** Open **Connected accounts**, listed below **Preferences** in
+the settings sidebar. The **MCP connectors** section lists each of these connectors.
 Select **Connect** to authorize your account, **Reconnect** to authorize it again, or
 **Disconnect** to remove your own stored credentials. This **Disconnect** affects only
 you, unlike the one on the [**MCP connectors** page](#manage-connectors).
@@ -215,26 +217,23 @@ you, unlike the one on the [**MCP connectors** page](#manage-connectors).
 
 ## Manage connectors {#manage-connectors}
 
-To stop the agent from using a connector but keep it set up, disconnect it. To remove it
-for good, delete it:
+To stop the agent from using a connector and keep it in the list, disconnect it. To
+remove it entirely, delete it. Both are in each row's menu on the **MCP connectors** page:
 
 - **Disconnect** removes the organization's credentials, every user's own connection and
-  the discovered tools. The connector stays in the list. You can connect it again,
-  except a Basic Auth or Custom header connector (see [Limitations](#limitations)).
+  the discovered tools, so you lose the connector's tool selection. You can connect it
+  again, except a Basic Auth or Custom header connector (see [Limitations](#limitations)).
 - **Delete connector** removes the connector, its organization credentials and its tool
   settings.
 
-Both are in each row's menu on the **MCP connectors** page. The page lists every
-connector with its server URL, its status, and how many of its tools are allowed. Custom
-connectors carry a **Custom** tag. Select a connected connector to open its page, or one
-that isn't connected to connect it.
+{/* TODO: screenshot — MCP connectors page with a connected connector's row menu open, showing Manage, Disconnect and Delete connector */}
 
 The row menu also has **Connect**, for a connector that isn't connected, and **Manage**,
-which opens the connector's page. For an API key connector with no stored key,
-**Connect** asks for the key.
+which opens the connector's page. Selecting a row does the same: it opens a connected
+connector's page and connects one that isn't connected.
 
-To reconnect a directory connector, select its card in the directory again. Reconnecting
-resets some settings (see [Limitations](#limitations)).
+You can also reconnect a directory connector from its card in the directory.
+Reconnecting resets some settings (see [Limitations](#limitations)).
 
 ## How the agent uses connector tools
 
@@ -250,7 +249,7 @@ connector tools that their server marks as read-only and not destructive.
 Adding and managing connectors requires administrator access, or a
 [custom role](/admin/users-and-permissions/custom-roles#global-permissions) with the
 **Manage MCP server and connectors** permission. Anyone who can chat with the agent can
-use the tools you allow.
+use the tools you allow, within the limits of [whose account the agent uses](#credentials).
 
 ## Limitations
 
