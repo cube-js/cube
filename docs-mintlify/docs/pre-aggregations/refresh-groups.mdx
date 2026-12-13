@@ -303,8 +303,10 @@ queries read](#which-tables-queries-read)), so repeat the next step for each one
 </Step>
 <Step title="Build each pre-aggregation">
 Open each pre-aggregation of the group that the new value rebuilds (see [When
-partitions are rebuilt](#when-partitions-are-rebuilt)). For each time zone your
-queries use, pick it with **Timezone** in the header and click **Build all**.
+partitions are rebuilt](#when-partitions-are-rebuilt)) and click **Build all**
+(see [Rebuild partitions](/admin/monitoring/pre-aggregations#rebuild-partitions)).
+If the deployment builds pre-aggregations for more than one time zone, do this
+for each time zone your queries use, picking it with **Timezone** in the header.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64bc4571-3e9f-4854-a5b9-d345f5de1702/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
@@ -315,13 +317,12 @@ queries use, pick it with **Timezone** in the header and click **Build all**.
 
 ## Limitations
 
-- A build that you start with **Build all** or **Build N selected** checks the
-  group within an hour of starting, while the deployment keeps running. If the
-  build takes longer, or the deployment suspends or restarts before it finishes,
-  [trigger a build
+- A build you start with **Build all** or **Build N selected** checks the group
+  only if it ends within an hour and the deployment keeps running until then.
+  Otherwise, once the build ends, [trigger a build
   job](/reference/core-data-apis/rest-api/reference#triggering-jobs) with
-  `"force": false` for the same pre-aggregations, security context and time zone
-  once it finishes, and request its status, so that Cube checks the group.
+  `"force": false` for the same pre-aggregations, security context and time
+  zone, and request its status. That request checks the group.
 - Queries served through a
   [`rollup_lambda`](/reference/data-modeling/pre-aggregations#rollup_lambda) read
   the latest tables of the rollups it references, even when those rollups are in
