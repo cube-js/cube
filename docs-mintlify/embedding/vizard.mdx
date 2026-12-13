@@ -1,83 +1,80 @@
 ---
 title: Chart Prototyping
-description: Turn a Playground query into starter front-end code that charts REST (JSON) API results for embedded analytics prototypes.
+description: Turn a Playground query into a starter React app that charts its REST (JSON) API results, then download and run it.
 hidden: true
 ---
 
-Chart Prototyping generates code of a front-end application that works with
-the [REST (JSON) API][ref-rest-api] and visualizes data on charts. It's convenient
-for boostrapping a new embedded analytics application or copying and pasting
-code to an existing one.
+Chart Prototyping turns a query in [Playground][ref-playground] into the code
+of a front-end app that fetches the query's results from the
+[REST (JSON) API][ref-rest-api] and charts them. Use it to bootstrap an
+embedded analytics app, or copy its code into an app you already have.
 
-<Info>
+## Open Chart Prototyping
 
-Chart Prototyping is part of [Playground][ref-playground].
-
-</Info>
-
-To access Chart Prototyping from Playground, compose and run a query, expand
-the **Chart** pane, and click **Code** on the right:
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/OFiJ8AVNHQw"
-  title="YouTube video"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-## Preview the chart
-
-Chart Prototyping shows you a preview of the chart on the **Preview**
-tab:
+In Playground, compose and run a query, expand the **Chart** pane, and click
+**Code**:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/vizard/preview-tab-light.png" alt="Chart prototyping dialog on the Preview tab with a bar chart and the Visualization, Framework, and Library options" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/vizard/preview-tab-dark.png" alt="Chart prototyping dialog on the Preview tab with a bar chart and the Visualization, Framework, and Library options" />
+  <img src="https://lgo0ecceic.ucarecd.net/9d8e1fa5-72fc-4764-ad50-500382a8db55/-/format/auto/-/quality/smart/chart-prototyping-chart-pane-code.png" alt="Playground with a query run and the Chart pane expanded, showing a line chart and the Code button" />
 </Frame>
 
-You can also customize the chart by choosing a visualization type,
-a framework, a charting library, or one of other options in the sidebar.
+## Choose the chart
 
-<Info>
+Pick how the app shows the data in the sidebar on the right, and check the
+result on the **Preview** tab:
 
-If you'd like to request the support for a specific charting library or
-framework, please [contact us](http://cube.dev/contact).
+- **Visualization:** a line, bar, area, pie or donut chart, or a table.
+- **Framework** and **Library:** the stack of the app, set by the
+  visualization: React and Chart.js for a chart, React and Ant Design for a
+  table.
+- **Use WebSockets:** the app gets the results over WebSockets instead of HTTP.
+  Turn on the [WebSocket transport][ref-websockets] in your deployment first.
+- **Use Subscription:** the app subscribes to the query and redraws the chart
+  when the results change. See [Real-time data fetch][ref-real-time] for when
+  that happens.
 
-</Info>
+<Frame>
+  <img src="https://lgo0ecceic.ucarecd.net/74269154-9d41-45d6-a905-5f43d8488c8d/-/format/auto/-/quality/smart/chart-prototyping-preview-tab.png" alt="Chart Prototyping dialog on the Preview tab with a bar chart and the Visualization, Framework and Library options, and the Use WebSockets and Use Subscription checkboxes" />
+</Frame>
 
 ## Browse the code
 
-You can also browse the generated code of this application on the
-**Code** tab:
+On the **Code** tab, open any file of the app to read it or copy it into your
+own app. The settings are in `.env.local`: your deployment's API URL and an API
+token, the query, and the options you picked. The token expires after 24 hours:
+download **Config** again to get a new one.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/vizard/code-tab-light.png" alt="Chart prototyping dialog on the Code tab with the app's file tree, App.tsx open in the editor, and the Source, Config, and Docs buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/vizard/code-tab-dark.png" alt="Chart prototyping dialog on the Code tab with the app's file tree, App.tsx open in the editor, and the Source, Config, and Docs buttons" />
+  <img src="https://lgo0ecceic.ucarecd.net/c1bcf3fb-8eba-4300-9a32-de029ddbdf37/-/format/auto/-/quality/smart/chart-prototyping-code-tab.png" alt="Chart Prototyping dialog on the Code tab with the app's file tree, App.tsx open in the editor, and the Source, Config and Docs buttons under the file tree" />
 </Frame>
 
-## Download the application
+## Run the app
 
-Finally, you can download a ZIP archive with the code and the file with your
-Cube Cloud credentials using the buttons on the bottom of the **Code**
-tab:
+Download the app with the buttons under the file tree on the **Code** tab, and
+run it on your machine:
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/vizard/code-tab-light.png" alt="Chart prototyping dialog on the Code tab with the app's file tree, App.tsx open in the editor, and the Source, Config, and Docs buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/vizard/code-tab-dark.png" alt="Chart prototyping dialog on the Code tab with the app's file tree, App.tsx open in the editor, and the Source, Config, and Docs buttons" />
-</Frame>
+1. Click **Source** to download the code as a ZIP archive, and unpack it into
+   a new folder.
+2. Click **Config** to download `.env.local`, and put it into the same folder.
+   Some browsers, such as Chrome, save it as `env.local`: rename it to
+   `.env.local`.
+3. In that folder, install the dependencies and start the app:
 
-First, unarchive the code. Then, rename the credentials file to `.env.local`
-(so that it starts with a dot) and place it into the folder with unarchived code.
-You can now run the application with the following commands:
+   ```bash
+   npm install
+   npm run dev
+   ```
 
-```bash
-npm install
-npm run dev
-```
+Open the URL that `npm run dev` prints to see the chart with live data from
+your deployment.
 
+## Limitations
+
+- The downloaded app ignores **Use WebSockets** and **Use Subscription**: it
+  fetches the results once, over HTTP. To turn them on, rename `websockets` to
+  `useWebSockets` and `subscription` to `useSubscription` in `src/App.tsx`.
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-playground]: /docs/explore-analyze/playground
+[ref-real-time]: /recipes/core-data-api/real-time-data-fetch
+[ref-websockets]: /reference/core-data-apis/rest-api#websocket-transport
