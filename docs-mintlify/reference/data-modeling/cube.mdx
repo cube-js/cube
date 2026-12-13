@@ -1,13 +1,12 @@
 ---
 title: Cubes
-description: "Options for defining a cube: its SQL, refresh key, refresh groups and other parameters."
+description: Parameters of a cube — the table it queries, how it's named and shown, when its cache refreshes, and the members it contains.
 ---
 
-Cubes are typically declared in separate files with one cube per file.
-Within each cube are definitions of [measures][ref-ref-measures],
-[dimensions][ref-ref-dimensions], [hierarchies][ref-ref-hierarchies],
-[segments][ref-ref-segments], [joins][ref-ref-joins] between cubes,
-[pre-aggregations][ref-ref-pre-aggs], and [access policies][ref-ref-dap].
+A cube maps a table in your data source, or the result of a SQL query, to the
+[measures][ref-ref-measures], [dimensions][ref-ref-dimensions] and other
+members that people query. To learn how to model your data with cubes, see
+[Cubes][ref-cubes].
 
 <CodeGroup>
 
@@ -24,7 +23,6 @@ cubes:
     measures:
       - name: count
         type: count
-        sql: id
 
     dimensions:
       - name: id
@@ -52,14 +50,13 @@ cube(`users`, {
   joins: {
     organizations: {
       relationship: `many_to_one`,
-      sql: `${users.organization_id} = ${organizations.id}`
+      sql: `${CUBE.organization_id} = ${organizations.id}`
     }
   },
 
   measures: {
     count: {
-      type: `count`,
-      sql: `id`
+      type: `count`
     }
   },
 
@@ -92,11 +89,14 @@ cube(`users`, {
 
 ## Parameters
 
+A cube needs a `name` and exactly one of `sql_table` or `sql`, set on the cube
+itself or on the cube it [extends](#extends). All other parameters are
+optional.
+
 ### `name`
 
-The `name` parameter serves as the identifier of a cube. It must be unique among
-all cubes and views within a deployment and follow the [naming
-conventions][ref-naming].
+The identifier of the cube. It must be unique among all cubes and views in the
+data model and follow the [naming conventions][ref-naming].
 
 <CodeGroup>
 
@@ -114,10 +114,194 @@ cube(`orders`, {
 
 </CodeGroup>
 
+### `sql_table`
+
+The table the cube queries, optionally with its schema. Use it for a cube that
+reads a whole table; use [`sql`](#sql) when the cube needs a query.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: public.orders
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `public.orders`
+})
+```
+
+</CodeGroup>
+
+### `sql`
+
+A SQL query whose result is the table the cube queries. Use it to filter or
+reshape rows before the cube's members use them. Cube runs it as a subquery,
+and the cube's measures aggregate its rows, so return one row per thing you
+count, such as one row per order.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: completed_orders
+    sql: SELECT * FROM orders WHERE status = 'completed'
+```
+
+```javascript title="JavaScript"
+cube(`completed_orders`, {
+  sql: `SELECT * FROM orders WHERE status = 'completed'`
+})
+```
+
+</CodeGroup>
+
+To reuse the query of another cube, reference it with the
+[`{cube.sql()}`][ref-syntax-cube-sql] function:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: companies
+    sql: >
+      SELECT DISTINCT
+        users.company_name,
+        users.company_id
+      FROM {users.sql()} AS users
+```
+
+```javascript title="JavaScript"
+cube(`companies`, {
+  sql: `
+    SELECT DISTINCT
+      users.company_name,
+      users.company_id
+    FROM ${users.sql()} AS users
+  `
+})
+```
+
+</CodeGroup>
+
+### `extends`
+
+The cube whose members and parameters this cube reuses, such as its
+`sql_table` and measures: its name in YAML, or a reference to it in JavaScript.
+Use it to build several cubes on one base; see
+[Extending cubes][ref-extension].
+
+In the example below, `extended_order_facts` reads the `orders` table and has
+both the `count` measure of `order_facts` and its own `double_count`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: order_facts
+    sql_table: orders
+
+    measures:
+      - name: count
+        type: count
+
+  - name: extended_order_facts
+    extends: order_facts
+
+    measures:
+      - name: double_count
+        type: number
+        sql: "{count} * 2"
+```
+
+```javascript title="JavaScript"
+cube(`order_facts`, {
+  sql_table: `orders`,
+
+  measures: {
+    count: {
+      type: `count`
+    }
+  }
+})
+
+cube(`extended_order_facts`, {
+  extends: order_facts,
+
+  measures: {
+    double_count: {
+      type: `number`,
+      sql: `${count} * 2`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+In JavaScript, a cube can also extend a cube that has no name. Calling `cube()`
+with only the parameters returns that cube without adding it to the data
+model, so it can't be queried. Use it to share members between cubes that read
+different tables, for example when you [generate the data model
+dynamically][ref-dynamic-models]:
+
+```javascript
+const order_facts = cube({
+  measures: {
+    count: {
+      type: `count`
+    }
+  }
+})
+
+cube(`online_orders`, {
+  extends: order_facts,
+  sql_table: `online_orders`
+})
+
+cube(`store_orders`, {
+  extends: order_facts,
+  sql_table: `store_orders`
+})
+```
+
+### `data_source`
+
+The name of the data source the cube reads from. Without it, the cube uses
+the `default` data source. You add named data sources in your deployment's
+settings or with environment variables; see [Connecting to multiple data
+sources][ref-multiple-data-sources].
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: order_facts
+    data_source: analytics
+    sql_table: orders
+```
+
+```javascript title="JavaScript"
+cube(`order_facts`, {
+  data_source: `analytics`,
+  sql_table: `orders`
+})
+```
+
+</CodeGroup>
+
+If you configure data sources in code, Cube passes this name to
+[`driver_factory`][ref-config-driverfactory] as `dataSource`.
+
 ### `sql_alias`
 
-Use `sql_alias` when auto-generated cube alias prefix is too long and truncated
-by databases such as Postgres:
+A short name that Cube uses instead of the cube's name in generated SQL: in
+table and column aliases, such as `order_facts__count`, and in the table names
+of the cube's pre-aggregations. Use it when a long cube name makes aliases
+longer than your database allows; Postgres, for example, truncates identifiers
+after 63 characters.
 
 <CodeGroup>
 
@@ -137,201 +321,10 @@ cube(`order_facts_about_literally_everything_in_the_world`, {
 
 </CodeGroup>
 
-It'll generate aliases for members such as `order_facts__count`. `sql_alias` affects
-all member names including pre-aggregation table names.
-
-### `extends`
-
-You can use the `extends` parameter to [extend cubes][ref-extension] to reuse
-all declared members of a cube.
-
-In the example below, `extended_order_facts` reuses the table and the `count`
-measure of `order_facts`:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: order_facts
-    sql_table: orders
-
-    measures:
-      - name: count
-        type: count
-        sql: id
-
-  - name: extended_order_facts
-    extends: order_facts
-
-    measures:
-      - name: double_count
-        type: number
-        sql: "{count} * 2"
-```
-
-```javascript title="JavaScript"
-cube(`order_facts`, {
-  sql_table: `orders`,
-
-  measures: {
-    count: {
-      type: `count`,
-      sql: `id`
-    }
-  }
-})
-
-cube(`extended_order_facts`, {
-  extends: order_facts,
-
-  measures: {
-    double_count: {
-      type: `number`,
-      sql: `${count} * 2`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-You can also omit the cube name while defining a cube in JavaScript. This way,
-Cube doesn't register this cube globally; instead it returns a reference which
-you can use while combining cubes. Use it to generate data models dynamically
-or to reuse a cube with `extends`. Here is the previous example with an
-anonymous `order_facts`. An anonymous cube takes `sql`, not `sql_table`:
-
-```javascript
-const order_facts = cube({
-  sql: `SELECT * FROM orders`,
-
-  measures: {
-    count: {
-      type: `count`,
-      sql: `id`
-    }
-  }
-})
-
-cube(`extended_order_facts`, {
-  extends: order_facts,
-
-  measures: {
-    double_count: {
-      type: `number`,
-      sql: `${count} * 2`
-    }
-  }
-})
-```
-
-### `data_source`
-
-Each cube can have its own `data_source` name to support scenarios where data
-should be fetched from multiple databases. The value of the `data_source`
-parameter will be passed to the [`driver_factory`][ref-config-driverfactory]
-function as part of the `context` parameter. By default, each cube has a
-`default` value for its `data_source`; to override it you can use:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: order_facts
-    data_source: prod_db
-    sql_table: orders
-```
-
-```javascript title="JavaScript"
-cube(`order_facts`, {
-  data_source: `prod_db`,
-  sql_table: `orders`
-})
-```
-
-</CodeGroup>
-
-### `sql`
-
-The `sql` parameter specifies the SQL that will be used to generate a table that
-will be queried by a cube. It can be any valid SQL query, such as one that
-filters or joins tables. Cube aggregates the rows itself, so the query usually
-has no `GROUP BY`.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    sql: SELECT * FROM orders WHERE status <> 'deleted'
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  sql: `SELECT * FROM orders WHERE status <> 'deleted'`
-})
-```
-
-</CodeGroup>
-
-You can also reference other cubes' SQL statements for code reuse using the
-[`{cube.sql()}`][ref-syntax-cube-sql] function:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: companies
-    sql:
-      SELECT
-        users.company_name,
-        users.company_id
-      FROM {users.sql()} AS users
-```
-
-```javascript title="JavaScript"
-cube(`companies`, {
-  sql: `
-    SELECT
-      users.company_name,
-      users.company_id
-    FROM ${users.sql()} AS users
-  `
-})
-```
-
-</CodeGroup>
-
-For a cube whose query is `SELECT * FROM table`, use the
-[`sql_table`](#sql_table) parameter instead of `sql`.
-
-### `sql_table`
-
-Use `sql_table` with the name of the table the cube queries, instead of
-[`sql`](#sql) with `SELECT * FROM table`.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    sql_table: public.orders
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  sql_table: `public.orders`
-})
-```
-
-</CodeGroup>
-
 ### `title`
 
-Use the `title` parameter to change the display name of the cube.
-
-By default, Cube will humanize the cube's name, so for instance, `users_orders`
-would become `Users Orders`. If that name doesn't read well, set `title`.
+The name that people see for the cube in tools and APIs. Without it, Cube
+humanizes the cube's name: `users_orders` becomes `Users Orders`.
 
 <CodeGroup>
 
@@ -353,9 +346,9 @@ cube(`orders`, {
 
 ### `description`
 
-Cube shows the description in the cube's tooltip in [workbooks and
-Explore][ref-member-tooltip] and in [Playground][ref-playground], and returns
-it through the [APIs and integrations][ref-apis].
+A description of the cube's data, so people interpret it correctly. It shows
+in the cube's tooltip in [workbooks and Explore][ref-member-tooltip] and in
+[Playground][ref-playground], and [APIs and integrations][ref-apis] return it.
 
 <CodeGroup>
 
@@ -363,15 +356,42 @@ it through the [APIs and integrations][ref-apis].
 cubes:
   - name: orders
     sql_table: orders
-    title: Product Orders
-    description: All orders-related information
+    description: All orders, including canceled ones
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
   sql_table: `orders`,
-  title: `Product Orders`,
-  description: `All orders-related information`
+  description: `All orders, including canceled ones`
+})
+```
+
+</CodeGroup>
+
+### `meta`
+
+Custom metadata, which APIs return to the tools that read the data model.
+
+The agent doesn't read a cube's `meta`. To give the [agent][ref-ai-context]
+context, add the `ai_context` key to the `meta` of a view, or of the cube's
+measures, dimensions and segments.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
+    meta:
+      any: value
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `orders`,
+  meta: {
+    any: `value`
+  }
 })
 ```
 
@@ -379,9 +399,13 @@ cube(`orders`, {
 
 ### `public`
 
-The `public` parameter is used to manage the visibility of a cube. Valid values
-for `public` are `true` and `false`. When set to `false`, this cube cannot
-be queried through the API. Defaults to `true`.
+Whether the cube is listed in [`/v1/meta`][ref-meta], so that tools show it.
+Defaults to `true`. When [`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and
+in Playground, `/v1/meta` lists the cube either way, so you can test it. Set it
+to `false` for a cube that only feeds [views][ref-views]: views can still include
+its members. To deny access to a cube, use [`access_policy`](#access_policy). To
+list it only for some people, compute `public` from the security context, as
+shown for views in [Control who sees a view][ref-views-visibility].
 
 <CodeGroup>
 
@@ -401,55 +425,28 @@ cube(`orders`, {
 
 </CodeGroup>
 
-To learn more about using `public` to control visibility based on security
-context, read [Controlling access to cubes and
-views][ref-recipe-control-access-cubes-views].
-
 ### `refresh_key`
 
-Cube runs a cube's `refresh_key` query to check whether its data changed. When
-the result changes, Cube invalidates the cached results of all queries that use
-that cube.
+When the cached results of queries to this cube are refreshed. A query's
+result is refreshed when the refresh key of any cube in it changes. A query
+that a pre-aggregation serves follows the pre-aggregation's
+[`refresh_key`][ref-pre-agg-refresh-key] instead.
 
-If you don't set `refresh_key`, Cube uses a default that depends on the
-database:
+Without `refresh_key`, the cache refreshes every 2 minutes on Athena,
+BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino, and
+every 10 seconds on other data sources.
 
-- `every: '2 minutes'` for BigQuery, Athena, Snowflake, Presto, Trino, Pinot,
-  and Firebolt.
-- `every: '10 seconds'` for all other databases.
+`refresh_key` takes `every`, `sql`, or both:
 
-Cube checks the default every 10 seconds. On the databases in the first item,
-and on Hive and Databricks, it checks every 2 minutes.
+- **`every`** refreshes the cache on a schedule: an interval or a cron string.
+- **`sql`** refreshes the cache when the query's result changes.
+- **`sql` with `every`** runs the query once per interval. Here, `every`
+  takes only an interval, and `timezone` isn't accepted.
 
-You can set up a custom refresh check SQL by changing the `refresh_key` parameter.
-For OLTP data, `MAX(updated_at_timestamp)` often works. Otherwise, query a
-metadata table of the system that loads the data for the time it last ran.
-Cube runs this SQL as often as it checks the default. Set `every` to change how
-often.
+#### Interval
 
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: order_facts
-    sql_table: orders
-    refresh_key:
-      sql: SELECT MAX(updated_at_timestamp) FROM orders
-```
-
-```javascript title="JavaScript"
-cube(`order_facts`, {
-  sql_table: `orders`,
-
-  refresh_key: {
-    sql: `SELECT MAX(updated_at_timestamp) FROM orders`
-  }
-})
-```
-
-</CodeGroup>
-
-You can use interval-based `refresh_key`. For example:
+An interval is a number and a unit: `second`, `minute`, `hour`, `day` or
+`week`, singular or plural, such as `1 hour` or `30 minutes`.
 
 <CodeGroup>
 
@@ -464,7 +461,6 @@ cubes:
 ```javascript title="JavaScript"
 cube(`order_facts`, {
   sql_table: `orders`,
-
   refresh_key: {
     every: `1 hour`
   }
@@ -473,19 +469,17 @@ cube(`order_facts`, {
 
 </CodeGroup>
 
-The `every` parameter guarantees that the refresh key runs at least once during
-the interval, not that it runs at most once.
+Intervals count from the Unix epoch in the query's time zone, so `1 day` starts
+at midnight and `1 week` starts on Thursday. To choose when the cache
+refreshes, use a cron string. Cube checks for a new interval ten times per
+interval, but no more than once a second and no less than once every
+5 minutes.
 
-Use `every` with `sql` to cut the load of the refresh key query, not the
-number of refreshes. With `sql`, Cube checks your SQL about once per `every`
-interval instead of on the default schedule. Write the SQL so that its result
-changes only when the data does.
+#### Cron string
 
-`every` takes an interval in `second`, `minute`, `hour`, `day` or `week`
-units. Without `sql`, it can also take a cron string, and you can set the
-`timezone` the cron string runs in.
-
-For example:
+A cron string refreshes the cache at a time you choose, such as 5:30 every
+Friday. Use `timezone` to set the [time zone][ref-time-zones] the cron string
+is read in. With an interval, `timezone` has no effect.
 
 <CodeGroup>
 
@@ -493,7 +487,6 @@ For example:
 cubes:
   - name: order_facts
     sql_table: orders
-
     refresh_key:
       every: 30 5 * * 5
       timezone: America/Los_Angeles
@@ -502,121 +495,76 @@ cubes:
 ```javascript title="JavaScript"
 cube(`order_facts`, {
   sql_table: `orders`,
-
   refresh_key: {
-    every: "30 5 * * 5",
-    timezone: "America/Los_Angeles"
+    every: `30 5 * * 5`,
+    timezone: `America/Los_Angeles`
   }
 })
 ```
 
 </CodeGroup>
 
-A cron `every` must describe equal intervals. Set the second, minute, hour and
-day of week to a number or `*`, and the day of month and month to `*`. Steps,
-ranges and lists aren't supported. Cube supports the standard cron format and
-an advanced format with seconds, shown under
-[Supported cron formats](#supported-cron-formats).
-
-When you set `every` without `sql`, Cube converts it to a SQL query whose value
-changes at least once per interval. Cube checks it about ten times per interval,
-but not more often than once per second and not less often than once every 5
-minutes. For example, Cube checks a `10 minute` refresh key every 60 seconds,
-and its SQL on Postgres is:
-
-```sql
-SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 600)
-```
-
-For a `5 second` interval, Cube checks the refresh key every second, and its
-SQL is:
-
-```sql
-SELECT FLOOR(EXTRACT(EPOCH FROM NOW()) / 5)
-```
-
-So an explicit `every` equal to the default makes Cube check more often than
-the default does. On BigQuery, for example, the default is checked every 2
-minutes, but `every: '2 minutes'` is checked every 12 seconds.
-
-#### Supported cron formats
-
-- Standard cron syntax
+The cron string has five fields, or six with seconds first:
 
 ```text
-*    *    *    *    *
-┬    ┬    ┬    ┬    ┬
-│    │    │    │    |
-│    │    │    │    └ day of week (0 - 7) (0 or 7 is Sun)
-│    │    │    └───── month (* only)
-│    │    └────────── day of month (* only)
-│    └─────────────── hour (0 - 23)
-└──────────────────── minute (0 - 59)
+┌──────────── second (0–59, optional)
+│ ┌────────── minute (0–59)
+│ │ ┌──────── hour (0–23)
+│ │ │ ┌────── day of month: *
+│ │ │ │ ┌──── month: *
+│ │ │ │ │ ┌── day of week (0–7, 0 and 7 are Sunday)
+│ │ │ │ │ │
+* * * * * *
 ```
 
-- Advanced cron format with support for seconds
+The schedule must repeat at equal intervals, such as every hour, day or week:
 
-```text
-*    *    *    *    *    *
-┬    ┬    ┬    ┬    ┬    ┬
-│    │    │    │    │    |
-│    │    │    │    │    └ day of week (0 - 7) (0 or 7 is Sun)
-│    │    │    │    └───── month (* only)
-│    │    │    └────────── day of month (* only)
-│    │    └─────────────── hour (0 - 23)
-│    └──────────────────── minute (0 - 59)
-└───────────────────────── second (0 - 59, optional)
-```
+- The day of month and the month are always `*`.
+- Each other field is `*` or a single number, with no lists, ranges or steps.
+- If a field is a number, so is each time field before it: the second, the
+  minute and the hour.
 
-### `meta`
+Queries to a cube fail when its cron string sets the day of month or the
+month, or uses a list, range or step.
 
-Use `meta` to pass any information to the frontend.
+#### SQL {#refresh-key-sql}
 
-The agent doesn't read a cube's `meta`. To give the [agent][ref-ai-context]
-context, add the `ai_context` key to the `meta` of a view, or of the cube's
-measures, dimensions, and segments.
+A `MAX()` of an update timestamp works for most tables; for data that another
+system loads, you can query the time of its last load instead.
+
+Cube runs the query every 10 seconds, or every 2 minutes on the data sources
+listed above. To run it less often, add an interval in `every`. Here, Cube
+runs the query once an hour and refreshes the cache only when
+`MAX(updated_at)` has changed:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: orders
+  - name: order_facts
     sql_table: orders
-    title: Product Orders
-    meta:
-      any: value
-
+    refresh_key:
+      sql: SELECT MAX(updated_at) FROM orders
+      every: 1 hour
 ```
 
 ```javascript title="JavaScript"
-cube(`orders`, {
+cube(`order_facts`, {
   sql_table: `orders`,
-  title: `Product Orders`,
-  meta: {
-    any: `value`
+  refresh_key: {
+    sql: `SELECT MAX(updated_at) FROM orders`,
+    every: `1 hour`
   }
 })
 ```
 
 </CodeGroup>
 
-### `calendar`
-
-The `calendar` parameter is used to mark [calendar cubes][ref-calendar-cubes].
-It's set to `false` by default.
-
-When set to `true`, the [time shifts][ref-calendar-cubes-time-shifts] defined on
-the cube's [time dimensions][ref-time-dimensions] take effect, so that [time-shift
-measures][ref-time-shift] follow a custom calendar. A calendar cube usually also
-[overrides granularities][ref-calendar-cubes-granularities], which works in any
-cube.
-
 ### `refresh_groups`
 
-The `refresh_groups` parameter defines groups of pre-aggregations that queries
-read at a consistent state. Once every partition of a group is current for the
-same `watermark` value, a query doesn't mix tables refreshed for different
-values. See
+Groups of pre-aggregations that queries read at a consistent state. Once every
+partition of a group is built for the same `watermark` value, a query doesn't
+mix tables built for different values. See
 [Refresh groups](/docs/pre-aggregations/refresh-groups)
 for the exceptions.
 
@@ -629,16 +577,17 @@ source.
 
 Each group has a `name` and a `watermark`. The `name` is an identifier unique
 within the cube, and can't be `then`, `toJSON`, `toString`, `valueOf` or
-`_objectWithResolvedProperties`. The watermark's `sql` returns how far the source data has got, such as the time of the last finished load. Give it a
+`_objectWithResolvedProperties`. The watermark's `sql` returns how far the
+source data has got, such as the time of the last finished load. Give it a
 default with `COALESCE`, as in the example below, for when there's no load yet
 (see [Set up a refresh group](/docs/pre-aggregations/refresh-groups#set-up-a-refresh-group)
 for what the default costs).
 
-`watermark.every` sets how often the `watermark` query runs: a number and a unit
-of `second`, `minute`, `hour`, `day` or `week`, such as `1 hour`. It's optional.
-By default, the query runs every 10 seconds. On Athena, BigQuery, Databricks,
-Firebolt, Hive, Pinot, Presto, Snowflake and Trino, it runs every 2 minutes.
-CRON expressions and a `timezone` aren't supported here.
+`watermark.every` is an optional [interval](#interval) that sets how often the
+`watermark` query runs; a cron string and `timezone` aren't accepted. Without
+it, the query runs as often as a `refresh_key` `sql` query: every 10 seconds,
+or every 2 minutes on the data sources listed under
+[`refresh_key`](#refresh_key).
 
 This example reads an Iceberg table with Trino's time-travel syntax:
 
@@ -719,39 +668,93 @@ The cube's SQL can read a group's watermark with [`WATERMARKS`][ref-watermarks].
 cube whose pre-aggregations join a group only through their own `refresh_group`
 can't read its watermark.
 
-### `pre_aggregations`
+### `calendar`
 
-The `pre_aggregations` parameter is used to configure [pre-aggregations][ref-ref-pre-aggs].
+Whether the cube is a [calendar cube][ref-calendar-cubes]. Defaults to
+`false`. Set it to `true` on a cube that models a calendar table, such as a
+retail or fiscal calendar, so that the [time
+shifts][ref-calendar-cubes-time-shifts] defined on its time dimensions take
+effect and [time-shift measures][ref-time-shift] follow that calendar. A
+calendar cube usually also overrides
+[granularities][ref-calendar-cubes-granularities], which works in any cube.
 
-### `joins`
+<CodeGroup>
 
-The `joins` parameter is used to configure [joins][ref-ref-joins].
+```yaml title="YAML"
+cubes:
+  - name: fiscal_calendar
+    calendar: true
+    sql_table: fiscal_calendar
 
-### `dimensions`
+    dimensions:
+      - name: date
+        sql: calendar_date
+        type: time
+        primary_key: true
 
-The `dimensions` parameter is used to configure [dimensions][ref-ref-dimensions].
+        granularities:
+          - name: month
+            sql: "{CUBE}.start_of_fiscal_month"
+```
 
-### `hierarchies`
+```javascript title="JavaScript"
+cube(`fiscal_calendar`, {
+  calendar: true,
+  sql_table: `fiscal_calendar`,
 
-The `hierarchies` parameter is used to configure [hierarchies][ref-ref-hierarchies].
+  dimensions: {
+    date: {
+      sql: `calendar_date`,
+      type: `time`,
+      primary_key: true,
 
-### `segments`
+      granularities: {
+        month: {
+          sql: `${CUBE}.start_of_fiscal_month`
+        }
+      }
+    }
+  }
+})
+```
 
-The `segments` parameter is used to configure [segments][ref-ref-segments].
+</CodeGroup>
 
 ### `measures`
 
-The `measures` parameter is used to configure [measures][ref-ref-measures].
+The cube's [measures][ref-ref-measures].
+
+### `dimensions`
+
+The cube's [dimensions][ref-ref-dimensions].
+
+### `segments`
+
+The cube's [segments][ref-ref-segments].
+
+### `hierarchies`
+
+The cube's [hierarchies][ref-ref-hierarchies].
+
+### `joins`
+
+The cube's [joins][ref-ref-joins] to other cubes.
+
+### `pre_aggregations`
+
+The cube's [pre-aggregations][ref-ref-pre-aggs].
 
 ### `member_sets`
 
-The `member_sets` parameter defines named lists of members to use in
-[drill queries][ref-drill-queries]. A set can include members of cubes this cube
-joins to, e.g., `users.city`, and other sets. A set is not a member: it can't be
-queried and is not listed in [`/v1/meta`][ref-meta]. Its name can't be the name
-of a member.
+Named lists of members to use in [drill queries][ref-drill-queries], so you
+don't repeat a list in each one. A set can include members of cubes this cube
+joins to, such as `users.city`, and other sets. A set isn't a member: it can't
+be queried and isn't listed in [`/v1/meta`][ref-meta]. Its name can't be the
+name of a member.
 
-```yaml
+<CodeGroup>
+
+```yaml title="YAML"
 cubes:
   - name: orders
     # ...
@@ -764,32 +767,73 @@ cubes:
         members: [order_details, users.city]
 ```
 
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  member_sets: [
+    {
+      name: `order_details`,
+      members: [id, created_at, status]
+    },
+    {
+      name: `with_customer`,
+      members: [order_details, users.city]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
 ### `access_policy`
 
-The `access_policy` parameter is used to configure [access policies][ref-ref-dap].
+The cube's [access policies][ref-ref-dap]: which members and rows each group
+of people can query.
 
+## Limitations
 
+- `public: false` hides a cube from `/v1/meta`, but the REST (JSON) API still
+  runs queries to its members. To deny access, use
+  [`access_policy`](#access_policy).
+- A cron string without `timezone` is read in UTC, even when the query has a
+  time zone. Intervals do follow the query's time zone. Set `timezone` on each
+  cron `refresh_key`.
+- Cube doesn't reject a cron string that has a `*` in a time field before a
+  number, such as `0 * * * 5`. Cube refreshes once per interval between the
+  string's first two runs: here, every hour of every day, not only on Fridays.
+- A cube with no name passes `sql_table`, `data_source`, `sql_alias`,
+  `refresh_key`, `refresh_group` and `member_sets` to the cubes that extend it
+  only when they're written in camelCase. Write them in camelCase (`sqlTable`)
+  in such a cube, or set them in each cube that extends it.
+
+[ref-cubes]: /docs/data-modeling/cubes
+[ref-views]: /docs/data-modeling/views
 [ref-ai-context]: /docs/data-modeling/ai-context
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-config-driverfactory]: /reference/configuration/config#driver_factory
-[ref-recipe-control-access-cubes-views]: /docs/data-modeling/access-control/context#controlling-access-to-cubes-and-views
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-views-visibility]: /docs/data-modeling/views#control-visibility
+[ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
 [ref-apis]: /reference
+[ref-time-zones]: /admin/time-zones#valid-time-zone-values
+[ref-pre-agg-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
+[ref-dynamic-models]: /docs/data-modeling/dynamic/javascript
 [ref-ref-measures]: /reference/data-modeling/measures
 [ref-ref-dimensions]: /reference/data-modeling/dimensions
 [ref-ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-ref-segments]: /reference/data-modeling/segments
 [ref-ref-joins]: /reference/data-modeling/joins
-[ref-watermarks]: /reference/data-modeling/context-variables#watermarks
 [ref-ref-pre-aggs]: /reference/data-modeling/pre-aggregations
+[ref-watermarks]: /reference/data-modeling/context-variables#watermarks
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
 [ref-syntax-cube-sql]: /docs/data-modeling/concepts/syntax#cubesql-function
 [ref-extension]: /docs/data-modeling/extending-cubes
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-calendar-cubes-time-shifts]: /docs/data-modeling/concepts/calendar-cubes#overriding-time-shifts
 [ref-calendar-cubes-granularities]: /docs/data-modeling/concepts/calendar-cubes#overriding-granularities
-[ref-time-dimensions]: /docs/data-modeling/dimensions#time-dimensions
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
