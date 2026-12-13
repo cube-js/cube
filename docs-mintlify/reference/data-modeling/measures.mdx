@@ -127,10 +127,12 @@ cube(`orders`, {
 Whether the measure is listed in [`/v1/meta`][ref-meta], so that tools show it.
 Defaults to `true`. Set it to `false` for a measure that only feeds other
 measures. The REST (JSON) API then rejects a query that selects the measure,
-and the SQL API doesn't show it. When [`CUBEJS_DEV_MODE`][ref-core-dev-mode] is
-`true`, and in Playground, the measure stays listed and queryable, so you can
-test it. To show a measure only to some people, see
-[Access control][ref-access-control].
+and the SQL API doesn't show it. A view that includes the measure still lists
+it and lets people query it, so leave the measure out of the view's
+[`includes`][ref-view-includes], or list it in `excludes`. When
+[`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and in Playground, the
+measure stays listed and queryable, so you can test it. To show a measure only
+to some people, see [Access control][ref-access-control].
 
 <CodeGroup>
 
@@ -1456,9 +1458,9 @@ How tools display the measure's values. Use a named format, or a
 [d3-format][link-d3-format] specifier, such as `$,.2f`, `.0%` or `.2s`, for
 full control.
 
-Named formats take an optional `_N` suffix, from 0 to 6, for the maximum number
-of decimal places, or of significant digits for `abbr`. `abbr_0` shows one
-significant digit, the same as `abbr_1`. Trailing zeros are
+Named formats other than `id` take an optional `_N` suffix, from 0 to 6, for
+the maximum number of decimal places, or of significant digits for `abbr`.
+`abbr_0` shows one significant digit, the same as `abbr_1`. Trailing zeros are
 trimmed, so `N` is an upper bound. Without the suffix, the maximum is 2. To show
 the symbol of a currency other than the US dollar, set [`currency`](#currency).
 
@@ -1626,9 +1628,9 @@ Store.
 ### `currency`
 
 The [ISO 4217][link-iso-4217] code of the currency that the measure's values are
-in, such as `USD`, `EUR` or `GBP`. It's case-insensitive. Set it with
-`format: currency` or `currency_N` so that tools show the right symbol. Every type takes it except `string`,
-`time` and `boolean`.
+in, such as `USD`, `EUR` or `GBP`. It's case-insensitive. Use it together with
+`format: currency` or `currency_N`, so that tools show the currency's symbol.
+Every type takes it except `string`, `time` and `boolean`.
 
 <CodeGroup>
 
@@ -1898,8 +1900,8 @@ the primary key. Set `public: true` on those members. Members used only in
 
 ## Limitations
 
-- `/v1/sql` still returns the SQL of a query that selects a measure with
-  `public: false`.
+- [`/v1/sql`][ref-sql-endpoint] still returns the SQL of a query that selects a
+  measure with `public: false`.
 - A [rolling window](#rolling_window) without a date range in the query needs
   the data source to generate the time series in SQL. Amazon Athena,
   Databricks, Google BigQuery, Microsoft SQL Server, Postgres, Presto,
@@ -1926,6 +1928,8 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-public]: /reference/data-modeling/dimensions#public
 [ref-client-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
 [ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-sql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
+[ref-view-includes]: /reference/data-modeling/view#includes-and-excludes
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data

@@ -130,11 +130,11 @@ view(`active_users`, {
 
 Whether the view is listed in [`/v1/meta`][ref-meta], so that tools show it.
 Defaults to `true`. With `public: false`, the REST (JSON) API rejects a query
-that selects members of the view, though `/v1/sql` still returns its SQL, and
-the SQL API doesn't show the view. When [`CUBEJS_DEV_MODE`][ref-core-dev-mode]
-is `true`, and in Playground, the view stays listed and queryable, so you can
-test it. To deny access to some members or rows of a view, use
-[access policies][ref-ref-dap].
+that selects members of the view, though [`/v1/sql`][ref-sql-endpoint] still
+returns its SQL, and the SQL API doesn't show the view. When
+[`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and in Playground, the view
+stays listed and queryable, so you can test it. To deny access to some members
+or rows of a view, use [access policies][ref-ref-dap].
 
 <CodeGroup>
 
@@ -556,8 +556,8 @@ you'd like to exclude.
 
 A view defines its own surface, so included members don't inherit the
 [`public`][ref-measure-public] flag from the underlying cube: a member that is
-`public: false` on the cube is listed in [`/v1/meta`][ref-meta] through the
-view. Use `excludes` to keep such members out of the view.
+`public: false` on the cube is listed in [`/v1/meta`][ref-meta] and can be
+queried through the view. Use `excludes` to keep such members out of the view.
 
 </Info>
 
@@ -1281,3 +1281,4 @@ The `access_policy` parameter is used to configure [access policies][ref-ref-dap
 [ref-dim-meta]: /reference/data-modeling/dimensions#meta
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-sql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
