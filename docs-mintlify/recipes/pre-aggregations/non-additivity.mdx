@@ -13,10 +13,11 @@ or distinct counts of several groups to get the average or distinct count of
 the whole.
 
 So a query with a non-additive measure, such as `avg` or `count_distinct`,
-matches a pre-aggregation only when it groups by exactly the pre-aggregation's
-dimensions, or filters each of them to a single value. This recipe shows how to
-make such measures additive, so one pre-aggregation serves queries at any level
-of detail, and how to cover a measure that has no additive form.
+matches a pre-aggregation only when, for each of the pre-aggregation's
+dimensions, it either groups by that dimension or filters it to a single value.
+This recipe shows how to make such measures additive, so one pre-aggregation
+serves queries at any level of detail, and how to cover a measure that has no
+additive form.
 
 ## Data modeling
 
@@ -54,7 +55,7 @@ cubes:
         type: avg
 
       - name: p90_age
-        sql: PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY age)
+        sql: PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY {CUBE}.age)
         type: number
 
     pre_aggregations:
@@ -96,7 +97,7 @@ cube(`users`, {
     },
 
     p90_age: {
-      sql: `PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY age)`,
+      sql: `PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY ${CUBE}.age)`,
       type: `number`
     }
   },
