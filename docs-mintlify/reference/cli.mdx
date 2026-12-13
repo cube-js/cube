@@ -115,13 +115,13 @@ Every command takes these options:
 
 | Option | Description |
 | --- | --- |
-| `--json` | Print the API's JSON response instead of a table, for scripts and `jq` |
+| `--json` | Print the API's JSON response instead of a table, for scripts and `jq`. Commands that show one item, such as `deployments get`, and many that create or change one print JSON either way |
 | `--api-url URL` | Tenant URL, such as `https://TENANT.cubecloud.dev`. Overrides the context's URL. Environment variable: `CUBE_API_URL` |
 | `--token TOKEN` | API key or access token. Overrides the context's credentials. Environment variable: `CUBE_API_KEY` |
 | `--context NAME` | Saved context to use instead of the default one |
 
-Commands print tables by default. Commands that act on a deployment take its id
-as the first argument; `cube deployments list` shows the ids.
+Commands that list items print a table. Commands that act on a deployment take
+its id as the first argument; `cube deployments list` shows the ids.
 
 ### Request bodies
 
@@ -306,11 +306,12 @@ This page covers the rest: `login`, `logout`, `whoami`, `context`, `onboarding`,
 
 ## Telemetry
 
-The CLI sends anonymous usage events: the command you ran, whether it succeeded,
-the error message when it failed, the CLI version and your platform. The
-anonymous id is a hash of your machine's id. Telemetry is off when the `CI`
-environment variable is set, as it is in most CI systems, or when you set
-`CUBE_NO_TELEMETRY`.
+The CLI sends anonymous usage events: the command group you ran, such as
+`deployments`, without its subcommand or arguments; whether it succeeded; the
+error message when it failed; the CLI version; and your platform and
+architecture. The anonymous id is a hash of your machine's id. Telemetry is off
+when the `CI` environment variable is set, as it is in most CI systems, or when
+you set `CUBE_NO_TELEMETRY`.
 
 [ref-api]: /api-reference/introduction
 [ref-api-keys]: /admin/account-billing/api-keys

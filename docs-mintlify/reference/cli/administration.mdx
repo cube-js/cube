@@ -7,8 +7,8 @@ These commands configure your Cube account as a whole: its settings, the OIDC
 tokens Cube issues to your cloud accounts, and signed embedding. Use them to script an
 account's setup, or to check it from CI. Most of them need an admin.
 
-The `tenant`, `oidc` and `embed tenant` commands need an API
-key that isn't scoped to specific deployments: a scoped key gets `403`.
+When you run the `tenant`, `oidc` or `embed tenant` commands with an API key,
+use one that isn't scoped to specific deployments: a scoped key gets `403`.
 
 ## Account settings
 
@@ -50,6 +50,12 @@ cube tenant update --data '{"oidcEnabled": true}'
 | [`-d`, `--data`](/reference/cli#request-bodies) | Required. The settings to change. |
 
 ## OIDC token configs
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
 
 An OIDC token config tells Cube which audience to issue a short-lived token
 for, so your deployments can reach a cloud account or a data source such as

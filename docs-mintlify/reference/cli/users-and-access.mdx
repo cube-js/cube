@@ -11,10 +11,17 @@ that drive row-level security, and issue API keys. For the concepts, see
 [Custom roles](/admin/users-and-permissions/custom-roles) and
 [User attributes](/admin/users-and-permissions/user-attributes).
 
-The `users`, `attributes`, `roles` and `api-keys` commands need an API key that
-isn't scoped to specific deployments: a scoped key gets `403`.
+When you run the `users`, `attributes`, `roles` or `api-keys` commands with an
+API key, use one that isn't scoped to specific deployments: a scoped key gets
+`403`.
 
 ## Scoping a role to a deployment
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
 
 You can provision a deployment and the access to it in one script:
 `deployments create` returns the new deployment, and `roles create` scopes a
@@ -59,6 +66,12 @@ actions](/admin/users-and-permissions/custom-roles#deployment-scoped-actions)
 for the actions you can grant.
 
 ## Adding a deployment to a role
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
 
 To add a scope to a role and keep the policies it has, read the role and
 write back its policies with the new one appended:
@@ -195,8 +208,8 @@ cube attributes values get USER_ID
 
 ### `attributes values set`
 
-Set a user's value for an attribute. This command can't set a value yet: use
-the workaround under [Limitations](#limitations).
+Set a user's value for an attribute. This command sends no value, so Cube
+rejects it: use the workaround under [Limitations](#limitations).
 
 ```bash
 cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID
@@ -208,6 +221,12 @@ cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID
 | `--attribute ATTRIBUTE_ID` | Required. The attribute. |
 
 ## Roles
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
 
 [Custom roles](/admin/users-and-permissions/custom-roles) grant a tailored set
 of permissions on top of the built-in Admin, Developer, Explorer and Viewer

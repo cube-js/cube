@@ -96,7 +96,7 @@ you connect a repository. Connecting clones the repository into the deployment a
 build.
 
 `advance-step DEPLOYMENT_ID ready` finishes the deployment's setup, which the last step of the
-deployment wizard does in the Cube UI. Until then, the deployment answers API requests with `404`
+deployment wizard does in the Cube UI. Until then, the deployment's Core Data APIs answer `404`
 `Deployment not ready`. See [Creation steps](#creation-steps).
 
 How pushes to the repository reach the deployment is described in
@@ -132,7 +132,8 @@ DEPLOYMENT_ID` shows the channel and version in effect.
 
 Cube redeploys the current build on the new version (see
 [Changing the version](/admin/deployment#changing-the-version)). A switch across Cube v1.7.0, in
-either direction, also starts a new build; `build-status --wait` waits for it.
+either direction, may also start a new build, because a build from one side of v1.7.0 doesn't run
+on the other. After such a switch, run `build-status --wait` before you query the deployment.
 
 Picking a version that isn't the latest of its channel pins it: Cube turns auto-upgrade off by
 setting `releaseChannelVersionHold` to `true`. Picking the latest version later doesn't turn it back
@@ -158,8 +159,8 @@ prints.
 
 A deployment created in the Cube UI goes through the deployment wizard: set up the project,
 connect a database, and, for some projects, generate the data model. The deployment's creation step
-records where it is in the wizard. Until the step is `ready`, the deployment doesn't serve API
-requests, and opening it in the Cube UI shows the wizard at that step.
+records where it is in the wizard. Until the step is `ready`, the deployment's Core Data APIs don't
+serve requests, and opening it in the Cube UI shows the wizard at that step.
 
 A deployment that `cube deployments create` starts from the starter project is `ready` right away.
 You need the steps for a deployment you set up in parts, such as one
@@ -496,9 +497,11 @@ cube environments tokens DEPLOYMENT_ID ENVIRONMENT_ID
 
 ### `environments create-token` {#environments-create-token}
 
-Creates a token for an environment's Core Data APIs with the
-[security context](/docs/data-modeling/access-control/context) you give it, and prints the token.
-Use it to query the data as a given user or tenant sees it.
+Creates a token for an environment's Core Data APIs and prints it. Use it to query the data as a
+given user or tenant sees it. If you're an admin or a
+[custom role](/admin/users-and-permissions/custom-roles) lets you edit the deployment, the token
+carries the [security context](/docs/data-modeling/access-control/context) you give it. Otherwise,
+Cube issues it without one.
 
 ```bash
 cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
