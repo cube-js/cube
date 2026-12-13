@@ -57,16 +57,18 @@ sequenceDiagram
 
 The cloud SDKs in Cube find the token and do the exchange on their own, so a
 deployment needs only to know which role, service account or app registration
-to use. The cloud side accepts a token when two things match:
+to use. The cloud side accepts a token when three things match:
 
 - **The issuer** (`iss`), your account URL. The cloud fetches your account's
   public keys from it to check the signature, so tokens from any other Cube
   account fail.
-- **Who the token is for.** AWS and Azure match the `sub` claim, which the
-  token config's [subject claim format](#subject-claim-format) sets. On GCP,
-  the bindings in the [GCP guide](/admin/deployment/oidc/gcp) match the
-  `cube:component` and `cube:deployment_id` claims, and a binding to a
-  `principal://…/subject/<sub>` member matches the `sub`.
+- **The audience** (`aud`), which the token config sets. Each cloud rejects a
+  token issued for any other audience.
+- **The subject, or other claims on GCP.** AWS and Azure match the `sub`
+  claim, which the token config's [subject claim format](#subject-claim-format)
+  sets. On GCP, the bindings in the [GCP guide](/admin/deployment/oidc/gcp)
+  match the `cube:component` and `cube:deployment_id` claims, and a binding to
+  a `principal://…/subject/<sub>` member matches the `sub`.
 
 Each deployment token carries these claims:
 
@@ -339,6 +341,10 @@ cloud:
 | Redshift    | An IAM role on the cluster in [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn]. |
 | Snowflake   | A [storage integration][ref-export-integration]. |
 | Databricks  | Its own access to the bucket. |
+| Presto, Trino | Its own access: the catalog's storage credentials. |
+
+For other data sources, see the export bucket section of the data source's
+page.
 
 On GCS, Cube Store downloads the export bucket through signed URLs, which
 only a service account can sign. So a GCS export bucket that Cube reads

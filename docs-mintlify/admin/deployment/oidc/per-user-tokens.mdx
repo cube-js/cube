@@ -25,27 +25,114 @@ Cube.
   [Enabling OIDC for your account][ref-oidc-enable]). If the token config dialog
   has no **Token subject** field, reach out to the
   [Cube support team][ref-support] to turn on per-user tokens.
-- Your data source trusts your Cube issuer and maps the token's `sub` to its
-  own users. For Snowflake, follow
-  [OIDC workload identity][ref-oidc-snowflake] on its data source page. For
-  BigQuery, add a second provider to the pool from [GCP Step 1][ref-gcp-pool]:
-  run the same `gcloud iam workload-identity-pools providers create-oidc`
-  command under a new provider ID, with
-  `--attribute-mapping='google.subject=assertion.sub'`. The Step 1 provider
-  maps `cube:component`, which per-user tokens don't have. Set the config's
-  **Custom audience** to the new provider's full audience. Grant each user's
-  member `roles/bigquery.jobUser` on the project that runs the queries, and
-  `roles/bigquery.dataViewer` on each dataset your data model reads. The
-  member is
-  `principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/subject/<sub>`,
-  where `<sub>` is the user's `sub`.
-- Where users build pre-aggregations (see
-  [Work without a user](#work-without-a-user)), also let them create tables
-  in the pre-aggregations dataset or schema. In BigQuery, grant their members
-  `roles/bigquery.dataEditor` on that dataset. In Snowflake, give their roles
-  the right to create tables in that schema.
 - A deployment token config for the work that runs without a user, such as
   pre-aggregation builds (see [Work without a user](#work-without-a-user)).
+
+## Set up your data source
+
+Your data source needs a user for each `sub` your config issues, with that
+person's own access. Where users build pre-aggregations (see
+[Work without a user](#work-without-a-user)), they also need the right to
+create tables in the pre-aggregations dataset or schema.
+
+### Snowflake
+
+Follow [OIDC workload identity][ref-oidc-snowflake] on its data source page.
+It creates the security integration, and the service user that the refresh
+worker signs in as. The integration maps a token's `sub` to the Snowflake user
+whose `LOGIN_NAME` matches it.
+
+Use the integration's account URL as the per-user config's **Custom
+audience**. Each person's Snowflake `LOGIN_NAME` must equal the `sub` your
+config issues. Pick the subject claim format that renders their existing
+`LOGIN_NAME`, such as `{username}`. `LOGIN_NAME` is also the name they sign in
+to Snowflake with, so change it only where no format matches:
+
+```sql
+ALTER USER <user> SET LOGIN_NAME = 'jane@example.com';
+```
+
+Grant the role their token uses `USAGE` on the warehouse and read access to
+the data your model reads. With `session:role-any`, that's their default role:
+
+```sql
+GRANT USAGE ON WAREHOUSE <warehouse> TO ROLE <role>;
+GRANT USAGE ON DATABASE <database> TO ROLE <role>;
+GRANT USAGE ON ALL SCHEMAS IN DATABASE <database> TO ROLE <role>;
+GRANT SELECT ON ALL TABLES IN DATABASE <database> TO ROLE <role>;
+
+-- Only where users build pre-aggregations:
+GRANT CREATE TABLE ON SCHEMA <database>.<pre-aggregations-schema> TO ROLE <role>;
+```
+
+### BigQuery
+
+The commands use the placeholders from the [GCP guide][ref-gcp-prereqs].
+Per-user tokens need a provider of their own in the pool from
+[GCP Step 1][ref-gcp-pool], because the Step 1 provider maps `cube:component`,
+which per-user tokens don't have. Create one that maps only the `sub`:
+
+```bash
+gcloud iam workload-identity-pools providers create-oidc cube-users \
+  --location=global \
+  --workload-identity-pool=cube-pool \
+  --issuer-uri="https://<tenant-name>.cubecloud.dev" \
+  --attribute-mapping='google.subject=assertion.sub'
+```
+
+Print its resource name:
+
+```bash
+gcloud iam workload-identity-pools providers describe cube-users \
+  --location=global \
+  --workload-identity-pool=cube-pool \
+  --format='value(name)'
+```
+
+The provider's full audience is this name with `//iam.googleapis.com/` in
+front. You'll set it as the config's **Custom audience**:
+
+```text
+//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/providers/cube-users
+```
+
+Each user signs in as a member with their `sub` at the end, such as
+`principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/subject/jane@example.com`.
+Let each member run jobs in the project that runs the queries:
+
+```bash
+gcloud projects add-iam-policy-binding <project-id> \
+  --member="principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/subject/jane@example.com" \
+  --role=roles/bigquery.jobUser
+```
+
+Then grant each member `roles/bigquery.dataViewer` on each dataset your data
+model reads. Where users build pre-aggregations, create the pre-aggregations
+dataset first, because `roles/bigquery.jobUser` can't, and grant
+`roles/bigquery.dataEditor` on it. A dataset role
+for a federated member goes in the dataset's access list, as in the
+[GCP guide][ref-gcp-direct]. Export the dataset's metadata:
+
+```bash
+bq show --format=prettyjson <project-id>:<dataset> > dataset.json
+```
+
+Add an entry for each member to the `access` array in `dataset.json`, and
+keep the existing entries, because the update replaces the whole list:
+
+```json
+{
+  "role": "roles/bigquery.dataViewer",
+  "iamMember": "principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/subject/jane@example.com"
+}
+```
+
+For the pre-aggregations dataset, use `roles/bigquery.dataEditor` as the role.
+Then apply the file:
+
+```bash
+bq update --source dataset.json <project-id>:<dataset>
+```
 
 ## Create a per-user token config
 
@@ -166,7 +253,7 @@ run queries with the deployment's access instead of the user's:
 
 For BigQuery, `driverFactory` passes the user's token to the driver as an
 `authClient`: a `google-auth-library` `IdentityPoolClient` whose `audience` is
-the per-user provider from [Prerequisites](#prerequisites), the same value as
+the `cube-users` provider from [Set up your data source](#bigquery), the same value as
 the config's **Custom audience**. This example is the Snowflake one with a
 BigQuery `driverFactory`, for a config named `bigquery-user`:
 
@@ -192,7 +279,7 @@ module.exports = {
       type: "bigquery",
       authClient: new IdentityPoolClient({
         audience:
-          "//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<per-user-provider>",
+          "//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/providers/cube-users",
         subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
         // Fail closed: Google's token exchange rejects anything but the user's token.
         subject_token_supplier: {
@@ -206,7 +293,7 @@ module.exports = {
 ```
 
 Google exchanges the token for the principal
-`principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/subject/<sub>`,
+`principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/subject/<sub>`,
 which BigQuery [row access policies][link-bq-rls] accept as a grantee.
 
 ## Work without a user
@@ -241,6 +328,8 @@ pre-aggregation's builder could see, whoever runs it. Protect that data with
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-snowflake]: /admin/connect-to-data/data-sources/snowflake#oidc-workload-identity
 [ref-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider
+[ref-gcp-direct]: /admin/deployment/oidc/gcp#direct-federation
+[ref-gcp-prereqs]: /admin/deployment/oidc/gcp#prerequisites
 [ref-gcp-bigquery]: /admin/deployment/oidc/gcp#bigquery
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
