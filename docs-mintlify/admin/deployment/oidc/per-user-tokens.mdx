@@ -1,0 +1,174 @@
+---
+title: Per-user OIDC tokens
+sidebarTitle: Per-user tokens
+description: Run each user's queries as that user in Snowflake or BigQuery, so the data source applies its own row access and masking policies.
+---
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing). Reach out to the
+[Cube support team][ref-support] to enable OIDC for your account.
+
+</Note>
+
+With per-user tokens, Cube issues an [OIDC][ref-oidc] token for each user who
+queries, and your data source sees that user instead of one service identity.
+Use them when the data source already enforces who sees what, with row access
+policies or masking, and you want those policies to apply to queries from
+Cube.
+
+## Prerequisites
+
+- OIDC is on for your account (see
+  [Enabling OIDC for your tenant][ref-oidc-enable]). If the token config dialog
+  has no **Token subject** field, reach out to the
+  [Cube support team][ref-support] to turn on per-user tokens.
+- Your data source trusts your Cube issuer and maps the token's `sub` to its
+  own users. For Snowflake, follow
+  [OIDC workload identity][ref-oidc-snowflake] on its data source page.
+- A deployment token config for the work that runs without a user, such as
+  pre-aggregation builds (see [Work without a user](#work-without-a-user)).
+
+## Create a per-user token config
+
+In **Admin → OIDC**, click **Create OIDC token config**, set **Token subject**
+to **Signed-in user**, and fill in:
+
+- **Name**: the key under which the token appears in the security context,
+  such as `snowflake-user`.
+- **Custom audience**: the audience your data source expects, such as your
+  Snowflake account URL. Per-user configs always have the `Custom` audience
+  type.
+- **Subject claim format**: how the `sub` names the user, so that your data
+  source can find them. It defaults to `{user_email}`.
+- **Custom claims**: claims your data source needs. Snowflake needs `scp`:
+  `session:role-any` uses each user's default role, and a user attribute can
+  pick the role per user (see below).
+
+{/* TODO: screenshot — Create OIDC token config dialog with Token subject set to Signed-in user */}
+
+You can't change **Token subject** after you create the config.
+
+The subject claim format must contain at least one of these placeholders.
+Besides letters, digits, `:`, `_` and `-`, it may contain `.`, `@` and `+`, and
+the `{deployment_id}` and `{region}` placeholders:
+
+| Placeholder    | Value                           |
+| -------------- | ------------------------------- |
+| `{user_email}` | The user's email.               |
+| `{username}`   | The user's Cube username.       |
+| `{user_id}`    | The user's numeric Cube user ID. |
+
+**Custom claims** values can use the same placeholders, plus
+`{user_attribute:<name>}` for a [user attribute][ref-user-attributes]. For
+example, `scp` set to `session:role:{user_attribute:snowflake_role}` gives each
+user the Snowflake role in their attribute. The value that replaces a
+placeholder may contain only letters, digits, `_`, `.`, `@`, `+` and `-`, so an
+attribute can't add a second scope. If it contains anything else, the user
+gets no token. Every per-user token also has a `cube:user_id` claim.
+
+## Read the token in the security context
+
+Cube puts the token into the user's [security context][ref-security-context]
+for each query, and never writes it to a file. This works for queries from
+Playground and Analytics Chat, the REST (JSON), SQL, DAX and MDX APIs, and an
+admin who impersonates the user. The token is at
+`securityContext.cubeCloud.oidcTokens.<name>`, in one of two shapes:
+
+- `{ status: "active", token, expiresAt, issuedAt }`: a valid token. It lives
+  one hour, and Cube issues a new one, with a new `issuedAt`, after half an
+  hour.
+- `{ status: "error", error }`: Cube couldn't issue a token for this user, for
+  example because a placeholder has no value.
+
+## Query as the user
+
+In your `cube.js` configuration file, pass the token to the driver in
+`driverFactory`, and give each user and token
+their own orchestrator with `contextToOrchestratorId`. A driver keeps the
+credentials it was built with, so a new token needs a new orchestrator. This
+example is for Snowflake, with a config named `snowflake-user` whose subject
+is `{user_email}`, which matches each Snowflake user's `LOGIN_NAME`:
+
+```javascript
+const token = (sc) => sc?.cubeCloud?.oidcTokens?.["snowflake-user"];
+
+module.exports = {
+  // Marks the refresh worker's context: the only one that may use the deployment's identity.
+  scheduledRefreshContexts: () => [{ securityContext: { refreshWorker: true } }],
+  // Separate orchestrators: Cube builds drivers from the first context it sees.
+  contextToOrchestratorId: ({ securityContext: sc }) =>
+    sc?.refreshWorker
+      ? "refresh_worker"
+      : sc?.cubeCloud?.username
+        ? `user_${sc.cubeCloud.username}_${token(sc)?.issuedAt}`
+        : "no_user",
+  driverFactory: ({ securityContext: sc }) => {
+    if (sc?.refreshWorker) {
+      return { type: "snowflake" };
+    }
+    // Fail closed: anyone without a token gets a credential Snowflake rejects.
+    const t = token(sc);
+    return {
+      type: "snowflake",
+      authenticator: "OAUTH",
+      oauthToken: t?.status === "active" ? t.token : "no-per-user-token",
+    };
+  },
+};
+```
+
+Each new token, about every 30 minutes, starts the user on a new orchestrator
+with an empty cache and new connections. The old orchestrator keeps its
+connections until Cube evicts it from the orchestrator cache.
+
+<Warning>
+
+Avoid these mistakes. The first fails queries for every user, and the others
+run queries with the deployment's access instead of the user's:
+
+- Don't throw from `driverFactory`. Cube also calls it with the context of an
+  earlier request to learn the data source type.
+- Never pass an empty `oauthToken`. The Snowflake driver then reads the
+  deployment's token file, and the query runs as the deployment.
+- Don't fall back on a missing `cubeCloud.username`. Requests authenticated
+  with your own JWT or `checkAuth` have no Cube user, and would run with the
+  deployment's grants. The example refuses them. Anyone who can sign tokens
+  with the deployment's API secret can still set `refreshWorker`, just as they
+  can set `cubeCloud.username`.
+
+</Warning>
+
+For BigQuery, return `{ type: "bigquery", authClient }` instead. `authClient`
+is a `google-auth-library` `IdentityPoolClient` with your Workload Identity
+Federation provider as its `audience`, and a `subject_token_supplier` that
+returns the user's token. Google exchanges it for the principal
+`principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/subject/<sub>`,
+which BigQuery [row access policies][link-bq-rls] accept as a grantee.
+
+## Work without a user
+
+Work without a user, such as [pre-aggregation][ref-pre-aggs] builds, runs as
+the deployment. Give it a deployment token config, such as one with **Target
+env var** set to `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`, which the
+`refreshWorker` branch of the example uses.
+
+Queries served from pre-aggregations don't reach the data source, so its
+per-user policies don't apply to them. Protect that data with
+[access policies][ref-access-policies].
+
+## Limitations
+
+- [Embedded users][ref-embedding] get no per-user tokens. The example refuses
+  their queries.
+
+[ref-support]: /admin/account-billing/support
+[ref-oidc]: /admin/deployment/oidc
+[ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
+[ref-oidc-snowflake]: /admin/connect-to-data/data-sources/snowflake#oidc-workload-identity
+[ref-security-context]: /docs/data-modeling/access-control/context
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
+[ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-embedding]: /embedding
+[link-bq-rls]: https://cloud.google.com/bigquery/docs/row-level-security-intro
