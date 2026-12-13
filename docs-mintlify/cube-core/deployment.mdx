@@ -346,6 +346,7 @@ containers mount or that hold secrets:
 model
 cube.py
 cube.js
+docker-compose.yml
 .env
 node_modules
 npm-debug.log
@@ -372,7 +373,7 @@ services:
     # Other settings stay as they are
     volumes:
       - ./model:/cube/conf/model
-      - ./cube.py:/cube/conf/cube.py # or ./cube.js:/cube/conf/cube.js
+      - ./cube.py:/cube/conf/cube.py # or ./cube.js:/cube/conf/cube.js; leave out if you have neither
       # Other files your project needs
 
   cube_refresh_worker:
@@ -380,7 +381,7 @@ services:
     # Other settings stay as they are
     volumes:
       - ./model:/cube/conf/model
-      - ./cube.py:/cube/conf/cube.py # or ./cube.js:/cube/conf/cube.js
+      - ./cube.py:/cube/conf/cube.py # or ./cube.js:/cube/conf/cube.js; leave out if you have neither
       # Other files your project needs
 ```
 
