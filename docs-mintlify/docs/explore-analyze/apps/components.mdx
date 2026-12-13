@@ -17,7 +17,7 @@ you can change them for this app. This page lists both, for when you
 | `useReports()` | The workbook's reports that the app can read, as `{ status, reports, error }`. |
 | `useReportData(reportId, options)` | One report's result. See [Read report data](#read-report-data). |
 | `useDimensionValues(dimension, options)` | Values of a dimension for a searchable control, with `search` and `limit` options. Returns `{ status, values, error }`. |
-| `declarePageFilters(filters)` | Declares the page's filter controls as `[{ member, label }]`, once before the first render, so each report knows the filters it doesn't get. Its card then shows the filter icon with _Not filtered by_. |
+| `declarePageFilters(filters)` | Declares the page's filter controls, as `[{ member, label }]`. Call it once before the first render. A card whose report a declared filter doesn't reach then shows the filter icon with _Not filtered by_. |
 | `useFilterHighlight(member)`, `useHighlightedFilter()` | Props for the element around a filter control, and the member of the filter a viewer is hovering over or focused in. Cards use them to outline the charts a filter changes. |
 | `useHostFilters()` | The filters from the embedding page. See [Filters from the embedding page](#filters-from-the-embedding-page). |
 | `useCapture()` | `true` while Cube renders the app for a file. See [Downloads and deliveries](#downloads-and-deliveries). |
@@ -57,7 +57,7 @@ Pass the report's `id` from `useReports()`, which lists each report as
 The options are `filters`, Cube filters added to the report, and
 `timeDimensions`, `[{ dimension, granularity }]` to regroup a time dimension
 that the report already selects. An app that reads its reports from
-`useReports()`, instead of naming them, can show any of them, so the app editor
+`useReports()` or `cube.getReports()`, instead of naming them, can show any of them, so the app editor
 shows no **reports not used** count for it.
 
 ```js
@@ -111,7 +111,7 @@ It never draws a line over categories that have no order, and doesn't show
 the same report twice. When several chart types fit a question equally well,
 it picks one that the page doesn't use yet. When it sets a relative date range on a report, such as the
 last 30 days, it ends the range at today, unlike the date range picker's
-presets, which end yesterday. It shows rows dated after today only
+_Last N days_ presets, which end yesterday. It shows rows dated after today only
 when they belong in the app, such as a forecast. Ask for a chart type to
 override its choice.
 

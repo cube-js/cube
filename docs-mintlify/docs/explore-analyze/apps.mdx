@@ -231,7 +231,7 @@ When the workbook has reports that the app doesn't show, the app editor's
 toolbar shows how many, for example **2 reports not used**. Click it to see
 them, then click **Add in chat**. The chat opens with the reports and their IDs
 in the message box. Review the message, then send it. Apps that get
-the list of reports at run time, with [`useReports()`][ref-read-report-data],
+the list of reports at run time, with [`useReports()`][ref-read-report-data] or `cube.getReports()`,
 instead of naming each report, show no count.
 
 <Frame>
@@ -285,8 +285,8 @@ locale.
 
 Chart colors come from your account's
 [default chart palette][ref-default-palette]. The app takes its other colors and
-its font from the [app theme][ref-app-theme], in the console only when the
-theme's **Apply across Cube** is on. An app shows the theme's logo where its
+its font from the [app theme][ref-app-theme]: in embeds always, and in the
+Cube console only when the theme's **Apply across Cube** is on. An app shows the theme's logo where its
 code places it, such as next to the title; if it shows none, ask the agent to
 add it.
 
