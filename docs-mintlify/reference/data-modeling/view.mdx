@@ -81,9 +81,12 @@ The child view also gets the parent's [`cubes`](#cubes) entries,
 [member sets](#member_sets), [folders](#folders) and [access
 policies](#access_policy), with its own added to them. So you can define a view
 measure once and reuse it in other views; see [Reusing a view measure across
-views][ref-recipe-reuse-view-measures]. It also gets each other parameter that
-it doesn't set, such as [`default_filters`](#default_filters): a child view that
-sets its own `default_filters` replaces the parent's.
+views][ref-recipe-reuse-view-measures]. A measure, dimension, segment or member
+set that the child view defines replaces the parent's one with the same name.
+
+The child view also gets each other parameter that it doesn't set, such as
+[`default_filters`](#default_filters): a child view that sets its own
+`default_filters` replaces the parent's.
 
 ### `title`
 
@@ -233,10 +236,10 @@ view(`arr`, {
 Custom metadata that [`/v1/meta`][ref-meta] returns with the view, for your own
 tools to read.
 
-Some keys change how Cube treats the view. The `ai_context` key gives the
-[AI agent][ref-ai-context] context that the user interface doesn't show. The
-[`auto_run`](#auto_run) and [`default_ui_filters`](#default_ui_filters) keys
-are described below.
+Some keys change how Cube treats the view: `ai_context` gives the
+[AI agent][ref-ai-context] context that the user interface doesn't show, and
+[`auto_run`](#auto_run) and [`default_ui_filters`](#default_ui_filters) are
+described below.
 
 <CodeGroup>
 
@@ -384,7 +387,8 @@ view(`orders_view`, {
 
 ##### Operators
 
-Operators use the labels data consumers see in the workbook filter bar.
+Operators use the labels data consumers see in the workbook filter bar, except
+`top n` and `bottom n`, which the filter bar shows as `top` and `bottom`.
 Operators and values are case-insensitive and whitespace-tolerant.
 
 - Any member: `is`, `is not`, `is null`, `is not null`.
@@ -392,10 +396,9 @@ Operators and values are case-insensitive and whitespace-tolerant.
   `ends with`, `not ends with`, `is empty`, `is not empty`.
 - Numbers: `greater than`, `greater than or equal`, `less than`,
   `less than or equal`, `between`.
-- String and number dimensions: `top n` and `bottom n` (shown as `top` and
-  `bottom` in the filter bar), which keep the N members with the highest or
-  lowest value of a measure. Set N in `value` and the measure of the same
-  view in `measure`, for example
+- String and number dimensions: `top n` and `bottom n`, which keep the N
+  members with the highest or lowest value of a measure. Set N in `value` and
+  the measure of the same view in `measure`, for example
   `{ member: status, operator: top n, value: 3, measure: count }`. The ranking
   is across the whole report; see the [Top N filter][ref-workbook-top-n].
 - Dates and times: `after`, `after or on`, `before`, `before or on`, `between`,
