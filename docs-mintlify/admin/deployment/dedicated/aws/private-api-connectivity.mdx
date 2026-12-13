@@ -69,8 +69,9 @@ https://<hostname>/deployment/<deployment-slug>/cubejs-api/v1/...
 ```
 
 Every HTTP endpoint takes the `/deployment/<deployment-slug>` prefix, such as
-`/deployment/<deployment-slug>/livez` and the GraphQL API at
-`/deployment/<deployment-slug>/cubejs-api/graphql`:
+[`/livez`][ref-livez] at `/deployment/<deployment-slug>/livez` and the
+[GraphQL API][ref-graphql] at `/deployment/<deployment-slug>/cubejs-api/graphql`.
+This query calls [`/v1/load`][ref-load]:
 
 ```bash
 curl https://cube.example.com/deployment/thirsty-raccoon/cubejs-api/v1/load \
@@ -147,6 +148,10 @@ zone in your corporate resolver, with these records:
 | `*.<cube-region>.cubecloudapp.dev`     | A    | Alias to the HTTP VPC endpoint |
 | `sql.<cube-region>.cubecloudapp.dev`   | A    | Alias to the SQL VPC endpoint  |
 | `*.sql.<cube-region>.cubecloudapp.dev` | A    | Alias to the SQL VPC endpoint  |
+
+A corporate resolver has no alias records: create plain `A` records with the
+endpoint's private IP addresses instead. Option B's first step shows how to look
+them up.
 
 Clients keep using the URLs that Cube shows, such as
 `https://<cube-region>.cubecloudapp.dev/deployment/<deployment-slug>/cubejs-api/v1`,
@@ -305,16 +310,13 @@ These clients connect to your hostnames, and each must resolve and reach them:
   resolver.
 - **Your users' browsers**, for the Cube UI and for embedded analytics. Both
   send their queries from the user's machine, not from Cube. The hostname must
-  resolve to the VPC endpoint through your corporate VPN's DNS and route over
-  the VPN to your VPC. A name that resolves only inside the VPC fails on a
-  laptop. A name that resolves publicly bypasses PrivateLink. (Not needed for
+  resolve through your corporate VPN's DNS and route over the VPN to your VPC.
+  A name that resolves only inside the VPC fails on a laptop. A name that resolves publicly bypasses PrivateLink. (Not needed for
   the Cube UI in
   [regions where Cube Network is required](#regions-where-cube-network-is-required).)
-- **BI tools** that use configs from [Semantic Layer Sync][ref-sls], such as BI
-  desktop clients and gateways in your network.
-
-Cube can't see your internal DNS. You choose the hostnames and publish them in
-your networks, then [set them in Cube](#configuring-the-private-domain).
+- **BI tools and SQL clients**, including those that use configs from
+  [Semantic Layer Sync][ref-sls], on desktops and gateways in your network. They
+  resolve the hostnames through your corporate DNS or VPN.
 
 ### Allow local network access in Chrome {#chrome-local-network-access-permission}
 
@@ -322,9 +324,10 @@ Chromium-based browsers block requests from a public website to a host that
 resolves to a private address, unless the site has the **Local network access**
 permission. The Cube UI is served from a public URL, and your hostnames resolve
 to private addresses, so each browser needs this permission to show charts, the
-Semantic Model IDE and other views with data. The browser decides by the
-resolved address, so this applies to both options. Clients other than browsers,
-such as `curl`, `psql` or BI gateways, aren't affected. (Not needed for the
+Semantic Model IDE and other views with data. The same applies to embedded
+analytics on a public site. The browser decides by the resolved address, so
+this applies to both options. Clients other than browsers, such as `curl`,
+`psql` or BI gateways, aren't affected. (Not needed for the
 Cube UI in
 [regions where Cube Network is required](#regions-where-cube-network-is-required).)
 
@@ -336,11 +339,13 @@ a private or local address space. Chrome enforces this as
 
 **Each user** can accept Chrome's prompt to connect to devices on the local
 network, or set **Local network access** to **Allow** under the padlock icon →
-**Site settings** for the Cube UI URL.
+**Site settings** for the Cube UI URL, or for the site that embeds Cube
+analytics.
 
 **For a managed fleet,** grant the permission with a Chrome Enterprise policy
-set to your Cube UI URL, such as `https://<your-account>.cubecloud.dev`. Users
-can dismiss the prompt, and it comes back for each profile.
+that lists your Cube UI URL, such as `https://<your-account>.cubecloud.dev`, and
+the origin of each public site that embeds Cube analytics. Users can dismiss the
+prompt, and it comes back for each profile.
 
 | Chrome version | Policy                                                              |
 | -------------- | ------------------------------------------------------------------- |
@@ -395,14 +400,16 @@ These hostnames apply to every deployment in the region. Cube puts them into:
 - the configs that Semantic Layer Sync generates for your BI tools;
 - the endpoints and SQL API host under **Settings → API credentials**.
 
-The exception is a deployment with a [custom domain][ref-custom-domains]: Cube
-keeps its custom domain in its HTTP API endpoints, so its clients connect to the
-custom domain, not to your HTTP hostname.
+The exception is a deployment with a [custom domain][ref-custom-domains]:
+Cube keeps its custom domain in its HTTP API endpoints, so its clients connect
+to the custom domain, not to your HTTP hostname. To keep such a deployment's
+HTTP traffic on PrivateLink, ask [Cube support][ref-support] before you turn off
+the public endpoints.
 
-Changing them doesn't change routing on Cube's side. So set them only once they
-resolve and are reachable from your VPCs and your users' networks. Otherwise,
-clients that connect directly fail. Unless Cube Network is required in your
-region, that includes the Cube UI for every user.
+Cube gives out these hostnames as soon as you save them, so set them only once
+they resolve and are reachable from your VPCs and your users' networks.
+Otherwise, clients that connect directly fail. Unless Cube Network is required
+in your region, that includes the Cube UI for every user.
 
 ## Verify the connection {#verifying-connectivity}
 
@@ -411,7 +418,8 @@ hostnames. With option A, use `<cube-region>.cubecloudapp.dev` and the SQL API
 host under **Settings → API credentials**.
 
 ```bash
-# The hostnames resolve to the private IP addresses of the VPC endpoints
+# The SQL hostname resolves to the SQL VPC endpoint. The HTTP hostname
+# resolves to the HTTP VPC endpoint (option A) or to your NLB (option B).
 dig +short cube.example.com
 dig +short sql.cube.example.com
 
@@ -442,7 +450,8 @@ and the endpoint. If `curl` can't resolve the host, check that your DNS record
 resolves in that VPC: with a Route 53 private hosted zone, that the zone is
 associated with the VPC. If it times out, see
 [Connections hang although the hostname resolves](#connections-hang-although-the-hostname-resolves).
-If it reports a certificate error, check the certificate as in step 2.
+If it reports a certificate error, check the certificate as described under
+*Open that URL in a new browser tab* below.
 
 In a region where [Cube Network is required](#regions-where-cube-network-is-required),
 the Cube UI doesn't connect to your hostnames, so these steps don't apply to it.
@@ -461,6 +470,10 @@ the Cube UI doesn't connect to your hostnames, so these steps don't apply to it.
     With option B, if the URL has the public Cube hostname instead of yours,
     check **Domain override** on the region and reload the Cube UI with the
     cache turned off.
+
+    If the URL has the deployment's custom domain, the custom domain takes the
+    place of your HTTP hostname. See
+    [Set the hostnames in Cube](#configuring-the-private-domain).
   </Step>
   <Step title="Open that URL in a new browser tab">
     This shows what the browser sees without the Cube UI:
@@ -468,7 +481,8 @@ the Cube UI doesn't connect to your hostnames, so these steps don't apply to it.
     - **`ERR_NAME_NOT_RESOLVED`, or the site can't be reached:** the user's
       machine can't resolve the hostname. Check that the user is on the VPN,
       that the VPN uses your private DNS zone or corporate resolver, and that
-      the record points at the VPC endpoint.
+      the record points at the HTTP VPC endpoint or, with option B, at your
+      proxy.
     - **`ERR_CONNECTION_TIMED_OUT` or `ERR_CONNECTION_REFUSED`:** the name
       resolves, but the connection is blocked. Check that the VPN routes cover
       the VPC's CIDR. With option A, check that the endpoint's security group
@@ -487,9 +501,9 @@ the Cube UI doesn't connect to your hostnames, so these steps don't apply to it.
   <Step title="Check the hostname in Cube">
     If every user fails, check **Domain override** on the region: no `https://`,
     no path, and the same hostname as your DNS record and, with option B, your
-    certificate. With option B, while the public endpoints are still on, you can
-    clear the field to confirm that the rest of the Cube UI works: Cube goes
-    back to the public hostname.
+    certificate. With option A, an empty field is correct. With option B, while
+    the public endpoints are still on, you can clear the field to confirm that
+    the rest of the Cube UI works: Cube goes back to the public hostname.
   </Step>
 </Steps>
 
@@ -523,6 +537,9 @@ the VPC's CIDR. Then check the inbound rules on the path:
 [ref-support]: /admin/account-billing/support
 [ref-sls]: /docs/integrations/semantic-layer-sync
 [ref-custom-domains]: /admin/deployment/custom-domains
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-livez]: /reference/core-data-apis/rest-api/reference#livez
+[ref-graphql]: /reference/core-data-apis/graphql-api
 [chat-api]: /reference/embed-apis/chat-api
 [aws-privatelink]: https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html
 [aws-endpoint-service]: https://docs.aws.amazon.com/vpc/latest/privatelink/configure-endpoint-service.html
