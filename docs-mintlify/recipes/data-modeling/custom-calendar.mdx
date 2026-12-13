@@ -32,9 +32,10 @@ Calendar cubes need Tesseract, the default SQL planner (see
 
 ### Calendar table
 
-Every row of the calendar table is a date, and the other columns hold the start
-of the retail week, month, quarter and year that the date belongs to. Generate
-the table with a data transformation tool and materialize it in your database:
+Every row of the calendar table is a date. Four columns hold the start of the
+retail week, month, quarter and year that the date belongs to, and
+`date_prev_year` holds the date to compare it with last year. Generate the table
+with a data transformation tool and materialize it in your database:
 
 | `date_value` | `retail_week_begins` | `retail_month_begins` | `retail_quarter_begins` | `retail_year_begins` | `date_prev_year` |
 | --- | --- | --- | --- | --- | --- |
