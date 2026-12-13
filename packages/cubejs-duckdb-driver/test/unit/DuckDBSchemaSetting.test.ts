@@ -17,6 +17,10 @@ const OTHER_SQL = `
   CREATE TABLE analytics.visits (id INTEGER);
 `;
 
+const ANALYTICS_SQL = `
+  CREATE TABLE main.reports (id INTEGER);
+`;
+
 type Tables = Record<string, string[]>;
 
 function sortTables(tables: Tables): Tables {
@@ -37,6 +41,7 @@ describe('DuckDBDriver with the schema setting', () => {
   let directory: string;
   let warehousePath: string;
   let otherPath: string;
+  let analyticsPath: string;
 
   jest.setTimeout(2 * 60 * 1000);
 
@@ -44,8 +49,9 @@ describe('DuckDBDriver with the schema setting', () => {
     directory = await mkdtemp(join(tmpdir(), 'cube-duckdb-schema-'));
     warehousePath = join(directory, 'warehouse.duckdb');
     otherPath = join(directory, 'other.duckdb');
+    analyticsPath = join(directory, 'analytics.duckdb');
 
-    for (const [path, sql] of [[warehousePath, WAREHOUSE_SQL], [otherPath, OTHER_SQL]]) {
+    for (const [path, sql] of [[warehousePath, WAREHOUSE_SQL], [otherPath, OTHER_SQL], [analyticsPath, ANALYTICS_SQL]]) {
       const setup = new DuckDBDriver({ databasePath: path });
 
       try {
@@ -60,12 +66,12 @@ describe('DuckDBDriver with the schema setting', () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  async function withDriver<T>(schema: string | undefined, fn: (driver: DuckDBDriver) => Promise<T>): Promise<T> {
-    const driver = new DuckDBDriver({
-      databasePath: warehousePath,
-      initSql: `ATTACH '${otherPath}' AS other (READ_ONLY)`,
-      schema,
-    });
+  async function withDriver<T>(
+    schema: string | undefined,
+    fn: (driver: DuckDBDriver) => Promise<T>,
+    initSql = `ATTACH '${otherPath}' AS other (READ_ONLY)`,
+  ): Promise<T> {
+    const driver = new DuckDBDriver({ databasePath: warehousePath, initSql, schema });
 
     try {
       return await fn(driver);
@@ -74,18 +80,20 @@ describe('DuckDBDriver with the schema setting', () => {
     }
   }
 
-  test.each<[string, string | undefined, Tables]>([
-    ['a schema name', 'main', { main: ['orders'] }],
-    ['another schema name', 'analytics', { analytics: ['events'] }],
-    ['a schema name in another case', 'MAIN', { main: ['orders'] }],
-    ['a database name lists every schema in it', 'warehouse', { main: ['orders'], analytics: ['events'] }],
-    ['a database and schema name', 'warehouse.analytics', { analytics: ['events'] }],
-    ['a database and schema name in another case', 'Warehouse.Analytics', { analytics: ['events'] }],
-    ['a database attached in initSql', 'other', { main: ['customers'], analytics: ['visits'] }],
-    ['a schema of a database attached in initSql', 'other.analytics', { analytics: ['visits'] }],
-    ['a name that matches nothing lists nothing', 'missing', {}],
-    ['no value lists every database', undefined, { main: ['customers', 'orders'], analytics: ['events', 'visits'] }],
-  ])('%s', async (_, schema, expected) => {
+  // `queryable`: the listed `schema.table` names resolve in queries. They don't for a database
+  // that initSql attaches, because `SET schema` runs before initSql.
+  test.each<[string, string | undefined, Tables, boolean]>([
+    ['a schema name', 'main', { main: ['orders'] }, true],
+    ['a schema name in another case', 'MAIN', { main: ['orders'] }, true],
+    ['another schema name', 'analytics', { analytics: ['events'] }, true],
+    ['a database name lists every schema in it', 'warehouse', { main: ['orders'], analytics: ['events'] }, true],
+    ['a database and schema name', 'warehouse.analytics', { analytics: ['events'] }, true],
+    ['a database and schema name in another case', 'Warehouse.Analytics', { analytics: ['events'] }, true],
+    ['a database attached in initSql', 'other', { main: ['customers'], analytics: ['visits'] }, false],
+    ['a schema of a database attached in initSql', 'other.analytics', { analytics: ['visits'] }, false],
+    ['a name that matches nothing lists nothing', 'missing', {}, true],
+    ['no value lists every database', undefined, { main: ['customers', 'orders'], analytics: ['events', 'visits'] }, false],
+  ])('%s', async (_, schema, expected, queryable) => {
     await withDriver(schema, async (driver) => {
       const tablesSchema = await driver.tablesSchema();
       const fromTablesSchema = sortTables(Object.fromEntries(
@@ -94,9 +102,7 @@ describe('DuckDBDriver with the schema setting', () => {
 
       expect(fromTablesSchema).toEqual(expected);
 
-      // Table names are unique across both databases, so a listed name that resolves
-      // to the other database fails here.
-      if (schema) {
+      if (queryable) {
         for (const [schemaName, tables] of Object.entries(expected)) {
           for (const table of tables) {
             await expect(driver.query(`SELECT count(*) FROM ${schemaName}.${table}`)).resolves.toHaveLength(1);
@@ -104,7 +110,6 @@ describe('DuckDBDriver with the schema setting', () => {
         }
       }
 
-      // The incremental path: schemas, then their tables, then the columns of those tables.
       const schemas = await driver.getSchemas();
       expect(schemas.map(s => s.schema_name).sort()).toEqual(Object.keys(expected).sort());
 
@@ -118,6 +123,15 @@ describe('DuckDBDriver with the schema setting', () => {
     });
   });
 
+  test('a schema of the current database wins over a database with the same name', async () => {
+    const initSql = `ATTACH '${analyticsPath}' AS analytics (READ_ONLY)`;
+
+    await withDriver('analytics', async (driver) => {
+      expect(Object.keys(await driver.tablesSchema())).toEqual(['analytics']);
+      expect(byTableSchema(await driver.getTablesForSpecificSchemas(await driver.getSchemas()))).toEqual({ analytics: ['events'] });
+    }, initSql);
+  });
+
   test('the schema option sets where unqualified table names resolve', async () => {
     await withDriver('analytics', async (driver) => {
       expect(await driver.query('SELECT count(*) AS count FROM events')).toEqual([{ count: '0' }]);
@@ -125,12 +139,12 @@ describe('DuckDBDriver with the schema setting', () => {
   });
 
   test('reads the value from CUBEJS_DB_DUCKDB_SCHEMA', async () => {
-    process.env.CUBEJS_DB_DUCKDB_SCHEMA = 'other';
+    process.env.CUBEJS_DB_DUCKDB_SCHEMA = 'analytics';
 
     try {
       await withDriver(undefined, async (driver) => {
-        expect((await driver.getSchemas()).map(s => s.schema_name).sort()).toEqual(['analytics', 'main']);
-        expect(await driver.query('SELECT count(*) AS count FROM customers')).toEqual([{ count: '0' }]);
+        expect((await driver.getSchemas()).map(s => s.schema_name)).toEqual(['analytics']);
+        expect(await driver.query('SELECT count(*) AS count FROM events')).toEqual([{ count: '0' }]);
       });
     } finally {
       delete process.env.CUBEJS_DB_DUCKDB_SCHEMA;

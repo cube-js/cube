@@ -160,6 +160,10 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
         value: getEnv('duckdbMemoryLimit', this.config),
       },
       {
+        key: 'schema',
+        value: this.schema,
+      },
+      {
         key: 's3_use_ssl',
         value: getEnv('duckdbS3UseSsl', this.config),
       },
@@ -176,7 +180,7 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
     for (const { key, value } of configuration) {
       if (value) {
         try {
-          await execAsync(`SET ${key}='${value}'`);
+          await execAsync(`SET ${key}=${escapeStringLiteral(value)}`);
         } catch (e) {
           if (this.logger) {
             console.error(`DuckDB - error on configuration, key: ${key}`, {
@@ -218,21 +222,10 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
         }
       }
     }
-
-    // After initSql, so the value can name a database that initSql attaches
-    if (this.schema) {
-      try {
-        await execAsync(`SET schema=${escapeStringLiteral(this.schema)}`);
-      } catch (e) {
-        if (this.logger) {
-          console.error('DuckDB - error on configuration, key: schema', { e });
-        }
-      }
-    }
   }
 
-  // Matches `schema`, `database` (all its schemas) or `database.schema` by value, ignoring case,
-  // so a failed `SET schema` doesn't widen the list to the default schema.
+  // Matches the value the way `SET schema` resolves it, by name and ignoring case, so it also
+  // works when that SET failed, e.g. for a database that initSql attaches afterwards.
   protected schemaCondition(): string | null {
     if (!this.schema) {
       return null;
@@ -246,9 +239,12 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
       return `(lower(table_catalog) = lower(${database}) AND lower(table_schema) = lower(${schema}))`;
     }
 
+    // A schema of the current database wins over a database with the same name.
     const value = escapeStringLiteral(this.schema);
+    const isSchema = `table_catalog = current_database() AND lower(table_schema) = lower(${value})`;
+    const schemaExists = `EXISTS (SELECT 1 FROM information_schema.schemata WHERE catalog_name = current_database() AND lower(schema_name) = lower(${value}))`;
 
-    return `(lower(table_catalog) = lower(${value}) OR (table_catalog = current_database() AND lower(table_schema) = lower(${value})))`;
+    return `((${isSchema}) OR (lower(table_catalog) = lower(${value}) AND NOT ${schemaExists}))`;
   }
 
   protected schemaFilter(): string {
