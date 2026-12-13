@@ -47,7 +47,7 @@ cloud platform and the region to run it in.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-dark.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
 </Frame>
 
-## Connect the repository
+## Connect the repository {#step-3-import-git-repository}
 
 On the **Set up Cube project** step, click **Import Git repository via SSH /
 HTTP**.
@@ -159,20 +159,22 @@ addresses][ref-egress-ips].
 
 To connect the database later, click **Set up later**.
 
-## Check the deployment
+## Check the deployment {#step-6-try-out-cube-cloud}
 
-Cube builds the deployment once you finish the wizard. Follow the build on the
-deployment's **Status** page:
+When you finish the wizard, Cube spins up the deployment and runs its first
+build, which can take several minutes. If the build fails, click **Check logs**
+on the same screen to see why, or **Update environment variables** to fix the
+deployment's settings.
+
+{/* TODO: screenshot — the wizard's last screen after a failed first build, with the Check logs and Update environment variables buttons */}
+
+Once the first build succeeds, Cube opens the deployment. Follow its later
+builds on the deployment's **Status** page:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
-
-If the first build fails, click **Check logs** in the wizard to see why, or
-**Update environment variables** to fix the deployment's settings.
-
-{/* TODO: screenshot — Failed first build with the Check logs and Update environment variables buttons */}
 
 Once the deployment is up, query the data model in [Playground][ref-playground],
 or connect your application through the [Core Data APIs][ref-core-data-apis].
@@ -210,10 +212,9 @@ Cube answers before it syncs the branch, with one of these status codes:
 | `204`  | Cube ignored the request: it has no recognized Git event                    |
 | `403`  | The `token` query parameter is missing or invalid                           |
 
-A `202` doesn't mean the build started. Cube syncs each branch at most once
-every 30 seconds. An event that arrives less than 30 seconds after the
-branch's last sync still gets a `202` but starts no build: send it again once
-those 30 seconds have passed.
+Cube syncs each branch at most once every 30 seconds. An event that arrives
+less than 30 seconds after the branch's last sync still gets a `202` but starts
+no build: send it again once those 30 seconds have passed.
 
 ### Check the webhook history
 
