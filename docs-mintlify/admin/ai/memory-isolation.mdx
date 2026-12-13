@@ -1,6 +1,6 @@
 ---
 title: Memories
-description: Choose a memory mode for the agent, see what its memories can hold, and check that they stay within a space, a user and your account.
+description: Choose a memory mode for the agent, see what its memories can hold, and how they're kept apart by account, space and, in `user` mode, user.
 ---
 
 Agents keep two kinds of memory. Query memories record the requests the agent
@@ -15,11 +15,11 @@ memories, and agents read only the memories of their own
 
 ## What memories contain
 
-Chats through the [Chat API](/reference/embed-apis/chat-api),
-[MCP](/docs/integrations/mcp-server) and Slack keep query memories. When the
-[Memory page](#memory-page) preview is active, chats in the Cube interface keep
-Markdown files instead. This includes Analytics Chat embedded with
-[signed embedding](/embedding/iframe/auth/signed).
+Chats in the Cube interface, including Analytics Chat embedded with
+[signed embedding](/embedding/iframe/auth/signed), keep query memories, as do
+chats through the [Chat API](/reference/embed-apis/chat-api),
+[MCP](/docs/integrations/mcp-server) and Slack. When the Memory page preview is
+active, chats in the Cube interface keep Markdown files instead.
 
 After each answer, the agent reviews the chat in the background and writes a
 memory for every request it completed with a query. Each memory has:
@@ -43,7 +43,7 @@ query result. The agent can then repeat that figure in a later answer without
 running a query, and the figure may be out of date or wrong for the new
 question.
 
-If every figure the agent states must come from a query, add an `always`
+To have the agent take every figure from a query, add an `always`
 [rule](/admin/ai/rules) like this one:
 
 ```markdown agents/rules/figures-from-queries.md
@@ -57,6 +57,9 @@ a figure from a memory or from an earlier chat.
 In a [multi-agent setup](/admin/ai/multi-agent#attaching-rules-and-certified-queries-to-a-space),
 add `space: <space-name>` to the frontmatter, or put the file under
 `agents/rules/<space-name>/`.
+
+A rule is an instruction the agent can miss too. If no memory may reach an
+answer, set `memory_mode: disabled`.
 
 ## Choosing a memory mode
 
@@ -114,10 +117,8 @@ space, this covers every deployment that uses it.
 {/* TODO: screenshot — space page in Admin with the Delete memories button */}
 
 You can't delete the query memories of one user, or a single query memory.
-The `auto` space has no space page, so you can't delete its query memories
-either (see [Limitations](#limitations)).
-**Delete memories** doesn't touch the files on the [Memory
-page](#memory-page): to change those, ask the agent in a chat.
+For Auto's `auto` space, see [Limitations](#limitations). **Delete memories**
+doesn't touch the files on the [Memory page](#memory-page).
 
 ## Memory page
 
@@ -130,8 +131,8 @@ activate it for your account.
 </Warning>
 
 On the Memory page, you can read what agents remember from your chats, and
-turn off their learning from your chats in the background. Open **Memory** in
-the sidebar next to **Preferences**.
+turn off their learning from your chats in the background. Open
+**Preferences** from the user menu: **Memory** is next to it in the sidebar.
 
 The page shows memory that agents keep as Markdown files. From a finished
 chat, agents record lasting facts that you stated or confirmed: what a business
