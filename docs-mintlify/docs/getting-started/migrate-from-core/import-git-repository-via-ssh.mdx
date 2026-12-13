@@ -72,7 +72,9 @@ can't read the repository when you click **Connect**.
 2. Add the key to the repository with write access, for example as a deploy
    key in the repository's settings.
 3. In **Git repo URL**, enter the repository's SSH URL. It starts with `git@`
-   or `ssh://`, as in `git@gitlab.com:acme-analytics/cube-project.git`.
+   or `ssh://`, as in `git@gitlab.com:acme-analytics/cube-project.git`. For
+   Bitbucket Cloud, change the host in the URL from its **Clone** dialog to
+   `ssh.bitbucket.org`, so that it starts with `git@ssh.bitbucket.org:`.
 4. Fill in the [branch and project directory](#branch-and-project-directory)
    if needed, and click **Connect**.
 
@@ -125,7 +127,7 @@ to Cube.
 </Frame>
 
 Then click **Connect** to go on to the database. Cube doesn't test the webhook
-here: after your next push, check that it's listed in the [**Webhook
+here: after your next push, check that the push is listed in the [**Webhook
 history**](#check-the-webhook-history). If your Git host sends webhooks in a
 format Cube doesn't recognize, [start builds with a
 request](#webhook-format) instead.
@@ -145,8 +147,8 @@ it saves it. Each data source's options are on its page under [data
 sources][ref-data-sources].
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form with the host, port, database, username and password fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form with the host, port, database, username and password fields" />
 </Frame>
 
 If the test fails, check that the database accepts connections from Cube. The
@@ -158,13 +160,15 @@ To connect the database later, click **Set up later**.
 
 ## Check the deployment
 
-Cube builds the project from the repository and starts the deployment. If the
-first build fails, click **Check logs** to see why, or **Update environment
-variables** to fix the deployment's settings.
+Cube builds the project from the repository and starts the deployment, while
+the wizard shows its progress. If the first build fails, the wizard shows *We've
+encountered a problem while spinning up your deployment*. Click **Check logs**
+there to see why, or **Update environment variables** to fix the deployment's
+settings.
 
 {/* TODO: screenshot — Failed first build with the Check logs and Update environment variables buttons */}
 
-Follow the build on the deployment's **Status** page:
+Then follow the build on the deployment's **Status** page:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
