@@ -262,8 +262,8 @@ FULL JOIN r ON r.city = o.city
 
 Each CTE is a [regular query][ref-queries-regular] against one view, so every
 measure is aggregated before the join and nothing fans out. [Joining views on a
-common dimension](#joining-views-on-a-shared-dimension) produces the same
-subquery-then-join query from a single `SELECT`.
+common dimension](#joining-views-on-a-shared-dimension) with `FULL JOIN`
+produces the same subquery-then-join query from a single `SELECT`.
 
 - Put filters inside the CTE they apply to, as `WHERE status = 'completed'`
   above. There they are part of that view's query. A `WHERE` on the outer
