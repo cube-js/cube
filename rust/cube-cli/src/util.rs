@@ -44,6 +44,19 @@ pub fn set<T: serde::Serialize>(body: &mut Map<String, Value>, key: &str, value:
     }
 }
 
+/// Insert a `--folder` destination as `folderId`. The API files an item at the
+/// workspace root on `null`, and `0` is how the flag spells the root.
+pub fn set_destination_folder(body: &mut Map<String, Value>, folder: Option<i64>) {
+    if let Some(folder) = folder {
+        let value = if folder == 0 {
+            Value::Null
+        } else {
+            Value::from(folder)
+        };
+        body.insert("folderId".to_string(), value);
+    }
+}
+
 /// Push a query parameter if the flag was provided.
 pub fn push<T: ToString>(query: &mut Query, key: &str, value: &Option<T>) {
     if let Some(v) = value {
@@ -742,6 +755,22 @@ mod tests {
 
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn folder_zero_moves_to_the_workspace_root() {
+        let mut body = Map::new();
+        set_destination_folder(&mut body, Some(0));
+        assert_eq!(Value::Object(body), json!({ "folderId": null }));
+
+        let mut body = Map::new();
+        set_destination_folder(&mut body, Some(42));
+        assert_eq!(Value::Object(body), json!({ "folderId": 42 }));
+
+        // Without the flag, the body keeps whatever --data set.
+        let mut body = parse_json_object("--data", r#"{"folderId": 7}"#).unwrap();
+        set_destination_folder(&mut body, None);
+        assert_eq!(Value::Object(body), json!({ "folderId": 7 }));
+    }
 
     #[test]
     fn a_named_branch_travels_in_the_upload_query_with_live() {
