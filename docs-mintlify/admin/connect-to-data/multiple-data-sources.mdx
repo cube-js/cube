@@ -5,8 +5,8 @@ description: Connect one deployment to several databases, so that each cube read
 ---
 
 Connect one deployment to several databases, so that each cube reads from the
-database its data lives in. A deployment has one **default** data source and
-any number of **named** ones. A cube reads from the default data source unless
+database its data lives in. A deployment has at most one **default** data
+source and any number of **named** ones. A cube reads from the default data source unless
 its [`data_source`](/reference/data-modeling/cube#data_source) parameter names
 another one.
 
@@ -177,8 +177,6 @@ too, unless the variable lists them:
 The clickhouse data source is missing in the declared CUBEJS_DATASOURCES.
 ```
 
-When the page creates the list, it adds the data sources your data model uses
-(see [Confirm the data sources Cube will query](#confirm-the-data-sources-cube-will-query)).
 If `driver_factory` serves a data source that isn't in the list, such as one no
 cube uses yet, add its name to `CUBEJS_DATASOURCES` in
 [**Settings → Environment variables**][ref-env-vars]. Names are
@@ -235,7 +233,9 @@ the prefix, applies to every data source. Some drivers of a named data source,
 such as Postgres, Snowflake and BigQuery, also read
 `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, which defaults to `10m`. A query to that
 data source stops at whichever timeout is shorter. To let it run longer than 10
-minutes, raise both variables: see
+minutes, raise the [query timeout](/docs/data-modeling/configuration#query-timeout)
+and set `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` in
+[**Settings → Environment variables**][ref-env-vars]. See
 [Limitations](/docs/data-modeling/configuration#limitations).
 
 A data source can also build its pre-aggregations over a connection of its
