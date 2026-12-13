@@ -77,8 +77,9 @@ gets no token. Every per-user token also has a `cube:user_id` claim.
 
 Cube puts the token into the user's [security context][ref-security-context]
 for each query, and never writes it to a file. This works for queries from
-Playground and Analytics Chat, the REST (JSON), SQL, DAX and MDX APIs, and an
-admin who clicks **Impersonate** on the user in **Admin → Users**. The token is at
+Playground and Analytics Chat and from the REST (JSON), SQL, DAX and MDX APIs.
+When an admin clicks **Impersonate** on a user in **Admin → Users**, their
+queries carry the impersonated user's token. The token is at
 `securityContext.cubeCloud.oidcTokens.<name>`, in one of two shapes:
 
 - `{ status: "active", token, expiresAt, issuedAt }`: a valid token. It lives
@@ -119,10 +120,17 @@ module.exports = {
       type: "snowflake",
       authenticator: "OAUTH",
       oauthToken: t?.status === "active" ? t.token : "no-per-user-token",
+      // Drop CUBEJS_DB_SNOWFLAKE_ROLE: the user's token decides the role.
+      role: undefined,
     };
   },
 };
 ```
+
+The per-user branch sets `role` to `undefined`, so the connection doesn't ask
+for the deployment's role in `CUBEJS_DB_SNOWFLAKE_ROLE`. Snowflake then uses
+the role that the token's `scp` claim allows: the user's default role with
+`session:role-any`, or the role in their user attribute.
 
 Each new token, about every 30 minutes, starts the user on a new orchestrator
 with an empty cache and new connections. The old orchestrator keeps its

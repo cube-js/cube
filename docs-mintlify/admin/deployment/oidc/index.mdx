@@ -336,8 +336,8 @@ cloud:
 Athena and Redshift can take one more step: with a role in
 `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` or `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`,
 the driver assumes that role with the deployment's role. Use it when the data
-source is in another AWS account. Each variable has an `_EXTERNAL_ID`
-companion. See the [Athena][ref-athena-env] and [Redshift][ref-redshift-env]
+source is in another AWS account. For Athena, the assumed role also reads and
+writes the export bucket. Each variable has an `_EXTERNAL_ID` companion. See the [Athena][ref-athena-env] and [Redshift][ref-redshift-env]
 pages.
 
 ## Cube Store CSPS
