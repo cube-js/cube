@@ -178,9 +178,7 @@ On the connector's page, under **Credentials**, set
   account in chat or on **Connected accounts** doesn't change it.
 - **Off:** on an OAuth 2.0 connector, each user connects their own account before the
   agent can use the tools for them. Users connect
-  [in chat or on **Connected accounts**](#connect-your-own-account). Other connectors have
-  no per-user connection, so turning this off makes every tool call fail. Keep it on for
-  them.
+  [in chat or on **Connected accounts**](#connect-your-own-account).
 
 With the setting off, keep the connector connected. The agent offers only the tools of a
 connected connector, and the tool list you choose comes from your connection. You also
@@ -205,7 +203,8 @@ to continue, and it retries the tool.
 {/* TODO: screenshot — Analytics Chat with an MCP connector's tool call showing the Connect button */}
 
 **On Connected accounts.** Open **Connected accounts**, listed below **Preferences** in
-the settings sidebar. The **MCP connectors** section lists each of these connectors.
+the settings sidebar. The **MCP connectors** section lists each OAuth 2.0 connector in
+your organization.
 Select **Connect** to authorize your account, **Reconnect** to authorize it again, or
 **Disconnect** to remove your own stored credentials. This **Disconnect** affects only
 you, unlike the one on the [**MCP connectors** page](#manage-connectors).
@@ -216,7 +215,7 @@ you, unlike the one on the [**MCP connectors** page](#manage-connectors).
 | **Pending** | Cube is checking the connection with your account. |
 | **Connected** | The agent can use the connector's tools on your behalf. |
 | **Error** | Cube couldn't reach the server with your credentials. You can read the error in the row. Select **Reconnect**. |
-| **Setup needed** | Your account is fine, but the agent can't use the connector yet: it isn't connected, or none of its tools are allowed. An admin needs to fix this. Admins see a link to the connector's settings. |
+| **Setup needed** | Your account is connected, but the agent can't use the connector yet: an admin hasn't connected it on the **MCP connectors** page, or none of its tools are allowed. Admins see a link to the connector's settings. |
 
 {/* TODO: screenshot — Connected accounts page, MCP connectors section with a connector row, its status and the Connect, Reconnect and Disconnect buttons */}
 
@@ -235,16 +234,10 @@ remove it entirely, delete it. Both are in each row's menu on the **MCP connecto
 
 The row menu also has **Connect**, for a connector that isn't connected, and **Manage**,
 which opens the connector's page. Selecting a row does the same: it opens a connected
-connector's page and connects one that isn't connected.
-
-You can also reconnect a directory connector from its card in the directory.
-Reconnecting allows all of its tools again and turns
-**Use as organization service account** back on.
+connector's page and connects one that isn't connected. You can also reconnect a
+directory connector from its card in the directory.
 
 ## How the agent uses connector tools
-
-The agent decides when to call an allowed tool from the user's request and the tool's
-description, the same way it decides when to query your semantic model.
 
 When an MCP client asks the agent a question through the MCP server's
 [`chat`](/docs/integrations/mcp-server#deployments-and-chat) tool, the agent calls only the
@@ -267,3 +260,6 @@ use the tools you allow, within the limits of [whose account the agent uses](#cr
 - Reconnecting a connector, from the directory or with **Connect** after **Disconnect**,
   allows all of its tools again and turns **Use as organization service account** back on.
   After you reconnect, review the tools and the credentials setting.
+- Turning off **Use as organization service account** on a connector that doesn't use
+  OAuth 2.0 makes every tool call fail, because only OAuth 2.0 connectors have a per-user
+  connection. Keep it on for those connectors.
