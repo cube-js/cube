@@ -217,7 +217,7 @@ The token config dialog has these fields:
 | **WIF provider audience** | `GCP` only: your Workload Identity Federation provider, such as `//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`. |
 | **Custom audience**      | `Custom` only: the audience your system expects, such as your Snowflake account URL.               |
 | **Subject claim format** | The template for the `sub` claim. See [Subject claim format](#subject-claim-format), or [Per-user tokens][ref-per-user-tokens] for a per-user config. |
-| **Target env var**       | `Custom` only: the environment variable that gets the path to the token. See [Custom token configs](#custom-token-configs). |
+| **Target env var**       | `Custom` deployment configs only: the environment variable that gets the path to the token. See [Custom token configs](#custom-token-configs). |
 | **Custom claims**        | Extra claims in every token. See [Custom claims](#custom-claims).                                  |
 
 ### Subject claim format
@@ -295,7 +295,7 @@ they expire, within an hour.
 
 ### Custom token configs
 
-A system behind a `Custom` config, such as the Snowflake driver, reads the
+A system behind a `Custom` deployment config, such as the Snowflake driver, reads the
 token from a file. Its path differs between deployments, development mode
 and **Test connection**, so don't write it by hand. Set **Target env var** to
 the environment variable that the system reads, and Cube sets it to the right
@@ -331,7 +331,7 @@ cloud:
   [GCS export bucket][ref-gcs-export-bucket]). Redshift needs an IAM role on the cluster in
   [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn], Snowflake a
   [storage integration][ref-export-integration], and Databricks its own access
-  to the storage account.
+  to the bucket.
 - **Your code.** An AWS, GCP or Azure SDK client that you create with no
   credentials, in `driverFactory`, `checkAuth` or a dynamic data model, uses
   this identity.

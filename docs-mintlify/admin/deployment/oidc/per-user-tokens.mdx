@@ -154,13 +154,17 @@ which BigQuery [row access policies][link-bq-rls] accept as a grantee.
 
 ## Work without a user
 
-Work without a user, such as [pre-aggregation][ref-pre-aggs] builds, runs as
-the deployment. Give it a deployment token config, such as one with **Target
-env var** set to `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`, which the
-`refreshWorker` branch of the example uses.
+The refresh worker builds [pre-aggregations][ref-pre-aggs] as the deployment.
+Give it a deployment token config, such as one with **Target env var** set to
+`CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`, which the `refreshWorker` branch of the
+example uses. [Shared deployments][ref-deployment-types] and
+[staging and development environments][ref-environments] have no refresh
+worker, so there a user's query builds a missing pre-aggregation with that
+user's token.
 
 Queries served from pre-aggregations don't reach the data source, so its
-per-user policies don't apply to them. Protect that data with
+per-user policies don't apply to them. Such a query returns the data the
+pre-aggregation's builder could see, whoever runs it. Protect that data with
 [access policies][ref-access-policies].
 
 ## Limitations
@@ -177,5 +181,7 @@ per-user policies don't apply to them. Protect that data with
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-deployment-types]: /admin/deployment/deployment-types
+[ref-environments]: /admin/deployment/environments#pre-aggregations
 [ref-embedding]: /embedding
 [link-bq-rls]: https://cloud.google.com/bigquery/docs/row-level-security-intro
