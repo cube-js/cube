@@ -563,22 +563,20 @@ subject claim format for Bedrock. If you use a different format, match the
     every region the profile routes through, hence the `*` region in the
     foundation-model ARN.
   </Step>
-  <Step title="Configure the BYO LLM provider in the AI engineer">
-    Under **Admin → AI → Models**, click **Add model** and configure:
+  <Step title="Add the model in Cube">
+    Under **Admin → Models**, click **Add model** and configure:
 
-    - **Name** — a human-readable label for this BYOM entry.
-    - **Model type** — `LLM`.
-    - **Provider** — `AWS Bedrock`.
-    - **Model** — the Claude (or other) model you want the AI engineer to
-      call.
+    - **Name** — a human-readable label for this model.
+    - **Model type** — **LLM (language model)**.
+    - **Provider** — **AWS Bedrock**.
+    - **Model** — the Claude or other model the agents call.
     - **Region** — the Bedrock region (e.g. `us-east-1`).
     - **Inference Profile ID** — optional; leave blank to call the
       foundation model directly, or set to a cross-region inference
       profile ID.
     - **Assume Role ARN** — the role you created above.
-    - **Use OIDC workload identity** — toggle on. With this on, the AI
-      engineer authenticates via your tenant's OIDC token instead of
-      static AWS credentials.
+    - **Use OIDC workload identity** — toggle on. Cube then authenticates
+      with your tenant's OIDC token instead of static AWS credentials.
 
     <Frame>
       <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/add-model-bedrock-oidc-light.png" alt="Add model dialog for AWS Bedrock with the Region and Assume Role ARN fields and Use OIDC workload identity turned on" />
