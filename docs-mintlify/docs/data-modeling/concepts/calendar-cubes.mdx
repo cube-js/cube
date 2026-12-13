@@ -306,9 +306,7 @@ its own `join_path`, e.g., `subscriptions.purchase_calendar` and
 To count purchases and cancellations side by side by one date, include
 `subscriptions` in the view once per role and map a [shared view
 dimension][ref-view-shared] to the calendar date of each role. See [one fact in
-several roles][ref-multi-fact-roles]. Granularities defined with `sql`, such
-as the fiscal `month` above, don't carry over to a shared view dimension: a
-query that groups it by `month` gets Gregorian months, with no error.
+several roles][ref-multi-fact-roles].
 
 ## Granularities {#overriding-granularities}
 
@@ -487,6 +485,9 @@ measures][ref-matching-time-shift].
 - Cube doesn't check that a join to a calendar cube uses its primary key. Through a
   join on another dimension, time-shift measures don't follow the calendar, with no
   error.
+- Granularities defined with `sql`, such as the fiscal `month` above, don't carry
+  over to a [shared view dimension][ref-view-shared]: a query that groups it by
+  `month` gets Gregorian months, with no error.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift

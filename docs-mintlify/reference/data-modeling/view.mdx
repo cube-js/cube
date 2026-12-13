@@ -568,12 +568,6 @@ Set `prefix: true` to prefix the members of a cube with its name: the users'
 `cubes` entry: with `prefix: true` and `alias: customer`, `city` becomes
 `customer_city`.
 
-#### `alias`
-
-To [rename][ref-dim-name] an included member, set `alias` on its entry in
-`includes`. (`alias` on the `cubes` entry replaces the cube name in the prefix;
-see [`prefix`](#prefix).)
-
 #### `dimension_remap`
 
 The `dimension_remap` parameter maps each [shared view dimension](#shared) of
@@ -646,6 +640,12 @@ Every include must remap every shared view dimension of the view. Remapping a
 name that isn't a shared view dimension of the view is an error, so a regular
 view dimension can't be remapped. See [one fact in several
 roles][ref-multi-fact-roles] for a full example.
+
+#### `alias`
+
+To [rename][ref-dim-name] an included member, set `alias` on its entry in
+`includes`. (`alias` on the `cubes` entry replaces the cube name in the prefix;
+see [`prefix`](#prefix).)
 
 #### `title`
 
@@ -820,10 +820,11 @@ expression, so a view measure needs no [`multi_stage`][ref-ref-multi-stage].
 This also holds for cubes that don't join to each other at all; see
 [multi-fact views][ref-multi-fact-views].
 
-A `multi_stage` view measure built on measures that a [shared view
-dimension](#shared) remaps fails in a query that uses that shared view
-dimension.
-Define it without `multi_stage`.
+In a query that uses a [shared view dimension](#shared), a `multi_stage` view
+measure built on measures from includes that remap it fails. If the measure
+doesn't need `multi_stage`, remove it. If it needs `multi_stage` for
+`time_shift`, `group_by`, `reduce_by` or `rank` and reads one role, define it on
+the cube and include it in that role's include.
 
 ### `dimensions`
 
@@ -890,7 +891,8 @@ default one, with no error. A declared `type` only checks that every remap targe
 type; nothing is cast. Display parameters, such as `title`, `description` and
 `format`, apply as for any view dimension.
 
-Only a view can declare a shared view dimension. A query that uses one needs
+`shared: true` on a cube's dimension doesn't compile; only a view can declare
+it. A query that uses one needs
 something that picks the remap: a measure, or other dimensions from the view's
 includes that all remap it to the same member. A view measure can't reference a shared view
 dimension, directly or through a view dimension or segment built on one: only

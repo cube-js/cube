@@ -1,12 +1,13 @@
 ---
 title: Multi-fact views
-description: Query measures from several fact tables that share dimensions, such as customers or dates, in one result without inflated numbers.
+description: Query measures from several fact tables that share dimensions, such as customers or dates, or count one fact in several roles, in one result without inflated numbers.
 ---
 
 A multi-fact view puts measures from several fact tables side by side, grouped
 by the dimensions the facts share. You can use it to report orders and returns
-by customer and month in one table, or to define a metric such as a refund rate
-whose parts come from different facts.
+by customer and month in one table, to define a metric such as a refund rate
+whose parts come from different facts, or to count one fact in several roles,
+such as tickets opened and resolved per day.
 
 Take an e-commerce model with two fact tables, `orders` and `returns`. Each
 joins to the `customers` and `dates` cubes, but they don't join to each other:
@@ -480,9 +481,9 @@ measure in other views, make them extend the view that defines it, as shown in
 ## Group by a dimension that one fact lacks {#facts-that-dont-share-all-dimensions}
 
 A multi-fact query can group by a dimension only if every fact in it has a join
-path to that dimension's cube, or if it's a [shared view
-dimension](#facts-with-dimensions-of-their-own) mapped to a member of each
-fact. For example, an `ad_spend` fact has no customer.
+path to that dimension's cube. For example, an `ad_spend` fact has no customer.
+(A [shared view dimension](#facts-with-dimensions-of-their-own) mapped to a
+member of each fact works too.)
 Include it in the view like the other facts. A query with `ad_spend` and
 `orders` measures grouped by `date` works, but grouped by `name` it fails with `Can't find join path to join …`.
 
@@ -670,10 +671,6 @@ view(`support`, {
 
 </CodeGroup>
 
-Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default SQL
-planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
-`false`, a query that uses a shared view dimension fails.
-
 The view exposes `date`, `opened_count` and `resolved_count`. Each measure reads
 `date` through the remap of its own include: `opened_count` by the open date and
 `resolved_count` by the resolve date. Cube aggregates each role in its own
@@ -728,6 +725,10 @@ served by its own [pre-aggregation][ref-pre-aggregations]: a rollup of
 `resolved_on.date` serves `resolved_count`. See
 [Limitations](#limitations) for queries that shared view dimensions don't
 support.
+
+Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default SQL
+planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
+`false`, a query that uses a shared view dimension fails.
 
 ## Combine facts without a common dimension cube {#facts-with-dimensions-of-their-own}
 
@@ -957,9 +958,11 @@ to the same cube member, and the query groups by exactly the join key.
 
 ## Limitations
 
-- In a query that uses a shared view dimension, a `multi_stage` measure built
-  on measures that the shared view dimension remaps fails. Define such a view
-  measure without `multi_stage`.
+- In a query that uses a shared view dimension, a `multi_stage` view measure
+  built on measures from includes that remap it fails. If the measure doesn't
+  need `multi_stage`, remove it. If it needs `multi_stage` for `time_shift`,
+  `group_by`, `reduce_by` or `rank` and reads one role, define it on the cube
+  and include it in that role's include.
 - In a query that uses a shared view dimension, an [ungrouped
   query][ref-ungrouped-query] whose measures need different remaps fails.
 - A query that uses a shared view dimension fails when a remap reaches a
