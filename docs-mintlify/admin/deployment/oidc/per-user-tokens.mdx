@@ -27,7 +27,11 @@ Cube.
   [Cube support team][ref-support] to turn on per-user tokens.
 - Your data source trusts your Cube issuer and maps the token's `sub` to its
   own users. For Snowflake, follow
-  [OIDC workload identity][ref-oidc-snowflake] on its data source page.
+  [OIDC workload identity][ref-oidc-snowflake] on its data source page. For
+  BigQuery, create a Workload Identity Pool and provider as in
+  [GCP Step 1][ref-gcp-pool], set the config's **Custom audience** to the
+  provider's full audience, and grant dataset access to each user's
+  `principal://…/subject/<sub>` member.
 - A deployment token config for the work that runs without a user, such as
   pre-aggregation builds (see [Work without a user](#work-without-a-user)).
 
@@ -168,6 +172,7 @@ per-user policies don't apply to them. Protect that data with
 [ref-oidc]: /admin/deployment/oidc
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-snowflake]: /admin/connect-to-data/data-sources/snowflake#oidc-workload-identity
+[ref-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
