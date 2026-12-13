@@ -62,8 +62,7 @@ to use. The cloud side accepts a token when three things match:
 - **The issuer** (`iss`), your issuer URL. The cloud fetches your account's
   public keys from it to check the signature, so tokens from any other Cube
   account fail.
-- **The audience** (`aud`), which the token config sets. Each cloud rejects a
-  token issued for any other audience.
+- **The audience** (`aud`), which the token config sets.
 - **The subject, or other claims on GCP.** AWS and Azure match the `sub`
   claim, which the token config's [subject claim format](#subject-claim-format)
   sets. On GCP, the bindings in the [GCP guide](/admin/deployment/oidc/gcp)
@@ -412,7 +411,9 @@ expire.
 ### Cut off access
 
 To stop a deployment or component from reaching a resource, remove it from the
-trust policy, IAM binding or federated credential on the cloud side. To stop
+trust policy, IAM binding or federated credential on the cloud side. On
+Snowflake, disable the user whose `LOGIN_NAME` is its `sub`, with
+`ALTER USER <user> SET DISABLED = TRUE`. To stop
 all tokens for an audience, disable or delete the token config, which cuts off
 every deployment that uses it. Tokens already issued, and cloud credentials
 already exchanged for them, stay valid until they expire, usually within an
