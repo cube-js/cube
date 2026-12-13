@@ -51,6 +51,11 @@ export type DatabricksDriverConfiguration = JDBCDriverConfiguration &
     exportBucketMountDir?: string,
 
     /**
+     * @deprecated Has no effect: the driver has nothing to poll.
+     */
+    pollInterval?: number,
+
+    /**
      * The export bucket CSV file escape symbol.
      */
     exportBucketCsvEscapeSymbol?: string,

@@ -119,7 +119,7 @@ describe('DatabricksDriver', () => {
     test('does not read CUBEJS_DB_POLL_MAX_INTERVAL', () => {
       process.env.CUBEJS_DB_POLL_MAX_INTERVAL = 'abc';
 
-      expect(() => new TestDatabricksDriver()).not.toThrow();
+      expect(new TestDatabricksDriver().testConfig).not.toHaveProperty('pollInterval');
     });
   });
 
