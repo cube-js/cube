@@ -60,12 +60,14 @@ keeps each deployment's pre-aggregations in its own folder there.
 
     Otherwise, change it to the first format. If trust already matches this
     token config's current `sub`, first make it also accept the `sub` in the
-    new format, such as `cube:deployment:<deployment-id>:component:cube_api`
-    for a role that Cube API assumes. On AWS, add it to the `sub` condition of
-    each trust policy, next to the old one. On Azure, a federated credential
-    holds a single subject, so add a credential with the new subject next to
-    each existing one; these count toward the limit in
-    [Limitations](#limitations). Then edit the token config and set
+    new format: `cube:deployment:<deployment-id>:component:cube_api` for a role
+    that Cube API assumes, and on AWS
+    `cube:deployment:global:component:ai_engineer` for a
+    [Bedrock role][ref-oidc-aws-bedrock] that the agent assumes. On AWS, add
+    the new `sub` to the `sub` condition of each trust policy, next to the old
+    one. On Azure, a federated credential holds a single subject, so add a
+    credential with the new subject next to each existing one; these count
+    toward the limit in [Limitations](#limitations). Then edit the token config and set
     **Subject claim format**. Remove the old `sub` only an hour after that:
     tokens issued before the change stay valid that long (see
     [Subject claim format][ref-sub-format]).
@@ -255,6 +257,7 @@ before you click **Apply**.
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-sub-format]: /admin/deployment/oidc#subject-claim-format
 [ref-oidc-aws]: /admin/deployment/oidc/aws#cube-store-csps-bucket
+[ref-oidc-aws-bedrock]: /admin/deployment/oidc/aws#bedrock-for-bring-your-own-llm
 [ref-oidc-gcp]: /admin/deployment/oidc/gcp#cube-store-csps-bucket
 [ref-oidc-azure]: /admin/deployment/oidc/azure#azure-blob-storage-csps-bucket
 [ref-oidc-azure-limits]: /admin/deployment/oidc/azure#limitations
