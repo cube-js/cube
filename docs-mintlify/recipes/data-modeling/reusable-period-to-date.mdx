@@ -94,7 +94,8 @@ rendered YAML][ref-jinja-preview] to check what the macro generates.
 Import the macro, and call it once per base measure, at the start of a line in
 the `measures` list. The macro indents the measures it generates by six spaces
 and their SQL by ten, as in the cube files below. If the `measures` items in
-your cube files start at another column, change these numbers in the macro:
+your cube files start at another column, shift every line of the macro by the
+difference, and change `indent(10)` to match:
 
 ```yaml title="model/cubes/orders.yml"
 {%- import "macros/period_to_date.jinja" as ptd -%}
@@ -243,21 +244,20 @@ year. In February, they add to January:
 | 2025-02    |  8100 |  8100 |
 
 MTD is left out of this table: by month, an MTD measure equals the base
-measure, because each month's window is the month itself. Query by a finer
-granularity than the window, such as day, to see it accumulate.
+measure, because each month's window is the month itself.
 
 ## Follow a fiscal or retail calendar
 
-The generated measures follow a fiscal or retail calendar, such as a 4-5-4
-calendar. The macro needs no change. A [calendar cube][ref-calendar-cubes]
-can redefine what `week`, `month`, `quarter` and `year` mean, and the
-generated measures use those names as their granularity.
+When a query groups by the time dimension of a [calendar
+cube][ref-calendar-cubes], the generated measures follow its fiscal or retail
+calendar, such as a 4-5-4 calendar, with no change to the macro. A calendar
+cube can redefine what `week`, `month`, `quarter` and `year` mean, and the
+generated measures use those names as their granularity. A query by another
+time dimension, such as `orders.created_at`, gets Gregorian periods, with no
+error.
 See [custom calendars][ref-custom-calendar] for the calendar cube, how a
 `to_date` window behaves over it, and its [pre-aggregation
 requirements][ref-custom-calendar-pre-aggregations].
-
-**Group by the time dimension of the calendar cube.** A query by another time
-dimension, such as `orders.created_at`, gets Gregorian periods, with no error.
 
 **Leave out the default periods that the calendar cube doesn't redefine.** A
 calendar cube that redefines `week`, `month` and `year` but not `quarter`
