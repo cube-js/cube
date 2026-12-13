@@ -61,9 +61,11 @@ paths:
 
         chat message, a state update, a usage frame, or an error object. Assistant content arrives
 
-        incrementally — updates to a previously emitted message carry the same `id` with
+        incrementally: while a message streams, each frame carries the same `id` with `isDelta: true`
 
-        `isDelta: true`.
+        and the next chunk of `content` and `thinking`. The message's last frame has `isDelta: false`
+
+        and the whole message, so keep the latest frame for each `id`.
 
 
         Provide `input` to send a new message. Omit `input` and `messageId` (with a `chatId`) to
@@ -292,8 +294,9 @@ paths:
                     type: string
                   isDelta:
                     description: >-
-                      Whether this is an incremental update to a previously sent message with the
-                      same id.
+                      `true` while the frame holds only the next chunk of `content` and `thinking`.
+                      The message's last frame has `isDelta: false` and the whole message, so keep
+                      the latest frame for each `id`.
                     type: boolean
                   isInProcess:
                     description: Whether the message is still being generated.

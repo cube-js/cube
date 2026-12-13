@@ -814,8 +814,7 @@ name, and the queries whose rows answer the question. Show the results with
 two tables. Don't take the last result: it can be a lookup. Results in older
 chats can have no `purpose`. For those, take the last result.
 
-Look only at the current turn, as in [Get the final answer](#get-the-final-answer).
-Every response replays the thread's earlier turns before the current one:
+Look only at the current turn, as in [Get the final answer](#get-the-final-answer):
 
 ```javascript
 // `messages`: every parsed line of the response
@@ -849,15 +848,19 @@ can differ from the agent's.
 never exceeds it. To fetch more rows, raise the `LIMIT` before you run the
 query. The deployment's [row limit][ref-row-limit] still applies. Period
 comparison columns aren't part of `sqlQuery`, so the SQL API returns the rows
-without them. Pass the time zone the agent's queries ran in as `timezone` to
-`/v1/cubesql`: the `sessionSettings.timezone` you sent to the Chat API, or
-`sessionSettings.settings.timezone` if you sent only that. Send only IANA time
-zone names: the Chat API ignores a bare offset such as `+05:30` or an unknown
-name, but `/v1/cubesql` rejects it with a `400` error. If you sent neither,
-[user time zones](/admin/time-zones#turn-it-on) are on, and **Tenant time zone**
-in **Admin → Settings** names a zone, pass that zone, so both queries bucket
-time the same way. Otherwise, omit `timezone`: `/v1/cubesql` then runs in the
-deployment's default time zone, as the agent's queries did.
+without them.
+
+Pass the time zone the agent's queries ran in as `timezone` to `/v1/cubesql`,
+so both queries bucket time the same way. That is the `sessionSettings.timezone`
+you sent to the Chat API, or `sessionSettings.settings.timezone` if you sent
+only that. Send only IANA time zone names: the Chat API ignores a bare offset
+such as `+05:30` or an unknown name, but `/v1/cubesql` rejects it with a `400`
+error. If you sent neither, pass the zone the agent fell back to:
+
+- While [user time zones](/admin/time-zones#turn-it-on) are on and **Tenant
+  time zone** in **Admin → Settings** names a zone, pass that zone.
+- Otherwise, omit `timezone`. `/v1/cubesql` then runs in the deployment's
+  default time zone, as the agent's queries did.
 
 `DEPLOYMENT_URL` is in the deployment's **Settings → API credentials**, e.g.
 `https://{deployment}.{region}.cubecloudapp.dev`.
@@ -1099,8 +1102,8 @@ reference has the endpoint's schema: [Abort chat stream][ref-api-abort].
 The request body has:
 
 - `chatId` (string, required): the thread to stop.
-- `sessionSettings` (object): with an API key, the same user as in
-  `stream-chat-state`. Required with an API key.
+- `sessionSettings` (object, required with an API key): the same user as in
+  `stream-chat-state`.
 
 The endpoint answers `204 No Content`, with no body, as soon as it has sent the
 abort. It also answers `204` when the turn has already finished, or was

@@ -109,9 +109,10 @@ def query_cube_agent(
         if not line:
             continue
         message = json.loads(line)
-        # Skip errors from earlier turns in the replay; raise on the current
-        # turn's errors and on error lines, which have no `id`
-        if message.get("error") and (in_current_turn or "id" not in message):
+        # Skip errors from earlier turns in the replay. Raise on the current
+        # turn's errors, and on error lines and authentication errors, whose
+        # `id` is missing or null
+        if message.get("error") and (in_current_turn or message.get("id") is None):
             raise RuntimeError(f"Cube agent error: {message['error']}")
         if message.get("id") == "__queued__":
             raise RuntimeError(
