@@ -19,13 +19,11 @@ guide sets up the app registration and uses it for two targets:
 - an [Azure Blob Storage CSPS container](#azure-blob-storage-csps-bucket), where
   Cube Store keeps your pre-aggregations.
 
-If you haven't enabled OIDC for your tenant yet, start with the
-[OIDC overview][ref-oidc-overview].
-
 ## Prerequisites
 
-- OIDC is enabled for your Cube tenant, and an `Azure` token config exists under
-  **Admin → OIDC**.
+- OIDC is enabled for your Cube tenant (see the
+  [OIDC overview][ref-oidc-overview]), and an `Azure` token config exists
+  under **Admin → OIDC**.
 - In Microsoft Entra ID, you can create an app registration and add federated
   credentials to it.
 - In your Azure subscription, you can assign roles on the storage account.
@@ -40,7 +38,7 @@ find `<deployment-id>`, run `cube deployments list`.
 
 ## How Azure federation works
 
-Azure has no OIDC provider to register, as AWS does. Instead, each app
+Unlike AWS, Azure has no OIDC provider to register. Instead, each app
 registration carries **federated credentials**. Each one pins an issuer, an
 audience and an exact subject. When Cube presents a token whose `iss`, `aud`
 and `sub` claims match a credential, Microsoft Entra ID gives Cube an access
@@ -84,10 +82,10 @@ You can also find both IDs in the Azure portal, under **Microsoft Entra ID →
 App registrations → Cube Deployment → Overview**. You can use an existing app
 registration instead, if it has a service principal.
 
-Roles belong to the app registration, not to a federated credential: every
-component that signs in as it gets all of its roles. If you set up both
-targets, Cube API signs in as the same app registration and gets the CSPS
-container's role too. To keep it out, repeat this step for a second app
+Roles belong to the app registration's service principal, not to a federated
+credential: every component that signs in as it gets all of its roles. If you
+set up both targets, Cube API signs in as the same app registration and gets
+the CSPS container's role too. To keep it out, repeat this step for a second app
 registration, and use its client ID throughout [Azure Blob Storage CSPS
 container](#azure-blob-storage-csps-bucket).
 
@@ -111,8 +109,9 @@ Cube API then signs in with
 `cube:deployment:<deployment-id>:component:cube_api`, and Cube Store with
 `cube:deployment:<deployment-id>:component:cube_store`. To pin a
 [region][ref-cube-cloud-region] as well, use
-`cube:deployment:{deployment_id}:component:{component}:region:{region}`. See
-[Subject claim format][ref-sub-editor] for every placeholder.
+`cube:deployment:{deployment_id}:component:{component}:region:{region}`, then
+end the `subject` of each federated credential below with `:region:<region>`.
+See [Subject claim format][ref-sub-editor] for every placeholder.
 
 <Warning>
 
@@ -307,9 +306,8 @@ logs → Service principal sign-ins** and filter by the app registration.
 
 - An app registration takes at most 20 federated credentials, so one app
   registration covers up to 20 deployment components. For more, split the
-  deployments across several app registrations, or across user-assigned
-  managed identities, which have the same limit each. Give each one its own
-  role assignments.
+  deployments across several app registrations, each with its own role
+  assignments.
 
 [ref-oidc-overview]: /admin/deployment/oidc
 [ref-sub-editor]: /admin/deployment/oidc#subject-claim-format
