@@ -268,7 +268,7 @@ provided in `x-request-id` header of a request. Each request id should consist
 of two parts: `spanId` and `requestSequenceId` which define `x-request-id` as
 whole: `${spanId}-span-${requestSequenceId}`. Values of `x-request-id` header
 should be unique for each separate request. `spanId` should define user
-interaction span such us `Continue wait` retry cycle and it's value shouldn't
+interaction span such as `Continue wait` retry cycle and its value shouldn't
 change during one single interaction.
 
 <Warning>
@@ -290,9 +290,9 @@ with an invalid request ID, Cube sends an error reply with `status` set to `400`
 
 ## Cache control
 
-[`/v1/load`][ref-ref-load] and [`/v1/cubesql`][ref-ref-cubesql] endpoints of the REST (JSON) API
-allow to control the [in-memory cache][ref-in-memory-cache] behavior. The following querying strategies with regards to
-the cache are supported:
+Set the `cache` parameter of [`/v1/load`][ref-ref-load] or
+[`/v1/cubesql`][ref-ref-cubesql] to choose how a query uses the
+[in-memory cache][ref-in-memory-cache]. It's `stale-if-slow` by default:
 
 | Strategy | Description |
 | --- | --- |

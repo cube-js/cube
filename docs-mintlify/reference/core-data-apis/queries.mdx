@@ -70,8 +70,9 @@ time zone conversion to dimensions that are not used as time dimensions in a que
 
 Cube builds a separate copy of a rollup pre-aggregation for each time zone in
 [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]. In
-production, a query in any other time zone fails with *No pre-aggregation
-partitions were built yet*. See [Matching time
+production, a query that a rollup serves fails with *No pre-aggregation
+partitions were built yet* if its time zone isn't listed there, because API
+instances don't build pre-aggregations by default. See [Matching time
 dimensions][ref-matching-preaggs-time-dimensions].
 
 In the Cube cloud platform, queries run from the interface, dashboards, and Analytics Chat
@@ -91,8 +92,8 @@ each type.
 | [Query with post-processing](#query-with-post-processing) | [SQL API][ref-sql-api] only | ❌ No |
 | [Query with pushdown](#query-with-pushdown) | [SQL API][ref-sql-api] only | ❌ No |
 | [Compare date range query](#compare-date-range-query) | [REST (JSON) API][ref-rest-api] only | ❌ No |
-| [Total query](#total-query) | [REST (JSON) API][ref-rest-api] only | ❌ No |
-| [Ungrouped query](#ungrouped-query) | [SQL API][ref-sql-api], [REST (JSON) API][ref-rest-api], [GraphQL API][ref-graphql-api] | ❌ No |
+| [Total query](#total-query) | [REST (JSON) API][ref-rest-api] only | ✅ Yes |
+| [Ungrouped query](#ungrouped-query) | [SQL API][ref-sql-api], [REST (JSON) API][ref-rest-api], [GraphQL API][ref-graphql-api] | ✅ Yes |
 
 ### Regular query
 

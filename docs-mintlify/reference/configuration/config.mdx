@@ -932,10 +932,10 @@ You may also need to configure
 ### `scheduled_refresh_time_zones`
 
 This option lists the time zones that the refresh worker builds
-pre-aggregations for, `UTC` by default. In production, a query in a time zone
-that isn't listed fails with *No pre-aggregation partitions were built yet*,
-because API instances don't build pre-aggregations by default. See [Matching
-time dimensions][ref-matching-preaggs-time-dimensions].
+pre-aggregations for, `UTC` by default. In production, a query that a rollup
+serves fails with *No pre-aggregation partitions were built yet* if its time
+zone isn't listed, because API instances don't build pre-aggregations by
+default. See [Matching time dimensions][ref-matching-preaggs-time-dimensions].
 
 Either an array or function returning an array can be passed. Providing a function
 allows to set the time zones dynamically depending on the security context.

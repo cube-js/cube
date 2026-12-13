@@ -41,7 +41,7 @@ The default value is `false`.
   a granularity can be optionally provided, e.g., `orders.created_at.month`.
   The order of the fields to order on is based on the order of the keys in the object.
   If not provided, the [default ordering][ref-default-order] is applied.
-  If an empty object (`[]`) is provided, no ordering is applied.
+  If you pass an empty array (`[]`), no ordering is applied.
 - `timezone`: A [time zone][ref-time-zone] for your query. You can set the
 desired time zone in the [TZ Database Name](https://en.wikipedia.org/wiki/Tz_database)
 format, e.g., `America/Los_Angeles`.
@@ -399,10 +399,11 @@ same formats supported by `timeDimensions.dateRange`. Cube resolves the string
 to an absolute `[start, end]` range using the query timezone before generating
 SQL. This applies to every date operator on this page.
 
-A rollup pre-aggregation serves a date filter when its dates fall on period
-boundaries of the rollup's granularity, or when the rollup also lists the time
-dimension in `dimensions`. By default, a range in
-[`timeDimensions`](#time-dimensions-format) doesn't need to be aligned. See
+A rollup pre-aggregation serves a date filter when the filter's dates fall on
+period boundaries of the rollup's granularity, or when the rollup also lists the
+time dimension in `dimensions`. By default, a range in
+[`timeDimensions`](#time-dimensions-format) doesn't have to fall on these
+boundaries. See
 [Matching time dimensions][ref-matching-time-dimensions].
 
 - Dimension types: `time`.
@@ -612,7 +613,7 @@ is always emitted as a global `AND` at the top of the `WHERE` clause and also
 drives granularity. Use a `filters` entry when you need the date constraint
 scoped to one branch of an `or`/`and` group, and `timeDimensions.dateRange`
 for a global date constraint. Unlike a date filter, a `timeDimensions` range
-doesn't have to fall on the rollup's period boundaries to match a
+by default doesn't have to fall on the rollup's period boundaries to match a
 pre-aggregation. See [Matching time dimensions][ref-matching-time-dimensions].
 
 <Warning>
