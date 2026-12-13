@@ -399,7 +399,8 @@ cube(`orders`, {
 ### `public`
 
 Whether the cube is listed in [`/v1/meta`][ref-meta], so that tools show it.
-Defaults to `true`. Set it to `false` for a cube that only feeds
+Defaults to `true`. In development mode and in Playground, `/v1/meta` lists
+the cube either way, so you can test it. Set it to `false` for a cube that only feeds
 [views][ref-views]: views can still include its members. To deny access to a cube, or show it
 only to some people, see [Access control][ref-access-control].
 
@@ -800,9 +801,10 @@ of people can query.
 - Cube doesn't reject a cron string that has a `*` in a time field before a
   number, such as `0 * * * 5`. It refreshes at the gap between the string's first two runs,
   here every hour of every day, not only on Fridays.
-- A cube with no name passes its parameters to the cubes that extend it only
-  when they're written in camelCase. Write `sqlTable` in such a cube, or set
-  `sql_table` in each cube that extends it.
+- A cube with no name passes `sql_table`, `data_source`, `sql_alias`,
+  `refresh_key`, `refresh_group` and `member_sets` to the cubes that extend it
+  only when they're written in camelCase. Write them in camelCase (`sqlTable`)
+  in such a cube, or set them in each cube that extends it.
 
 [ref-cubes]: /docs/data-modeling/cubes
 [ref-views]: /docs/data-modeling/views
