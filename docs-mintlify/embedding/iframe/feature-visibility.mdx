@@ -21,11 +21,9 @@ already loaded.
 
 ## Which layer to use {#which-layer}
 
-<Note>
-**The rule.** A session setting answers *what is this customer entitled to*. A
-URL parameter answers *what should this particular placement look like*. An
-account setting is the default behind both.
-</Note>
+A session setting answers *what is this customer entitled to*. A URL parameter
+answers *what should this particular placement look like*. An account setting
+is the default behind both.
 
 - **Session settings are per-viewer, and the switches are tamper-proof.** Your
   backend decides them when it mints the session, and they are signed into the
@@ -95,9 +93,8 @@ or off.
 
 ### Language and time zone
 
-These two carry a value rather than a switch, and they are the answer for a
-viewer rather than for a placement: set them once when you mint the session and
-every iframe that session opens uses them. A runtime [host
+Set them once when you mint the session, and every iframe that session opens
+uses them. A runtime [host
 message](/embedding/iframe/events) and the per-iframe `?locale=` / `?timezone=`
 parameters both still win where a host sends one. Where none is set, the next
 source applies: for `locale` the account default, for `timezone` the next step in
@@ -216,8 +213,7 @@ features in embeds** for the account.
 
 ## What hiding does and does not do {#what-hiding-does-and-does-not-do}
 
-Most of these switches take an **entry point** out of the UI. They are how you
-shape the product your users see; they are not a replacement for permissions.
+Most of these switches take an **entry point** out of the UI.
 
 - **Permissions still apply underneath.** None of these switches widens what a
   session may do. `showDashboardEditButton` cannot give edit rights;
@@ -227,10 +223,7 @@ shape the product your users see; they are not a replacement for permissions.
   `creatorMode: true`.
 - **Two of them are enforced on the server, not merely hidden.** `allowAi: false`
   stops the session obtaining AI credentials at all. `allowChatWorkspaceAuthoring:
-  false` changes the tools and instructions the agent is given. The agent of an
-  `externalId` session outside Creator Mode (`creatorMode` omitted or `false`) gets
-  no authoring tools whatever this key says: it can query and chart, but it cannot
-  save workspace content.
+  false` changes the tools and instructions the agent is given.
 - **Two more reset state as well as hiding a control**, in the browser rather
   than on the server: `showMemberNames: false` and `showGroupByCube: false` pin
   the data pane so a user who had already switched cannot stay switched.

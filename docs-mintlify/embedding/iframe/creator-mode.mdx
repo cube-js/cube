@@ -13,9 +13,9 @@ Creator Mode embeds the full Cube application instead of an individual dashboard
 
 To enable it, pass `creatorMode: true` to the [Generate Session API][ref-generate-session-api]. Add `branchName` to run the session's queries against a staging or development branch's data model instead of production. Saved content isn't tied to the branch.
 
-<Note>
+<Info>
   Creator Mode requires [Signed embedding](/embedding/iframe/auth/signed). Private embedding is not supported.
-</Note>
+</Info>
 
 ## Embed the app {#example}
 
@@ -153,7 +153,8 @@ A Creator Mode session can put the embed user into two kinds of groups:
   share content: they are the only groups embed users see when they share a
   workbook, dashboard or folder. List them in `tenantGroupDefinitions` in the
   same call, and Cube creates or updates each one before it assigns the user.
-  `tenantGroups` and `tenantGroupDefinitions` need `creatorMode: true` and
+  `tenantGroups` and `tenantGroupDefinitions` need `creatorMode: true`. They
+  go into the session's embed tenant, or into the default one when you omit
   `embedTenantName`.
 
 ```json
@@ -197,9 +198,9 @@ To set up default dashboards:
 2. Open the share dialog for a workbook, exploration, or folder and share it with **All embed users**. The only available access level is **Can view**.
 3. Embed users in Creator Mode now see the shared items at the root of their workspace as soon as they open the app.
 
-<Note>
+<Info>
   **All embed users** can't be renamed or deleted. You can find it in **Admin → User Groups**.
-</Note>
+</Info>
 
 What embed users see:
 
@@ -223,9 +224,9 @@ Embed users in Creator Mode can share the workbooks, explorations, dashboards, a
   allowFullScreen
 />
 
-<Note>
+<Info>
   Sharing is scoped to the [embed tenant](#embed-tenant-scoping): users can only share with others in the same tenant, never across tenants.
-</Note>
+</Info>
 
 ## Folders and workbook actions
 

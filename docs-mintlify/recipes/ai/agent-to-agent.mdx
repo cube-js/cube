@@ -109,7 +109,9 @@ def query_cube_agent(
         if not line:
             continue
         message = json.loads(line)
-        if message.get("error"):
+        # Skip errors from earlier turns in the replay; raise on the current
+        # turn's errors and on error lines, which have no `id`
+        if message.get("error") and (in_current_turn or "id" not in message):
             raise RuntimeError(f"Cube agent error: {message['error']}")
         if message.get("id") == "__queued__":
             raise RuntimeError(
@@ -144,7 +146,8 @@ function reads it like this:
   keeps the last full reply.
 - **Failures arrive in the stream.** The response status is `200` even when
   authentication fails or the run stops before it finishes. A line with an
-  `error` field reports it, so the function raises an exception.
+  `error` field reports it, so the function raises an exception. An error
+  from an earlier turn in the replay, such as an interrupted run, is skipped.
 - **A chat answers one question at a time.** A question sent while the chat's
   turn is still running is queued. Its response has a `__queued__` line and no
   answer, and the answer can stream on the earlier question's response, where
