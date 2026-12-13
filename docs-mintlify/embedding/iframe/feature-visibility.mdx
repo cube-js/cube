@@ -111,10 +111,11 @@ question, so the session is the only place to answer it. All default to shown.
 | `showGroupByCube` | The **Group by Cube** / **Group by folder** item in the data pane's more-actions menu. `false` hides the item **and** pins the pane to the grouping it would have defaulted to — by folder when the view defines folders, by cube otherwise. No content is withdrawn either way. |
 
 <Note>
-The [Chat API](/reference/embed-apis/chat-api) has no `settings` object. Its
-`sessionSettings.timezone` means the same as `timezone` here, except that it
-applies whether user time zones are on or off. The Chat API's agent never
-authors workspace content, so it has no `allowChatWorkspaceAuthoring`.
+The [Chat API](/reference/embed-apis/chat-api) takes this object as
+`sessionSettings.settings` and acts on `allowAi` and `timezone` in it. Its own
+`sessionSettings.timezone` wins when both are sent. There, a time zone applies
+whether user time zones are on or off. The Chat API's agent never authors
+workspace content, so `allowChatWorkspaceAuthoring` has no effect there.
 </Note>
 
 ## URL parameters
