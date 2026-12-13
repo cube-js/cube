@@ -92,7 +92,9 @@ rendered YAML][ref-jinja-preview] to check what the macro generates.
 ### Apply it to a cube
 
 Import the macro, and call it once per base measure, at the start of a line in
-the `measures` list:
+the `measures` list. The macro indents the measures it generates by six spaces
+and their SQL by ten, as in the cube files below. If the `measures` items in
+your cube files start at another column, change these numbers in the macro:
 
 ```yaml title="model/cubes/orders.yml"
 {%- import "macros/period_to_date.jinja" as ptd -%}
@@ -163,8 +165,8 @@ This call generates `signups_month_to_date` and `signups_year_to_date`.
 
 ## Query
 
-Query the generated measures by day, with a date range, in the [REST (JSON)
-API][ref-rest-api] or the [SQL API][ref-sql-api]:
+Query the generated measures by day, with a date range, with the [`/v1/load`
+endpoint][ref-load] of the REST (JSON) API or with the [SQL API][ref-sql-api]:
 
 <Tabs>
 <Tab title="REST (JSON) API">
@@ -247,10 +249,9 @@ granularity than the window, such as day, to see it accumulate.
 ## Follow a fiscal or retail calendar
 
 The generated measures follow a fiscal or retail calendar, such as a 4-5-4
-calendar, when queries group by the calendar cube's time dimension. The macro
-needs no change. A [calendar cube][ref-calendar-cubes] can redefine what
-`week`, `month`, `quarter` and `year` mean, and the generated measures use
-those names as their granularity.
+calendar. The macro needs no change. A [calendar cube][ref-calendar-cubes]
+can redefine what `week`, `month`, `quarter` and `year` mean, and the
+generated measures use those names as their granularity.
 See [custom calendars][ref-custom-calendar] for the calendar cube, how a
 `to_date` window behaves over it, and its [pre-aggregation
 requirements][ref-custom-calendar-pre-aggregations].
@@ -295,5 +296,5 @@ queries group by. A query by a time dimension that doesn't define it fails.
 [ref-custom-calendar]: /recipes/data-modeling/custom-calendar
 [ref-custom-calendar-pre-aggregations]: /recipes/data-modeling/custom-calendar#pre-aggregations
 [ref-dynamic-rolling-windows]: /recipes/data-modeling/dynamic-rolling-windows
-[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-sql-api]: /reference/core-data-apis/sql-api

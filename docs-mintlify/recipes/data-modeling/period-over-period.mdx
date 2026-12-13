@@ -10,10 +10,6 @@ period, such as month-over-month or year-over-year growth of orders or revenue.
 You can use it to show whether a metric grows or shrinks, next to the metric
 itself.
 
-Define three measures: the metric, a [time-shift measure][ref-time-shift] that
-gives the metric's value in the previous period, and a measure that divides
-the two.
-
 To let a data consumer choose the interval at query time, see [configurable
 rolling windows][ref-dynamic-rolling-windows]. To compare periods of a retail
 or fiscal calendar, see [custom calendars][ref-custom-calendar].
@@ -24,7 +20,8 @@ The `month_over_month` cube below has two values per month, January to April
 2024:
 
 - `current_month_sum` sums the values.
-- `previous_month_sum` is a [multi-stage measure][ref-multi-stage] with
+- `previous_month_sum` is a [time-shift measure][ref-time-shift]: a
+  [multi-stage measure][ref-multi-stage] with
   [`time_shift`][ref-time-shift-param]. It takes `current_month_sum` and shifts
   it by one month back, so each month gets the previous month's sum.
 - `month_over_month_ratio` divides the two. Multiply by `1.0`, because some
@@ -121,10 +118,11 @@ For year-over-year growth, set the interval to `1 year`.
 
 ## Query
 
-Query the measures by month, in the [REST (JSON) API][ref-rest-api] or the
-[SQL API][ref-sql-api]. Set a date range that covers only the months you want,
-here February to April. Without one, the result also has a January row with no
-previous value, and a May row whose previous value is April's sum:
+Query the measures by month, with the [`/v1/load` endpoint][ref-load] of the
+REST (JSON) API or with the [SQL API][ref-sql-api]. Set a date range that
+covers only the months you want, here February to April. Without one, the
+result also has a January row with no previous value, and a May row whose
+previous value is April's sum:
 
 <Tabs>
 <Tab title="REST (JSON) API">
@@ -179,5 +177,5 @@ is 2.333: February is 133% above January.
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
 [ref-dynamic-rolling-windows]: /recipes/data-modeling/dynamic-rolling-windows
 [ref-custom-calendar]: /recipes/data-modeling/custom-calendar
-[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-sql-api]: /reference/core-data-apis/sql-api
