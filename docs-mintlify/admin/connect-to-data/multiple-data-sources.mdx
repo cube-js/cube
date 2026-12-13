@@ -87,8 +87,7 @@ restarts your development mode so that you can use the data source right away.
 
 When you add the first named data source, the page also sets
 [`CUBEJS_DATASOURCES`](#under-the-hood), the list of data sources Cube accepts
-queries for. So before it saves, the page shows the list and asks you to
-confirm it. The list holds the data sources set up on this page and the ones
+queries for. So before it saves, you confirm the list in a dialog. The list holds the data sources set up on this page and the ones
 your data model uses. It leaves out a data source whose driver fails to load
 while the page reads the data model.
 
@@ -105,8 +104,8 @@ serves:
 3. Add the data source again. The page keeps every name the variable lists.
 
 If the page can't read which data sources your data model uses, for example
-because the deployment isn't running, it says so, and the list holds only the
-data sources set up on this page.
+because the deployment isn't running, you see a message in the dialog, and the
+list holds only the data sources set up on this page.
 
 ## Edit or delete a data source
 
@@ -229,14 +228,14 @@ Variables that tune a data source take the prefix too, such as
 the `analytics` data source.
 
 The query timeout, [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout] without
-the prefix, applies to every data source. Some drivers of a named data source,
-such as Postgres, Snowflake and BigQuery, also read
+the prefix, applies to every data source. For a named data source of some
+types, such as Postgres, Snowflake and BigQuery, the driver also reads
 `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, which defaults to `10m`. A query to that
 data source stops at whichever timeout is shorter. To let it run longer than 10
 minutes, raise the [query timeout](/docs/data-modeling/configuration#query-timeout)
 and set `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` in
-[**Settings → Environment variables**][ref-env-vars]. See
-[Limitations](/docs/data-modeling/configuration#limitations).
+[**Settings → Environment variables**][ref-env-vars]. See the
+[query timeout limitations](/docs/data-modeling/configuration#limitations).
 
 A data source can also build its pre-aggregations over a connection of its
 own, with the `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_*` variables: see
