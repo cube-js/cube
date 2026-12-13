@@ -196,10 +196,11 @@ gcloud projects add-iam-policy-binding $PROJECT_ID \
 
 ### Let Cube use the default compute service account {#step-4-grant-service-account-user-permissions}
 
-Cube's service account also needs the **Service Account User** role
+Cube's node pools run as a service account that Cube creates in your project.
+Cube's service account still needs the **Service Account User** role
 (`roles/iam.serviceAccountUser`) on the project's default Compute Engine
-service account, to create GKE clusters whose nodes run as that account. With
-`PROJECT_ID` and `CUBE_SA` set as in the previous step, run:
+service account, because GKE uses it for the default node pool it creates with
+each cluster. With `PROJECT_ID` and `CUBE_SA` set as in the previous step, run:
 
 ```bash
 # Get the project number
