@@ -253,9 +253,9 @@ request headers, commonly to 8–16 KB, and the token travels in a header. For
 these cases, the Chat API accepts the security context in the request body as
 `sessionSettings.securityContext`, up to 64 KB (65,536 bytes of JSON).
 
-This is turned off by default. To turn it on for your account, contact the Cube
-team. Until then, Cube ignores a `sessionSettings.securityContext` sent with a
-Cube token.
+This is turned off by default. To turn it on for your account, contact the
+[Cube support team](/admin/account-billing/support). Until then, Cube ignores a
+`sessionSettings.securityContext` sent with a Cube token.
 
 ```javascript
 const cubeToken = jwt.sign(
@@ -333,14 +333,15 @@ All fields are optional, except `sessionSettings` with
 | `chatId` | string | The thread to send the message to: `state.chatId` from the `__cutoff__` frame of an earlier response. Omit it to start a new thread. |
 | `messageId` | string | Your ID for the message, in the format `<timestamp>-message`, where `<timestamp>` is a Unix time in milliseconds with 13 or more digits, e.g. `1717500000000-message`. Makes the request [idempotent](#idempotency). |
 | `images` | array | Images to send with the message, each `{ mimeType, data, name }`: the MIME type, such as `image/png`, the base64-encoded image without a `data:` prefix, and an optional file name. |
-| `sessionSettings` | object | The user the request acts for. Required with an API key. With a Cube token, the user comes from the token, and only `securityContext` and `timezone` are used. |
+| `sessionSettings` | object | The user the request acts for. Required with an API key. With a Cube token, the user comes from the token, and only `securityContext`, `timezone` and `settings.timezone` are used. |
 | `sessionSettings.externalId` | string | ID of a user of your application, lowercase with no leading or trailing whitespace. Send `externalId` or `internalId`. |
 | `sessionSettings.internalId` | string | Username of an existing Cube user. The agent uses that user's own permissions, so `userAttributes`, `groups` and `securityContext` are rejected with it. |
 | `sessionSettings.email` | string | The user's email address. |
 | `sessionSettings.userAttributes` | array | [User attributes](#user-attributes) as `{ name, value }` pairs. |
 | `sessionSettings.groups` | string[] | Names of the groups the user belongs to. |
 | `sessionSettings.securityContext` | object | The security context of the agent's queries for this user. With a Cube token, see [Security context in the request body](#security-context-in-the-request-body). |
-| `sessionSettings.timezone` | string | The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube never infers it from `securityContext` or `userAttributes`. Without a usable value, queries run in the account-wide time zone while [user time zones](/admin/time-zones#turn-it-on) are on, and in the deployment's default time zone while they're off. |
+| `sessionSettings.timezone` | string | The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube never infers it from `securityContext` or `userAttributes`. Without a usable value, `settings.timezone` applies. Without either, queries run in the account-wide time zone while [user time zones](/admin/time-zones#turn-it-on) are on, and in the deployment's default time zone while they're off. |
+| `sessionSettings.settings` | object | The [session settings](/embedding/iframe/feature-visibility#session-settings) that [Generate Session][ref-generate-session] takes. The Chat API acts on two of them. `allowAi: false` refuses the request with an [authentication and session error](#errors), and without `allowAi` the account's **Allow AI features in embeds** setting decides. `timezone` applies when `sessionSettings.timezone` has no usable value. With a Cube token, only `timezone` is used. |
 | `activeBranchName` | string | The branch of the deployment to run the agent's queries against. Omit it to use production. |
 | `isDefaultBranch` | boolean | Whether `activeBranchName` is the production branch. Defaults to `false` when `activeBranchName` is set, and to `true` when it isn't. |
 | `streamRunStatus` | boolean | Set to `true` to get the setup phase of the turn as `__status__` frames. See [Run status](#run-status). Defaults to `false`. |
@@ -1194,10 +1195,11 @@ fails after it has started. An error line has only an `error` field, and the
 
 ## Limitations
 
-- Each embed tenant can have up to 50,000 external users. Chat API users belong
-  to the same embed tenant as the users that
-  [Generate Session][ref-generate-session] creates without an `embedTenantName`,
-  and count toward its limit. To raise the limit, contact support.
+- Each [embed tenant](/reference/embed-apis/generate-session#embed-tenant-admin-api)
+  can have up to 50,000 external users. Chat API users belong to the default
+  embed tenant, the one [Generate Session][ref-generate-session] uses when you
+  omit `embedTenantName`, and count toward its limit. To raise the limit,
+  contact the [Cube support team](/admin/account-billing/support).
 
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-jwt-auth]: /embedding/authentication/jwt

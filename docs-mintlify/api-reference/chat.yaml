@@ -572,8 +572,6 @@ components:
             already exist and must not be external. An email is a common username form but is not
             required. Either `externalId` or `internalId` is required.
           type: string
-        publicDashboardId:
-          type: string
         securityContext:
           description: >-
             Custom security context object for Cube queries. Not allowed together with `internalId`.
@@ -594,7 +592,22 @@ components:
           description: >-
             The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube
             never infers it from `securityContext` or `userAttributes`. Without it, or with a value
-            Cube can't use, queries run in the account-wide time zone while user time zones are on,
-            otherwise in the deployment's default time zone. Read with either authentication method.
+            Cube can't use, `settings.timezone` applies. Without either, queries run in the
+            account-wide time zone while user time zones are on, otherwise in the deployment's
+            default time zone. Read with either authentication method.
           type: string
+        settings:
+          description: >-
+            The [session settings](/embedding/iframe/feature-visibility#session-settings) that
+            Generate Session takes. The Chat API acts on two of them. `allowAi: false` refuses the
+            request with an authentication and session error, and without `allowAi` the account's
+            **Allow AI features in embeds** setting decides. `timezone` applies when
+            `sessionSettings.timezone` has no usable value. With Cube token authentication, only
+            `timezone` is used.
+          properties:
+            allowAi:
+              type: boolean
+            timezone:
+              type: string
+          type: object
       type: object

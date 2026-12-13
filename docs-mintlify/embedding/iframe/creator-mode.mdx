@@ -107,7 +107,7 @@ To turn AI off for one customer only, pass `allowAi: false` in `settings` when y
   <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-dark.png" alt="AI chat section under Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
 </Frame>
 
-The agent creates and modifies workbooks, explorations, and dashboards only in Creator Mode sessions. In a session for an `externalId` user minted without `creatorMode: true` — an embedded dashboard, an [embedded chat](/embedding/iframe/analytics-chat), or a [Chat API](/reference/embed-apis/chat-api) session — it can answer questions with queries, tables, and charts, but it does not save them.
+The agent creates and modifies workbooks, explorations, and dashboards only in Creator Mode sessions. In a session for an `externalId` user minted without `creatorMode: true`, such as an embedded dashboard or an [embedded chat](/embedding/iframe/analytics-chat), the agent can answer questions with queries, tables, and charts, but it doesn't save them. The [Chat API](/reference/embed-apis/chat-api) agent never saves workspace content, for any user.
 
 See [AI session settings][ref-ai-session-settings] for the full list of AI-related keys, including `allowChatWorkspaceAuthoring`: set it to `false` to keep the agent from creating or modifying workbooks, explorations, or dashboards, even in a Creator Mode session.
 
