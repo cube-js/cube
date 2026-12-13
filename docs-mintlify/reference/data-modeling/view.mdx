@@ -77,9 +77,11 @@ view(`extended_orders`, {
 </CodeGroup>
 
 The child view also gets the parent's [`cubes`](#cubes) includes,
-[measures](#measures), [dimensions](#dimensions), [folders](#folders),
-[access policies](#access_policy) and [default filters](#default_filters), and
-each other parameter that it doesn't set. So you can define a view measure once
+[measures](#measures), [dimensions](#dimensions), [segments](#segments),
+[folders](#folders) and [access policies](#access_policy), with its own added to
+them. It also gets each other parameter that it doesn't set, such as
+[`default_filters`](#default_filters): a child view that sets its own
+`default_filters` replaces the parent's. So you can define a view measure once
 and reuse it in other views. See [Reusing a view measure across
 views][ref-recipe-reuse-view-measures].
 
@@ -315,10 +317,9 @@ When the view is selected, these filters are added as regular filters that
 data consumers can change or remove.
 
 Unlike [`default_filters`](#default_filters), which apply to every query
-against the view, `default_ui_filters` are only a starting point. Queries
-through APIs and other visualization tools don't get them. They apply to new
-queries only: changing them in the data model doesn't change existing queries
-or saved explorations.
+against the view, queries through APIs and other visualization tools don't get
+`default_ui_filters`. These filters apply to new queries only: changing them in
+the data model doesn't change existing queries or saved explorations.
 
 Each entry has a `member` (a dimension or measure exposed by the view), an
 `operator`, and a list of `values`, or a single `value`. The null and empty checks take no value. A `top n` or
@@ -462,8 +463,8 @@ invalid when:
 
 - its operator or value isn't recognized;
 - a `between` entry doesn't have exactly two bounds;
-- a `top n` or `bottom n` entry doesn't have a whole number of at least 1 in
-  `value`, or a measure of the same view in `measure`.
+- a `top n` or `bottom n` entry lacks a whole number of at least 1 in
+  `value`, or lacks a measure of the same view in `measure`.
 
 ### `cubes`
 
@@ -592,8 +593,7 @@ A view defines its own surface, so included members don't inherit the
 `public: false` on the cube is listed in [`/v1/meta`][ref-meta] and can be
 queried through the view. Use `excludes` to keep such members out of the view.
 
-A view takes hierarchies only from its cubes, through `includes`. A view's own
-`hierarchies` parameter is ignored.
+A view's own `hierarchies` parameter is ignored.
 
 #### `alias`
 
