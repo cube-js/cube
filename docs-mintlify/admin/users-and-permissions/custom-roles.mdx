@@ -147,8 +147,7 @@ and Explorer. Uncheck that action to unlock them.
 
 ### Global permissions
 
-Global permissions apply to the whole account. Check any number of them on the
-**Global permissions** card.
+Check any number of global permissions on the **Global permissions** card.
 
 <Frame>
   <img
@@ -216,10 +215,9 @@ at sign-in.
 
 ### Deployment permissions
 
-Deployment permissions grant actions on deployments. A role can have any number
-of **deployment policies**, each on its own card. Click **Add deployment
-policy** to add one. To remove one, open its **Policy options** menu and click
-**Remove**.
+A role can have any number of **deployment policies**, each on its own card.
+Click **Add deployment policy** to add one. To remove one, open its **Policy
+options** menu and click **Remove**.
 
 When you save the role, the builder drops any policy with no actions, and any
 policy set to **Specific deployments** with no deployments picked.
@@ -397,8 +395,11 @@ For a data engineer who edits the data model of one deployment and nothing else.
 ## Assigning roles to users
 
 1. Go to **Admin → Users**.
-2. Change the user's role in the users table, or open the user's page.
-3. Add one or more custom roles.
+2. Open the **Role** picker in the user's row, or on the user's page.
+3. Check one or more custom roles. The user keeps their built-in role, such as
+   Explorer. Picking a different built-in role replaces it.
+
+The change is saved when the picker closes.
 
 See [Manage users][ref-manage-users] for more.
 
