@@ -113,9 +113,9 @@ has a check mark (**Rebuild in this format**), to rebuild the app after many
 edits have changed its layout. A rebuild is one agent turn, so one **Undo**
 brings back the app as it was.
 
-You can't change the type or the format while the agent is working, or while
-the code editor has changes you haven't run. You can also name a format in a
-prompt, for example "present the Q3 review as slides".
+You can't change the type or the format while the agent is working, or while the
+app editor's **Code** mode has changes you haven't run. You can also name a
+format in a prompt, for example "present the Q3 review as slides".
 
 ## Build the app with the agent
 
@@ -161,22 +161,26 @@ Cube's [relative date ranges][ref-relative-date-range]: _Last 7 days_ is the
 seven days that ended yesterday, and _This month_ is the whole calendar month.
 
 A filter in the app changes only the charts that the agent connected to it. A
-card that one of the app's filters doesn't change shows a filter icon with a line
-through it. Hover over the icon to see the filters that don't apply, for example
-_Not filtered by Region_. A missing icon doesn't prove that a chart follows
-every filter: charts outside a card, and apps built with older components, don't
-show it. Hover over a filter, or tab to it, to outline the charts
-it changes and fade the others. To make a chart follow a filter, ask the agent,
-for example "make every chart respond to the Region filter".
+card that one of the app's declared filters doesn't change shows a filter icon
+with a line through it. The agent declares each filter it adds with
+[`declarePageFilters()`][ref-components-module]. Hover over the icon to see the
+filters that don't apply, for example _Not filtered by Region_. A missing icon
+doesn't prove that a chart follows every filter. Charts outside a card never
+show it, and neither do apps built with older components. A filter the app
+doesn't declare, such as one you add in **Code** without `declarePageFilters()`,
+puts the icon on no card. Hover over a filter, or tab to it, to outline the
+charts it changes and fade the others. To make a chart follow a filter, ask the
+agent, for example "make every chart respond to the Region filter".
 
 {/* TODO: screenshot — app card with the filter icon and its "Not filtered by" tooltip */}
 
 ### Change one element with the agent {#point-the-agent-at-an-element}
 
-To change one chart, card or table, click it in **Preview**. The chat
-opens with the element attached to your message, so you can write "make this a
-bar chart" without naming the chart. The agent changes that element, keeps the
-rest of the app as it is, and names anything else it had to change.
+To change one chart, card or table, click it in the app editor's **Preview**
+mode. The chat opens with the element attached to your message, so you can write
+"make this a bar chart" without naming the chart. The agent changes that
+element, keeps the rest of the app as it is, and names anything else it had to
+change.
 
 <Frame>
   <img
@@ -461,7 +465,9 @@ app's author to fix it, or, in the app editor, see
 
 ### Dashboard apps aren't available here
 
-Apps aren't set up for this environment. Contact your administrator.
+The Cube Cloud environment you use has no domain set up for serving apps, so no
+app runs in it. That isn't a setting you can change in Cube Cloud. Contact the
+[Cube support team][ref-support] to set it up.
 
 ## Limitations {#preview-limitations}
 
@@ -483,6 +489,7 @@ Apps aren't set up for this environment. Contact your administrator.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-components]: /docs/explore-analyze/apps/components
+[ref-components-module]: /docs/explore-analyze/apps/components#app-cube-module
 [ref-current-period]: /docs/explore-analyze/apps/components#current-period
 [ref-chart-choice]: /docs/explore-analyze/apps/components#how-the-agent-picks-charts
 [ref-read-report-data]: /docs/explore-analyze/apps/components#read-report-data
@@ -514,3 +521,4 @@ Apps aren't set up for this environment. Contact your administrator.
 [ref-automations]: /docs/explore-analyze/automations/create
 [ref-dashboard-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-relative-date-range]: /reference/core-data-apis/rest-api/query-format#relative-date-range
+[ref-support]: /admin/account-billing/support

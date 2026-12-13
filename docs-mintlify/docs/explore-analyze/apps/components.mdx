@@ -9,7 +9,7 @@ such as charts, KPI cards and maps, from a library into `app/components/`, where
 you can change them for this app. This page lists both, for when you
 [edit an app's code][ref-code] or ask the agent for a specific change.
 
-## The `app/_cube.js` module
+## The `app/_cube.js` module {#app-cube-module}
 
 | Export | What it is |
 | --- | --- |
@@ -27,6 +27,8 @@ you can change them for this app. This page lists both, for when you
 | `d3` | The D3 library that the charts are drawn with. |
 | `cube` | The same data as promises: `cube.getReports()`, `cube.getReportData()` and `cube.getDimensionValues()`. |
 | `BaseCombobox`, `BaseTabs`, `atlas`, `topojson` | What the library's `Combobox`, `Tabs` and maps are built on. |
+
+An app's entry file renders the app into the page with `createRoot`:
 
 ```js
 import { React, createRoot } from 'app/_cube.js';
@@ -262,28 +264,19 @@ such as every tab's content or every collapsed section. `useCapture()` returns
 In a PDF, each element with the `data-app-page` attribute starts a new page, as
 each slide of a slide deck does.
 
-```js
-import { useCapture } from 'app/_cube.js';
-```
-
 ## Certification marker
 
-The `CertifiedMarker` component in `app/components/CertifiedMarker.js` shows
-the marker of a [certified workbook][ref-certified]. It renders nothing outside
-presentation mode and files, in files for embed users, and when the workbook
-isn't certified. If the app has no `CertifiedMarker.js`, ask the agent to add
-the certification marker.
+The `CertifiedMarker` component in `app/components/CertifiedMarker.js` shows the
+marker of a [certified workbook][ref-certified]. It renders only in presentation
+mode and in downloaded or delivered files. It renders nothing in files for embed
+users, or when the workbook isn't certified. If the app has no
+`CertifiedMarker.js`, ask the agent to add the certification marker.
 
-To draw your own marker, call `useCertification()`. It returns
-`{ label, description }`, such as
-`{ label: 'Certified', description: 'Certified by Jane Doe on Nov 12, 2026' }`,
-or `null` in the same cases. While `useCapture()` returns `true`, show
-`description` as text, because a file has no tooltip.
-
-```js
-import { useCertification } from 'app/_cube.js';
-import { CertifiedMarker } from 'app/components/CertifiedMarker.js';
-```
+To draw your own marker, call `useCertification()`. It returns `{ label,
+description }`, such as `{ label: 'Certified', description: 'Certified by Jane
+Doe on Nov 12, 2026' }`, or `null` whenever `CertifiedMarker` renders nothing.
+While `useCapture()` returns `true`, show `description` as text, because a file
+has no tooltip.
 
 ## Filters from the embedding page
 
@@ -295,10 +288,6 @@ filled in. For example, `f_orders.status={"value":"completed"}` becomes
 `{ member: "orders.status", type: "equals", value: "completed" }`. The array is
 empty when the page sets no filters, and a component that calls it re-renders
 when the page sends new filters.
-
-```js
-import { useHostFilters } from 'app/_cube.js';
-```
 
 A report that can't take a filter fails to load instead of showing unfiltered
 numbers. That's a report on a view without the filter's dimension, or a Python
