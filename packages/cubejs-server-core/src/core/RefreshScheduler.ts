@@ -821,7 +821,8 @@ export class RefreshScheduler {
     compilerApi: CompilerApi,
     queryingOptions: ScheduledRefreshQueryingOptions
   ) {
-    await (await this.serverCore.getOrchestratorApi(context)).markRefreshActive();
+    const orchestratorApi = await this.serverCore.getOrchestratorApi(context);
+    await orchestratorApi.markRefreshActive();
 
     const queriesCache = this.refreshQueriesCacheFor(context, queryingOptions);
     let endReached = false;
@@ -832,7 +833,12 @@ export class RefreshScheduler {
     } finally {
       // Workers split the partitions but each one checks every partition of a group, so one does it
       if (queryingOptions.workerIndices.includes(0)) {
-        const key = JSON.stringify([this.instanceId(compilerApi), context.securityContext, queryingOptions.timezones]);
+        const key = JSON.stringify([
+          this.instanceId(compilerApi),
+          this.instanceId(orchestratorApi),
+          context.securityContext,
+          queryingOptions.timezones,
+        ]);
         const updatedAt = this.refreshGroupSnapshotUpdatedAt.get(key);
         const now = Date.now();
         // A pass that stops to wait for a build updates at most once per interval, not to delay the build
@@ -1200,7 +1206,19 @@ export class RefreshScheduler {
       partitionsWithDependencies.flatMap(({ partitions, dependencies }) => dependencies.concat(partitions))
     ));
     const dataSources = R.uniq(descriptions.map(({ dataSource }) => dataSource || 'default')).sort();
-    const compilerApi = await this.serverCore.getCompilerApi(context);
+    let compilerApi: CompilerApi;
+
+    try {
+      compilerApi = await this.serverCore.getCompilerApi(context);
+    } catch (e: any) {
+      // Nobody awaits the watch, so its errors end here
+      this.serverCore.logger('Refresh Group Snapshot Error', {
+        error: e.stack || e.toString(),
+        securityContext: context.securityContext,
+        requestId: context.requestId,
+      });
+      return;
+    }
     const key = JSON.stringify([
       this.instanceId(compilerApi),
       this.instanceId(orchestratorApi),

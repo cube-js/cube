@@ -285,8 +285,10 @@ To switch to a new load before the next run:
 
 <Steps>
 <Step title="Wait for the new value">
-Wait until `every` has passed since the load finished, so that the build reads
-the new value.
+Wait until the `every` of the group's `watermark` has passed since the load
+finished, so that the build reads the new value. Without `every`, that's 10
+seconds, or 2 minutes on the data sources listed under
+[`refresh_key`](/reference/data-modeling/cube#refresh_key).
 </Step>
 <Step title="Pick a security context">
 If your data model depends on the security context, pick one with **Security

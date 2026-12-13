@@ -1815,6 +1815,23 @@ cubes:
     expect(update.mock.calls.map(args => args[1])).toEqual(expect.arrayContaining([compilerApi, otherCompilerApi]));
   });
 
+  test('A queue watch whose compiler lookup fails logs the error instead of rejecting', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    const { refreshScheduler, serverCore } = setupScheduler({ repository: repositoryWithRefreshGroup, skipAssertSecurityContext: true });
+    const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-watch-compiler-error' };
+    const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
+    const preAggregations = await refreshScheduler.preAggregationPartitions(ctx, {
+      timezones: ['UTC'],
+      preAggregations: [{ id: 'Orders.daily' }],
+    });
+    jest.spyOn(serverCore, 'getCompilerApi').mockRejectedValue(new Error('compiler failed'));
+
+    // Nobody awaits the watch, so a rejection would be unhandled
+    await expect(refreshScheduler.updateRefreshGroupsAfterQueue(ctx, orchestratorApi, ['UTC'], preAggregations))
+      .resolves.toBeUndefined();
+    expect(refreshScheduler.manualBuildQueueWatches.size).toBe(0);
+  });
+
   test('A manual build of pre-aggregations in no refresh group checks no group', async () => {
     process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
     process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
