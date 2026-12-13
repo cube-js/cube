@@ -1,9 +1,14 @@
 ---
 title: Rules
-description: Define instructions in your data model repository that guide the agent's behavior.
+description: Write rules in your data model repository to teach the agent your business definitions, defaults and conventions.
 ---
 
-Rules are instructions that guide the agent's behavior — encoding business definitions, calculation methods, domain terminology, and analytical approaches the agent should follow when answering questions.
+Rules are standing instructions for the agent, written in your data model
+repository. Use them to teach the agent what it can't learn from the data model:
+business definitions, defaults such as the fiscal calendar or the currency,
+naming conventions, and which view to use for a topic. The agent gets them on
+its own when they apply, so users get consistent answers without repeating the
+same context.
 
 <iframe
   width="100%"
@@ -15,167 +20,223 @@ Rules are instructions that guide the agent's behavior — encoding business def
   allowFullScreen
 />
 
-Rules are configured as code in your [data model repository](/admin/ai#agent-configuration), alongside your cubes and views. This enables version control, code review, and consistent behavior across environments.
+Rules live in the [`agents/` directory](/admin/ai#agent-configuration) next to
+your cubes and views, so you change, review and ship them like the rest of the
+data model.
 
-## Rule types
+## Adding a rule {#defining-rules}
 
-| Type              | When applied                                                                                  | Best for                                                              |
-|-------------------|-----------------------------------------------------------------------------------------------|------------------------------------------------------------------------|
-| `always`          | Injected into every agent interaction.                                                        | Fundamental business definitions, default calculations, domain terms. |
-| `agent_requested` | Conditionally applied when the agent determines the rule is relevant to the current request. | Scenario-specific guidance, specialized analysis methods.             |
+Create a Markdown file under `agents/rules/`, one file per rule. The frontmatter
+between the `---` lines sets the rule's [type](#rule-types), and the body is the
+instruction:
 
-For `agent_requested` rules, the `description` field is what the agent matches against the user's request to decide whether the rule is relevant — write it as a short summary of when this rule applies. `always` rules don't need a `description` since they're injected into every interaction regardless.
-
-## Defining rules
-
-Rules are defined as Markdown files under `agents/rules/`. Each rule lives in its own file: the YAML frontmatter holds metadata, and the Markdown body is the rule prompt.
-
-```markdown
-<!-- agents/rules/fiscal-year.md -->
+```markdown agents/rules/fiscal-year.md
 ---
 type: always
 ---
-Always use fiscal year starting April 1st when analyzing dates.
-Q1 is April–June, Q2 is July–September, Q3 is October–December, Q4 is January–March.
+Our fiscal year starts on April 1. When the user says "this year", "last year"
+or names a quarter, use fiscal periods: Q1 is April to June. Say in one line that
+the answer uses fiscal periods.
 ```
 
-For `agent_requested` rules, add a `description` so the agent can decide when the rule applies:
+The file name is the rule's name: `fiscal-year.md` defines `fiscal-year`. Two rules of
+one agent can't have the same name. Subfolders don't change the name.
 
-```markdown
-<!-- agents/rules/cart-abandonment.md -->
+The agent reads rules when each answer starts. Cube caches the agent
+configuration for about 30 seconds, so a change can take a minute or so to reach
+the agent, and the first message after it can still get the previous version.
+
+To try a rule before your users get it, save it in
+[development mode](/docs/data-modeling/dev-mode) and chat with the agent while you
+are on that branch. Chat uses the rules from the branch you're on. Merge the
+branch to your production branch to apply the rule for everyone. Testing on a
+branch also catches mistakes in the file: an invalid file under `agents/` stops
+the data model from compiling (see
+[Troubleshooting](#no-rules-apply-after-a-change)).
+
+All frontmatter properties are listed in the
+[reference](#frontmatter-properties) below.
+
+## Rule types
+
+Each rule has a `type` that decides when the agent gets it:
+
+| Type              | When the agent gets it                                       | Use it for                                                     |
+|-------------------|--------------------------------------------------------------|----------------------------------------------------------------|
+| `always`          | With every message.                                          | Definitions and defaults that apply to most questions.         |
+| `agent_requested` | When it's among the five rules closest in meaning to the user's message. | Guidance for one kind of analysis, which most questions don't need. |
+
+For `agent_requested` rules, Cube compares the user's latest message with each
+rule's `description` and text, and gives the agent the five closest rules.
+There's no minimum similarity, so with five or fewer `agent_requested` rules, the
+agent gets all of them with every message. Rules that the user's
+[conditions](#limiting-a-rule-to-some-users) exclude are left out before the
+comparison, and `always` rules don't count toward the five.
+
+Write the `description` as the situation the rule covers, with the words your
+users use:
+
+```markdown agents/rules/cart-abandonment.md
 ---
-description: "Apply when the user asks about cart abandonment"
 type: agent_requested
+description: Apply when the user asks about cart abandonment or checkout drop-off.
 ---
-For cart abandonment analysis, segment by device type and traffic source.
+For cart abandonment, segment by device type and traffic source, and compare
+with the same period last year.
 ```
 
-Files placed under a `rules/` directory are treated as rules automatically — no `kind` property is required. The `name` is inferred from the file name (e.g., `fiscal-year.md` → `fiscal-year`).
-
-### Frontmatter properties
-
-| Property      | Type   | Required | Description                                                                                                                      |
-|---------------|--------|:--------:|----------------------------------------------------------------------------------------------------------------------------------|
-| `name`        | string | No       | Unique identifier. Inferred from the file name if omitted.                                                                      |
-| `description` | string | No       | Required for `agent_requested` rules — used by the agent to decide when the rule applies. Optional and unused for `always` rules. |
-| `type`        | string | Yes      | Either `always` or `agent_requested`.                                                                                            |
-| `prompt`      | string | No       | Rule prompt. Falls back to the Markdown body if omitted.                                                                         |
-| `conditions`  | list   | No       | Applies the rule only to users who meet all of them. See [Limiting a rule to some users](#limiting-a-rule-to-some-users).        |
-
-### Inlining rules in YAML
-
-You can also inline rules directly in `agents/config.yml` under a `rules` key:
-
-```yaml
-# agents/config.yml
-rules:
-  - name: fiscal-year
-    prompt: "Always use fiscal year starting April 1st when analyzing dates."
-    type: always
-
-  - name: efficiency-analysis
-    description: "Apply when the user asks about sales efficiency"
-    prompt: "When analyzing sales efficiency, calculate as deal size divided by sales cycle length."
-    type: agent_requested
-```
-
-Inline rules accept the same properties as Markdown rules — `name`, `description`, `prompt` (required), `type` (required), and `conditions`.
-
-<Note>
-Rules inlined at the root of `agents/config.yml` are attached to the implicit `auto` space and applied to the default agent in a [single-agent setup](/admin/ai). In a [multi-agent setup](/admin/ai/multi-agent), attach rules to a specific space by inlining them under that space's `rules` key (or by placing Markdown files under `agents/rules/<space-name>/`).
-</Note>
+Only the latest message is matched, so a follow-up such as "and last month?"
+may not bring the rule back. Make a rule `always` if it must hold for a whole
+conversation. Every `always` rule goes into every answer for the users it
+applies to, so keep them short.
 
 ## Limiting a rule to some users
 
-By default, a rule applies to every user of the agent. Add `conditions` to apply it only to users who meet all of them — for example, one client's naming conventions in a deployment that serves several clients through [signed embedding](/embedding/iframe/auth/signed).
+By default, a rule applies to everyone who uses the agent. Add `conditions` to
+apply it only to users who meet all of them. For example, a deployment that
+serves several clients through [signed embedding](/embedding/iframe/auth/signed)
+can give one client's users its own naming conventions:
 
-```markdown
-<!-- agents/rules/acme-campaigns.md -->
+```markdown agents/rules/acme-campaigns.md
 ---
 type: always
 conditions:
   - user_attribute: marketplace_id
     values: ["acme", "acme-eu"]
-  - groups: [analysts, managers]
 ---
 Campaigns named `us#...` are US campaigns.
 ```
 
-| Condition                             | Holds when                                                                                  |
-|---------------------------------------|---------------------------------------------------------------------------------------------|
-| `user_attribute` + `values`           | The user's [attribute](/admin/users-and-permissions/user-attributes) equals one of `values`. |
-| `group`                               | The user is in this [group](/admin/users-and-permissions/user-groups).                      |
-| `groups`                              | The user is in any of these groups.                                                         |
+| Condition                   | Holds when                                                                                   |
+|-----------------------------|----------------------------------------------------------------------------------------------|
+| `user_attribute` + `values` | The user's [attribute](/admin/users-and-permissions/user-attributes) equals one of `values`. Use `email` to match the user's email. |
+| `group`                     | The user is in this [group](/admin/users-and-permissions/user-groups).                       |
+| `groups`                    | The user is in any of these groups.                                                          |
 
-- Conditions see the same user attributes and groups as [access policies](/docs/data-modeling/data-access-policies). A user without the attribute or group doesn't get the rule.
-- `values` are strings. Quote numbers and booleans (`"00123"`, `"true"`) — YAML would read an unquoted `00123` as `123`.
-- Only `conditions` limits a rule. Any other key on a rule without `conditions`, such as `marketplace_id: acme`, is ignored, and the rule applies to everyone.
+To require two things, such as one client's users who are also in the
+`analysts` group, list two conditions: a user must meet every condition in the
+list.
+
+- Conditions see the same user attributes and groups as
+  [access policies](/docs/data-modeling/data-access-policies). A user without the
+  attribute or group doesn't get the rule.
+- `values` are strings. Quote numbers and booleans, such as `"00123"` or
+  `"true"`: an unquoted one fails validation.
+- Only `conditions` limits a rule. On a rule without `conditions`, a key such as
+  `marketplace_id: acme` is ignored, and the rule applies to everyone. A key that
+  looks like a misplaced condition, such as `groups` or `user_attribute`, fails
+  validation.
+- A rule with `conditions` doesn't replace a general rule on the same topic:
+  users who meet the conditions get both (see
+  [Resolving conflicts](#resolving-conflicts)).
 
 <Warning>
-Conditions decide which instructions the agent receives; they don't restrict data. Use [access policies](/docs/data-modeling/data-access-policies) to control what each user can query.
+
+Conditions decide which instructions the agent gets. They don't restrict data:
+use [access policies](/docs/data-modeling/data-access-policies) to control what
+each user can query.
+
 </Warning>
+
+## Inlining rules in YAML
+
+You can also list rules in `agents/config.yml` under a `rules` key. An inline
+rule needs a `name`, and its instruction goes in `prompt`:
+
+```yaml agents/config.yml
+rules:
+  - name: fiscal-year
+    type: always
+    prompt: Our fiscal year starts on April 1.
+
+  - name: sales-efficiency
+    type: agent_requested
+    description: Apply when the user asks about sales efficiency.
+    prompt: Calculate sales efficiency as deal size divided by sales cycle length.
+```
+
+Rules at the root of `agents/config.yml` belong to the agent of a single-agent
+setup, the [**Auto**](/admin/ai/multi-agent#default-agent-and-auto) agent. In a [multi-agent setup](/admin/ai/multi-agent), list them under the
+`rules` key of a space instead.
 
 ## Writing effective rules
 
-Good rules are specific, actionable, and encode context the agent wouldn't otherwise know about your business.
+A good rule tells the agent something specific it can't know from the data
+model, and says what to do:
 
-**Do:**
-- "Customer churn rate is customers lost ÷ total customers at the start of the period."
-- "When analyzing quarterly performance, always compare against the same quarter of the previous year."
-- "Our fiscal year starts in October."
+- "Customer churn rate is customers lost divided by customers at the start of
+  the period."
+- "When comparing quarters, compare with the same quarter of the previous year."
+- "Report amounts in EUR unless the user names a currency."
 
-**Don't:**
-- "Be helpful." (too vague)
-- "Always be accurate." (redundant)
-- "Consider all factors." (too broad)
+Instructions such as "be helpful", "be accurate" or "consider all factors" don't
+change the agent's answers.
 
-### Domain examples
-
-**E-commerce:**
-
-```markdown
-<!-- agents/rules/customer-lifetime-value.md -->
----
-type: always
----
-Customer lifetime value equals average order value × purchase frequency × customer lifespan.
-```
-
-```markdown
-<!-- agents/rules/cart-abandonment.md -->
----
-description: "Apply when the user asks about cart abandonment"
-type: agent_requested
----
-For cart abandonment analysis, segment by device type and traffic source.
-```
-
-**SaaS:**
-
-```markdown
-<!-- agents/rules/mrr-growth.md -->
----
-type: always
----
-MRR growth rate excludes one-time charges and setup fees.
-```
-
-```markdown
-<!-- agents/rules/churn-segmentation.md -->
----
-description: "Apply when the user asks about churn analysis"
-type: agent_requested
----
-When analyzing churn, distinguish between voluntary and involuntary churn.
-```
+Put one instruction in each rule, and name views and members exactly as the
+data model does. A calculation, a filter that every query needs, or the meaning
+of a member belongs in the data model, as a measure, a segment or a
+`description`, where every tool that queries Cube sees it.
 
 ## Resolving conflicts
 
-When multiple rules could apply, follow these guidelines:
+Rules take precedence over the agent's other instructions. Cube doesn't rank
+rules against each other: the agent gets every rule that applies as one list.
 
-1. **Review existing rules** before adding new ones to avoid contradictions.
-2. **Use specific triggers** in `agent_requested` rules so the agent knows when each rule applies.
-3. **Prefer specificity over breadth** — narrowly scoped rules override broader defaults more cleanly.
-4. **Test rule combinations** with sample queries before relying on them.
+- **Two rules that disagree** leave the agent to guess. Before you add a rule,
+  check the existing ones, and change a rule rather than add one that
+  contradicts it.
+- **A rule limited with `conditions`** doesn't replace a general rule. Users who
+  meet the conditions get both, so say in the narrower rule which instruction it
+  replaces for them.
 
-If two `always` rules directly contradict each other, the agent will surface the conflict in its response. Resolve such conflicts by editing the rules in your repository and redeploying.
+Because rules come first, an `always` rule can correct what the agent picks up
+elsewhere. For example, [memories](/admin/ai/memory-isolation) can carry figures
+from earlier answers. To make the agent query for every figure when memory is
+on, add a rule such as:
+
+```markdown agents/rules/figures-from-queries.md
+---
+type: always
+---
+Take every figure in an answer from a query you run for that answer. Don't
+repeat a figure from a memory or an earlier answer without querying again.
+```
+
+## Frontmatter properties
+
+| Property      | Type   | Required | Description |
+|---------------|--------|:--------:|-------------|
+| `type`        | string | Yes      | `always` or `agent_requested`. See [Rule types](#rule-types). |
+| `description` | string | No       | When an `agent_requested` rule applies. Cube matches it together with the rule's text. Not used by `always` rules. |
+| `conditions`  | list   | No       | Applies the rule only to users who meet all of them. See [Limiting a rule to some users](#limiting-a-rule-to-some-users). |
+| `space`       | string | No       | In a [multi-agent setup](/admin/ai/multi-agent), the space the rule belongs to. Must name a space defined in a YAML file under `agents/`, such as `agents/config.yml`. |
+| `name`        | string | No       | The rule's name. Defaults to the file name. |
+
+Instead of `space`, you can place the file in a folder named after the space,
+such as `agents/rules/sales-analytics/`.
+
+## Troubleshooting
+
+### The data model fails to compile after a change {#no-rules-apply-after-a-change}
+
+Cube validates the files under `agents/` together with the data model, so one
+invalid rule file is a data model error. Until you fix it, the data model on
+that branch doesn't compile, and the agent can't load the new rules. The error
+names the file, and you see it where you see other data model errors, such as
+in the IDE. Check the file you changed:
+
+- The frontmatter starts with `---` on the first line and ends with `---`.
+- `type` is `always` or `agent_requested`.
+- No other rule of the same agent has the same name.
+- A `space` value names a space that exists.
+
+### A rule applies to the wrong agent
+
+A file in a folder whose name matches no space, such as a misspelled one,
+belongs to the [**Auto**](/admin/ai/multi-agent#default-agent-and-auto) agent. Set `space` in the frontmatter
+instead: a misspelled `space` fails validation, so you find it at once.
+
+## Limitations
+
+- [Automation](/docs/explore-analyze/automations) runs apply only `always`
+  rules. To apply a rule in automation runs, make it `always`.
