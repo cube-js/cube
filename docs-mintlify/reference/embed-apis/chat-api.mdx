@@ -26,15 +26,17 @@ POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployme
 ```
 
 The first URL talks to one agent. Copy it from the agent's **Chat API URL**
-field in **Admin → Agents**. The agent's **Enable Chat API** switch above it is
-read-only and on by default. If it's off, requests to this URL fail with an
-[authentication and session error](#errors). Ask the
-[Cube support team](/admin/account-billing/support) to turn it back on:
+field in **Admin → Agents**:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2c1c65d1-4a76-4356-bc7f-a4dcf8558806/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-light.png" alt="Agent settings, Chat API section with the Chat API URL field" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9952e190-0141-495b-86c5-3b61c50c82bf/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-dark.png" alt="Agent settings, Chat API section with the Chat API URL field" />
 </Frame>
+
+The agent's **Enable Chat API** switch above the field is read-only and on by
+default. If it's off, requests to this URL fail with an
+[authentication and session error](#errors). Ask the
+[Cube support team](/admin/account-billing/support) to turn it back on.
 
 The second URL talks to the deployment's Auto agent, or to its
 [default agent][ref-default-agent] when an admin has turned Auto off. Copy it
@@ -80,6 +82,7 @@ curl -N -X POST "$CHAT_API_URL" \
   -H "Authorization: Api-Key $API_KEY" \
   -d '{
     "input": "What were total sales by month in the last 6 months?",
+    "messageId": "'"$(date +%s)000"'-message",
     "sessionSettings": {
       "externalId": "user@example.com"
     }
@@ -89,6 +92,7 @@ curl -N -X POST "$CHAT_API_URL" \
 ```python title="Python"
 import json
 import os
+import time
 
 import requests
 
@@ -100,6 +104,7 @@ response = requests.post(
     headers={"Authorization": f"Api-Key {API_KEY}"},
     json={
         "input": "What were total sales by month in the last 6 months?",
+        "messageId": f"{int(time.time() * 1000)}-message",
         "sessionSettings": {"externalId": "user@example.com"},
     },
     stream=True,
@@ -139,6 +144,7 @@ const response = await fetch(CHAT_API_URL, {
   },
   body: JSON.stringify({
     input: 'What were total sales by month in the last 6 months?',
+    messageId: `${Date.now()}-message`,
     sessionSettings: { externalId: 'user@example.com' },
   }),
 });
@@ -665,6 +671,15 @@ console.log(answer?.content);
 
 Don't pick the answer by `graphPath`: its last item names the model class,
 which depends on the agent's [model][ref-byom].
+
+This rule finds the answer to your message only when no
+[queued message](#queued-messages) reaches the turn. When one does, the
+response carries it as a `role: "user"` message whose `id` isn't your
+`messageId`. The agent can take it in the middle of the turn and go on with both
+questions, so the messages after it can answer either one, and the stream
+doesn't say which. To get an answer for every message, send a thread one
+message at a time: wait for a response to end before you send the next message
+to the same thread.
 
 ## Tool calls
 

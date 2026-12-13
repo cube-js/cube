@@ -137,7 +137,11 @@ paths:
         Finding the final answer: take the messages after the last user message, keep the last
         frame for each `id`, and pick the last assistant message with `content`, no `toolCall`,
         `isStructuredResponse: false` and `isInProcess: false`. This works on a new turn and on a
-        read of the thread.
+        read of the thread. It finds the answer to your message only when no queued message reaches
+        the turn: a queued message the agent takes arrives as a `role: "user"` message whose `id`
+        isn't your `messageId`, and the messages after it can answer either question, with nothing
+        in the stream to tell them apart. To get an answer for every message, send a thread one
+        message at a time, waiting for each response to end.
 
 
         Idempotency: provide a client-generated `messageId` in the format `<timestamp>-message` (a
