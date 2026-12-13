@@ -83,10 +83,11 @@ with urlopen(request) as response:
   dbt = Dbt(json.loads(response.read()))
 ```
 
-Cube reads the manifest the first time it compiles the data model for an app ID
-from [`context_to_app_id`][ref-config-context-to-app-id]. After you upload a new
-manifest, restart Cube, or redeploy in Cube, to pick it up: a recompile keeps
-the old one (see [Limitations](#limitations)).
+Cube runs `globals.py`, and so reads the manifest, every time it compiles the
+data model. It renders each template only once, though, and reuses the result
+while the template file stays the same, so the cubes don't change when you
+upload a new manifest. To pick it up, restart Cube, or redeploy in Cube (see
+[Limitations](#limitations)).
 
 ## Select dbt models
 
@@ -327,7 +328,9 @@ your orchestrator, such as [Airflow][ref-airflow], [Dagster][ref-dagster] or
 - When Cube recompiles the data model, for example after
   [`schema_version`][ref-config-schema-version] returns a new value, it doesn't
   render unchanged templates again, so the cubes keep the old manifest
-  ([#10383](https://github.com/cube-js/cube/issues/10383)).
+  ([#10383](https://github.com/cube-js/cube/issues/10383)). A template file you
+  edit renders from the new manifest while the others keep the old one, so one
+  data model can mix both.
 
 [ref-cube-dbt]: /reference/data-modeling/cube_dbt
 [ref-cube-dbt-as-cube]: /reference/data-modeling/cube_dbt#modelas_cube
@@ -343,7 +346,6 @@ your orchestrator, such as [Airflow][ref-airflow], [Dagster][ref-dagster] or
 [ref-dimension-types]: /reference/data-modeling/dimensions#type
 [ref-refresh-keys]: /reference/data-modeling/cube#refresh_key
 [ref-config-schema-version]: /reference/configuration/config#schema_version
-[ref-config-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-pre-aggs-refresh-keys]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-orchestration-api]: /reference/orchestration-api
