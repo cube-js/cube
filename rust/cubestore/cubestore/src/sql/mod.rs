@@ -4919,13 +4919,10 @@ LIMIT 10000"#,
 
                 let partition = services
                     .meta_store
-                    .partition_table()
-                    .all_rows()
+                    .get_active_partitions_by_index_id(1)
                     .await?
                     .into_iter()
-                    .find(|p| {
-                        p.get_row().is_active() && p.get_row().parent_partition_id().is_none()
-                    })
+                    .next()
                     .expect("active partition");
 
                 let err = service
@@ -4936,6 +4933,12 @@ LIMIT 10000"#,
                 assert!(repartition_jobs(&services).await?.is_empty());
 
                 services.cluster.schedule_repartition(&partition).await?;
+                services
+                    .injector
+                    .get_service_typed::<SchedulerImpl>()
+                    .await
+                    .schedule_repartition_if_needed(&partition)
+                    .await?;
                 assert!(repartition_jobs(&services).await?.is_empty());
 
                 // A repartition job left on an active partition must stay deleted: the

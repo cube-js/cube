@@ -977,7 +977,7 @@ impl Cluster for ClusterImpl {
 
     async fn schedule_repartition(&self, p: &IdRow<Partition>) -> Result<(), CubeError> {
         // Every repartition job rejects an active partition, so a job scheduled for one
-        // only fails, and the scheduler would recreate it each time it is deleted.
+        // could only fail.
         if p.get_row().is_active() {
             debug!("Skipping repartition of active partition {}", p.get_id());
             return Ok(());
