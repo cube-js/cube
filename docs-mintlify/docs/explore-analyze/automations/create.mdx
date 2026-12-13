@@ -1,77 +1,230 @@
 ---
 title: Create an automation
-description: Set up an automation from a template or instructions and choose when it runs.
+description: Set up an automation from a template, with the agent, or from your own instructions, and choose when it runs.
 ---
 
-Open **Automations** in your deployment. On an empty page, the gallery
-opens directly. If you already have automations, select **New automation**.
+Open **Automations** in your deployment and select **New automation**. When
+the deployment has no automations yet, the page opens on the same choices:
 
-- **Use a template.** Examples include **Alert when a metric changes**,
-  **Refresh a dashboard**, **Deliver a dashboard**, and **Deliver a report to Google Sheets**. Fill in the
-  requested inputs, such as the dashboard, threshold, or destination.
-- **Ask the agent.** Describe what should happen and when. Review the draft
-  the agent prepares, including its trigger and any destinations.
-- **Create manually.** Enter a name and write the instructions yourself.
+- **Use a template** for a common job, such as an alert or a dashboard
+  delivery. You fill in a few inputs. See [Start from a template](#start-from-a-template).
+- **Ask the agent.** Describe what should happen and when, and the agent fills
+  in the form. See [Describe it to the agent](#describe-it-to-the-agent).
+- **Create manually** to pick a trigger and write the instructions yourself.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/automations/template-gallery-light.jpg" alt="Create new automation gallery with a prompt field, templates, and the Create manually option" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/automations/template-gallery-dark.jpg" alt="Create new automation gallery with a prompt field, templates, and the Create manually option" />
 </Frame>
 
-## Choose a trigger
+Every way ends on the same form. Review it and select **Create automation**.
+Unless you turn off **On after creating**, the automation starts running on
+its trigger right away.
+
+## Start from a template
+
+Templates are grouped in tabs: **Featured**, **Data model**, and **Alerts and
+reports**. Select **Use** on a template, then fill in its inputs right in the
+instructions. **Next required** takes you to the next empty one.
+
+| Template | What it does |
+| --- | --- |
+| **Refresh a dashboard** | Refreshes a dashboard every day, so it opens with current data. |
+| **Deliver a dashboard** | Sends a dashboard as a PDF, a print-ready PDF, a PNG image, or a PDF and a PNG image, by email or to Slack, every week. |
+| **Alert when a metric changes** | Checks a metric on a dashboard chart every day and sends the dashboard when it meets your rule. See [Set up a metric alert](#set-up-a-metric-alert). |
+| **Deliver a report to Google Sheets** (preview) | Writes a report's results to a Google Sheets tab every day. See [Report deliveries](/docs/explore-analyze/report-deliveries#google-sheets-destination). |
+| **Speed up slow queries** | Every night, proposes pre-aggregations for the past day's slowest queries. |
+| **Fill missing descriptions** | Every week, describes the most-used cubes, views and members that have no description. |
+| **Clean up the data model** | Every week, proposes removing unused cubes, members and dead code. |
+
+<Warning>
+
+**Deliver a report to Google Sheets** is in preview. Reach out to the
+[Cube support team](/admin/account-billing/support) to activate it for your
+account.
+
+</Warning>
+
+Data model templates propose their changes in a
+[change request](/docs/explore-analyze/automations/review-changes), so nothing
+reaches production until someone merges it.
+
+**Refresh a dashboard**, **Deliver a dashboard** and **Deliver a report to
+Google Sheets** run without AI, so they don't count toward AI usage. The other
+templates, and every automation you create with your own instructions, are
+carried out by the agent. To change what any template does beyond its
+inputs, select **Edit instructions**. The instructions become plain text that
+the agent carries out, so each run counts toward AI usage. **Back to the
+template** drops your edits and brings back the inputs.
+
+## Describe it to the agent
+
+Type what the automation should do in the prompt, or pick a suggestion under
+**Start from**. Type `@` to add context, such as a dashboard. The
+agent fills in the name, trigger and instructions in the form, and you can keep
+asking it for changes. **Undo** reverts the agent's last edit.
+
+The **Automation agent** opens in a floating window. Dock it with **Open in the
+side panel**, or minimize it to work on the form. It's also there when you
+edit an automation, so you can ask about it or change it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/84e4ff17-1683-48d1-9606-76459c6cb09b/-/format/auto/-/quality/smart/automations-agent-light.png" alt="New automation form with the Automation agent window, its Start from suggestions and its prompt" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c5902fb3-1483-4a75-94d3-1229da657c73/-/format/auto/-/quality/smart/automations-agent-dark.png" alt="New automation form with the Automation agent window, its Start from suggestions and its prompt" />
+</Frame>
+
+## Choose when it runs {#choose-a-trigger}
+
+Pick a trigger under **When it runs**. An automation you create manually starts
+as **Manual only**, and a template starts with its own schedule in your
+browser's time zone, which you can change.
 
 | Trigger | When to use it |
 | --- | --- |
-| **Manual only** | Start the job yourself with **Run now**. |
-| **Schedule** | Run at a recurring time. Choose an interval or enter a five-field cron expression, then check the time zone. |
-| **When something happens in Cube** | Respond to a change such as a branch push, a completed production build, or a dashboard publish. Use the filters offered for the event to narrow when it runs. |
-| **Webhook is received** | Start a run when an external system sends an HTTP request to Cube. |
+| **Manual only** | Start the job yourself with **Run now**, or from your code. **Copy API request** copies a `curl` request for the [run endpoint](/api-reference/automations/run-an-automation-now). |
+| **Schedule** | Run at a recurring time: **Repeat on an interval**, or a **Cron expression**. |
+| **Webhook is received** | Start a run when another system sends an HTTP request to Cube. See [Connect a webhook](#connect-a-webhook). |
+| **When something happens in Cube** | Respond to something that happens in the deployment, from the groups below. |
 
-{/* TODO: screenshot — automation editor with the trigger picker open */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bd703bb1-0953-4ab2-9103-e82399d3513c/-/format/auto/-/quality/smart/automations-trigger-light.png" alt="When it runs trigger picker with Schedule, Manual only, Webhook is received, and the Data model, Workspace and Administration event groups" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b76dc736-9319-4b43-8129-15fb13624692/-/format/auto/-/quality/smart/automations-trigger-dark.png" alt="When it runs trigger picker with Schedule, Manual only, Webhook is received, and the Data model, Workspace and Administration event groups" />
+</Frame>
+
+**Repeat on an interval** runs every few hours, every day, on chosen days of
+the week, or every few months, at a time you pick. A **Cron expression**
+covers any other pattern. Start from a **Preset** or type five fields: minute,
+hour, day of month, month and day of week. Both kinds run in the **Time zone**
+you choose, and **Next runs** shows the next three times, so you can check the
+schedule before you save it. Administrators can set a minimum interval and a
+limit on how many active schedules one person has in a deployment, with the
+[automation settings API](/api-reference/automation-settings/update-automation-settings).
+
+{/* TODO: screenshot — Schedule trigger with Repeat on an interval, Time zone and Next runs */}
+
+| Event group | Event | Details |
+| --- | --- | --- |
+| **Data model** | **Branch pushed** | **On branches** and **On branches owned by**. Leave both empty for any branch, the production one included. A shared branch has no owner, so it matches only when nobody is picked. |
+| **Data model** | **Build finished** | Whether the production build **succeeded**, **failed**, or either. |
+| **Data model** | **Model sync finished** | Runs whether the sync imported changes or failed. |
+| **Workspace** | **Review requested** | Runs when someone asks for a dashboard review, only for dashboards the automation's owner can open. |
+| **Workspace** | **Dashboard published** | Runs when someone publishes a dashboard, only for dashboards the automation's owner can open. |
+| **Administration** | **User added** | Runs when someone joins by invite, SSO or SCIM. The run gets their name and email. |
 
 ## Write instructions for an agent run
 
-Specify what the run should read, the period or conditions it should use,
-and the output you want. In the instruction editor, type `@` to reference
-a dashboard, chart, or metric. Set the trigger separately when you create
-the automation manually.
+Write your own instructions for a job no template covers. Say what the run
+should read, the period or conditions it should use, and the output you want.
+Type `@` to link a dashboard, report, person or Slack channel. For example, for
+an automation scheduled for Monday at 9:00 AM:
 
-For a weekly briefing, set the schedule to Monday at 9:00 a.m. in your
-team's time zone. Use these instructions.
+> Use the Sales dashboard to find the three regions whose revenue changed the
+> most in the last complete week, compared with the preceding week. For each,
+> say which product categories drove the change. If the data is incomplete,
+> say what is missing. Return the findings in the run.
 
-> Use the Sales dashboard to summarize revenue and orders for the last
-> complete week. Compare both with the preceding week, and flag changes
-> larger than 10%. If the data is incomplete, say what is missing. Return
-> the summary in the run.
+Two icons above the instructions help you before the first run.
+**Verify instructions** asks the agent whether the next run can do everything
+the instructions ask. **Tidy up instructions** adds paragraphs, lists and
+formatting without changing your words.
 
-Review the form and select **Create automation**. On the automation page,
-confirm the next run time and choose **Run now** to try the briefing. Check
-the recipients before testing any job that sends a message or delivers a
-file. See [Test and monitor runs](/docs/explore-analyze/automations/monitor-runs).
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/76bf00bc-a2e1-4453-82b1-f66cf74afa4f/-/format/auto/-/quality/smart/automations-instr-light.png" alt="Instructions editor with written instructions and the Verify instructions and Tidy up instructions icons above it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9dcfb0c2-496a-4dff-8625-8f6e8f3524a8/-/format/auto/-/quality/smart/automations-instr-dark.png" alt="Instructions editor with written instructions and the Verify instructions and Tidy up instructions icons above it" />
+</Frame>
+
+When your deployment has several [agents](/admin/ai/multi-agent), pick the one
+that carries out the instructions under **Runs on**.
+
+After you create the automation,
+[select **Run now**](/docs/explore-analyze/automations/monitor-runs) to try it.
+Check the recipients first if it sends a message or delivers a file.
 
 ## Set up a metric alert
 
-Choose **Alert when a metric changes** in the gallery. Pick a dashboard,
-chart, and measure. Set the rule and period, for example, alert when daily
-orders drop by more than 10% compared with the previous day. Choose where
-to send the alert and review the schedule before you create the automation.
-After the first scheduled check, [open the run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
-to review the outcome.
+Use **Alert when a metric changes** to hear about a change without opening
+the dashboard. Pick the dashboard, the chart and the metric, then the rule:
 
-{/* TODO: screenshot — metric alert template with the chart, measure, and rule fields */}
+- **drops by more than a percent**, **rises by more than a percent**, or
+  **changes either way by more than a percent**, compared with **the previous
+  day**, week or month;
+- **goes above a value** or **goes below a value**, checked against the
+  latest value;
+- **looks unusual against its recent history**.
+
+Choose the recipients and whether they get the dashboard as a PDF or a PNG
+image. A run that finds the rule met sends the dashboard with the current
+value and the value it was compared with. Otherwise it sends nothing. After
+the first scheduled check,
+[open the run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
+to see what it found.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/50028fbe-abc9-4c08-bb82-9963dca7c25e/-/format/auto/-/quality/smart/automations-alert-light.png" alt="Alert when a metric changes template with the dashboard, chart, metric and rule inputs in its instructions" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5ebd9a4e-4ecc-4751-9bea-f44adb724d62/-/format/auto/-/quality/smart/automations-alert-dark.png" alt="Alert when a metric changes template with the dashboard, chart, metric and rule inputs in its instructions" />
+</Frame>
 
 ## Connect a webhook
 
-Choose **Webhook is received** when setting up the trigger. After you create
-the automation, copy the URL and secret from **Webhook ready** and select
-**Send test request** to try it. Cube shows the secret once. Save it in
-your calling system's secret store. The test starts an actual run.
+Choose **Webhook is received** to start a run from another system, such as a
+data pipeline that finishes a load. Cube creates the webhook's **URL** and
+**Secret** right away and shows them in the form. Copy the secret then and
+save it in your sender's secret store: Cube shows it only once. When you
+switch an automation you already created to a webhook, the URL and secret
+appear in **Webhook ready** after you save it.
 
 {/* TODO: screenshot — Webhook ready dialog with the secret hidden */}
 
-Send a `POST` with `Content-Type: application/json` and a JSON body.
-Authenticate the request with `Authorization: Bearer <secret>`. The run receives the JSON as input. If your
-sender retries requests, send a stable `Webhook-Id` header for each event so
-Cube can skip duplicate requests. Use **Show example** in the webhook
-settings to see the request format. If you generate a new secret, update
-the sender before making any more requests.
+Send a `POST` to the URL with `Content-Type: application/json` and
+`Authorization: Bearer <secret>`. The run gets the JSON body as its input.
+**Show example** shows a complete request, and **Send test request** sends one
+that starts a real run. For the responses and error codes a sender has to
+handle, see [Create an automation webhook](/api-reference/automations/create-an-automation-webhook).
+
+- If your sender retries, send the same `Webhook-Id` header with each retry of
+  an event. Cube starts no second run for a repeated `Webhook-Id`.
+- A webhook starts at most one run a minute, with a body of up to 64 KB. It
+  starts at most 50 runs a day, or fewer if you lower **Runs per day** in
+  [Settings](#set-run-limits).
+- **Generate a new secret** replaces the secret. Senders that use the old one
+  get `401` until you give them the new one.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d27d5679-22f1-42c5-b225-f7098d86e832/-/format/auto/-/quality/smart/automations-webhook-light.png" alt="Webhook is received trigger with the URL, the hidden secret with its regenerate button, Show example, and Request format and limits" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d00e41ad-aab1-473e-9216-2d8f1987a624/-/format/auto/-/quality/smart/automations-webhook-dark.png" alt="Webhook is received trigger with the URL, the hidden secret with its regenerate button, Show example, and Request format and limits" />
+</Frame>
+
+## Set run limits
+
+**Run time** and **AI usage per run** stop a run that reaches them, and the
+run shows which one it reached. Open **Settings** in the form and select
+**Configure** to change these limits. **Reset to defaults** brings back the
+defaults.
+
+| Setting | What it limits | Default |
+| --- | --- | --- |
+| **Run time** | How long one run can take, in minutes. | Your account's limit: 30 minutes, or less if an administrator lowered it. |
+| **AI usage per run** | How much AI usage one run can spend, in dollars. | Your account's limit: $10, or less if an administrator lowered it. |
+| **Open change requests** | How many of its change requests can wait for review at once. Past it, a run updates one of them instead of opening another. | Your account's limit: 5, unless an administrator set it between 1 and 20. |
+| **Fix merge conflicts** | When a change to the production branch conflicts with one of its open change requests, a run merges the production branch into that change request and resolves the conflict. Each fix counts as a run. | On |
+| **Runs per day** | How many runs its event or webhook trigger can start in 24 hours, up to 50. Events and webhook calls past it start no run. | 50 |
+
+Administrators change your account's limits with the
+[automation settings API](/api-reference/automation-settings/update-automation-settings).
+Automations that run without AI have no AI usage or change request limits.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/edc53423-b611-447d-82bb-9a0680c284ff/-/format/auto/-/quality/smart/automations-limits-light.png" alt="Settings section of the automation form with Run time, AI usage per run, Open change requests and Fix merge conflicts" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/710c50d2-f703-45c0-8810-4341f74f1a95/-/format/auto/-/quality/smart/automations-limits-dark.png" alt="Settings section of the automation form with Run time, AI usage per run, Open change requests and Fix merge conflicts" />
+</Frame>
+
+## Finish a draft later
+
+Cube saves a new automation as a draft while you fill in the form. Select
+**Cancel** to leave it: the draft waits in the list with a **Draft** tag, and
+only you can see it. Select it to continue. To delete it instead, select
+**Discard draft** in the message that appears when you leave the form. A draft
+never runs.
+
+Changes to an automation you already created are saved only when you select
+**Save changes**.

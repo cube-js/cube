@@ -1,17 +1,12 @@
 ---
 title: Automations
-description: Run recurring work on your data and review the results in Cube.
+description: Run recurring work on your data, such as alerts, dashboard deliveries and data model fixes, and review the results in Cube.
 ---
 
 Use Automations to watch a metric, deliver a dashboard, or have an agent
 propose improvements to your data model. Each automation belongs to a
 deployment. Its trigger decides when the work starts, and its instructions or
 template settings decide what the run does.
-
-Open **Automations** in your deployment to find your automations and their run
-history.
-
-{/* TODO: screenshot — Automations list with New automation and the run history columns */}
 
 - [Create an automation](/docs/explore-analyze/automations/create) from a
   template, with the agent, or by writing instructions yourself.
@@ -20,20 +15,62 @@ history.
 - [Review a change request](/docs/explore-analyze/automations/review-changes)
   to decide whether proposed data model changes should go into production.
 
+## Find an automation
+
+Open **Automations** in your deployment's sidebar. The list shows **All**
+automations you can see, or only **My automations**. Type in **Find
+automations…** to search by name or description.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/33d39d77-86f3-4f5c-89e0-b761d916ba8f/-/format/auto/-/quality/smart/automations-list-light.png" alt="Automations list with the search field, the All and My automations switch, and the Next run, Last run and Trigger columns" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f9ece250-af4d-435c-a5c7-daf882fe725d/-/format/auto/-/quality/smart/automations-list-dark.png" alt="Automations list with the search field, the All and My automations switch, and the Next run, Last run and Trigger columns" />
+</Frame>
+
+Each row tells you whether the automation needs attention:
+
+- **Next run** shows when a scheduled automation runs next, or a **Paused** or
+  **Draft** tag.
+- **Last run** shows how long ago it ran. It turns red when that run failed.
+- **Change requests** shows **To review** when the automation has a
+  [change request](/docs/explore-analyze/automations/review-changes) waiting.
+  Select it to see the automation's open change requests.
+
+Select a row to open the automation's
+[runs](/docs/explore-analyze/automations/monitor-runs). A draft opens in its
+form instead, so you can finish it.
+
+## Pause, resume or delete automations
+
+Use the ⋯ menu on a row to **Edit**, **Pause**, **Resume** or **Delete** an
+automation. On the automation's page, **Resume** is called **Unpause**. To
+change several at once, select their rows and use **Pause**, **Resume** or
+**Delete** above the list. A paused automation starts no runs
+on its trigger until you resume it, but you can still start one with **Run
+now**.
+
+Deleting an automation stops it and removes it from the list. Its past runs
+are kept. A draft is deleted at once, without asking. When you have more than
+one draft, **Clear drafts** deletes all of yours.
+
 ## Access to automations
 
 You need **Create automations** on the deployment to set up an automation.
-**View all automations** lets you see automations owned by other people
-and their run history. **Manage all automations** also lets you open run
-details, manage runs, and take ownership. Only the owner can edit an
-automation’s definition. Runs started by a schedule, an event in Cube, or a
-webhook use the owner’s data access. Runs you start with **Run now** or the
-Platform API use your access. Administrators can grant these
-permissions in [custom roles](/admin/users-and-permissions/custom-roles#deployment-permissions).
+**View all automations** lists automations owned by other people.
+**Manage all automations** lets you run, pause, resume, delete and
+[take over](/docs/explore-analyze/automations/monitor-runs#take-over-an-automation)
+anyone's automation, and open the details of their runs. With only **View all
+automations**, you see the list of runs of someone else's automation but can't
+open them. Only the owner can edit an
+automation. Administrators grant these permissions in
+[custom roles](/admin/users-and-permissions/custom-roles#deployment-permissions).
 
-## Automations API
+Runs started by a schedule, an event in Cube, or a webhook use the owner's
+data access. Runs you start with **Run now** or the Platform API use your
+access.
 
-Use the [Automations API](/api-reference/automations/list-automations) to
+## Manage automations from code
+
+Use the [Platform API](/api-reference/automations/list-automations) to
 create and manage automations from code. You can also
 [run an automation](/api-reference/automations/run-an-automation-now) and
 [read its result](/api-reference/automations/read-an-automation-runs-final-answer).

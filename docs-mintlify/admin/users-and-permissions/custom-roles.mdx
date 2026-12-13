@@ -9,7 +9,7 @@ Custom roles are available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
-Cube comes with [default roles][ref-default-roles] (Admin, Developer, Explorer, Viewer) that cover common use cases. When you need finer control — for example, to let a user edit the data model on a single deployment but nothing else — you can define **custom roles** with a tailored set of permissions.
+Cube comes with [built-in roles][ref-default-roles] (Admin, Developer, Explorer, Viewer) that cover common use cases. When you need finer control — for example, to let a user edit the data model on a single deployment but nothing else — you can define **custom roles** with a tailored set of permissions.
 
 [ref-default-roles]: /admin/users-and-permissions/roles-and-permissions
 
@@ -21,7 +21,7 @@ Each custom role is built around three concepts:
 2. **Global permissions** — org-wide capabilities such as console sign-in, billing, customization, integrations, and account-wide deployment management.
 3. **Deployment permissions** — one or more policies, each targeting "All deployments" or specific deployments.
 
-Permissions stack: a user gets the union of every role assigned to them, so a user with multiple custom roles holds the broadest set of granted permissions.
+Permissions stack: a user gets the union of every role assigned to them.
 
 ## Browsing roles
 
@@ -42,7 +42,7 @@ To see the list of custom roles, go to **Admin → Custom roles** in your Cube a
 
 ## Anatomy of a custom role
 
-The role builder uses a two-column layout. The left column (sticky as you scroll) holds the role's identity and the **Create / Update** button. The right column (scrollable) holds the permission cards.
+The role builder uses a two-column layout. The left column holds the role's identity and the **Create / Update** button. The right column holds the permission cards.
 
 <Frame>
   <img
@@ -60,7 +60,7 @@ The role builder uses a two-column layout. The left column (sticky as you scroll
 ### Name and description
 
 - **Name** is required and must be unique within the account. The role builder reserves `Admin`, `Guest`, `Developer`, `None`, and `All` — the API reserves a different set, see [Validation](#validation).
-- **Description** is optional but recommended — it shows up alongside the role on the Custom roles list and on user profile pages.
+- **Description** is optional. It appears beside the role on the Custom roles list and on user profile pages.
 
 ### Base Role
 
@@ -92,17 +92,9 @@ The tier is hierarchical, so a higher one satisfies a requirement for a lower:
   />
 </Frame>
 
-<Note>
-
-The Base Role is required. Save is disabled until one is selected.
-
-</Note>
-
 #### Auto-bump to Developer
 
-Eleven deployment-scoped actions can be checked at every tier: **Access deployment** (`DeploymentRead`), **Access AI agents** (`DeploymentAgentRead`), **Create scheduled tasks** (`ScheduledTasksCreate`), **Download data** (`DownloadData`), **Access chat history** (`ChatHistoryRead`), **View pre-aggregations** (`PreAggregationRead`), **View all scheduled tasks** (`ScheduledTasksRead`), **Manage all scheduled tasks** (`ScheduledTasksManage`), **Create automations** (`AutomationsCreate`), **View all automations** (`AutomationsRead`) and **Manage all automations** (`AutomationsManage`). Check any other action — for example **Edit deployment** or **Edit data model** — and the Base Role is automatically forced to **Developer**, with the Viewer and Explorer options disabled behind a tooltip:
-
-> Selected permissions require Developer access
+Eleven deployment-scoped actions can be checked at every tier: **Access deployment** (`DeploymentRead`), **Access AI agents** (`DeploymentAgentRead`), **Create scheduled tasks** (`ScheduledTasksCreate`), **Download data** (`DownloadData`), **Access chat history** (`ChatHistoryRead`), **View pre-aggregations** (`PreAggregationRead`), **View all scheduled tasks** (`ScheduledTasksRead`), **Manage all scheduled tasks** (`ScheduledTasksManage`), **Create automations** (`AutomationsCreate`), **View all automations** (`AutomationsRead`) and **Manage all automations** (`AutomationsManage`). Check any other action — for example **Edit deployment** or **Edit data model** — and the Base Role is automatically forced to **Developer**, with the Viewer and Explorer options disabled.
 
 Removing the elevated action re-enables the lower tiers. This is a rule of the builder, not of the server: nothing rejects a role whose tier is lower than its deployment actions, so a role written [through the API](#managing-roles-through-the-api) keeps whatever tier it was sent with.
 
@@ -219,7 +211,7 @@ Either grant **Full access** (a shortcut that enables every current and future d
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
 | AI          | Manage all scheduled tasks          | Run, check, pause, and delete existing scheduled tasks across the deployment. Also run, pause, and delete [report deliveries](/docs/explore-analyze/report-deliveries#manage-deliveries). Where the **Scheduled has moved to Automations** banner is absent, this permission can also edit tasks, and edit, resume, or transfer report deliveries. Each runs with its owner’s access. |
 | AI          | Create automations                  | Create automations in the deployment, from a template or from scratch. Without it, a user still sees and manages the automations they already own. |
-| AI          | View all automations                | See every automation in the deployment, with its run history and the files its runs produced. To see another owner’s run details or change requests, use **Manage all automations**. |
+| AI          | View all automations                | See every automation in the deployment and the list of its runs. To open another owner’s runs, download their files or see their change requests, use **Manage all automations**. |
 | AI          | Manage all automations              | See every automation in the deployment, and run, pause, resume, delete, and take over any of them and manage its webhook. Only the owner can edit an automation. Runs started by a schedule, an event in Cube, or a webhook use the owner's data access. A run started with **Run now** or the Platform API uses the access of the person who started it. |
 | Monitoring  | Access query history                | View deployment query history, performance, and traces.                                                                                                                   |
 | Monitoring  | Access chat history                 | View other users' chat conversations for the deployment, including Analytics Chat and the Excel/Google Sheets add-in panes (**Monitoring → Chat history**). |
@@ -227,7 +219,7 @@ Either grant **Full access** (a shortcut that enables every current and future d
 | Pre-aggregations | View pre-aggregations          | Open the [Pre-Aggregations][ref-pre-aggregations-page] page to view partitions, build history, and build errors, without starting or cancelling builds.                    |
 | Pre-aggregations | Build pre-aggregations         | Open the Pre-Aggregations page, start builds (**Build all**, **Build N selected**), and cancel queued or running builds. Also allows building with `buildPreAggregation` on the [MCP server][ref-mcp-server-pre-aggregations]. **Edit deployment** and **Manage deployments (account-wide)** also allow this. |
 
-When **Full access** is checked, the granular checkboxes appear checked and disabled — granting Full access today also covers any deployment-scoped permissions added in the future.
+When **Full access** is checked, the granular checkboxes appear checked and disabled.
 
 <Frame>
   <img
@@ -335,7 +327,7 @@ To assign a custom role to a user:
 
 1. Navigate to **Admin → Users**.
 2. Either change the role from the dropdown in the users table, or click into the user's profile page.
-3. Add one or more custom roles. Multiple roles stack — the user holds the union of permissions.
+3. Add one or more custom roles.
 
 See [Manage users][ref-manage-users] for more.
 
@@ -347,12 +339,12 @@ These are the **role builder's** rules, enforced client-side before it submits; 
 
 - **Name** is required and must be unique. Reserved names (`Admin`, `Guest`, `Developer`, `None`, `All`) are rejected. The API reserves a different set — every built-in role name, which includes `AIBIDeveloper`, `AIBIUser`, `AIBIViewer`, `D3User` and `EmbedUser`, but not `None` or `All`; see [`POST /api/v1/roles`][ref-api-create-role].
 - **Base role** is required — Save is disabled until one is picked, and an inline error appears if you try to submit without one.
-- A deployment policy with **no actions selected** is silently dropped on save (treated as a no-op).
+- A deployment policy with **no actions selected** is silently dropped on save.
 - A deployment policy with **Specific deployments** scope but no deployments selected is also dropped on save.
 
 ## Managing roles through the API
 
-Custom roles can also be created, updated and assigned over the [REST API][ref-api-roles], so a team that provisions deployments from CI can grant access in the same pipeline instead of finishing in the console. The `/api/v1/roles` calls need a token that [authenticates][ref-api-auth] as a user with the admin role. The API takes the wire format — a flat list of policies — rather than the builder's cards: the **Base role** and the [Global permissions](#global-permissions) go in a `Global` policy, and each deployment policy card is one `Deployment` policy.
+Custom roles can also be created, updated and assigned through the [Platform API][ref-api-roles], so a team that provisions deployments from CI can grant access in the same pipeline instead of finishing in the console. The `/api/v1/roles` calls need a token that [authenticates][ref-api-auth] as a user with the admin role. The API takes the wire format — a flat list of policies — rather than the builder's cards: the **Base role** and the [Global permissions](#global-permissions) go in a `Global` policy, and each deployment policy card is one `Deployment` policy.
 
 <Steps>
   <Step title="Create the deployment">
