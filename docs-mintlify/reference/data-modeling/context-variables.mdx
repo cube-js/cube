@@ -1,23 +1,22 @@
 ---
 title: Context variables
-description: Make a cube's SQL change with the query, the tenant, the data model or the state of its source data.
+description: Make a cube's SQL depend on the query's filters, the tenant or the state of its source data.
 ---
 
-Context variables are objects you can use in the SQL of a data model and in
-dynamic data models:
+You can use these context variables in the SQL of a cube:
 
-- [`CUBE`](#cube) for [referencing columns and members][ref-syntax-references] of the same cube.
-- [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) for optimizing generated SQL queries.
-- [`SQL_UTILS`](#sql_utils) for time zone conversion.
-- [`WATERMARKS`](#watermarks) for reading the watermark of one of the cube's [refresh groups][ref-refresh-group].
-- [`COMPILE_CONTEXT`](#compile_context) for creation of [dynamic data models][ref-dynamic-data-models].
+- [`CUBE`](#cube) references the columns and members of the current cube.
+- [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) push the query's filters down into the cube's SQL.
+- [`SQL_UTILS`](#sql_utils) converts a timestamp to the query's time zone.
+- [`QUERY_CONTEXT`](#query_context) picks the expression of a `case` measure by what the query contains.
+- [`WATERMARKS`](#watermarks) reads the watermark of one of the cube's [refresh groups][ref-refresh-group].
+- [`COMPILE_CONTEXT`](#compile_context) builds a different [data model for each tenant][ref-dynamic-data-models].
 
 ## `CUBE`
 
-You can use the `CUBE` context variable to [reference][ref-syntax-references]
-columns or members of the current cube so you don't have to repeat its name over
-and over. `{CUBE}.status` is the `status` column of the cube's table or query, and
-`{CUBE.status}` is the cube's `status` member.
+Use `CUBE` to [reference][ref-syntax-references] the columns and members of the
+current cube without repeating its name. `{CUBE}.status` is the `status` column
+of the cube's table or query, and `{CUBE.status}` is the cube's `status` member.
 
 <CodeGroup>
 
@@ -102,23 +101,15 @@ cube(`contacts`, {
 
 ## `FILTER_PARAMS`
 
-`FILTER_PARAMS` context variable allows you to use [filter][ref-query-filter]
-values from the Cube query during SQL generation.
+Use `FILTER_PARAMS` to put the [filter][ref-query-filter] values of a query into
+the cube's `sql`, so the database reads fewer rows: it can use an index, or skip
+the partitions or shards that your warehouse bills you for scanning. You can also
+use it to build [links][ref-links]. Keep it to these uses: other transformations
+built on it make the data model hard to maintain, so do them upstream.
 
-This is useful for hinting your database optimizer to use a specific index
-or filter out partitions or shards in your cloud data warehouse so you won't
-be billed for scanning those. It can also be useful for constructing [links][ref-links].
-
-<Info>
-
-Use `FILTER_PARAMS` for these optimizations and for links. Other
-transformations built on it make data models hard to maintain, so move them
-upstream.
-
-</Info>
-
-`FILTER_PARAMS` has to be a top-level expression in `WHERE` and it has the
-following syntax:
+When the query doesn't filter the member, the binding renders as `1 = 1`. So put
+`FILTER_PARAMS` at the top level of `WHERE`: under `OR` or `NOT`, `1 = 1` changes
+which rows the cube reads.
 
 <CodeGroup>
 
@@ -153,10 +144,12 @@ cube(`cube_name`, {
 
 </CodeGroup>
 
-The `filter()` function accepts `sql_expression`, which could be either
-a string or a function returning a string.
+`filter()` takes the column to compare, as a string, or a function that returns
+the whole condition.
 
-### Example with string
+### Example with a string
+
+Pass the column as a string, and Cube compares it with the query's filter values:
 
 <CodeGroup>
 
@@ -203,7 +196,8 @@ cube(`order_facts`, {
 
 </CodeGroup>
 
-For this query on `order_facts.date` with a date range...
+For a query with a date range on `order_facts.date`, Cube puts the range into the
+cube's SQL and applies it to the outer query too:
 
 ```json
 {
@@ -217,9 +211,6 @@ For this query on `order_facts.date` with a date range...
 }
 ```
 
-...Cube puts the date range into the cube's SQL and also applies it to the
-outer query:
-
 ```sql
 SELECT count(*) "order_facts__count"
 FROM (
@@ -230,10 +221,11 @@ FROM (
 WHERE ("order_facts".date >= '2018-01-01T00:00:00.000Z' AND "order_facts".date <= '2018-12-31T23:59:59.999Z')
 ```
 
-### Example with function
+### Example with a function
 
-You can also pass a function as a `filter()` argument. This way, you can
-add BigQuery shard filtering, which will reduce your billing cost.
+Pass a function to write the condition yourself. For example, a BigQuery query
+on a wildcard table scans, and bills for, only the tables whose `_TABLE_SUFFIX`
+matches its condition. This function limits the suffix to the query's date range:
 
 <CodeGroup>
 
@@ -280,42 +272,37 @@ cube(`events`, {
 
 </CodeGroup>
 
-<Info>
+Each filter value reaches the function as a query parameter that holds a string,
+so convert it to the type you compare with, as `TIMESTAMP()` does here.
 
-When a function is passed to `filter()`, its arguments are passed as
-strings from the data source driver and it's your responsibility to handle
-type conversions in this case.
-
-</Info>
-
-In the example above, the filter on a time dimension accepts two values: the
-lower and the upper bounds of a date range. If a filter accepts multiple values,
-they are passed to the function as individual parameters:
+A date range passes two values: the lower and the upper bound. A filter with more
+values, such as `equals` with a list, passes each value as its own argument. In
+JavaScript, collect them with a rest parameter:
 
 ```javascript
-cube(`multi_filter`, {
+cube(`orders`, {
   sql: `
-    SELECT 123 AS value
-    -- Multiple values: ${FILTER_PARAMS.multi_filter.dummy.filter(
-      (...args) => JSON.stringify(args)
+    SELECT *
+    FROM orders
+    WHERE ${FILTER_PARAMS.orders.status.filter(
+      (...values) => `status IN (${values.join(', ')})`
     )}
   `,
 
   dimensions: {
-    dummy: {
-      sql: `1`,
-      type: `number`
+    status: {
+      sql: `status`,
+      type: `string`
     }
   }
 })
 ```
 
-### Example with segment
+### Example with a segment
 
-A `FILTER_PARAMS` argument can also name a [segment][ref-ref-segments]. A segment
-is not compared to a value, so the expression passed to `filter()` is the whole
-predicate rather than a column: it is rendered as-is when the query selects that
-segment, and as `1 = 1` when it does not.
+A `FILTER_PARAMS` argument can also name a [segment][ref-ref-segments]. Then the
+expression in `filter()` is the whole predicate, not a column. It renders as is
+when the query selects the segment, and as `1 = 1` when it doesn't:
 
 <CodeGroup>
 
@@ -354,30 +341,20 @@ cube(`events`, {
 
 </CodeGroup>
 
-The segment's own `sql` prefixes its columns with the cube, which is not in
-scope inside the `sql` that builds that cube, so the pushed-down predicate is
-restated in `filter()` — the same way a dimension's column is.
+Restate the segment's predicate in `filter()`, as you would a dimension's column.
+The segment's own `sql` references `{CUBE}`, which isn't available inside the
+`sql` that defines the cube.
 
-A function may be passed instead of a string, as long as it takes no arguments:
-a segment carries no filter values to pass to it. A function that does take
-arguments renders as `1 = 1`.
-
-<Info>
-
-Naming a segment is only supported by the default SQL planner. With
-[`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, such a
-binding always renders as `1 = 1`.
-
-</Info>
+You can pass a function instead of a string if it takes no arguments, because a
+segment has no filter values to pass. A function that takes arguments renders as
+`1 = 1`.
 
 ### Example with a time shift
 
-A measure with a [`time_shift`][ref-ref-time-shift] over a
-[calendar cube][ref-calendar-cubes] reads a different period than the one the
-query reports: which rows those are is held in the calendar's own table, and no
-expression over the source column reproduces it. A binding that restated the
-reported period there would narrow the scan past the rows that period needs, so
-it does not render — the shift has to be addressed explicitly:
+To narrow the scan for a measure with a calendar [`time_shift`][ref-ref-time-shift],
+add a `time_shifts.<name>` binding next to the plain one, in a
+[`FILTER_GROUP`](#filter_group). Here, both bindings name the time dimension of
+`fiscal_calendar`, the [calendar cube][ref-calendar-cubes] that `sales` joins:
 
 <CodeGroup>
 
@@ -412,46 +389,40 @@ cube(`sales`, {
 
 </CodeGroup>
 
-Each binding renders in one place only: the plain one where no calendar shift
-is applied, and `time_shifts.prev_fiscal_year` where that shift is. Where the
-model declares no binding for the shift a query applies, nothing is pushed down
-and the cube's `sql` scans unrestricted — correct, but without the narrowing.
+The plain binding renders where no calendar shift applies, and
+`time_shifts.prev_fiscal_year` renders where that shift does.
 
-The name is the one the calendar cube gives the shift in its dimension's
-`time_shift`, and it is reached whether the measure asks for that shift by name
-or by the interval the calendar declares it with. The bounds passed to the
-callback are the reported ones, unshifted: the model states which rows its own
-table holds for that period. A `time_shifts` binding therefore takes a function
-of both bounds — a string column cannot express a mapping, and a query filtering
-the member with anything but a date range is an error.
+Cube can't derive the shifted range from the column, because a calendar cube
+maps each date to its shifted date in its own table. So the plain binding never
+renders where a calendar shift applies, and you write that condition in a
+`time_shifts` binding. When a query applies a shift that has no binding, Cube
+pushes nothing down for it: the result is correct, but the cube's `sql` reads
+every row.
 
-An interval shift on a dimension that is not part of a calendar cube needs none
-of this: the plain binding renders there, with the interval applied to the
-column.
-
-<Info>
-
-Addressing a time shift is only supported by the default SQL planner. With
-[`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, such a
-binding always renders as `1 = 1`.
-
-</Info>
+- `<name>` is the name of the shift in the `time_shift` of the calendar cube's
+  dimension. The binding applies whether the measure names the shift or gives the
+  interval that the calendar declares it with.
+- The function gets the reported bounds, unshifted, and returns the condition for
+  the rows your table holds for that period. A `time_shifts` binding takes only a
+  function, not a column.
+- When the cube's `sql` has a `time_shifts` binding for a member, filtering that
+  member with anything other than a date range returns an error.
+- An interval shift on a dimension outside a calendar cube needs no
+  `time_shifts` binding. The plain binding renders there, with the interval
+  applied to the column.
 
 ## `FILTER_GROUP`
 
-If you use `FILTER_PARAMS` in your query more than once, you must wrap them
-with `FILTER_GROUP`.
+Use `FILTER_GROUP` when the cube's `sql` reads more than one `FILTER_PARAMS`.
+Cube then joins them with the same `AND` and `OR` as the query's filters, so the
+cube's `sql` reads only the rows the query needs.
 
-<Info>
+Without `FILTER_GROUP`, the operators you write between `FILTER_PARAMS` stay as
+written, and the filters in a query's [`or` group][ref-filter-boolean] render as
+`1 = 1`. Cube applies the query's filters to the outer query too, so the result
+is still correct, but the database reads more rows than it needs to.
 
-Otherwise, if you combine `FILTER_PARAMS` with any logical operators other than
-`AND` in SQL or if you use filters with [boolean operators][ref-filter-boolean]
-in your Cube queries, incorrect SQL might be generated.
-
-</Info>
-
-`FILTER_GROUP` has to be a top-level expression in `WHERE` and it has the
-following syntax:
+Put `FILTER_GROUP` at the top level of `WHERE`:
 
 <CodeGroup>
 
@@ -501,7 +472,7 @@ cube(`cube_name`, {
 
 ### Example
 
-In the following data model, two `FILTER_PARAMS` are combined in SQL using the `OR` operator:
+This cube combines two `FILTER_PARAMS` with `OR`:
 
 <CodeGroup>
 
@@ -559,7 +530,7 @@ cube(`filter_group`, {
 
 </CodeGroup>
 
-If the following query is run...
+The filters of this query combine with `AND`:
 
 ```json
 {
@@ -582,7 +553,8 @@ If the following query is run...
 }
 ```
 
-...the following (logically incorrect) SQL will be generated:
+The cube's `sql` keeps its `OR`, so the inner `WHERE` reads rows that the outer
+one then drops:
 
 ```sql
 SELECT
@@ -596,7 +568,7 @@ FROM (
     SELECT 3 AS a, 1 AS b
   ) AS data
   WHERE
-    (a > 1) OR  -- Incorrect logical operator here
+    (a > 1) OR  -- The operator from the cube's sql
     (b > 1)
 ) AS "filter_group"
 WHERE
@@ -605,12 +577,7 @@ WHERE
 GROUP BY 1, 2
 ```
 
-As you can see, since an array of filters has `AND` semantics, Cube has
-correctly used the `AND` operator in the "outer" `WHERE`. At the same time,
-the hardcoded `OR` operator has propagated to the "inner" `WHERE`, leading to
-a logically incorrect query.
-
-Now, if the cube is defined the following way...
+With `FILTER_GROUP`, the inner `WHERE` uses the query's operator:
 
 <CodeGroup>
 
@@ -654,8 +621,6 @@ cube(`filter_group`, {
 
 </CodeGroup>
 
-...the following correct SQL will be generated for the same query:
-
 ```sql
 SELECT
   "filter_group".a,
@@ -668,7 +633,7 @@ FROM (
     SELECT 3 AS a, 1 AS b
   ) AS data
   WHERE
-    (a > 1) AND  -- Correct logical operator here
+    (a > 1) AND  -- The operator from the query
     (b > 1)
 ) AS "filter_group"
 WHERE
@@ -677,8 +642,8 @@ WHERE
 GROUP BY 1, 2
 ```
 
-You can also use [boolean operators][ref-filter-boolean] in the Cube query
-to express more complex filtering logic:
+The same cube also narrows the scan for a query whose filters are in an `or`
+group:
 
 ```json
 {
@@ -705,8 +670,6 @@ to express more complex filtering logic:
 }
 ```
 
-With `FILTER_GROUP`, the following correct SQL will be generated:
-
 ```sql
 SELECT
   "filter_group".a,
@@ -730,24 +693,18 @@ GROUP BY 1, 2
 
 ## `SQL_UTILS`
 
+`SQL_UTILS` holds helpers for the SQL of a cube or a member.
+
 ### `convertTz`
 
-In case you need to convert your timestamp to user request timezone in cube or
-member SQL you can use `SQL_UTILS.convertTz()` method. Note that Cube will
-automatically convert timezones for `timeDimensions` fields in
-[queries](/reference/core-data-apis/rest-api/query-format#query-properties).
+Use `SQL_UTILS.convertTz()` to convert a timestamp column to the query's
+[time zone][ref-query-timezone] in a dimension's `sql`. Cube already converts the
+time dimensions in the query's `timeDimensions`, so use `convertTz()` only for a
+dimension you query in `dimensions`.
 
-<Info>
-
-Dimensions that use `SQL_UTILS.convertTz()` should not be used as
-`timeDimensions` in queries. Doing so will apply the conversion multiple times
-and yield wrong results.
-
-</Info>
-
-In case the same database field needs to be queried in `dimensions` and
-`timeDimensions`, create dedicated dimensions in the cube definition for the
-respective use:
+Don't query a dimension that uses `convertTz()` in `timeDimensions`: Cube
+converts it a second time, and the result is wrong. To query a column both ways,
+define a dimension for each:
 
 <CodeGroup>
 
@@ -782,13 +739,21 @@ cube(`visitors`, {
     // Use in timeDimensions query property
     created_at: {
       sql: `created_at`,
-      type: "time"
+      type: `time`
     }
   }
 })
 ```
 
 </CodeGroup>
+
+## `QUERY_CONTEXT`
+
+Use `QUERY_CONTEXT` in the `context` condition of a `case` measure to pick its
+expression by the dimensions, measures, filters and segments in the query. For
+example, a measure can sum local-currency amounts only when the query groups by
+`country` or filters it to one country. `QUERY_CONTEXT` works only there: see
+[conditions on the query][ref-query-context].
 
 ## `WATERMARKS`
 
@@ -801,30 +766,34 @@ account.
 
 </Warning>
 
-`WATERMARKS.<group>` holds the watermark of the cube's [refresh
-group][ref-refresh-group] `<group>`: the value its `watermark` query returned for
-the data a query reads. Use it in the cube's `sql` and `sql_table`, and in the
-`sql` of its pre-aggregations' refresh keys and build ranges, for example to read
-a table as of the last finished load. It's passed as a query parameter. When
-the query runs, Cube sets it to the watermark as a string, or `NULL` when the
-`watermark` query returns `NULL` or no rows. SQL you get without running the
-query, such as from [`/v1/sql`](/reference/core-data-apis/rest-api/reference#base_path/v1/sql),
-shows the parameter as `__cube_watermark__:<cube>.<group>`.
+Use `WATERMARKS` to read source data as of the load that a [refresh
+group][ref-refresh-group] of the cube serves, for example to read a table as of
+the last finished load. `WATERMARKS.<group>` holds the value that the group's
+`watermark` query returned for the data a query reads.
+
+You can use it in the cube's `sql` and `sql_table`, and in the `sql` of its
+pre-aggregations' refresh keys and build ranges. You can't use it in:
+
+- the cube's `refresh_key`;
+- a group's `watermark`;
+- the source data that a `rollup_lambda` with `union_with_source_data` reads.
 
 Name a group of the cube's `refresh_group` by its name, such as
 `WATERMARKS.nightly_load`. When two of the cube's groups share a name, such as
-`orders.etl` and `returns.etl`, name it as `WATERMARKS.<cube>.<group>`. It's an error to
-name a group the cube isn't in. You can't use `WATERMARKS` in the cube's
-`refresh_key`, in a group's `watermark`, or in the source data that a
-`rollup_lambda` with `union_with_source_data` reads.
+`orders.etl` and `returns.etl`, use `WATERMARKS.<cube>.<group>`. Naming a group
+the cube isn't in is an error.
 
-A pre-aggregation whose SQL reads `WATERMARKS` is built with the group's
-watermark value at the time of the build. A query reads the watermark value of
-the tables the refresh group serves it. A query that none of the group's
-pre-aggregations serve, such as one Cube runs against the source data, reads the
-last value every pre-aggregation of the group was current for. See [When queries read the latest
+Cube passes the watermark as a query parameter: a string, or `NULL` when the
+`watermark` query returns `NULL` or no rows. SQL that you get without running the
+query, such as from
+[`/v1/sql`](/reference/core-data-apis/rest-api/reference#base_path/v1/sql), shows
+the parameter as `__cube_watermark__:<cube>.<group>`.
+
+A query served by a pre-aggregation reads the watermark that the pre-aggregation
+was built with. Any other query reads the last watermark that every
+pre-aggregation of the group was current for. See [When queries read the latest
 tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)
-for when it reads the group's current value instead.
+for the exceptions.
 
 These examples read Iceberg tables with Trino's time-travel syntax:
 
@@ -932,44 +901,59 @@ cube(`orders`, {
 
 ## `COMPILE_CONTEXT`
 
-<Info>
+Use `COMPILE_CONTEXT` to build a different data model for each tenant, such as
+one that reads a schema of its own in `sql_table`. It holds `securityContext`
+and any other variables that [`extend_context`][ref-config-ext-ctx] adds.
 
-`COMPILE_CONTEXT` is evaluated once per key that `context_to_app_id` returns, so
-its `securityContext` is the same for every user of a tenant.
+Cube compiles the data model once for each app ID that
+[`context_to_app_id`][ref-context-to-app-id] returns, so `COMPILE_CONTEXT` is the
+same for every user of a tenant. Read only the fields that `context_to_app_id`
+maps to the app ID. Without `context_to_app_id`, reading `COMPILE_CONTEXT` is an
+error. To filter data for each user, use [data access policies][ref-dap]
+instead.
 
-</Info>
-
-A global `COMPILE_CONTEXT` contains `securityContext` and any other variables provided by
-[`extend_context`][ref-config-ext-ctx].
-
-Use [Jinja][ref-dynamic-jinja] `{{ }}` syntax to access `COMPILE_CONTEXT` variable.
+In YAML, read it in a [Jinja][ref-dynamic-jinja] expression, with the
+[`safe`][ref-jinja-safe] filter so that a string arrives without quotes. In
+JavaScript, it's a global:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: users
-    sql_table: "user_{{ COMPILE_CONTEXT.securityContext.deployment_id }}.users"
+  - name: orders
+    sql_table: "{{ COMPILE_CONTEXT.securityContext.tenant_id | safe }}.orders"
 ```
 
 ```javascript title="JavaScript"
-cube(`users`, {
-  sql_table: `user_${COMPILE_CONTEXT.securityContext.deployment_id}.users`
+cube(`orders`, {
+  sql_table: `${COMPILE_CONTEXT.securityContext.tenant_id}.orders`
 })
 ```
 
 </CodeGroup>
 
-[ref-refresh-group]: /reference/data-modeling/cube#refresh_group
+## Limitations
+
+- With the legacy SQL planner ([`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract]
+  set to `false`), a `FILTER_PARAMS` binding that names a segment or a time shift
+  always renders as `1 = 1`. Use the default SQL planner.
+- In YAML, a `filter()` function can't join a variable number of values, because
+  `str.join()` isn't available. Use the JavaScript form.
+
+[ref-refresh-group]: /docs/pre-aggregations/refresh-groups
 [ref-config-ext-ctx]: /reference/configuration/config#extend_context
-[ref-ref-cubes]: /reference/data-modeling/cube
+[ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-syntax-references]: /docs/data-modeling/concepts/syntax#cube-variable
-[ref-dynamic-data-models]: /docs/data-modeling/dynamic/jinja
-[ref-query-filter]: /reference/core-data-apis/rest-api/query-format#query-properties
+[ref-dynamic-data-models]: /docs/data-modeling/dynamic
+[ref-query-filter]: /reference/core-data-apis/rest-api/query-format#filters-format
+[ref-query-timezone]: /reference/core-data-apis/rest-api/query-format#query-properties
 [ref-dynamic-jinja]: /docs/data-modeling/dynamic/jinja
+[ref-jinja-safe]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
 [ref-filter-boolean]: /reference/core-data-apis/rest-api/query-format#boolean-logical-operators
 [ref-links]: /reference/data-modeling/dimensions#links
 [ref-ref-segments]: /reference/data-modeling/segments
 [ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
 [ref-ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-query-context]: /reference/data-modeling/measures#conditions-on-the-query
+[ref-dap]: /docs/data-modeling/data-access-policies
