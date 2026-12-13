@@ -92,6 +92,20 @@ views:
     expect(valueFormat.public).toBe(true);
   });
 
+  it.each(['shown', 'visible'])('should hide the format measure of a measure with %s: false', async (flag) => {
+    const compilers = prepareYamlCompiler(schema.replace(
+      "THEN '.1%' ELSE '$,.0f' END\"",
+      `THEN '.1%' ELSE '$,.0f' END"\n        ${flag}: false`
+    ));
+    await compilers.compile();
+
+    const { cubes } = compilers.metaTransformer;
+    const { measures } = cubes.find((c: any) => c.config.name === 'accounts')!.config;
+
+    expect(measures.find((m: any) => m.name === 'accounts.value')!.public).toBe(false);
+    expect(measures.find((m: any) => m.name === 'accounts.value___format')!.public).toBe(false);
+  });
+
   it('should include the format measure in views under the alias of the measure', async () => {
     const compilers = prepareYamlCompiler(schema);
     await compilers.compile();

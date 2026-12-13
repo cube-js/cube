@@ -118,6 +118,96 @@ cubes:
     expect(syntheticDim!.public).toBe(true);
   });
 
+  describe('visibility follows the dimension', () => {
+    const schemaWithHiddenDimensions = `
+cubes:
+  - name: orders
+    sql_table: orders
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+        links:
+          - name: details
+            label: Details
+            dashboard: order-details
+            params:
+              - key: id
+                value: "{id}"
+
+      - name: code
+        sql: code
+        type: string
+        shown: false
+        links:
+          - name: search
+            label: Search
+            url: "{code}"
+
+  - name: customers
+    sql_table: customers
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+        public: true
+        links:
+          - name: profile
+            label: Profile
+            dashboard: customer-profile
+
+  - name: vip_customers
+    extends: customers
+
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes:
+          - id
+`;
+
+    let flags: Record<string, boolean>;
+
+    beforeAll(async () => {
+      const compilers = prepareYamlCompiler(schemaWithHiddenDimensions);
+      await compilers.compile();
+
+      flags = Object.fromEntries(compilers.metaTransformer.cubes
+        .flatMap((c: any) => c.config.dimensions)
+        .map((d: any) => [d.name, d.public]));
+    });
+
+    it('hides the link dimensions of a primary key', () => {
+      expect(flags['orders.id']).toBe(false);
+      expect(flags['orders.id___link_details_url']).toBe(false);
+    });
+
+    it('shows the link dimensions of a primary key with public: true', () => {
+      expect(flags['customers.id']).toBe(true);
+      expect(flags['customers.id___link_profile_url']).toBe(true);
+    });
+
+    it('hides the link dimensions of a dimension with shown: false', () => {
+      expect(flags['orders.code']).toBe(false);
+      expect(flags['orders.code___link_search_url']).toBe(false);
+    });
+
+    it('follows the dimension in a cube that extends another', () => {
+      expect(flags['vip_customers.id']).toBe(true);
+      expect(flags['vip_customers.id___link_profile_url']).toBe(true);
+    });
+
+    it('shows the link dimensions of a primary key included in a view', () => {
+      expect(flags['orders_view.id']).toBe(true);
+      expect(flags['orders_view.id___link_details_url']).toBe(true);
+    });
+  });
+
   it('should validate links schema - label is required', async () => {
     const invalidSchema = `
 cubes:
