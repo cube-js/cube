@@ -916,7 +916,7 @@ const variables: Record<string, (...args: any) => any> = {
   ),
 
   /**
-   * Max polling interval. Currently used in BigQuery and Databricks.
+   * Max polling interval. Currently used in Athena, BigQuery and Dremio.
    * TODO: clarify this env.
    */
   dbPollMaxInterval: ({

@@ -51,11 +51,6 @@ export type DatabricksDriverConfiguration = JDBCDriverConfiguration &
     exportBucketMountDir?: string,
 
     /**
-     * Poll interval.
-     */
-    pollInterval?: number,
-
-    /**
      * The export bucket CSV file escape symbol.
      */
     exportBucketCsvEscapeSymbol?: string,
@@ -284,10 +279,6 @@ export class DatabricksDriver extends JDBCDriver {
       exportBucketMountDir:
         conf?.exportBucketMountDir ||
         getEnv('dbExportBucketMountDir', { dataSource, preAggregations }),
-      pollInterval: (
-        conf?.pollInterval ||
-        getEnv('dbPollMaxInterval', { dataSource, preAggregations })
-      ) * 1000,
       // AWS export bucket config
       awsKey:
         conf?.awsKey ||
