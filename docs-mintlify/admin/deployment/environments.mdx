@@ -42,7 +42,7 @@ Cube version they run:
 | Available | Always, unless the deployment is [suspended][ref-suspend] | While someone has the branch selected, or always if you [enable it](#keep-a-staging-environment-available) | While its user is in development mode |
 | Runs on | The [deployment type][ref-deployment-types]: Shared, Dedicated or Multi-cluster | One Cube instance on shared compute | One Cube instance on shared compute |
 | Costs | The deployment type's [rate][ref-pricing-tiers] | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests |
-| Cube version | The version set for the deployment, which you can pin | The newest version in the deployment's update channel | The newest version in the deployment's update channel |
+| Cube version | The version set for the deployment, which you can pin unless its [version controls are disabled][ref-managed-versions] | The newest version in the deployment's update channel | The newest version in the deployment's update channel |
 | Scheduled refresh of pre-aggregations | On Dedicated and Multi-cluster deployments | No | No |
 | [Rollup-only mode][ref-rollup-only] | Follows the deployment's setting | Follows the deployment's setting | Off, so a query that no pre-aggregation matches still reaches the data source |
 
@@ -239,9 +239,9 @@ See [Get deployment environments][ref-api-environments] in the API reference.
 
 To query an environment, e.g., a branch from CI, create a short-lived token for
 it with the environment's `id` from the [list](#find-an-environments-endpoints).
-The token lasts up to 3,600 seconds. If you're an admin or a [custom
-role][ref-custom-roles] lets you edit the deployment, the token carries the
-security context you pass. Otherwise, it's issued without one:
+The token lasts up to 3,600 seconds. If you're an admin or a developer, or
+a [custom role][ref-custom-roles] lets you edit the deployment, the token
+carries the security context you pass. Otherwise, it's issued without one:
 
 <Tabs>
 <Tab title="CLI">
@@ -317,7 +317,7 @@ upgrade offer on their tabs instead.
   the MDX API is activated for your account. See the [MDX API][ref-mdx-api].
 - **Chat API**: the deployment's Chat API **Endpoint**, and a `curl` command
   that sends it a question. It works only with **Use Cube authentication for Chat
-  and embedding APIs** turned on under **Settings → Configuration**, so turn it
+  and embedding APIs** turned on in [configuration flags][ref-config-flags], so turn it
   on first. Call it with a Cube token that has the `chat` scope, not the token
   from the **REST API** tab. See [Cube token authentication][ref-chat-api-auth].
 
@@ -335,13 +335,13 @@ time. For a development environment, enter development mode on the branch again.
 ### The DAX API or MDX API tab shows no endpoint
 
 **Enable DAX API and MDX API** or **Enable SQL API** is off. The DAX API and MDX
-API connect through the SQL API, so turn on both under **Settings →
-Configuration**.
+API connect through the SQL API, so turn on both in [configuration
+flags][ref-config-flags].
 
 ### The SQL API tab shows no credentials
 
 **Enable SQL API** is off, or the deployment has no SQL API credentials. Turn
-on **Enable SQL API** under **Settings → Configuration**. If the tab still shows
+on **Enable SQL API** in [configuration flags][ref-config-flags]. If the tab still shows
 no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [`CUBEJS_SQL_PASSWORD`][ref-sql-password] [environment variables][ref-env-vars].
 
@@ -350,7 +350,9 @@ no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [ref-dev-mode-scheduled-refresh]: /docs/data-modeling/dev-mode#scheduled-refresh
 [ref-env-vars]: /admin/deployment#environment-variables
 [ref-update-channels]: /admin/deployment#update-channels
+[ref-managed-versions]: /admin/deployment#versions-that-cube-manages
 [ref-status]: /admin/deployment#deployment-status
+[ref-config-flags]: /admin/deployment#configuration-flags
 [ref-suspend]: /admin/deployment/auto-suspension
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-deployment-types-shared]: /admin/deployment/deployment-types#shared
