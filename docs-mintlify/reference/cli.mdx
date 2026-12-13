@@ -40,7 +40,10 @@ irm https://raw.githubusercontent.com/cube-js/cube/master/install-cli.ps1 | iex
 ```
 
 The installer downloads the binary of the newest release that ships one for
-your platform and adds it to your `PATH`. Set `CUBE_VERSION` to pin a release
+your platform. On Linux and macOS, it puts the binary in `/usr/local/bin` if it
+can write there, or in `~/.local/bin` otherwise, and prints the line to add if
+that directory isn't on your `PATH`. On Windows, it adds its install directory
+to your user `PATH`. Set `CUBE_VERSION` to pin a release
 tag, or `CUBE_INSTALL_DIR` to change the install location. In CI, set
 `GITHUB_TOKEN` to avoid GitHub's rate limit on release lookups.
 
@@ -628,15 +631,15 @@ cube data-model disable-branch DEPLOYMENT_ID my-branch
 Run an agent's benchmark questions against a branch:
 
 ```bash
-cube evals run DEPLOYMENT_ID --branch my-branch --agent auto --wait
+cube evals run DEPLOYMENT_ID --branch my-branch --wait
 ```
 
-Omit `--agent` to use the auto agent. Pass
+Omit `--agent` to use the **Auto** agent. Pass
 `--file eval_questions/revenue.yml` to run only that question file. Pass
 `--security-context` with a JSON object (inline, `@file`, or `-` for stdin) to
-evaluate under that security context; see
-[Run evals from CI](/admin/ai/evals#run-evals-from-ci) for which queries it
-applies to and the access it requires. Without `--wait`, the command returns
+run under that security context; see
+[Running an eval under a security context](/admin/ai/evals#running-an-eval-under-a-security-context)
+for which queries it applies to and the access it requires. Without `--wait`, the command returns
 immediately; use the returned id to inspect the run later, or find it with
 `cube evals list`, which lists the deployment's eval runs newest first:
 
@@ -648,8 +651,8 @@ cube evals results DEPLOYMENT_ID EVAL_RUN_ID
 
 Both waiting commands exit non-zero when the run fails, when no question
 results are returned, or when any question has a verdict other than `pass`.
-They also fail closed if the API does not return a complete result set. This
-makes the eval suite usable as a CI gate. With `--json`, the waiting commands
+They also exit non-zero when the API doesn't confirm it returned every
+result. With `--json`, the waiting commands
 print the terminal eval run and its per-question results as one JSON document
 when the result set is complete, before returning the same exit code. Each
 result carries its grading details, such as `scoreReasons`, `analysis`,
