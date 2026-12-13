@@ -340,12 +340,13 @@ Pre-aggregation storage** on each deployment.
 To admit only Cube Store, match the component on the cloud side. On AWS and
 Azure, first add `{component}` to the
 [subject claim format](#subject-claim-format), so that Cube Store's `sub` ends
-in `:component:cube_store`. One role or service account can serve Cube Store
-in every deployment, such as an AWS role that matches
+in `:component:cube_store`. On AWS and GCP, one role or service account can
+serve Cube Store in every deployment, such as an AWS role that matches
 `cube:deployment:*:component:cube_store`, and Cube Store keeps each
-deployment's data under its own path. On
-Azure, Cube Store gets every role of its app registration, so give it a
-separate one. See the guide for your cloud:
+deployment's data under its own path. On Azure, add a federated credential for
+each deployment's Cube Store, and give it an app registration of its own,
+because Cube Store gets every role of its app registration. See the guide for
+your cloud:
 
 - [AWS](/admin/deployment/oidc/aws#cube-store-csps-bucket)
 - [GCP](/admin/deployment/oidc/gcp#cube-store-csps-bucket)

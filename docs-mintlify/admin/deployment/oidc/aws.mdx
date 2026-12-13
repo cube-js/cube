@@ -22,8 +22,8 @@ them give that role access to [Athena](#athena), [Redshift](#redshift) or an
 
 ## Prerequisites
 
-- OIDC is enabled for your tenant, and it has an `AWS` token config under
-  **Admin → OIDC** (see [Enabling OIDC for your tenant][ref-oidc-enable]).
+- OIDC is on for your account, and it has an `AWS` token config under
+  **Admin → OIDC** (see [Enabling OIDC for your account][ref-oidc-enable]).
 - Your AWS user can create IAM OIDC providers and IAM roles.
 - Your issuer URL. In **Admin → OIDC**, expand **Issuer and federation
   setup** to see it under **Issuer URL**. It's usually `https://<tenant-name>.cubecloud.dev`, and this page writes it that
@@ -40,7 +40,7 @@ a missed one shows up only when Cube fails to assume the role.
 ## Step 1: Register Cube as an OIDC provider in AWS
 
 Register your issuer once per AWS account. Every IAM role in that account can
-then trust your Cube tenant.
+then trust your Cube issuer.
 
 ```bash
 aws iam create-open-id-connect-provider \
@@ -385,7 +385,7 @@ The `sub` pattern in the trust policy decides how many deployments share the
 role and bucket:
 
 - `cube:deployment:*:component:cube_store`: one role and one bucket for every
-  deployment in the tenant. Cube Store keeps each deployment's data under its
+  deployment in your Cube account. Cube Store keeps each deployment's data under its
   own path prefix.
 - `cube:deployment:<deployment-id>:component:cube_store`: a role and bucket for
   one deployment, which no other deployment can read or write.
@@ -471,7 +471,7 @@ of `*`.
 ## Bedrock for Bring Your Own Model {#bedrock-for-bring-your-own-llm}
 
 With [Bring Your Own Model][ref-byom], the agent calls models on Bedrock in your
-AWS account. One role serves the whole tenant: the agent in every deployment
+AWS account. One role serves your whole Cube account: the agent in every deployment
 assumes it. With the subject claim format from
 [Step 3](#step-3-build-the-trust-policy), the agent's token has the `sub`
 `cube:deployment:global:component:ai_engineer`. With the default format, it's
