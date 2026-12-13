@@ -4624,10 +4624,11 @@ export class BaseQuery {
   /**
    * URL-encode a SQL expression. Override in dialect-specific query classes
    * for native URL encoding support. Default implementation uses REPLACE
-   * chains for the most common characters.
+   * chains for the characters that would change how a query string value
+   * parses.
    */
   public urlEncode(sql: string): string {
-    return `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(CAST(${sql} as TEXT), '%', '%25'), '&', '%26'), '=', '%3D'), '+', '%2B'), ' ', '%20')`;
+    return `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(CAST(${sql} as TEXT), '%', '%25'), '&', '%26'), '=', '%3D'), '+', '%2B'), ' ', '%20'), '#', '%23')`;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars

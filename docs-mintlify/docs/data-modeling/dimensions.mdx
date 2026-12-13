@@ -656,9 +656,6 @@ view(`users_view`, {
   the view's `excludes` too. A view with `includes: "*"` also shows helper
   dimensions such as `search_url`, though they're `public: false` on the cube, so
   exclude those as well.
-- Except on Databricks, Presto, Trino and Amazon Athena, Cube escapes only `%`,
-  `&`, `=`, `+` and spaces in `params` values. A value that contains `#` arrives
-  cut off at the `#`.
 - In [signed embedding][ref-signed-embedding], the session stays in the embed's
   own tab, so a `dashboard` link opened in a new tab shows a sign-in page instead
   of the dashboard.

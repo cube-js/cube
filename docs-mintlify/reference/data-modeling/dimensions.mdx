@@ -577,17 +577,19 @@ passes on. Each `value` is a SQL expression, like `url`, with the same
 restriction in YAML: it can only reference a dimension there.
 
 - For a `url` link, each pair is added to the address as a query parameter, with
-  `key` as its name. The first pair starts the query string with `?`, so use
-  `params` only with a `url` that has no query string of its own.
+  `key` as its name. The first pair starts the query string with `?`, or joins
+  the `url`'s own query string with `&`. Use `params` only with a `url` that has
+  no fragment, such as `#section`: the pairs go after it, so the page doesn't
+  get them.
 - For a `dashboard` link, each `key` names a dimension, such as
   `users_view.country`, and the target dashboard applies the value to its filter
   on that dimension (see [How the target applies the
   values][ref-drill-through-apply]).
 
-Cube escapes `%`, `&`, `=`, `+` and spaces in each value. On Databricks, Presto,
-Trino and Amazon Athena, it URL-encodes the whole value. Elsewhere, other
-characters pass through unchanged, so a `#` cuts the value off there (see
-[Limitations][ref-links-limitations]).
+Cube URL-encodes each value. On Databricks, Presto, Trino and Amazon Athena, it
+uses the database's URL-encoding function. Elsewhere, it escapes `%`, `&`, `=`,
+`+`, `#` and spaces. Before Cube v1.8.40, it didn't escape `#`, so a value was
+cut off at the `#`, and a `url` with its own query string got a second `?`.
 
 <CodeGroup>
 

@@ -413,15 +413,16 @@ cubes:
       const sql = queryAndParams[0];
 
       // The SQL should wrap each param value in REPLACE chains for URL encoding
-      // Encoding: % -> %25, & -> %26, = -> %3D, + -> %2B, space -> %20
+      // Encoding: % -> %25, & -> %26, = -> %3D, + -> %2B, space -> %20, # -> %23
       expect(sql).toContain("'%', '%25'");
       expect(sql).toContain("'&', '%26'");
       expect(sql).toContain("'=', '%3D'");
       expect(sql).toContain("'+', '%2B'");
       expect(sql).toContain("' ', '%20'");
+      expect(sql).toContain("'#', '%23'");
       // Should have REPLACE for both params (name and code)
       const replaceCount = (sql.match(/REPLACE/g) || []).length;
-      expect(replaceCount).toBeGreaterThanOrEqual(10);
+      expect(replaceCount).toBeGreaterThanOrEqual(12);
     });
   });
 

@@ -896,7 +896,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
               baseSql = new Function(`return \`'/dashboard/${escaped}'\``);
             }
             if (baseSql) {
-              const sql = this.buildLinkSqlWithParams(cube.name, baseSql, link.params || []);
+              const sql = this.buildLinkSqlWithParams(cube.name, baseSql, link.params || [], !!link.url);
               dims[syntheticName] = {
                 sql,
                 type: 'string',
@@ -989,7 +989,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       : withExcludes;
   }
 
-  protected buildLinkSqlWithParams(cubeName: string, baseSql: any, params: Array<any>) {
+  protected buildLinkSqlWithParams(cubeName: string, baseSql: any, params: Array<any>, baseMayHaveQuery: boolean) {
     const resolvedParams = params.map((param) => {
       const rawKey = typeof param.key === 'function' ? param.key() : param.key;
       const encodedKey = encodeURIComponent(rawKey).replace(/'/g, "''");
@@ -1025,9 +1025,15 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     const body = `
       var base = \`\${(${baseSql.toString()})(${baseSqlArgs.join(', ')})}\`;
       ${resolvedParams.map((p, idx) => {
-        const sep = idx === 0 ? '?' : '&';
         const paramArgs = paramArgSets[idx].join(', ');
-        return `base += " || '${sep}${p.encodedKey}=' || " + SQL_UTILS.urlEncode((${p.valueFn.toString()})(${paramArgs}));`;
+        // A url can already carry a query string; then the first pair joins it with '&'.
+        let sep = `"'?'"`;
+        if (idx > 0) {
+          sep = `"'&'"`;
+        } else if (baseMayHaveQuery) {
+          sep = `"CASE WHEN " + base + " LIKE '%?%' THEN '&' ELSE '?' END"`;
+        }
+        return `base += " || " + ${sep} + " || '${p.encodedKey}=' || " + SQL_UTILS.urlEncode((${p.valueFn.toString()})(${paramArgs}));`;
       }).join('\n      ')}
       return base;
     `;
