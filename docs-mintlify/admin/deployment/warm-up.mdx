@@ -85,7 +85,10 @@ still fails, or doesn't finish within 24 hours, the new build isn't deployed.
 While the warm-up runs, users who can change the deployment see the **Warming
 up pre-aggregations for build #N** notice on the **Status** page.
 **Resources & logs** shows **Pre-Aggregations warm up**, with the logs of the
-warm-up job. The notice goes away when the new build takes requests.
+warm-up job. The notice goes away when the new build takes requests. It also
+goes away when the warm-up fails or runs out of time, and then the new build
+isn't deployed. To tell which happened, check **Pre-Aggregations warm up** in
+**Resources & logs** (see [Troubleshooting](#troubleshooting)).
 
 {/* TODO: screenshot — Status page with the Warming up pre-aggregations for build #N notice and the Pre-Aggregations warm up entry in Resources & logs */}
 
