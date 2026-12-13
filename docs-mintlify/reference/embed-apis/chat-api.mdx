@@ -604,8 +604,9 @@ an interrupted one can't be resumed. To continue, send a new message.
 
 ### Usage
 
-Every streamed response ends with a `__usage__` frame, whether the run
-completed, was aborted or failed:
+Every response that streams a turn or a read of the thread ends with a
+`__usage__` frame, whether the run completed, was aborted or failed. An
+authentication or session error and an [HTTP error](#errors) have none:
 
 ```json
 {"id":"__usage__","type":"usage","usage":{"models":["claude-sonnet-5-5"],"llmCalls":5,"inputTokens":12,"outputTokens":2435,"cacheWriteTokens":48285,"cacheReadTokens":175163,"totalTokens":225895}}
@@ -835,7 +836,10 @@ When `truncated` is `true`, the query returned `totalRows` rows in total.
 
 To get every row, run the result's `sqlQuery` through the
 [`/v1/cubesql`][ref-cubesql] endpoint as the same user. The SQL API returns
-every row, and the user's row-level security still applies.
+every row, and the user's row-level security still applies. If you send a
+[security context in the request body](#security-context-in-the-request-body),
+the SQL API doesn't use it: it filters rows by the token's claims, so the rows
+can differ from the agent's.
 
 `sqlQuery` keeps the `LIMIT` the agent wrote, e.g. `LIMIT 5000`, so `totalRows`
 never exceeds it. To fetch more rows, raise the `LIMIT` before you run the
@@ -1185,7 +1189,7 @@ fails after it has started. An error line has only an `error` field, and the
 `__usage__` frame follows it:
 
 ```json
-{"error":"Error: Streaming for thread is in progress."}
+{"error":"The agent took too many steps on this request and stopped (chat_step_limit_reached)"}
 ```
 
 ## Limitations

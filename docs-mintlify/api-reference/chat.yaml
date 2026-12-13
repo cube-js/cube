@@ -5,11 +5,12 @@ info:
   description: |-
     Real-time streaming conversations with Cube AI agents for analytics and
     data exploration. Copy the exact Chat API URL from your agent settings
-    (Admin → Agents → Chat API URL), or — to talk to a deployment's Auto agent —
-    from the deployment's Settings → API credentials → Chat API tab.
+    (Admin → Agents → Chat API URL), or — to talk to a deployment's Auto agent, or
+    its default agent when Auto is off — from the deployment's Settings → API
+    credentials → Chat API tab.
 
     The deployment-scoped base URL accepts only Cube token authentication; an API
-    key carries no agent, so it cannot resolve the Auto agent.
+    key carries no agent, so it cannot resolve the deployment's agent.
 servers:
   - url: https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}
     description: >-
@@ -27,7 +28,8 @@ servers:
         description: AI agent identifier (Admin → Agents)
   - url: https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}
     description: >-
-      Deployment-scoped base URL — talks to the deployment's Auto agent. Copy the exact URL from
+      Deployment-scoped base URL — talks to the deployment's Auto agent, or to its default agent
+      when an admin has turned Auto off. Copy the exact URL from
       Settings → API credentials → Chat API. Accepts only Cube token authentication, which is
       disabled by default (Settings → Configuration → Use Cube authentication for Chat and
       embedding APIs).
@@ -186,7 +188,7 @@ paths:
                       chatId: a1b2c3d4-08d7-40b9-8b1c-e7e3a698647e
                       isStreaming: false
                 threadState:
-                  summary: Thread state snapshot (__state__)
+                  summary: Run state (__state__)
                   value:
                     id: __state__
                     isDelta: false
@@ -278,7 +280,7 @@ paths:
                   id:
                     description: >-
                       Unique message identifier. Sentinel values: `__cutoff__` (initial marker,
-                      carries the chatId under `state`), `__state__` (thread state snapshot),
+                      carries the chatId under `state`), `__state__` (the run's internal state, which clients can ignore),
                       `__aborted__` (run stopped via the abort endpoint), `__suspended__` (run
                       suspended by a server restart; resend to resume), `__interrupted__` (run
                       stopped by a server failure), `__queued__` (message queued while a turn
@@ -410,6 +412,18 @@ paths:
           description: >-
             Newline-delimited stream of chat message / state / usage / error objects (served as
             `Content-Type: application/json`). Each line is a JSON object of the schema below.
+        '400':
+          description: >-
+            The request body is invalid, such as a `messageId` in the wrong format, or the thread
+            already holds 50 queued messages.
+        '403':
+          description: AI features are turned off for the account.
+        '429':
+          description: The account has reached its AI usage limit.
+        '503':
+          description: >-
+            The server is shutting down. Retry the request after the number of seconds in the
+            `Retry-After` header.
       security:
         - apiKey: []
         - cubeToken: []
