@@ -141,16 +141,11 @@ paths:
 
 
         Idempotency: provide a client-generated `messageId` in the format `<timestamp>-message` (a
-        13+ digit
-
-        Unix-millisecond timestamp). If a request with the same `messageId` arrives while a stream
-        for that
-
-        message is still active on the thread, the API resubscribes the new request to the existing
-        stream
-
-        instead of starting a new one. If that message was suspended by a server restart, the
-        request resumes it.
+        13+ digit Unix-millisecond timestamp). If a request with the same `messageId` arrives while
+        a stream for that message is still active on the thread, the API resubscribes the new
+        request to the existing stream instead of starting a new one. If that message was suspended
+        by a server restart, the request resumes it. If its turn has finished, the request streams
+        the thread without running the turn again.
       operationId: streamChatState
       requestBody:
         content:
@@ -360,7 +355,8 @@ paths:
                     type: string
                   sort:
                     description: >-
-                      Message ordering sequence. Absent on the `__status__`, `__queued__`,
+                      Message ordering sequence. A message's last frame can carry a higher `sort`
+                      than its earlier frames. Absent on the `__status__`, `__queued__`,
                       `__summary__`, `__aborted__`, `__suspended__` and `__usage__` frames.
                     type: number
                   state:

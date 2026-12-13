@@ -26,7 +26,8 @@ POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployme
 ```
 
 The first URL talks to one agent. Copy it from the agent's **Chat API URL**
-field in **Admin → Agents**:
+field in **Admin → Agents**. The agent's **Enable Chat API** switch above it is
+on for every agent, so there's nothing to turn on:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2c1c65d1-4a76-4356-bc7f-a4dcf8558806/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-light.png" alt="Agent settings, Chat API section with the Chat API URL field" />
@@ -175,7 +176,8 @@ With an API key, the request body must include `sessionSettings` with one of:
 - `externalId`: a user of your application. Cube creates the user on their
   first request and updates them on later ones. The ID must be lowercase, with
   no leading or trailing whitespace.
-- `internalId`: the username of an existing Cube user. The agent queries with
+- `internalId`: the username of an existing Cube user, the one they sign in to
+  Cube with. For most users, it's their email address. The agent queries with
   that user's own permissions.
 
 See [Request body](#request-body) for the other `sessionSettings` fields.
@@ -342,7 +344,7 @@ All fields are optional, except `sessionSettings` with
 | `images` | array | Images to send with the message, each `{ mimeType, data, name }`: the MIME type, such as `image/png`, the base64-encoded image without a `data:` prefix, and an optional file name. |
 | `sessionSettings` | object | The user the request acts for. Required with an API key. With a Cube token, the user comes from the token, and only `securityContext`, `timezone` and `settings.timezone` are used. |
 | `sessionSettings.externalId` | string | ID of a user of your application, lowercase with no leading or trailing whitespace. Send `externalId` or `internalId`. |
-| `sessionSettings.internalId` | string | Username of an existing Cube user. The agent uses that user's own permissions, so `userAttributes`, `groups` and `securityContext` are rejected with it. |
+| `sessionSettings.internalId` | string | Username of an existing Cube user, the one they sign in with, usually their email address. The agent uses that user's own permissions, so `userAttributes`, `groups` and `securityContext` are rejected with it. |
 | `sessionSettings.email` | string | The user's email address. |
 | `sessionSettings.userAttributes` | array | [User attributes](#user-attributes) as `{ name, value }` pairs. |
 | `sessionSettings.groups` | string[] | Names of the groups the user belongs to. |
@@ -379,6 +381,8 @@ Send a `messageId` with every message, so a retry doesn't run the turn twice:
   starting another turn. After a dropped connection, resend the request to
   get the stream from the current point.
 - If the turn was [suspended](#suspended-runs), the same request resumes it.
+- If the turn has finished, the same request streams the thread, including
+  that turn, without running it again.
 
 ## Response format
 
@@ -397,7 +401,8 @@ each `id`.
 
 - `id` (string): the message's ID, or one of the frame IDs `__cutoff__`,
   `__state__`, `__status__`, `__queued__`, `__summary__`, `__aborted__`,
-  `__suspended__`, `__interrupted__` and `__usage__`.
+  `__suspended__`, `__interrupted__` and `__usage__`. `null` on a
+  [JSON-RPC error](#errors).
 - `role` (string): `"user"` or `"assistant"`. Absent on the `__status__`,
   `__queued__`, `__summary__`, `__aborted__`, `__suspended__` and `__usage__`
   frames, and on error lines.
@@ -416,9 +421,11 @@ each `id`.
 - `isInProcess` (boolean): whether the agent is still writing the message.
 - `isStructuredResponse` (boolean): `true` on text produced inside a tool, such
   as a sub-agent's output. It isn't meant for the user.
-- `sort` (number): the message's position in the thread. Absent on the
-  `__status__`, `__queued__`, `__summary__`, `__aborted__`, `__suspended__` and
-  `__usage__` frames.
+- `sort` (number): orders the messages of the thread. A message's last frame
+  can carry a higher `sort` than its earlier frames, so order messages by the
+  `sort` of their latest frame. Absent on the `__status__`, `__queued__`,
+  `__summary__`, `__aborted__`, `__suspended__` and `__usage__` frames, and on
+  [error lines](#errors).
 - `state` (object): on the `__state__` frame, the run's internal state, which
   your application can ignore. On the `__cutoff__` frame, the thread's state:
   - `chatId` (string): the thread's ID. Send it as `chatId` with the next
@@ -442,8 +449,10 @@ each `id`.
 - `messageId` (string): on the `__suspended__` frame, the `messageId` of the
   suspended turn, to resend.
 - `usage` (object): on the `__usage__` frame. See [Usage](#usage).
-- `error` (string): on the `__aborted__`, `__suspended__` and `__interrupted__`
-  frames, and on [error lines](#errors).
+- `error` (string or object): a string on the `__aborted__`, `__suspended__`
+  and `__interrupted__` frames, and on [error lines](#errors). An object
+  `{ code, message }` on a [JSON-RPC error](#errors), which also has
+  `"jsonrpc": "2.0"`.
 
 ### Response examples
 
@@ -549,8 +558,9 @@ The HTTP status is still `200`, and the content you received is partial. Look
 for `__suspended__` anywhere in the stream, not only on the last line.
 
 To continue the turn, resend the same request: the same `chatId`, `input`
-and `messageId`. If the first request had no `chatId`, add the one from its
-`__cutoff__` frame. The run continues where it stopped: the response replays
+and `messageId`. If the first request had no `chatId` or `messageId`, add the
+`chatId` from its `__cutoff__` frame and the `messageId` from the
+`__suspended__` frame. The run continues where it stopped: the response replays
 the thread, then streams the rest of the turn. `chatId` and the suspended
 `messageId` are enough, so you can leave out `input`. Sending a different
 message ends the suspended turn instead, and the new turn builds on what the
@@ -603,7 +613,7 @@ When the server running a turn fails, the turn stops, and Cube records an
 `__interrupted__` frame in the thread:
 
 ```json
-{"id":"__interrupted__","role":"assistant","code":"chat_run_interrupted","error":"The response stopped before it finished (chat_run_interrupted)"}
+{"id":"__interrupted__","role":"assistant","sort":42,"code":"chat_run_interrupted","error":"The response stopped before it finished (chat_run_interrupted)"}
 ```
 
 The content of the turn is partial. Unlike a [suspended](#suspended-runs) turn,
@@ -1221,9 +1231,10 @@ fails after it has started. An error line has only an `error` field, and the
 ## Limitations
 
 - Each [embed tenant](/reference/embed-apis/generate-session#embed-tenant-admin-api)
-  can have up to 50,000 external users. Chat API users belong to the default
-  embed tenant, the one [Generate Session][ref-generate-session] uses when you
-  omit `embedTenantName`, and count toward its limit. To raise the limit,
+  can have up to 50,000 external users. The users the Chat API creates from an
+  `externalId` belong to the default embed tenant, the one
+  [Generate Session][ref-generate-session] uses when you omit `embedTenantName`,
+  and count toward its limit. To raise the limit,
   contact the [Cube support team](/admin/account-billing/support).
 
 [ref-api-keys]: /admin/account-billing/api-keys

@@ -210,7 +210,12 @@ import {
 } from '@cube-dev/platform-client/react-query';
 
 const baseUrl = 'https://<accountName>.cubecloud.dev';
-const getHeaders = () => ({ Authorization: `Bearer ${process.env.CUBE_API_KEY}` });
+// Browser code never holds an API key: it stays on your server. Get an OAuth
+// access token from your backend instead, here from a `/api/cube-token` route.
+const getHeaders = async () => {
+  const { token } = await (await fetch('/api/cube-token')).json();
+  return { Authorization: `Bearer ${token}` };
+};
 
 const client = createCubePlatformClient({ baseUrl, getHeaders });
 
