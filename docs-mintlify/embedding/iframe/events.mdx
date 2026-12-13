@@ -284,7 +284,7 @@ surface, the dashboard agent, and Creator Mode.
 | --- | --- | --- |
 | `query` | `string` | The natural-language query the viewer submitted. |
 | `status` | `"submitted" \| "completed" \| "error"` | Lifecycle stage of the query. |
-| `chatId` | `string` _(optional)_ | The conversation's ID. Present on `completed`, and on `submitted` for every message after the first; absent on the first message's `submitted` and on `error`. On the `chat` surface, pass it as `chatId` to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
+| `chatId` | `string` _(optional)_ | The conversation's ID. Present on `completed`, and on `submitted` for every message after the first; absent on the first message's `submitted` and on `error`. On the `chat` surface, use it to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
 | `agentId` | `string` _(optional)_ | The agent that answered, when applicable. |
 
 ```json

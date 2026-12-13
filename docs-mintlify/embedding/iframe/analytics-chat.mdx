@@ -64,7 +64,13 @@ first time.
 
 ## Personalize chat with user attributes
 
-When using signed embedding, you can pass [user attributes](/embedding/iframe/auth/signed#user-attributes) during session generation to personalize chat responses for each user — for example, scoping answers to a specific region, department, or tenant.
+With signed embedding, you can limit each user's chat answers to their own rows,
+for example one region or department. Pass [user
+attributes](/embedding/iframe/auth/signed#user-attributes) when you generate the
+session, and filter by them in an [access
+policy](/admin/users-and-permissions/user-attributes#implementing-row-level-access-policy).
+Passing the attributes alone scopes nothing: without a policy, the chat answers
+from every row.
 
 ## Customize the chat
 
