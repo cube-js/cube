@@ -375,9 +375,10 @@ locked on the same way.
 
 ### Check that the hostnames resolve and answer {#verifying-connectivity}
 
-From a host in your VPC or on your corporate VPN, run these checks with your
-hostnames. With option A, use `<cube-region>.cubecloudapp.dev` and the SQL API
-host under **Settings → API credentials**.
+Run these checks with your hostnames twice: from a host in your VPC, and from a
+laptop on your corporate VPN. With option A, use
+`<cube-region>.cubecloudapp.dev` and the SQL API host under **Settings → API
+credentials**.
 
 ```bash
 # The SQL hostname resolves to the SQL VPC endpoint. The HTTP hostname
@@ -427,8 +428,10 @@ the public endpoints.
 Cube gives out these hostnames as soon as you save them, so set them only once
 they pass [the checks above](#verifying-connectivity) from your VPCs and your
 users' networks.
-Otherwise, clients that connect directly fail. Unless Cube Network is required
-in your region, that includes the Cube UI for every user.
+Otherwise, every client that uses these hostnames fails to connect: Semantic
+Layer Sync configs, applications that use the endpoints under **Settings → API
+credentials** and, unless Cube Network is required in your region, the Cube UI
+for every user.
 
 ## Verify the connection
 
@@ -437,10 +440,14 @@ analytics and, unless [Cube Network is required](#regions-where-cube-network-is-
 in your region, a dashboard in the Cube UI. Their charts load. Then connect a
 BI tool or SQL client with the SQL API credentials and run a query.
 
-If the Cube UI shows **Can't reach the Cube API**, see
-[The Cube UI can't reach the Cube API](#troubleshooting-network-error-in-the-cube-ui).
-If a client from your VPC can't connect, see
-[`curl` from your VPC fails](#curl-from-your-vpc-fails).
+If a check fails:
+
+- **The Cube UI shows Can't reach the Cube API, or embedded analytics can't load
+  charts:** see
+  [The Cube UI can't reach the Cube API](#troubleshooting-network-error-in-the-cube-ui).
+- **A BI tool or SQL client can't connect:** see
+  [Connections hang although the hostname resolves](#connections-hang-although-the-hostname-resolves).
+  With your own SQL hostname, connect with `sslmode=require`.
 
 ## Turn off the public endpoints
 
@@ -460,6 +467,9 @@ the Cube API** while `curl` from your VPC works, the user's browser can't reach
 your HTTP hostname, or blocks the call to it. The problem is between the user's
 browser and the VPC endpoint. If `curl` from your VPC fails too, see
 [`curl` from your VPC fails](#curl-from-your-vpc-fails) first.
+
+If charts don't load on a page that embeds Cube, follow the same steps, and
+find the failed request on the **Network** tab in DevTools.
 
 In a region where [Cube Network is required](#regions-where-cube-network-is-required),
 the Cube UI doesn't connect to your hostnames, so these steps don't apply to it.
