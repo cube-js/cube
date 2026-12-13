@@ -567,9 +567,9 @@ were opened, too.
 
 To count the tickets opened and the tickets resolved per day in one query,
 declare a _shared view dimension_ on the view: a dimension with [`shared:
-true`][ref-view-shared] that stands for a different dimension in each include.
-Then include the fact once per role. Each include maps the shared view
-dimension to the date of its role with
+true`][ref-view-shared] that stands for a different dimension in each `cubes`
+entry. Then add one `cubes` entry for the fact per role. Each entry maps the
+shared view dimension to the date of its role with
 [`dimension_remap`][ref-view-dimension-remap]:
 
 <CodeGroup>
@@ -681,17 +681,17 @@ view(`support`, {
 </CodeGroup>
 
 The view exposes `date`, `opened_count` and `resolved_count`. Each measure reads
-`date` through the remap of its own include: `opened_count` by the open date and
+`date` through the remap of its own `cubes` entry: `opened_count` by the open date and
 `resolved_count` by the resolve date. Cube aggregates each role in its own
 subquery and joins the subqueries on `date`:
 
 ```mermaid actions={false}
 flowchart LR
-  accTitle: A shared view dimension remapped per include
-  accDescr: The shared date dimension of the support view goes to tickets.opened_on.date for the opened include and to tickets.resolved_on.date for the resolved include. Each include aggregates its tickets on its own, and the two results are joined by date.
+  accTitle: A shared view dimension remapped per cubes entry
+  accDescr: The shared date dimension of the support view goes to tickets.opened_on.date for the opened entry and to tickets.resolved_on.date for the resolved entry. Each entry aggregates its tickets on its own, and the two results are joined by date.
   D(["<b>Shared view dimension</b><br/><code>support.date</code>"]):::start
-  O["<b>opened</b> include<br/><code>tickets.opened_on.date</code>"]:::tile
-  R["<b>resolved</b> include<br/><code>tickets.resolved_on.date</code>"]:::tile
+  O["<b>opened</b> entry<br/><code>tickets.opened_on.date</code>"]:::tile
+  R["<b>resolved</b> entry<br/><code>tickets.resolved_on.date</code>"]:::tile
   OA["<code>opened_count</code><br/>by open date"]:::tile
   RA["<code>resolved_count</code><br/>by resolve date"]:::tile
   M["<b>Joined on</b> <code>date</code>"]:::out
@@ -829,7 +829,7 @@ the income, the expenses and the balance of each branch per month:
 ## Join views in the SQL API {#joining-views-in-the-sql-api}
 
 In the SQL API, you can get a multi-fact query without a
-multi-fact view: join two or more views on a dimension they share, and group
+multi-fact view: join two or more views on a common dimension, and group
 by it. This is useful when each fact already has its own view.
 
 Cube merges the views into one multi-fact query when:
@@ -964,19 +964,20 @@ to the same cube member, and the query groups by exactly the join key.
 ## Limitations
 
 - A `multi_stage` view measure fails in a query that uses a shared view
-  dimension when the measure is built on measures whose includes remap that
-  dimension. If the measure doesn't need `multi_stage`, remove it. If it needs
+  dimension when the measure is built on measures whose `cubes` entries remap
+  that dimension. If the measure doesn't need `multi_stage`, remove it. If it needs
   `multi_stage` for `time_shift`, `group_by`, `reduce_by` or `rank` and reads
-  one role, define it on the cube and include it in that role's include.
+  one role, define it on the cube and add it to the `includes` of that role's
+  `cubes` entry.
 - An [ungrouped query][ref-ungrouped-query] that uses a shared view dimension
-  fails when its measures come from includes that remap it to different
+  fails when its measures come from `cubes` entries that remap it to different
   dimensions.
 - A query that uses a shared view dimension fails when a remap reaches a
   cube with [access policies][ref-access-policies] and none of them applies to
   the user, or one of them masks members for the user.
 - A query that uses a shared view dimension fails when a policy filters the
   user's rows on a cube that a remap reaches through a join or join alias,
-  such as `dates` through `opened_on`. A row filter on the include's own cube
+  such as `dates` through `opened_on`. A row filter on the entry's own cube
   works.
 - A query with a shared view dimension and no measure fails, unless its other
   dimensions come from the view's includes and all of them remap the shared

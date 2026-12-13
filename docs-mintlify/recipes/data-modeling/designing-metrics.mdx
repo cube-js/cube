@@ -464,7 +464,7 @@ To put metrics from several views side by side, [join the
 views][ref-sql-api-join-views] in the SQL API on a dimension that both views
 take from the same cube member, and group by it. Both views here take `status`
 from `base_orders`, so Cube aggregates each measure on its own and matches the
-results by status. The join type decides which statuses the result keeps.
+results by status. The result has every status from either view.
 
 #### Query
 
@@ -474,7 +474,7 @@ SELECT
   MEASURE(average_order_value.average_order_value) AS average_order_value,
   MEASURE(order_count_by_order_date.count) AS order_count
 FROM average_order_value
-LEFT JOIN order_count_by_order_date
+FULL JOIN order_count_by_order_date
   ON order_count_by_order_date.status = average_order_value.status
 GROUP BY 1
 ORDER BY 1

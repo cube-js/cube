@@ -571,8 +571,8 @@ Set `prefix: true` to prefix the members of a cube with its name: the users'
 #### `dimension_remap`
 
 The `dimension_remap` parameter maps each [shared view dimension](#shared) of
-the view to the dimension it stands for in this include. The key is the name of
-a shared view dimension. The value is a path that starts at the include's
+the view to the dimension it stands for in this `cubes` entry. The key is the
+name of a shared view dimension. The value is a path that starts at the entry's
 `join_path`, follows joins by their name or [alias][ref-join-alias], and ends at
 a dimension.
 
@@ -636,7 +636,7 @@ view(`support`, {
 Above, `opened_count` is grouped and filtered by `tickets.opened_on.date`, and
 `resolved_count` by `tickets.resolved_on.date`.
 
-Every include must remap every shared view dimension of the view. Remapping a
+Every `cubes` entry must remap every shared view dimension of the view. Remapping a
 name that isn't a shared view dimension of the view is an error, so a regular
 view dimension can't be remapped. See [one fact in several
 roles][ref-multi-fact-roles] for a full example.
@@ -821,10 +821,10 @@ This also holds for cubes that don't join to each other at all; see
 [multi-fact views][ref-multi-fact-views].
 
 A `multi_stage` view measure fails in a query that uses a [shared view
-dimension](#shared) when the measure is built on measures whose includes remap
-that dimension. If the measure doesn't need `multi_stage`, remove it. If it needs `multi_stage` for
+dimension](#shared) when the measure is built on measures whose `cubes` entries
+remap that dimension. If the measure doesn't need `multi_stage`, remove it. If it needs `multi_stage` for
 `time_shift`, `group_by`, `reduce_by` or `rank` and reads one role, define it on
-the cube and include it in that role's include.
+the cube and add it to the `includes` of that role's `cubes` entry.
 
 ### `dimensions`
 
@@ -872,14 +872,14 @@ view(`orders_overview`, {
 #### `shared`
 
 A dimension with `shared: true` has no `sql` of its own. It stands for a
-different dimension in each include of the view, which the include sets in its
-[`dimension_remap`](#dimension_remap). Use it when one fact plays several roles
+different dimension in each `cubes` entry of the view, which the entry sets in
+its [`dimension_remap`](#dimension_remap). Use it when one fact plays several roles
 in a view, such as tickets opened and tickets resolved per day, or when facts
 with their own date or branch columns are put side by side. See [one fact in
 several roles][ref-multi-fact-roles] and [facts without a common dimension
 cube][ref-multi-fact-own-dims]. The example under
 [`dimension_remap`](#dimension_remap) declares a shared view dimension and
-remaps it in each include.
+remaps it in each `cubes` entry.
 
 A shared view dimension takes its type from the dimensions it's remapped to,
 which must all be of the same type: `string`, `number`, `boolean` or `time`. A

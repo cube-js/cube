@@ -213,7 +213,7 @@ When you join two views on a dimension that resolves to the **same underlying
 cube member** and group by that dimension, Cube doesn't perform a row-level
 join. Instead it merges them into a single
 [multi-fact query][ref-multi-fact-views]: each view becomes its own
-aggregating subquery and the results are stitched together on the shared key,
+aggregating subquery and the results are stitched together on the join key,
 so measures from both views are combined without fan-out.
 
 ```sql
@@ -222,18 +222,20 @@ SELECT
   MEASURE(o.total_amount),
   MEASURE(r.total_refund)
 FROM orders_view o
-LEFT JOIN returns_view r ON r.name = o.name
+FULL JOIN returns_view r ON r.name = o.name
 GROUP BY 1
 ```
 
-The `JOIN` type (`INNER`, `LEFT`, `RIGHT`, `FULL`) controls which keys are
-kept. This only applies to grouped queries whose `GROUP BY` is the join key. See
-[multi-fact views][ref-multi-fact-views] for the full explanation.
+Whatever the `JOIN` type, the merged query returns the keys of every view, as a
+`FULL JOIN` does. `INNER`, `LEFT` and `RIGHT` joins only drop the rows whose
+join key is `NULL`. To keep the keys of one view, join per-view CTEs as shown
+in [Multi-fact queries across views](#multi-fact-queries-across-views). The
+merge applies only to grouped queries whose `GROUP BY` is the join key.
 
 ## Multi-fact queries across views
 
 Joins between views in the SQL API are for multi-fact queries: measures from
-different views, each aggregated on a dimension the views share, combined into
+different views, each aggregated on a common dimension, combined into
 one result. They are not a way to navigate the data model. A dimension you want
 next to a measure belongs in the view through its [join path][ref-join-paths],
 not in a join between views.
