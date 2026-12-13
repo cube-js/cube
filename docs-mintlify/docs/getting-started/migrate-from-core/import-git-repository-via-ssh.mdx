@@ -200,8 +200,10 @@ curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
   the repository or list the request in the **Webhook history**.
 - `ref` names the branch to sync, in the `refs/heads/<branch>` form, and
   defaults to the production branch. Cube syncs only the production branch and
-  [branches already added to Cube][ref-cd-branches]. In **Deploy with Git**
-  mode, a sync of the production branch deploys it; a sync of any other branch
+  [branches already added to Cube][ref-cd-branches]. In
+  [**Deploy with Git**][ref-cd-deploy-mode] mode, a sync of the production
+  branch builds and deploys production only if the Cube project changed since
+  the last build, or if the last build failed. A sync of any other branch
   leaves production unchanged.
 
 Cube answers before it syncs the branch, with one of these status codes:
@@ -234,5 +236,6 @@ with their outcome and response code.
 [ref-egress-ips]: /admin/deployment/infrastructure#deployments
 [ref-control-plane-ips]: /admin/deployment/infrastructure#control-plane
 [ref-cd-branches]: /admin/deployment/continuous-deployment#keeping-your-repository-in-sync
+[ref-cd-deploy-mode]: /admin/deployment/continuous-deployment#deploy-with-git
 [ref-playground]: /docs/explore-analyze/playground
 [ref-core-data-apis]: /reference/core-data-apis

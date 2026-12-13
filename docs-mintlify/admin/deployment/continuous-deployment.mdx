@@ -208,20 +208,23 @@ shows. In **Default branch**, enter the production branch, or
 leave it empty to use the repository's default branch. For a monorepo, set
 **Project directory** as described in [Project directory](#project-directory).
 For SSH, click **Generate SSH key** if the form doesn't show a key yet, and add
-the key to the Git host with write access before you click **Connect**. For HTTP, enter the username and the
-token. The import guides show where to add the key on
-[GitLab][ref-import-gitlab-step], [Bitbucket][ref-import-bitbucket-step] and
-[other hosts][ref-import-ssh-step].
+the key to the Git host with write access before you click **Connect**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git connection form with the generated SSH key, Git repo URL, Default branch, Project directory and the Connect button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git connection form with the generated SSH key, Git repo URL, Default branch, Project directory and the Connect button" />
 </Frame>
 
+For HTTP, enter the username and the token.
+
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8d57ce5b-485d-4f58-906b-817e0ce31483/-/format/auto/-/quality/smart/git-http-light.png" alt="HTTP tab of the Git connection form with Personal access token, Username, Git repo URL, Default branch, Project directory and the Connect button" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/23779914-a78e-4b46-9ee2-183e3249fb40/-/format/auto/-/quality/smart/git-http-dark.png" alt="HTTP tab of the Git connection form with Personal access token, Username, Git repo URL, Default branch, Project directory and the Connect button" />
 </Frame>
+
+The import guides show where to add the SSH key on
+[GitLab][ref-import-gitlab-step], [Bitbucket][ref-import-bitbucket-step] and
+[other hosts][ref-import-ssh-step].
 
 Cube can't create a webhook on these hosts, so add one yourself: see [Set up the
 webhook](#set-up-the-webhook).
