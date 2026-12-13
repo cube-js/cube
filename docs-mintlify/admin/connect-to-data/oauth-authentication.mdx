@@ -47,11 +47,11 @@ either: the Databricks and Snowflake drivers then read a credential from the
 environment instead.
 
 All users share pre-aggregations, whoever built them. The refresh worker
-builds them as the service account. In [staging and development
-environments][ref-environments], which have no scheduled refresh, a user's
-query builds a missing pre-aggregation with that user's token. So a query that a
-pre-aggregation answers returns the data its builder could see, whoever runs
-it.
+builds them as the service account. [Shared deployments][ref-deployment-types]
+and [staging and development environments][ref-environments] have no scheduled
+refresh, so there a user's query builds a missing pre-aggregation with that
+user's token. Either way, a query that a pre-aggregation answers returns the
+data its builder could see, whoever runs it.
 
 Anyone who can sign tokens with the deployment's API secret can set
 `cubeCloud.username` and query as that user, with that user's OAuth token.
@@ -60,9 +60,6 @@ Protect the API secret like your users' credentials.
 </Warning>
 
 ## Create the OAuth app
-
-An admin registers the data source as an OAuth app in Cube once. Users then
-[authorize it](#authorize-the-app) on their own.
 
 <Steps>
 
@@ -300,8 +297,6 @@ def driver_factory(ctx: dict) -> dict:
 
 @config("context_to_orchestrator_id")
 def context_to_orchestrator_id(ctx: dict) -> str:
-    # A separate orchestrator per user and per token: Cube creates the driver
-    # once per orchestrator, so a new token needs a new orchestrator
     cube_cloud = ctx.get("securityContext", {}).get("cubeCloud", {})
     username = cube_cloud.get("username", "default")
     databricks_creds = cube_cloud.get("userCredentials", {}).get("databricks", {})
@@ -339,8 +334,6 @@ module.exports = {
     };
   },
 
-  // A separate orchestrator per user and per token: Cube creates the driver
-  // once per orchestrator, so a new token needs a new orchestrator
   contextToOrchestratorId: ({ securityContext }) => {
     const username = securityContext?.cubeCloud?.username ?? "default";
     const databricksCreds =
@@ -456,13 +449,12 @@ module.exports = {
 
 ## Authorize the app
 
-Each user authorizes the app once, so that their queries run under their own
-identity. Authorizing connects only your own account: an admin who authorizes
-the app doesn't connect other users. To authorize, a user needs a role with
-the **Issue OAuth tokens** permission, such as Admin or Developer (see
-[custom roles][ref-custom-roles]). Users whose role lacks this permission
-don't see the app in **Connected accounts**, so their queries always run as
-the service account.
+Each user authorizes the app once for their own account, so that their queries
+run under their own identity. When an admin authorizes it, other users stay
+unconnected. To authorize, a user needs a role with the **Issue OAuth tokens**
+permission, such as Admin or Developer (see [custom roles][ref-custom-roles]).
+Users whose role lacks this permission don't see the app in **Connected
+accounts**, so their queries always run as the service account.
 
 Open **Connected accounts**, listed below **Preferences** in the settings
 sidebar. Under **OAuth**, find the app and click **Authorize**, then sign in to
@@ -490,14 +482,14 @@ empty: enter a value only to replace the secret.
 {/* TODO: screenshot — OAuth app edit page with the warning about changing the Auth URL, Token URL or Client ID, and the Delete, Cancel and Save changes buttons */}
 
 - Changing the **Auth URL**, **Token URL** or **Client ID** disconnects every
-  user, so each has to authorize again. You also need to enter the new **Client
-  secret**. With the Snowflake and Databricks providers, changing the
-  **Provider**, the **Account identifier** or the **Workspace URL** changes the
-  URLs too.
+  user, so each has to authorize again. Cube then asks for the **Client
+  secret** again: enter it before you save. With the Snowflake and Databricks
+  providers, changing the **Provider**, the **Account identifier** or the
+  **Workspace URL** changes the URLs too.
 - Changing the **Scopes** keeps users connected. Their tokens keep the old
   scopes until they click **Re-authorize**.
-- Changing the Snowflake **Role** also needs the new role as the `role` that
-  `driver_factory` returns. Snowflake then rejects each user's connection until
+- When you change the Snowflake **Role**, return the new role as `role` from
+  `driver_factory` too. Snowflake then rejects each user's connection until
   they click **Re-authorize**, and the error carries no hint to
   **Connected accounts**, because the credential is still `active`.
 - Renaming the app keeps users connected, but changes the key of their
@@ -571,3 +563,4 @@ accounts**.
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-environments]: /admin/deployment/environments#pre-aggregations
+[ref-deployment-types]: /admin/deployment/deployment-types
