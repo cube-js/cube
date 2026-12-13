@@ -3440,7 +3440,8 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          Scheduled has moved to Automations, so this operation returns `403`.
+          Scheduled notifications can no longer be created, so this operation returns `403`. Create
+          an [automation](/docs/explore-analyze/automations/create) instead.
 
 
           Creates a scheduled notification — a recurring run of a dashboard whose rendered result is
@@ -3557,8 +3558,8 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          Scheduled has moved to Automations, so this operation accepts only `{"isEnabled": false}`
-          to pause the notification. Other updates return `403`.
+          Scheduled notifications can no longer be edited, so this operation accepts only
+          `{"isEnabled": false}` to pause the notification. Other updates return `403`.
 
 
           Updates a notification’s schedule definition. Any subset of the schedule fields may be
@@ -3700,7 +3701,8 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          Scheduled has moved to Automations, so this operation returns `403`.
+          Recipients can no longer be added to a scheduled notification, so this operation returns
+          `403`.
 
 
           Subscribes one or more recipients (1–1000 per request) to a notification. Each recipient
@@ -4130,7 +4132,7 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          Scheduled has moved to Automations, so this operation returns `403`. Use
+          Report deliveries can no longer be created, so this operation returns `403`. Use
           [Automations](/docs/explore-analyze/automations/create) to create a delivery.
 
 
@@ -4231,7 +4233,7 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          Scheduled has moved to Automations, so this operation returns `403`. Use
+          Report deliveries can no longer be edited, so this operation returns `403`. Use
           [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
 
 
@@ -4297,7 +4299,7 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          Scheduled has moved to Automations, so this operation returns `403`. Use
+          Report deliveries can no longer be resumed, so this operation returns `403`. Use
           [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
 
 
@@ -5005,7 +5007,8 @@ paths:
         - Scheduled Tasks
       x-mint:
         content: >-
-          Scheduled has moved to Automations, so this operation returns `403`.
+          Scheduled tasks can no longer be created, so this operation returns `403`. Create an
+          [automation](/docs/explore-analyze/automations/create) instead.
 
 
           Saves a prompt the agent runs as the caller on `cronExpression` in `timezone`, or on
@@ -5098,7 +5101,7 @@ paths:
         - Scheduled Tasks
       x-mint:
         content: >-
-          Scheduled has moved to Automations, so only updates that pause the task with
+          Scheduled tasks can no longer be edited, so only updates that pause the task with
           `{"isEnabled": false}` are accepted. Other updates return `403`.
 
 

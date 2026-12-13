@@ -29,7 +29,7 @@ replace it.
 
 | Where it lives | What it checks | What happens when the condition starts to hold |
 | --- | --- | --- |
-| A [dashboard delivery][ref-deliveries] | A value on one chart or KPI of the published dashboard | The delivery's notification goes out. A dashboard delivery with a condition is called an **alert**. |
+| A [dashboard delivery][ref-deliveries] | A value on one chart or KPI of the published dashboard | The delivery's notification goes out. |
 | A [scheduled task][ref-existing-tasks] | A measure of the data model | The agent runs the task's instructions and notifies its recipients. |
 
 A task's condition reads its measure grouped by a time dimension, by the last
@@ -140,6 +140,10 @@ one person or Slack channel. One that reaches no one — for example, when the
 only recipient is a group with no members and every Slack post fails — doesn't
 count: the next run that finds the condition met tries again.
 
+Pausing a dashboard alert resets whether its condition holds, and its card shows
+that no check has run yet. It keeps its
+[remembered values](#comparing-with-previous-checks).
+
 Republishing a dashboard with changes to how
 [added controls][ref-added-controls] or cross-filters apply resets whether the
 condition holds, so the next check notifies if the condition holds.
@@ -147,9 +151,10 @@ condition holds, so the next check notifies if the condition holds.
 A run whose alert doesn't fire only refreshes the dashboard: it makes no
 screenshot or [AI summary][ref-ai-summary], and sends nothing.
 
-If alerts are off for your account, a dashboard alert keeps its condition and
-still refreshes the dashboard, but sends nothing. It checks again on the next
-run after alerts are turned back on.
+If alerts are turned off for your account, a dashboard alert keeps its
+condition and still refreshes the dashboard, but sends nothing. Reach out to
+the [Cube support team](/admin/account-billing/support) to turn them back on.
+The alert checks again on its next run.
 
 ## Send now or check the condition {#sending-now-or-checking-the-condition}
 
@@ -196,10 +201,6 @@ notification opens with what the alert found:
   `Alert: <chart> on <dashboard>` line and what the alert read, for example
   "Count increased by 2.5% from 157 in 2026-08 to 161 in 2026-09 (alert at 1%
   or more)."
-
-Both say that the check used the dashboard's default filters and the
-schedule's saved filters, and that you'll be notified again only after the
-condition stops holding.
 
 <Frame>
   <img
@@ -291,7 +292,10 @@ example:
 
 ## Pause or replace an alert {#editing-duplicating-and-deleting}
 
-To stop an alert, turn off its switch. To remove it, select **Delete** on a
+With **Edit** or **Manage** permission on the workbook, turn off an alert's
+switch to pause it for everyone. To stop only your own emails,
+[unsubscribe](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
+To remove an alert, select **Delete** on a
 dashboard alert's card or **Delete alert** in its row menu. For a task, select
 **Delete** on its page or in its row menu.
 

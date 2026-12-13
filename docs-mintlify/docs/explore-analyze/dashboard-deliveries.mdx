@@ -333,8 +333,16 @@ The task's creator, admins, and users with **Manage all scheduled tasks** can:
   off.
 - Select **Delete** on the task's page or in its row menu to remove it.
 
+They can also do this with the Platform API:
+[list tasks](/api-reference/scheduled-tasks/list-scheduled-tasks),
+[run one now](/api-reference/scheduled-tasks/run-a-scheduled-task-now),
+[pause one](/api-reference/scheduled-tasks/update-a-scheduled-task) with
+`{"isEnabled": false}`,
+[delete one](/api-reference/scheduled-tasks/delete-a-scheduled-task), or
+[list its runs](/api-reference/scheduled-tasks/list-a-scheduled-tasks-runs).
+
 Cube moves a task to Automations only when the task has no condition, uses the
-default agent, and notifies nobody but its owner in Inbox. It creates a blank
+default agent, and notifies nobody, or only its owner in Inbox. It creates a blank
 automation with the task's name, instructions, and schedule, and pauses the
 task.
 To replace any other task, create an
@@ -343,9 +351,9 @@ delete the task.
 
 ## Stop receiving a schedule's emails {#subscribing-to-notifications}
 
-If you have **Edit** or **Manage** permission on the workbook, use the
-**Unsubscribe** link at the bottom of the schedule's email. Your switch on the
-card pauses the schedule for everyone.
+To stop a schedule's emails, use the **Unsubscribe** link at the bottom of
+one. With **Edit** or **Manage** permission on the workbook, use only the link:
+your switch on the card pauses the schedule for everyone.
 
 With **View only** permission, you can also turn off the switch on the
 schedule's card in the sidebar of the published dashboard, or in the
