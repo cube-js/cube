@@ -115,7 +115,7 @@ window.addEventListener("message", (event) => {
 <Note>
   Every event payload is also delivered with the envelope's `surface` field, so
   you can always tell which surface (`dashboard`, `app`, or `chat`) it came from
-  — including AI queries, which report `app` when run inside the embedded app and
+  — including AI queries, which report `app` when run inside Creator Mode and
   `chat` on the standalone chat surface.
 </Note>
 
@@ -213,7 +213,7 @@ before you hide your own heading or loader around the iframe.
 
 The embed emits it once each time the viewer opens a workspace or folder page.
 A background refresh of the same page does not emit it again. Workbook and
-dashboard pages inside the app do not emit it.
+dashboard pages inside Creator Mode do not emit it.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -285,7 +285,7 @@ or a table cell and choose **Drill down** to see its detail rows.
 
 Emitted around an AI / natural-language query — capturing _what_ the viewer asked
 and the lifecycle stage. Fires wherever AI chat is used: the standalone chat
-surface, the dashboard agent, and the embedded app.
+surface, the dashboard agent, and Creator Mode.
 
 | Field | Type | Description |
 | --- | --- | --- |
