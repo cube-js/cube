@@ -1,72 +1,77 @@
 ---
-title: Semantic Layer Sync with Tableau
-sidebarTitle: Tableau
-description: This page details the support for Tableau in Semantic Layer Sync.
+title: Tableau
+description: Publish your Cube data model to Tableau Cloud or Tableau Server as data sources that stay in sync, or open it in Tableau Desktop.
 hidden: true
 ---
 
-This page details the support for [Tableau](https://www.tableau.com)
-in [Semantic Layer Sync](/docs/integrations/semantic-layer-sync).
+[Semantic Layer Sync][ref-sls] publishes the cubes and views of your data model
+to [Tableau](https://www.tableau.com) as data sources that query Cube through
+the [SQL API][ref-sql-api]. You can use it so that Tableau users build workbooks
+on the same measures and dimensions as the rest of Cube, and each change to the
+data model reaches Tableau without manual edits.
 
 <Note>
 
-Available on [Enterprise plan](https://cube.dev/pricing).
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
-Semantic Layer Sync works with Tableau Cloud, Tableau Desktop, and Tableau Server.
+Semantic Layer Sync works with Tableau Cloud, Tableau Server, and Tableau
+Desktop. For Tableau Cloud and Tableau Server, Cube publishes the data sources
+for you. For Tableau Desktop, you download them as files.
 
-## Configuration
+## Prerequisites
 
-To create a new sync, choose either **Tableau Cloud**, **Tableau Desktop**,
-or **Tableau Server**:
+For Tableau Cloud and Tableau Server, you need a
+[personal access token][tableau-pat]: Cube signs in to Tableau with it through
+the [Tableau REST API][tableau-api]. Create one on the **My Account Settings**
+page in Tableau. The token must belong to a Site Administrator, unless you turn
+on [least-privilege mode](#least-privilege-mode).
+
+If you can't create a token, personal access tokens may be turned off for your
+site. A site admin can turn them on with **Enable personal access tokens** on
+the **Settings** page of the site.
+
+## Create a sync
+
+Go to **IDE → Integrations → Semantic Layer Sync** and click **Create sync**. A
+sync is added to your data model, so you create it in
+[development mode][ref-dev-mode]: if you aren't in development mode yet, Cube
+asks you to pick a branch and starts it. Then choose **Tableau Cloud**,
+**Tableau Server**, or **Tableau Desktop**:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/create-sync-dialog-light.png" alt="Create sync dialog on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/create-sync-dialog-dark.png" alt="Create sync dialog on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
 </Frame>
 
-For Tableau Cloud and Tableau Server,
-data model is synchronized via the [Tableau API][tableau-api] which uses [personal
-access tokens][tableau-pat] for authentication. You can create a new [personal access
-token][tableau-api-authentication] on the&nbsp;**My Account Settings** page.
+For Tableau Cloud and Tableau Server, enter the connection details described
+below. In **Top-level project**, enter the name of the Tableau project that the
+sync publishes the data sources to. The wizard fills in a name based on your
+deployment, and the sync creates the project if it doesn't exist. Cube then
+tests the connection to Tableau. For Tableau Desktop, you only enter a name.
 
-<Info>
+On the last step, you can review the configuration that Cube adds to your
+configuration file. Cube doesn't write the personal access token secret to the
+file: it stores the secret as an encrypted environment variable of your
+deployment, such as `CUBE_SLS_TABLEAU_CLOUD_PERSONAL_ACCESS_TOKEN_SECRET`, and
+the configuration reads it from there.
 
-Personal access tokens might be disabled in your Tableau site configuration.
-To enable them, navigate to the&nbsp;**Settings** page of your Tableau site
-and click&nbsp;**Enable personal access tokens**.
-
-Personal access tokens expire if not used for 15 consecutive days. If used
-regularly, they expire after one year. You can customize the default expiration
-period in the&nbsp;**Settings** page of your Tableau site. Make sure to renew
-your personal access token before it expires.
-
-</Info>
-
-<Note>
-
-If your Tableau Server instance is served with a certificate from a private
-or internal CA, the sync fails at the connection step with a
-`SELF_SIGNED_CERT_IN_CHAIN` / "self-signed certificate in certificate chain"
-error. Commit the CA certificate (PEM) to your
-data model's Git repository, e.g., as `certs/my-ca.pem`, and set the
-[`NODE_EXTRA_CA_CERTS`][ref-node-extra-ca-certs] environment variable to its
-absolute path, e.g., `/cube/conf/certs/my-ca.pem` — the sync's outbound
-requests run in Node.js, so this is what makes it trust the certificate.
-This doesn't apply
-to Tableau Cloud, which Tableau itself serves with a publicly trusted
-certificate.
-
-</Note>
+Commit and push your changes to the production branch to make the sync
+[run on each build][ref-sls-running].
 
 ### Tableau Cloud
 
-For Tableau Cloud, you need to specify a `region` and a `site` name. Consider the
-following URL of a Tableau Cloud site: `https://10ax.online.tableau.com/#/site/cubedev/home`.
-In this case, the region would be `10ax` and the site name would be `cubedev`.
+Enter the **Region** and **Site** from the URL of your Tableau Cloud site. For
+`https://10ax.online.tableau.com/#/site/acme/home`, the region is `10ax` and
+the site is `acme`.
 
-Example configuration for Tableau Cloud:
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/tableau/tableau-cloud-sync-settings-light.png" alt="Create sync wizard on the Configuration step for Tableau Cloud with the Region, Site, Personal access token name and Personal access token secret fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/tableau/tableau-cloud-sync-settings-dark.png" alt="Create sync wizard on the Configuration step for Tableau Cloud with the Region, Site, Personal access token name and Personal access token secret fields" />
+</Frame>
+
+The wizard adds a configuration like this one:
 
 <CodeGroup>
 
@@ -78,14 +83,14 @@ import os
 def semantic_layer_sync(ctx: dict) -> list[dict]:
   return [
     {
-      'type': 'tableau',
+      'type': 'tableau-cloud',
       'name': 'Tableau Cloud Sync',
       'config': {
+        'database': 'Cube Cloud: Acme Analytics',
         'region': '10ax',
-        'site': 'mytableausite',
+        'site': 'acme',
         'personalAccessToken': 'cube-cloud',
-        'personalAccessTokenSecret': os.environ['CUBEJS_TABLEAU_PAT_SECRET'],
-        'database': 'Cube: production-deployment',
+        'personalAccessTokenSecret': os.environ['CUBE_SLS_TABLEAU_CLOUD_PERSONAL_ACCESS_TOKEN_SECRET'],
       },
     },
   ]
@@ -96,14 +101,14 @@ module.exports = {
   semanticLayerSync: ({ securityContext }) => {
     return [
       {
-        type: "tableau",
+        type: "tableau-cloud",
         name: "Tableau Cloud Sync",
         config: {
+          database: "Cube Cloud: Acme Analytics",
           region: "10ax",
-          site: "mytableausite",
+          site: "acme",
           personalAccessToken: "cube-cloud",
-          personalAccessTokenSecret: process.env.CUBEJS_TABLEAU_PAT_SECRET,
-          database: "Cube: production-deployment"
+          personalAccessTokenSecret: process.env["CUBE_SLS_TABLEAU_CLOUD_PERSONAL_ACCESS_TOKEN_SECRET"]
         }
       }
     ]
@@ -115,14 +120,15 @@ module.exports = {
 
 ### Tableau Server
 
-For Tableau Server, you need to specify a `hostname`, `site`, and `apiVersion`.
+Enter the **Hostname** of your Tableau Server, such as `tableau.example.com`,
+and its **Site**. The site is the
+value after `/site/` in the URL. If the URL has no `/site/` segment, you use the
+default site: leave **Site** empty. **API version** is the version of the
+Tableau REST API to use, `3.20` if you leave it empty.
 
-To find your site name, look at your Tableau Server URL: the site name is
-the value that follows `/site/` in the URL. If there is no `/site/` segment in
-the URL, you are using the Default site — leave the `site` field blank
-in the Cube configuration.
+{/* TODO: screenshot — Create sync wizard, Configuration step for Tableau Server with the Hostname, Site, API version, Personal access token name and Personal access token secret fields */}
 
-Example configuration for Tableau Server:
+The wizard adds a configuration like this one:
 
 <CodeGroup>
 
@@ -137,12 +143,11 @@ def semantic_layer_sync(ctx: dict) -> list[dict]:
       'type': 'tableau',
       'name': 'Tableau Server Sync',
       'config': {
+        'database': 'Cube Cloud: Acme Analytics',
         'hostname': 'tableau.example.com',
         'site': '',
-        'apiVersion': '3.19',
         'personalAccessToken': 'cube-cloud',
-        'personalAccessTokenSecret': os.environ['CUBEJS_TABLEAU_PAT_SECRET'],
-        'database': 'Cube: production-deployment',
+        'personalAccessTokenSecret': os.environ['CUBE_SLS_TABLEAU_PERSONAL_ACCESS_TOKEN_SECRET'],
       },
     },
   ]
@@ -156,12 +161,11 @@ module.exports = {
         type: "tableau",
         name: "Tableau Server Sync",
         config: {
+          database: "Cube Cloud: Acme Analytics",
           hostname: "tableau.example.com",
           site: "",
-          apiVersion: "3.19",
           personalAccessToken: "cube-cloud",
-          personalAccessTokenSecret: process.env.CUBEJS_TABLEAU_PAT_SECRET,
-          database: "Cube: production-deployment"
+          personalAccessTokenSecret: process.env["CUBE_SLS_TABLEAU_PERSONAL_ACCESS_TOKEN_SECRET"]
         }
       }
     ]
@@ -171,36 +175,19 @@ module.exports = {
 
 </CodeGroup>
 
-<Tip>
-
-Store your personal access token secret in an environment variable rather
-than hardcoding it in your configuration. Create a new environment variable
-called `CUBEJS_TABLEAU_PAT_SECRET` with your token secret as the value,
-then reference it using `os.environ['CUBEJS_TABLEAU_PAT_SECRET']` in Python
-or `process.env.CUBEJS_TABLEAU_PAT_SECRET` in JavaScript.
-
-</Tip>
-
-When connecting a Cube data source to your Tableau workbook, you will be prompted
-to enter the user name and password for Cube. To find them, go to the
-[Integrations][ref-integrations-apis] page in Cube, click **API credentials**,
-and choose the **SQL API** tab.
-
 ### Least-privilege mode
 
-By default, Semantic Layer Sync manages Tableau project permissions, which
-requires the personal access token to belong to a Site Administrator.
+By default, each sync sets the permissions on the top-level project in Tableau
+(see [Control access](#control-access)), which takes a Site Administrator's
+token. Check **Least-privilege mode** in the wizard to run the sync with a token
+that isn't a Site Administrator's. In this mode, Cube doesn't change project
+permissions, so:
 
-Enable **Least-privilege mode** to run the sync without Site Administrator
-privileges. When enabled, Cube does not manage Tableau project permissions, so:
+- the sync ignores `userNamesWithAccess` and `groupNamesWithAccess`: manage
+  access to the project in Tableau instead;
+- the top-level project must already exist, unless the token can create it.
 
-- `userNamesWithAccess` and `groupNamesWithAccess` are ignored — manage access
-  to the synced project in Tableau instead.
-- The top-level project must already exist, unless the personal access token
-  has permission to create it.
-
-You can enable it with the **Least-privilege mode** checkbox in the sync wizard,
-or by setting `leastPrivilegeMode` in your configuration:
+In the configuration file, the checkbox is the `leastPrivilegeMode` option:
 
 <CodeGroup>
 
@@ -220,58 +207,171 @@ config: {
 
 </CodeGroup>
 
-## Features
+## What gets synced
 
-Syncs with Tableau Cloud and Tableau Server run automatically via the [Tableau
-API][tableau-api].
+Each sync to Tableau Cloud or Tableau Server publishes one data source for each
+cube and view to the top-level project. A data source that a sync published
+before is overwritten, so workbooks built on it get the change. A sync from a
+branch other than the production branch publishes to a separate project, with
+the branch name added to the project name.
 
-### Hierarchies and folders
+[Hierarchies][ref-hierarchies] in your data model become Tableau hierarchies,
+so users can drill down through their levels. [Folders][ref-view-folders] in
+views become Tableau folders, with the hierarchies listed in them. Tableau
+doesn't support nested folders, so they are [flattened][ref-view-folders].
 
-[Hierarchies][ref-hierarchies] defined in your data model are synced to Tableau
-as hierarchies, so users can drill down through their levels. [Folders][ref-view-folders]
-defined in views are synced as Tableau folders, including any hierarchies listed
-in them. Tableau doesn't support nested folders, so they are
-[flattened][ref-view-folders].
+Define hierarchies and folders in the data model, not in Tableau: hierarchies
+or folders added to a published data source in Tableau are lost on the next
+sync. To build a hierarchy on a calculation, define the calculation as a
+[dimension][ref-dimensions] and use that dimension as a level of the hierarchy.
 
-Define hierarchies and folders in the data model rather than in Tableau. Each
-sync overwrites the published data source, so hierarchies or folders added to
-it in Tableau are lost on the next sync.
+## Use Cube in Tableau Desktop
 
-To build a hierarchy on a calculation, define the calculation as a
-[dimension][ref-dimensions] in the data model and use that dimension as a level
-of the hierarchy.
+In Tableau Desktop, sign in to your Tableau Cloud or Tableau Server site and
+open a data source that a sync published. This way, your workbooks get each
+change that later syncs make.
 
-### Tableau Desktop
-
-The recommended way to use Cube with Tableau Desktop is to connect to your
-Tableau Cloud or Tableau Server account from within Desktop and choose the
-synced data source from there. This ensures your data source stays up to date
-with any changes made through Semantic Layer Sync.
-
-Alternatively, you can download a `.tds` file to get the data model into
-Tableau Desktop. Click **Download .tds** to download a Tableau [data source][tds] file:
+To get data source files instead, create a **Tableau Desktop** sync and click
+**Download .tds** next to it:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/tableau/download-tds-light.png" alt="Semantic Layer Sync dialog listing a Tableau Desktop sync with the Download .tds button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/tableau/download-tds-dark.png" alt="Semantic Layer Sync dialog listing a Tableau Desktop sync with the Download .tds button" />
 </Frame>
 
-In the modal window, select one or more cubes or views and click **Download
-all selected** to download a ZIP archive with Tableau data source files, one
-per cube or view. You can open these files in Tableau to create data sources.
+Select the cubes and views you need, and click **Download all selected**. You
+get a ZIP archive with one [Tableau data source file][tds] per cube or view.
+Sign in to your Tableau Cloud or Tableau Server site in Tableau Desktop, then
+open a file to create a data source. A downloaded file doesn't change with your
+data model: download it again after a change.
 
-<Info>
-  You must be logged in to Tableau Server or Tableau Cloud in your desktop
-  environment when you open the `.tds` file.
-</Info>
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/tableau/download-tds-dialog-light.png" alt="Tableau sync download dialog with the Orders and Sales views selected and the Download all selected button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/tableau/download-tds-dialog-dark.png" alt="Tableau sync download dialog with the Orders and Sales views selected and the Download all selected button" />
+</Frame>
 
+Tableau Desktop asks for the password of the SQL API user when you open the
+file. To find it, go to **Settings → API credentials** in Cube and open the
+**SQL API** tab, which shows the **User** and **Password**. Only users who can
+manage the deployment's secrets see the password.
 
-[tds]: https://help.tableau.com/current/pro/desktop/en-us/export_connection.htm
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
+
+## Control access
+
+Access to synced data has two parts: what data Cube returns to each Tableau
+user, and who can open the data sources in Tableau.
+
+**What data Cube returns.** A data source published to Tableau Cloud or Tableau
+Server stores the SQL API credentials, so Tableau users don't enter them. When
+your account authenticates SQL API connections with Cube users, Cube runs each
+Tableau user's queries as the Cube user whose email address matches their
+Tableau user name. Otherwise, all queries run as the SQL API user. Contact the
+[Cube support team][ref-support] to find out which applies to your account.
+
+So that each Tableau user has a matching Cube user, provision your Tableau users
+in Cube with [SCIM][ref-scim] from your identity provider, such as
+[Microsoft Entra ID][ref-entra] or [Okta][ref-okta]. Then use
+[user attributes][ref-user-attributes] and [user groups][ref-user-groups] with
+[data access policies][ref-dap] to decide which data each user gets.
+
+Data access policies also decide which members a sync publishes. See
+[Data access policies][ref-sls-dap] for the details.
+
+**Who can open the data sources.** Each sync gives the users in
+`userNamesWithAccess`, the groups in `groupNamesWithAccess`, and the project's
+owner read and write access to the top-level project. It removes this access
+from all other users. Once you set `groupNamesWithAccess`, it also removes this
+access from all other groups. So manage access to the project in the
+configuration file, not in Tableau. Name users and groups as Tableau names them:
+
+<CodeGroup>
+
+```python title="Python"
+'config': {
+  # ...
+  'userNamesWithAccess': ['analyst@example.com'],
+  'groupNamesWithAccess': ['Finance'],
+},
+```
+
+```javascript title="JavaScript"
+config: {
+  // ...
+  userNamesWithAccess: ["analyst@example.com"],
+  groupNamesWithAccess: ["Finance"]
+}
+```
+
+</CodeGroup>
+
+## Configuration options
+
+These are the options of a Tableau sync's `config` object. Set `type` to
+`tableau-cloud` for Tableau Cloud and to `tableau` for Tableau Server.
+
+| Option | Description |
+| --- | --- |
+| `database` | Name of the top-level project that the sync publishes the data sources to. Required. |
+| `region` | Region of your Tableau Cloud site. Tableau Cloud only. |
+| `hostname` | Host name of your Tableau Server. Tableau Server only. |
+| `site` | The value after `/site/` in the site's URL. Empty for the default site of Tableau Server. |
+| `apiVersion` | Version of the Tableau REST API. Defaults to `3.20`. Tableau Server only. |
+| `personalAccessToken` | Name of the personal access token. |
+| `personalAccessTokenSecret` | Secret of the personal access token. Read it from an environment variable. |
+| `parentProjectName` | Name of an existing Tableau project to create the top-level project in. If it's not set, the top-level project is created at the top of the site. |
+| `userNamesWithAccess` | Tableau users who get access to the top-level project. See [Control access](#control-access). |
+| `groupNamesWithAccess` | Tableau groups that get access to the top-level project. See [Control access](#control-access). |
+| `leastPrivilegeMode` | Run the sync without managing project permissions. Defaults to `false`. See [Least-privilege mode](#least-privilege-mode). |
+
+For the options shared by all syncs, such as `active` and `scheduleInterval`,
+see [Semantic Layer Sync][ref-sls].
+
+## Troubleshooting
+
+### The sync fails to sign in to Tableau
+
+The personal access token has probably expired. A token that isn't used for 15
+consecutive days expires. A token in regular use expires after one year by
+default on Tableau Server, and after the period that a site admin sets on the
+**Settings** page on Tableau Cloud.
+
+Create a new token in Tableau. Then set its secret as the value of the
+environment variable that the sync reads, such as
+`CUBE_SLS_TABLEAU_CLOUD_PERSONAL_ACCESS_TOKEN_SECRET`, on the
+[**Settings → Environment variables**][ref-env-vars] page of your deployment.
+
+### The connection test fails with `SELF_SIGNED_CERT_IN_CHAIN`
+
+Your Tableau Server uses a certificate from a private or internal CA. To make
+Cube trust it, commit the CA certificate (PEM) to your data model's Git
+repository, for example as `certs/my-ca.pem`, and set the
+[`NODE_EXTRA_CA_CERTS`][ref-node-extra-ca-certs] environment variable to its
+absolute path, `/cube/conf/certs/my-ca.pem`. Tableau Cloud uses a publicly
+trusted certificate, so this doesn't happen there.
+
+## Limitations
+
+- When you remove or rename a cube or view, the sync doesn't delete the data
+  source it published for it. Delete the data source in Tableau.
+
+[ref-sls]: /docs/integrations/semantic-layer-sync
+[ref-sls-running]: /docs/integrations/semantic-layer-sync#running-syncs
+[ref-sls-dap]: /docs/integrations/semantic-layer-sync#data-access-policies
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-support]: /admin/account-billing/support
+[ref-env-vars]: /admin/deployment#environment-variables
+[ref-scim]: /admin/sso/microsoft-entra-id/scim
+[ref-entra]: /admin/sso/microsoft-entra-id
+[ref-okta]: /admin/sso/okta/saml
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-user-groups]: /admin/users-and-permissions/user-groups
+[ref-dap]: /docs/data-modeling/data-access-policies
 [ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-view-folders]: /reference/data-modeling/view#folders
 [ref-dimensions]: /reference/data-modeling/dimensions
 [ref-node-extra-ca-certs]: /reference/configuration/environment-variables#node_extra_ca_certs
+[tds]: https://help.tableau.com/current/pro/desktop/en-us/export_connection.htm
 [tableau-api]: https://help.tableau.com/current/api/rest_api/en-us/REST/rest_api.htm
-[tableau-api-authentication]: https://help.tableau.com/current/server/en-us/security_personal_access_tokens.htm#create-personal-access-tokens
 [tableau-pat]: https://help.tableau.com/current/server/en-us/security_personal_access_tokens.htm
-[ref-integrations-apis]: /admin/connect-to-data/visualization-tools
