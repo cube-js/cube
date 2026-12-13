@@ -23,8 +23,8 @@ REST (JSON), or GraphQL.
   [REST (JSON) API][ref-rest-api] or the [GraphQL API][ref-graphql-api]. With the
   REST (JSON) API, use the [JavaScript SDK][ref-js-sdk] in your front-end code.
 
-All Core Data APIs share the same [querying concepts][ref-queries]. They all apply the
-security context and the access policies defined in your data model.
+All Core Data APIs share the same [querying concepts][ref-queries]. They all apply your
+data model's access policies, using the security context of each request.
 
 <Info>
 
@@ -46,7 +46,8 @@ Some data modeling features show only in some tools:
 | [Nested folders][ref-nested-folders] | [Workbooks][ref-workbooks]<br/>[Explore][ref-explore] |
 | [Custom time formats][ref-custom-time-formats] | [Workbooks][ref-workbooks]<br/>[Playground][ref-playground] (Cube Core) |
 
-Tools that show only flat folders flatten nested ones; see [Nesting][ref-nested-folders].
+For tools that show only flat folders, Cube flattens nested folders. By default, it
+merges their members into the top-level folder; see [Nesting][ref-nested-folders].
 
 ## Personal Core Data API token
 
