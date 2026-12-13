@@ -56,6 +56,11 @@ keeps each deployment's pre-aggregations in its own folder there.
     bindings match the token's `cube:component` or `cube:deployment_id`
     claim, so the subject claim format doesn't matter.
 
+    If trust policies or federated credentials already match this token
+    config's current `sub`, add the new `sub` to them before you change the
+    format, and keep the old one for an hour: tokens issued before the change
+    stay valid that long (see [Subject claim format][ref-sub-format]).
+
     In your cloud, trust Cube Store's token and give it read, write, list and
     delete access to the bucket. The OIDC guide for your cloud has the exact
     policy or commands:
@@ -123,15 +128,19 @@ keeps each deployment's pre-aggregations in its own folder there.
 
 In the deployment, go to **Settings → Pre-aggregation storage**, turn off
 **Enable CSPS** and click **Apply**. Cube restarts the deployment's Cube Store
-processes in the same way as when you turned CSPS on.
+processes in the same way as when you turned CSPS on, and Cube Store builds
+the pre-aggregations in Cube's storage on their next refresh.
 
-## Set up CSPS with the API
+Cube doesn't delete anything from your bucket. Once no deployment uses it, you
+can delete the bucket.
 
-To script the setup, send a `cspsConfig` object to the
-[Update a deployment][ref-api-update-deployment] endpoint. It takes the same
-permissions as the settings page. The API has no connection test, so check the
-bucket with **Test connection** in one deployment's settings first: a wrong
-value breaks pre-aggregations once Cube Store restarts.
+## Script the setup
+
+To set up CSPS from a script, send a `cspsConfig` object with the Cube CLI or
+the API. Both take the same permissions as the settings page. Neither has a
+connection test, so check the bucket with **Test connection** in one
+deployment's settings first: a wrong value breaks pre-aggregations once Cube
+Store restarts.
 
 **Test connection** checks the trust only for the deployment you run it in, so
 set up the trust for every deployment you script before you send the request:
@@ -142,7 +151,7 @@ set up the trust for every deployment you script before you send the request:
 - On GCP, if you bound the one-deployment member, add that binding for each
   deployment.
 
-In the request, set `enabled` to `true` and `storageProvider` to `aws`, `gcp`
+In `cspsConfig`, set `enabled` to `true` and `storageProvider` to `aws`, `gcp`
 or `azure`, and send the fields of that provider:
 
 | `storageProvider` | Fields |
@@ -150,6 +159,28 @@ or `azure`, and send the fields of that provider:
 | `aws` | `s3Bucket`, `s3Region`, `awsRoleArn` |
 | `gcp` | `gcsBucket`, `gcpWorkloadIdentityProvider`, and optionally `gcpServiceAccountEmail` |
 | `azure` | `azureStorageAccount`, `azureContainer`, `azureClientId`, `azureTenantId` |
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube deployments update <deployment-id> -d '{
+  "cspsConfig": {
+    "enabled": true,
+    "storageProvider": "aws",
+    "s3Bucket": "my-csps-bucket",
+    "s3Region": "us-east-1",
+    "awsRoleArn": "arn:aws:iam::<aws-account-id>:role/<role-name>"
+  }
+}'
+```
+
+Replace `<deployment-id>` with the deployment's ID, which
+`cube deployments list` shows. The CLI acts as the account you
+[signed in][ref-cli-auth] with.
+
+</Tab>
+<Tab title="API">
 
 ```bash
 curl --request PUT \
@@ -170,7 +201,11 @@ curl --request PUT \
 Replace `<tenant-name>` with the first part of your Cube URL and
 `<deployment-id>` with the number after `/d/` in the deployment's URL. Replace
 `<api-key>` with an [API key][ref-api-keys] (see
-[Authentication][ref-api-auth]).
+[Authentication][ref-api-auth]). See
+[Update a deployment][ref-api-update-deployment] in the API reference.
+
+</Tab>
+</Tabs>
 
 ## Troubleshooting
 
@@ -197,6 +232,7 @@ before you click **Apply**.
 [ref-cube-region]: /admin/deployment/infrastructure#what-is-a-cube-cloud-region
 [ref-oidc]: /admin/deployment/oidc
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
+[ref-sub-format]: /admin/deployment/oidc#subject-claim-format
 [ref-oidc-aws]: /admin/deployment/oidc/aws#cube-store-csps-bucket
 [ref-oidc-gcp]: /admin/deployment/oidc/gcp#cube-store-csps-bucket
 [ref-oidc-azure]: /admin/deployment/oidc/azure#azure-blob-storage-csps-bucket
@@ -208,3 +244,4 @@ before you click **Apply**.
 [ref-api-update-deployment]: /api-reference/deployments/update-a-deployment
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-api-auth]: /api-reference/authentication
+[ref-cli-auth]: /reference/cli#authentication
