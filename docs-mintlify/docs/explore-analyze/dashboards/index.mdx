@@ -148,6 +148,10 @@ not to Viewers:
 - **Certify** marks the workbook and its dashboard as trusted content, and
   **Remove certification** takes that back. Only admins see these items (see
   [Certifying workbooks and dashboards][ref-certification]).
+- **Deprecate…** marks the workbook and its dashboard as deprecated, with an
+  optional note and replacement (see [Deprecating workbooks and
+  dashboards][ref-deprecation]). On a deprecated workbook, the item is **Edit
+  deprecation…**.
 - **Unpublish dashboard** moves the dashboard to the [Trash][ref-trash] and
   opens its workbook.
 - **Move workbook to Trash** moves the workbook and its dashboard to the
@@ -169,8 +173,9 @@ not to Viewers:
 An item your access to the workbook doesn't allow is shown but inactive, and
 hovering it says why. **Rename** needs **Can edit**, and **Unpublish dashboard**
 and **Move workbook to Trash** need **Full access**. **Duplicate**, **View all**
-and **Create workbook** need only **Can view**. Anyone with **Full access** can
-unpublish the dashboard, whoever created it.
+and **Create workbook** need only **Can view**. **Deprecate…** is the exception:
+users without **Full access** don't see it. Anyone with **Full access** can unpublish the
+dashboard, whoever created it.
 
 The same menu, with the same rules, opens from the down arrow after the
 workbook's name on its tabs and in the dashboard builder. There, **Unpublish
@@ -934,3 +939,4 @@ Notifications and the Control Plane API print the whole dashboard only.
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-trash]: /docs/organize-content/trash
 [ref-certification]: /docs/organize-content/certification
+[ref-deprecation]: /docs/organize-content/deprecation
