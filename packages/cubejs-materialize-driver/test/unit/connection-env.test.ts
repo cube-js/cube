@@ -32,6 +32,7 @@ class TestMaterializeDriver extends MaterializeDriver {
 // statements it runs before a query.
 async function connect(options: ConstructorParameters<typeof MaterializeDriver>[0] = {}) {
   const driver = new TestMaterializeDriver(options);
+
   try {
     await driver.testConnection();
     const { client, queries } = fakeClient();
@@ -56,6 +57,7 @@ describe('MaterializeDriver connection environment variables', () => {
         delete process.env[key];
       }
     }
+
     for (const [key, value] of Object.entries(to)) {
       if (key.startsWith('CUBEJS_')) {
         process.env[key] = value;

@@ -26,10 +26,17 @@ export type ReadableStreamTableDataWithTypes = StreamTableDataWithTypes & {
   rowStream: Readable;
 };
 
+export type MaterializeDriverConfiguration = PostgresDriverConfiguration & {
+  /**
+   * Cluster to set for the connection.
+   */
+  cluster?: string,
+};
+
 /**
  * Materialize driver class.
  */
-export class MaterializeDriver extends PostgresDriver {
+export class MaterializeDriver extends PostgresDriver<MaterializeDriverConfiguration> {
   /**
    * Returns default concurrency value.
    */
@@ -37,13 +44,11 @@ export class MaterializeDriver extends PostgresDriver {
     return 2;
   }
 
-  protected readonly cluster: string | undefined;
-
   /**
    * Class constructor.
    */
   public constructor(
-    options: PostgresDriverConfiguration & {
+    options: MaterializeDriverConfiguration & {
       /**
        * Data source name.
        */
@@ -64,11 +69,6 @@ export class MaterializeDriver extends PostgresDriver {
        * request before determining it as not valid. Default - 10000 ms.
        */
       testConnectionTimeout?: number,
-
-      /**
-       * Optional cluster name to set for the connection.
-       */
-      cluster?: string,
 
       /**
        * SSL is enabled by default. Set to false to disable.
@@ -98,8 +98,16 @@ export class MaterializeDriver extends PostgresDriver {
     options.application_name = options.application_name || 'cubejs-materialize-driver';
 
     super(options);
+  }
 
-    this.cluster = options.cluster || getEnv('materializeCluster', { dataSource, preAggregations });
+  protected override getInitialConfiguration(
+    dataSource: string,
+    preAggregations?: boolean,
+  ): Partial<MaterializeDriverConfiguration> {
+    return {
+      ...super.getInitialConfiguration(dataSource, preAggregations),
+      cluster: getEnv('materializeCluster', { dataSource, preAggregations }),
+    };
   }
 
   protected async prepareConnection(
@@ -108,8 +116,8 @@ export class MaterializeDriver extends PostgresDriver {
     await conn.query(`SET TIME ZONE '${this.config.storeTimezone || 'UTC'}'`);
     // Support for statement_timeout is still pending. https://github.com/MaterializeInc/materialize/issues/10390
 
-    if (this.cluster) {
-      await conn.query(`SET CLUSTER TO ${this.cluster}`);
+    if (this.config.cluster) {
+      await conn.query(`SET CLUSTER TO ${this.config.cluster}`);
     }
   }
 
