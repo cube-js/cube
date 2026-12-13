@@ -39,8 +39,9 @@ Because the infrastructure is shared, other customers' load can contend with
 yours. Some Enterprise features, such as [private connectivity][ref-private-connectivity],
 aren't available on multi-tenant infrastructure.
 
-AI features are served by a multi-tenant AI Engineer in the control plane,
-backed by a multi-tenant Postgres. It calls a Cube-hosted LLM provider
+AI features, such as the agent, run in the AI Engineer service. On
+multi-tenant infrastructure, a multi-tenant AI Engineer runs in the control
+plane, backed by a multi-tenant Postgres. It calls a Cube-hosted LLM provider
 (Anthropic by default) or [your own model][ref-byom].
 
 <div style={{ textAlign: "center" }}>

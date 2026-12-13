@@ -71,9 +71,10 @@ it pauses.
 
 {/* TODO: screenshot — Status page of a Starter deployment with the usage limit reached notice */}
 
-To keep querying, upgrade to the Premium plan, which has no daily limit. On the
-Starter plan, you can also [switch][ref-deployment-types] a Shared deployment
-to a Dedicated one, which allows more queries per day.
+To keep querying on the Free plan, upgrade to the Starter plan, which counts
+queries per deployment, or to the Premium plan, which has no daily limit. On
+the Starter plan, you can also [switch][ref-switch-type] a Shared deployment to
+a Dedicated one, which allows more queries per day.
 
 ### Query History {#queries-processed-by-query-history-per-day}
 
@@ -90,7 +91,7 @@ banner. To record more queries or keep them longer:
 - **Dedicated deployment:** choose a larger **Query History Tier** in
   **Settings → Configuration**. You can choose up to M yourself; for L and XL,
   [contact support][ref-support].
-- **Shared deployment on a paid plan:** [switch][ref-deployment-types] it to a
+- **Shared deployment on a paid plan:** [switch][ref-switch-type] it to a
   Dedicated deployment, then choose a larger tier.
 - **Free plan:** upgrade to [another plan][ref-pricing], which allows Dedicated
   deployments.
@@ -102,7 +103,8 @@ banner. To record more queries or keep them longer:
 [Audit Log][ref-audit-log] keeps events for 365 days. A CSV download, or an
 export through the [Export the audit log][ref-audit-log-export] endpoint,
 returns at most the 10,000 newest events in the date range. To export more,
-split the range into shorter ones.
+split the range into shorter ones, or narrow the export with the endpoint's
+`eventName` or `userEmail` filter.
 
 ### Monitoring Integrations {#data-exported-via-monitoring-integrations}
 
@@ -147,10 +149,10 @@ pre-aggregation builds, `cache` or `queue`. To get more headroom:
   tier][ref-cube-store-worker-tiers]. A larger tier doesn't raise the `cache`
   and `queue` quotas.
 - Split the workload across a [Multi-cluster deployment][ref-multi-cluster].
-  Each cluster has its own quotas.
+  Each cluster has its own quotas, and all requests in a cluster share them.
 - On a Multi-cluster deployment, turn on [Multi-router Cube
-  Store][ref-multi-router]. Each router has its own quotas, up to **Number of
-  clusters** routers.
+  Store][ref-multi-router] to split a cluster's requests by Cube Store router
+  id. Each router id, up to **Number of clusters**, gets its own quotas.
 
 ### Cube Store requests
 
@@ -163,9 +165,10 @@ You exceeded your Cube Store cluster queries rate limit. Please consider using m
 You exceeded your Cube Store cluster cache & queue rate limit. Please consider using multi-cluster deployment.
 ```
 
-To get more headroom, split the workload across a [Multi-cluster
-deployment][ref-multi-cluster], or turn on [Multi-router Cube
-Store][ref-multi-router] on it.
+As with data processing, each cluster of a [Multi-cluster
+deployment][ref-multi-cluster] has its own quotas, and [Multi-router Cube
+Store][ref-multi-router] gives each router id its own. To get more headroom,
+split the workload across clusters, or turn on Multi-router Cube Store.
 
 ## Pre-aggregation storage per Cube Store worker {#pre-aggregation-storage}
 
@@ -206,6 +209,7 @@ number of workers. Add Cube Store workers, or narrow the build as above.
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-gql-api]: /reference/core-data-apis/graphql-api
 [ref-deployment-types]: /admin/deployment/deployment-types
+[ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
 [ref-pricing]: /admin/account-billing/pricing
 [ref-support]: /admin/account-billing/support
 [ref-query-history]: /admin/monitoring/query-history
