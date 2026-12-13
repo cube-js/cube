@@ -34,16 +34,16 @@ and you have none to rotate. You can use it to authenticate to:
 
 ## How it works
 
-Your Cube account has its own OIDC issuer at its URL, such as
-`https://<tenant-name>.cubecloud.dev`. You register that issuer with your
-cloud account once, and tell it which tokens to accept. A deployment then gets
+Your Cube account has its own OIDC issuer. Its URL, usually
+`https://<tenant-name>.cubecloud.dev`, is the **Issuer URL** in **Admin →
+OIDC**. You register that issuer with your cloud account once, and tell it which tokens to accept. A deployment then gets
 a token from Cube and exchanges it with the cloud's security token service
 (STS) for temporary credentials:
 
 ```mermaid
 sequenceDiagram
     participant Cube as Cube deployment
-    participant Issuer as Cube OIDC issuer<br/>(your account URL)
+    participant Issuer as Cube OIDC issuer<br/>(your issuer URL)
     participant STS as Cloud STS<br/>(AWS / GCP / Azure)
     participant Resource as Your resource<br/>(Athena / S3 / BigQuery / ...)
 
@@ -59,7 +59,7 @@ The cloud SDKs in Cube find the token and do the exchange on their own, so a
 deployment needs only to know which role, service account or app registration
 to use. The cloud side accepts a token when three things match:
 
-- **The issuer** (`iss`), your account URL. The cloud fetches your account's
+- **The issuer** (`iss`), your issuer URL. The cloud fetches your account's
   public keys from it to check the signature, so tokens from any other Cube
   account fail.
 - **The audience** (`aud`), which the token config sets. Each cloud rejects a
@@ -74,7 +74,7 @@ Each deployment token carries these claims:
 
 | Claim                | Value                                                                    |
 | -------------------- | ------------------------------------------------------------------------ |
-| `iss`                | Your account URL.                                                        |
+| `iss`                | Your issuer URL.                                                         |
 | `aud`                | The token config's audience.                                             |
 | `sub`                | The token config's [subject claim format](#subject-claim-format), filled in. |
 | `cube:deployment_id` | The deployment's ID, or `global` for the agent.                          |
@@ -84,7 +84,7 @@ Each deployment token carries these claims:
 ### Endpoints served by Cube
 
 Cloud providers read your issuer's configuration and public keys from two
-standard endpoints on your account URL. They need no authentication, and they
+standard endpoints on your issuer URL. They need no authentication, and they
 return `404` until you turn OIDC on:
 
 | Endpoint                            | What it serves                                                          |
@@ -227,8 +227,9 @@ The token config dialog has these fields:
 
 ### Subject claim format
 
-AWS trust policies, Azure federated credentials and GCP bindings to a
-`subject/<sub>` member decide which tokens to accept by their `sub` claim. The
+AWS trust policies, Azure federated credentials, GCP bindings to a
+`subject/<sub>` member and Snowflake users decide which tokens to accept by
+their `sub` claim. Snowflake maps it to a user's `LOGIN_NAME`. The
 subject claim format sets that claim. For a deployment config, the dialog
 fills in `cube:deployment:{deployment_id}`, which identifies the deployment
 only. To admit only part of a deployment, such as Cube Store,
@@ -283,6 +284,10 @@ format. Add the new `sub` to them first,
 then change the format, and keep the old `sub` for an hour: tokens issued
 before the change stay in use until they expire.
 
+A Snowflake user has only one `LOGIN_NAME`, so for a Snowflake config, create
+a second user whose `LOGIN_NAME` is the new `sub`, with the same default role.
+Then change the format, and drop the old user an hour later.
+
 </Warning>
 
 ### Custom claims
@@ -336,7 +341,7 @@ cloud:
 
 | Data source | What it needs to write the export bucket |
 | ----------- | ---------------------------------------- |
-| Athena      | Nothing more: it writes with the deployment's identity, or the assumed role. |
+| Athena      | Nothing more: it writes with the role that runs its queries, the deployment's role or the one in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` (see below). |
 | ClickHouse  | Nothing more: Cube passes it short-lived credentials for the deployment's identity. |
 | BigQuery    | Nothing more: it writes with the deployment's identity. |
 | Redshift    | An IAM role on the cluster in [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn]. |
