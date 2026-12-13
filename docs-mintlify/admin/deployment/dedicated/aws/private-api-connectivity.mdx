@@ -235,7 +235,8 @@ your certificate, and connect to the endpoint over TLS on port 443.
       default group, which allows inbound traffic only from its own members.
 
     On the security group of the HTTP VPC endpoint, allow inbound TCP on port
-    443 from the NLB's subnets.
+    443 from the NLB's security group. The NLB connects from its own address in
+    each zone, so this rule covers all of them.
 
     **Console:** under **EC2 → Load balancers → Create load balancer → Network
     Load Balancer**, apply these settings and add the **TLS** listener. Add the
@@ -263,9 +264,9 @@ your certificate, and connect to the endpoint over TLS on port 443.
       --ssl-policy ELBSecurityPolicy-TLS13-1-2-2021-06 \
       --default-actions Type=forward,TargetGroupArn="$TG_ARN"
 
-    # Allow traffic from the NLB subnets into the endpoint
+    # Allow traffic from the NLB's security group into the endpoint
     aws ec2 authorize-security-group-ingress --group-id <endpoint-sg-id> \
-      --protocol tcp --port 443 --cidr <nlb-subnet-cidr>
+      --protocol tcp --port 443 --source-group <nlb-sg-id>
     ```
   </Step>
   <Step title="Point your hostnames at the NLB and the SQL endpoint">
@@ -431,8 +432,15 @@ in your region, that includes the Cube UI for every user.
 
 ## Verify the connection
 
-From a laptop on the VPN, open a dashboard in the Cube UI and a page of your
-application with embedded analytics.
+From a laptop on the VPN, open a page of your application with embedded
+analytics and, unless [Cube Network is required](#regions-where-cube-network-is-required)
+in your region, a dashboard in the Cube UI. Their charts load. Then connect a
+BI tool or SQL client with the SQL API credentials and run a query.
+
+If the Cube UI shows **Can't reach the Cube API**, see
+[The Cube UI can't reach the Cube API](#troubleshooting-network-error-in-the-cube-ui).
+If a client from your VPC can't connect, see
+[`curl` from your VPC fails](#curl-from-your-vpc-fails).
 
 ## Turn off the public endpoints
 
@@ -449,8 +457,8 @@ region.
 
 If charts, the Semantic Model IDE or other views with data show **Can't reach
 the Cube API** while `curl` from your VPC works, the user's browser can't reach
-your HTTP hostname. The problem is on the path from the user's machine to the
-VPC endpoint. If `curl` from your VPC fails too, see
+your HTTP hostname, or blocks the call to it. The problem is between the user's
+browser and the VPC endpoint. If `curl` from your VPC fails too, see
 [`curl` from your VPC fails](#curl-from-your-vpc-fails) first.
 
 In a region where [Cube Network is required](#regions-where-cube-network-is-required),
@@ -488,7 +496,7 @@ the Cube UI doesn't connect to your hostnames, so these steps don't apply to it.
       the VPC's CIDR. With option A, check that the endpoint's security group
       allows port 443 from the VPN's client CIDR. With option B, check that the
       NLB accepts port 443 from that CIDR, and that the endpoint's security
-      group allows the NLB's subnets.
+      group allows the NLB's security group.
     - **`NET::ERR_CERT_COMMON_NAME_INVALID`, `NET::ERR_CERT_AUTHORITY_INVALID`
       or a certificate warning:** TLS doesn't match. With option A, check that
       the private zone is for `<cube-region>.cubecloudapp.dev`. With option B,
@@ -518,7 +526,7 @@ subnet in at least one of them. If none of your subnets is in one, ask
 [Cube support][ref-support] for the zone IDs of your region, such as
 `use1-az2`. Zone names, such as `us-east-1a`, map to different zones in each
 AWS account, so use the IDs. Then add a subnet in one of these zones to your
-VPC, attach the endpoint to it, and route traffic from your other zones to it.
+VPC and attach the endpoint to it.
 
 ### `curl` from your VPC fails {#curl-from-your-vpc-fails}
 
@@ -535,14 +543,16 @@ The problem is between your VPC and the VPC endpoint:
 
 ### Connections hang although the hostname resolves
 
-Check the state of the VPC endpoint, and that your VPN's route tables include
-the VPC's CIDR. Then check the inbound rules on the path:
+Under **VPC → Endpoints**, check that the endpoint's state is **Available**. If
+it's **Pending acceptance**, ask your Cube account team or
+[Cube support][ref-support] to accept it. Also check that your VPN's route
+tables include the VPC's CIDR. Then check the inbound rules on the path:
 
 - The SQL endpoint's security group allows port 5432 from your clients.
 - With option A, the HTTP endpoint's security group allows port 443 from your
   clients.
 - With option B, the NLB accepts port 443 from your clients, and the HTTP
-  endpoint's security group allows port 443 from the NLB's subnets.
+  endpoint's security group allows port 443 from the NLB's security group.
 
 [ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-byoc]: /admin/deployment/infrastructure#byoc
