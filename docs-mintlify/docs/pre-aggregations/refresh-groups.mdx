@@ -3,6 +3,15 @@ title: Refresh groups
 description: Keep several pre-aggregations at a consistent state across a batch load, so a dashboard never mixes rollups from different loads, and read the load they serve with WATERMARKS.
 ---
 
+<Warning>
+
+Refresh groups are currently in preview, and their data model parameters and
+behavior may still change. Reach out to the [Cube support
+team](/admin/account-billing/support) to activate this feature for your
+account.
+
+</Warning>
+
 A [refresh group](/reference/data-modeling/cube#refresh_groups) makes queries
 read its pre-aggregations at a consistent state. Use one when several
 pre-aggregations read source tables that load in batches, so a dashboard never
