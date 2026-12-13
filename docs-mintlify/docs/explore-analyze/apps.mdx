@@ -59,8 +59,8 @@ dashboard builder's toolbar, choose **App** under **Type**, and confirm.
 
 The agent builds the app in the [Classic](#choose-a-format) format from every
 report in the workbook that an app can read, not from the dashboard's widgets.
-Until it finishes, the app shows a starter page that reads one report, and the
-**Design** panel is locked. If the workbook has no reports an app can read,
+Until it finishes, the app shows a starter page, and the **Design** panel is
+locked. If the workbook has no reports an app can read,
 the starter page stays: add reports, then describe the app in the chat, or
 write it in [Code][ref-code].
 
@@ -160,9 +160,11 @@ Cube's [relative date ranges][ref-relative-date-range]: _Last 7 days_ is the
 seven days that ended yesterday, and _This month_ is the whole calendar month.
 
 A filter in the app changes only the charts that the agent connected to it. A
-chart that a filter doesn't change shows a filter icon with a line through it.
-Hover over the icon to see the filters that don't apply, for example _Not
-filtered by Region_. Hover over a filter, or tab to it, to outline the charts
+card that one of the app's filters doesn't change shows a filter icon with a line
+through it. Hover over the icon to see the filters that don't apply, for example
+_Not filtered by Region_. A missing icon doesn't prove that a chart follows
+every filter: charts outside a card, and apps built with older components, don't
+show it. Hover over a filter, or tab to it, to outline the charts
 it changes and fade the others. To make a chart follow a filter, ask the agent,
 for example "make every chart respond to the Region filter".
 
@@ -192,9 +194,10 @@ Clicking text you can edit, such as a card's title or a heading,
 [edits the text](#edit-text-in-the-preview) instead, so click a card outside
 its title. A heading whose text you can't edit, such as one from your data,
 gets attached like a card. Buttons, tabs, links and other controls work as
-usual when you click them. Shift-click another element to add it to the
-message, or a selected one to remove it. The elements stay attached until you
-send the message, even while the agent is still working.
+usual when you click them. Click another element to attach it instead, or
+Shift-click it to add it to the message. Shift-click a selected element to
+remove it. The elements stay attached until you send the message or click
+another element, even while the agent is still working.
 
 ## Edit text in the preview
 
