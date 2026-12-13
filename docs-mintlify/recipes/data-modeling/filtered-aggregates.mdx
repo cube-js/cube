@@ -270,11 +270,16 @@ Query the sales and the goal of each retailer with the
 Retailer 1's goal starts on February 1, so its January sale of 4 doesn't
 count. 8 of its 12 in sales count toward the goal: 80% of its goal of 10.
 Retailer 2's goal starts on March 1, so its February sale of 8 doesn't count.
-15 of its 23 in sales count toward the goal: 75% of its goal of 20. The API
-returns `sales_goal_achieved` as a number, 0.8 and 0.75.
+15 of its 23 in sales count toward the goal: 75% of its goal of 20.
+
+`sales_goal_achieved` is a ratio, not a percentage. The REST (JSON) API returns
+it as a string, like other numeric values. On Postgres, Retailer 1's value is
+`"0.80000000000000000000"`. To get JavaScript numbers, see
+[Retrieving numeric values on the front-end][ref-cast-numerics].
 
 [ref-filtered-measures]: /docs/data-modeling/measures#filtered-measures
 [ref-calculated-measures]: /docs/data-modeling/measures#referencing-measures-from-other-cubes
 [ref-joins]: /docs/data-modeling/joins#direction-of-joins
 [ref-format]: /reference/data-modeling/measures#format
 [ref-rest-query]: /reference/core-data-apis/rest-api/query-format
+[ref-cast-numerics]: /recipes/core-data-api/cast-numerics
