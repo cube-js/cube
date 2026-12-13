@@ -554,9 +554,6 @@ cube(`ad_spend`, {
 The query by `name` then works. All ad spend is in one row whose `name` is
 `NULL`, next to the per-customer rows of the other facts.
 
-If each fact has a column of its own for the dimension, map a [shared view
-dimension](#facts-with-dimensions-of-their-own) to it instead.
-
 ## Count one fact in several roles {#one-fact-in-several-roles}
 
 A fact often has more than one date. For example, a support ticket is opened on
@@ -828,8 +825,11 @@ the income, the expenses and the balance of each branch per month:
 
 Every `cubes` entry of the view must remap every shared view dimension,
 including an entry that only includes dimensions. So a view with a shared view
-dimension can't include a dimension cube, such as `customers`, that has no
-member to remap it to.
+dimension can't include a dimension cube, such as `customers`, as a `cubes`
+entry of its own. To keep a dimension of such a cube in the view, make it a
+shared view dimension too, and remap it through each fact's join. In the
+`orders` and `returns` model, that's `name: orders.customers.name` in the
+`orders` entry and `name: returns.customers.name` in the `returns` entry.
 
 ## Join views in the SQL API {#joining-views-in-the-sql-api}
 
