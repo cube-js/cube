@@ -42,7 +42,8 @@ mode**.
 
 You can work on the deploy branch itself only when **Allow direct commits to
 this branch** is on in the deployment's [production branch
-settings][ref-production-branch-settings]. It's off by default.
+settings][ref-production-branch-settings], and your role has **Edit data
+model**. The setting is off by default.
 
 In development mode, the top bar changes color and Cube starts your development
 environment. Cube keeps the changes you save on a personal development branch,
@@ -90,12 +91,13 @@ endpoints each environment has.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/api-credentials-dev-mode-dark.png" alt="API credentials page in development mode on the add-order-metrics branch, with the REST API endpoint for the branch and the masked token" />
 </Frame>
 
-To test embedded content against your changes, pass the name of the branch
-you're working on as `branchName` when you [generate an embed
-session][ref-generate-session]. This works only while someone has the branch
-open in Cube. For a branch that an
-embedded app must reach at any time, enable its [staging
-environment][ref-environments-staging] instead.
+To test embedded content against your saved changes, pass the name of your
+personal development branch as `branchName` when you [generate an embed
+session][ref-generate-session]. It's the part of your endpoints after
+`/dev-mode/`. The session's queries work only while you're in development mode.
+
+To test a branch's committed changes from an embedded app at any time, pass
+the branch's name and enable its [staging environment][ref-environments-staging].
 
 ### What differs from production {#scheduled-refresh}
 
@@ -103,6 +105,10 @@ environment][ref-environments-staging] instead.
 - It has no scheduled refresh. Pre-aggregations are built when a query first
   needs them, or when you build them on the [Pre-Aggregations
   page][ref-preaggs-page].
+- [Rollup-only mode][ref-rollup-only] is off, so a query that no
+  pre-aggregation matches still reaches the data source.
+- It runs the newest Cube version in the deployment's update channel, which can
+  differ from a version pinned for production.
 - It shares Cube Store and the pre-aggregations schema with production. Building
   large pre-aggregations from it can remove older production tables (see
   [Pre-aggregations][ref-environments-preaggs]).
@@ -172,11 +178,12 @@ first. In the popover:
 - **Delete … after merging** appears when you merge a shared branch into the
   branch it was created from. It's selected by default; clear it to keep the
   branch.
-- If you haven't marked every changed file as viewed in the [Changes
+- If you haven't marked every changed file as **Viewed** in the [**Changes**
   view][ref-ide-reviewing], you see how many are left. Click **View files** to
   review them first.
-- When the target is above the parent branch, the parent branch's changes go
-  along with yours.
+- When you publish past the parent branch, for example straight to the deploy
+  branch from a branch created from another shared branch, the parent branch's
+  changes go along with yours.
 
 {/* TODO: screenshot — Merge popover on a shared branch with the Delete … after merging checkbox and the "2 files haven't been viewed yet" note with View files */}
 
@@ -191,12 +198,14 @@ Once your changes are committed to a branch on GitHub, **Create pull request**
 above the editor opens a pull request from that branch to its parent. When the
 pull request exists, the link reads **View pull request**.
 
+{/* TODO: screenshot — Data model editor on a committed GitHub branch with the Create pull request link above it */}
+
 ### When the button doesn't send changes
 
 | Button | Why | What to do |
 | --- | --- | --- |
 | **Resolve N conflicts** | The branch conflicts with the target. | Click it to open the conflicting files, then [resolve the conflicts](#resolve-conflicts). |
-| **Pull request required** | The deploy branch takes changes only through a pull request. | Open a pull request from your branch: with **Create pull request** above the editor, or in your Git repository. |
+| **Pull request required** | The deploy branch takes changes only through a pull request. | Commit your changes to the branch, then open a pull request to the deploy branch: with **Create pull request** above the editor when the branch was created from the deploy branch, otherwise in your Git repository. |
 | **Agent is editing…** | The agent in the chat is writing to the branch. | Wait: the button turns on when the agent's turn ends, so you never send half a change. |
 | Disabled, with its usual label | There's nothing to send, or your role can't write to the target. | Hover over the button for the reason. To publish, your role needs **Edit data model**. |
 
@@ -210,10 +219,12 @@ The deploy branch requires a pull request when:
 Cube reads GitHub branch protection at most once a minute, so a rule you've
 just changed can take up to a minute to show.
 
-On a GitHub repository, you can also open the pull request from Visual Model:
-with a shared branch open outside development mode, pick **Open pull request to
-…** in the ⋮ menu (see [Git integration][ref-ide-git]). It reads **View pull
-request to …** once the pull request exists.
+On a GitHub repository, you can also open the pull request from [Visual
+Model][ref-visual-model]: with a shared branch open outside development mode,
+pick **Open pull request to …** in the ⋮ menu. It reads **View pull request to
+…** once the pull request exists.
+
+{/* TODO: screenshot — Visual Model on a shared branch with the ⋮ menu open and Open pull request to … */}
 
 ## Update the branch {#updating-the-branch}
 
@@ -233,9 +244,10 @@ unsaved edits.
 
 ## Resolve conflicts
 
-A commit or a pull can conflict when the same lines changed on both sides. Then
-**Merge conflict** shows above the editor, each conflicting file has conflict
-markers, and the commit button reads **Resolve N conflicts**.
+Committing, merging, publishing or pulling can conflict when the same lines
+changed on both sides. Then **Merge conflict** shows above the editor, each
+conflicting file has conflict markers, and the commit button reads **Resolve N
+conflicts**.
 
 To resolve the conflicts:
 
@@ -291,6 +303,8 @@ Pick a branch to edit.
 [ref-production-branch-settings]: /admin/deployment/continuous-deployment#production-branch-settings
 [ref-ide-git]: /docs/data-modeling/data-model-ide#git-integration
 [ref-ide-reviewing]: /docs/data-modeling/data-model-ide#reviewing-changes
+[ref-visual-model]: /docs/data-modeling/visual-modeler
+[ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-environments-dev]: /admin/deployment/environments#development-environments
 [ref-environments-endpoints]: /admin/deployment/environments#api-endpoints
 [ref-environments-staging]: /admin/deployment/environments#staging-environments
