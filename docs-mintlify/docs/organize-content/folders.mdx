@@ -140,9 +140,22 @@ Search always looks through the whole workspace, whatever the **Owner** filter
 is set to. A folder hidden from you shows as **…** in a result's location,
 for example **Finance / … / Board pack**.
 
-To search from the Cube CLI, run `cube workspace list <deployment-id> --search
-<name>`. In the Platform API, pass `search` to [List workspace
-items][ref-api-list].
+To search from the Cube CLI or the Platform API:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube workspace list <deployment-id> --search <name>
+```
+
+  </Tab>
+  <Tab title="API">
+
+Pass `search` to [List workspace items][ref-api-list].
+
+  </Tab>
+</Tabs>
 
 ## Showing only your items
 
@@ -154,7 +167,8 @@ back to **All owners**, or click **Show all owners** when nothing you own is in
 the folder.
 
 In the Platform API, pass your user id as `ownerIds` to [List workspace
-items][ref-api-list].
+items][ref-api-list]. `cube users me` in the [Cube CLI][ref-cli-users] shows
+your id.
 
 To find your old workbooks, also click the **Last viewed by you** column
 header to sort by it, then clean them up with the
@@ -387,6 +401,7 @@ contents inherit access, see [Share content][ref-sharing].
 [ref-api-update]: /api-reference/folders/update-a-folder
 [ref-api-delete]: /api-reference/folders/delete-a-folder
 [ref-cli]: /reference/cli#workspace-content-commands
+[ref-cli-users]: /reference/cli#user-and-access-control-commands
 [ref-api-list]: /api-reference/workspace/list-workspace-items
 [ref-api-move]: /api-reference/workspace/move-a-workspace-item
 [ref-api-bulk-share]: /api-reference/workspace/share-workspace-items-in-bulk
