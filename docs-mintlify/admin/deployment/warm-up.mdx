@@ -5,8 +5,10 @@ description: Compile the data model, and on Dedicated deployments build pre-aggr
 
 Deployment warm-up does slow work before a new build takes requests: it builds
 pre-aggregations, compiles the data model, or both. You can use it so that the
-first queries after a deploy don't wait for this work, and users see the same
-response times as before the deploy.
+first queries after a deploy don't wait for this work. Data model warm-up
+covers only the security contexts that `scheduled_refresh_contexts` returns, so
+requests from other tenants still wait for the data model to compile (see
+[Data model warm-up](#data-model-warm-up)).
 
 <Note>
 
@@ -88,9 +90,9 @@ returns, as the refresh worker does.
 If a pre-aggregation build fails, Cube retries the warm-up up to 3 times. If it
 still fails, or doesn't finish within 24 hours, the new build isn't deployed.
 
-While the warm-up runs, the **Status** page shows **Warming up
-pre-aggregations for build #N** to users who can change the deployment, and
-**Pre-Aggregations warm up** in **Resources & logs**, with the logs of the
+While the warm-up runs, users who can change the deployment see the **Warming
+up pre-aggregations for build #N** notice on the **Status** page.
+**Resources & logs** shows **Pre-Aggregations warm up**, with the logs of the
 warm-up job. The notice goes away when the new build takes requests, or about
 24 hours after the build if the warm-up fails or runs out of time (see
 [Troubleshooting](#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up)).
