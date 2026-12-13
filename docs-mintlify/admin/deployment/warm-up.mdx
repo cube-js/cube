@@ -23,7 +23,7 @@ deployments.
 | | [Pre-aggregation warm-up](#pre-aggregation-warm-up) | [Data model warm-up](#data-model-warm-up) |
 | --- | --- | --- |
 | What it does | Builds and refreshes pre-aggregations | Compiles the data model |
-| When it runs | After the build, before new API instances start | As each new API instance starts |
+| When it runs | After the new build is ready, before its API instances start | As each new API instance starts |
 | Time limit | 24 hours | 15 minutes |
 | Deployment types | Dedicated | Dedicated, Multi-cluster |
 
@@ -76,8 +76,8 @@ each time a new API instance starts, including when
 Without warm-up, the refresh worker builds [pre-aggregations][ref-pre-aggs]
 after the new build starts taking requests. Until a pre-aggregation is built,
 queries can't use it: they go to the data source, which is slower, or fail in
-[rollup-only mode][ref-rollup-only]. Depending on the volume of data, a build
-takes from seconds to minutes.
+[rollup-only mode][ref-rollup-only]. Depending on the volume of data, building
+a pre-aggregation takes from seconds to minutes.
 
 With pre-aggregation warm-up, Cube builds and refreshes every pre-aggregation
 with a scheduled refresh before the new API instances start. It builds them for
@@ -91,14 +91,10 @@ While the warm-up runs, users who can change the deployment see the **Warming
 up pre-aggregations for build #N** notice on the **Status** page.
 **Resources & logs** shows **Pre-Aggregations warm up**, with the logs of the
 warm-up job. The notice goes away when the new build takes requests, or about
-24 hours after the build if the warm-up fails or runs out of time (see
-[Troubleshooting](#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up)).
+24 hours after the new build is ready if the warm-up fails or runs out of time
+(see [Troubleshooting](#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up)).
 
 {/* TODO: screenshot — Status page with the Warming up pre-aggregations for build #N notice */}
-
-With [monitoring integrations][ref-monitoring-integrations], the warm-up job's
-logs are exported under the `warmup-job` input, except with
-[keyless authentication][ref-keyless-auth] to AWS.
 
 ## Data model warm-up
 
@@ -134,16 +130,22 @@ taking requests.
 ### The new build doesn't take requests after pre-aggregation warm-up {#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up}
 
 The **Warming up pre-aggregations for build #N** notice stays on the **Status**
-page, and **Pre-Aggregations warm up** is gone from **Resources & logs**: the
-warm-up failed, and the previous build keeps serving requests. Find the error,
-such as a pre-aggregation that fails to build, in the `warmup-job` logs of your
-[monitoring integration][ref-monitoring-integrations]. If you don't have one, or
-it uses [keyless authentication][ref-keyless-auth] to AWS, contact
-[support][ref-support]. Fix the error and deploy a new build.
+page, and the previous build keeps serving requests. Check **Resources & logs**:
 
-About 24 hours after the build, **Pre-Aggregations warm up** comes back with
-the `Timeout` status, and the notice goes away. This happens both after a
-failure and when the warm-up runs out of time.
+- **Pre-Aggregations warm up is gone:** the warm-up failed. Find the error,
+  such as a pre-aggregation that fails to build, in the `warmup-job` logs of
+  your [monitoring integration][ref-monitoring-integrations]. If you don't have
+  one, or it uses [keyless authentication][ref-keyless-auth] to AWS, contact
+  [support][ref-support]. Fix the error and deploy a new build.
+- **Pre-Aggregations warm up is still running:** building every pre-aggregation
+  with a scheduled refresh is taking long. If it doesn't finish within 24 hours
+  of the new build being ready, the warm-up runs out of time. To deploy without
+  waiting, turn off **Warm-up pre-aggregations before deploying API** and deploy
+  a new build: the refresh worker then builds the pre-aggregations after the new
+  build takes requests.
+
+In both cases, about 24 hours after the new build is ready, **Pre-Aggregations
+warm up** shows the `Timeout` status, and the notice goes away.
 
 ## Limitations
 
