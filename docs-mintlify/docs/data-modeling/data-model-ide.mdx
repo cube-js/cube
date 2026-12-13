@@ -170,6 +170,8 @@ You can also:
   branch**. The dialog lists the users who have the branch open in development mode. To
   delete it from GitHub too, turn on **Also delete this branch from GitHub**, then click
   **Delete branch**.
+
+  {/* TODO: screenshot — Delete branch dialog with the list of users who have the branch open in development mode, the Also delete this branch from GitHub switch and the Delete branch button */}
 - **Share a branch.** Click **Copy link to this branch** next to the branch picker. The
   link opens the IDE on that branch.
 - **Keep a branch queryable.** Click **View all branches** to open **Staging
@@ -204,11 +206,11 @@ Model][ref-visual-model] has three branch actions:
   pull request on GitHub from the current shared branch to its parent branch. Once the
   pull request exists, the item is **View pull request to …**. In the IDE, use **Create
   pull request** in development mode instead (see [above](#git-integration)).
-- **Reset uncommitted changes** is there in development mode. It resets the branch to
-  its parent branch: every change that isn't on the parent yet is dropped, committed or
-  not, and so are unsaved changes. Confirm with **Revert**. In the IDE, the same action
-  is **Discard all changes** in the menu of the commit button (see [Commit, merge or
-  publish changes][ref-dev-mode-pr]).
+- **Reset uncommitted changes** is there in development mode. It resets your personal
+  development branch to the branch you're working on, dropping every change you haven't
+  committed, saved or not. Confirm with **Revert**. In the IDE, the same action is
+  **Discard all changes** in the menu of the commit button (see [Commit, merge or publish
+  changes][ref-dev-mode-pr]).
 - **Force sync …** is there when you aren't in development mode. It pulls the current
   branch from your Git repository again. Use it when a push to the repository doesn't
   show up in Cube. Confirm with **Sync branch**, and Cube starts a new build if the
