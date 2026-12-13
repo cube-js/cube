@@ -1,6 +1,6 @@
 ---
 title: Measures
-description: Look up every measure parameter, with its values and defaults, from type and sql to rolling windows, multi-stage calculations, formatting and drill-downs.
+description: Look up every measure parameter, with its values and defaults, from type and sql to rolling windows, multi-stage calculations, formatting and drilldowns.
 ---
 
 You define measures with the `measures` parameter of [cubes][ref-ref-cubes]. A
@@ -1749,6 +1749,10 @@ measures for each row. The measure that you drill into is not added
 automatically: list it in `drill_members` to show it in the drilldown. Cube
 ignores other member types, such as segments.
 
+A drilldown query on the cube fails if it names a member that isn't
+[`public`][ref-public], such as the primary key, so set `public: true` on those
+members. Through a view, the drilldown query uses the view's members instead.
+
 In the example below, `price` is a measure, so each order in the drilldown
 shows its price. `revenue` is not listed, so the drilldown does not show it.
 
@@ -1946,10 +1950,11 @@ A drill query runs under the access policies of every view and cube it names.
 names a member the user can't access. A member reached through a join alias is
 checked as the joined cube's member.
 
-As with `drill_members`, a drill query can name members that aren't `public`,
-such as those of a cube exposed only through views. A view that includes them
-maps them to its own members. On the cube itself, the API rejects a drilldown
-query that names one, so set `public: true` on each member it names. Call
+As with `drill_members`, a drill query can name members that aren't `public`.
+A view that includes them maps them to its own members, so the drill query
+works through the view. A drilldown query on the cube itself fails on such a
+member: to offer the drill query there, set `public: true` on each member the
+drill query names. Call
 [`ResultSet.drillDown()`][ref-client-drilldown] with a drill query's name to
 build its query.
 
@@ -1957,6 +1962,7 @@ build its query.
 [ref-ai-context]: /docs/data-modeling/ai-context
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-drilldowns]: /recipes/core-data-api/drilldowns
+[ref-public]: /reference/data-modeling/dimensions#public
 [ref-client-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
 [ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming

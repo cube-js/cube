@@ -153,8 +153,8 @@ const drillDownResultSet = await cubeApi.load(drillDownQuery)
 Take `yValues` from the clicked series in
 [`resultSet.seriesNames()`][ref-series-names], not the measure name. It holds
 the values of the dimensions that split the chart into series, in the order of
-the pivot config's `y` axis, then the measure, e.g., `["Berlin",
-"orders.count"]` for a chart split by `users.city`. By default, the query's
+the `y` axis, then the measure. For a chart split by `users.city`, it's
+`["Berlin", "orders.count"]`. By default, the query's
 dimensions split series only when the query groups by a time dimension with a
 granularity. If you pass a [`pivotConfig`][ref-pivot-config] to lay out the
 chart, pass the same one to `chartPivot()` and `seriesNames()`, and to
@@ -223,8 +223,8 @@ cube(`orders`, {
 </CodeGroup>
 
 Each measure in a query result carries its drill queries in the response
-annotation. List their titles in your UI, and pass the chosen name as
-`drillQuery` in the third argument of `drillDown()`:
+annotation. List their titles in your UI, and pass the name in the third
+argument:
 
 ```javascript
 // [{ name: "latest_orders", title: "Latest orders", ... },
@@ -285,6 +285,8 @@ value:
 - The clicked time value replaces the chart's time dimension with the date
   range of its period, here March 2025, without a granularity. The range
   stays within the chart's date range.
+- When no time value was clicked and the chart's time dimension has a date
+  range but no granularity, the query keeps it as is.
 - Each other value of the clicked point becomes an `equals` filter, or a
   `notSet` filter when the value is `null`.
 
@@ -300,6 +302,9 @@ date range is the same too.
 
 - `drillDown()` doesn't support [compare date range][ref-compare-date-range]
   queries or data blending queries, and throws an error for them.
+- `drillDown()` keeps only the chart's first time dimension and drops the date
+  ranges of the others. Put other date ranges in `filters` with the
+  `inDateRange` operator, so they carry over.
 
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-drill-members]: /reference/data-modeling/measures#drill_members
