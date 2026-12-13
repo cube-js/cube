@@ -38,8 +38,9 @@ deployment's settings, not from a `.env` file or your Docker settings:
   with the secret of your Cube Core project, set it to that value.
 - Add any other variables your project uses.
 
-Once the deployment is created, change or add variables in **Settings →
-Environment variables** (see [Environment variables][ref-env-vars]).
+You set the API secret and the other variables in [Step
+4](#step-4-check-the-deployment), once the deployment is created (see
+[Environment variables][ref-env-vars]).
 
 ## Step 1: Create a deployment
 
@@ -104,10 +105,11 @@ sources][ref-data-sources] for the fields of each database.
 If the test fails because your database firewall blocks Cube, add the IPs
 listed under **Allow connections to database from Cube IPs** to the firewall's
 allowlist. On AWS, add them to a security group. See [Egress IP
-addresses][ref-egress-ips] for the IPs of each region.
+addresses][ref-egress-ips].
 
 To connect the database later, click **Set up later**. You can then enter the
-credentials in **Settings → Data sources**.
+credentials in **Settings → Data sources**, and copy the same IPs from **Allow
+queries from these IPs** there.
 
 ## Step 4: Check the deployment
 
@@ -118,6 +120,15 @@ deployment. To follow the build, open **Monitoring → Status** and check the
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+</Frame>
+
+In **Settings → Environment variables**, set `CUBEJS_API_SECRET` to the secret
+of your Cube Core project if your applications sign tokens with it, and add any
+other variables your project uses.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
 </Frame>
 
 Once the build succeeds, you can:
