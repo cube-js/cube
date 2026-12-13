@@ -88,10 +88,12 @@ to a question file, click **Refresh** to reload the list.
 
 ## Running an eval {#running-an-eval}
 
-Run an eval to check a change before you merge it. Compare two runs: first
-run the eval on the deploy branch with the description `baseline`, then on the
-branch with your change, and compare their **Accuracy**. Cube reads the
-questions from the branch you run, so that branch must have the question files.
+To check a change, compare two runs: first run the eval on the deploy branch
+with the description `baseline`, then on the branch with your change, and
+compare their **Accuracy**. Cube reads the questions from the branch you run,
+so compare two runs only when both branches have the same question files. To
+add or change questions, merge them to the deploy branch before you run the
+baseline.
 
 On the **Evals** tab, click **Run eval** and choose what to test:
 
@@ -109,8 +111,6 @@ On the **Evals** tab, click **Run eval** and choose what to test:
 - **Run with my selected security context:** run under the security context
   you picked in the **Security context** selector in the IDE toolbar. It's
   disabled until you pick one. See [Evaluating under a security context](#evaluating-under-a-security-context).
-
-{/* TODO: screenshot — Security context selector in the IDE toolbar */}
 
 <Frame>
   <img
@@ -153,6 +153,8 @@ row-level security. In the UI, turn on **Run with my selected security
 context**. From the CLI or API, pass the context with the run (see
 [Run evals from CI](#run-evals-from-ci)).
 
+{/* TODO: screenshot — Security context selector in the IDE toolbar */}
+
 The context you pass is merged over your own. It applies to the ground-truth
 queries and to the queries of agents defined in `agents/config.yml`. The
 **Auto** agent's queries keep your own context. So pick an agent from
@@ -161,10 +163,10 @@ the agent and the ground truth query different data, and the comparison means
 nothing.
 
 Passing a security context requires the **Edit deployment**
-(`DeploymentUpdate`) or **Manage deployments** (`DeploymentsManage`)
-permission, or the admin role. Only an admin can set its `cubeCloud` key, and under `cubeCloud`,
-only `groups` and `userAttributes` take effect. The CLI and API reject a run
-that breaks these rules with `403`.
+(`DeploymentUpdate`) or **Manage deployments (account-wide)**
+(`DeploymentsManage`) permission, or the admin role, and only an admin can set
+its `cubeCloud` key. The CLI and API reject a run that breaks either rule with
+`403`. Under `cubeCloud`, only `groups` and `userAttributes` take effect.
 
 ### Run evals from CI {#run-evals-from-ci}
 
@@ -181,11 +183,13 @@ To set up the workflow:
 
 1. [Create an API key](/admin/account-billing/api-keys#create-an-api-key) and
    store it as the `CUBE_API_KEY` secret. The key acts with its owner's
-   permissions: `SchemaUpdate` to start a run, and `SchemaRead` or
-   `SchemaUpdate` to read runs and results (see
+   permissions: **Edit data model** (`SchemaUpdate`) to start a run, and
+   **View data model** (`SchemaRead`) or **Edit data model** to read runs and
+   results (see
    [deployment-scoped actions](/admin/users-and-permissions/custom-roles#deployment-scoped-actions)).
 2. Store your tenant URL, such as `https://<tenant>.cubecloud.dev`, as the
-   `CUBE_API_URL` variable, and the deployment ID as `CUBE_DEPLOYMENT_ID`.
+   `CUBE_API_URL` variable, and the deployment ID, which
+   `cube deployments list` shows, as `CUBE_DEPLOYMENT_ID`.
 
 The gate is all or nothing: there's no accuracy threshold, and a single
 question that doesn't return `pass` fails the job, `review` included. To keep
@@ -402,9 +406,10 @@ question to see why it got that verdict:
 - **Response** (`agentResponse`): the agent's text answer, cut off after 4,000
   characters.
 
-The median response time covers the questions that recorded one. A question
-whose agent made no LLM call has no tokens, and the total tokens appear only
-when every question recorded its tokens.
+A question whose agent failed has no response time or tokens, and one whose
+agent made no LLM call has no tokens. The median response time covers the
+questions that recorded one, and the total tokens appear only when every
+question recorded its tokens.
 
 The results endpoint and the CLI's `--json` output return the fields named in
 parentheses, without the response time or tokens. A field with nothing to show
@@ -480,6 +485,8 @@ range, a breakdown where the question asked for a total or the reverse, and
 any count, order or members the question did state. It grades the data only:
 it sees both queries for context, but doesn't read the agent's text answer or
 grade SQL style.
+
+A few more things to know about the judge:
 
 - **Score reasons:** when the judge fails a question, it writes its own tags,
   such as **Wrong grain** or **Wrong time range**.
