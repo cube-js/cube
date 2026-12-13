@@ -151,8 +151,8 @@ const drillDownResultSet = await cubeApi.load(drillDownQuery)
 ```
 
 Take `yValues` from the clicked series in
-[`resultSet.seriesNames()`][ref-series-names], not the measure name. It holds
-the values of the dimensions that split the chart into series, in the order of
+[`resultSet.seriesNames()`][ref-series-names], not the measure name. `yValues`
+holds the values of the dimensions that split the chart into series, in the order of
 the `y` axis, then the measure. For a chart split by `users.city`, it's
 `["Berlin", "orders.count"]`. By default, the query's
 dimensions split series only when the query groups by a time dimension with a

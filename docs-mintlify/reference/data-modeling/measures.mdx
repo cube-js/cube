@@ -1953,9 +1953,9 @@ A drill query runs under the access policies of every view and cube it names.
 names a member the user can't access. A member reached through a join alias is
 checked as the joined cube's member.
 
-As with `drill_members`, a drilldown query on the cube fails on a member that
-isn't `public`, so set `public: true` on each member the drill query names. A
-view that includes the member maps it to its own member instead.
+As with `drill_members`, a drilldown query on the cube fails if the drill
+query names a member that isn't [`public`][ref-public], such as the primary
+key. Set `public: true` on those members.
 
 
 [ref-ai-context]: /docs/data-modeling/ai-context
