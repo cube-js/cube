@@ -149,9 +149,9 @@ A BYOM LLM keeps them on its own provider, region and credentials:
 | BYOM on **OpenAI** | GPT-6 Luna, on your OpenAI account |
 | BYOM on other providers | The LLM itself |
 
-On AWS Bedrock with `auto`, Cube calls Claude Haiku 5.5 with on-demand
-throughput in the LLM's region, not through the LLM's inference profile, so
-enable it there. A Bedrock model of type **Small LLM** uses its own region and
+On AWS Bedrock with `auto`, Cube calls Claude Haiku 5.5 on demand in the
+LLM's region, not through the LLM's inference profile. Enable Claude Haiku 5.5
+in that region. A Bedrock model of type **Small LLM** uses its own region and
 inference profile.
 
 If the provider refuses a BYOM small LLM, for example because the model isn't
@@ -237,8 +237,8 @@ tokens:
 - [Voice input](/docs/explore-analyze/analytics-chat#voice-input)
   transcription, which always runs on Cube's model.
 
-The built-in embedding model, which an agent uses when you leave out
-`embedding_llm`, doesn't consume Cube AI tokens.
+Cube's built-in embedding models, `text-embedding-3-large` (the default) and
+`text-embedding-3-small`, don't consume Cube AI tokens.
 
 Administrators can see BYOM calls with their token counts, at no cost, on the
 **AI usage** and **AI requests** tabs under **Billing → Cost and usage**, and
