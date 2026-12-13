@@ -70,6 +70,7 @@ in the environment before you run it.
 import json
 import os
 import threading
+import time
 from collections import defaultdict
 from contextlib import nullcontext
 
@@ -89,7 +90,12 @@ def query_cube_agent(
     chat_api_url: str = CUBE_CHAT_API_URL,
 ) -> tuple[str, str]:
     """Ask the Cube agent a question. Return its answer and the chat ID."""
-    payload = {"input": question, "sessionSettings": session_settings}
+    message_id = f"{int(time.time() * 1000)}-message"
+    payload = {
+        "input": question,
+        "messageId": message_id,
+        "sessionSettings": session_settings,
+    }
     if chat_id:
         payload["chatId"] = chat_id
 
@@ -124,6 +130,16 @@ def query_cube_agent(
             in_current_turn = True
         elif (
             in_current_turn
+            and message.get("role") == "user"
+            and message.get("id") != message_id
+        ):
+            raise RuntimeError(
+                "Another question reached this chat while the Cube agent "
+                "answered, so the answer can't be told apart. "
+                "Ask this question in a new chat, without chat_id."
+            )
+        elif (
+            in_current_turn
             and message.get("role") == "assistant"
             and message.get("content")
             and not message.get("isDelta")
@@ -153,8 +169,10 @@ function reads it like this:
   turn is still running is queued. Its response has a `__queued__` line and no
   answer, and the answer can stream on the earlier question's response, where
   the function would return it as that question's answer. So the function sends
-  a chat one question at a time, and raises an exception on a `__queued__` line,
-  which another process using the same chat can still cause.
+  a chat one question at a time. It raises an exception on a `__queued__` line,
+  and on another question that reaches the turn, which arrives as a
+  `role: "user"` message after `__cutoff__`. Another process using the same chat
+  can still cause both.
 
 See the [Chat API reference][ref-chat-api-response] for every field in the
 stream.

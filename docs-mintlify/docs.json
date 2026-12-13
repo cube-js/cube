@@ -793,7 +793,7 @@
             ]
           },
           {
-            "group": "AI Endpoints",
+            "group": "Chat Endpoints",
             "openapi": "/api-reference/chat.yaml",
             "pages": [
               "POST /chat/stream-chat-state",

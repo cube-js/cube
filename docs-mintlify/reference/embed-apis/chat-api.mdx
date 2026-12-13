@@ -244,6 +244,7 @@ const response = await fetch(CHAT_API_URL, {
   },
   body: JSON.stringify({
     input: 'What were total sales by month in the last 6 months?',
+    messageId: `${Date.now()}-message`,
   }),
 });
 ```
@@ -292,6 +293,7 @@ const response = await fetch(CHAT_API_URL, {
   },
   body: JSON.stringify({
     input: 'What were total sales by month in the last 6 months?',
+    messageId: `${Date.now()}-message`,
     sessionSettings: {
       securityContext: {
         tenant_id: 'acme',
