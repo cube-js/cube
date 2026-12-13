@@ -172,9 +172,8 @@ Cube][ref-connection-form]).
 
 ## Check the deployment
 
-Cube builds the data model from your repository and starts your deployment. The
-**Status** page shows the build, the deployment's resources and the activity
-log:
+Cube builds the data model from your repository and starts your deployment. On
+the **Status** page, check that the build succeeded:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
@@ -183,9 +182,15 @@ log:
 
 If your data model is in `schema`, or your configuration file or data model
 reads other variables, add them on the deployment's **Settings → Environment
-variables** page (see [Environment variables][ref-env-vars]). Then start a new
-build, so that it uses them: push a change to the branch, or trigger a build as
-described in [Webhook format][ref-webhook-format].
+variables** page (see [Environment variables][ref-env-vars]):
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+Saving variables doesn't start a build. Push a commit that changes a file in
+the project directory, so that Cube builds with them.
 
 Once the build succeeds, run your first queries in the
 [Playground][ref-playground], or connect your application through the [Core
