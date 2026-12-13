@@ -87,8 +87,7 @@ The command prints the `sessionId`:
 abc123def456...
 ```
 
-Use it to try an embed before you build the
-backend, or in scripts.
+Use the command to try an embed before you build the backend, or in scripts.
 
 </Tab>
 <Tab title="API">
@@ -125,7 +124,8 @@ selection][ref-branch-selection].
 
 ## Embed the session {#embed-via-iframe}
 
-Add the session to the embed URL as the `session` parameter:
+Add the session to the embed URL as the `session` parameter. The `sessionId`
+parameter works too.
 
 ```text
 https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=SESSION_ID
@@ -134,6 +134,15 @@ https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sessi
 [Dashboards](/embedding/iframe/dashboards) and [Analytics
 Chat](/embedding/iframe/analytics-chat) have the iframe snippet for each kind
 of content.
+
+Before you embed a dashboard, allow signed embedding on it: open the dashboard,
+click **Share** → **Embed** and turn on **Allow signed embedding**. Until you
+do, the embedded dashboard doesn't load. An admin can also allow it with the
+[Cube CLI][ref-cli]:
+
+```bash
+cube embed enable-dashboard YOUR_DASHBOARD_PUBLIC_ID
+```
 
 ### Complete example
 
@@ -245,7 +254,8 @@ embedding locally, or use it as a starting point.
 ## Limitations
 
 - Each [embed tenant][ref-embed-tenant] holds up to 50,000 external users.
-  Sessions that don't set `embedTenantName` all use the default embed tenant.
+  Sessions that don't set `embedTenantName` use the default embed tenant,
+  named after your account, with or without Creator Mode.
   Past the limit, Generate Session rejects new users with `429 Too Many
   Requests`. To raise the limit, contact [support][ref-support].
 
@@ -255,6 +265,7 @@ embedding locally, or use it as a starting point.
 [ref-generate-session-api]: /api-reference/embed/generate-an-embed-session
 [ref-revoke-session]: /api-reference/embed/revoke-an-embed-session
 [ref-branch-selection]: /reference/embed-apis/generate-session#branch-selection
+[ref-cli]: /reference/cli
 [ref-cli-auth]: /reference/cli#authentication
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-access-policy]: /admin/users-and-permissions/user-attributes#implementing-row-level-access-policy
