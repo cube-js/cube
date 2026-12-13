@@ -67,8 +67,7 @@ Keep a copy of the key in your key management system.
 
 Once you add the first key, queries that need existing pre-aggregation
 partitions fail until those partitions are rebuilt. Wait a few minutes for the
-key to take effect, then rebuild all pre-aggregations: use **Build all** on each
-pre-aggregation's [**Partitions**][ref-pre-aggs-build-manually] tab.
+key to take effect, then [rebuild all partitions](#rebuild-partitions).
 
 </Warning>
 
@@ -87,15 +86,26 @@ Then add the key:
 Each key you add or drop is recorded in [Audit Log][ref-audit-log], without
 its value.
 
+## Rebuild partitions
+
+To rebuild every partition, open each pre-aggregation's **Partitions** tab and
+[click **Build all**][ref-pre-aggs-build-manually].
+
+The tab lists the partitions for one security context and one time zone. Pick
+the security context in the header of the **Pre-Aggregations** page, and the
+time zone with **Timezone** in the pre-aggregation's header. If the deployment builds
+pre-aggregations for several security contexts or time zones, click
+**Build all** for each combination of them.
+
 ## Rotate a key
 
-To rotate a key, [add a new key](#add-a-key), then rebuild the pre-aggregation
-partitions so Cube Store encrypts them with it. Keep the old key until no
-partition uses it.
+To rotate a key, [add a new key](#add-a-key), then
+[rebuild the partitions](#rebuild-partitions) so Cube Store encrypts them with
+it. Keep the old key until no partition uses it.
 
 The refresh worker usually rebuilds only some partitions of an
 [incremental pre-aggregation][ref-pre-aggs-incremental]. Rebuild the rest
-manually with **Build all**.
+manually.
 
 ### Check which key a partition uses
 
@@ -141,8 +151,7 @@ Invalid Parquet file in encrypted mode.  File (or at least the Parquet footer) i
 ```
 
 The query needs a partition that was built before the deployment had a key.
-Rebuild the pre-aggregation with **Build all** on its
-[**Partitions**][ref-pre-aggs-build-manually] tab.
+[Rebuild the pre-aggregation's partitions](#rebuild-partitions).
 
 ### Create fails with "The value must be 32 bytes in size and encoded in Base64"
 
@@ -158,13 +167,13 @@ Invalid Parquet file in unencrypted mode.  File is encrypted
 ```
 
 You dropped all keys, but the query needs a partition that was encrypted with
-one. Rebuild the pre-aggregation with **Build all**.
+one. [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
 
 
 [ref-cube-store-encryption]: /cube-core/running-in-production#data-at-rest-encryption
 [link-base64]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
-[ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#partitions
+[ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-pre-aggs-incremental]: /reference/data-modeling/pre-aggregations#incremental
 [ref-sql-runner]: /docs/data-modeling/sql-runner#querying-data-sources
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
