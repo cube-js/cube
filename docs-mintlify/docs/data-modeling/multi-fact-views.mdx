@@ -482,8 +482,6 @@ measure in other views, make them extend the view that defines it, as shown in
 
 A multi-fact query can group by a dimension only if every fact in it has a join
 path to that dimension's cube. For example, an `ad_spend` fact has no customer.
-(A [shared view dimension](#facts-with-dimensions-of-their-own) mapped to a
-member of each fact works too.)
 Include it in the view like the other facts. A query with `ad_spend` and
 `orders` measures grouped by `date` works, but grouped by `name` it fails with `Can't find join path to join …`.
 
@@ -547,6 +545,9 @@ cube(`ad_spend`, {
 
 The query by `name` then works. All ad spend is in one row whose `name` is
 `NULL`, next to the per-customer rows of the other facts.
+
+If each fact has a column of its own for the dimension, map a [shared view
+dimension](#facts-with-dimensions-of-their-own) to it instead.
 
 ## Count one fact in several roles {#one-fact-in-several-roles}
 
@@ -963,8 +964,9 @@ to the same cube member, and the query groups by exactly the join key.
   need `multi_stage`, remove it. If it needs `multi_stage` for `time_shift`,
   `group_by`, `reduce_by` or `rank` and reads one role, define it on the cube
   and include it in that role's include.
-- In a query that uses a shared view dimension, an [ungrouped
-  query][ref-ungrouped-query] whose measures need different remaps fails.
+- An [ungrouped query][ref-ungrouped-query] that uses a shared view dimension
+  fails when its measures come from includes that remap it to different
+  dimensions.
 - A query that uses a shared view dimension fails when a remap reaches a
   cube with [access policies][ref-access-policies] and none of them applies to
   the user, or one of them masks members for the user.
