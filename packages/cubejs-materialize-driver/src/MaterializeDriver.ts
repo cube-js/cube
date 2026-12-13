@@ -15,6 +15,7 @@ import {
   StreamTableDataWithTypes,
   TableStructure
 } from '@cubejs-backend/base-driver';
+import { assertDataSource, getEnv, keyByDataSource } from '@cubejs-backend/shared';
 import { Readable } from 'stream';
 import semver from 'semver';
 
@@ -36,6 +37,8 @@ export class MaterializeDriver extends PostgresDriver {
     return 2;
   }
 
+  protected readonly cluster: string | undefined;
+
   /**
    * Class constructor.
    */
@@ -45,6 +48,11 @@ export class MaterializeDriver extends PostgresDriver {
        * Data source name.
        */
       dataSource?: string,
+
+      /**
+       * Whether this driver is used for pre-aggregations.
+       */
+      preAggregations?: boolean,
 
       /**
        * Max pool size value for the [cube]<-->[db] pool.
@@ -74,8 +82,11 @@ export class MaterializeDriver extends PostgresDriver {
       application_name?: string,
     } = {},
   ) {
-    // Enable SSL by default if not set explicitly to false
-    const sslEnv = process.env.CUBEJS_DB_SSL;
+    const dataSource = options.dataSource || assertDataSource('default');
+    const preAggregations = options.preAggregations || false;
+
+    // Read raw: getEnv('dbSsl') maps an unset variable to false, but SSL is on by default here
+    const sslEnv = process.env[keyByDataSource('CUBEJS_DB_SSL', dataSource, preAggregations)]?.toLowerCase();
     if (sslEnv === 'false') {
       options.ssl = false;
     } else if (sslEnv === 'true') {
@@ -87,6 +98,8 @@ export class MaterializeDriver extends PostgresDriver {
     options.application_name = options.application_name || 'cubejs-materialize-driver';
 
     super(options);
+
+    this.cluster = options.cluster || getEnv('materializeCluster', { dataSource, preAggregations });
   }
 
   protected async prepareConnection(
@@ -95,9 +108,8 @@ export class MaterializeDriver extends PostgresDriver {
     await conn.query(`SET TIME ZONE '${this.config.storeTimezone || 'UTC'}'`);
     // Support for statement_timeout is still pending. https://github.com/MaterializeInc/materialize/issues/10390
 
-    // Set cluster to the CUBEJS_DB_MATERIALIZE_CLUSTER env variable if it exists
-    if (process.env.CUBEJS_DB_MATERIALIZE_CLUSTER) {
-      await conn.query(`SET CLUSTER TO ${process.env.CUBEJS_DB_MATERIALIZE_CLUSTER}`);
+    if (this.cluster) {
+      await conn.query(`SET CLUSTER TO ${this.cluster}`);
     }
   }
 
