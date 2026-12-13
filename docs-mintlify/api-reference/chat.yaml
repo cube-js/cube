@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: Cube Cloud Chat API
+  title: Cube Chat API
   version: 1.0.0
   description: |-
-    Real-time streaming conversations with Cube Cloud AI agents for analytics and
+    Real-time streaming conversations with Cube AI agents for analytics and
     data exploration. Copy the exact Chat API URL from your agent settings
     (Admin → Agents → Chat API URL), or — to talk to a deployment's Auto agent —
     from the deployment's Settings → API credentials → Chat API tab.
@@ -21,7 +21,7 @@ servers:
         description: Cloud region identifier
       accountName:
         default: your-account
-        description: Your Cube Cloud account/tenant name
+        description: Your Cube account name
       agentId:
         default: '1'
         description: AI agent identifier (Admin → Agents)
@@ -37,7 +37,7 @@ servers:
         description: Cloud region identifier
       accountName:
         default: your-account
-        description: Your Cube Cloud account/tenant name
+        description: Your Cube account name
       deploymentId:
         default: '9'
         description: Deployment identifier (from the deployment URL, e.g. /d/9)
@@ -83,7 +83,9 @@ paths:
         message is queued under `queuedMessage`, and the agent answers it when the running turn
         ends, or after its next tool call.
 
-        - `__aborted__` — terminal marker emitted when the run was stopped via the abort endpoint.
+        - `__aborted__` — emitted when the run was stopped via the abort endpoint. The content
+        received so far is partial. The run stops in the background, so a late message, a
+        `__state__` frame and the `__usage__` frame can follow it.
 
         - `__suspended__` — terminal marker emitted when a server restart suspended the run before
         it finished; resend the same request to resume it.
@@ -99,9 +101,10 @@ paths:
         `initializing` while the agent sets up (rules, skills, certified queries, docs), then
         `running` once the agent starts. Never stored: a later read of the thread carries none.
 
-        - `__usage__` — always the last frame on the stream, whether the run completed, was aborted,
-        or errored (all counts are `0` and `models` is empty if the request was rejected before any
-        LLM call). Carries `type: "usage"` and `{ models, llmCalls, inputTokens, outputTokens,
+        - `__usage__` — the last frame of every stream, whether the run completed, was aborted, or
+        errored (all counts are `0` and `models` is empty when the response made no LLM call, such
+        as a read of the thread). An authentication or session error is a JSON-RPC error object
+        and the only line of the response, with no `__usage__`. Carries `type: "usage"` and `{ models, llmCalls, inputTokens, outputTokens,
         cacheWriteTokens, cacheReadTokens, totalTokens }` under `usage`. There is no cost field.
 
 
@@ -124,9 +127,10 @@ paths:
         request returns the thread as it stands, with the partial turn, without rerunning it.
 
 
-        Finding the final answer: after the turn's `__cutoff__` frame, take the last assistant
-        message that has `content`, no `toolCall` and `isStructuredResponse: false`, from its
-        frame with `isInProcess: false`.
+        Finding the final answer: take the messages after the last user message, keep the last
+        frame for each `id`, and pick the last assistant message with `content`, no `toolCall`,
+        `isStructuredResponse: false` and `isInProcess: false`. This works on a new turn and on a
+        read of the thread.
 
 
         Idempotency: provide a client-generated `messageId` in the format `<timestamp>-message` (a
@@ -550,16 +554,12 @@ components:
           type: array
         internalId:
           description: >-
-            Username of an internal Cube Cloud user, matched lowercased and trimmed; the user must
+            Username of an internal Cube user, matched lowercased and trimmed; the user must
             already exist and must not be external. An email is a common username form but is not
             required. Either `externalId` or `internalId` is required.
           type: string
         publicDashboardId:
           type: string
-        roles:
-          items:
-            type: string
-          type: array
         securityContext:
           description: >-
             Custom security context object for Cube queries. Not allowed together with `internalId`.
@@ -576,4 +576,11 @@ components:
             `internalId`.
           items: {}
           type: array
+        timezone:
+          description: >-
+            The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube
+            never infers it from `securityContext` or `userAttributes`. Without it, or with a value
+            Cube can't use, queries run in the account-wide time zone while user time zones are on,
+            otherwise in the deployment's default time zone. Read with either authentication method.
+          type: string
       type: object

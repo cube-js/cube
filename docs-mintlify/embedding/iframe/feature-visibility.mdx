@@ -123,10 +123,9 @@ question, so the session is the only place to answer it. All default to shown.
 
 <Note>
 The [Chat API](/reference/embed-apis/chat-api) has no `settings` object. Its
-`sessionSettings` object accepts `allowChatWorkspaceAuthoring` and `timezone`,
-which mean the same as here, except that `sessionSettings.timezone` applies
-whether user time zones are on or off. A Chat API session for an `externalId`
-user is never in Creator Mode, so its agent does not author workspace content.
+`sessionSettings.timezone` means the same as `timezone` here, except that it
+applies whether user time zones are on or off. The Chat API's agent never
+authors workspace content, so it has no `allowChatWorkspaceAuthoring`.
 </Note>
 
 ## URL parameters

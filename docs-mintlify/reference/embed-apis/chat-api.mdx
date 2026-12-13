@@ -1190,10 +1190,10 @@ fails after it has started. An error line has only an `error` field, and the
 
 ## Limitations
 
-- Your account can have up to 50,000 external users. Chat API users count
-  toward the limit together with the users that
-  [Generate Session][ref-generate-session] creates without an `embedTenantName`.
-  To raise the limit, contact support.
+- Each embed tenant can have up to 50,000 external users. Chat API users belong
+  to the same embed tenant as the users that
+  [Generate Session][ref-generate-session] creates without an `embedTenantName`,
+  and count toward its limit. To raise the limit, contact support.
 
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-jwt-auth]: /embedding/authentication/jwt
