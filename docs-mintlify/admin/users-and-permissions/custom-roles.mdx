@@ -106,8 +106,8 @@ role's **license tier**. A user's tier is the highest Base role among all of the
   />
 </Frame>
 
-The role builder requires a Base role. It sets only the tier and doesn't grant
-access to any deployment, so grant that in a [deployment policy](#deployment-permissions). Here is what the
+The Base role sets only the tier and doesn't grant access to any deployment, so
+grant that in a [deployment policy](#deployment-permissions). Here is what the
 built-in roles of the same names grant, for comparison:
 
 - **Viewer and Explorer:** **Access deployment**, **Access AI agents**,
@@ -118,7 +118,8 @@ built-in roles of the same names grant, for comparison:
 
 #### Auto-bump to Developer
 
-Most deployment actions need the Developer tier. These eleven work at any tier:
+These eleven deployment actions work at any tier. Every other deployment action
+needs Developer:
 
 - **Access deployment**, **Access AI agents** and **Download data**
 - **Access chat history** and **View pre-aggregations**
@@ -310,9 +311,9 @@ for scheduled tasks and automations.
 
 A role can also hold policies on resources the role builder has no card for,
 such as workbooks, reports and agents. You grant these through the
-[CLI or API](#managing-roles-from-the-cli-or-api) or in the legacy builder. When
-a role holds such policies, the role builder shows a notice: it keeps them when you
-save the role, and you edit them in the legacy builder.
+[CLI or API](#managing-roles-through-the-api) or in the legacy builder. When
+a role holds such policies, the role builder shows a notice and keeps those
+policies when you save the role. Edit them in the legacy builder.
 
 To open the legacy builder, click the link in the notice, or **Switch to legacy
 builder** at the top of the Create role or Edit role page. It lists a role's
@@ -405,7 +406,7 @@ See [Manage users][ref-manage-users] for more.
 
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 
-## Managing roles from the CLI or API
+## Managing roles from the CLI or API {#managing-roles-through-the-api}
 
 Provision roles from a script or CI with the [Cube CLI][ref-cli-roles] or the
 [Platform API][ref-api-roles]. For example, a pipeline that creates a deployment
@@ -438,7 +439,7 @@ The API takes a flat list of policies instead of the builder's cards:
   </Step>
   <Step title="Create a role scoped to it">
     Put the Base role and `SignIn` in the `Global` policy. The API adds neither,
-    and without them the role's holders can't [sign in to the
+    so a user whose only role this is couldn't [sign in to the
     console](#console-access).
 
     <Tabs>
@@ -507,9 +508,9 @@ The API checks the request, not the role builder's rules:
 - **Policies:** a policy with no actions or no resources answers `400`. An
   empty `policies` list is valid: the role grants nothing yet.
 - **Deployment ids:** a slug or a name answers `400`.
-- **Names:** every built-in role name is reserved, including `AIBIDeveloper`,
-  `AIBIUser`, `AIBIViewer`, `D3User` and `EmbedUser`. `None` and `All` aren't.
-  A name another role holds answers `409`.
+- **Names:** the API reserves `Admin`, `Developer`, `Guest`, `AIBIDeveloper`,
+  `AIBIUser`, `AIBIViewer`, `D3User` and `EmbedUser`. `None` and `All` aren't
+  reserved. A name another role holds answers `409`.
 
 To read, change or remove roles and their assignments:
 
