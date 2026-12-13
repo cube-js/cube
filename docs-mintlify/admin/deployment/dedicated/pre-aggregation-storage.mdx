@@ -51,15 +51,19 @@ keeps each deployment's pre-aggregations in its own folder there.
   <Step title="Let Cube Store access the bucket">
     Cube Store requests its own OIDC token. On AWS and Azure, the trust
     matches the token's whole `sub` claim, so the claim has to name the
-    component: the token config's **Subject claim format** has to be
-    `cube:deployment:{deployment_id}:component:{component}`.
+    component. Under **Admin → OIDC**, check the **Subject claim format** of
+    the `AWS` or `Azure` token config. It has to be
+    `cube:deployment:{deployment_id}:component:{component}`, or
+    `cube:deployment:{deployment_id}:component:{component}:region:{region}` if
+    your trust also pins the Cube region. If it already is one of them, leave
+    it as it is.
 
-    If trust policies or federated credentials already match this token
-    config's current `sub`, first add the `sub` in the new format to them, and
-    keep the old one for an hour: tokens issued before the change stay valid
-    that long (see [Subject claim format][ref-sub-format]). Then, under
-    **Admin → OIDC**, edit the `AWS` or `Azure` token config and set
-    **Subject claim format** to that format.
+    Otherwise, change it to the first format. If trust policies or federated
+    credentials already match this token config's current `sub`, first add the
+    `sub` in the new format to them, and keep the old one for an hour: tokens
+    issued before the change stay valid that long (see
+    [Subject claim format][ref-sub-format]). Then edit the token config and set
+    **Subject claim format**.
 
     <Frame>
       <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
