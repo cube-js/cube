@@ -275,9 +275,6 @@ once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-
 It can be also set as `concurrency` in the [`orchestrator_options` configuration
 option](/reference/configuration/config#orchestrator_options).
 
-To set the concurrency of pre-aggregation builds separately, use
-[`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency).
-
 ## `CUBEJS_REFRESH_WORKER_CONCURRENCY`
 
 How many pre-aggregation builds run at once on each data source for each
@@ -287,7 +284,7 @@ once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-
 
 | Possible Values | Default in Development       | Default in Production        |
 | --------------- | ---------------------------- | ---------------------------- |
-| A valid number  | Same as [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | Same as [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) |
+| A valid number  | The data source's query queue concurrency (see [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency)) | The data source's query queue concurrency (see [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency)) |
 
 ## `CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`
 
@@ -855,7 +852,13 @@ The path to a Unix socket that is used to connect to a data source, e.g.,
 
 ## `CUBEJS_DB_MAX_POOL`
 
-The maximum number of concurrent database connections to pool.
+The maximum number of connections in the data source driver's pool. Cube
+passes the driver its own pool size, twice the sum of the query and
+pre-aggregation build queue concurrency, unless
+[`driver_factory`](/reference/configuration/config#driver_factory) returns
+options other than `type`. So this variable has an effect only then, and on
+Vertica. See [Connection
+pooling](/admin/connect-to-data/concurrency#connection-pooling).
 
 | Possible Values | Default in Development                      | Default in Production                       |
 | --------------- | ------------------------------------------- | ------------------------------------------- |

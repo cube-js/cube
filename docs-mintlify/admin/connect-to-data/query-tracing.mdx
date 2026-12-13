@@ -92,8 +92,8 @@ Some requests run no query on your data source:
 
 - A request answered from the cache or from a pre-aggregation never reaches
   your data source.
-- When identical queries arrive together, Cube runs one of them, tagged with
-  the `trace_id` of the request that arrived first.
+- When identical queries arrive together, Cube runs only the first request's
+  query, tagged with its `trace_id`. The other requests run none.
 
 These requests still appear in the Query History export, but their `trace_id`
 matches nothing in your data source's query history.

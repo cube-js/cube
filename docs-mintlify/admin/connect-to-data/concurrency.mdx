@@ -38,9 +38,10 @@ Each [data source's page][ref-data-sources] lists its default.
 
 ## Change the concurrency {#data-source-concurrency}
 
-Set [`CUBEJS_CONCURRENCY`][ref-env-concurrency] to the number of queries the
-data source may run at once. It sets both queues: with `CUBEJS_CONCURRENCY=4`,
-at most 4 queries and 4 pre-aggregation builds run on the data source at once.
+Set [`CUBEJS_CONCURRENCY`][ref-env-concurrency] to how many queries, and
+separately how many pre-aggregation builds, may run on the data source at once.
+With `CUBEJS_CONCURRENCY=4`, up to 4 queries and 4 builds, 8 in all, run on the
+data source at once.
 
 ```dotenv
 CUBEJS_CONCURRENCY=4
@@ -78,8 +79,7 @@ run at once.
 A custom [`driver_factory`][ref-driver-factory] that returns options other
 than `type` changes this. The driver then takes `maxPoolSize`, then
 [`CUBEJS_DB_MAX_POOL`][ref-env-max-pool], then its own default (8 for Postgres
-and MySQL, 10 for ClickHouse), whatever the concurrency. With such a
-`driver_factory`, return `maxPoolSize` whenever you raise the concurrency.
+and MySQL, 10 for ClickHouse), whatever the concurrency.
 
 [Vertica][ref-vertica] is the exception: when
 [`CUBEJS_DB_MAX_POOL`][ref-env-max-pool] is set, it sets the pool size of
@@ -133,6 +133,12 @@ another's. The load on a data source that several orchestrator IDs use, and
 the connections Cube opens to it, then grow with the number of orchestrator
 IDs.
 
+To let tenants share the pre-aggregation build queues and their concurrency,
+also set
+[`context_to_pre_aggregation_orchestrator_id`][ref-context-to-preagg-orchestrator-id].
+Refresh key queries then run in a third queue, which can open up to its
+concurrency in more connections on each instance.
+
 When you set `context_to_orchestrator_id`, give each tenant its own
 [`pre_aggregations_schema`][ref-pre-aggregations-schema], so that their
 pre-aggregation tables don't clash. If you set
@@ -177,6 +183,7 @@ on another tenant's database.
 [ref-mssql]: /admin/connect-to-data/data-sources/ms-sql
 [ref-ksqldb]: /admin/connect-to-data/data-sources/ksqldb
 [ref-context-to-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
+[ref-context-to-preagg-orchestrator-id]: /reference/configuration/config#context_to_pre_aggregation_orchestrator_id
 [ref-driver-factory]: /reference/configuration/config#driver_factory
 [ref-athena]: /admin/connect-to-data/data-sources/aws-athena
 [ref-clickhouse]: /admin/connect-to-data/data-sources/clickhouse
