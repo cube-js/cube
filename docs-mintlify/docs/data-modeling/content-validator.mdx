@@ -126,11 +126,9 @@ How you fix a finding depends on its state:
 - **Published dashboards** are snapshots that change only when the dashboard is
   republished. To fix one, fix the draft report in its workbook and republish
   the dashboard.
-- **Scheduled tasks**: if the **Scheduled** page doesn't show the **Scheduled
-  has moved to Automations** banner, open the task and fix its condition. If it
-  does, the task's settings are read-only. In that case, [pause the task](/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks),
-  then [create an automation](/docs/explore-analyze/automations/create) with
-  instructions that use valid model members. If you only need a metric
+- **Scheduled tasks** have read-only settings. To fix one, [create an automation](/docs/explore-analyze/automations/create)
+  with instructions that use valid model members, then
+  [pause or delete the task](/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks). If you only need a metric
   notification, add a chart with a valid measure and time dimension to a
   dashboard and [set up a metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
