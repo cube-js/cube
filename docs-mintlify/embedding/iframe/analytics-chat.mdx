@@ -37,8 +37,9 @@ model.
 
 ## Embed with signed embedding
 
-Generate a session on your backend and pass its ID into the iframe as
-`session`:
+Generate a session on your backend with the
+[Generate Session API](/reference/embed-apis/generate-session) and pass its
+`sessionId` into the iframe as `session`:
 
 ```html
 <iframe
@@ -102,7 +103,8 @@ with `status: "completed"`.
 Store it to open the chat on that conversation later, for example from a link
 in your application. Store only the ID, not the URL: a session is single-use and
 expires 5 minutes after you generate it. When the link is followed, generate a
-new session and pass the stored ID as `chatId` next to `session`:
+new session with the [Generate Session API](/reference/embed-apis/generate-session)
+and pass the stored ID as `chatId` next to `session`:
 
 ```text
 https://your-tenant.cubecloud.dev/embed/chat?session=YOUR_SESSION_ID&chatId=YOUR_CHAT_ID
