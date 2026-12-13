@@ -59,14 +59,16 @@ keeps each deployment's pre-aggregations in its own folder there.
     it as it is.
 
     Otherwise, change it to the first format. If trust already matches this
-    token config's current `sub`, make it accept the new `sub` first. On AWS,
-    add the new `sub` to the `sub` condition of each trust policy, next to the
-    old one. On Azure, a federated credential holds a single subject, so add a
-    credential with the new subject next to each existing one; these count
-    toward the limit in [Limitations](#limitations). Keep the old `sub` for an
-    hour: tokens issued before the change stay valid that long (see
-    [Subject claim format][ref-sub-format]). Then edit the token config and
-    set **Subject claim format**.
+    token config's current `sub`, first make it also accept the `sub` in the
+    new format, such as `cube:deployment:<deployment-id>:component:cube_api`
+    for a role that Cube API assumes. On AWS, add it to the `sub` condition of
+    each trust policy, next to the old one. On Azure, a federated credential
+    holds a single subject, so add a credential with the new subject next to
+    each existing one; these count toward the limit in
+    [Limitations](#limitations). Then edit the token config and set
+    **Subject claim format**. Remove the old `sub` only an hour after that:
+    tokens issued before the change stay valid that long (see
+    [Subject claim format][ref-sub-format]).
 
     <Frame>
       <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
