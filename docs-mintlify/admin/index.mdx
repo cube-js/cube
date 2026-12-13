@@ -63,11 +63,10 @@ processed by Cube.
 
 </Info>
 
-Configuration options take precedence over environment variables, with two exceptions
-for development mode: `CUBEJS_DEV_MODE=false` turns development mode off even when
-[`dev_server`](/reference/configuration/config#dev_server) is `true`, and
-`CUBEJS_DEV_MODE=true` with no `CUBEJS_PG_SQL_PORT` still opens the SQL API on port
-`15432` when `dev_server` is `false`.
+Configuration options take precedence over environment variables. The exception is
+[`CUBEJS_DEV_MODE=false`](/reference/configuration/environment-variables#cubejs_dev_mode),
+which turns development mode off even when
+[`dev_server`](/reference/configuration/config#dev_server) is `true`.
 
 ### `cube.py` and `cube.js` files
 

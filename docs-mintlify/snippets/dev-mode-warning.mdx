@@ -10,7 +10,7 @@ JWT verification on the
 no token at all.
 
 Development mode also mounts [Playground](/docs/explore-analyze/playground) and its
-supporting endpoints with no authentication whatsoever. Anyone who can reach the
+supporting endpoints with no authentication. Anyone who can reach the
 instance is handed a ready-to-use API token, and can mint further ones carrying any
 security context signed with your API secret — and so query every data API as any user,
 bypassing [member-level access
@@ -25,7 +25,7 @@ SQL against connected data sources.
 
 This is intentional. Development mode is designed to run on a developer's local
 machine for ease of use and debugging. Never run it where anyone else can reach it,
-never expose it to the internet, and never use it in production. Don't set
+and never use it in production. Don't set
 `CUBEJS_DEV_MODE=true`, or the `dev_server` option to `true`, in a Cube cloud
 platform deployment: it bypasses the platform's security model. The platform's own
 [development mode](/docs/data-modeling/dev-mode) is a different feature.
