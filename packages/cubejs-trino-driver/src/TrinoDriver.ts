@@ -5,6 +5,9 @@ import { TrinoQuery } from '@cubejs-backend/schema-compiler';
 
 export type TrinoDriverConfiguration = Omit<PrestoDriverConfiguration, 'engine'>;
 
+// The same fallback `presto-client` uses for queries, so the connection test hits the same coordinator.
+const DEFAULT_PORT = 8080;
+
 export class TrinoDriver extends PrestoDriver {
   public constructor(options: TrinoDriverConfiguration = {}) {
     super({ timezone: 'UTC', ...options, engine: 'trino' });
@@ -22,7 +25,7 @@ export class TrinoDriver extends PrestoDriver {
 
     const { host, port, ssl, basic_auth: basicAuth, custom_auth: customAuth, headers: extraHeaders } = this.config;
     const protocol = ssl ? 'https' : 'http';
-    const url = `${protocol}://${host}:${port}/v1/info`;
+    const url = `${protocol}://${host}:${port || DEFAULT_PORT}/v1/info`;
     const headers: Record<string, string> = { ...extraHeaders };
 
     if (customAuth) {
