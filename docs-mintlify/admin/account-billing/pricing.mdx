@@ -173,9 +173,9 @@ Upgrading to the Performance M tier is only available on the [Enterprise][cube-p
 ### Shared deployment hours
 
 A [Shared deployment][ref-development-instance] consumes CCUs only while it runs.
-It auto-suspends after 30 minutes without API requests that [count as
-activity][ref-auto-suspension-activity], and it resumes when such a request
-arrives. While it is suspended, it doesn't consume CCUs.
+It auto-suspends after 10 or 30 minutes without API requests that [count as
+activity][ref-auto-suspension-activity], depending on the account, and it
+resumes when such a request arrives. On some accounts, it doesn't suspend.
 
 On an [Enterprise subscription](#enterprise-subscriptions), the order form lists
 Shared deployments as a quantity. Each one is an allowance of 720 hours a month,
@@ -204,8 +204,9 @@ pre-aggregations and executing queries against them under the following tiers:
 | Performance XXL | 16 | 1600% | Same as Performance M |
 | Performance XXXL | 32 | 3200% | Same as Performance M |
 
-You can upgrade to a chosen tier in the
-**Settings** of your deployment.
+You can pick **Standard** or **Performance M** under **Cube Store Worker Tier**
+in **Settings → Configuration** of your deployment. Larger tiers aren't
+available on every account; [contact us][link-contact-us] if you need one.
 
 A deployment that uses pre-aggregations runs at least 2 Cube Store workers. You
 can [set a higher number][ref-cube-store-sizing] in the **Settings** of your
