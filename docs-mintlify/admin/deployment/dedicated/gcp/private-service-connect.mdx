@@ -95,9 +95,11 @@ the endpoint's IP address.
 
 Cube creates the PSC endpoint and tells you when it's done. Because
 `cube-cloud-dedicated` is in your **Accepted projects**, the connection is
-accepted automatically, so it's ready then. For a provider's service
-attachment, the provider's documentation says whether you need to accept
-anything.
+accepted automatically, so it's ready then. If a connection stays pending,
+open **Network services** → **Private Service Connect** → **Published
+services** in the Google Cloud console, select your service, and accept it on
+the **Connected endpoints** tab. For a provider's service attachment, the
+provider's documentation says whether you need to accept anything.
 
 ## Connect the data source
 
@@ -113,8 +115,8 @@ project or send Cube the connection details:
 
 1. Add your own project to the **Accepted projects** of the service
    attachment, if the Cube VPC is in another project than the service. For a
-   provider's service attachment, allow it as the provider's documentation
-   describes.
+   provider's service attachment, allow your project as the provider's
+   documentation describes.
 2. Create a PSC endpoint in the Cube VPC to the service attachment.
 3. For a service with TLS, enable the Cloud DNS API in your project. Create
    a Cloud DNS private zone for each hostname your TLS certificate is issued
@@ -123,7 +125,8 @@ project or send Cube the connection details:
    the Cube VPC, and add an `A` record at its apex that points at the PSC
    endpoint's IP address. The service account Cube uses in your project has no
    Cloud DNS role, so Cube can't do this step.
-4. Accept the connection on the service attachment, unless it's accepted
+4. Accept the connection on the service attachment, as described in
+   [Accept the connection](#accept-the-connection), unless it's accepted
    automatically.
 
 Then [connect the data source](#connect-the-data-source) with the hostname of
