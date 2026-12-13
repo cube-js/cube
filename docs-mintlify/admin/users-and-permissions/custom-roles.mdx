@@ -118,8 +118,8 @@ built-in roles of the same names grant, for comparison:
 
 #### Auto-bump to Developer
 
-These eleven deployment actions work at any tier. Every other deployment action
-needs Developer:
+Every deployment action needs Developer except these eleven, which work at any
+tier:
 
 - **Access deployment**, **Access AI agents** and **Download data**
 - **Access chat history** and **View pre-aggregations**
@@ -261,7 +261,7 @@ adds later, or check the actions you need:
 | Data model  | Edit data model on dev branches     | Edit the data model only on branches other than main. Every write to the main branch, merging included, is refused.                                                       |
 | Data model  | Access SQL Runner                   | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks and the dashboard widgets based on them, the agent's SQL queries against data sources, and the SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in workbooks, in chat and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. |
 | AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE and dashboards.                                                                                                       |
-| AI          | Create scheduled tasks              | No longer has an effect: new scheduled tasks can't be created. Grant **Create automations** for new recurring work. |
+| AI          | Create scheduled tasks              | Has no effect: scheduled tasks can't be created. Grant **Create automations** for recurring work. |
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
 | AI          | Manage all scheduled tasks          | Run, check, pause and delete existing scheduled tasks across the deployment. Also run, pause and delete [report deliveries][ref-report-deliveries-manage]. Each runs with its owner's access. |
 | AI          | Create automations                  | Create automations, from a template or from scratch. Without it, a user still sees and manages the automations they own. |
@@ -275,8 +275,7 @@ adds later, or check the actions you need:
 
 When **Full access** is checked, the other actions show as checked and can't be
 changed. So Full access grants more than the built-in Developer role, which
-lacks **Access chat history** and the **View all** and **Manage all** actions
-for scheduled tasks and automations.
+lacks some of these actions (see [Base role](#base-role)).
 
 <Frame>
   <img
@@ -410,8 +409,9 @@ See [Manage users][ref-manage-users] for more.
 
 Provision roles from a script or CI with the [Cube CLI][ref-cli-roles] or the
 [Platform API][ref-api-roles]. For example, a pipeline that creates a deployment
-can grant a team access to it in the same run. Both need an [account-wide API
-key][ref-api-auth] of an admin.
+can grant a team access to it in the same run. Both need an admin. From a
+script or CI, use an admin's [account-wide API key][ref-api-auth]: a key scoped
+to specific deployments answers `403`.
 
 The API takes a flat list of policies instead of the builder's cards:
 
@@ -490,7 +490,9 @@ The API takes a flat list of policies instead of the builder's cards:
         ```
       </Tab>
       <Tab title="API">
-        [`PUT /api/v1/roles/{roleId}/users/{userId}`][ref-api-assign-role]
+        [`POST /api/v1/users`][ref-api-create-user] returns the user's `id`
+        when your script creates the user. Pass it to
+        [`PUT /api/v1/roles/{roleId}/users/{userId}`][ref-api-assign-role].
       </Tab>
     </Tabs>
   </Step>
@@ -529,8 +531,9 @@ To read, change or remove roles and their assignments:
 - **Assigning** and taking a role away are idempotent, so a script can re-run
   them after a failure.
 - The role endpoints work on your custom roles only: a built-in role's id
-  answers `404`. Assignment also takes built-in roles, by their [fixed
-  ids][ref-built-in-role-ids], except Admin.
+  answers `404`. Assigning a role and taking one away also work with built-in
+  roles, by their [fixed ids][ref-built-in-role-ids]. Admin is the exception: it
+  can't be assigned this way.
 
 [ref-cli-roles]: /reference/cli#role-commands
 [ref-api-roles]: /api-reference/roles/list-custom-roles
@@ -541,6 +544,7 @@ To read, change or remove roles and their assignments:
 [ref-api-delete-role]: /api-reference/roles/delete-a-custom-role
 [ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user
 [ref-api-unassign-role]: /api-reference/roles/remove-a-role-from-a-user
+[ref-api-create-user]: /api-reference/users-admin/create-user
 [ref-built-in-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
 [ref-api-create-deployment]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build
 
