@@ -17,7 +17,7 @@ or fiscal calendar, see [custom calendars][ref-custom-calendar].
 ## Data modeling
 
 The `month_over_month` cube below has two values per month, January to April
-2024:
+2024, and three measures:
 
 - `current_month_sum` sums the values.
 - `previous_month_sum` is a [time-shift measure][ref-time-shift]: a
@@ -114,7 +114,7 @@ cube(`month_over_month`, {
 
 </CodeGroup>
 
-For year-over-year growth, set the interval to `1 year`.
+For year-over-year growth, set `interval` under `time_shift` to `1 year`.
 
 ## Query
 
