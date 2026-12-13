@@ -84,9 +84,10 @@ gives the same value in a query, but it isn't additive.
 ### Revenue and orders in two fact tables {#across-two-fact-tables}
 
 When revenue and orders are in two fact tables that don't join to each other,
-define each part as a measure of its own cube. Then define AOV as a [measure of
-the view][ref-view-measures] that includes both cubes, as below, or on one of
-the fact cubes (see [where to put the measure](#where-to-put-the-measure)).
+define each part as a measure of its own cube. Then define AOV on one of the
+fact cubes or, when the two cubes must not reference each other, as a [measure
+of the view][ref-view-measures] that includes both (see [where to put the
+measure](#where-to-put-the-measure)). The example below uses a view measure.
 Cube aggregates each fact on its own, joins the results on the query's
 dimensions, and then divides.
 
@@ -364,13 +365,9 @@ runs the same per-fact subqueries as for the view measure and returns the same
 values. A view can include `average_order_value` from `order_lines` without
 including `daily_sales`: Cube still reaches `daily_sales` to compute it.
 
-The two placements differ in reuse and coupling:
-
-| | On a cube | On a view |
-| --- | --- | --- |
-| Reuse | Defined once. Every view that includes it gets it. | Defined in each view that needs it, or in a base view that others [extend][ref-recipe-reuse-view-measures]. |
-| Coupling | The cube references the other cube's measure. | The cubes don't reference each other. |
-| Querying | Through any view that includes it, and as `order_lines.average_order_value`. | Only through the view. |
+A cube measure can also be queried as `order_lines.average_order_value`. A view
+measure is queried only through its view. To reuse a view measure, define it
+on a base view that other views [extend][ref-recipe-reuse-view-measures].
 
 ## Query
 
