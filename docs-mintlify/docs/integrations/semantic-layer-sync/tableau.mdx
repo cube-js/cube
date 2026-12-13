@@ -253,7 +253,8 @@ data model: download it again after a change.
 Tableau Desktop asks for the password of the SQL API user when you open the
 file. To find it, go to **Settings → API credentials** in Cube and open the
 **SQL API** tab, which shows the **User** and **Password**. Only users who can
-manage the deployment's secrets see the password.
+[manage the deployment's secrets][ref-custom-roles] see the password; others ask
+an admin for it.
 
 {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
 
@@ -270,8 +271,8 @@ Tableau user name. Otherwise, all queries run as the SQL API user. Contact the
 [Cube support team][ref-support] to find out which applies to your account.
 
 So that each Tableau user has a matching Cube user, provision your Tableau users
-in Cube with [SCIM][ref-scim] from your identity provider, such as
-[Microsoft Entra ID][ref-entra] or [Okta][ref-okta]. Then use
+in Cube with SCIM from [Microsoft Entra ID][ref-entra-scim] or
+[Okta][ref-okta-scim]. Then use
 [user attributes][ref-user-attributes] and [user groups][ref-user-groups] with
 [data access policies][ref-dap] to decide which data each user gets.
 
@@ -313,12 +314,12 @@ These are the options of a Tableau sync's `config` object. Set `type` to
 | Option | Description |
 | --- | --- |
 | `database` | Name of the top-level project that the sync publishes the data sources to. Required. |
-| `region` | Region of your Tableau Cloud site. Tableau Cloud only. |
-| `hostname` | Host name of your Tableau Server. Tableau Server only. |
+| `region` | Region of your Tableau Cloud site. Required for Tableau Cloud, not used by Tableau Server. |
+| `hostname` | Host name of your Tableau Server. Required for Tableau Server, not used by Tableau Cloud. |
 | `site` | The value after `/site/` in the site's URL. Empty for the default site of Tableau Server. |
 | `apiVersion` | Version of the Tableau REST API. Defaults to `3.20`. Tableau Server only. |
-| `personalAccessToken` | Name of the personal access token. |
-| `personalAccessTokenSecret` | Secret of the personal access token. Read it from an environment variable. |
+| `personalAccessToken` | Name of the personal access token. Required for Tableau Cloud and Tableau Server. |
+| `personalAccessTokenSecret` | Secret of the personal access token. Read it from an environment variable. Required for Tableau Cloud and Tableau Server. |
 | `parentProjectName` | Name of an existing Tableau project to create the top-level project in. If it's not set, the top-level project is created at the top of the site. |
 | `userNamesWithAccess` | Tableau users who get access to the top-level project. See [Control access](#control-access). |
 | `groupNamesWithAccess` | Tableau groups that get access to the top-level project. See [Control access](#control-access). |
@@ -336,9 +337,10 @@ consecutive days expires. A token in regular use expires after one year by
 default on Tableau Server, and after the period that a site admin sets on the
 **Settings** page on Tableau Cloud.
 
-Create a new token in Tableau. Then set its secret as the value of the
-environment variable that the sync reads, such as
-`CUBE_SLS_TABLEAU_CLOUD_PERSONAL_ACCESS_TOKEN_SECRET`, on the
+Create a new token in Tableau with the same name as the old one, or set
+`personalAccessToken` in the configuration file to the new token's name. Then
+set its secret as the value of the environment variable that the sync reads,
+such as `CUBE_SLS_TABLEAU_CLOUD_PERSONAL_ACCESS_TOKEN_SECRET`, on the
 [**Settings → Environment variables**][ref-env-vars] page of your deployment.
 
 ### The connection test fails with `SELF_SIGNED_CERT_IN_CHAIN`
@@ -362,9 +364,9 @@ trusted certificate, so this doesn't happen there.
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-support]: /admin/account-billing/support
 [ref-env-vars]: /admin/deployment#environment-variables
-[ref-scim]: /admin/sso/microsoft-entra-id/scim
-[ref-entra]: /admin/sso/microsoft-entra-id
-[ref-okta]: /admin/sso/okta/saml
+[ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
+[ref-okta-scim]: /admin/sso/okta/scim
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-dap]: /docs/data-modeling/data-access-policies
