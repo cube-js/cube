@@ -95,12 +95,13 @@ The **Models** page lists every model with its **ID**, **Name**, **Type**,
 model's row, you can:
 
 - **Edit** the model, for example to rotate a key. Leave a credential field
-  blank to keep the stored value. A YAML reference by `name` breaks when you
-  rename the model.
+  blank to keep the stored value. Renaming the model breaks a YAML reference
+  by `name`, so update the reference in `agents/config.yml`. A reference by
+  `id` survives a rename.
 - **Delete** the model. This can't be undone. An agent that used it gets the
   same model as if its YAML key were left out.
 
-{/* TODO: screenshot — Models page with the model list, the Edit and Delete row actions, and the IP addresses to allowlist for accessing BYOM models section expanded */}
+{/* TODO: screenshot — Models page with the model list and the Edit and Delete row actions */}
 
 ## Small LLM
 
@@ -186,6 +187,8 @@ addresses, allowlist the addresses your agents call from:
 - On single-tenant or BYOC infrastructure, agents run in your region and call
   from its [egress IP addresses](/admin/deployment/infrastructure#egress-ip-addresses).
 
+{/* TODO: screenshot — Models page with the IP addresses to allowlist for accessing BYOM models section expanded */}
+
 If calls are still refused, ask the
 [Cube support team](/admin/account-billing/support) which addresses to allowlist.
 
@@ -216,12 +219,12 @@ account. Then:
   checks the address when it connects.
 - Only agents in your region reach the private endpoint. Calls from the control
   plane still reach only public addresses.
-- **Include AI summary** on a
+- Even in your region, **Include AI summary** on a
   [dashboard delivery](/docs/explore-analyze/dashboard-deliveries#ai-summary)
   calls the agent's LLM only at a public address, so the summary fails when
   the LLM is on a private endpoint.
-- Saving [memories](/admin/ai/memory-isolation) calls the agent's small LLM
-  only at a public address. With `auto`, the small LLM is the LLM itself, so
+- Even in your region, saving [memories](/admin/ai/memory-isolation) calls
+  the agent's small LLM only at a public address. With `auto`, the small LLM is the LLM itself, so
   the agent saves no memories. Give it a [small LLM](#small-llm) on a public
   endpoint to keep memories working.
 
