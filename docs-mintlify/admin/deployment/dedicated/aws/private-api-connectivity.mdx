@@ -68,8 +68,9 @@ by the path:
 https://<hostname>/deployment/<deployment-slug>/cubejs-api/v1/...
 ```
 
-The same prefix applies to every HTTP endpoint, such as `/cubejs-api/v1/load`,
-`/livez` and the GraphQL API:
+Every HTTP endpoint takes the `/deployment/<deployment-slug>` prefix, such as
+`/deployment/<deployment-slug>/livez` and the GraphQL API at
+`/deployment/<deployment-slug>/cubejs-api/graphql`:
 
 ```bash
 curl https://cube.example.com/deployment/thirsty-raccoon/cubejs-api/v1/load \
@@ -225,6 +226,9 @@ your certificate, and connect to the endpoint over TLS on port 443.
       your clients use, such as `cube.example.com`.
     - **Security policy**: a TLS 1.2+ policy, such as
       `ELBSecurityPolicy-TLS13-1-2-2021-06`.
+    - **Security groups**: a group that allows inbound TCP on port 443 from
+      your application subnets and your VPN's client CIDR. Don't keep the VPC's
+      default group, which allows inbound traffic only from its own members.
 
     On the security group of the HTTP VPC endpoint, allow inbound TCP on port
     443 from the NLB's subnets.
@@ -240,6 +244,7 @@ your certificate, and connect to the endpoint over TLS on port 443.
       --name cube-http-nlb \
       --type network --scheme internal \
       --subnets <subnet-az-a> <subnet-az-b> \
+      --security-groups <nlb-sg-id> \
       --query 'LoadBalancers[0].LoadBalancerArn' --output text)
     aws elbv2 wait load-balancer-available --load-balancer-arns "$NLB_ARN"
 
@@ -384,7 +389,9 @@ uses its own hostnames, which your private DNS zone already resolves.
 
 These hostnames apply to every deployment in the region. Cube puts them into:
 
-- the API calls that the Cube UI makes from your users' browsers;
+- the API calls that the Cube UI makes from your users' browsers, unless
+  [Cube Network is required](#regions-where-cube-network-is-required) in your
+  region;
 - the configs that Semantic Layer Sync generates for your BI tools;
 - the endpoints and SQL API host under **Settings → API credentials**.
 
@@ -392,11 +399,10 @@ The exception is a deployment with a [custom domain][ref-custom-domains]: Cube
 keeps its custom domain in its HTTP API endpoints, so its clients connect to the
 custom domain, not to your HTTP hostname.
 
-Changing them doesn't change routing on Cube's side. It only tells your clients
-where to connect, and each client then connects to that hostname directly. So
-set them only once they resolve and are reachable from your VPCs and your
-users' networks. Otherwise, clients that connect directly fail. Unless Cube
-Network is required in your region, that includes the Cube UI for every user.
+Changing them doesn't change routing on Cube's side. So set them only once they
+resolve and are reachable from your VPCs and your users' networks. Otherwise,
+clients that connect directly fail. Unless Cube Network is required in your
+region, that includes the Cube UI for every user.
 
 ## Verify the connection {#verifying-connectivity}
 
@@ -432,9 +438,14 @@ If charts, the Semantic Model IDE or other views with data show **Can't reach
 the Cube API** while `curl` from your VPC works, the user's browser can't reach
 your HTTP hostname. The problem is on the path from the user's machine to the
 VPC endpoint. If `curl` from your VPC fails too, the problem is between the VPC
-and the endpoint: read its error against the outcomes in step 2 below. If it
-hangs, see
+and the endpoint. If `curl` can't resolve the host, check that your DNS record
+resolves in that VPC: with a Route 53 private hosted zone, that the zone is
+associated with the VPC. If it times out, see
 [Connections hang although the hostname resolves](#connections-hang-although-the-hostname-resolves).
+If it reports a certificate error, check the certificate as in step 2.
+
+In a region where [Cube Network is required](#regions-where-cube-network-is-required),
+the Cube UI doesn't connect to your hostnames, so these steps don't apply to it.
 
 {/* TODO: screenshot — "Can't reach the Cube API" notice with Show details expanded, showing the Endpoint and Failure lines */}
 
@@ -486,13 +497,11 @@ hangs, see
 
 A Cube region in AWS runs in a fixed set of Availability Zones.
 [AWS PrivateLink requires][aws-privatelink-az] your VPC endpoint to have a
-subnet in at least one of them. If none of your subnets is in one, add a subnet
-in one of these zones to your VPC, attach the endpoint to it, and route traffic
-from your other zones to it.
-
-Zone names, such as `us-east-1a`, map to different zones in each AWS account.
-Ask [Cube support][ref-support] for the zone IDs of your region, such as
-`use1-az2`, before you add the subnet.
+subnet in at least one of them. If none of your subnets is in one, ask
+[Cube support][ref-support] for the zone IDs of your region, such as
+`use1-az2`. Zone names, such as `us-east-1a`, map to different zones in each
+AWS account, so use the IDs. Then add a subnet in one of these zones to your
+VPC, attach the endpoint to it, and route traffic from your other zones to it.
 
 ### Connections hang although the hostname resolves
 
