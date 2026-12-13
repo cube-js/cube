@@ -195,9 +195,6 @@ With Auto off, anything that asks for Auto runs on the default agent instead,
 including the [Chat API](/reference/embed-apis/chat-api)'s deployment-scoped
 URL, which otherwise always talks to Auto.
 
-You can't delete the default agent. Pick another default first, or, with Auto
-on, clear it.
-
 <Frame>
   <img
     className="block dark:hidden"
@@ -228,7 +225,7 @@ spaces:
 | Property | Type | Required | Description |
 | --- | --- | :---: | --- |
 | `name` | string | Yes | Unique identifier of the space. Agents and rule files refer to it by this name. |
-| `title` | string | No | The name on the space's page in Admin. Defaults to `name`. |
+| `title` | string | No | The space's name in Admin. Defaults to `name`. |
 | `description` | string | No | What the space is for. |
 | `rules` | array | No | [Rules](/admin/ai/rules) of the space, listed inline. |
 | `certified_queries` | array | No | [Certified queries](/admin/ai/certified-queries) of the space, listed inline. |
@@ -330,9 +327,11 @@ spaces** in the **Import from YAML** dialog. To change it later, use the
 Choose per-deployment scope when the same `spaces` entry is declared in several
 deployments, typically development, staging and production fed from branches
 of one data model, and you don't want them to share what the space stores.
-Spaces created per deployment are named after the deployment, such as
-`Product (production)` and `Product (staging)`. They still match the entry they
-were created from.
+A space created for one deployment is named after its entry's `title`, with
+the deployment's name in brackets, such as `Product (production)` and
+`Product (staging)`. The **Spaces** list shows that name. A global space gets
+the bare `title`. On a space's page, **Name** shows the entry's `title`. Each
+space still matches the entry it was created from.
 
 Reconciling again doesn't split a global space: it's already available to every
 deployment, so **Import all** creates nothing. To split one, re-scope it to a
@@ -452,12 +451,12 @@ deployment to list only the spaces it can use.
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/admin/ai/multi-agent/spaces-v2-light.png"
-    alt="Spaces page in Admin filtered to one deployment, listing the store-managers and analytics-team spaces created for it"
+    alt="Spaces page in Admin filtered to one deployment, listing the store-managers (Multiple agents demo) and analytics-team (Multiple agents demo) spaces created for it"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/admin/ai/multi-agent/spaces-v2-dark.png"
-    alt="Spaces page in Admin filtered to one deployment, listing the store-managers and analytics-team spaces created for it"
+    alt="Spaces page in Admin filtered to one deployment, listing the store-managers (Multiple agents demo) and analytics-team (Multiple agents demo) spaces created for it"
   />
 </Frame>
 
