@@ -93,7 +93,7 @@ Set these variables in the `.env` file of Cube Core or on a Cube deployment's
 | --- | --- | --- | :---: |
 | [`CUBEJS_DB_DUCKDB_DATABASE_PATH`](/reference/configuration/environment-variables#cubejs_db_duckdb_database_path) | The path to a local DuckDB database file to open. If it's set, Cube ignores `CUBEJS_DB_DUCKDB_MOTHERDUCK_TOKEN`. If neither is set, Cube uses an in-memory database. | A valid path to a DuckDB database file | ❌ |
 | [`CUBEJS_DB_DUCKDB_MOTHERDUCK_TOKEN`](/reference/configuration/environment-variables#cubejs_db_duckdb_motherduck_token) | The service token to connect to MotherDuck with. Set by **MotherDuck Token** in the connection form. | A valid [MotherDuck service token][motherduck-docs-svc-token] | ❌ |
-| [`CUBEJS_DB_DUCKDB_SCHEMA`](/reference/configuration/environment-variables#cubejs_db_duckdb_schema) | Where DuckDB looks for tables that a query doesn't qualify: a schema, or a database such as a MotherDuck database. Sets DuckDB's [`schema` setting][link-duckdb-configuration-ref]. Set by **Schema (search path)** in the connection form. If it isn't set, DuckDB uses `main`. See [Limitations](#limitations) before you set it. | A valid schema or database name | ❌ |
+| [`CUBEJS_DB_DUCKDB_SCHEMA`](/reference/configuration/environment-variables#cubejs_db_duckdb_schema) | Where DuckDB looks for tables that a query doesn't qualify: a schema, a database such as a MotherDuck database, or both as `database.schema`. Sets DuckDB's [`schema` setting][link-duckdb-configuration-ref]. Set by **Schema (search path)** in the connection form. If it isn't set, DuckDB uses `main`. [Generating data model files][ref-generate-data-model] lists only the tables in that schema or database. | A valid schema or database name, or `database.schema` | ❌ |
 | [`CUBEJS_DB_DUCKDB_S3_REGION`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_region) | The region of the bucket. Set by **S3 Region** in the connection form. | A valid AWS region | ❌ |
 | [`CUBEJS_DB_DUCKDB_S3_ACCESS_KEY_ID`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_access_key_id) | The access key ID to read the bucket with. Set by **S3 Access Key ID** in the connection form. | A valid access key ID | ❌ |
 | [`CUBEJS_DB_DUCKDB_S3_SECRET_ACCESS_KEY`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_secret_access_key) | The secret access key to read the bucket with. Set by **S3 Secret Access Key** in the connection form. | A valid secret access key | ❌ |
@@ -219,13 +219,6 @@ DuckDB doesn't support export buckets.
 
 DuckDB runs inside Cube, so `CUBEJS_DB_SSL` doesn't apply. DuckDB reads from object storage over HTTPS unless you set
 `CUBEJS_DB_DUCKDB_S3_USE_SSL` to `false`.
-
-## Limitations
-
-- When `CUBEJS_DB_DUCKDB_SCHEMA` holds a schema name, such as `main`,
-  [generating data model files][ref-generate-data-model] finds no tables,
-  because Cube treats the value as a database name. Leave it unset, or set it to
-  a database name, while you generate the data model.
 
 [duckdb]: https://duckdb.org/
 [duckdb-docs-approx-agg-fns]: https://duckdb.org/docs/stable/sql/functions/aggregates
