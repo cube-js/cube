@@ -138,8 +138,10 @@ doesn't fill it back in.
 
 A dashboard that is an [app](/docs/explore-analyze/apps#apps-in-embedded-analytics)
 has no controls. It ignores `tg_`, `ms_`, `dc_` and `tab_`, and applies each
-`f_` to every report that it reads. To remove a filter from an app, leave its
-`f_` out.
+`f_` to every report that it reads. A report on a view without the `f_`
+dimension fails to load, even with an empty value, so to remove a filter from an
+app, leave its `f_` out. See [Filters from the embedding
+page](/docs/explore-analyze/apps/components#filters-from-the-embedding-page).
 
 ## Allow chart and dashboard export {#allow-csv-export}
 
@@ -157,8 +159,9 @@ as PNG, PDF, or CSV](/docs/explore-analyze/dashboards#download-as-png-or-pdf),
 including the [print version](/docs/explore-analyze/dashboards#print-version).
 On a published-dashboard embed, the dashboard's **Download** button sits in its
 own row above the dashboard. In [Creator Mode](/embedding/iframe/creator-mode),
-it sits in the header. `allowExport` is the only switch for all formats, and it also adds
-**Download** to the Creator Mode report builder.
+it sits in the header. `allowExport` grants every format at once: you can't
+allow one format and block another. It also adds **Download** to the Creator
+Mode report builder.
 
 {/* TODO: screenshot — embedded published dashboard with allowExport=true: the dashboard's Download button above it and a chart's Download settings dialog */}
 
@@ -217,8 +220,8 @@ attribute blocks file downloads unless it includes `allow-downloads`:
 
 ## Show or hide the AI chat
 
-Embedded dashboards show an AI chat by default, so viewers can ask questions
-about the data: the agent panel and its launcher bubble. Hide it when your
+Embedded dashboards show an AI chat by default, as an agent panel with a
+launcher bubble, so viewers can ask questions about the data. Hide it when your
 application has its own assistant, or for customers you don't offer AI to.
 
 <Frame>
@@ -265,8 +268,9 @@ features](/embedding/iframe/feature-visibility).
 
 ## Let viewers comment on a dashboard {#comments}
 
-An embedded dashboard has no comment panel. With signed embedding, you can
-build your own comment UI on the [Dashboard
+An embedded dashboard has no comment panel, whether **Allow comments on
+embedded dashboards** under **Embed → Settings** is on or off. With signed
+embedding, you can build your own comment UI on the [Dashboard
 Comments](/reference/embed-apis/dashboard-comments) API, using a session
 generated with `externalId`. Threads are kept per embed tenant: pass a distinct
 `embedTenantName` for each customer when you generate the session, or your
