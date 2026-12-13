@@ -1088,7 +1088,7 @@ export class RefreshScheduler {
       this.updateRefreshGroupsOfBuild(context, queryingOptions.timezones, preAggregations);
     }).catch(e => {
       if (e.error === 'Continue wait') {
-        // The builds go on in the queue, and nobody asks again: check the group once they leave it
+        // The builds go on in the queue, and nobody asks again: check the group once they end
         this.updateRefreshGroupsAfterQueue(context, orchestratorApi, queryingOptions.timezones, preAggregations);
       } else {
         this.serverCore.logger('Manual Build Pre-aggregations Error', {
@@ -1146,8 +1146,9 @@ export class RefreshScheduler {
   }
 
   /**
-   * Checks the refresh groups of a manual build that outlasted the wait once its queries, which
-   * carry its request ID, leave the queue of every data source it builds in.
+   * Checks the refresh groups of a manual build that outlasted the wait once no build of its tables
+   * is left in the queue of a data source it builds in. Matches tables, not the request ID: the
+   * queue keeps one item per build, with the ID of the request that queued it first.
    */
   protected async updateRefreshGroupsAfterQueue(
     context: RequestContext,
@@ -1159,17 +1160,17 @@ export class RefreshScheduler {
       return;
     }
 
-    const dataSources = R.uniq(preAggregations.flatMap(({ partitionsWithDependencies }) => (
-      partitionsWithDependencies.flatMap(({ partitions, dependencies }) => (
-        dependencies.concat(partitions).map(({ dataSource }) => dataSource || 'default')
-      ))
-    )));
+    const descriptions = preAggregations.flatMap(({ partitionsWithDependencies }) => (
+      partitionsWithDependencies.flatMap(({ partitions, dependencies }) => dependencies.concat(partitions))
+    ));
+    const dataSources = R.uniq(descriptions.map(({ dataSource }) => dataSource || 'default'));
+    const tableNames = new Set(descriptions.map(({ tableName }) => tableName));
 
     try {
       for (const deadline = Date.now() + this.buildQueueTimeout; Date.now() < deadline;) {
         await pausePromise(this.buildQueuePollInterval);
         const queues = await Promise.all(dataSources.map(dataSource => orchestratorApi.getPreAggregationQueueStates(dataSource)));
-        if (!queues.flat().some(({ query }) => query?.requestId === context.requestId)) {
+        if (!queues.flat().some(({ query }) => tableNames.has(query?.newVersionEntry?.table_name))) {
           break;
         }
       }

@@ -1510,6 +1510,7 @@ cubes:
       preAggregations: [{ id: 'Orders.daily' }, { id: 'Returns.total' }],
       forceBuildPreAggregations: false,
     })).toBe(true);
+
     for (let i = 0; !updates.length && i < 100; i++) {
       await mockDriver.delay(100);
     }
@@ -1524,6 +1525,63 @@ cubes:
       'stb_pre_aggregations.orders_daily': mockDriver.tables.filter(t => t.includes('orders_daily')).sort(),
       'stb_pre_aggregations.returns_total': mockDriver.tables.filter(t => t.includes('returns_total')),
     });
+  });
+
+  test('A manual build that joins a build another request queued checks its refresh group once that build ends', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    const { refreshScheduler, mockDriver, serverCore, compilerApi } = setupScheduler({
+      repository: repositoryWithRefreshGroup,
+      skipAssertSecurityContext: true,
+    });
+    refreshScheduler.buildQueuePollInterval = 100;
+    const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-joined-build' };
+    mockDriver.refreshKeyValues = { group_version: 1, daily_version: 1, total_version: 1 };
+    mockDriver.slowQueryPattern = /CREATE TABLE stb_pre_aggregations\.returns_total/;
+    mockDriver.slowQueryDelay = 1500;
+
+    const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
+    const preAggregations = orchestratorApi.getQueryOrchestrator().getPreAggregations();
+    const snapshot = async () => {
+      const sqlQuery = await compilerApi.getSql(<NormalizedQuery>{ measures: ['Returns.count'], timezone: 'UTC' });
+      return preAggregations.getRefreshGroupSnapshot(PreAggregations.refreshGroupKeyDescriptions(sqlQuery.preAggregations[0])[0]);
+    };
+    const updates: Promise<void>[] = [];
+    const updateAfterJobs = refreshScheduler.updateRefreshGroupSnapshotsAfterJobs.bind(refreshScheduler);
+    jest.spyOn(refreshScheduler, 'updateRefreshGroupSnapshotsAfterJobs')
+      .mockImplementation((...args) => {
+        const done = updateAfterJobs(...args);
+        updates.push(done);
+        return done;
+      });
+
+    // A query queues the slow build under its own request ID, as one that finds no table does
+    const [{ partitionsWithDependencies: [{ partitions, dependencies }] }] = await refreshScheduler.preAggregationPartitions(ctx, {
+      timezones: ['UTC'],
+      preAggregations: [{ id: 'Returns.total' }],
+    });
+    const queryBuild = orchestratorApi.executeQuery({
+      preAggregations: dependencies.concat(partitions),
+      cacheMode: 'must-revalidate',
+      requestId: 'user-query',
+      timezone: 'UTC',
+      scheduledRefresh: true,
+    }).catch((): null => null);
+    await mockDriver.delay(200);
+
+    expect(await refreshScheduler.buildPreAggregations(ctx, {
+      timezones: ['UTC'],
+      preAggregations: [{ id: 'Orders.daily' }, { id: 'Returns.total' }],
+      forceBuildPreAggregations: false,
+    })).toBe(true);
+
+    for (let i = 0; !updates.length && i < 100; i++) {
+      await mockDriver.delay(100);
+    }
+    await Promise.all(updates);
+    await queryBuild;
+
+    expect(mockDriver.tables.filter(t => t.includes('returns_total'))).toHaveLength(1);
+    expect((await snapshot())?.refreshKeyValues).toEqual([[{ refresh_key: 1 }]]);
   });
 
   test('A manual build of pre-aggregations in no refresh group checks no group', async () => {
