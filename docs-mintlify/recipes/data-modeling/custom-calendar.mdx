@@ -279,8 +279,9 @@ The two measures follow the retail calendar when you query them by either alias:
 
 ### Pre-aggregations
 
-A rollup serves only the granularities it declares: a `day` rollup doesn't
-serve monthly queries (see [Granularities][ref-calendar-cubes-granularities]).
+A rollup serves an overridden granularity only if it declares that granularity: a
+`day` rollup doesn't serve monthly queries by the calendar's `date` (see
+[Granularities][ref-calendar-cubes-granularities]).
 This rollup serves monthly queries, but only by `orders.created_calendar.date`,
 which goes through the `created_calendar` alias. It includes `count_prior_year`, because a rollup
 serves a calendar time shift only if it has the time-shift measure itself (see
