@@ -29,8 +29,30 @@ Folder names don't need to be unique. If a folder you can see in the same
 place already has the name, the dialog notes it, and you can still create or
 rename the folder.
 
-To create a folder through the Platform API, see [Create a
-folder][ref-api-create].
+You can also create a folder from the [Cube CLI][ref-cli] or the Platform
+API. Leave out the parent folder to create it at the workspace root. The
+commands on this page take ids: `cube deployments list` lists your deployments,
+and `cube workspace list <deployment-id> --search <name>` finds a folder,
+workbook, or exploration by name.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube folders create <deployment-id> --name "Campaigns" --parent <folder-id>
+```
+
+  </Tab>
+  <Tab title="API">
+
+[Create a folder][ref-api-create] with this body:
+
+```json
+{"name": "Campaigns", "parentId": <folder-id>}
+```
+
+  </Tab>
+</Tabs>
 
 ## Nesting folders
 
@@ -152,9 +174,13 @@ Click **✕** in the bar to clear the selection. If an action fails on some of
 the items, a message names them, and the rest are still shared, moved, or
 deleted.
 
-To do the same through the Platform API, see [Share workspace items in
-bulk][ref-api-bulk-share], [Move workspace items in bulk][ref-api-bulk-move],
-and [Delete workspace items in bulk][ref-api-bulk-delete].
+To share or move several items through the Platform API, see [Share
+workspace items in bulk][ref-api-bulk-share] and [Move workspace items in
+bulk][ref-api-bulk-move]. [Delete workspace items in
+bulk][ref-api-bulk-delete] deletes workbooks permanently unless you pass
+`"trash": true`. It always deletes explorations permanently. It deletes a
+folder as described for the Platform API under
+[Deleting folders](#deleting-folders): its contents move to the workspace root.
 
 ## Moving content into folders
 
@@ -171,8 +197,29 @@ the root.
 When you save a new exploration in Explore, you can pick its folder in the
 **Save exploration** dialog.
 
-To move an item through the Platform API, see [Move a workspace
-item][ref-api-move].
+You can also move an item from the Cube CLI or the Platform API. Pass
+`WORKBOOK` for a workbook and its dashboard, or `REPORT` for an exploration.
+To move the item to the workspace root, leave out `--folder`, or send
+`"folderId": null`.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube workspace move <deployment-id> --type WORKBOOK --id <workbook-id> --folder <folder-id>
+```
+
+  </Tab>
+  <Tab title="API">
+
+[Move a workspace item][ref-api-move] with this body:
+
+```json
+{"type": "WORKBOOK", "id": <workbook-id>, "folderId": <folder-id>}
+```
+
+  </Tab>
+</Tabs>
 
 ## Renaming folders
 
@@ -188,8 +235,26 @@ To rename a folder, you need **Can edit** on it.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/folders/folder-menu-v2-dark.png" alt="Folder action menu on the Workspace page with Share, Move, Rename and Delete" />
 </Frame>
 
-To rename a folder through the Platform API, see [Update a
-folder][ref-api-update].
+You can also rename a folder from the Cube CLI or the Platform API.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube folders update <deployment-id> <folder-id> --name "Campaigns 2026"
+```
+
+  </Tab>
+  <Tab title="API">
+
+[Update a folder][ref-api-update] with this body:
+
+```json
+{"name": "Campaigns 2026"}
+```
+
+  </Tab>
+</Tabs>
 
 ## Moving folders
 
@@ -203,8 +268,27 @@ folder.
    go into one of its own subfolders.
 4. Confirm the move.
 
-To move a folder through the Platform API, see [Move a workspace
-item][ref-api-move].
+You can also move a folder from the Cube CLI or the Platform API. Leave out
+`--folder`, or send `"folderId": null`, to move it to the workspace root.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube workspace move <deployment-id> --type FOLDER --id <folder-id> --folder <parent-folder-id>
+```
+
+  </Tab>
+  <Tab title="API">
+
+[Move a workspace item][ref-api-move] with this body:
+
+```json
+{"type": "FOLDER", "id": <folder-id>, "folderId": <parent-folder-id>}
+```
+
+  </Tab>
+</Tabs>
 
 ## Deleting folders
 
@@ -222,7 +306,8 @@ permanently. This can't be undone.
 To delete a folder, you need **Full access** to it, which gives you **Full
 access** to everything inside it. When the folder or its subfolders hold
 workbooks, your [role][ref-roles] must also be able to create and edit
-workbooks. The Viewer role can't, so for a Viewer nothing is deleted.
+workbooks. The Viewer role can't, so on the **Workspace** page a Viewer can
+delete only a folder with no workbooks in it or in its subfolders.
 
 1. Open the folder's action menu.
 2. Select **Delete**.
@@ -234,17 +319,33 @@ workbooks. The Viewer role can't, so for a Viewer nothing is deleted.
 </Frame>
 
 You can also delete a folder through [Analytics Chat](/docs/explore-analyze/analytics-chat),
-the Excel or Google Sheets chat pane, an MCP client, or the
-[Platform API](/api-reference/folders/delete-a-folder). These delete only the
-folder itself, and its workbooks, dashboards, and explorations move to the
-workspace root. There, they lose the access that came from this folder and the
-folders above it. A folder with subfolders can't be deleted this way. These
-paths don't check your role: see [Limitations](#limitations).
+the Excel or Google Sheets chat pane, an MCP client, the Cube CLI, or the
+Platform API. These delete only the folder itself, and its workbooks,
+dashboards, and explorations move to the workspace root. There, they lose the
+access that came from this folder and the folders above it. A folder with
+subfolders can't be deleted this way. These paths don't check your role: see
+[Limitations](#limitations).
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube folders delete <deployment-id> <folder-id>
+```
+
+  </Tab>
+  <Tab title="API">
+
+Send `DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}` ([Delete a
+folder][ref-api-delete]).
+
+  </Tab>
+</Tabs>
 
 ## Folder permissions
 
-You share a folder with each user, group, or your organization at one of
-three levels:
+You can share a folder with users, groups, or your whole organization, each
+at one of three levels:
 
 | Level | Allows |
 | --- | --- |
@@ -252,14 +353,13 @@ three levels:
 | **Can edit** | Rename the folder, move content into it, and create subfolders |
 | **Full access** | Everything above, plus moving and deleting the folder and changing who it's shared with |
 
-The creator of a folder gets **Full access**. To share a folder with users,
-groups, or your entire organization, and to see how its contents inherit
-access, see [Share content][ref-sharing].
+The creator of a folder gets **Full access**. To share a folder and see how its
+contents inherit access, see [Share content][ref-sharing].
 
 ## Limitations
 
 - Deleting a folder through Analytics Chat, the chat pane in Excel or Google
-  Sheets, an MCP client, or the Platform API checks only that you have **Full
+  Sheets, an MCP client, the Cube CLI, or the Platform API checks only that you have **Full
   access** (**manage** in the Platform API) to the folder, not that your role
   can create and edit workbooks. So a Viewer with **Full access** to a folder
   can move its workbooks to the workspace root, where people lose the access
@@ -275,6 +375,8 @@ access, see [Share content][ref-sharing].
 [ref-certification]: /docs/organize-content/certification
 [ref-api-create]: /api-reference/folders/create-a-folder
 [ref-api-update]: /api-reference/folders/update-a-folder
+[ref-api-delete]: /api-reference/folders/delete-a-folder
+[ref-cli]: /reference/cli#workspace-content-commands
 [ref-api-move]: /api-reference/workspace/move-a-workspace-item
 [ref-api-bulk-share]: /api-reference/workspace/share-workspace-items-in-bulk
 [ref-api-bulk-move]: /api-reference/workspace/move-workspace-items-in-bulk
