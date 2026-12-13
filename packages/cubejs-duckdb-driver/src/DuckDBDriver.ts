@@ -161,7 +161,7 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
       },
       {
         key: 'schema',
-        value: getEnv('duckdbSchema', this.config),
+        value: this.schema,
       },
       {
         key: 's3_use_ssl',
@@ -224,24 +224,57 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
     }
   }
 
-  public override informationSchemaQuery(): string {
-    if (this.schema) {
-      return `${super.informationSchemaQuery()} AND table_catalog = '${this.schema}'`;
+  /**
+   * Limits metadata queries to the tables DuckDB resolves `schema` to. The setting
+   * takes a schema (`main`), a database (`my_db`) or both (`my_db.main`); `SET schema`
+   * has already resolved it into `current_database()` and `current_schema()`.
+   * A database name lists every schema in that database.
+   */
+  protected schemaCondition(): string | null {
+    if (!this.schema) {
+      return null;
     }
 
-    return super.informationSchemaQuery();
+    const value = this.schema.replace(/'/g, "''");
+
+    return `table_catalog = current_database() AND (lower(current_database()) = lower('${value}') OR table_schema = current_schema())`;
+  }
+
+  public override informationSchemaQuery(): string {
+    const condition = this.schemaCondition();
+
+    return condition
+      ? `${super.informationSchemaQuery()} AND ${condition}`
+      : super.informationSchemaQuery();
   }
 
   public override getSchemasQuery(): string {
-    if (this.schema) {
+    const condition = this.schemaCondition();
+    if (condition) {
       return `
         SELECT table_schema as ${super.quoteIdentifier('schema_name')}
         FROM information_schema.tables
-        WHERE table_catalog = '${this.schema}'
+        WHERE ${condition}
         GROUP BY table_schema
       `;
     }
+
     return super.getSchemasQuery();
+  }
+
+  protected override getTablesForSpecificSchemasQuery(schemasPlaceholders: string): string {
+    const condition = this.schemaCondition();
+    const query = super.getTablesForSpecificSchemasQuery(schemasPlaceholders);
+
+    return condition ? `${query} AND ${condition}` : query;
+  }
+
+  protected override getColumnsForSpecificTablesQuery(conditionString: string): string {
+    const condition = this.schemaCondition();
+
+    return super.getColumnsForSpecificTablesQuery(
+      condition ? `(${conditionString}) AND ${condition}` : conditionString
+    );
   }
 
   protected async getInitiatedState(): Promise<InitPromise> {
