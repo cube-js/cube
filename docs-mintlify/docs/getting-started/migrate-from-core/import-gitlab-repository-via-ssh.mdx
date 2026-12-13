@@ -85,10 +85,12 @@ Before you click **Connect**, fill in two fields on either tab:
    keys**, and click **Add new key**. Enter a **Title**, such as `Cube`, paste
    the key into **Key**, select **Grant write permissions to this key**, and
    click **Add key**.
-4. Let the key push to the branch Cube builds from. GitLab protects the
-   project's default branch, so a deploy key can't push to it until you allow
-   it. In **Settings** → **Repository**, expand **Branch rules** and click
-   **View details** next to the branch. Under **Allowed to push and merge**,
+4. If the branch Cube builds from is protected, let the key push to it: a
+   deploy key can't push to a protected branch until you allow it. GitLab
+   protects the project's default branch, so this applies when you leave
+   **Default branch** empty or enter that branch. In **Settings** →
+   **Repository**, expand **Branch rules** and click **View details** next to
+   the branch. Under **Allowed to push and merge**,
    click **Edit**, add the key under **Deploy keys**, and click **Save
    changes**.
 5. In Cube, click **Connect**.
@@ -101,6 +103,12 @@ Before you click **Connect**, fill in two fields on either tab:
    **Maintainer** role and the `write_repository` scope, and click **Create
    project access token**. Copy the token. The Maintainer role lets Cube push
    to protected branches, such as the default branch.
+
+   GitLab requires the token to expire, so set an **Expiration date** that
+   suits you. Once the token expires, Cube can't fetch or push and stops
+   rebuilding on push. Before that, create a new token, click **Update access
+   token** in the deployment's **Git repository** card, and paste the new
+   token (see [Manage the connected repository][ref-manage-repo]).
 2. In Cube, select the **HTTP** tab. Paste the token into **Personal access
    token**, and enter any name in **Username**, such as `cube`.
 3. In **Git repo URL**, enter the project's **Clone with HTTPS** URL without a
@@ -155,8 +163,8 @@ the fields it needs.
 If the test can't reach the database, allow your deployment's egress IP
 addresses in the database's firewall, such as an AWS security group. Copy them
 from **Cube IPs** on this step, or later from **Allow queries from these IPs**
-on **Settings → Data sources** (see [Egress IP
-addresses][ref-egress-ips-deployments]).
+on **Settings → Data sources** (see [Set up a connection in
+Cube][ref-connection-form]).
 
 ## Check the deployment
 
@@ -179,6 +187,7 @@ Data APIs][ref-core-data-apis].
 [ref-webhook-format]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#webhook-format
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
-[ref-egress-ips-deployments]: /admin/deployment/infrastructure#deployments
+[ref-connection-form]: /admin/connect-to-data/data-sources#connection-form
+[ref-manage-repo]: /admin/deployment/continuous-deployment#manage-the-connected-repository
 [ref-playground]: /docs/explore-analyze/playground
 [ref-core-data-apis]: /reference/core-data-apis

@@ -291,7 +291,7 @@ directory** starts a production build.
 | **Branch** | The production branch. In **Deploy with Git** mode, Cube deploys each push that changes the Cube project. |
 | **Git URL** | The URL of a repository connected over SSH or HTTP. You can't edit it: [change the repository](#change-the-connected-repository) instead. |
 | **Project directory** | The folder of the Cube project inside the repository, for monorepos (see [Project directory](#project-directory)). Cube checks that it holds a data model before saving. |
-| **SSH key** | For a repository connected over SSH, the public key to add to the Git host with read and write access. **Regenerate key** replaces it: add the new key to the Git host, then remove the old one. |
+| **SSH key** | For a repository connected over SSH, the public key to add to the Git host with read and write access. **Regenerate key** replaces it: add the new key to the Git host (on GitLab, if the production branch is protected, also [let the key push to it][ref-import-gitlab-step]), then remove the old one. |
 | **Allow direct commits to this branch** | Off by default, so developers can't commit straight to the production branch in development mode. Their changes reach it only by merging or publishing, which **Allow merging to this branch** controls. |
 | **Allow merging to this branch** | On by default. See [Commit, merge or publish changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). |
 
@@ -374,6 +374,8 @@ reconnect it with the `git@ssh.bitbucket.org:` URL.
     disconnecting clears it. For SSH, make sure the deployment's key, which
     Cube shows again, is on the repository you connect with write access: a key
     added to one repository, such as a GitLab deploy key, doesn't reach another.
+    On GitLab, if the production branch is protected, also [let the key push
+    to it][ref-import-gitlab-step] in the new project.
     For HTTP, enter the username and a token with access to that repository.
   </Step>
   <Step title="Replace the webhook">
