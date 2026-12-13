@@ -13,7 +13,9 @@ proxy. Size it for your traffic; see [Size the cluster](#size-the-cluster).
 
 - A Linux host with [Docker Engine][link-docker-engine] and the [Docker Compose
   plugin][link-docker-compose]
-- A domain name for the Cube API, and a TLS certificate for it
+- A domain name for the Cube API that resolves to the host, and a TLS
+  certificate for it. You can also get the certificate from Let's Encrypt; see
+  [Set up reverse proxy](#set-up-reverse-proxy).
 - Credentials for your [data source][ref-config-connect-db]
 
 ## Create the stack {#configuration}
@@ -34,9 +36,9 @@ This example connects to BigQuery. Set `CUBEJS_DB_BQ_PROJECT_ID`,
 `CUBEJS_DB_BQ_CREDENTIALS` (the service account key, encoded in Base64) and
 `CUBEJS_DB_EXPORT_BUCKET` as described in [Google BigQuery][ref-bigquery]. For
 another data source, replace the `CUBEJS_DB_*` variables with the ones on [your
-data source's page][ref-config-connect-db]. Set `CUBEJS_API_SECRET` to a long random string.
-Your application signs [API tokens][ref-api-auth] with it, and Cube verifies
-them.
+data source's page][ref-config-connect-db]. Set `CUBEJS_API_SECRET` to a long
+random string. Your application signs [API tokens][ref-api-auth] with it, and
+Cube verifies them.
 
 ```yaml
 services:
@@ -297,9 +299,9 @@ option][ref-config-jwt].
 
 ### Keep Cube Store private
 
-Only the Cube API instances and the refresh worker need to reach Cube Store.
-The stack above keeps it private: the `cubestore_*` services have no `ports`
-section.
+Cube Store has no [authentication][ref-cubestore-auth], so only the Cube API
+instances and the refresh worker should be able to reach it. The stack above
+keeps it private: the `cubestore_*` services have no `ports` section.
 
 Cube Store runs as the non-root `cubestore` user. On start, it makes that user
 (UID 10001) the owner of its data directories, including `.cubestore` on the
@@ -347,24 +349,23 @@ RUN pip install --break-system-packages -r requirements.txt
 RUN npm install
 ```
 
-Keep only the `RUN` lines your project needs: drop the two `pip` lines if it has
-no `requirements.txt`, and `npm install` if it has no `package.json`.
+Keep only the `RUN` lines your project needs: drop the `apt-get` and `pip`
+lines if it has no `requirements.txt`, and `npm install` if it has no
+`package.json`.
 
-Create a `.dockerignore` file next to it, so the image leaves out files that the
-containers mount or that hold secrets:
+Create a `.dockerignore` file next to it that lets only the package lists into
+the image. The rest of the folder is mounted at run time or holds secrets, such
+as `docker-compose.yml` and the `ssl` folder:
 
 ```gitignore
-model
-cube.py
-cube.js
-docker-compose.yml
-.env
-node_modules
-npm-debug.log
-.cubestore
-nginx
-ssl
+*
+!requirements.txt
+!package.json
+!package-lock.json
 ```
+
+If `pip install` or `npm install` needs other files from the folder, such as a
+local package or an `.npmrc` for a private registry, add a `!` line for each.
 
 Build the image:
 
@@ -441,8 +442,9 @@ security context.
 ### Set up Cube Store
 
 Run Cube Store in production. It holds pre-aggregations and, with the settings
-below, Cube's cache and queue. Set [`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on every Cube
-instance to the router's host name.
+below, Cube's cache and queue. Set
+[`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on every Cube instance to the
+router's host name.
 
 The official Docker image sets `NODE_ENV` to `production`, so Cube keeps the
 cache and queue in Cube Store. Outside that image, set `NODE_ENV` to
@@ -494,9 +496,8 @@ services:
       - NODE_OPTIONS=--max-old-space-size=6144
 ```
 
+Set it in the refresh worker's environment, as above, not in a `.env` file:
 Node.js reads `NODE_OPTIONS` only when it starts, before Cube loads `.env`.
-Outside Docker Compose, set it in the environment that starts the refresh
-worker's process, not in a `.env` file.
 
 Give the Cube Store router at least 6 GB of RAM and 4 CPU cores, and each Cube
 Store worker at least 8 GB of RAM and 4 CPU cores. Run at least two Cube Store
@@ -539,6 +540,7 @@ self-hosted to Cube][blog-migrate-to-cube-cloud].
 [ref-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
 [ref-cubestore-connect]: /reference/cubestore/sql-commands#connecting
 [ref-cubestore-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze
+[ref-cubestore-auth]: /cube-core/running-in-production#authentication
 [ref-env-cache-queue-driver]: /reference/configuration/environment-variables#cubejs_cache_and_queue_driver
 [ref-env-cubestore-host]: /reference/configuration/environment-variables#cubejs_cubestore_host
 [ref-caching-cubestore]: /cube-core/running-in-production
