@@ -125,6 +125,13 @@ describe('enforceSecurityChecks resolution', () => {
     expect(build({ devServer: false }).securityChecksEnforced).toBe(true);
   });
 
+  test('does not let devServer: true override an explicit CUBEJS_DEV_MODE=false', () => {
+    // Code that builds ApiGateway directly, without server-core resolving dev mode first
+    process.env.CUBEJS_DEV_MODE = 'false';
+
+    expect(build({ devServer: true }).securityChecksEnforced).toBe(true);
+  });
+
   test('falls back to CUBEJS_DEV_MODE when devServer is not supplied', () => {
     delete process.env.CUBEJS_DEV_MODE;
     expect(build({}).securityChecksEnforced).toBe(true);

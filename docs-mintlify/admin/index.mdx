@@ -33,7 +33,7 @@ You can set environment variables in any way [supported by
 Docker][link-docker-env-vars], e.g., a `.env` file or the `environment`
 option in the `docker-compose.yml` file.
 
-### Cube Cloud
+### Cube cloud platform {#cube-cloud}
 
 You can set environment variables in **Settings → Environment variables**:
 
@@ -63,7 +63,13 @@ processed by Cube.
 
 </Info>
 
-Configuration options take precedence over environment variables.
+Configuration options take precedence over environment variables. The exception is
+[`CUBEJS_DEV_MODE=false`](/reference/configuration/environment-variables#cubejs_dev_mode),
+which turns development mode off even when
+[`dev_server`](/reference/configuration/config#dev_server) is `true`. Separately, with
+`CUBEJS_DEV_MODE=true` the SQL API still listens on port `15432` when `dev_server` is
+`false`: see
+[`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port).
 
 ### `cube.py` and `cube.js` files
 
@@ -141,10 +147,11 @@ When using Docker, ensure that the configuration file and your [data model
 folder][ref-folder-structure] are mounted to `/cube/conf` within the
 Docker container.
 
-### Cube Cloud
+### Cube cloud platform
 
-You can edit the configuration file in the [Semantic Model
-IDE][ref-data-model] in **Development mode**.
+You can edit the configuration file in the [Semantic Model IDE][ref-data-model]
+while in the platform's [development mode](/docs/data-modeling/dev-mode). That is a
+different feature from the `CUBEJS_DEV_MODE` development mode described below.
 
 ## Runtimes and dependencies
 
@@ -175,31 +182,36 @@ You can also run `npm install` on your machine and mount `node_modules` under
 A [custom Docker image][ref-custom-docker-image] can install npm packages
 too.
 
-### Cube Cloud
+### Cube cloud platform
 
-Cube Cloud automatically installs dependencies from `requirements.txt` and
+The Cube cloud platform automatically installs dependencies from `requirements.txt` and
 `package.json` files.
 
 ## Development mode
 
+Use development mode to work with Playground on your own machine.
+
 <DevModeWarning />
 
-Cube can be run in an insecure, development mode by setting the
-[`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode) environment variable to `true`. Putting Cube in development
-mode does the following:
+Development mode does the following:
 
 - Disables [member-level access control][ref-mls] when listing the data model.
 - Enables Cube Store in single instance mode.
-- Allows another log level to be set (`trace`).
+- Logs in a human-readable format instead of JSON lines, and leaves SQL in the logs
+  unredacted by default (see
+  [`CUBEJS_LOG_REDACTION`](/reference/configuration/environment-variables#cubejs_log_redaction)).
 - Enables [Playground][link-dev-playground] on `http://localhost:4000`.
-- Logs incorrect/invalid configuration for `externalRefresh` /`waitForRenew`
-  instead of throwing errors.
+- Uses `dev_pre_aggregations` instead of `prod_pre_aggregations` as the default
+  [pre-aggregations schema](/reference/configuration/config#pre_aggregations_schema), so turning
+  development mode on or off makes Cube build pre-aggregations again in the other schema.
 
 Two other behaviors depend on `NODE_ENV`, not on development mode. When
 `NODE_ENV` isn't `production`, Cube refreshes [scheduled
 pre-aggregations][link-scheduled-refresh] in the background by default and uses
 `memory` as the default cache and queue driver. The official Docker images set
-`NODE_ENV` to `production`.
+`NODE_ENV` to `production`. When development mode comes from
+`CUBEJS_DEV_MODE=true` or the `cubejs-server dev-server` command, Cube sets
+`NODE_ENV` to `development`, so both behaviors are on.
 
 [ref-folder-structure]: /docs/data-modeling/concepts/syntax#folder-structure
 [link-config]: /reference/configuration/config

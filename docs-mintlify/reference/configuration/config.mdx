@@ -348,7 +348,7 @@ module.exports = {
 ### `cache_and_queue_driver`
 
 The cache and queue driver to use for the Cube deployment. Defaults to
-`memory` in development, `cubestore` in production.
+`cubestore` when `NODE_ENV` is `production`, otherwise `memory`.
 
 <CodeGroup>
 
@@ -1473,17 +1473,17 @@ module.exports = {
 
 Used in the [SQL API][ref-sql-api]. Default
 implementation verifies user name and password from environment variables:
-[`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user), [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password), but in [development
-mode][ref-development-mode] it ignores validation.
+[`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user) and [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password).
+In [development mode][ref-development-mode] with `CUBEJS_DEV_MODE=true`, an unset
+`CUBEJS_SQL_USER` accepts any user name, and an unset `CUBEJS_SQL_PASSWORD` accepts any
+password. Otherwise, an unset `CUBEJS_SQL_USER` means the user name `cube`, and an unset
+`CUBEJS_SQL_PASSWORD` means a random password that Cube prints in a warning at startup.
 
-Called on each new connection to Cube SQL API, on change user by `SET USER` or `__user` field, every `CUBESQL_AUTH_EXPIRE_SECS`.
+Cube calls it on each new SQL API connection, when the user changes through `SET USER` or the `__user` field, and every `CUBESQL_AUTH_EXPIRE_SECS` seconds.
 
-For example, you can use `check_sql_auth` to validate username and password.
-`password` argument is provided only when new connections are established.
-`check_sql_auth` implementation should gracefully handle missing `password` field to handle change user and re-authentication flows.
-`check_sql_auth` should always return `password` as it used for validation of password provided by user.
-If you can't obtain the clear-text password, return the `password` argument after validating it.
-Only security context is used for change user and re-authentication flows so returned `password` isn't checked in this case.
+Always return `password`: Cube compares it with the password the client sent.
+If you can't get the clear-text password, return the `password` argument once you have validated it.
+Cube passes `password` only for a new connection, so handle a missing `password`. On a user change or re-authentication, Cube uses only the returned security context and doesn't check the returned `password`.
 `check_sql_auth` can also return `superuser: true` to let the user switch to any other user and see details of all sessions in system views such as `pg_stat_activity`.
 
 <CodeGroup>
@@ -1494,10 +1494,8 @@ from cube import config
 @config('check_sql_auth')
 def check_sql_auth(req: dict, user_name: str, password: str) -> dict:
   if user_name == 'my_user':
-    if password and password != 'my_password':
-      raise Exception('Access denied')
     return {
-      'password': password,
+      'password': 'my_password',
       'securityContext': {
         'some': 'data'
       }
@@ -1511,11 +1509,8 @@ def check_sql_auth(req: dict, user_name: str, password: str) -> dict:
 module.exports = {
   checkSqlAuth: (req, user_name, password) => {
     if (user_name === 'my_user') {
-      if (password && password !== 'my_password') {
-        throw new Error('Access denied')
-      }
       return {
-        password,
+        password: 'my_password',
         securityContext: {
           some: 'data'
         }
@@ -1543,13 +1538,9 @@ def check_sql_auth(req: dict, user_name: str, password: str) -> dict:
   # Handle NTLM authentication:
   # - for Power BI `runas` command
   # - for Power BI gateway
+  # Power BI can send a Windows user name, so this accepts any user name
+  # and checks only the password
   if req['protocol'] == 'xmla' and req['method'] == 'ntlm':
-    if (user_name == os.environ.get('CUBEJS_SQL_USER')):
-      return {
-        'password': os.environ.get('CUBEJS_SQL_PASSWORD'),
-        'securityContext': {}
-      }
-    
     return {
       'password': os.environ.get('CUBEJS_SQL_PASSWORD'),
       'securityContext': {}
@@ -1562,14 +1553,9 @@ def check_sql_auth(req: dict, user_name: str, password: str) -> dict:
 module.exports = {
   checkSqlAuth: (req, user_name, password) => {
     // handle ntlm auth scenarios (PBI "runas" command + PBI gateway auth)
+    // Power BI can send a Windows user name, so this accepts any user name
+    // and checks only the password
     if (req.protocol === 'xmla' && req.method === 'ntlm') {
-      if (user_name === process.env.CUBEJS_SQL_USER) {
-        return {
-          password: process.env.CUBEJS_SQL_PASSWORD,
-          securityContext: {}
-        }
-      }
-      
       return {
         password: process.env.CUBEJS_SQL_PASSWORD,
         securityContext: {}
@@ -1657,6 +1643,42 @@ module.exports = {
 
 ## Utility
 
+### `dev_server`
+
+Turns [development mode][ref-development-mode] on (`true`) or off (`false`) for this
+instance. Development mode switches off JWT verification on the REST (JSON) and GraphQL
+APIs and serves Playground with no authentication, so never set it to `true` where anyone
+else can reach the instance.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.dev_server = False
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  devServer: false
+}
+```
+
+</CodeGroup>
+
+It takes precedence over
+[`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode),
+except that an explicit `CUBEJS_DEV_MODE=false` turns development mode off even when this
+option is set to `true`. When this option is unset, `CUBEJS_DEV_MODE` decides. If the variable is unset as
+well, development mode is on only under `cubejs-server dev-server` or the
+`cubejs-dev-server` command.
+
+With `CUBEJS_DEV_MODE=true`, the SQL API still listens on port `15432` when this option
+is `false`. It then checks the user name and password: those set in `CUBEJS_SQL_USER` and
+`CUBEJS_SQL_PASSWORD`, or `cube` and a password Cube prints at startup when they are unset. Set
+[`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port)
+to `false` to not serve it.
+
 ### `logger`
 
 A function to define a custom logger.
@@ -1695,12 +1717,17 @@ See also the [`CUBEJS_LOG_LEVEL`](/reference/configuration/environment-variables
 
 ### `telemetry`
 
-Cube collects high-level anonymous usage statistics for servers started in
-[development mode][ref-development-mode]. It doesn't track any credentials, data
-model contents or queries issued.
+Cube sends anonymous high-level usage statistics in both development and production
+mode. They contain no credentials, data model contents or query results, and are used to
+improve the product. When a SQL API query fails, Cube sends the error message and the
+statement, with string literals redacted. While
+[`CUBEJS_LOG_REDACTION`](/reference/configuration/environment-variables#cubejs_log_redaction)
+is on, it also redacts the statement where the error message quotes it. In development
+mode, Cube also sends errors from the REST (JSON) and GraphQL APIs, unredacted, with the
+stack trace for internal errors.
 
-You can opt out of it any time by setting `telemetry` option to `False` or,
-alternatively, by setting [`CUBEJS_TELEMETRY`](/reference/configuration/environment-variables#cubejs_telemetry) environment variable to `false`.
+To opt out, set `telemetry` to `False` in `cube.py` or `false` in `cube.js`, or set
+[`CUBEJS_TELEMETRY=false`](/reference/configuration/environment-variables#cubejs_telemetry).
 
 <CodeGroup>
 

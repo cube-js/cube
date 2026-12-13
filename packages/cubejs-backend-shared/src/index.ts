@@ -1,6 +1,7 @@
 export {
   getEnv,
   markDevModeResolvedByCaller,
+  resolveDevMode,
   pinPreAggregationsSchema,
   dropPreAggregationsSchemaPin,
   releasePreAggregationsSchemaPin,
