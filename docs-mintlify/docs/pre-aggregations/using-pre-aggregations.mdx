@@ -482,10 +482,12 @@ To fit under the limit, store less:
   on by default).
 
 The space comes free once Cube has rebuilt the changed pre-aggregations and
-dropped their old versions; Cube Store notices it within a few minutes. When
-you run Cube Store yourself, you can also raise the limit or add workers.
-[Storage limits][ref-cubestore-storage-limits] explains what counts toward the
-limit.
+dropped their old versions; Cube Store notices it within a few minutes. You
+can also add Cube Store workers, so that partitions are spread over more of
+them: in Cube, on any deployment that isn't Shared. When you run Cube Store
+yourself, you can raise the limit, too. [Storage limits][ref-cubestore-storage-limits]
+explains what counts toward the limit, and [Limits][ref-limits-storage] lists
+the fixes in Cube.
 
 [ref-config-db]: /admin/connect-to-data/data-sources
 [ref-schema-ref-preaggs]: /reference/data-modeling/pre-aggregations
@@ -518,6 +520,7 @@ limit.
 [ref-cube-store-storage]: /cube-core/running-in-production#storage
 [ref-cubestore-auto-partitioning]: /docs/pre-aggregations/cube-store-architecture#auto-partitioning
 [ref-cubestore-storage-limits]: /docs/pre-aggregations/cube-store-architecture#storage-limits
+[ref-limits-storage]: /admin/deployment/limits#pre-aggregation-storage
 [ref-cubestore-sql-commands]: /reference/cubestore/sql-commands
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#checking-pre-aggregations-in-cube-store
 [ref-cubestore-sql-commands-explain]: /reference/cubestore/sql-commands#explain

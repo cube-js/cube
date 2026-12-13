@@ -152,8 +152,9 @@ pre-aggregation builds, `cache` or `queue`. To get more headroom:
 - For any of the four, turn on [Multi-router Cube Store][ref-multi-router]
   and give each request a router id. Each router id, up to **Number of
   clusters**, gets its own quotas. Multi-router Cube Store needs a
-  [Multi-cluster deployment][ref-multi-cluster], so on another deployment type,
-  [switch][ref-switch-type] to Multi-cluster first.
+  [Multi-cluster deployment][ref-multi-cluster], which is available on the
+  Premium plan and above. On another deployment type, [switch][ref-switch-type]
+  to Multi-cluster first, and upgrade your [plan][ref-pricing] if you need to.
 
 ### Cube Store requests
 
@@ -169,18 +170,19 @@ You exceeded your Cube Store cluster cache & queue rate limit. Please consider u
 As with data processing, all clusters of a [Multi-cluster
 deployment][ref-multi-cluster] share these quotas, even though the errors
 suggest adding clusters. To get more headroom, turn on [Multi-router Cube
-Store][ref-multi-router], which gives each router id its own quotas. On a
-deployment that isn't Multi-cluster, [switch][ref-switch-type] to Multi-cluster
-first.
+Store][ref-multi-router], which gives each router id its own quotas. It needs a
+Multi-cluster deployment, available on the Premium plan and above: on another
+deployment type, [switch][ref-switch-type] to Multi-cluster first, and upgrade
+your [plan][ref-pricing] if you need to.
 
 ## Pre-aggregation storage per Cube Store worker {#pre-aggregation-storage}
 
 Cube Store caps how much pre-aggregation data each worker stores. The cap is
 on the total size of all partitions assigned to one worker, across every
 pre-aggregation in the deployment, not on the size of one partition or one
-table. Partitions that a newer build replaced still count until Cube Store
-removes them. When a build would write to a worker that's over its cap, the
-build fails with an error that shows the cap:
+table. When a newer build replaces a pre-aggregation, its old version still
+counts until Cube drops it. When a build would write to a worker that's over
+its cap, the build fails with an error that shows the cap:
 
 ```text
 Exceeded available storage space on worker <worker>: <used> GB out of <limit> GB
@@ -196,8 +198,15 @@ To store less on each worker:
   another copy of the data.
 - Use a coarser [`granularity`][ref-granularity], so that the pre-aggregation
   stores fewer rows.
+- Remove pre-aggregations that you no longer need from the data model. The
+  refresh worker drops their tables once it hasn't touched them for a day.
 - Add [Cube Store workers][ref-scalability-cube-store], so that partitions are
-  spread over more workers.
+  spread over more workers. A Shared deployment always runs 2 workers, so
+  [switch][ref-switch-type] it to a Dedicated deployment first.
+
+The space comes free a few minutes after Cube drops the old versions.
+[Exceeded available storage space][ref-troubleshooting-storage] explains the
+check in more detail.
 
 A build can also fail with this error:
 
@@ -207,7 +216,9 @@ worker), consider to increase workers count
 ```
 
 This limit is on the files that one build imports, and it grows with the
-number of workers. Add Cube Store workers, or narrow the build as above.
+number of workers. Add Cube Store workers, or make each partition smaller: use
+a shorter [`partition_granularity`][ref-partition-granularity] or a coarser
+[`granularity`][ref-granularity].
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-gql-api]: /reference/core-data-apis/graphql-api
@@ -232,3 +243,5 @@ number of workers. Add Cube Store workers, or narrow the build as above.
 [ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
 [ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
 [ref-granularity]: /reference/data-modeling/pre-aggregations#granularity
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-troubleshooting-storage]: /docs/pre-aggregations/using-pre-aggregations#exceeded-available-storage-space
