@@ -29,6 +29,8 @@ after you add it.
 ## Prerequisites
 
 - Permission to change the deployment.
+- The **Access SQL Runner** permission, to
+  [check which key a partition uses](#check-which-key-a-partition-uses).
 - The Performance M or higher
   [Cube Store Worker tier](/admin/account-billing/pricing#cube-store-worker-tiers).
   To switch from Standard,
@@ -65,9 +67,9 @@ Keep a copy of the key in your key management system.
 
 <Warning>
 
-Once you add the first key, queries that need existing pre-aggregation
-partitions fail until those partitions are rebuilt. Wait a few minutes for the
-key to take effect, then [rebuild all partitions](#rebuild-partitions).
+After you add the first key, wait for it to take effect, then
+[rebuild all partitions](#rebuild-partitions). Until then, queries that need
+existing partitions fail.
 
 </Warning>
 
