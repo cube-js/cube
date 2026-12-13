@@ -150,7 +150,14 @@
                   "docs/explore-analyze/dashboards/reviews"
                 ]
               },
-              "docs/explore-analyze/apps",
+              {
+                "group": "Apps",
+                "root": "docs/explore-analyze/apps",
+                "pages": [
+                  "docs/explore-analyze/apps/code",
+                  "docs/explore-analyze/apps/components"
+                ]
+              },
               "docs/explore-analyze/dashboard-deliveries",
               "docs/explore-analyze/alerts",
               "docs/explore-analyze/report-deliveries"
