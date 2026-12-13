@@ -1,12 +1,12 @@
 ---
 title: Multi-agent
-description: Run several agents in one deployment, each with its own model, views, rules, certified queries and memories, and manage their spaces and agents in Admin.
+description: Run several agents in one deployment, each with its own model and views and the rules, certified queries and memories of its space, and manage their spaces and agents in Admin.
 ---
 
 Every Cube deployment ships with one agent, configured as the
 [Overview](/admin/ai) describes. You can configure **several agents** in the
-same deployment instead, each with its own model, accessible views, rules,
-certified queries and memories.
+same deployment instead, each with its own model and accessible views, and
+with the rules, certified queries and memories of its space.
 
 Spaces and agents are declared in `agents/config.yml`. Cube creates a record for
 each when you [reconcile](#reconciliation), and the **Agents** and **Spaces**
@@ -109,7 +109,8 @@ changes is the shape of `agents/config.yml`:
 
 1. **Agents are a list.** Each agent has a unique `name`, the space it belongs
    to, and the same [properties](/admin/ai#properties) as the single agent
-   (`llm`, `accessible_views`, `memory_mode`, `suggestions` and so on).
+   (`llm`, `accessible_views`, `memory_mode`, `suggestions` and so on), except
+   `rules`, `certified_queries` and `skills`.
 2. **Spaces are a list.** Each space has a unique `name`.
 3. **Rules, certified queries and skills name their space.** A `space`
    property in the frontmatter of each file attaches it to a space. Those
@@ -144,7 +145,8 @@ agents:
 ```
 
 Each agent takes the [properties of the single-agent setup](/admin/ai#properties),
-plus these:
+except `rules`, `certified_queries` and `skills`, which go under its
+[space](#spaces), plus these:
 
 | Property | Type | Required | Description |
 | --- | --- | :---: | --- |
@@ -226,7 +228,7 @@ spaces:
 | Property | Type | Required | Description |
 | --- | --- | :---: | --- |
 | `name` | string | Yes | Unique identifier of the space. Agents and rule files refer to it by this name. |
-| `title` | string | No | The name shown in Admin. Defaults to `name`. |
+| `title` | string | No | The name on the space's page in Admin. Defaults to `name`. |
 | `description` | string | No | What the space is for. |
 | `rules` | array | No | [Rules](/admin/ai/rules) of the space, listed inline. |
 | `certified_queries` | array | No | [Certified queries](/admin/ai/certified-queries) of the space, listed inline. |
@@ -436,7 +438,9 @@ link an agent once: after that, the picker is locked.
 Delete an agent with **Delete agent** on its page, and type the name the dialog
 shows to confirm. This deletes the agent and all its chats, and can't be
 undone. An agent still declared in `agents/config.yml` reads as pending again,
-so **Import all** recreates it as a new agent.
+so **Import all** recreates it as a new agent. You can't delete the
+[default agent](#default-agent-and-auto): pick another default first, or, with
+Auto on, clear it.
 
 ## Managing spaces in Admin
 
@@ -466,7 +470,8 @@ and pick its **Scope**: **Global (all deployments)**, the default, or one
 deployment.
 
 A space created this way has no entry in the configuration and no agents.
-Create a space by hand when you want to pick its scope before you reconcile.
+The **Import from YAML** dialog gives every space it creates the same scope,
+so create a space by hand when one space needs a different scope from the rest.
 Then [link it](#link-an-existing-space-to-the-configuration) to a `spaces`
 entry, so reconciliation uses it instead of creating a space. Once linked, the
 **Spaces** list keeps the name you typed, and the **Name** field on the space's
