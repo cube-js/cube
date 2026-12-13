@@ -1,18 +1,21 @@
 ---
 title: Cube for Excel
-description: "Cube for Excel is the native Microsoft Excel add-in for Cube."
+description: "Build and refresh pivot-table explorations of Cube views in Excel on any platform with the Cube for Excel add-in."
 ---
-
-it works with Excel on all operating systems,
-including macOS, and all platforms, including web and mobile. It doesn't integrate
-with the native [PivotTable][link-pivottable] in Excel but provides a custom
-[pivot table](#create-explorations-via-pivot-table) UI.
 
 <Note>
 
-Available on [Enterprise plan](https://cube.dev/pricing).
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
+
+Cube for Excel lets you build pivot-table explorations of Cube views in a sheet and
+refresh them in place. It works with Excel on all operating
+systems, including macOS, and on all platforms, including web and mobile. It doesn't
+use the native [PivotTable][link-pivottable] in Excel but provides its own
+[pivot table](#create-explorations-via-pivot-table) UI. To use the native PivotTable
+in Excel on Windows, connect through the [MDX API](/reference/core-data-apis/mdx-api)
+instead.
 
 After [configuring](#configuration), [installing](#installation), and
 [authenticating](#authentication) this add-in, you will be able to [create
@@ -41,8 +44,10 @@ To do so, navigate to its [page in the Microsoft AppSource][link-ms-appsource]
 and click **Get it now**:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/8d451775.png" />
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/8d451775.png" alt="Cube Cloud for Excel (add-in) listing in Microsoft AppSource with the Get it now button" />
 </Frame>
+
+{/* TODO: screenshot — replace: the listing still reads Cube Cloud for Excel (add-in), before the rename to Cube for Excel (add-in) */}
 
 You can also add this add-in to your Excel application via the **Add-ins**
 button. Where this button is located depends on the [Excel version][link-excel-addins].
@@ -52,8 +57,10 @@ For example, in Excel for the web, it's located on the rightmost side of the
 Search for `Cube for Excel (add-in)` and click **Add**:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/83ab1e1f.png" />
+  <img src="https://static.cube.dev/docs/integrations/microsoft-excel/83ab1e1f.png" alt="Add-ins pane in Excel for the web with the search results for cube cloud and the Add button next to Cube Cloud for Excel (add-in)" />
 </Frame>
+
+{/* TODO: screenshot — replace: search for Cube for Excel (add-in); this one shows the pre-rename name Cube Cloud for Excel (add-in) */}
 
 ## Authentication
 
@@ -302,8 +309,8 @@ workbook, not just answer questions about it. Ask it to run a query and
 place the results, or refresh or clear a placed exploration. It can also
 create, rename, or delete a sheet, and organize your saved explorations into
 [folders][ref-folders] — list, create, rename, move, or delete one on
-request. Deleting one this way [destroys less than the Workspace page but checks
-less too][ref-deleting-folders].
+request. Deleting one this way [moves its contents to the workspace
+root][ref-deleting-folders].
 
 <iframe
   width="100%"
@@ -331,16 +338,16 @@ pane — every conversation you've had in the add-in on this deployment, not
 just the current workbook's — and sync with your Cube account, so they're
 available from any device. Like other conversations, they're readable by
 admins and anyone with the **Access chat history** permission under
-[Chat history](/admin/monitoring/chats-history). These conversations stay
-in the add-in — they don't appear in **History** in the
-[Cube workspace](/docs/explore-analyze/analytics-chat#history).
+[Chat history](/admin/monitoring/chats-history). In the
+[Cube workspace](/docs/explore-analyze/analytics-chat#history), these
+conversations don't appear in **Recent chats** or in a chat panel's
+**Chat history**, but the search dialog finds them.
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/chat-pane.png" alt="Chat pane of the Cube for Excel sidebar with a question about the cities with the most completed orders and the agent answering with a table" />
 </Frame>
 
 
-[ref-excel]: /admin/connect-to-data/visualization-tools/excel
 [link-pivottable]: https://support.microsoft.com/en-us/office/create-a-pivottable-to-analyze-worksheet-data-a9a84538-bfe9-40a9-a8e9-f99134456576
 [ref-playground]: /docs/explore-analyze/playground
 [ref-views]: /docs/data-modeling/views

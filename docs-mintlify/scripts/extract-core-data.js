@@ -117,14 +117,16 @@ const EXTRA_PATHS = {
                   description:
                     'In-memory cache strategy (see ' +
                     '[Cache control](/reference/core-data-apis/rest-api#cache-control)):\n\n' +
-                    '- `stale-if-slow` (default): if refresh keys are up to date, return the cached ' +
-                    'value; if expired, fetch fresh data but fall back to the stale value when the ' +
-                    'source query is slow.\n' +
-                    '- `stale-while-revalidate`: if expired, return stale data immediately and ' +
-                    'refresh the cache in the background.\n' +
-                    '- `must-revalidate`: if expired, always wait for fresh data from the source, ' +
-                    'even if slow.\n' +
-                    '- `no-cache`: skip refresh-key checks and always query the data source.',
+                    '- `stale-if-slow` (default): if the cached value is up to date, return it; ' +
+                    'if expired, run the query, but fall back to the stale value when the query ' +
+                    'is slow.\n' +
+                    '- `stale-while-revalidate`: if expired, return the stale value immediately ' +
+                    'and refresh the cache in the background.\n' +
+                    '- `must-revalidate`: if expired, always wait for a fresh value, even if the ' +
+                    'query is slow.\n' +
+                    '- `no-cache`: skip the in-memory cache and always run the query. A query ' +
+                    'that a pre-aggregation serves still reads the pre-aggregation as of its last ' +
+                    'build.',
                 },
               },
             },

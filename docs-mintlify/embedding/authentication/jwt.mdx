@@ -1,13 +1,18 @@
 ---
 title: JSON Web Token authentication
-description: "Walks through validating JWTs from clients or identity providers, the relevant Cube settings and environment variables, and custom check_auth implementations."
+description: "Sign JSON Web Tokens for your app, or accept tokens from your identity provider, so that every request to the REST (JSON) and GraphQL APIs carries a verified security context."
 ---
 
-Some visualization tools (e.g., custom front-end applications) can pass access tokens based
-on the [JSON Web Token][wiki-jwt] (JWT) standard to Cube. These tokens can be either generated
-by these applications or obtained from an identity provider. Cube then validates these tokens.
+Requests to the [REST (JSON) API][ref-rest-api] and the [GraphQL API][ref-graphql-api]
+authenticate with a [JSON Web Token][wiki-jwt] (JWT) in the `Authorization` header.
+Cube verifies the token and uses its payload as the [security context][ref-sec-ctx]:
+the claims about the user, such as their ID or tenant. Your access control rules, such
+as [row-level access policies][ref-row-level-security] or
+[`query_rewrite`][ref-config-query-rewrite], read these claims to decide which data
+the user may see.
 
-The diagram below shows how it works during the request processing in Cube:
+You can sign tokens on your backend with Cube's API secret, or have Cube accept the
+tokens your identity provider issues.
 
 ```mermaid actions={false}
 flowchart TB
@@ -22,258 +27,228 @@ flowchart TB
   C --> DS
 ```
 
-## Configuration
+Cube accepts the token with or without the `Bearer ` prefix. A request without a valid
+token gets a `403` response.
 
-Relevant configuration options: [`check_auth`][ref-config-check-auth] and [`jwt`][ref-config-jwt].
+## Sign tokens with the API secret {#generating-json-web-tokens}
 
-Relevant environment variables: [`CUBEJS_API_SECRET`](/reference/configuration/environment-variables#cubejs_api_secret), [`CUBEJS_API_SECRETS`](/reference/configuration/environment-variables#cubejs_api_secrets), [`CUBEJS_JWT_KEY`](/reference/configuration/environment-variables#cubejs_jwt_key), [`CUBEJS_JWK_URL`](/reference/configuration/environment-variables#cubejs_jwk_url),
-[`CUBEJS_JWT_AUDIENCE`](/reference/configuration/environment-variables#cubejs_jwt_audience), [`CUBEJS_JWT_ISSUER`](/reference/configuration/environment-variables#cubejs_jwt_issuer), [`CUBEJS_JWT_SUBJECT`](/reference/configuration/environment-variables#cubejs_jwt_subject), [`CUBEJS_JWT_CLAIMS_NAMESPACE`](/reference/configuration/environment-variables#cubejs_jwt_claims_namespace).
+Sign tokens yourself when your backend already knows who the user is. Cube verifies
+them with the secret in [`CUBEJS_API_SECRET`][ref-env-api-secret], using the `HS256`
+algorithm.
 
-## Custom authentication
-
-Cube allows you to provide your own JWT verification logic. You can use the
-[`check_auth`][ref-config-check-auth] configuration option to verify a JWT and set the security context.
-
-A typical use case would be:
-
-1.  A web server serves a page which needs to communicate with the Cube API.
-2.  The web server generates a JWT. The
-    server includes the token in the page or provides the token to
-    the frontend via an XHR request. The token is then stored in the local storage or
-    a cookie.
-3.  The token is used for calls to the Cube API.
-4.  The token is received by Cube, and verified using any available JWKS (if configured)
-5.  Once decoded, the token claims are injected into the [security
-    context][ref-sec-ctx].
-
-<Warning>
-
-**In development mode, the token is not required for authorization.** JWT
-verification on this API is on unless Cube is in
-[development mode](/reference/configuration/environment-variables#cubejs_dev_mode),
-which is enabled by `CUBEJS_DEV_MODE=true` — or, when you embed
-`@cubejs-backend/server-core` directly, by the `devServer` option. `NODE_ENV` has no
-effect on it. A custom [`check_auth`](/reference/configuration/config#check_auth) that
-rejects unauthenticated requests enforces verification either way.
-
-Verification is therefore on by default everywhere, including under `cubejs-server`,
-the official Docker images and a bare embedded server. Development mode also
-exposes Playground's unauthenticated endpoints, which hand out and mint valid tokens
-carrying any security context, signed with your API secret. This is
-intentional — development mode is designed for local development machines only. Never
-use it in production, and using it in the Cube cloud platform is highly discouraged
-because it bypasses the platform's security model.
-
-You can still pass a token in development mode to [set a security
-context][ref-sec-ctx].
-
-</Warning>
-
-## Generating JSON Web Tokens
-
-Authentication tokens are generated based on your API secret. Cube CLI generates
-an API Secret when a project is scaffolded and saves this value in the `.env`
-file as [`CUBEJS_API_SECRET`](/reference/configuration/environment-variables#cubejs_api_secret).
-
-You can generate two types of tokens:
-
-- Without security context, which will mean that all users will have the same
-  data access permissions.
-- With security context, which will allow you to implement role-based security
-  models where users will have different levels of access to data.
-
-<Info>
-
-It is considered best practice to use an `exp` expiration claim to limit the
-lifetime of your public tokens. [Learn more in the JWT docs][link-jwt-docs].
-
-</Info>
-
-You can find a library to generate JWTs for your programming language
-[here][link-jwt-libs].
-
-In Node.js, the following code shows how to generate a token which will expire
-in 30 days. We recommend using the `jsonwebtoken` package for this.
+Sign tokens on your backend, never in the browser: anyone who has the secret can sign
+a token with any security context. Put the user's claims in the payload, which becomes
+the security context: you choose the claim names, and your access control rules read
+them. Limit the token's lifetime with the `exp` claim. In Node.js,
+with the [`jsonwebtoken`][link-jsonwebtoken] package, a route that returns a token to
+a signed-in user looks like this:
 
 ```javascript
 const jwt = require("jsonwebtoken")
-const CUBE_API_SECRET = "secret"
 
-const cubeToken = jwt.sign({}, CUBE_API_SECRET, { expiresIn: "30d" })
-```
-
-Then, in a web server or cloud function, create a route which generates and
-returns a token. In general, you will want to protect the URL that generates
-your token using your own user authentication and authorization:
-
-```javascript
-app.use((req, res, next) => {
+app.get("/auth/cube-token", (req, res) => {
   if (!req.user) {
-    res.redirect("/login")
+    res.sendStatus(401)
     return
   }
 
-  next()
-})
+  const token = jwt.sign(
+    { user_id: req.user.id, tenant_id: req.user.tenantId },
+    process.env.CUBEJS_API_SECRET,
+    { expiresIn: "1d" }
+  )
 
-app.get("/auth/cubejs-token", (req, res) => {
-  res.json({
-    // Take note: Cube expects the JWT payload to contain an object!
-    token: jwt.sign(req.user, process.env.CUBEJS_API_SECRET, {
-      expiresIn: "1d"
-    })
-  })
+  res.json({ token })
 })
 ```
 
-Then, on the client side, (assuming the user is signed in), fetch a token from
-the web server:
+For other languages, pick a library on [jwt.io][link-jwt-libs].
+
+In your front-end app, pass a function that fetches the token to the
+[JavaScript SDK][ref-js-sdk]. The SDK calls the function before each request:
 
 ```javascript
-let apiTokenPromise
+import cube from "@cubejs-client/core"
 
 const cubeApi = cube(
-  () => {
-    if (!apiTokenPromise) {
-      apiTokenPromise = fetch(`${API_URL}/auth/cubejs-token`)
-        .then((res) => res.json())
-        .then((r) => r.token)
-    }
-    
-    return apiTokenPromise
-  },
-  {
-    apiUrl: `${API_URL}/cubejs-api/v1`
-  }
+  () => fetch("/auth/cube-token").then((res) => res.json()).then((r) => r.token),
+  { apiUrl: "https://<YOUR_CUBE_HOST>/cubejs-api/v1" }
 )
 ```
 
-You can optionally store this token in local storage or in a cookie, so that you
-can then use it to query the Cube API.
+To call the API directly, send the token in the `Authorization` header of a request to
+the [`/v1/load` endpoint][ref-rest-load]:
 
-## Using JSON Web Key Sets
+```bash
+curl \
+  -H "Authorization: <TOKEN>" \
+  -G --data-urlencode 'query={"measures":["orders.count"]}' \
+  https://<YOUR_CUBE_HOST>/cubejs-api/v1/load
+```
 
-<Info>
+### Rotate the API secret
 
-Looking for a guide on how to connect a specific identity provider? Check out
-our recipes for using [Auth0][ref-recipe-auth0] or [AWS
-Cognito][ref-recipe-cognito] with Cube.
+To replace the secret without rejecting tokens that clients already hold, list the old
+and the new secret in [`CUBEJS_API_SECRETS`][ref-env-api-secrets]. Cube accepts a token
+signed with any of them:
 
-</Info>
+```dotenv
+CUBEJS_API_SECRETS=old-secret,new-secret
+```
 
-As mentioned previously, Cube supports verifying JWTs using industry-standard
-JWKS. The JWKS can be provided either from a URL, or as a JSON object conforming
-to [JWK specification RFC 7517 Section 4][link-jwk-ref], encoded as a string.
+Sign new tokens with the new secret. Once the tokens signed with the old one have
+expired, remove it from the list.
+
+## Accept tokens from an identity provider {#using-json-web-key-sets}
+
+If your users sign in with an identity provider, such as Auth0, AWS Cognito, Okta or
+Microsoft Entra ID, your app can send the provider's tokens to Cube as they are. Point
+Cube at the provider's [JSON Web Key Set][link-jwk-ref] (JWKS), and check the claims
+that tie a token to your app:
+
+```dotenv
+CUBEJS_JWK_URL=https://<IDP_DOMAIN>/.well-known/jwks.json
+CUBEJS_JWT_AUDIENCE=<AUDIENCE>
+CUBEJS_JWT_ISSUER=https://<IDP_DOMAIN>/
+CUBEJS_JWT_ALGS=RS256
+```
 
 <Warning>
 
-Once a key is configured with `jwt.key`, `jwt.jwkUrl`,
-[`CUBEJS_JWT_KEY`](/reference/configuration/environment-variables#cubejs_jwt_key), or
-[`CUBEJS_JWK_URL`](/reference/configuration/environment-variables#cubejs_jwk_url),
-Cube verifies tokens only against that key. Tokens signed with
-[`CUBEJS_API_SECRET`](/reference/configuration/environment-variables#cubejs_api_secret)
-or [`CUBEJS_API_SECRETS`](/reference/configuration/environment-variables#cubejs_api_secrets)
-are rejected with `403 Invalid token`; there is no fallback to the API secret.
-When using a JWKS URL, each token must also carry a `kid` header that matches a
-key in the set.
-
-To accept both kinds of tokens, write a custom [`check_auth`][ref-config-check-auth]
-that verifies each token against the right key.
-
-In the Cube cloud platform, [personal Core Data API tokens][ref-personal-token]
-keep working with JWKS configured: they are validated by the platform before
-JWT verification runs.
+Once you set `CUBEJS_JWK_URL` or `CUBEJS_JWT_KEY`, Cube verifies tokens only against
+that key, and rejects tokens signed with `CUBEJS_API_SECRET` or `CUBEJS_API_SECRETS`.
+To accept both kinds of tokens during a migration, verify them in a [custom
+`check_auth`](#verify-tokens-your-own-way). [Personal Core Data API
+tokens][ref-personal-token] aren't JWTs, so this doesn't affect them.
 
 </Warning>
 
-### Using a key as a JSON string
+Take the values from your provider's documentation: the key set URL, the issuer
+exactly as it appears in the provider's tokens, and the audience your app requests
+tokens for.
 
-Add the following to your `cube.js` configuration file:
+- [`CUBEJS_JWK_URL`][ref-env-jwk-url] is where Cube downloads the provider's public
+  keys. Each token must carry a `kid` header that names one of them. Cube caches the
+  key set for as long as the response's `Cache-Control` header allows, or 5 minutes
+  without one. When a token names a key that isn't in the cached set, Cube downloads
+  the set again, at most once a minute, so the provider can rotate its keys without a
+  restart.
+- [`CUBEJS_JWT_AUDIENCE`][ref-env-jwt-audience],
+  [`CUBEJS_JWT_ISSUER`][ref-env-jwt-issuer] and
+  [`CUBEJS_JWT_SUBJECT`][ref-env-jwt-subject] reject tokens whose `aud`, `iss` or `sub`
+  claim doesn't match. Set at least the audience and the issuer: otherwise Cube accepts
+  any token the provider signed, including tokens issued for other apps.
+  `CUBEJS_JWT_ISSUER` takes a comma-separated list.
+- [`CUBEJS_JWT_ALGS`][ref-env-jwt-algs] limits the algorithms Cube accepts.
+
+The guides for [Auth0][ref-recipe-auth0] and [AWS Cognito][ref-recipe-cognito] show
+the values for those providers.
+
+To verify tokens against one key instead of a key set, set
+[`CUBEJS_JWT_KEY`][ref-env-jwt-key] to a PEM-encoded public key, or to a shared secret
+for `HS256` tokens.
+
+You can also set all of these options with the [`jwt`][ref-config-jwt] option in the
+configuration file.
+
+### Use claims from a namespace
+
+Some providers put custom claims under a namespace: one claim, named with a URL, that
+holds an object with your claims. Cube puts the whole payload in the security context,
+so move the claims to its top level with
+[`extend_context`][ref-config-extend-context]. Then `query_rewrite`, access policies and
+`COMPILE_CONTEXT` read them as usual:
 
 ```javascript
 module.exports = {
-  jwt: {
-    key: "<JWK_AS_STRING>"
+  extendContext: ({ securityContext }) => ({
+    securityContext: {
+      ...securityContext,
+      ...securityContext?.["https://myapp.example.com/"]
+    }
+  })
+}
+```
+
+## Verify tokens your own way
+
+When a token isn't a JWT that Cube can verify, such as a session ID or a token that
+you check with your own auth service, write a [`check_auth`][ref-config-check-auth]
+function. It replaces Cube's verification. Return the security context in the
+`security_context` field, or throw an error to reject the request:
+
+```javascript
+module.exports = {
+  checkAuth: async (req, token) => {
+    const user = await myAuthService.verify(token)
+
+    if (!user) {
+      throw new Error("Access denied")
+    }
+
+    return {
+      security_context: { user_id: user.id, tenant_id: user.tenantId }
+    }
   }
 }
 ```
 
-Or configure the same using environment variables:
+## Development mode
 
-```dotenv
-CUBEJS_JWT_KEY='<JWK_AS_STRING>'
-```
+<Warning>
 
-### Using a key from a URL
+In [development mode][ref-env-dev-mode] (`CUBEJS_DEV_MODE=true`), Cube doesn't require a
+token. A valid token still sets the security context, but a request without a token,
+or with a token that fails verification, runs with an empty security context instead
+of failing. Development mode also exposes Playground's endpoints, which issue valid
+tokens with any security context without authentication. Use it only on your own
+machine, never in production.
 
-<Info>
+</Warning>
 
-When using a URL to fetch the JWKS, Cube will automatically cache the response,
-re-use it and update if a key rotation has occurred.
+Test your identity provider's tokens with development mode off.
 
-</Info>
+## Troubleshooting
 
-Add the following to your `cube.js` configuration file:
+### `403` with `Invalid token`
 
-```javascript
-module.exports = {
-  jwt: {
-    jwkUrl: "<URL_TO_JWKS_JSON>"
-  }
-}
-```
+Cube writes why it rejected the token to its log, for example `jwt audience invalid. expected:
+<AUDIENCE>`, `jwt expired`, or `JWT without kid inside headers`. Compare the claims in
+the token with your settings: decode it with the [jwt.io debugger][link-jwt-io-debug].
 
-Or configure the same using environment variables:
+### `403` with `Authorization header isn't set`
 
-```dotenv
-CUBEJS_JWK_URL='<URL_TO_JWKS_JSON>'
-```
+The request has no token. Check that your app sends it in the `Authorization` header.
 
-### Verifying claims
+## Limitations
 
-Cube can also verify the audience, subject and issuer claims in JWTs. Similarly
-to JWK configuration, these can also be configured in the `cube.js`
-configuration file:
-
-```javascript
-module.exports = {
-  jwt: {
-    audience: "<AUDIENCE_FROM_IDENTITY_PROVIDER>",
-    issuer: ["<ISSUER_FROM_IDENTITY_PROVIDER>"],
-    subject: "<SUBJECT_FROM_IDENTITY_PROVIDER>"
-  }
-}
-```
-
-Using environment variables:
-
-```dotenv
-CUBEJS_JWT_AUDIENCE='<AUDIENCE_FROM_IDENTITY_PROVIDER>'
-CUBEJS_JWT_ISSUER='<ISSUER_FROM_IDENTITY_PROVIDER>'
-CUBEJS_JWT_SUBJECT='<SUBJECT_FROM_IDENTITY_PROVIDER>'
-```
-
-### Custom claims namespace
-
-Cube can also extract claims defined in custom namespaces. Simply specify the
-namespace in your `cube.js` configuration file:
-
-```javascript
-module.exports = {
-  jwt: {
-    claimsNamespace: "my-custom-namespace"
-  }
-}
-```
-
+- In Cube Core, an error thrown from `check_auth` returns a `500` response instead of
+  `403` ([#8136](https://github.com/cube-js/cube/issues/8136)).
 
 [wiki-jwt]: https://en.wikipedia.org/wiki/JSON_Web_Token
-[link-jwt-docs]: https://github.com/auth0/node-jsonwebtoken#token-expiration-exp-claim
-[link-jwt-libs]: https://jwt.io/#libraries-io
-[link-jwk-ref]: https://tools.ietf.org/html/rfc7517#section-4
+[link-jsonwebtoken]: https://www.npmjs.com/package/jsonwebtoken
+[link-jwt-libs]: https://jwt.io/libraries
+[link-jwk-ref]: https://tools.ietf.org/html/rfc7517#section-5
+[link-jwt-io-debug]: https://jwt.io/#debugger-io
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
+[ref-js-sdk]: /reference/javascript-sdk
+[ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-config-check-auth]: /reference/configuration/config#check_auth
+[ref-config-query-rewrite]: /reference/configuration/config#query_rewrite
+[ref-row-level-security]: /docs/data-modeling/access-control/row-level-security
 [ref-config-jwt]: /reference/configuration/config#jwt
+[ref-config-extend-context]: /reference/configuration/config#extend_context
 [ref-recipe-auth0]: /embedding/authentication/auth0
 [ref-recipe-cognito]: /embedding/authentication/aws-cognito
-[ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-env-api-secret]: /reference/configuration/environment-variables#cubejs_api_secret
+[ref-env-api-secrets]: /reference/configuration/environment-variables#cubejs_api_secrets
+[ref-env-jwk-url]: /reference/configuration/environment-variables#cubejs_jwk_url
+[ref-env-jwt-key]: /reference/configuration/environment-variables#cubejs_jwt_key
+[ref-env-jwt-algs]: /reference/configuration/environment-variables#cubejs_jwt_algs
+[ref-env-jwt-audience]: /reference/configuration/environment-variables#cubejs_jwt_audience
+[ref-env-jwt-issuer]: /reference/configuration/environment-variables#cubejs_jwt_issuer
+[ref-env-jwt-subject]: /reference/configuration/environment-variables#cubejs_jwt_subject
+[ref-env-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode

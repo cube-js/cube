@@ -1,113 +1,183 @@
 ---
 title: Configuration
-description: Configure model-level query defaults for a Cube deployment — query time zone, row limits, and query timeout.
+description: Set the defaults and guardrails every query in a deployment runs with — time zone, row limits, query timeout, and auto-run.
 ---
 
-The **Model configuration** section in deployment settings is where you set
-model-level defaults that every query in a [deployment][ref-deployment-types]
-inherits unless it overrides them explicitly: the query time zone, default
-and maximum row limits, and the per-query timeout.
+The **Model configuration** section of a deployment's settings sets the defaults
+and guardrails that every query in the [deployment][ref-deployment-types] runs
+with. Use it to pick the time zone that days are cut in, cap how many rows a
+query returns, stop queries that run too long, and choose whether Explore and
+workbooks run queries as you build them.
+
+To open it, go to **Settings → Configuration** in the deployment and find the
+**Model configuration** section at the top.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/configuration/configuration-page-light.png" alt="Deployment Configuration page with the Model configuration section: Default time zone, Default row limit, Maximum row limit, Query timeout and Auto-run queries" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/configuration/configuration-page-dark.png" alt="Deployment Configuration page with the Model configuration section: Default time zone, Default row limit, Maximum row limit, Query timeout and Auto-run queries" />
 </Frame>
 
-To open it, go to **Settings** → **Configuration** in the deployment
-sidebar.
+Each setting writes an environment variable, and the section shows its name
+under the field. This section is the only place to change these variables: once
+set, they show on the [Environment variables][ref-env-vars-page] page under
+**Managed configuration**, where you can't edit them. If one of them was set on
+that page before, its field here shows the value, and you change it here. A
+field left empty, or set to its default, removes its variable, so Cube uses the
+built-in default.
 
-<Note>
+## Prerequisites
 
-Model Configuration is a curated, typed UI for the most common
-model-level environment variables. Anything set here can also be set
-through the [Environment Variables][ref-env-vars] page directly.
-
-</Note>
+You need the **Manage secrets** or **Manage deployments (account-wide)**
+[permission][ref-custom-roles] to see and change this section.
 
 ## Default time zone
 
-The time zone used to interpret and return time dimensions when a query
-doesn't specify one. Accepts any TZ database name, such as
-`America/Los_Angeles` or `Europe/Berlin`. Defaults to `UTC`.
+The time zone a query runs in when it doesn't specify one. It decides which rows
+fall into which day, week or month, and what relative date ranges such as
+`today` or `last 7 days` mean. Pick the zone where most of your readers work, so
+that daily totals and "today" match their day.
 
-Backed by the
-[`CUBEJS_DEFAULT_TIMEZONE`](/reference/configuration/environment-variables#cubejs_default_timezone)
-environment variable. See [time zone][ref-time-zone] in the queries
-reference for how Cube applies it to time dimensions and date ranges.
+Pick a zone from the list. The default is `UTC`.
+
+When [user time zones][ref-time-zones] are turned on, a zone resolved for the
+account, the user, the dashboard or the embed takes precedence over this
+default.
+
+Environment variable: [`CUBEJS_DEFAULT_TIMEZONE`][ref-env-default-timezone].
 
 ## Default row limit
 
-The [row limit][ref-row-limit] applied to a query when it doesn't include
-an explicit `LIMIT`. Defaults to `10,000`.
+The most rows a [REST (JSON) API][ref-rest-api] or [GraphQL
+API][ref-graphql-api] query returns when it doesn't set a row limit. A
+workbook's [Source SQL tab][ref-source-sql-tabs] with an empty **Row limit**
+uses it too, and a new semantic query in a [workbook][ref-workbooks-limiting]
+starts with this value as its **Row limit**. Lower it to keep accidental "select everything" queries small.
+Raise it if readers often get cut-off results from queries that don't set a
+limit.
 
-Lower this if most of your dashboards aggregate to a small number of rows
-and you want to catch run-away "select everything" queries earlier. Raise
-it if you're frequently truncating legitimate result sets.
+The value is a positive whole number. The default is `10000`. If it's higher than
+the [maximum row limit](#maximum-row-limit), queries without a row limit use the
+maximum instead.
 
-Backed by
-[`CUBEJS_DB_QUERY_DEFAULT_LIMIT`](/reference/configuration/environment-variables#cubejs_db_query_default_limit).
+The [SQL API][ref-sql-api] doesn't use this default. A SQL API query without a
+`LIMIT` returns up to the maximum row limit, or up to
+[`CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT`][ref-env-non-streaming-limit] if
+it's lower. In [streaming mode][ref-sql-api-streaming], it returns every row.
+
+Environment variable: [`CUBEJS_DB_QUERY_DEFAULT_LIMIT`][ref-env-default-limit].
+See [Row limit][ref-row-limit] for how each API applies it.
 
 ## Maximum row limit
 
-The hard cap on row count for any query. Any explicit `LIMIT` is reduced
-to this value, regardless of what the client requested. Defaults to
-`50,000`.
+The most rows a query can return. A SQL API query in [streaming
+mode][ref-sql-api-streaming] can return more.
 
-This is the guardrail that protects the deployment from out-of-memory
-crashes and accidental full-table extracts.
+The value is a positive whole number. The default is `50000`.
+
+What happens to a query that asks for more rows depends on where it runs. A
+REST (JSON) API or GraphQL API query that asks for more rows fails with the
+error `The query limit has been exceeded.` In a workbook, a larger **Row
+limit** is reduced to the maximum. In the SQL API, a larger `LIMIT` is reduced
+to the maximum, or to `CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT` if that is
+lower. In [streaming mode][ref-sql-api-streaming], the SQL API doesn't reduce
+the `LIMIT`.
+
+To let clients get more rows in one query, raise the maximum. Or fetch rows in
+pages with [pagination][ref-pagination].
 
 <Warning>
 
-Raising the maximum row limit can cause out-of-memory crashes and makes
-the deployment more vulnerable to denial-of-service attacks if the APIs
-are exposed to untrusted clients. Increase it only when you have a
-specific use case that requires it.
+Raising the maximum row limit can cause out-of-memory crashes. If your APIs are
+open to untrusted clients, it also makes denial-of-service attacks easier.
 
 </Warning>
 
-Backed by
-[`CUBEJS_DB_QUERY_LIMIT`](/reference/configuration/environment-variables#cubejs_db_query_limit).
-[SQL API][ref-sql-api] queries running in streaming mode can exceed this
-cap by design.
+Environment variable: [`CUBEJS_DB_QUERY_LIMIT`][ref-env-limit].
 
 ## Query timeout
 
-The per-query timeout applied to the upstream data source. Accepts a
-duration string (`10m`, `30s`, `2h`) or a plain number of seconds.
-Defaults to `10m`.
+How long Cube waits for a query to a data source. When the time runs out, Cube
+cancels the query and returns an error. The timeout also applies to the queries
+that build [pre-aggregations][ref-pre-aggregations], within the limits under
+[Limitations](#limitations). Set it above your slowest
+legitimate query, so that runaway queries stop instead of holding your data
+source's resources.
 
-If a query exceeds this timeout, Cube cancels it and returns an error to
-the client. Tune this based on the slowest legitimate query you expect to
-run against the data source.
+The value is a whole number of seconds, such as `600`, or a whole number followed
+by `s`, `m` or `h`, such as `30s`, `10m` or `2h`. The default is `10m`.
 
-Backed by
-[`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout).
+Environment variable: [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-timeout].
 
-## Auto-run
+## Auto-run queries {#auto-run}
 
-The deployment-wide default for whether [Explore][ref-explore] and
-[Workbooks][ref-workbooks] tabs run their query automatically as you build it,
-or wait for you to click **Run query**. Defaults to on.
+Whether [Explore][ref-explore] and [workbook][ref-workbooks] tabs run the query
+each time you change it, or wait until you click **Run**. Turn it off when your
+queries are slow or expensive, so that each edit doesn't send a query to the
+data source.
 
-A semantic view's [`meta.auto_run`][ref-view-auto-run] setting and a user's
-own per-tab toggle both take precedence over this deployment default.
+The switch is on by default.
 
-Backed by
-[`CUBEJS_AUTO_RUN_MODE`](/reference/configuration/environment-variables#cubejs_auto_run_mode).
+A view's [`meta.auto_run`][ref-view-auto-run] setting takes precedence over
+this switch, and the auto-run toggle a user sets in a tab
+takes precedence over both.
+
+Environment variable: [`CUBEJS_AUTO_RUN_MODE`][ref-env-auto-run].
 
 ## Applying changes
 
-Saving Model Configuration restarts the deployment's development-mode
-worker so the new values take effect immediately for the
-[development environment][ref-environments-dev]. Production environments
-pick up the changes on the next build or deploy.
+Once you change a setting, **Apply** and **Discard** appear next to the section
+title. Click **Apply** to save your changes. Cube redeploys the [production
+environment][ref-environments-prod] with its current build, so production uses
+the new values without a new build. Cube also restarts the [development
+environment][ref-environments-dev] of the branch you have open.
+
+## Limitations
+
+- With [multiple data sources][ref-multiple-data-sources], the Athena,
+  BigQuery, ClickHouse, Pinot, Postgres, Redshift, Materialize, CrateDB, Presto,
+  Trino and Snowflake drivers of a named data source read
+  `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, which defaults to `10m`. A query timeout
+  above 10 minutes doesn't reach them. This section doesn't manage that
+  variable, so set it for each named data source on the [Environment
+  variables][ref-env-vars-page] page.
+- If pre-aggregations are built with [separate
+  credentials][ref-pre-aggregations-credentials], a build is cancelled at the
+  query timeout. With the same drivers, a lower
+  `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` cancels it sooner. For a named data
+  source, that variable is `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`.
+  It defaults to `10m`, and this section doesn't manage it. To let such a build run longer, raise
+  both: the variable on the [Environment variables][ref-env-vars-page] page,
+  and the query timeout here.
+- A query that loads pre-aggregation data into Cube Store stops after 20
+  minutes, whatever the query timeout. If a build hits this limit, split the
+  pre-aggregation into [partitions][ref-partitions], or use an [export
+  bucket][ref-heavy-pre-aggregations].
 
 [ref-deployment-types]: /admin/deployment/deployment-types
-[ref-env-vars]: /reference/configuration/environment-variables
-[ref-time-zone]: /reference/core-data-apis/queries#time-zone
-[ref-row-limit]: /reference/core-data-apis/queries#row-limit
+[ref-env-vars-page]: /admin/deployment#environment-variables
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-time-zones]: /admin/time-zones
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-sql-api]: /reference/core-data-apis/sql-api
-[ref-environments-dev]: /admin/deployment/environments#development-environments
+[ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[ref-row-limit]: /reference/core-data-apis/queries#row-limit
+[ref-pagination]: /recipes/core-data-api/pagination
+[ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
+[ref-pre-aggregations-credentials]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
+[ref-partitions]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-heavy-pre-aggregations]: /docs/pre-aggregations/running-in-production#heavy-pre-aggregations
 [ref-explore]: /docs/explore-analyze/explore
 [ref-workbooks]: /docs/explore-analyze/workbooks/querying-data
+[ref-workbooks-limiting]: /docs/explore-analyze/workbooks/querying-data#limiting
+[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#row-limit
 [ref-view-auto-run]: /reference/data-modeling/view#auto_run
+[ref-environments-prod]: /admin/deployment/environments#production-environment
+[ref-environments-dev]: /admin/deployment/environments#development-environments
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-env-default-timezone]: /reference/configuration/environment-variables#cubejs_default_timezone
+[ref-env-default-limit]: /reference/configuration/environment-variables#cubejs_db_query_default_limit
+[ref-env-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit
+[ref-env-non-streaming-limit]: /reference/configuration/environment-variables#cubesql_non_streaming_query_max_row_limit
+[ref-env-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
+[ref-env-auto-run]: /reference/configuration/environment-variables#cubejs_auto_run_mode

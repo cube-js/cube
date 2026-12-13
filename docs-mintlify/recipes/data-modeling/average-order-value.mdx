@@ -1,26 +1,29 @@
 ---
 title: Calculating average order value
-description: Define AOV as a single measure when its numerator and denominator live in the same cube, or in two fact tables at different grains.
+description: Define average order value as one measure, whether revenue and orders come from the same cube or from two fact tables at different grains.
 ---
 
 ## Use case
 
-Average order value (AOV) — sometimes called basket size — is revenue divided by
-the number of orders. It looks like a one-line calculation, but where the two
-parts live decides how it is modeled:
+Average order value (AOV) is revenue divided by the number of orders. You can
+use it to track how much customers spend per order by region or product
+category.
 
-- **[Same cube](#same-cube)** — both parts are measures of one fact table.
-- **[Two fact tables](#across-two-fact-tables)** — revenue is aggregated at one
-  grain (say, day/item/location) and orders are counted at another (transaction
-  lines). This is the common shape in retail models.
+Define AOV as a ratio of two measures, so Cube divides after it aggregates
+each part. How you model it depends on where the parts live:
 
-In both cases AOV is a ratio of two aggregates, so it must be computed _after_
-its parts are aggregated — never as a row-level `amount / orders` expression.
+- **[In one cube](#same-cube):** both are measures of one fact table, such as
+  `orders`.
+- **[In two fact tables](#across-two-fact-tables):** revenue comes from a table
+  of daily sales, and orders are counted in a table of order lines. This is
+  common in retail models.
 
-## Same cube
+## Data modeling
 
-When both parts are measures of the same cube, define AOV as a calculated
-measure that divides them:
+### Revenue and orders in one cube {#same-cube}
+
+When both parts are measures of one cube, define AOV as a [calculated
+measure][ref-calculated-measures] of that cube:
 
 <CodeGroup>
 
@@ -45,7 +48,7 @@ cubes:
         type: count
 
       - name: average_order_value
-        sql: "{revenue} / NULLIF({count}, 0)"
+        sql: "1.0 * {revenue} / NULLIF({count}, 0)"
         type: number
         format: currency
 ```
@@ -63,7 +66,7 @@ cube(`orders`, {
     count: { type: `count` },
 
     average_order_value: {
-      sql: `${revenue} / NULLIF(${count}, 0)`,
+      sql: `1.0 * ${revenue} / NULLIF(${count}, 0)`,
       type: `number`,
       format: `currency`
     }
@@ -73,49 +76,56 @@ cube(`orders`, {
 
 </CodeGroup>
 
-`NULLIF` guards the division so a group with no orders returns `NULL` rather
-than failing.
+`1.0 *` avoids integer division, and `NULLIF` avoids division by zero. A ratio
+of `sum` and `count` is [additive][ref-additivity], so a rollup with `revenue`
+and `count` can serve AOV at any level of detail. An `avg` measure of `amount`
+gives the same value in a query, but it isn't additive.
 
-## Across two fact tables
+### Revenue and orders in two fact tables {#across-two-fact-tables}
 
-Retail models usually split the two parts. Sales dollars come from a
-pre-aggregated daily table (`item_location_sales`, one row per day, item and
-location), while the transaction count comes from the line-item table
-(`sales_line_item`, one row per transaction line). The two never join to each
-other — they meet through shared `items`, `locations` and `dates` cubes, which
-makes this a [multi-fact query][ref-multi-fact-views].
+When revenue and orders are in two fact tables that don't join to each other,
+define each part as a measure of its own cube. Then define AOV as a measure
+that divides them, on one of the fact cubes or on the view that includes both
+(see [where to put the measure](#where-to-put-the-measure)). Cube aggregates
+each fact on its own, joins the results on the query's dimensions, and then
+divides.
 
-<Warning>
+Put a rule about which orders to count, such as only completed ones, into the
+order count's [`filters`][ref-measure-filters]. Then every view that includes
+the measure applies it.
 
-Multi-fact views and multi-stage measures are powered by Tesseract, the
-[next-generation data modeling engine][link-tesseract]. In versions before
-v1.7.0, it was not enabled by default.
+In this retail model, the two facts are at different grains:
 
-</Warning>
+- `daily_sales` has one row per day, product and store, with the revenue of
+  completed orders.
+- `order_lines` has one row per order line. An order with three products has
+  three lines.
 
-### 1. Define each part on the cube that owns it
+Both facts join to the `products`, `stores` and `dates` cubes. `products` has
+an `id` primary key and a `category` dimension. `stores` has an `id` primary
+key and a `region` dimension. `dates` is a table of days, as in [multi-fact
+views][ref-multi-fact-views].
 
-The denominator counts distinct transactions and excludes exchanges and
-non-store channels. Write that logic once, as measure
-[`filters`][ref-measure-filters] on the line-item cube, so every consumer picks
-it up by including the measure — never restate it per view:
+`order_count` counts distinct completed orders, to match the revenue.
+`order_lines` owns AOV, which divides the revenue of `daily_sales` by
+`order_count`:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: sales_line_item
-    sql_table: sales_line_item
+  - name: order_lines
+    sql_table: order_lines
 
     joins:
-      - name: items
-        sql: "{CUBE}.item_id = {items.id}"
+      - name: products
+        sql: "{CUBE}.product_id = {products.id}"
         relationship: many_to_one
-      - name: locations
-        sql: "{CUBE}.location_id = {locations.id}"
+      - name: stores
+        sql: "{CUBE}.store_id = {stores.id}"
         relationship: many_to_one
       - name: dates
-        sql: "DATE_TRUNC('day', {CUBE}.sold_at) = {dates.date}"
+        sql: "DATE_TRUNC('day', {CUBE}.ordered_at) = {dates.date}"
         relationship: many_to_one
 
     dimensions:
@@ -125,25 +135,30 @@ cubes:
         primary_key: true
 
     measures:
-      - name: transactions_without_returns
-        sql: transaction_id
+      - name: order_count
+        sql: order_id
         type: count_distinct
         filters:
-          - sql: "{CUBE}.transaction_type <> 'EXCHANGE'"
-          - sql: "{CUBE}.fulfillment_channel_group IN ('IN_STORE', 'SHIP_FROM_STORE')"
+          - sql: "{CUBE}.status = 'completed'"
 
-  - name: item_location_sales
-    sql_table: item_location_sales
+      - name: average_order_value
+        type: number
+        format: currency
+        multi_stage: true
+        sql: "1.0 * {daily_sales.revenue} / NULLIF({order_count}, 0)"
+
+  - name: daily_sales
+    sql_table: daily_sales
 
     joins:
-      - name: items
-        sql: "{CUBE}.item_id = {items.id}"
+      - name: products
+        sql: "{CUBE}.product_id = {products.id}"
         relationship: many_to_one
-      - name: locations
-        sql: "{CUBE}.location_id = {locations.id}"
+      - name: stores
+        sql: "{CUBE}.store_id = {stores.id}"
         relationship: many_to_one
       - name: dates
-        sql: "DATE_TRUNC('day', {CUBE}.date) = {dates.date}"
+        sql: "{CUBE}.date = {dates.date}"
         relationship: many_to_one
 
     dimensions:
@@ -153,27 +168,27 @@ cubes:
         primary_key: true
 
     measures:
-      - name: sales_amount
-        sql: sales_amount
+      - name: revenue
+        sql: amount
         type: sum
         format: currency
 ```
 
 ```javascript title="JavaScript"
-cube(`sales_line_item`, {
-  sql_table: `sales_line_item`,
+cube(`order_lines`, {
+  sql_table: `order_lines`,
 
   joins: {
-    items: {
-      sql: `${CUBE}.item_id = ${items.id}`,
+    products: {
+      sql: `${CUBE}.product_id = ${products.id}`,
       relationship: `many_to_one`
     },
-    locations: {
-      sql: `${CUBE}.location_id = ${locations.id}`,
+    stores: {
+      sql: `${CUBE}.store_id = ${stores.id}`,
       relationship: `many_to_one`
     },
     dates: {
-      sql: `DATE_TRUNC('day', ${CUBE}.sold_at) = ${dates.date}`,
+      sql: `DATE_TRUNC('day', ${CUBE}.ordered_at) = ${dates.date}`,
       relationship: `many_to_one`
     }
   },
@@ -183,31 +198,35 @@ cube(`sales_line_item`, {
   },
 
   measures: {
-    transactions_without_returns: {
-      sql: `transaction_id`,
+    order_count: {
+      sql: `order_id`,
       type: `count_distinct`,
-      filters: [
-        { sql: `${CUBE}.transaction_type <> 'EXCHANGE'` },
-        { sql: `${CUBE}.fulfillment_channel_group IN ('IN_STORE', 'SHIP_FROM_STORE')` }
-      ]
+      filters: [{ sql: `${CUBE}.status = 'completed'` }]
+    },
+
+    average_order_value: {
+      type: `number`,
+      format: `currency`,
+      multi_stage: true,
+      sql: `1.0 * ${daily_sales.revenue} / NULLIF(${order_count}, 0)`
     }
   }
 })
 
-cube(`item_location_sales`, {
-  sql_table: `item_location_sales`,
+cube(`daily_sales`, {
+  sql_table: `daily_sales`,
 
   joins: {
-    items: {
-      sql: `${CUBE}.item_id = ${items.id}`,
+    products: {
+      sql: `${CUBE}.product_id = ${products.id}`,
       relationship: `many_to_one`
     },
-    locations: {
-      sql: `${CUBE}.location_id = ${locations.id}`,
+    stores: {
+      sql: `${CUBE}.store_id = ${stores.id}`,
       relationship: `many_to_one`
     },
     dates: {
-      sql: `DATE_TRUNC('day', ${CUBE}.date) = ${dates.date}`,
+      sql: `${CUBE}.date = ${dates.date}`,
       relationship: `many_to_one`
     }
   },
@@ -217,168 +236,135 @@ cube(`item_location_sales`, {
   },
 
   measures: {
-    sales_amount: { sql: `sales_amount`, type: `sum`, format: `currency` }
+    revenue: { sql: `amount`, type: `sum`, format: `currency` }
   }
 })
 ```
 
 </CodeGroup>
 
-Both facts join to the same `items`, `locations` and `dates` cubes. The `dates`
-spine matters: without it the two facts have no common time member to group by,
-since one is keyed by day and the other by timestamp.
+A cube measure that references a measure of a fact it doesn't join to must be
+[`multi_stage`][ref-multi-stage]. `order_lines` and `daily_sales` don't join to
+each other, so without it a query of `average_order_value` fails with
+`Can't find join path to join …`.
 
-### 2. Define AOV on the view
+Both facts group by time through the `dates` cube. A time dimension defined on
+one fact, such as an `ordered_at` dimension of `order_lines`, belongs to that
+fact only, so a query with both facts can't group by it.
 
-AOV can live on the view or on either cube — see [where to put
-it](#where-to-put-the-measure) below. On the view it is a [measure of the
-view][ref-view-measures], marked [`multi_stage`][ref-multi-stage]:
+The view includes both facts, and the `dates`, `products` and `stores` cubes
+at root-level join paths (`stores`, not `order_lines.stores`). So `date`,
+`category` and `region` are shared by both facts, and a query can group by
+them:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 views:
-  - name: retail_analysis
+  - name: store_sales
     cubes:
-      - join_path: item_location_sales
+      - join_path: daily_sales
         includes:
-          - sales_amount
-      - join_path: sales_line_item
+          - revenue
+      - join_path: order_lines
         includes:
-          - transactions_without_returns
+          - order_count
+          - average_order_value
       - join_path: dates
         includes:
           - date
-      - join_path: items
+      - join_path: products
         includes:
-          - department
-      - join_path: locations
+          - category
+      - join_path: stores
         includes:
           - region
-
-    measures:
-      - name: aov_basket
-        type: number
-        format: currency
-        multi_stage: true
-        sql: "{CUBE.sales_amount} / NULLIF({CUBE.transactions_without_returns}, 0)"
 ```
 
 ```javascript title="JavaScript"
-view(`retail_analysis`, {
+view(`store_sales`, {
   cubes: [
     {
-      join_path: item_location_sales,
-      includes: [`sales_amount`]
+      join_path: daily_sales,
+      includes: [`revenue`]
     },
     {
-      join_path: sales_line_item,
-      includes: [`transactions_without_returns`]
+      join_path: order_lines,
+      includes: [`order_count`, `average_order_value`]
     },
     {
       join_path: dates,
       includes: [`date`]
     },
     {
-      join_path: items,
-      includes: [`department`]
+      join_path: products,
+      includes: [`category`]
     },
     {
-      join_path: locations,
+      join_path: stores,
       includes: [`region`]
     }
-  ],
-
-  measures: {
-    aov_basket: {
-      type: `number`,
-      format: `currency`,
-      multi_stage: true,
-      sql: `${CUBE.sales_amount} / NULLIF(${CUBE.transactions_without_returns}, 0)`
-    }
-  }
+  ]
 })
 ```
 
 </CodeGroup>
 
-The shared dimension cubes sit at root-level join paths, so `date`, `department`
-and `region` are common to both facts and can be grouped by.
+### Where to put the measure
 
-### 3. Query it
+Put AOV on one of the fact cubes, as above, to keep [shared logic in
+cubes][ref-views-shared-logic]: every view that includes it computes it the
+same way. You can also query it as
+`order_lines.average_order_value`, and a view can include it without including
+`daily_sales`: Cube still reaches `daily_sales` to compute it.
 
-Querying `aov_basket` by `region` aggregates each fact on its own, stitches the
-two results on the shared dimension, and takes the division over the joined rows:
-
-```sql
--- one aggregating subquery per fact, at the query's grain
-SUM(item_location_sales.sales_amount)                GROUP BY region
-COUNT(DISTINCT CASE WHEN … THEN transaction_id END)  GROUP BY region
--- final stage, once the two are joined on region
-sales_amount / NULLIF(transactions_without_returns, 0)
-```
-
-The measure filters travel into the line-item subquery, so the exchange and
-channel rules are applied exactly where they were defined.
-
-<Note>
-
-`multi_stage: true` is what defers the division until both facts have been
-aggregated. Without it, Cube plans the expression as an ordinary calculated
-measure, looks for a single join tree covering both fact cubes, and fails with
-`Can't find join path to join 'locations', 'item_location_sales',
-'sales_line_item'`.
-
-</Note>
-
-## Where to put the measure
-
-A metric spanning two facts does not have to live on a view. A cube measure may
-reference another cube's measure, which makes it derived rather than owned by
-its cube — the same property a view measure has — so AOV can sit on either fact
-cube instead:
+Put it on the view when the two cubes must not reference each other, for
+example when different teams own them. A [view measure][ref-view-measures]
+references members the view includes, here `revenue` and `order_count`. Cube
+aggregates each of them before it divides, so the view measure needs no
+`multi_stage` (see [combining facts in one measure][ref-multi-fact-measure]).
+Here `order_lines` keeps only `order_count`, and `store_sales` owns AOV:
 
 <CodeGroup>
 
 ```yaml title="YAML"
-cubes:
-  - name: sales_line_item
-    # …
+views:
+  - name: store_sales
+    cubes:
+      - join_path: daily_sales
+        includes:
+          - revenue
+      - join_path: order_lines
+        includes:
+          - order_count
+      # ...
 
     measures:
-      - name: transactions_without_returns
-        sql: transaction_id
-        type: count_distinct
-        filters:
-          - sql: "{CUBE}.transaction_type <> 'EXCHANGE'"
-          - sql: "{CUBE}.fulfillment_channel_group IN ('IN_STORE', 'SHIP_FROM_STORE')"
-
-      - name: aov_basket
+      - name: average_order_value
         type: number
         format: currency
-        multi_stage: true
-        sql: "{item_location_sales.sales_amount} / NULLIF({CUBE.transactions_without_returns}, 0)"
+        sql: "1.0 * {CUBE.revenue} / NULLIF({CUBE.order_count}, 0)"
 ```
 
 ```javascript title="JavaScript"
-cube(`sales_line_item`, {
-  // …
+view(`store_sales`, {
+  cubes: [
+    {
+      join_path: daily_sales,
+      includes: [`revenue`]
+    },
+    {
+      join_path: order_lines,
+      includes: [`order_count`]
+    }
+    // ...
+  ],
 
   measures: {
-    transactions_without_returns: {
-      sql: `transaction_id`,
-      type: `count_distinct`,
-      filters: [
-        { sql: `${CUBE}.transaction_type <> 'EXCHANGE'` },
-        { sql: `${CUBE}.fulfillment_channel_group IN ('IN_STORE', 'SHIP_FROM_STORE')` }
-      ]
-    },
-
-    aov_basket: {
+    average_order_value: {
       type: `number`,
       format: `currency`,
-      multi_stage: true,
-      sql: `${item_location_sales.sales_amount} / NULLIF(${CUBE.transactions_without_returns}, 0)`
+      sql: `1.0 * ${CUBE.revenue} / NULLIF(${CUBE.order_count}, 0)`
     }
   }
 })
@@ -386,28 +372,80 @@ cube(`sales_line_item`, {
 
 </CodeGroup>
 
-Both placements plan identically — the same per-fact subqueries, stitched the
-same way, divided in the same final stage — and `multi_stage` is required either
-way. What differs is reuse and coupling:
+Both placements return the same values, so the query below works with
+either. A view measure is queried only through its view. To reuse it, define
+it on a base view that other views [extend][ref-recipe-reuse-view-measures].
 
-| | On a cube | On a view |
-| --- | --- | --- |
-| Reuse | Defined once; every view including it gets it | Redefined in each view that needs it |
-| Coupling | The cube names the other cube's measure | The cubes stay unaware of each other |
-| Query path | Available as `sales_line_item.aov_basket` too | Only through the view |
+## Query
 
-Prefer the cube when the metric is part of the model that several views expose —
-it keeps [shared logic in cubes][ref-views-shared-logic]. Prefer the view when
-the pairing is a presentation choice for one audience, or when the cubes belong
-to different domains and you would rather not have one reference the other.
+Query AOV and its parts by region, in the [REST (JSON) API][ref-rest-api] or
+the [SQL API][ref-sql-api]:
 
-A cube-owned measure reaches the other fact whether or not the view naming it
-also includes that fact, so a view can expose AOV without exposing
-`sales_amount`.
+<Tabs>
+<Tab title="REST (JSON) API">
 
+```json
+{
+  "measures": [
+    "store_sales.revenue",
+    "store_sales.order_count",
+    "store_sales.average_order_value"
+  ],
+  "dimensions": ["store_sales.region"]
+}
+```
+
+</Tab>
+<Tab title="SQL API">
+
+```sql
+SELECT
+  region,
+  MEASURE(revenue),
+  MEASURE(order_count),
+  MEASURE(average_order_value)
+FROM store_sales
+GROUP BY 1
+```
+
+</Tab>
+</Tabs>
+
+## Result
+
+Each region's AOV is its revenue divided by its number of completed orders:
+
+| region | revenue | order_count | average_order_value |
+| --- | --- | --- | --- |
+| North | 550.00 | 2 | 275.00 |
+| South | 700.00 | 3 | 233.33 |
+
+In the generated SQL, the `order_lines` subquery counts the orders and applies
+the filter, so the filter doesn't affect revenue:
+
+```sql
+WITH
+-- ...
+cte_4 AS (
+  SELECT
+    "stores".region "store_sales__region",
+    COUNT(DISTINCT CASE WHEN ("order_lines".status = 'completed')
+      THEN "order_lines".order_id END) "order_lines__order_count"
+  FROM order_lines AS "order_lines"
+  LEFT JOIN stores AS "stores" ON "order_lines".store_id = "stores".id
+  GROUP BY 1
+)
+-- ...
+```
+
+[ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
+[ref-additivity]: /docs/data-modeling/measures#additivity
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
+[ref-multi-fact-measure]: /docs/data-modeling/multi-fact-views#combining-facts-in-one-measure
 [ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-measure-filters]: /reference/data-modeling/measures#filters
 [ref-view-measures]: /reference/data-modeling/view#measures
 [ref-views-shared-logic]: /docs/data-modeling/views#keep-shared-logic-in-cubes
-[link-tesseract]: https://cube.dev/blog/introducing-tesseract
+[ref-recipe-reuse-view-measures]: /recipes/data-modeling/reusing-view-measures
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-sql-api]: /reference/core-data-apis/sql-api

@@ -10,6 +10,7 @@ import {
   CacheMode,
   LoggerFn,
   extractRequestUUID,
+  WatermarkScope,
 } from '@cubejs-backend/shared';
 import { CubeStoreCacheDriver, CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 import {
@@ -28,6 +29,7 @@ import { LocalCacheDriver } from './LocalCacheDriver';
 import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { LambdaQuery, LoadPreAggregationResult, PreAggregationDescription } from './PreAggregations';
 import type { PreAggregationLoadCache } from './PreAggregationLoadCache';
+import { hasWatermarkParams, type WatermarkQueries } from './Watermarks';
 import {
   getCacheHash,
   evaluateLocalRefreshKey,
@@ -137,6 +139,10 @@ export type QueryBody = {
   useCsvQuery?: boolean;
   lambdaTypes?: TableStructure;
   lambdaQueries?: Record<string, LambdaQuery>;
+  /** The watermark query of each refresh group whose WATERMARKS the query reads, by `cube.group` */
+  watermarks?: WatermarkQueries;
+  /** Keys, with each group, the snapshot whose watermark a query no snapshot table serves reads */
+  watermarkScope?: WatermarkScope;
   forceBuildPreAggregations?: boolean;
   orphanedTimeout?: number;
   metadata?: unknown;
@@ -227,6 +233,9 @@ export class QueryCache {
   protected externalQueue: QueryQueue | null = null;
 
   protected memoryCache: LRUCache<string, CacheEntry>;
+
+  // The watermark values this process last wrote by key, so an unchanged write is skipped
+  protected rememberedWatermarkValues = new LRUCache<string, string>({ max: 10000, ttl: 3600 * 1000 });
 
   protected static readonly IN_MEMORY_CACHE_DISABLE_PERIOD = 5 * 60 * 1000;
 
@@ -564,6 +573,14 @@ export class QueryCache {
 
   public refreshKeyCacheKey(sqlQuery: QueryWithParams, dataSource: string): string {
     return this.queryCacheKey(QueryCache.refreshKeyIdentity(sqlQuery, dataSource));
+  }
+
+  /**
+   * The refresh key's result the cache driver holds, without running its query.
+   */
+  public async cachedRefreshKeyResult(sqlQuery: QueryWithParams, dataSource: string): Promise<unknown | undefined> {
+    const entry = await this.cacheDriver.get<{ result: unknown }>(this.refreshKeyCacheKey(sqlQuery, dataSource));
+    return entry ? entry.result : undefined;
   }
 
   public hasMemoryCacheEntry(redisKey: string): boolean {
@@ -1385,7 +1402,47 @@ export class QueryCache {
     return cachedValue && new Date(cachedValue.time);
   }
 
+  /**
+   * Records the watermarks a query that reads `WATERMARKS` last ran with, by its unreplaced body, so
+   * that its stale-if-slow fallback finds the result before this run has resolved its own.
+   */
+  public async rememberWatermarkValues(placeholderBody: QueryBody, values: QueryBody['values']) {
+    const key = this.watermarkValuesKey(placeholderBody);
+    const serialized = JSON.stringify(values);
+    if (this.rememberedWatermarkValues.get(key) === serialized) {
+      return;
+    }
+
+    const expireSecs = this.getExpireSecs(placeholderBody);
+
+    try {
+      await this.cacheDriver.set(key, values, expireSecs);
+      // Written again before the cache driver's copy expires
+      this.rememberedWatermarkValues.set(key, serialized, { ttl: Math.min(3600, expireSecs / 2) * 1000 });
+    } catch (e) {
+      // Only a later fallback needs it: the query that ran has its result
+      this.logger('Failed to remember watermark values', { error: (e as Error).stack || String(e), requestId: placeholderBody.requestId });
+    }
+  }
+
+  // The placeholders are the same for every context: the watermark queries and scope tell their values apart
+  protected watermarkValuesKey(placeholderBody: QueryBody): string {
+    return this.getKey('SQL_QUERY_WATERMARK_VALUES', getCacheHash(JSON.stringify([
+      QueryCache.queryCacheKey(placeholderBody),
+      placeholderBody.watermarks || null,
+      placeholderBody.watermarkScope || null,
+    ])));
+  }
+
   public async resultFromCacheIfExists(queryBody: QueryBody) {
+    if (hasWatermarkParams(queryBody.values)) {
+      const values = await this.cacheDriver.get<QueryBody['values']>(this.watermarkValuesKey(queryBody));
+      if (!values) {
+        return null;
+      }
+      queryBody = { ...queryBody, values };
+    }
+
     const cacheKey = QueryCache.queryCacheKey(queryBody);
     const cachedValue = await this.cacheDriver.get<CacheEntry>(this.queryCacheKey(cacheKey));
     if (cachedValue) {

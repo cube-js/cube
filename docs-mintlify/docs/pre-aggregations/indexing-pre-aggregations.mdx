@@ -1,0 +1,253 @@
+---
+title: Indexing pre-aggregations
+description: Add regular and aggregating indexes to a pre-aggregation so that frequent queries read only the data they need from Cube Store.
+---
+
+An [index][ref-ref-indexes] is a sorted copy of a pre-aggregation in Cube Store.
+Indexes speed up queries on large pre-aggregations, especially queries that use
+only some of the pre-aggregation's dimensions. Cube Store builds them from the
+data it ingests, so they add build time and storage in Cube Store but no
+queries to your data source. On a pre-aggregation of a few megabytes, indexes
+make little difference.
+
+## How Cube Store uses indexes
+
+Every pre-aggregation has a default index. It sorts by the dimensions in
+alphabetical order of their names, then by the time dimension, then by the
+measures. You can add more indexes in the pre-aggregation's
+[`indexes`][ref-ref-indexes].
+
+Cube Store picks an index for each query ([index
+selection][ref-cubestore-index-selection]). When the query's filters and
+`GROUP BY` match the start of an index, Cube Store reads only a range of it and
+aggregates the sorted rows as it reads them. Otherwise, it scans the whole
+pre-aggregation and aggregates it in a hash table, which is slower.
+
+## Add an index for a query
+
+To make a query read as little data as possible, give it an index whose columns
+come in this order:
+
+1. Dimensions in single-value filters, such as `equals` with one value.
+2. Dimensions in `GROUP BY`. When the query groups by the time dimension with a
+   granularity, the time dimension goes here too, as
+   `<time_dimension>.<granularity>`, even if the query also filters it by a date
+   range.
+3. Everything else the query uses, including dimensions in filters with several
+   values or ranges, and a time dimension that the query only filters.
+
+Add a measure to an index only if queries filter on it and it has few distinct
+values. Indexes for a [`rollup_join`][ref-joining] follow one more rule: the
+join key comes first, after dimensions in single-value filters.
+
+For example, take a pre-aggregation with millions of rows like these:
+
+| timestamp           | product_name  | product_category | zip_code | order_total |
+| ------------------- | ------------- | ---------------- | -------- | ----------- |
+| 2023-01-01 10:00:00 | Keyboard      | Electronics      | 88523    | 1000        |
+| 2023-01-01 10:00:00 | Mouse         | Electronics      | 88523    | 800         |
+| 2023-01-01 10:00:00 | Plastic Chair | Furniture        | 88523    | 2000        |
+| 2023-01-01 11:00:00 | Keyboard      | Electronics      | 88524    | 2000        |
+| 2023-01-01 11:00:00 | Plastic Chair | Furniture        | 88524    | 3000        |
+
+A dashboard runs this query often, with different filter values:
+
+```json
+{
+  "measures": ["orders.order_total"],
+  "dimensions": ["orders.zip_code"],
+  "timeDimensions": [
+    {
+      "dimension": "orders.timestamp",
+      "granularity": "hour",
+      "dateRange": ["2022-12-14T06:00:00.000", "2023-01-13T06:00:00.000"]
+    }
+  ],
+  "filters": [
+    {
+      "member": "orders.product_category",
+      "operator": "equals",
+      "values": ["Electronics"]
+    },
+    {
+      "member": "orders.product_name",
+      "operator": "equals",
+      "values": ["Keyboard", "Mouse"]
+    }
+  ]
+}
+```
+
+`product_category` has a single-value filter, `zip_code` and `timestamp` by
+hour are in `GROUP BY`, and `product_name` has a filter with two values. So the
+index for this query is `product_category`, `zip_code`, `timestamp.hour`,
+`product_name`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    pre_aggregations:
+      - name: main
+        measures:
+          - order_total
+        dimensions:
+          - product_name
+          - product_category
+          - zip_code
+        time_dimension: timestamp
+        granularity: hour
+        indexes:
+          - name: category_zip_product
+            columns:
+              - product_category
+              - zip_code
+              - timestamp.hour
+              - product_name
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  pre_aggregations: {
+    main: {
+      measures: [order_total],
+      dimensions: [product_name, product_category, zip_code],
+      time_dimension: timestamp,
+      granularity: `hour`,
+      indexes: {
+        category_zip_product: {
+          columns: [product_category, zip_code, timestamp.hour, product_name]
+        }
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+The index holds the same rows, sorted by its columns:
+
+| product_category | zip_code | timestamp           | product_name  | order_total |
+| ---------------- | -------- | ------------------- | ------------- | ----------- |
+| Electronics      | 88523    | 2023-01-01 10:00:00 | Keyboard      | 1000        |
+| Electronics      | 88523    | 2023-01-01 10:00:00 | Mouse         | 800         |
+| Electronics      | 88524    | 2023-01-01 11:00:00 | Keyboard      | 2000        |
+| Furniture        | 88523    | 2023-01-01 10:00:00 | Plastic Chair | 2000        |
+| Furniture        | 88524    | 2023-01-01 11:00:00 | Plastic Chair | 3000        |
+
+The `Electronics` rows sit together, already sorted by `zip_code` and hour, so
+the query reads only them and aggregates them as it reads. Without
+`timestamp.hour` in the index, Cube Store would aggregate in a hash table
+instead. To check which index a query uses, run it with
+[`EXPLAIN`][ref-explain].
+
+## Aggregating indexes
+
+An aggregating index stores only its own columns and the pre-aggregation's
+measures, rolled up over every dimension it leaves out. Use one when a wide
+pre-aggregation is often queried by a few of its dimensions, such as a
+dashboard chart that groups by 5 of 50 dimensions. The chart then reads a small,
+already aggregated table.
+
+An aggregating index costs less than a second pre-aggregation for the same
+query. Cube builds each pre-aggregation with its own query to your data source,
+while Cube Store builds every index of a pre-aggregation from data it already
+has. Both add build time in Cube Store.
+
+To define one, set the index [`type`][ref-ref-index-type] to `aggregate`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    pre_aggregations:
+      - name: main
+        # ...
+
+        indexes:
+          - name: category_zip_product
+            columns:
+              - product_category
+              - zip_code
+              - timestamp.hour
+              - product_name
+
+          - name: zip_code_totals
+            columns:
+              - zip_code
+            type: aggregate
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  pre_aggregations: {
+    main: {
+      // ...
+
+      indexes: {
+        category_zip_product: {
+          columns: [product_category, zip_code, timestamp.hour, product_name]
+        },
+
+        zip_code_totals: {
+          columns: [zip_code],
+          type: `aggregate`
+        }
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+For the rows above, `zip_code_totals` holds one row per ZIP code:
+
+| zip_code | order_total |
+| -------- | ----------- |
+| 88523    | 3800        |
+| 88524    | 5000        |
+
+A query can use an aggregating index only when all of these hold:
+
+- Each of its measures is [additive][ref-additivity]: of type `sum`, `count`,
+  `min`, `max` or `count_distinct_approx`. These can be combined from
+  rolled-up rows: the minimum of minimums is the overall minimum. Measures such
+  as `avg` or `count_distinct` can't.
+- Each dimension it uses, to group or to filter, is a column of the index.
+
+Cube Store prefers an aggregating index to a regular one when a query can use
+it. Other queries use a regular index. So, keep regular indexes for the rest of
+your queries next to the aggregating ones. With the indexes above, a query for
+`order_total` by `zip_code` reads `zip_code_totals`, while the dashboard query
+from the previous section reads `category_zip_product`.
+[Cube Store architecture][ref-cubestore-aggregating-indexes] explains how
+aggregating indexes are maintained.
+
+## Compaction
+
+Cube Store writes a newly built pre-aggregation as many small files and merges
+them in the background, which can take from seconds to minutes for large
+partitions. Until then, queries read more files and run slower. [Compaction in detail][ref-cubestore-compaction]
+explains the process.
+
+
+[ref-ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
+[ref-ref-index-type]: /reference/data-modeling/pre-aggregations#type-2
+[ref-additivity]: /docs/data-modeling/measures#additivity
+[ref-explain]: /docs/pre-aggregations/using-pre-aggregations#explain-queries
+[ref-joining]: /docs/pre-aggregations/joining-pre-aggregations#join-two-rollups
+[ref-cubestore-index-selection]: /docs/pre-aggregations/cube-store-architecture#index-selection
+[ref-cubestore-aggregating-indexes]: /docs/pre-aggregations/cube-store-architecture#aggregating-indexes
+[ref-cubestore-compaction]: /docs/pre-aggregations/cube-store-architecture#compaction-in-detail

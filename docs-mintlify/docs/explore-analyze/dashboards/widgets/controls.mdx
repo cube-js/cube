@@ -231,13 +231,17 @@ In the dashboard builder, clicking the warning icon opens the filter's settings,
 
 ### The value list
 
-A string filter's value list shows the dimension's values in alphabetical order. It loads them 100 at a time: the second 100 load as soon as the list opens, and each next 100 load as you scroll toward the end, so you can scroll to any value the dimension holds. When you reach the end before the next values arrive, a *Loading…* row shows below the last value. The values you've selected are listed first.
+A string filter's value list shows the dimension's values in alphabetical order. It loads them 100 at a time: the second 100 load as soon as the list opens, and each next 100 load as you scroll toward the end, up to 10,000 values. The list loads nothing past the 10,000th value, so you reach a value further down by searching for it. When you reach the end before the next values arrive, a *Loading…* row shows below the last value. The values you've selected are listed first.
 
-Typing in the list searches every value of the dimension, not only the ones loaded so far, and its matches load the same way.
+{/* TODO: screenshot — a string filter's open value list with a search typed and its matches listed */}
 
 A filter on a [`switch` dimension](#switch-dimensions) is the exception: it lists every value the data model declares at once, in the declared order.
 
+Typing in the list searches all of the list's values, not only the ones loaded so far. For a [faceted filter](#faceted-filters), those are the values its sources leave. Once you pause typing, Cube runs a query for the values that contain the text, ignoring case. When the list already holds every value it can match, the search runs in your browser and sends no query. That is so once the list has loaded to its end below 10,000 values. It is also so when you extend a search whose matches have all loaded, such as typing `Client 024` after `Client 02`. Whether the search runs in your browser or as a query, the list shows its first 100 matches, and scrolling shows the next 100.
+
 When the next values fail to load, the ones already listed stay, and the bottom of the list reads *Couldn't load more values*. Click **Try again** to load them.
+
+The value list and its search group by the filter's dimension only, with no measure. A [rollup pre-aggregation][ref-pre-aggregations] serves them without querying the data source when its `dimensions` include the filter's dimension and every dimension that narrows the list. For a [faceted filter](#faceted-filters), that is the dimension of each source on the same semantic view, the dimension you [matched](#sources-on-another-semantic-view) each source on another view to, and, while its sources are left at **All**, the dimension of each cross-filter that reaches it. A date source narrows the list with a filter, not a time dimension, so its dimension goes under `dimensions` too, not only under `time_dimension`. See [Matching queries with pre-aggregations][ref-matching-pre-aggregations].
 
 ### When the value list fails to load
 
@@ -296,7 +300,7 @@ A faceted filter shows a facet icon on its title line, so you can tell which fil
 
 In the dashboard builder, the tooltip adds *Click to configure.*, and clicking the icon opens the filter's edit sidebar, where the source picker is. The title line there ends with the widget's settings menu, after the facet icon and any warning icon. On a published dashboard the icon appears only while the pointer is over the filter or keyboard focus is inside it, as a chart's icons appear only while you hover the chart, and it only describes the filter and opens nothing. A source whose [visibility](#visibility) is **Hidden** is counted there rather than named — *Faceted by: Region and 1 hidden filter*, or *Faceted by: 1 hidden filter* when every source is hidden — so the tooltip never names a control the viewer cannot see; a **Disabled** source is named. The dashboard builder names every source, hidden ones included.
 
-On a published dashboard with [cross-filtering][ref-cross-filtering] on, a faceted filter whose picker is at **All** is also narrowed by the viewer's cross-filters, and its tooltip names each as *Status (cross-filter)*. One with entries picked is not; [How cross-filters combine][ref-cross-filters-combine] lists the other exceptions.
+On a published dashboard with [cross-filtering][ref-cross-filtering] on, a faceted filter whose picker is at **All** is also narrowed by the viewer's cross-filters that reach it, so a cross-filter from a chart in a tab narrows only a faceted filter in that tab, and its tooltip names each as *Status (cross-filter)*. One with entries picked is not; [How cross-filters combine][ref-cross-filters-combine] lists the other exceptions.
 
 Deleting a filter takes it out of every source list it is picked in, together with the dimension it was matched to, and a filter left at **All** follows the siblings that remain.
 
@@ -447,7 +451,7 @@ Viewers see a custom granularity by its title, such as **Fiscal Year**, in the s
 
 #### Granularities the data model no longer defines {#granularities-no-longer-defined}
 
-A switcher keeps the granularities it was saved with, even after the data model stops defining one of them, for example once `fiscal_year` is removed from the dimension. Cube never removes such a granularity from the switcher for you. The switcher's dropdown lists it under its name, **Fiscal_year**, greyed out, with "This time granularity is no longer defined in the data model." under it, and it can't be picked. The same holds in a [parent control](#parent)'s and a [dashboard delivery][ref-schedule-control-values]'s **Set to**. A switcher whose [default granularity](#default-granularity) is such a granularity still opens on it, and its charts show the error the data source returns for it instead of data.
+A switcher keeps the granularities it was saved with, even after the data model stops defining one of them, for example once `fiscal_year` is removed from the dimension. Cube never removes such a granularity from the switcher for you. The switcher's dropdown lists it under its name, **Fiscal_year**, greyed out, with "This time granularity is no longer defined in the data model." under it, and it can't be picked. The same holds in a [parent control](#parent)'s **Set to**. A switcher whose [default granularity](#default-granularity) is such a granularity still opens on it, and its charts show the error the data source returns for it instead of data.
 
 <Frame>
   <img
@@ -939,7 +943,7 @@ Elsewhere, an added control counts as follows:
 
 - **Downloads.** A PNG or PDF download with **Control values** on **Current** (the default) shows the added controls with their values, without the add button, **Promote to dashboard** or the ⚙ menu. **Default** leaves them out, and **Custom** lists each one as a row, left out while it is on **Use default**. The [print version][ref-print-version] leaves the widget out as it leaves out every control, and states an added control's value on its summary line as it states a placed one's.
 - **Edit in workbook.** A chart's [**Edit in workbook**](/docs/explore-analyze/dashboards/widgets/charts) carries an added filter into the workbook like a placed one.
-- **Dashboard deliveries.** A [dashboard delivery or alert][ref-schedule-added-controls] opened from the page lists each added control under **Control values**, after the placed controls, starting on **Set to** with its value on the page, and a value you set there keeps the control in the schedule along with its settings, so every run adds it again. A schedule runs without an added control once a published version of the dashboard no longer allows it.
+- **Dashboard deliveries.** An existing [dashboard delivery or alert][ref-schedule-added-controls] applies its saved added controls on each run. A schedule runs without an added control once a published version of the dashboard no longer allows it.
 - **Dashboard Agent.** Asked to filter, change the granularity of, or switch a field that has no control, the [Dashboard Agent][ref-dashboard-agent] adds a control for it to the widget, provided the widget allows that type on that field; otherwise it tells you it couldn't add one. Asked to, it also [promotes the added controls](#promoting-added-controls) into the draft.
 - **Embedded dashboards.** Viewers of an [embedded](/embedding/iframe/dashboards) dashboard add controls the same way. In [Creator Mode](/embedding/iframe/creator-mode), **Promote to dashboard** shows to a viewer who can edit the dashboard's workbook, unless the dashboard is shared from the main workspace or the embed sets `showDashboardEditButton=false`, and opens the Creator Mode dashboard builder. A dashboard embedded on its own never shows it.
 - **Duplicates.** [Duplicating][ref-duplicate-added-controls] the dashboard from its published page can keep the controls you added: the copy holds them as controls of its own, right below its Dynamic controls widget, with the settings you gave them.
@@ -1221,7 +1225,7 @@ Filtering an advanced query by members requires Cube Core 1.8.9 or newer on the 
 [ref-small-llm]: /admin/ai/bring-your-own-model#small-llm
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
-[ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
 [ref-sql-expression-parameters]: /docs/explore-analyze/workbooks/sql-parameters#sql-expression-parameters
 [ref-sql-parameter-types]: /docs/explore-analyze/workbooks/sql-parameters#types
@@ -1238,9 +1242,10 @@ Filtering an advanced query by members requires Cube Core 1.8.9 or newer on the 
 [ref-calculated-fields-on-dashboards]: /docs/explore-analyze/workbooks/calculated-fields#using-calculated-fields-on-dashboards
 [ref-api-update-calculated-field]: /api-reference/workbooks/update-a-workbook-calculated-field
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
-[ref-top-n-filter]: /docs/explore-analyze/workbooks/querying-data#top-n-and-bottom-n
+[ref-top-n-filter]: /docs/explore-analyze/workbooks/filtering#top-n-and-bottom-n
 [ref-top-n-field]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
 [ref-pre-aggregations]: /docs/pre-aggregations
+[ref-matching-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-switch-dimensions]: /reference/data-modeling/dimensions#type
 [ref-granularities]: /docs/data-modeling/dimensions
 [ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities

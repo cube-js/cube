@@ -53,6 +53,10 @@ echo "::group::Trino"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:trino
 echo "::endgroup::"
 
+echo "::group::Trino Iceberg"
+yarn lerna run --concurrency 1 --stream --no-prefix smoke:trino-iceberg
+echo "::endgroup::"
+
 echo "::group::MS SQL"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:mssql
 echo "::endgroup::"

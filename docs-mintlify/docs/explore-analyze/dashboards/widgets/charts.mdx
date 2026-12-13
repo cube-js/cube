@@ -38,15 +38,31 @@ Charts respect the [controls][ref-controls] placed on the same dashboard — fil
 
 If some controls are incompatible with a chart's query, the chart skips them and shows a warning icon. See [Incompatible controls][ref-incompatible-controls] for details.
 
+## Sorting a table
+
+A table chart can be sorted on the dashboard itself, without changing the report in the workbook.
+
+**In the dashboard builder**, click a column header to sort the table by that column. Click it again to reverse the order, and a third time to remove the sort. Hold <kbd>Shift</kbd> and click another header to add it as the next sort column. The sort is saved with the dashboard, and viewers see it once you publish. To remove it, choose **Reset sort** in the chart's gear menu (`⚙`).
+
+**On a published dashboard**, viewers can click column headers to sort the table for themselves. Their sort lasts until they reload the page, which brings back the sort saved with the dashboard. Other viewers don't see it.
+
+<Info>
+
+**The sort applies to the rows the table has fetched.** A sorted table doesn't [page past the row limit][ref-row-limit-paging], so when the result reaches the report's [row limit][ref-row-limit], sorting reorders those rows rather than fetching the top rows in the new order. To change which rows the chart shows, set the order with the report's [**Order & limit**][ref-sorting] button in the workbook.
+
+</Info>
+
+The sort doesn't apply to a table with [grouped rows][ref-row-grouping]. Downloaded CSV files keep the query's order.
+
 ## Updating charts
 
 Charts on a published dashboard reflect the most recent published version of the workbook. To change the query, switch the chart type, or restyle the visualization, edit the underlying report in the workbook and publish a new version of the dashboard.
 
-The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** and **Ask a follow up question**, then **Comment on this chart** and **Create alert**, then **Edit in workbook**.
+The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** and **Ask a follow up question**, then **Comment on this chart**, then **Edit in workbook**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-light.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-dark.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/794de43f-14dc-4347-a502-d0014da3d12c/-/format/auto/-/quality/smart/chart-menu-light.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart and Edit in workbook" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7e43593d-fafe-451f-bcc4-d986925015fe/-/format/auto/-/quality/smart/chart-menu-dark.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart and Edit in workbook" />
 </Frame>
 
 **Inspect** in the chart's settings menu shows the chart's query and its lineage. It is there for Explorers and higher roles only — see [Inspecting a chart's query](#inspecting-a-charts-query).
@@ -55,7 +71,7 @@ The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** 
 
 **Comment on this chart** in the chart's settings menu opens the [comments][ref-comments] panel with only this chart's threads.
 
-**Create alert** in the chart's settings menu opens a new [alert][ref-data-alerts] with this chart already picked, or an upgrade dialog on a plan without dashboard deliveries. In the builder it is enabled only once the chart is in the published dashboard — see [From a chart's menu][ref-data-alerts-menu].
+To alert on a chart, [set up a metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
 **Edit in workbook** in the chart's settings menu opens that report directly, on its own workbook tab.
 
@@ -173,10 +189,9 @@ Use **Hide title** in the widget's settings menu to suppress the title on the da
 [ref-text]: /docs/explore-analyze/dashboards/widgets/text
 [ref-comments]: /docs/explore-analyze/dashboards/comments
 [ref-data-alerts]: /docs/explore-analyze/alerts
-[ref-data-alerts-menu]: /docs/explore-analyze/alerts#from-a-charts-menu
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
-[ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
-[ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
+[ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs
@@ -187,3 +202,7 @@ Use **Hide title** in the widget's settings menu to suppress the title on the da
 [ref-explore]: /docs/explore-analyze/explore
 [ref-content-validator]: /docs/data-modeling/content-validator
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-row-limit]: /docs/explore-analyze/workbooks/querying-data#limiting
+[ref-row-limit-paging]: /docs/explore-analyze/charts/chart-types/table#pagination
+[ref-sorting]: /docs/explore-analyze/workbooks/querying-data#sorting
+[ref-row-grouping]: /docs/explore-analyze/charts/chart-types/table#row-grouping

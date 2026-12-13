@@ -238,7 +238,7 @@ export class SQLServer {
           }
         });
       },
-      sqlApiLoad: async ({ request, session, query, queryKey, sqlQuery, external, preAggregations, streaming, cacheMode }) => {
+      sqlApiLoad: async ({ request, session, query, queryKey, sqlQuery, external, preAggregations, watermarks, watermarkScope, streaming, cacheMode }) => {
         const context = await contextByRequest(request, session);
 
         // eslint-disable-next-line no-async-promise-executor
@@ -250,6 +250,8 @@ export class SQLServer {
               sqlQuery,
               external,
               preAggregations,
+              watermarks,
+              watermarkScope,
               streaming,
               cacheMode,
               context,

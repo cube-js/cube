@@ -3,21 +3,14 @@ title: Integration with Apache Airflow
 description: Pair Airflow (including Astro) with Cube using `airflow-provider-cube` operators for loads, pre-aggregations, and orchestration triggers.
 ---
 
-[Apache Airflow][airflow] is a popular open-source workflow scheduler commonly
-used for data orchestration. [Astro][astro] is a fully managed service for
+[Apache Airflow][airflow] is an open-source workflow scheduler used for data
+orchestration. [Astro][astro] is a fully managed service for
 Airflow by [Astronomer][astro].
 
-This guide demonstrates how to setup Cube and Airflow to work together so that
-Airflow can push changes from upstream data sources to Cube via the
-[Orchestration API][ref-orchestration-api].
+Set up Cube and Airflow so that Airflow can push changes from upstream data
+sources to Cube through the [Orchestration API][ref-orchestration-api].
 
 ## Tasks
-
-In Airflow, pipelines are represented by directed acyclic graphs (DAGs), Python
-function decorated with a `@dag` decorator. DAGs include calls to tasks,
-implemented as instances of the `Operator` class. Operators can perform various
-tasks: poll for some precondition, perform extract-load-transform (ETL), or
-trigger external systems like Cube.
 
 Integration between Cube and Airflow is enabled by the
 [`airflow-provider-cube`][github-airflow-provider-cube] package that provides
@@ -56,7 +49,7 @@ It supports the following options:
 
 ## Installation
 
-Install [Astro CLI installed][astro-cli].
+Install the [Astro CLI][astro-cli].
 
 Create a new directory and [initialize][astro-cli-dev-init] a new Astro project:
 
@@ -74,6 +67,45 @@ echo "airflow-provider-cube" >> ./requirements.txt
 
 ## Configuration
 
+Pre-aggregation builds need the `jobs` API scope, which no request has by
+default. Grant it only to your orchestrator: put a marker, such as
+`"orchestrator": true`, in the security context of the orchestrator's token,
+and return `jobs` for it from
+[`context_to_api_scopes`][ref-context-to-api-scopes] in the configuration file
+of your Cube deployment:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_api_scopes')
+def context_to_api_scopes(context: dict, default_scopes: list[str]) -> list[str]:
+  if context.get('orchestrator'):
+    return [*default_scopes, 'jobs']
+  return default_scopes
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  contextToApiScopes: (securityContext, defaultScopes) => {
+    return securityContext.orchestrator
+      ? [...defaultScopes, 'jobs']
+      : defaultScopes
+  }
+}
+```
+
+</CodeGroup>
+
+Don't add `jobs` to [`CUBEJS_DEFAULT_API_SCOPES`][ref-env-api-scopes]. That
+grants it to every token, including the ones in browsers, and lets any holder
+start builds that query your data source.
+
+The connection below sends the marker in `security_context`. The marker goes in
+the token, not in `contexts` of the selector, which sets the security context of
+each build.
+
 ### Connection
 
 Create an Airflow connection via the web console or by adding the following
@@ -90,24 +122,21 @@ airflow:
       conn_password: SECRET
       conn_port:
       conn_extra:
-        security_context: {}
+        security_context:
+          orchestrator: true
 ```
 
-Let's break the options down:
-
-- By default, Cube operators use `cube_default` as an Airflow connection name.
-- The connection shoud be of the `generic` type.
-- `conn_host` should be set to the URL of your Cube deployment.
-- `conn_password` should be set to the value of the [`CUBEJS_API_SECRET`](/reference/configuration/environment-variables#cubejs_api_secret)
+- Use the `generic` connection type.
+- Set `conn_host` to the URL of your Cube deployment.
+- Set `conn_password` to the value of the [`CUBEJS_API_SECRET`](/reference/configuration/environment-variables#cubejs_api_secret)
   environment variable.
-- `conn_extra` should contain a security context (as `security_context`) that
-  will be sent with API requests.
+- Set `security_context` in `conn_extra` to the security context to send with
+  API requests.
 
 ### DAGs
 
 Create a new DAG named `cube_query.py` in the `dags` subdirectory with the
-following contents. As you can see, the `CubeQueryOperator` accepts a Cube query
-via the `query` option.
+following contents:
 
 ```python
 from typing import Any
@@ -142,8 +171,7 @@ cube_query_workflow()
 ```
 
 Create a new DAG named `cube_build.py` in the `dags` subdirectory with the
-following contents. As you can see, the `CubeBuildOperator` accepts a
-pre-aggregation selector via the `selector` option.
+following contents:
 
 ```python
 from typing import Any
@@ -181,13 +209,9 @@ def cube_build_workflow():
 cube_build_workflow()
 ```
 
-Pay attention to the `complete` option. When it's set to `True`, the operator
-will wait for pre-aggregation builds to complete before allowing downstream
-tasks to run.
-
 ## Running workflows
 
-Now, you can run these DAGs:
+Run the DAGs:
 
 ```bash
 astro run cube_query_workflow
@@ -207,7 +231,9 @@ astro dev start
 [astro-cli-dev-init]: https://docs.astronomer.io/astro/cli/astro-dev-init
 [github-airflow-provider-cube]:
   https://github.com/cube-js/airflow-provider-cube/
-[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#v1load
+[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-ref-jobs-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-orchestration-api]: /reference/orchestration-api
+[ref-env-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
+[ref-context-to-api-scopes]: /reference/configuration/config#context_to_api_scopes

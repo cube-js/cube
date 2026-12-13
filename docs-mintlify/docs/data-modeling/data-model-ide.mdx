@@ -1,118 +1,224 @@
 ---
-title: Data Model IDE
-description: Covers the browser code editor for full data modeling features, branch-based dev APIs, and testing model changes before they reach production traffic.
+title: Semantic Model IDE
+description: Edit your data model's YAML and JavaScript files in the browser, find compile errors, work on Git branches, review changes, and generate cubes from your tables.
 ---
 
-Data model editor provides the code-first experience for building and enhancing the
-[data model][ref-data-modeling] of your semantic layer from within your web browser.
+The Semantic Model IDE (the IDE) is where you write the [data model][ref-data-modeling]
+of a deployment as code, in the browser. Use it to edit the YAML and JavaScript files
+of the model, see what fails to compile, try your changes on a Git branch, and review
+them before they reach production. Every data modeling feature is available here. For
+a visual editor of cubes, views and joins, use [Visual Model][ref-visual-model].
 
-Unlike the [Visual Model][ref-visual-model] editor, it provides the freedom to use all
-available data modeling features at the expense of a code-centric experience.
+To open the IDE, go to **Model › IDE** in the sidebar.
 
-Cube Cloud can create branch-based development API instances to quickly test
-changes in the data model in your frontend applications before pushing them into
-production.
+## Development mode
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.loom.com/embed/101b6291b0ba4d1d8982faa3b8c5bd55"
-  title="Loom video"
-  frameBorder="0"
-  allowFullScreen
-/>
+The IDE shows your files read-only until you enter development mode. In development
+mode, you save your changes to a personal development branch, with its own API
+endpoints, so production doesn't change until you publish. See [Enter and exit
+development mode][ref-dev-mode-enter] to start, and [Development mode][ref-dev-mode] to
+save, commit and publish your changes.
 
-## Development Mode
+## Edit files
 
-In development mode, you can safely make changes to your project without
-affecting production deployment. Development mode uses a separate Git branch and
-allows testing your changes in Playground or via a separate API endpoint
-specific to this branch. This development API hot-reloads your data model
-changes, allowing you to quickly test API changes from your applications.
+The file list on the left shows the files of the data model on the current branch.
+Click a file to open it in a tab of the editor.
 
-To enter development mode, go to **Model › IDE** and click **Dev mode** in the
-top bar.
+{/* TODO: screenshot — IDE in development mode with the file list, the Search files field, the + menu, the file menu of a YAML file open (Jinja preview, Rename, Move, Delete) and two editor tabs */}
+
+- **Find a file or a line.** Type in **Search files**, or press **⇧⌘F**
+  (**Ctrl+Shift+F** on Windows and Linux), to find files whose name or content matches.
+  Click a match to open the file at it. **⌘F** (**Ctrl+F**) searches the open file.
+- **Make room for the editor.** Click **Hide file list**, or press **⌘B**
+  (**Ctrl+B**). Press it again to show the list.
+- **Add, rename, move or delete files.** Click **+** above the list to create a file or
+  a folder. To rename, move or delete one, or to create a file inside a folder, open its
+  menu in the list.
+- **Check what a Jinja template renders to.** In the menu of a YAML file with Jinja,
+  click **Jinja preview** to see the YAML that Cube compiles. Save the file first. See
+  [Jinja][ref-jinja-preview].
+- **Manage tabs.** Right-click a tab to rename its file or to close several tabs at once,
+  e.g., with **Close other tabs**. Drag a tab to reorder it. A dot on a tab marks unsaved
+  changes.
+
+## Find compile errors and logs
+
+Cube compiles the data model after you save. The panel under the editor shows why it
+doesn't compile, and what your [development environment][ref-dev-mode] logs:
+
+- **Compile errors** lists the errors of the last compilation. The panel opens on this
+  tab when an error appears. Click the copy button to copy the errors, e.g., into an
+  issue or a chat.
+- **Logs** shows the logs of your development environment, in development mode only.
+
+Use the arrow on the right of the panel to collapse or expand it.
+
+{/* TODO: screenshot — IDE in development mode with the bottom panel open on the Compile errors tab, showing an error and the copy button */}
+
+## Query, sync and check the model from the header {#ide-header}
+
+The IDE header has the tools that use the data model you're working on:
+
+- **Explore** opens the [Explore dialog][ref-explore-dialog], so you can query the
+  model as you change it without leaving the IDE.
+- **Integrations** syncs the model with other tools: **dbt** ([**Pull**][ref-dbt-pull]
+  and [**Push**][ref-dbt-push]), [**Snowflake semantic views**][ref-snowflake] (**Pull**
+  and **Push**), [**Semantic Layer Sync**][ref-sls] and [**Apache Ossie**][ref-ossie]
+  (**Import** and **Export**). dbt, Snowflake semantic views and Ossie **Import** work
+  only in development mode. Snowflake semantic views appear only when the deployment has
+  a Snowflake data source.
+- **Workbooks** lists the deployment's workbooks you opened recently, with **Create
+  workbook** and, if there are more, **Browse all workbooks**. Use it to check your
+  changes in a report. The menu appears once you have opened a workbook of the
+  deployment.
+- **Reconcile agent configs (N)** appears when the data model has agent configs that
+  haven't been imported yet. Click it to import them on the **Agents** page. See
+  [Reconciliation][ref-reconcile].
+- The chat button shows or hides the chat with the Semantic Model Agent. See
+  [AI-assisted development][ref-model-agent].
+
+To query as a given end user, apply a [security context][ref-security-context] with the
+padlock in the top bar, the bar with the branch picker. Explore and the agent then run
+their queries under it.
+
+{/* TODO: screenshot — IDE header with the Integrations menu open, the Workbooks menu, the Explore button, the chat button, and the padlock in the top bar */}
+
+## Review the agent's edits
+
+When the Semantic Model Agent changes files, the file it edited shows **View changes**,
+**Reject** and **Accept**. **View changes** shows the file's diff in the [**Changes**
+view](#reviewing-changes). **Accept** keeps the edit, and **Reject** restores the file as it was
+before the edit. While the agent is editing, the files are read-only.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-light.png" alt="IDE top bar with the branch picker and the Dev mode button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-dark.png" alt="IDE top bar with the branch picker and the Dev mode button" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-light.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
 </Frame>
 
-If you are entering development mode from the main branch, you will be asked to
-choose an existing branch or create a new one. You can configure whether it's possible
-to commit directly to the main branch in the deployment settings.
+To review several files at once, open **Edited files (N)** above the editor. It lists
+every file the agent changed, with **Accept all changes** and **Reject all changes**.
+Click **Next file** to go to the next file you haven't reviewed.
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/enter-dev-mode-dialog-light.png" alt="Enter development mode dialog with a new branch name and the Start dev mode button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/enter-dev-mode-dialog-dark.png" alt="Enter development mode dialog with a new branch name and the Start dev mode button" />
-</Frame>
+{/* TODO: screenshot — IDE toolbar with the Edited files (N) menu open, showing Accept all changes, Reject all changes and the list of edited files */}
 
-When development mode is active, the top bar is highlighted, and the development
-API hot-reloads after any changes to the project.
+## Review changes {#reviewing-changes}
 
-You can exit development mode by clicking **×** on **Dev mode** in the top bar.
-If you've been editing a data model and navigate away, Cube will warn you if
-there are any unsaved changes:
+Review a branch's changes before you commit or merge them. Switch the editor from
+**Files** to **Changes**: the list shows every changed file, and a card for each file
+shows its diff. If the branch can be compared with more than one branch, pick the base
+in **Compare with**.
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-light.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-dark.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
-</Frame>
+{/* TODO: screenshot — Changes view with the file list (Not viewed filter, Show as list and Show as tree), the compare menu, Collapse all, Side by side and Unified, and a file card with Copy path, Viewed and Reset changes */}
 
-## Git integration
+To narrow the diff, use the menu next to **Changes**:
 
-To add more Git branches to your deployment and/or switch between them, click
-the branch name in the top bar:
+- **Branch** shows everything that changed on the branch.
+- **Committed** shows the changes since a commit you pick.
+- **Last turn** shows what the Semantic Model Agent changed in its latest turn.
+
+To change how the view looks, use **Show as list** or **Show as tree** above the file
+list, and **Side by side** or **Unified** above the diffs. **Collapse all** folds every
+card, and **Copy path** on a card copies the file's path.
+
+To keep track of what you have reviewed, select **Viewed** on a file card. The card
+folds, and the file moves from the **Not viewed** list to the collapsed **Viewed** group
+below it. To see every file in one list, pick **All files** above the list. Viewed marks
+are personal: each user has their own on each branch.
+
+If a viewed file changes again, it shows **Changed since viewed** and returns to **Not
+viewed**. Its card shows only the changes since you viewed it. Click **Show all changes**
+to see the full diff, and **Show only changes since viewed** to switch back. If the
+version you viewed can't be read, e.g., after a squash, the card shows all changes.
+
+To undo the changes to one file, click **Reset changes** on its card. It's there in
+development mode, when you compare with the parent branch. The file goes back to how it
+is on the parent branch: unsaved edits are dropped, and a file the branch added is
+deleted. If the file has unsaved edits, confirm with **Revert**.
+
+To review changes from another page, click **Changes** in the top bar. It opens the same
+view in a dialog.
+
+## Work with Git branches {#git-integration}
+
+Each branch of the deployment's Git repository has its own version of the data model. To
+switch between branches, click the branch name in the top bar and pick one. Picking a
+branch that's only in your Git repository adds it to Cube. Badges in the list mark the
+deploy branch, branches only in your Git repository, branches with a pull request, and
+branches not pushed to the repository yet.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/branch-picker-light.png" alt="Branch picker with the list of branches and the Create branch from, Delete current branch and View all branches items" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/branch-picker-dark.png" alt="Branch picker with the list of branches and the Create branch from, Delete current branch and View all branches items" />
 </Frame>
 
-Speaking of Git branches, you can add and delete branches with the
-same switcher. Click **Create branch from…**, enter the branch name, and pick
-the branch to start from under **Create from**:
+The branches in the list are shared: everyone with access to the deployment can see and
+edit them. Use them to try changes in Cube without going through your CI/CD process.
+Your personal development branch isn't in the list.
+
+To create a branch from the current one, type a new name in the search field. To start
+from another branch, click **Create branch from…**, enter the **Branch name**, and pick
+the branch under **Create from**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/create-branch-dialog-light.png" alt="Create branch dialog with the Branch name and Create from fields" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/create-branch-dialog-dark.png" alt="Create branch dialog with the Branch name and Create from fields" />
 </Frame>
 
-These branches are shared, meaning everyone who has access to the deployment can
-see and edit them. This makes them extremely useful for out-of-band experiments
-where you can quickly test things in Cube Cloud without having to go through a
-CI/CD process.
+You can also:
 
-Unused branches can also be deleted. Ensure you are already on the branch you
-want to delete, then open the switcher and click **Delete current branch**.
-Confirm with **Delete branch**. To delete the branch from GitHub too, check
-**Also delete this branch from GitHub**.
+- **Delete a branch.** Switch to it, open the branch picker and click **Delete current
+  branch**. The dialog lists the users who have the branch open in development mode. To
+  delete it from GitHub too, turn on **Also delete this branch from GitHub**, then click
+  **Delete branch**.
 
-To share a link to the branch you're currently viewing, click the copy-link
-button next to the branch switcher. It copies the current URL with
-`?branch=<branch-name>` appended; opening that link switches the recipient to
-the same branch.
+  {/* TODO: screenshot — Delete branch dialog with the list of users who have the branch open in development mode, the Also delete this branch from GitHub switch and the Delete branch button */}
+- **Share a branch.** Click **Copy link to this branch** next to the branch picker. The
+  link opens the IDE on that branch.
+- **Keep a branch queryable.** Click **View all branches** to open **Staging
+  environments**, where you can [keep a branch's staging
+  environment][ref-staging-environments] available for API queries.
+- **Open the repository.** Click **View on GitHub**.
 
-## Reviewing changes
+To open a pull request on GitHub from a shared branch to its parent branch,
+[commit][ref-dev-mode-pr] your changes to it in development mode, then click **Create
+pull request** above the editor. Once the pull request exists, click **View pull
+request** there to open it.
 
-To review the changes on a branch, switch the editor from **Files** to
-**Changes**. The **Changes** tab lists every changed file and shows a card with
-the diff for each file. If the branch can be compared with more than one
-branch, select the base in **Compare with**.
+{/* TODO: screenshot — IDE in development mode on a shared branch with committed changes, with Create pull request above the editor */}
 
-To keep track of what you have already reviewed, select **Viewed** on a file
-card. The card folds, and the file moves out of the **Not viewed** list into the
-**Viewed** group. Viewed marks are personal: each user has their own on each
-branch.
+If you deploy with the [Cube CLI][ref-cli-deploy], the IDE opens on the files of your
+last CLI deploy, and the branch picker shows **Last CLI deploy**. These files are
+read-only. To edit the model, click the deploy branch's name at the top of the branch
+picker, then enter development mode. Click **Last CLI deploy** to go back.
 
-If a viewed file changes again, it shows **Changed since viewed** and returns to
-the **Not viewed** list. Its card shows only the changes made since you viewed
-the file, and a note on the card says so. Click **Show all changes** to see the
-full diff of the file, and **Show only changes since viewed** to switch back. If
-the version you viewed can't be read, for example after a squash, the card
-shows all changes and says so.
+### Open a pull request, reset or sync a branch
 
-## Generating data model files
+<Note>
+
+Visual Model is available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+The **Git** section of the **⋮** menu in the top right corner of [Visual
+Model][ref-visual-model] has three branch actions:
+
+- **Open pull request to …** is there when you aren't in development mode. It opens a
+  pull request on GitHub from the current shared branch to its parent branch. Once the
+  pull request exists, the item is **View pull request to …**. In the IDE, use **Create
+  pull request** in development mode instead (see [above](#git-integration)).
+- **Reset uncommitted changes** is there in development mode. It resets your personal
+  development branch to the branch you're working on, dropping every change you haven't
+  committed, saved or not. Confirm with **Revert**. In the IDE, the same action is
+  **Discard all changes** in the menu of the commit button (see [Commit, merge or publish
+  changes][ref-dev-mode-pr]).
+- **Force sync …** is there when you aren't in development mode. It pulls the current
+  branch from your Git repository again. Use it when a push to the repository doesn't
+  show up in Cube. Confirm with **Sync branch**, and Cube starts a new build if the
+  branch changed. The IDE has no such action.
+
+{/* TODO: screenshot — Visual Model ⋮ menu outside development mode, with the Git section showing Open pull request to … and Force sync … */}
+
+## Generate data model files {#generating-data-model-files}
 
 <Note>
 
@@ -122,28 +228,68 @@ deployment][ref-creating-deployment].
 
 </Note>
 
-You can generate data model files when [creating a new
-deployment][ref-creating-deployment] or at later moment. To open the data model
-wizard, go to [Visual Model][ref-visual-model] in development mode, click **⋮**
-in the top right corner, and select **Generate data model**:
+Generate cubes from the tables of your data source to start a data model, or to add
+tables to it. You can do it when [creating a new deployment][ref-creating-deployment] or
+later: go to [Visual Model][ref-visual-model] in development mode, click **⋮** in the
+top right corner, and select **Generate data model**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/generate-data-model-menu-light.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/generate-data-model-menu-dark.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
 </Frame>
 
-It is safe to generate data model files for tables that already have matching cubes.
-In that case, existing files will be renamed by appending `.backup` to their names.
-You would also be able to [review changes][ref-reviewing-changes] to files on
-the **Changes** tab:
+In the **Generate data model** dialog, go through the steps:
+
+1. **Cubes:** select the tables to generate cubes from, up to 100. If the deployment
+   has several data sources, pick one first.
+2. **Dimensions:** for each table, choose the columns to include as members, and set
+   their titles and types.
+3. **Primary keys:** pick the primary key of each cube.
+4. **Joins:** click **Add join** to join two cubes, and pick the columns and the **Join
+   relationship**.
+5. **Review:** check the members and joins of each cube, pick YAML or JavaScript under
+   **Data model format**, and click **Confirm & generate**.
+
+{/* TODO: screenshot — Generate data model dialog on the Joins step, with the step list, a join row and the Add join button */}
+
+You can generate files for tables that already have cubes. Cube then keeps the
+current content of each file in a copy with `.backup` added to its name. Review the
+result in the [**Changes** view](#reviewing-changes):
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/changes-after-generation-light.png" alt="Changes tab with a regenerated orders.yml file, its orders.yml.backup copy and the start of the diff" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/changes-after-generation-dark.png" alt="Changes tab with a regenerated orders.yml file, its orders.yml.backup copy and the start of the diff" />
 </Frame>
 
+## Limitations
+
+- The IDE accepts only branch names made of Latin letters, digits, `.`, `-`, `_` and
+  `/` that end with a letter, a digit or `_`. You can't create a branch with another
+  name in the IDE, or switch to one from your Git repository, e.g., `fix-orders-`.
+  Rename the branch in your Git repository. This works whether or not you have a local
+  copy of it:
+
+  ```bash
+  git fetch origin
+  git push origin origin/fix-orders-:refs/heads/fix-orders
+  git push origin --delete fix-orders-
+  ```
 
 [ref-data-modeling]: /docs/data-modeling/overview
-[ref-creating-deployment]: /admin/deployment#creating-a-new-deployment
 [ref-visual-model]: /docs/data-modeling/visual-modeler
-[ref-reviewing-changes]: #reviewing-changes
+[ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-dev-mode-enter]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
+[ref-dev-mode-pr]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-jinja-preview]: /docs/data-modeling/dynamic/jinja#previewing-yaml
+[ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
+[ref-dbt-pull]: /docs/integrations/dbt#run-a-pull-manually
+[ref-dbt-push]: /docs/integrations/dbt#push-cubes-to-dbt
+[ref-snowflake]: /docs/integrations/snowflake-semantic-views
+[ref-sls]: /docs/integrations/semantic-layer-sync#creating-syncs
+[ref-ossie]: /docs/integrations/apache-ossie#convert-in-the-ide
+[ref-reconcile]: /admin/ai/multi-agent#reconciliation
+[ref-model-agent]: /docs/getting-started/develop-in-ide#ai-assisted-development
+[ref-security-context]: /docs/explore-analyze/workbooks/security-context
+[ref-staging-environments]: /admin/deployment/environments#keep-a-staging-environment-available
+[ref-cli-deploy]: /admin/deployment/continuous-deployment#deploy-with-cli
+[ref-creating-deployment]: /admin/deployment#creating-a-new-deployment

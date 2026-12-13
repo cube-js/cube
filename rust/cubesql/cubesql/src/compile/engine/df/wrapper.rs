@@ -1,7 +1,10 @@
 use crate::{
     compile::{
         engine::{
-            df::scan::{CubeScanNode, DataType, MemberField, RegularMember},
+            df::{
+                optimizers::utils::split_predicates,
+                scan::{CubeScanNode, DataType, MemberField, RegularMember},
+            },
             udf::{MEASURE_UDAF_NAME, PATCH_MEASURE_UDAF_NAME},
         },
         rewrite::{
@@ -102,6 +105,8 @@ pub struct PushToCubeContext<'l> {
     known_join_subqueries: HashSet<String>,
 }
 
+/// Matches `WATERMARK_PARAM_PREFIX` in `@cubejs-backend/shared`
+const WATERMARK_PARAM_PREFIX: &str = "__cube_watermark__:";
 #[derive(Debug, Clone, Deserialize)]
 pub struct SqlQuery {
     pub sql: String,
@@ -2410,7 +2415,15 @@ impl WrappedSelectNode {
 
         let (filter, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(self.filter_expr.clone(), &input_schema),
+            Self::rewrite_int_divisions(
+                // One segment per conjunct lets the planner match each one to its members
+                if push_to_cube_context.is_some() {
+                    self.filter_expr.iter().flat_map(split_predicates).collect()
+                } else {
+                    self.filter_expr.clone()
+                },
+                &input_schema,
+            ),
             sql,
             generator.clone(),
             column_remapping,
@@ -3829,6 +3842,14 @@ impl WrappedSelectNode {
                 sql_query,
             ),
             ScalarValue::Utf8(x) => {
+                // Cube replaces a param with this prefix by a refresh group's watermark
+                if x.as_deref()
+                    .is_some_and(|x| x.starts_with(WATERMARK_PARAM_PREFIX))
+                {
+                    return Err(DataFusionError::Execution(format!(
+                        "A query value can't start with '{WATERMARK_PARAM_PREFIX}'"
+                    )));
+                }
                 if x.is_some() {
                     let param_index = sql_query.add_value(x);
                     (format!("${}$", param_index), sql_query)

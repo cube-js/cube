@@ -150,6 +150,7 @@ describe('hasPreAggregationsEnvVars', () => {
     delete process.env.CUBEJS_PRE_AGGREGATIONS_BUILDER;
     delete process.env.CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME;
     delete process.env.CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH;
+    delete process.env.CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER;
     delete process.env.CUBEJS_DS_ANALYTICS_PRE_AGGREGATIONS_DB_HOST;
     delete process.env.CUBEJS_DATASOURCES;
   });
@@ -183,6 +184,7 @@ describe('hasPreAggregationsEnvVars', () => {
     process.env.CUBEJS_PRE_AGGREGATIONS_BUILDER = 'true';
     process.env.CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME = '600';
     process.env.CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH = 'true';
+    process.env.CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER = 'true';
     expect(hasPreAggregationsEnvVars('default')).toBe(false);
   });
 

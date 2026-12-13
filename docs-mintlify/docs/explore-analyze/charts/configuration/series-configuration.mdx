@@ -1,29 +1,40 @@
 ---
 title: Series configuration
-description: Configure individual series — mark type, color, and display options — independently from the global chart settings.
+description: Style each measure of a bar, line, area or scatter chart on its own — its mark type, color, line style, point shape, interpolation, trend line and stacking.
 ---
 
-Series configuration lets you override chart settings on a per-series basis. Each measure on a bar, line, area or scatter chart is one series:
+Each measure on a bar, line, area or scatter chart has its own settings, so you
+can draw one measure as bars and another as a dashed line, or add a trend line
+to one of them:
 
-- On the **Fields** tab, set its mark type, its Y axis and its breakdown.
-- On the **Style** tab, under its Y axis, set its color, line style, point shape, interpolation and [trend line](#trend-line).
+- On the **Fields** tab, in the measure's section, set its mark type and, for a
+  broken-down bar or area measure, how its series stack.
+- On the **Style** tab, in the measure's row under its axis section, set its
+  color, line style, point shape, interpolation and trend line.
+
+Data labels are set once for the whole chart, not for each measure. See
+[data labels](/docs/explore-analyze/charts/configuration/data-labels).
 
 <Frame>
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-configuration/fields-and-style-light.png"
-    alt="Fields tab of a bar and line chart with a mark type and a Y axis for each measure"
+    alt="Fields tab of a bar and line chart with a mark type picker and the Left axis and Right axis icons for each measure"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-configuration/fields-and-style-dark.png"
-    alt="Fields tab of a bar and line chart with a mark type and a Y axis for each measure"
+    alt="Fields tab of a bar and line chart with a mark type picker and the Left axis and Right axis icons for each measure"
   />
 </Frame>
 
-## Mark type override
+## Draw a measure as bars, a line, an area or points {#mark-type-override}
 
-Each series can use a different mark type, independent of the global chart mark. This enables composite charts — for example, plotting one measure as a bar and another as a line on the same chart.
+A measure can use a different mark type from the rest of the chart. This is how
+you build a composite chart, for example one measure as bars and another as a
+line on the same chart. Pick the mark in the picker next to the measure on the
+**Fields** tab: **Bar**, **Line**, **Area** or **Point**. Once the marks differ, the
+chart type button at the top of the panel shows **Composite**.
 
 <iframe
   width="100%"
@@ -35,19 +46,17 @@ Each series can use a different mark type, independent of the global chart mark.
   allowFullScreen
 />
 
-Available mark types per series:
-- **Bar**
-- **Line**
-- **Area**
-- **Point**
+To create a bar and line chart:
 
-On a [scatter chart](/docs/explore-analyze/charts/chart-types/scatter#points), the mark type is always **Point**.
+1. On the **Fields** tab, add a second measure with **Add measure** in a measure's
+   **⋮** menu (see [series mapping](/docs/explore-analyze/charts/configuration/series-mapping#plot-measures)).
+2. Set the second measure's mark type to **Line**.
+3. If its values are on a different scale, put it on the
+   [right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis)
+   with the axis icons next to the mark type.
 
-To create a bar + line chart:
-1. Add two measures to the Y axis.
-2. Find the second measure on the Fields tab.
-3. Set its mark type to **Line**.
-4. Optionally set its Y axis to **Right axis** in the same place on the Fields tab (see [Axes](/docs/explore-analyze/charts/configuration/axes)).
+When a chart [plots one measure against another](/docs/explore-analyze/charts/configuration/series-mapping#plot-one-measure-against-another),
+as a scatter chart does, the mark type is always **Point**.
 
 <Frame>
   <img
@@ -62,15 +71,48 @@ To create a bar + line chart:
   />
 </Frame>
 
-## Series color
+## Color a measure {#series-color}
 
-When no **Color** channel is assigned (single-color charts with no color-by dimension), each series has an individual color picker. On the Style tab, click the color swatch to open the picker and set a custom color for that series.
+Each measure's row on the **Style** tab starts with its color control:
 
-This setting has no effect when a Color channel is active — in that case, colors are managed by the palette in [Color & stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
+- A measure without a breakdown is one series, so it has a single color swatch.
+  Click it to pick the measure's color.
+- A measure with a [breakdown](/docs/explore-analyze/charts/configuration/series-mapping#split-a-measure-into-series)
+  draws one series for each value, so it has a **Palette** chip instead. Pick
+  the palette its series take their colors from.
 
-## Trend line
+See [color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking)
+for the color picker and the palettes.
 
-A trend line summarizes the series with a dashed line. To add one, go to the Style tab and turn on the **Trend line** toggle below the series' style controls. The toggle is available when the X axis shows a time or numeric dimension.
+## Style a measure's lines and points {#line-style-point-shape-and-interpolation}
+
+On the **Style** tab, a line, point or area measure has more controls in its
+row: **Line style**, **Point shape**, **Shape** and **Interpolation**, as the
+table below lists. The first three menus start with **Auto**, which names what
+the measure gets by default, for example **Auto: dashed (default)**, or
+**Auto: none (default)** for a line's point shape. Pick **Auto** to go back to
+it, for example to take the markers off a line again.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e7326c58-96c3-47da-9dfa-fcf410649b49/-/format/auto/-/quality/smart/chart-config-measure-style-row-light.png" alt="Style tab row of a line measure with its color swatch, the open Line style menu offering Auto: dashed (default), Solid, Dashed and Dotted, and the Point shape and Interpolation controls" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7d1f5033-cf87-4770-aa0a-3f254c41b47f/-/format/auto/-/quality/smart/chart-config-measure-style-row-dark.png" alt="Style tab row of a line measure with its color swatch, the open Line style menu offering Auto: dashed (default), Solid, Dashed and Dotted, and the Point shape and Interpolation controls" />
+</Frame>
+
+| Control | Marks | Options | Default |
+| --- | --- | --- | --- |
+| **Line style** | Line | **Solid**, **Dashed**, **Dotted** | By the measure's place in the order: the first measure's line is solid, the second's dashed, the third's dotted, and so on in turn, even when an earlier measure is drawn as bars. This tells two measures' lines apart when their series share palette colors. |
+| **Point shape** | Line | **Circle**, **Square**, **Triangle**: a marker at each point | No markers. |
+| **Shape** | Point | **Circle**, **Square**, **Triangle** | By the measure's place in the order: circle, square, triangle, and so on in turn. |
+| **Interpolation** | Line, area | **Linear** for straight segments between points, **Step** for steps, **Smooth** for a curve | **Linear** |
+
+A bar measure has only its color and trend line.
+
+## Add a trend line {#trend-line}
+
+A trend line summarizes a measure with a dashed line, so you can see its
+direction past the ups and downs of single points. To add one, click the
+**Trend line** button below the measure's style controls on the **Style** tab. The
+button is available when the chart's dimension is a time or numeric dimension.
 
 When the trend line is on, select its model:
 
@@ -84,30 +126,50 @@ When the trend line is on, select its model:
 | **Power** | A curve of the form y = a·x<sup>b</sup>. |
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-configuration/trend-line-light.png" alt="Line chart of monthly orders with a dashed linear trend line, beside the Style tab with the Trend line toggle on and the trend model menu open" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-configuration/trend-line-dark.png" alt="Line chart of monthly orders with a dashed linear trend line, beside the Style tab with the Trend line toggle on and the trend model menu open" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-configuration/trend-line-light.png" alt="Line chart of monthly orders with a dashed linear trend line, beside the Style tab with the Trend line button on and the trend model menu open" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-configuration/trend-line-dark.png" alt="Line chart of monthly orders with a dashed linear trend line, beside the Style tab with the Trend line button on and the trend model menu open" />
 </Frame>
 
-**Logarithmic** and **Power** need a numeric X axis. On a time X axis, they are not available, and a saved Logarithmic or Power trend line shows as Linear.
+**Logarithmic** and **Power** need a numeric X axis, so they are unavailable on
+a time X axis. A **Logarithmic** or **Power** trend line already on the chart is
+drawn as **Linear** on a time X axis, and comes back when the axis is numeric
+again.
 
-**Exponential** and **Power** need values above zero. A series with a zero or a negative value shows no trend line. **Logarithmic** and **Power** also need X values above zero.
+**Exponential** and **Power** fit the logarithm of the values, so they need
+values above zero: a trend line isn't drawn when any of the values it fits is
+zero or negative. **Logarithmic** and **Power** also take the logarithm of the
+X values, so those need to be above zero too.
 
 Click the **Confidence band (95%)** toggle to show the 95% confidence interval of the fitted curve as a shaded band. The band is not available for **Moving average**.
 
-When a series has a breakdown, each value of the breakdown gets its own trend line and band, in its own color. When the chart has small multiples, each panel gets its own trend line and band.
+When a measure has a breakdown, each value of the breakdown gets its own trend line and band, in its own color. When the chart has small multiples, each panel gets its own trend line and band.
 
-## Y axis assignment
+## Stack a measure's series {#stacking-override}
 
-For charts with a dual Y axis, assign each series to either the **Left axis** or the **Right axis** on the Fields tab. This controls which axis scale the series uses.
+Each bar or area measure with a breakdown has its own stacking placement, so a
+chart with several measures can combine placements, for example clusters of
+bars where each bar is stacked. On the **Fields** tab, set the measure's
+**Break down by** field, then pick a placement with the icons next to it.
+[Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking)
+describes each placement.
 
-See [Axes](/docs/explore-analyze/charts/configuration/axes) for configuring the right axis title, labels, and scale.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/color-and-stacking/stacking-placement-light.png"
+    alt="Stacked bar chart with the Stacked button selected next to Break down by in the Fields tab"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/color-and-stacking/stacking-placement-dark.png"
+    alt="Stacked bar chart with the Stacked button selected next to Break down by in the Fields tab"
+  />
+</Frame>
 
-## Data labels per series
-
-Enable data labels for an individual series without enabling them globally. Configure label position, font, and format independently for each series.
-
-See [Data labels](/docs/explore-analyze/charts/configuration/data-labels) for the full configuration reference.
-
-## Stacking override
-
-Stacking placement is set per series, so a chart with multiple Y-axis series can combine placements. This lets you create grouped clusters where each cluster is internally stacked. On the Fields tab, set the series' **Break down by** field, then pick a placement with the icons next to it: **Stacked**, **Side by side** (bars only), **Overlaid** (areas only) or **Stacked to 100%**. The placement is available for bar and area series, and only when the series has a breakdown.
+**Side by side** is for bars only, and it's also unavailable when two or more
+bar measures share an axis, such as both on the left axis. Those measures
+already stand side by side, one bar each, so their own series can only stack.
+**Side by side** comes back once the measure is the only bar measure on its
+axis, for example after you move the other one to the
+[right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis)
+or draw it as a line.

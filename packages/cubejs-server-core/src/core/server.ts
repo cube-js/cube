@@ -985,8 +985,14 @@ export class CubejsServerCore {
     );
   };
 
+  protected refreshScheduler: RefreshScheduler | undefined;
+
+  // One per server: the scheduler keeps refresh group throttles and caches across passes
   protected getRefreshScheduler() {
-    return new RefreshScheduler(this);
+    if (!this.refreshScheduler) {
+      this.refreshScheduler = new RefreshScheduler(this);
+    }
+    return this.refreshScheduler;
   }
 
   /**

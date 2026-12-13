@@ -1,0 +1,165 @@
+---
+title: Number formatting
+description: Change how numbers and dates read in a chart or in the workbook's Results table — as currency, a percentage, an abbreviated number or any d3 format — without changing the data model.
+---
+
+You can change how a value looks where you show it, for example show revenue as
+`$1.2M` on a KPI, or a date as `Dec 2023` on an axis, and leave the data model
+as it is.
+
+By default, a number or a date in the **Results** table shows in the format of
+its member in the data model (see the `format` parameter of
+[measures](/reference/data-modeling/measures#format) and
+[dimensions](/reference/data-modeling/dimensions#format)). A KPI, and data labels
+set to **Auto**, follow the column's format in the **Results** table, so they
+show the data model format until you change it there. Measure axes on bar, line,
+area and scatter charts show plain numbers until you
+[pick a preset](#pick-a-preset-on-a-bar-line-area-or-scatter-chart).
+
+There are two controls for this:
+
+- The **format popover**, with full control over a number or a date. It opens
+  from these places:
+  - **Format** in the toolbar of the workbook's **Results** table;
+  - **Format** on a [KPI](/docs/explore-analyze/charts/chart-types/kpi) chart's
+    **Number**, **Progress bar** and **Sparkline** blocks;
+  - the format buttons of the data labels on
+    [pie](/docs/explore-analyze/charts/chart-types/pie),
+    [funnel](/docs/explore-analyze/charts/chart-types/funnel) and
+    [heatmap](/docs/explore-analyze/charts/chart-types/heatmap) charts;
+  - **Format** on the axes of
+    [heatmap](/docs/explore-analyze/charts/chart-types/heatmap) and
+    [boxplot](/docs/explore-analyze/charts/chart-types/boxplot) charts.
+- The **format picker** on bar, line, area and scatter charts, with a few
+  presets. It sits in the **Data labels** section and in each axis section of
+  the chart's **Style** tab (see
+  [data labels](/docs/explore-analyze/charts/configuration/data-labels) and
+  [axes](/docs/explore-analyze/charts/configuration/axes)).
+
+## Format a number
+
+On the popover's **Preset** tab, pick a **Type**:
+
+- **Number**, such as `1,234`.
+- **Currency**, such as `$1,234`.
+- **Percent**, such as `12.34%`. It multiplies the value by 100, so use it for
+  values that hold a fraction, such as `0.1234`.
+
+Then adjust the type with the switches below it:
+
+- **Thousands separator** puts a comma between thousands: `1,234` instead of
+  `1234`.
+- **Abbreviate** shortens large numbers with a suffix, such as `1.2k` or `1.2M`.
+  It isn't available for **Percent**.
+- **Decimal places** sets how many digits follow the decimal point. When you
+  turn it on, it starts at 2.
+- With **Abbreviate** on, the same switch becomes **Significant digits**: how
+  many digits the number keeps in total, from 2 up. If **Decimal places** was
+  on when you turn on **Abbreviate**, **Significant digits** keeps the same
+  count. If it was off, **Significant digits** starts at 3 when you turn it on.
+- **Trim trailing zeros** drops zeros at the end of the decimals, so `1,234.50`
+  becomes `1,234.5` and `1,234.00` becomes `1,234`.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4b018085-80b4-49ae-ad1c-9fcc20c42cd4/-/format/auto/-/quality/smart/chart-config-number-format-popover-light.png" alt="Number format popover opened from Format in the Results table, with the Preset tab, Type set to Number, the Thousands separator, Abbreviate, Decimal places and Trim trailing zeros switches, and Reset" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5f0c3234-5b8b-4388-ac15-0f97504d52c5/-/format/auto/-/quality/smart/chart-config-number-format-popover-dark.png" alt="Number format popover opened from Format in the Results table, with the Preset tab, Type set to Number, the Thousands separator, Abbreviate, Decimal places and Trim trailing zeros switches, and Reset" />
+</Frame>
+
+For example, to show `1,248,641` as `$1.2M`, pick **Currency**, turn on
+**Abbreviate**, and set **Significant digits** to 2.
+
+### Write a custom format
+
+When the presets don't give the format you need, open the **Custom** tab and
+type a [d3-format](https://d3js.org/d3-format#locale_format) string in
+**Custom format**, for example `.2f` for two decimal places without a thousands
+separator, `$,.0f` for whole dollars, or `.1%` for a percentage with one
+decimal. Press Enter or leave the field to apply it. A string d3 can't read
+shows **Invalid d3 format string** under the field and isn't applied.
+
+The popover opens on the **Custom** tab when the current format isn't one the
+**Preset** tab can build. To change such a format with the switches or drop it,
+switch to the **Preset** tab.
+
+### Go back to the default format
+
+Click **Reset** at the bottom of the **Preset** tab to drop your format and go
+back to the default:
+
+- in the **Results** table, the member's format from the data model;
+- on a KPI block, the format of its column in the **Results** table;
+- on a label or an axis, the format of the field it shows.
+
+## Format a column in the Results table
+
+To change the format of a column in the workbook's **Results** table, click the
+column's header, then click **Format** in the toolbar above the table. It opens
+the format popover for a number column and the
+[date format popover](#format-a-date) for a date column. **Format** is
+unavailable until you select a column, and for columns that hold neither
+numbers nor dates.
+
+The format applies to the column everywhere in the workbook tab. Charts in the
+same workbook tab that follow a measure's own format show it too, such as
+[data labels](/docs/explore-analyze/charts/configuration/data-labels) set to
+**Auto**. See [querying data](/docs/explore-analyze/workbooks/querying-data) for
+the rest of the **Results** table.
+
+## Pick a preset on a bar, line, area or scatter chart
+
+The axes and the data labels of bar, line, area and scatter charts have a
+format picker instead of the popover. It offers these presets:
+
+| Preset | Reads | Where |
+| --- | --- | --- |
+| **Auto** | Each measure in its own format. The item names the format, such as **Auto: number** or **Auto: currency**, or **Auto: each measure's format** when the measures' formats differ. This is the default. | Data labels |
+| **Number** | A whole number with a thousands separator, such as `1,234`. | Data labels, measure axes |
+| **Percentage** | The value times 100 as a whole percentage, such as `12%`, so use it for values that hold a fraction. The popover calls this type **Percent**. | Data labels, measure axes |
+| **Currency** | Dollars with a thousands separator, such as `$1,234`. | Data labels, measure axes |
+| **Date** | The month and year, such as `Dec 2023`. Unlike the **Date** preset of the [date format popover](#format-a-date), it doesn't show the day. | Time axes |
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d2dc8fdd-78df-4624-9304-258d0288036d/-/format/auto/-/quality/smart/chart-config-format-picker-presets-light.png" alt="Data labels section of a bar chart's Style tab with the format picker open on Auto: number (default), Number, Percentage and Currency" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/47a46448-af51-40f2-a232-1841fe28ae39/-/format/auto/-/quality/smart/chart-config-format-picker-presets-dark.png" alt="Data labels section of a bar chart's Style tab with the format picker open on Auto: number (default), Number, Percentage and Currency" />
+</Frame>
+
+A measure axis with no preset picked shows plain numbers, shortened with a
+suffix when they're large, such as `0.5M`. It doesn't follow a format you set
+in the **Results** table, so pick a preset to show currency or percentages on
+an axis.
+
+For any other format on the data labels, set it on the measure in the data
+model, or on its column in the
+[**Results** table](#format-a-column-in-the-results-table), and keep the data
+labels on **Auto**.
+
+## Format a date
+
+A date column in the **Results** table, and a time axis on a heatmap or
+boxplot chart, open the date format popover. On its **Preset** tab, pick how the
+date looks:
+
+| Preset | Example |
+| --- | --- |
+| **Year** | `2023` |
+| **Year and quarter** | `2023-Q4` |
+| **Year and month** | `2023-12` |
+| **Month and year** | `Dec 2023` |
+| **Date** | `2023-12-31` |
+| **Time** | `15:30:45` |
+| **Date & time** | `2023-12-31 15:30:45` |
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4714e5a3-91c2-4eea-a22d-56fb37113489/-/format/auto/-/quality/smart/chart-config-date-format-popover-light.png" alt="Date format popover opened from Format in the Results table, with Year and month selected among the presets and Reset to default at the bottom" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30c6e7e1-4485-4d78-b87e-cd4a51295655/-/format/auto/-/quality/smart/chart-config-date-format-popover-dark.png" alt="Date format popover opened from Format in the Results table, with Year and month selected among the presets and Reset to default at the bottom" />
+</Frame>
+
+On the **Custom** tab, type a
+[d3-time-format](https://d3js.org/d3-time-format#locale_format) string in
+**Custom format**, such as `%Y-%m-%d` or `%b %d %Y`, and press Enter or leave
+the field to apply it.
+
+Unlike the format popover for numbers, the date popover has no switches. It
+has **Reset to default** only in the **Results** table, where it returns the
+column to its format from the data model. On a heatmap or boxplot axis, pick a
+preset to replace a custom format.

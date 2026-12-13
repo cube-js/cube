@@ -1,75 +1,34 @@
 ---
 title: Custom ordering for categorical values
-description: "This recipe shows how to define a custom sort order for dimension values that don't follow alphabetical or numeric ordering."
+description: Sort categorical values, such as pipeline stages, in a business order instead of alphabetically, with a dimension in the data model or a CASE expression in one query.
 ---
 
 ## Use case
 
-When working with categorical dimensions like pipeline stages, priority levels,
-or status values, you often need to sort them in a specific business-meaningful
-order rather than alphabetically. For example, a sales pipeline might have
-stages like *Pipeline*, *Best Case*, *Most Likely*, *Commit*, and *Closed*
-that should always appear in that funnel order.
+A sales report shows deals by forecast category: *Pipeline*, *Best Case*,
+*Most Likely*, *Commit* and *Closed*. The categories should appear in this
+funnel order, but sorting by the category's name puts them in alphabetical
+order: *Best Case*, *Closed*, *Commit*, and so on.
 
-Sometimes stages are prefixed with numbers (e.g., *1. Pipeline*, *2. Best
-Case*) which makes alphabetical sorting work. But when they don't have
-numbers, alphabetical order produces results that don't match the business
-logic.
+Map each category to its position with a `CASE` expression, and sort by the
+position:
 
-There are two ways to solve this:
+- **In the data model,** a dimension holds the position, so any query, BI
+  tool or dashboard can sort by it, though each query must still ask for
+  that sort. Use it when the order is a business rule
+  that many reports share.
+- **In one query,** the `CASE` expression goes into a [SQL API][ref-sql-api]
+  query, with no change to the data model. Use it for a
+  one-off report (see [Sort in one query](#query-level-approach)).
 
-- **At query time** — write a `CASE` expression directly in a [semantic
-SQL][ref-sql-api] query. This is the fastest way to get results and works
-great when you're exploring data in a [workbook][ref-workbooks] or asking AI
-to build a query for you.
-- **In the data model** — add a permanent dimension with the ordering logic.
-This is the right choice when the same sort order is reused across many
-queries, dashboards, or consumers.
+To put `NULL` values first or last, see
+[Sorting `NULL` values first or last][ref-sorting].
 
-## Query-level approach
+## Data modeling {#data-model-approach}
 
-You can define a custom ordering dimension directly in a semantic SQL query
-without changing the data model. This is especially useful when working in
-workbooks — you can ask AI to sort results in a specific order and it will
-generate the appropriate `CASE` expression for you.
-
-```sql
-SELECT
-  deals.forecast_category,
-  CASE
-    WHEN deals.forecast_category = 'Pipeline' THEN 1
-    WHEN deals.forecast_category = 'Best Case' THEN 2
-    WHEN deals.forecast_category = 'Most Likely' THEN 3
-    WHEN deals.forecast_category = 'Commit' THEN 4
-    WHEN deals.forecast_category = 'Closed' THEN 5
-    ELSE 6
-  END AS funnel_order,
-  MEASURE(total_amount) AS total_amount
-FROM
-  deals
-GROUP BY
-  1, 2
-ORDER BY
-  2 ASC
-```
-
-The `CASE` expression creates an inline `funnel_order` column that maps each
-category to its position. The query then sorts by that column instead of by
-the category name.
-
-This approach requires no changes to the data model and is ideal for ad-hoc
-analysis. In a workbook, you can simply ask the AI assistant something like
-*"sort forecast categories in pipeline order: Pipeline, Best Case, Most
-Likely, Commit, Closed"* and it will generate a query like the one above.
-
-## Data model approach
-
-When the same custom order is needed across multiple queries, dashboards, or
-BI tools, it's better to encode it as a dimension in the data model. This
-way any consumer can sort by it without re-implementing the `CASE` logic.
-
-Consider the following data model with a `forecast_category` dimension that
-has no inherent sort order:
+The `forecast_category_order` dimension maps each value of
+`forecast_category` to its position in the funnel. `ELSE 6` puts
+any other value, such as a category added later, after the known ones:
 
 <CodeGroup>
 
@@ -137,50 +96,83 @@ cube(`deals`, {
 
 </CodeGroup>
 
-The `forecast_category_order` dimension uses a `CASE` expression to assign a
-numeric position to each category value. This dimension references the
-`forecast_category` dimension so that the mapping stays consistent.
+## Query
 
-The `ELSE 6` clause handles any unexpected values, placing them at the end
-of the sort order.
+Select `forecast_category_order` along with `forecast_category`, and sort by
+`forecast_category_order` (see [Limitations](#limitations)). In the REST
+(JSON) API, send the query to the [`/v1/load` endpoint][ref-load]:
 
-Once the dimension is in the data model, queries become straightforward:
+<CodeGroup>
+
+```sql title="SQL"
+SELECT
+  forecast_category,
+  forecast_category_order,
+  MEASURE(total_amount) AS total_amount
+FROM deals
+GROUP BY 1, 2
+ORDER BY 2 ASC;
+```
+
+```json title="JSON"
+{
+  "measures": ["deals.total_amount"],
+  "dimensions": [
+    "deals.forecast_category",
+    "deals.forecast_category_order"
+  ],
+  "order": {
+    "deals.forecast_category_order": "asc"
+  }
+}
+```
+
+</CodeGroup>
+
+## Result
+
+The categories come in funnel order instead of alphabetical order:
+
+| forecast_category | forecast_category_order | total_amount |
+| ----------------- | ----------------------: | -----------: |
+| Pipeline          |                       1 |        83000 |
+| Best Case         |                       2 |        80000 |
+| Most Likely       |                       3 |        79000 |
+| Commit            |                       4 |        78000 |
+| Closed            |                       5 |        77000 |
+
+## Sort in one query {#query-level-approach}
+
+To sort one report without changing the data model, put the `CASE`
+expression into a [SQL API][ref-sql-api] query and sort by it. In a workbook,
+paste the query into the tab's [Semantic SQL][ref-workbook-semantic-sql]:
 
 ```sql
 SELECT
   forecast_category,
-  forecast_category_order,
-  MEASURE(total_amount)
-FROM
-  deals
-GROUP BY
-  1, 2
-ORDER BY
-  2 ASC
+  CASE
+    WHEN forecast_category = 'Pipeline' THEN 1
+    WHEN forecast_category = 'Best Case' THEN 2
+    WHEN forecast_category = 'Most Likely' THEN 3
+    WHEN forecast_category = 'Commit' THEN 4
+    WHEN forecast_category = 'Closed' THEN 5
+    ELSE 6
+  END AS funnel_order,
+  MEASURE(total_amount) AS total_amount
+FROM deals
+GROUP BY 1, 2
+ORDER BY 2 ASC;
 ```
 
-## Result
+The query returns the same categories and amounts as above, with the position
+in the `funnel_order` column.
 
-Both approaches produce the same result — a business-meaningful funnel order
-instead of alphabetical sorting:
+## Limitations
 
-| Forecast Category | funnel_order | Total Amount   |
-| ----------------- | -----------: | -------------: |
-| Pipeline          |            1 | $17,830,500    |
-| Best Case         |            2 | $6,786,250     |
-| Most Likely       |            3 | $537,499.70    |
-| Commit            |            4 | $688,000       |
-| Closed            |            5 | $9,232,800.46  |
+- The REST (JSON) API ignores an `order` entry for a dimension that the query
+  doesn't select, with no error. Add the dimension to `dimensions`.
 
-This pattern works for any set of categorical values that need a custom order:
-support ticket priorities, project phases, approval workflows, and so on.
-
-Use the **query-level approach** when you need a quick, one-off sort order
-while exploring data. Use the **data model approach** when the ordering is a
-stable business rule that should be available to all consumers.
-
-
-[ref-data-apis]: /reference#data-apis
 [ref-sql-api]: /reference/core-data-apis/sql-api
-[ref-custom-sorting]: /recipes/core-data-api/sorting
-[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-sorting]: /recipes/core-data-api/sorting
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-workbook-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand

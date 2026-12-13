@@ -1,188 +1,199 @@
 ---
 title: Content Validator
-description: Find workbook reports and scheduled tasks that reference data model fields or views that no longer exist, and fix or remove them before a model change breaks live dashboards.
+description: Find workbook reports, dashboards and scheduled tasks that reference data model members or views that no longer exist, and fix them before a model change breaks live content.
 ---
 
 The Content Validator finds workbook reports whose queries reference data model
-members — individual fields or whole views — that no longer exist in your
-current data model. It also finds [scheduled tasks][ref-scheduled-tasks] whose
-conditions reference such members. Use it to catch and fix broken content
-while you are changing the model, before the change ships and breaks live
-[dashboards][ref-dashboards] or scheduled tasks.
+members (measures and dimensions) or whole views that no longer exist in your
+data model. It also finds [scheduled tasks](/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks)
+whose conditions reference such members, and dashboard links in the data model
+that point to no dashboard. Use it while you change the model, to catch and fix
+broken content before the change ships and breaks live
+[dashboards][ref-dashboards].
+
+## Prerequisites
+
+You need a role with the **View data model**, **Edit data model** or **Edit
+data model on dev branches** [permission][ref-custom-roles-actions].
 
 ## Opening the Content Validator
 
-In Cube Cloud, navigate to the **Data model** module and select the
-**Content Validator** tab.
+In the sidebar, under **Model**, click **Content Validator**. A chart's
+[**Lineage** tab][ref-chart-lineage] also opens it from a field that the data
+model no longer has.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/content-validator/content-validator-light.png" alt="Content Validator tab with the search field, the All, Draft, Published and Scheduled tasks filters, and a table of broken field and view references with Replace and Delete actions" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/content-validator/content-validator-dark.png" alt="Content Validator tab with the search field, the All, Draft, Published and Scheduled tasks filters, and a table of broken field and view references with Replace and Delete actions" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/content-validator/content-validator-light.png" alt="Content Validator page with the search field, the All, Draft, Published and Scheduled tasks filters, and a table of broken field and view references with Replace and Delete actions" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/content-validator/content-validator-dark.png" alt="Content Validator page with the search field, the All, Draft, Published and Scheduled tasks filters, and a table of broken field and view references with Replace and Delete actions" />
 </Frame>
 
-Validation runs in real time, right when you open the tab — there is no
-background job to schedule or wait for.
+Validation runs each time you open the page: there's no job to schedule or
+wait for. On a deployment with many workbooks, findings appear while the rest
+are still being checked.
 
-## How validation works
+## What gets validated
 
-The Content Validator checks every [workbook][ref-workbooks] in the
-deployment. For each workbook, it validates the workbook's draft reports as
-well as the report snapshots of its published [dashboard][ref-dashboards].
-Each report's query is checked with the same query parser the report editor
-uses, so a reference flagged here is exactly the broken reference a viewer
-would hit when opening that report.
+The Content Validator checks the [workbooks][ref-workbooks] of the deployment
+that you can access. In each workbook, it checks the draft reports and the
+report snapshots of its published [dashboard][ref-dashboards]. Each report's
+query is checked with the same parser the report editor uses, so a reference
+flagged here is the broken reference a viewer hits when opening that report.
 
-The Content Validator also checks the
-[conditions][ref-conditional-tasks] of scheduled tasks. A task is flagged when
-its condition's **Measure** or **Time dimension** is no longer a measure or a
-dimension of its view in the data model. Scheduled tasks are checked only when
-AI is available in your session, and only the tasks you can see (see
-[Managing tasks][ref-managing-tasks]). If the tasks can't be loaded, the page
-says so, and the tasks aren't checked.
+It also checks the conditions of the scheduled tasks you can see. A task is
+flagged when the **Measure** or **Time dimension** of its condition no longer
+exists in the data model. Scheduled tasks are checked only when AI is turned
+on for your account and you can use the agent.
 
-Validation is branch-aware: reports and scheduled tasks are checked against
-the data model of whatever context you are currently in — your
-[development mode][ref-dev-mode], a shared branch, or production. The page
-header names the context you are validating against, so you always know which
-version of the model the findings apply to.
+Validation uses the data model of where you are: your
+[development mode][ref-dev-mode], a shared branch, or production. The line at
+the top of the page names it, so you know which version of the model the
+findings apply to.
 
-<Info>
-
-The Content Validator uses the full data model, ignoring visibility settings
-and access policies. A report referencing a member that is hidden with
+The Content Validator checks against the full data model. A member hidden with
 [`public: false`][ref-cube-public] or restricted by an
-[access policy][ref-access-policies] is **not** flagged — the member still
-exists in the model. Only references to members that are truly gone are
-reported.
-
-</Info>
+[access policy][ref-access-policies] still exists, so a report that references
+it isn't flagged.
 
 ## Reviewing findings
 
-Each finding is one row in the findings table:
+Each finding is a row in the table:
 
 | Column | What it shows |
 | --- | --- |
-| **Content** | The report name and the workbook it belongs to, or the name of the scheduled task. |
-| **State** | Whether the finding is in a **Draft** report, a **Published** dashboard snapshot, or a **Scheduled task**. |
-| **Field** | The broken member reference, e.g., `orders.total`. |
-| **Error** | The parser error, e.g., `No such field "orders.total"` or `No such view "sessions_view"`. |
-| **Status** | The state of the reference — **Missing**, or **May be affected** for a scheduled task whose instructions mention a removed member (see [Dev Mode](#comparing-with-production-in-dev-mode)). |
+| **Content** | The report and its workbook, or the scheduled task. |
+| **State** | **Draft** for a draft report, **Published** for a published dashboard snapshot, or **Scheduled task**. |
+| **Field** | The broken reference, such as `orders.total`. |
+| **Error** | What's missing, such as `No such field "orders.total"` or `No such view "sessions_view"`. |
+| **Status** | **Missing**, or **May be affected** (see [Comparing a branch with production](#comparing-with-production-in-dev-mode)). |
 
-There are three kinds of broken references:
+A broken reference is one of these:
 
-- **Missing field** — the report references a member (a measure or a
-  dimension) that no longer exists in an otherwise valid view.
-- **Missing view** — the report queries a view that no longer exists in the
-  data model.
-- **Missing field in a scheduled task** — the condition of a scheduled task
-  references a measure or a time dimension that no longer exists. These rows
-  show a calendar icon and a **Scheduled task** badge.
+- **A missing field:** the report uses a measure or a dimension that its view no
+  longer has.
+- **A missing view:** the report queries a view that no longer exists.
+- **A missing field in a scheduled task:** the task's condition uses a measure
+  or a time dimension that no longer exists.
 
-Use the search box above the table to filter findings by report, workbook,
-task, or member name, and the **All** / **Draft** / **Published** /
-**Scheduled tasks** filter to focus on one kind of content.
+To narrow the list, search by report, workbook, task, field or error, or pick
+**Draft**, **Published** or **Scheduled tasks** next to **All**.
 
-The line above the table summarizes the findings: the number of broken
-references, the number of reports they're in, and the number of scheduled
-tasks they break.
+If the scheduled tasks fail to load, a warning says they weren't checked. If
+some workbooks fail to load, their reports aren't checked. When the page has
+findings, the line above the table counts the workbooks that failed.
 
-If every reference resolves, the page shows *No broken references found*.
+If every reference resolves, the page shows *No broken references found*. Some
+content can still be unchecked: see [Limitations](#limitations).
 
-### Comparing with production in Dev Mode
+## Finding broken dashboard links
 
-In [development mode][ref-dev-mode], findings are compared with the production
-data model:
+A dimension's [`dashboard` link][ref-dimension-links] points to a dashboard by
+its [slug][ref-dashboard-slug]. When no published dashboard in the deployment
+has the slug, the link opens a not-found page. The Content Validator lists
+such links in a warning above the table, each as the dimension and the slug it
+points to.
 
-- Findings that are broken on your branch but not in production show a **New**
-  badge, and the summary says how many were introduced on this branch. Use the
-  **All** / **Introduced here** / **Pre-existing** filter to focus on either.
+{/* TODO: screenshot — the Content Validator with the warning about data model dashboard links whose slug no dashboard holds */}
+
+To fix one, open the target dashboard in the builder, fill **Slug** in the
+options sidebar and publish it, or change the link's `dashboard` value in the
+data model.
+
+## Comparing a branch with production {#comparing-with-production-in-dev-mode}
+
+On any branch other than the one production runs, in
+[development mode][ref-dev-mode] or on a shared branch, the Content Validator
+also checks your content against the production data model. Use it to tell the
+breakage your changes cause from what was already broken:
+
+- A finding that is broken on your branch but not in production has a **New**
+  badge, and the line above the table says how many were introduced on this
+  branch. Pick **Introduced here** or **Pre-existing** next to **All** to see
+  only those.
 - A scheduled task whose instructions mention, by name or title, a member that
   your branch removed is listed as **May be affected**, with the error
   *Instructions mention "…", removed on this branch*. Instructions are free
   text, so this is a hint, not a proof: these rows aren't counted as broken
-  references, and the summary counts them separately.
+  references.
+
+{/* TODO: screenshot — the Content Validator on a branch, with New badges and the All, Introduced here and Pre-existing filter */}
 
 ## Fixing broken references
 
-How you fix a finding depends on whether it is in a draft report, a
-published dashboard snapshot, or a scheduled task:
+How you fix a finding depends on its state:
 
-- **Draft reports** are editable in place. Each draft finding offers
-  **Open**, **Replace**, and **Delete** actions.
-- **Published dashboards** are immutable snapshots — they only change when
-  their dashboard is republished. Published findings offer only an **Open**
-  action; to fix one, update the draft report in its workbook and republish
+- **Draft reports** can be fixed in place: [replace](#replacing-a-missing-field-or-view)
+  the broken reference, or [delete the report](#deleting-a-report).
+- **Published dashboards** are snapshots that change only when the dashboard is
+  republished. To fix one, fix the draft report in its workbook and republish
   the dashboard.
-- **Scheduled tasks** offer only an **Open** action. To fix one, open the task
-  and pick an existing measure or time dimension in its condition, or, for a
-  **May be affected** row, update its instructions. Only the task's creator, an
-  admin, or a role granting **Manage all scheduled tasks** can edit it.
+- **Scheduled tasks** have read-only settings. To fix one, [create an automation](/docs/explore-analyze/automations/create)
+  with instructions that use valid model members, then
+  [pause or delete the task](/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks). If you only need a metric
+  notification, add a chart with a valid measure and time dimension to a
+  dashboard and [set up a metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
-### Open
+To open a finding's content, click its row or **Open**: the report in its
+workbook for a draft finding, the published dashboard for a published finding,
+or the task's page for a scheduled task.
 
-**Open** navigates to the content itself: the report in its workbook for a
-draft finding, the live published dashboard for a published finding, or the
-task's detail page for a scheduled task finding.
+### Replacing a missing field or view
 
-### Replace
-
-**Replace** swaps the broken reference for an existing one across the
-report's saved query. Clicking it opens a dialog with a searchable picker of
-valid replacements — members of the same view for a missing field, or other
-views for a missing view.
+**Replace** swaps the broken reference for one that exists, in the report's
+saved query. Pick the replacement in the dialog: a member of the same view for
+a missing field, or another view for a missing view.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/content-validator/replace-dialog-light.png" alt="Replace field dialog with the replacement picker and the Replace in all affected reports checkbox" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/content-validator/replace-dialog-dark.png" alt="Replace field dialog with the replacement picker and the Replace in all affected reports checkbox" />
 </Frame>
 
-- If several draft reports share the same broken reference, the dialog offers
-  a **Replace in all affected reports** checkbox (enabled by default) so you
-  can fix them all in one action.
-- If a published dashboard references the same member, the dialog notes that
-  it will keep its current snapshot until the dashboard is republished.
+When several draft reports share the broken reference, **Replace in all N
+affected reports** fixes them all at once. It's selected by default; clear it
+to fix only this report. If a published dashboard has the same broken
+reference, it keeps its snapshot until you republish it.
 
-When you apply a replacement, Cube rewrites each affected report's saved
-query, persists it, and re-runs validation, so fixed rows clear from the
-table immediately. The rewrite is precise: only references to the broken
-member are updated, while same-named members of other views are left
-untouched.
+Cube saves each fixed report and validates again, so fixed rows leave the
+table. Only references to the broken member change: a member with the same
+name in another view stays as it is.
 
-### Delete
+Reports aren't on a branch, so a replacement is saved for everyone right away.
+On a branch, replace a reference only with a member that production has too, or
+wait until your change is deployed.
 
-**Delete** permanently removes the report from its workbook — use it for
-reports that are no longer worth fixing. A confirmation dialog is shown
-before anything is deleted, and validation re-runs afterwards.
+### Deleting a report
 
-## Scope and limitations
+**Delete report**, the trash icon, removes the report from its workbook for
+good. Use it for reports that aren't worth fixing. You confirm before the
+report is deleted, and validation runs again afterwards.
 
-- The Content Validator validates reports whose queries are stored as
-  semantic SQL. Some reports use [advanced semantic queries][ref-advanced-queries]
-  that the parser cannot fully read, e.g., a `WITH` clause, a join, or a
-  subquery. For such a report, the Content Validator still checks the views it
-  reads from: every `FROM` and `JOIN` target that is neither a view nor a CTE
-  of the query is flagged as a missing view. Field-level checks do not run for
-  these reports.
-- A report is counted as *not checked* when the parser cannot fully read its
-  query and no missing view is found in it — it is neither flagged as broken nor
-  asserted to be clean. When this happens, the summary shows a
-  *N reports could not be checked* note.
-- Validation covers each workbook's draft reports and its published dashboard
-  snapshots.
-- **Replace** and **Delete** act on draft reports only. Fixing published
-  content is a two-step process: fix the draft, then republish the dashboard.
-- For scheduled tasks, only conditions are checked against the data model.
-  Instructions are free text and are checked only in Dev Mode, and only for
-  members removed on the branch.
+## Limitations
+
+- Some reports use [advanced semantic queries][ref-advanced-queries] that the
+  parser can't fully read, such as a `WITH` clause, a join or a subquery. For
+  these, the Content Validator checks only the views: every `FROM` and `JOIN`
+  target that is neither a view nor a CTE of the query is flagged as a missing
+  view. It doesn't check their fields.
+- A report the parser can't fully read, and that has no missing view, is
+  neither flagged nor counted, so the page doesn't say it wasn't checked. Open
+  such reports yourself after a change that removes or renames members.
+- If some workbooks fail to load and the rest have no broken references, the
+  page shows *No broken references found* without saying that those workbooks
+  weren't checked. Reload the page to validate again.
+- Slugs are checked only against the dashboards you can access. A link to a
+  dashboard in a workbook that isn't shared with you is listed as broken too.
+  Before you change such a link, ask an admin to check whether a dashboard has
+  the slug.
+- If AI isn't turned on for your account, or you can't use the agent, the page
+  checks reports only and doesn't say that scheduled tasks were skipped.
 
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-dashboard-slug]: /docs/explore-analyze/dashboards#dashboard-slug
+[ref-dimension-links]: /docs/data-modeling/dimensions#links
+[ref-chart-lineage]: /docs/explore-analyze/dashboards/widgets/charts#tracing-a-charts-lineage
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-cube-public]: /reference/data-modeling/cube#public
 [ref-access-policies]: /docs/data-modeling/data-access-policies
-[ref-scheduled-tasks]: /docs/explore-analyze/scheduled-tasks
-[ref-conditional-tasks]: /docs/explore-analyze/scheduled-tasks#conditional-tasks
-[ref-managing-tasks]: /docs/explore-analyze/scheduled-tasks#managing-tasks
-[ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
+[ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#actions

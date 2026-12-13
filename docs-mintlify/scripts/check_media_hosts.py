@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Fail when a docs page references media that isn't hosted on static.cube.dev.
+"""Fail when a docs page references media that isn't hosted on Cube's media CDN.
 
-Images and video are uploaded with scripts/upload-asset.sh and referenced as
+Images and video are uploaded to Uploadcare with scripts/upload-asset.sh, which prints
+an https://lgo0ecceic.ucarecd.net/<uuid>/... URL. Media uploaded earlier stays on
 https://static.cube.dev/<key>. This check catches media committed to the repo
-(`/images/...`) or linked from any other host (Uploadcare, S3, Drive, ...).
+(`/images/...`) or linked from any other host (S3, Drive, ...).
 
 Checked:
   - src / poster attributes on <img>, <video>, <source> and <audio>
@@ -23,7 +24,8 @@ import sys
 DOCS_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 EXCLUDED = {os.path.join(DOCS_DIR, "CLAUDE.md"), os.path.join(DOCS_DIR, "scripts", "README.md")}
 
-MEDIA_PREFIX = "https://static.cube.dev/"
+# Cube's Uploadcare CDN host, and static.cube.dev for media uploaded before it.
+MEDIA_PREFIXES = ("https://lgo0ecceic.ucarecd.net/", "https://static.cube.dev/")
 
 # Players that serve their own content; they embed a page, not a media file.
 # YouTube only through youtube-nocookie.com: youtube.com sets cookies on page load (see CLAUDE.md).
@@ -101,7 +103,7 @@ def attr_problems(text, tag, names, allowed):
     for attr in EXPR_ATTR.finditer(body):
         if attr.group(1) in names and attr.start() not in literal:
             problems.append(
-                (line_of(text, tag.start() + attr.start()), f"{attr.group(1)}={{...}} (use a literal static.cube.dev URL)")
+                (line_of(text, tag.start() + attr.start()), f"{attr.group(1)}={{...}} (use a literal media URL)")
             )
     return problems
 
@@ -111,14 +113,14 @@ def check_file(path):
     problems = []
 
     for tag in MEDIA_TAG.finditer(text):
-        problems += attr_problems(text, tag, ("src", "poster"), MEDIA_PREFIX)
+        problems += attr_problems(text, tag, ("src", "poster"), MEDIA_PREFIXES)
 
     for tag in COMPONENT_TAG.finditer(text):
-        problems += attr_problems(text, tag, ("img",), MEDIA_PREFIX)
+        problems += attr_problems(text, tag, ("img",), MEDIA_PREFIXES)
 
     for img in MD_IMAGE.finditer(text):
         url = img.group(1)
-        if not url.startswith(MEDIA_PREFIX):
+        if not url.startswith(MEDIA_PREFIXES):
             problems.append((line_of(text, img.start()), url))
 
     definitions = {}
@@ -126,7 +128,7 @@ def check_file(path):
         definitions.setdefault(normalize_label(d.group(1)), d.group(2))
     for img in MD_REF_IMAGE.finditer(text):
         url = definitions.get(normalize_label(img.group(2) or img.group(1)))
-        if url is not None and not url.startswith(MEDIA_PREFIX):
+        if url is not None and not url.startswith(MEDIA_PREFIXES):
             problems.append((line_of(text, img.start()), url))
 
     for tag in IFRAME_TAG.finditer(text):
@@ -151,7 +153,7 @@ def main():
             scanned += 1
             for line, url in check_file(path):
                 rel = os.path.relpath(path, root)
-                print(f"::error file=docs-mintlify/{rel},line={line}::Media must be hosted on static.cube.dev: {escape_command(url)}")
+                print(f"::error file=docs-mintlify/{rel},line={line}::Media must be hosted on Cube's media CDN: {escape_command(url)}")
                 print(f"{rel}:{line}: {url}", file=sys.stderr)
                 failures += 1
 
@@ -160,13 +162,13 @@ def main():
         return 1
     if failures:
         print(
-            f"\n{failures} media reference(s) not on static.cube.dev. Upload each file with "
-            "`./scripts/upload-asset.sh <file> <key>` and reference https://static.cube.dev/<key>. "
+            f"\n{failures} media reference(s) not on Cube's media CDN. Upload each file with "
+            "`./scripts/upload-asset.sh <file>` and reference the URL it prints. "
             "See docs-mintlify/CLAUDE.md, \"Images and screenshots\".",
             file=sys.stderr,
         )
         return 1
-    print(f"All media references in {scanned} files point at static.cube.dev.")
+    print(f"All media references in {scanned} files point at Cube's media CDN.")
     return 0
 
 

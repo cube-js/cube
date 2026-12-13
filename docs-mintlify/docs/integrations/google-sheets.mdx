@@ -1,6 +1,6 @@
 ---
 title: Cube for Sheets
-description: "Cube for Sheets is the native Google Sheets add-on for Cube."
+description: "Build and refresh pivot-table explorations of Cube views in Google Sheets with the Cube for Sheets add-on."
 ---
 
 <Note>
@@ -9,10 +9,10 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-After [configuring](#configuration), [installing](#installation), and
-[authenticating](#authentication) this add-on, you will be able to [create
-explorations via pivot table](#create-explorations-via-pivot-table) and work with
-[explorations](#work-with-explorations).
+Cube for Sheets lets you build pivot-table explorations of Cube views in a
+Google Sheets spreadsheet and refresh them in place. To start, [configure](#configuration)
+your deployment, [install](#installation) the add-on, and
+[authenticate](#authentication).
 
 <iframe
   width="100%"
@@ -27,8 +27,9 @@ explorations via pivot table](#create-explorations-via-pivot-table) and work wit
 <Info>
 
 To write a saved exploration into a spreadsheet on a schedule, without opening the
-add-on, use [report deliveries](/docs/explore-analyze/report-deliveries), which write to
-Google Sheets.
+add-on, create an [automation](/docs/explore-analyze/automations/create) from the
+**Deliver a report to Google Sheets** template. The template is a preview feature;
+see [Report deliveries](/docs/explore-analyze/report-deliveries).
 
 </Info>
 
@@ -44,7 +45,7 @@ To do so, navigate to its [page in the Google Workspace
 Marketplace][link-marketplace-listing] and click **Install**:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/integrations/google-sheets/79a183d2.png" />
+  <img src="https://static.cube.dev/docs/integrations/google-sheets/79a183d2.png" alt="Cube Cloud for Sheets listing in the Google Workspace Marketplace with the Install button" />
 </Frame>
 
 To verify that the add-on is successfully installed, go to any Google Sheets
@@ -52,7 +53,7 @@ document, open the **Extensions** menu, and check that there is the
 **Cube Cloud for Sheets** menu item:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/integrations/google-sheets/90f3a9d0.png" />
+  <img src="https://static.cube.dev/docs/integrations/google-sheets/90f3a9d0.png" alt="Google Sheets Extensions menu with the Cube Cloud for Sheets item open, showing Show Sidebar and Help" />
 </Frame>
 
 ## Authentication
@@ -320,8 +321,8 @@ spreadsheet, not just answer questions about it. Ask it to run a query and
 place the results, or refresh or clear a placed exploration. It can also
 create, rename, or delete a sheet, and organize your saved explorations into
 [folders][ref-folders] — list, create, rename, move, or delete one on
-request. Deleting one this way [destroys less than the Workspace page but checks
-less too][ref-deleting-folders].
+request. Deleting one this way [moves its contents to the workspace
+root][ref-deleting-folders].
 
 <iframe
   width="100%"
@@ -349,16 +350,16 @@ pane — every conversation you've had in the add-on on this deployment, not
 just the current spreadsheet's — and sync with your Cube account, so they're
 available from any device. Like other conversations, they're readable by
 admins and anyone with the **Access chat history** permission under
-[Chat history](/admin/monitoring/chats-history). These conversations stay
-in the add-on — they don't appear in **History** in the
-[Cube workspace](/docs/explore-analyze/analytics-chat#history).
+[Chat history](/admin/monitoring/chats-history). In the
+[Cube workspace](/docs/explore-analyze/analytics-chat#history), these
+conversations don't appear in **Recent chats** or in a chat panel's
+**Chat history**, but the search dialog finds them.
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/google-sheets/chat-pane.png" alt="Chat pane of the Cube for Google Sheets sidebar with a question about the cities with the most completed orders and the agent answering with a table" />
 </Frame>
 
 
-[link-google-sheets]: https://workspace.google.com/products/sheets/
 [link-marketplace-listing]: https://workspace.google.com/u/0/marketplace/app/cube_cloud_for_sheets/641460343379
 [ref-playground]: /docs/explore-analyze/playground
 [ref-views]: /docs/data-modeling/views

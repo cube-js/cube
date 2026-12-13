@@ -5,9 +5,11 @@ use lazy_static::lazy_static;
 use regex::{Captures, Regex};
 use std::collections::HashMap;
 
-//const PARAMS_MATCH_REGEXP = /\$(\d+)\$/g;
+// The SQL expression scanner reads both marker shapes as param tokens.
 lazy_static! {
-    static ref PARAMS_MATCH_RE: Regex = Regex::new(r"\$_(\d+)_\$").unwrap();
+    pub(crate) static ref PARAMS_MATCH_RE: Regex = Regex::new(r"\$_(\d+)_\$").unwrap();
+    //const PARAMS_MATCH_REGEXP = /\$(\d+)\$/g;
+    pub(crate) static ref NATIVE_PARAMS_MATCH_RE: Regex = Regex::new(r"\$(\d+)\$").unwrap();
 }
 
 /// Placeholders are plain text, so a `$` in a caller-named identifier could
@@ -142,10 +144,6 @@ impl ParamsAllocator {
         sql: &str,
         native_allocated_params: &[FilterValue],
     ) -> Result<(String, Vec<FilterValue>), CubeError> {
-        lazy_static! {
-            static ref NATIVE_PARAMS_MATCH_RE: Regex = Regex::new(r"\$(\d+)\$").unwrap();
-        }
-
         if native_allocated_params.is_empty() {
             Ok((sql.to_string(), self.params.clone()))
         } else {

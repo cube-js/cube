@@ -108,6 +108,10 @@ export interface SqlApiLoadPayload {
   external?: boolean;
   /** Descriptions of the pre-aggregations `sqlQuery` reads, from the `sql` calls it was built on */
   preAggregations?: any[];
+  /** The watermark queries of the refresh groups whose params `sqlQuery` holds, from the `sql` calls it was built on */
+  watermarks?: Record<string, any>;
+  /** The time zone and schema `watermarks` were generated for */
+  watermarkScope?: { timezone?: string, preAggregationsSchema: string };
   streaming: boolean;
   cacheMode: CacheMode;
 }

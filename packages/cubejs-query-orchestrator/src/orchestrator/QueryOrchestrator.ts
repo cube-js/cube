@@ -17,10 +17,13 @@ import {
   PreAggregationDescription,
   PreAggregationsOptions,
   VersionEntry,
-  getLastUpdatedAtTimestamp
+  getLastUpdatedAtTimestamp,
+  RefreshGroupPartition,
+  RefreshGroupPartitionStatus,
 } from './PreAggregations';
 import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { QueryStream } from './QueryStream';
+import { hasWatermarkParams } from './Watermarks';
 
 export type CacheAndQueryDriverType = 'memory' | 'cubestore' | /** removed, used for exception */ 'redis';
 
@@ -257,11 +260,11 @@ export class QueryOrchestrator {
       values,
     } = await this.preAggregations.loadAllPreAggregationsIfNeeded(queryBody);
 
+    // The body as the caller built it, with the WATERMARKS params this run replaces
+    const placeholderBody = values && hasWatermarkParams(queryBody.values) ? { ...queryBody } : null;
     if (values) {
-      queryBody = {
-        ...queryBody,
-        values
-      };
+      // A copy: a stale-if-slow fallback finds a WATERMARKS query's last result by the caller's params
+      queryBody = { ...queryBody, values };
     }
 
     const usedPreAggregations: Record<string, unknown> = R.mapObjIndexed(
@@ -308,6 +311,11 @@ export class QueryOrchestrator {
       queryBody,
       preAggregationsTablesToTempTables
     );
+
+    if (placeholderBody && !(result instanceof QueryStream)) {
+      // For a fallback that times out before a later run has replaced its params
+      await this.queryCache.rememberWatermarkValues(placeholderBody, queryBody.values);
+    }
 
     lastRefreshTimestamp = getLastUpdatedAtTimestamp([
       lastRefreshTimestamp,
@@ -448,6 +456,10 @@ export class QueryOrchestrator {
           return obj;
         }, {})
     };
+  }
+
+  public getRefreshGroupPartitionStatuses(partitions: RefreshGroupPartition[]): Promise<RefreshGroupPartitionStatus[]> {
+    return this.preAggregations.refreshGroupPartitionStatuses(partitions);
   }
 
   public async getPreAggregationPreview(requestId: string, preAggregation: PreAggregationDescription) {

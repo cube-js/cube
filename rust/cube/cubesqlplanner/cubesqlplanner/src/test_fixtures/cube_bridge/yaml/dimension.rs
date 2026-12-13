@@ -28,10 +28,28 @@ pub struct YamlDimensionBuildResult {
     pub granularities: Vec<(String, MockGranularityDefinition)>,
 }
 
+// Core takes `{ sql: ... }`; the bare string is shorthand for it.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum YamlGeoItem {
+    Sql { sql: String },
+    Shorthand(String),
+}
+
+impl YamlGeoItem {
+    fn into_sql(self) -> String {
+        match self {
+            YamlGeoItem::Sql { sql } | YamlGeoItem::Shorthand(sql) => sql,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct YamlDimensionDefinition {
-    #[serde(rename = "type")]
+    #[serde(default, rename = "type")]
     dimension_type: String,
+    #[serde(default)]
+    shared: Option<bool>,
     #[serde(default)]
     multi_stage: Option<bool>,
     #[serde(default, rename = "add_group_by")]
@@ -49,9 +67,9 @@ pub struct YamlDimensionDefinition {
     #[serde(default)]
     case: Option<YamlCaseVariant>,
     #[serde(default)]
-    latitude: Option<String>,
+    latitude: Option<YamlGeoItem>,
     #[serde(default)]
-    longitude: Option<String>,
+    longitude: Option<YamlGeoItem>,
     #[serde(default)]
     time_shift: Vec<YamlTimeShiftDefinition>,
     #[serde(default)]
@@ -120,6 +138,7 @@ impl YamlDimensionDefinition {
 
         let definition = MockDimensionDefinition::builder()
             .dimension_type(self.dimension_type)
+            .shared(self.shared)
             .multi_stage(self.multi_stage)
             .add_group_by_references(self.add_group_by_references)
             .sub_query(self.sub_query)
@@ -128,8 +147,8 @@ impl YamlDimensionDefinition {
             .primary_key(self.primary_key)
             .sql_opt(self.sql)
             .case(case)
-            .latitude_opt(self.latitude)
-            .longitude_opt(self.longitude)
+            .latitude_opt(self.latitude.map(YamlGeoItem::into_sql))
+            .longitude_opt(self.longitude.map(YamlGeoItem::into_sql))
             .time_shift(time_shift)
             .filter(filter)
             .resolved_mask_sql_opt(self.mask.map(|m| m.to_sql_string()))
