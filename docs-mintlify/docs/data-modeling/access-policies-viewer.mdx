@@ -32,9 +32,12 @@ You can open the viewer as an admin, with the Developer role, or with a
 
 In the sidebar, under **Model**, click **Access Policies**.
 
-To start from a cube or view instead, open it in [Visual Model][ref-visual-model]:
-its sidebar lists the cube's policies, and **View in access policies** on a
-policy opens the page of its group.
+To start from a cube or view instead, click it on the
+[Visual Model][ref-visual-model] canvas. The sidebar lists the access policies
+of that cube or view, and **View in access policies** in a policy's menu opens
+the page of the policy's group.
+
+{/* TODO: screenshot — Visual Model sidebar listing a cube's access policies, with View in access policies in a policy's menu */}
 
 The viewer shows the policies of the branch you're on: your branch in
 [development mode][ref-dev-mode], a shared branch you switched to, or the
@@ -88,9 +91,10 @@ it's on and what the policy grants:
 
 Members show by their short name: `orders.user.email` shows as `email`.
 
-A user in several groups gets the combination of all their groups' policies,
-so a single group's page doesn't show everything that user can see. See
-[Policy evaluation][ref-policy-evaluation] for how policies combine.
+A user also gets every **All groups** policy, and the policies of each of their
+other groups, on top of this group's. So a single group's page doesn't show
+everything that user can see. See [Policy evaluation][ref-policy-evaluation]
+for how policies combine.
 
 ## Testing a policy
 
