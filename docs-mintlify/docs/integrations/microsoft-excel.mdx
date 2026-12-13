@@ -68,7 +68,7 @@ To sign out, open the menu at the top right of the pane and click **Sign out**.
 To create an exploration, select the cell where it should start, click **+**
 (**Create new exploration**) at the top of the pane, then select a view. The
 add-in works only with [views][ref-views], not cubes.
-You build the exploration on four tabs: **Pivot**, **Filters**, **Limit & Order**
+You build the exploration in the editor, on four tabs: **Pivot**, **Filters**, **Limit & Order**
 and **Display**.
 
 If the view defines [`default_ui_filters`][ref-default-ui-filters], they are
@@ -96,8 +96,8 @@ first run, the exploration follows your selection, so you can still change where
 it starts. If the cells it would cover already hold content, the add-in asks
 before overwriting them. To make the sheet update faster, serve the view's queries from [pre-aggregations][ref-pre-aggs].
 
-To move the exploration, select its new top-left cell, open the **⋮** menu, and
-click **Move to selection**.
+To move the exploration, select its new top-left cell, open the editor's **⋮** menu,
+and click **Move to selection**.
 
 ### Run changes on demand
 
@@ -110,7 +110,7 @@ is on by default.
 When the exploration is ready, click **Save** to add it to your workspace. The
 exploration keeps its query and its **Display** options, such as measure position
 and totals, on every **Refresh**. To discard an unsaved exploration instead,
-choose **Delete exploration** from the **⋮** menu.
+choose **Delete exploration** from the editor's **⋮** menu.
 
 ### Measure position and order
 
@@ -243,9 +243,8 @@ somewhere else first to keep them.
 
 ### Show applied filters on the sheet
 
-To show the filters behind the data on the sheet itself, turn on applied filters.
-An admin sets the default for the whole account, and you can override it for
-yourself or for one exploration. The add-in then adds a summary of active filters above the
+To show the filters behind the data on the sheet itself, turn on **Show applied
+filters in reports**. The add-in then adds a summary of active filters above the
 table and marks each filtered column with "(filtered)" in its header.
 
 An admin sets the default for everyone under **Admin → Settings → Spreadsheet
@@ -259,8 +258,8 @@ add-ins**. It's off by default.
 You can override the admin's default for yourself in the
 [add-in settings](#change-add-in-settings). To override it for one exploration,
 wherever it's placed, set **Applied filters** on its **Display** tab to **Show**
-or **Hide**. To follow the default again, pick **Default (show)** or **Default
-(hide)**, whichever the exploration would otherwise inherit. The control is
+or **Hide**. To follow the default again, pick the **Default** option. Its label
+shows what the exploration inherits: **Default (show)** or **Default (hide)**. The control is
 available once the exploration has filters. The exploration's choice wins over
 yours, and yours wins over the admin's default.
 
@@ -340,8 +339,9 @@ the main sidebar or in a chat panel's **Chat history**, but the
 
 - A placement is anchored to a fixed cell. When you insert rows or columns above
   or to the left of it, the data moves but the anchor doesn't, so the next
-  refresh writes to the old cell. To fix it, select the data's new top-left cell
-  and click **Move to selection** in the exploration's **⋮** menu.
+  refresh writes to the old cell. To fix it, select the data's new top-left
+  cell, open the exploration in the pane, and click **Move to selection** in the
+  editor's **⋮** menu.
 
 
 [link-pivottable]: https://support.microsoft.com/en-us/office/create-a-pivottable-to-analyze-worksheet-data-a9a84538-bfe9-40a9-a8e9-f99134456576
