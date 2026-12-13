@@ -44,9 +44,10 @@ Cube connects to a VPC endpoint service in front of your data source:
 - **For a provider such as Snowflake or Databricks,** follow the provider's
   documentation to get its endpoint service name.
 
-If the endpoint service is in another AWS Region than your Cube region, add
-your Cube region's AWS Region, such as `us-east-1`, to the service's
-**Supported Regions** in the VPC console.
+If your own endpoint service is in another AWS Region than your Cube region,
+add your Cube region's AWS Region, such as `us-east-1`, to the service's
+**Supported Regions** in the VPC console. For a provider, check its
+documentation for cross-region support.
 
 ## Allow Cube to connect
 
@@ -122,11 +123,13 @@ send Cube the connection details:
    allow it as the provider's documentation describes.
 2. Create an interface VPC endpoint in the Cube VPC to the endpoint service,
    with a security group that allows the data source's ports.
-3. For a service with TLS, create a Route 53 private hosted zone named after
-   the hostname, such as `db.internal.example.com`, and associate it with the
-   Cube VPC. Add an alias `A` record at the zone apex that points at the
-   interface endpoint. The IAM role Cube uses in your account has no Route 53
-   permissions, so Cube can't do this step.
+3. For a service with TLS, create a Route 53 private hosted zone for each
+   hostname your TLS certificate is issued for, such as
+   `db.internal.example.com`, or, for a provider, for each PrivateLink
+   hostname in its documentation. Associate each zone with the Cube VPC, and
+   add an alias `A` record at its apex that points at the interface endpoint.
+   The IAM role Cube uses in your account has no Route 53 permissions, so Cube
+   can't do this step.
 4. Accept the connection on the endpoint service, if it requires acceptance.
 
 Then [connect the data source](#connect-the-data-source) with the hostname of

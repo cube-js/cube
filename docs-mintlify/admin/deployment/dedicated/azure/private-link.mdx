@@ -45,8 +45,8 @@ Cube connects to a Private Link Service in front of your data source:
 
 ## Allow Cube to connect
 
-Set the visibility of your Private Link Service to **Restricted by
-subscription**, and add Cube's subscription ID:
+In the Azure portal, open your Private Link Service, set its visibility to
+**Restricted by subscription**, and add Cube's subscription ID:
 
 ```text
 cd69336e-c628-4a88-a56e-86900a0df732
@@ -114,10 +114,11 @@ Cube's subscription or send Cube the connection details:
    is in another subscription than the service. For a provider's Private Link
    Service, allow it as the provider's documentation describes.
 2. Create a private endpoint in the Cube VNet to the Private Link Service.
-3. For a service with TLS, create a Private DNS zone named after the
-   hostname, such as `db.internal.example.com`, and link it to the Cube VNet.
-   Add an `A` record at the zone apex that points at the private endpoint's
-   IP address.
+3. For a service with TLS, create a Private DNS zone for each hostname your
+   TLS certificate is issued for, such as `db.internal.example.com`, or, for
+   a provider, for each Private Link hostname in its documentation. Link each
+   zone to the Cube VNet, and add an `A` record at its apex that points at the
+   private endpoint's IP address.
 4. Approve the connection on the Private Link Service, unless it's approved
    automatically.
 

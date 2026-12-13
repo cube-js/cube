@@ -93,8 +93,9 @@ the endpoint's IP address.
 
 ## Accept the connection
 
-Because `cube-cloud-dedicated` is in your **Accepted projects**, the
-connection is accepted automatically, and it's ready. For a provider's service
+Cube creates the PSC endpoint and tells you when it's done. Because
+`cube-cloud-dedicated` is in your **Accepted projects**, the connection is
+accepted automatically, so it's ready then. For a provider's service
 attachment, the provider's documentation says whether you need to accept
 anything.
 
@@ -116,11 +117,12 @@ project or send Cube the connection details:
    describes.
 2. Create a PSC endpoint in the Cube VPC to the service attachment.
 3. For a service with TLS, enable the Cloud DNS API in your project. Create
-   a Cloud DNS private zone named after the hostname, such as
-   `db.internal.example.com`, and attach it to the Cube VPC. Add an `A`
-   record at the zone apex that points at the PSC endpoint's IP address. The
-   service account Cube uses in your project has no Cloud DNS role, so Cube
-   can't do this step.
+   a Cloud DNS private zone for each hostname your TLS certificate is issued
+   for, such as `db.internal.example.com`, or, for a provider, for each
+   Private Service Connect hostname in its documentation. Attach each zone to
+   the Cube VPC, and add an `A` record at its apex that points at the PSC
+   endpoint's IP address. The service account Cube uses in your project has no
+   Cloud DNS role, so Cube can't do this step.
 4. Accept the connection on the service attachment, unless it's accepted
    automatically.
 
