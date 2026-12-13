@@ -3,21 +3,23 @@ title: Memories
 description: Choose a memory mode for the agent, see what its memories can hold, and check that they stay within a space, a user and your account.
 ---
 
-The agent keeps memories of the requests it has answered, so it can answer
-similar questions the same way without working out the data model again. You
-choose with the `memory_mode` property whether all users of a space share these
-memories, each user keeps their own, or the agent neither reads nor writes
-them. Agents in other Cube accounts never read your memories, and agents read
-only the memories of their own [space](/admin/ai/multi-agent#spaces).
+Agents keep two kinds of memory. Query memories record the requests the agent
+answered with a query, so it can answer similar questions the same way without
+working out the data model again. When the [Memory page](#memory-page) preview
+is active, chats in the Cube interface keep Markdown files of lasting facts
+instead. You choose with the `memory_mode` property whether all users of a
+space share query memories, each user keeps their own, or the agent neither
+reads nor writes memories. Agents in other Cube accounts never read your
+memories, and agents read only the memories of their own
+[space](/admin/ai/multi-agent#spaces).
 
 ## What memories contain
 
-This section covers query memories. When the [Memory page](#memory-page)
-preview is active for your account, agents keep Markdown files instead of query
-memories in chats in the Cube interface, including Analytics Chat embedded with
-[signed embedding](/embedding/iframe/auth/signed). Chats through the
-[Chat API](/reference/embed-apis/chat-api),
-[MCP](/docs/integrations/mcp-server) and Slack keep query memories.
+Chats through the [Chat API](/reference/embed-apis/chat-api),
+[MCP](/docs/integrations/mcp-server) and Slack keep query memories. When the
+[Memory page](#memory-page) preview is active, chats in the Cube interface keep
+Markdown files instead. This includes Analytics Chat embedded with
+[signed embedding](/embedding/iframe/auth/signed).
 
 After each answer, the agent reviews the chat in the background and writes a
 memory for every request it completed with a query. Each memory has:
@@ -77,9 +79,8 @@ security, use `user` mode.
 Changing the mode doesn't move or delete memories. `user` mode doesn't read
 the query memories written in `space` mode, and `space` mode doesn't read the
 query memories written in `user` mode. Switch back, and the agent uses them again.
-In a multi-agent setup, you can [delete](#deleting-memories) the query
-memories that `disabled` keeps on the space's page. Auto's can't be deleted
-(see [Limitations](#limitations)).
+To delete the query memories that `disabled` keeps, see
+[Deleting memories](#deleting-memories).
 
 ## How memories are isolated
 
