@@ -115,10 +115,11 @@ available.
 
 ## Choose the hostnames {#tls-options-for-https}
 
-Cube's HTTP APIs present a TLS certificate only for the Cube hostname of your
-region, such as `aws-us-east-1-t-12345-prod.cubecloudapp.dev`. Until you set a
-domain override, this hostname is in the REST (JSON) API endpoint of every
-deployment in the region. Choose how your clients get a matching certificate:
+Cube's HTTP APIs present TLS certificates only for the Cube hostname of your
+region, such as `aws-us-east-1-t-12345-prod.cubecloudapp.dev`, and its
+subdomains. Until you set a domain override, this hostname is in the REST (JSON)
+API endpoint of every deployment in the region. Choose how your clients get a
+matching certificate:
 
 - **Reuse the Cube hostnames** ([option A](#option-a-reuse-the-cube-hostname-via-private-dns)):
   resolve them to your VPC endpoints in private DNS. You manage no certificate.
@@ -147,7 +148,10 @@ zone in your corporate resolver, with these records:
 
 Clients keep using the URLs that Cube shows, such as
 `https://<cube-region>.cubecloudapp.dev/deployment/<deployment-slug>/cubejs-api/v1`,
-and Cube's certificate matches them.
+and Cube's certificates match them. The wildcard records cover the
+per-deployment hostnames, such as
+`<deployment-slug>.<cube-region>.cubecloudapp.dev`, which keep working
+alongside path-based routing.
 
 ### Option B: Front the endpoint with your own domain and certificate
 
@@ -178,7 +182,7 @@ your certificate, and connect to the endpoint over TLS on port 443.
       never complete. AWS doesn't validate the certificate of a TLS target, so
       it accepts Cube's certificate although it doesn't match your hostname.
     - **VPC**: the VPC of your HTTP VPC endpoint.
-    - **Health check**: **TCP** on port 443. A TLS health check works too.
+    - **Health check**: **TCP** on port 443.
 
     **Console:** under **EC2 → Target groups → Create target group**, choose
     these settings, then register the endpoint's IP addresses on the
@@ -289,18 +293,18 @@ your certificate, and connect to the endpoint over TLS on port 443.
 
 ## Make the hostnames reachable from every client {#reaching-cube-from-every-client}
 
-Three kinds of clients connect to your hostnames, and each must resolve and
-reach them:
+These clients connect to your hostnames, and each must resolve and reach them:
 
 - **Your applications** in the VPC resolve the hostnames with the VPC's DNS
   resolver.
-- **Your users' browsers.** The Cube UI sends its queries from the user's
-  machine, not from Cube. The hostname must resolve to the VPC endpoint through
-  your corporate VPN's DNS and route over the VPN to your VPC. A name that
-  resolves only inside the VPC fails on a laptop. A name that resolves publicly
-  bypasses PrivateLink. In
+- **Your users' browsers**, for the Cube UI and for embedded analytics. Both
+  send their queries from the user's machine, not from Cube. The hostname must
+  resolve to the VPC endpoint through your corporate VPN's DNS and route over
+  the VPN to your VPC. A name that resolves only inside the VPC fails on a
+  laptop. A name that resolves publicly bypasses PrivateLink. In
   [regions where Cube Network is required](#regions-where-cube-network-is-required),
-  the Cube UI doesn't need this.
+  the Cube UI at your account's URL doesn't need this. Embedded analytics
+  still does.
 - **BI tools** that use configs from [Semantic Layer Sync][ref-sls], such as BI
   desktop clients and gateways in your network.
 
@@ -316,7 +320,8 @@ to private addresses, so each browser needs this permission to show charts, the
 Semantic Model IDE and other views with data. The browser decides by the
 resolved address, so this applies to both options. Clients other than browsers,
 such as `curl`, `psql` or BI gateways, aren't affected. In regions where Cube
-Network is required, the Cube UI doesn't need the permission.
+Network is required, the Cube UI at your account's URL doesn't need the
+permission. Embedded analytics still does.
 
 A blocked call appears in DevTools as a failed request with
 `ERR_BLOCKED_BY_PRIVATE_NETWORK_ACCESS_CHECKS`, or as a console error that names
@@ -344,10 +349,10 @@ profile, which enterprise policies don't reach.
 ### Regions where Cube Network is required
 
 In such a region, your users need neither the VPN nor the Chrome permission to
-use the Cube UI. Cube Network carries the Cube UI's API calls: the browser sends
-them to Cube, and Cube forwards them to your region. Everything else still
-connects to your hostnames over your VPC endpoints: your applications, BI tools,
-SQL clients and embedded analytics. So you still set the hostnames in Cube, for
+use the Cube UI at your account's URL. Cube Network carries the Cube UI's API
+calls: the browser sends them to Cube, and Cube forwards them to your region.
+Everything else still connects to your hostnames over your VPC endpoints: your
+applications, BI tools, SQL clients and embedded analytics. So you still set the hostnames in Cube, for
 Semantic Layer Sync and the API credentials.
 
 You can tell such a region by the deployment's **Settings → General** page: the
@@ -385,8 +390,8 @@ These hostnames apply to every deployment in the region. Cube puts them into:
 Changing them doesn't change routing on Cube's side. It only tells your clients
 where to connect, and each client then connects to that hostname directly. So
 set them only once they resolve and are reachable from your VPCs and your
-users' networks. Otherwise, clients that connect directly fail, including the
-Cube UI for every user outside regions where Cube Network is required. A
+users' networks. Otherwise, clients that connect directly fail. Unless Cube
+Network is required in your region, that includes the Cube UI for every user. A
 deployment with a [custom domain][ref-custom-domains] keeps using its custom
 domain for the HTTP APIs.
 
@@ -448,8 +453,10 @@ VPC endpoint. If `curl` from your VPC fails too, see
       the record points at the VPC endpoint.
     - **`ERR_CONNECTION_TIMED_OUT` or `ERR_CONNECTION_REFUSED`:** the name
       resolves, but the connection is blocked. Check that the VPN routes cover
-      the VPC's CIDR, and that the endpoint's security group allows port 443
-      from the VPN's client CIDR.
+      the VPC's CIDR. With option A, check that the endpoint's security group
+      allows port 443 from the VPN's client CIDR. With option B, check that the
+      NLB accepts port 443 from that CIDR, and that the endpoint's security
+      group allows the NLB's subnets.
     - **`NET::ERR_CERT_COMMON_NAME_INVALID`, `NET::ERR_CERT_AUTHORITY_INVALID`
       or a certificate warning:** TLS doesn't match. With option A, check that
       the private zone is for `<cube-region>.cubecloudapp.dev`. With option B,
@@ -482,8 +489,14 @@ Ask [Cube support][ref-support] for the zone IDs of your region, such as
 
 ### Connections hang although the hostname resolves
 
-Check the state of the VPC endpoint, the inbound rules of the endpoint's
-security group, and that your VPN's route tables include the VPC's CIDR.
+Check the state of the VPC endpoint, and that your VPN's route tables include
+the VPC's CIDR. Then check the inbound rules on the path:
+
+- The SQL endpoint's security group allows port 5432 from your clients.
+- With option A, the HTTP endpoint's security group allows port 443 from your
+  clients.
+- With option B, the NLB accepts port 443 from your clients, and the HTTP
+  endpoint's security group allows port 443 from the NLB's subnets.
 
 [ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-byoc]: /admin/deployment/infrastructure#byoc
