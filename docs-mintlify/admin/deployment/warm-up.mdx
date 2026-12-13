@@ -1,11 +1,12 @@
 ---
 title: Deployment warm-up
-description: Compile the data model, and on Dedicated deployments build pre-aggregations, before a new build takes requests, so the first queries after a deploy don't wait.
+description: Compile the data model, and on Dedicated deployments build pre-aggregations, before a new build takes requests, so the first queries after a deploy don't wait for the data model to compile, or fail because a pre-aggregation isn't built yet.
 ---
 
 Deployment warm-up does slow work before a new build takes requests: it builds
 pre-aggregations, compiles the data model, or both. You can use it so that the
-first queries after a deploy don't wait for this work.
+first queries after a deploy don't wait for the data model to compile, or fail
+because a pre-aggregation isn't built yet.
 
 <Note>
 
@@ -91,7 +92,9 @@ still fails, or doesn't finish within 24 hours, the new build isn't deployed.
 While the warm-up runs, the **Status** page shows the **Warming up
 pre-aggregations for build #N** notice, and **Resources & logs** shows
 **Pre-Aggregations warm up**, with the logs of the warm-up job. The notice goes
-away when the new build takes requests. If it stays, see
+away when the new build takes requests, or about 24 hours after a failed warm-up
+(see [Limitations](#limitations)). If it stays, or goes away while the previous
+build keeps serving, see
 [Troubleshooting](#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up).
 
 {/* TODO: screenshot — Status page with the Warming up pre-aggregations for build #N notice and the Pre-Aggregations warm up entry in Resources & logs */}
