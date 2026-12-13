@@ -1,78 +1,109 @@
 ---
-title: Bring Your Own Cloud on GCP
+title: Setting up BYOC on GCP
 sidebarTitle: BYOC
-description: Project setup, permissions, and provisioning flow for deploying Cube BYOC inside a dedicated GCP project.
+description: Create a GCP project for Cube and grant Cube's service account roles in it, so that Cube can run every component that works with your data in that project with BYOC (Bring Your Own Cloud).
 ---
 
-With Bring Your Own Cloud (BYOC) on Google Cloud Platform (GCP), all the components interacting with private data are deployed on
-the customer infrastructure on GCP and managed by the Cube Control Plane via the Cube Operator.
-This document provides step-by-step instructions for deploying Cube BYOC on GCP.
+<Note>
+
+Available as an add-on on the [Enterprise plan](https://cube.dev/pricing).
+[Contact us](https://cube.dev/contact) to set it up.
+
+</Note>
+
+With BYOC (Bring Your Own Cloud) on Google Cloud Platform (GCP), every Cube
+component that works with your data runs in your own GCP project. You can use
+it to keep your data, and the infrastructure that queries and caches it, in a
+project that you control. Cube provisions and operates these components
+remotely from its control plane.
+
+To set it up, you create a project for Cube, enable APIs in it, check its
+organization policies, grant Cube's service account roles in it, and send
+Cube the project ID and region. Cube does the rest.
+
+## What Cube creates in your project
+
+Cube provisions a BYOC [region][ref-cube-region] in your project:
+
+- A VPC network with a subnet, a Cloud Router and Cloud NAT.
+- Two GKE clusters: one runs your Cube deployments, and the other runs
+  [Cube Store][ref-cube-store], which stores pre-aggregations.
+- A Cloud Storage bucket for Cube Store.
+- The service accounts, IAM bindings and firewall rules these resources use.
+  Cube Store reaches its bucket with a service account key.
+
+The Cube Operator runs in the clusters and connects to Cube's control plane.
+When you create, change or delete a deployment in Cube, the Cube Operator
+creates or removes its resources in the clusters. Outbound traffic from the
+clusters, including queries to your data sources, leaves through Cloud NAT. To
+allow it at a data source that accepts only known IP addresses, allowlist the
+Cloud NAT IP addresses. Once Cube provisions the region, find them in the GCP
+console under **VPC network** → **IP addresses**: the external addresses in
+use by the Cloud NAT gateway's router.
 
 ## Prerequisites
 
-The bulk of provisioning work will be done remotely by Cube automation.
-However, to get started, you'll need:
+- These roles in your GCP organization or folder:
+  - **Project Creator** (`roles/resourcemanager.projectCreator`), to create
+    the project.
+  - **Project IAM Admin** (`roles/resourcemanager.projectIamAdmin`), to grant
+    roles in it.
+  - **Billing Account User** (`roles/billing.user`), to link it to a billing
+    account.
 
-### Required Information
+  If you don't have these roles, ask your GCP organization administrator.
+- The [GCP region][gcp-docs-regions] to run Cube in, such as `us-central1`.
+- Organization policies that let you grant roles to a service account from
+  another organization, and let Cube create service account keys. Google
+  enforces two constraints that block this by default in organizations
+  created on or after May 3, 2024:
+  - `iam.allowedPolicyMemberDomains`, which rejects Cube's service account as
+    a member of your project's IAM policy.
+  - `iam.disableServiceAccountKeyCreation` (or
+    `iam.managed.disableServiceAccountKeyCreation`), which blocks the key that
+    Cube Store uses.
 
-- **GCP Project ID:** A dedicated GCP project ID that will exclusively host Cube-managed infrastructure.
-  This should be a new, isolated project created specifically for Cube BYOC.
-- **GCP Region:** [The GCP region][gcp-docs-regions] where the BYOC resources
-  should be deployed.
+  You check them on the new project in
+  [Check the organization policies](#check-the-organization-policies).
 
-### Required Permissions
+## Grant Cube access {#provisioning-access}
 
-You'll need to have the following permissions in your GCP organization/folder to complete the setup:
+Cube works in your project as its service account
+`cube-cloud-byoc-installer@cube-cloud-byoc.iam.gserviceaccount.com`.
 
-- **Project Creator** (`roles/resourcemanager.projectCreator`) - To create a new dedicated project
-- **Project IAM Admin** (`roles/resourcemanager.projectIamAdmin`) - To grant permissions in the project
-- **Billing Account User** (`roles/billing.user`) - To link billing to the new project
+### Create a project for Cube {#step-1-create-a-dedicated-gcp-project}
 
-If you don't have these permissions, contact your GCP organization administrator.
+Create a new project that holds only the resources Cube creates. Cube's
+service account gets admin roles on the whole project, so keep anything else
+out of it.
 
-## Provisioning access
+1. In the [GCP console][gcp-console], create a project, for example named
+   `cube-byoc`.
+2. Link it to an active billing account.
+3. Note its **project ID**, which may differ from its name. You need it in the
+   next steps.
 
-### Step 1: Create a dedicated GCP project
+### Enable the required APIs {#step-2-enable-required-apis}
 
-We strongly recommend creating a dedicated GCP project that will exclusively host
-Cube-managed infrastructure. This project isolation approach simplifies permission
-management and provides clear resource boundaries.
+Enable these APIs in the project before you grant the roles:
 
-1. Navigate to the [GCP Console][gcp-console]
-2. Click **Create Project**
-3. Enter a project name (e.g., "cube-cloud-byoc")
-4. Note the **Project ID** (not the project name) - you'll need this for subsequent steps
-5. Select your billing account
-6. Click **Create**
+- **Compute Engine API** (`compute.googleapis.com`), for the VPC network and
+  the cluster nodes.
+- **Kubernetes Engine API** (`container.googleapis.com`), for the GKE
+  clusters.
+- **Cloud Storage API** (`storage.googleapis.com`), for the Cube Store bucket.
+- **IAM API** (`iam.googleapis.com`), for the service accounts.
+- **Cloud Resource Manager API** (`cloudresourcemanager.googleapis.com`), for
+  the project's IAM policy.
+- **Service Networking API** (`servicenetworking.googleapis.com`), for private
+  services access to Google-managed services.
 
-<Info>
-Make sure billing is enabled for the project. You can verify this by navigating to
-**Billing** in the GCP Console and confirming the project is linked to an active billing account.
-</Info>
+Cube keeps DNS records in its own project and pulls container images from its
+own Artifact Registry, so Cube doesn't need the Cloud DNS or Artifact Registry
+API in your project.
 
-### Step 2: Enable required APIs
-
-Before granting permissions, enable the necessary GCP APIs in your dedicated project.
-This ensures that subsequent API calls will work correctly.
-
-**Required APIs:**
-
-- **Compute Engine API** (`compute.googleapis.com`) - For VPC networks and compute resources
-- **Kubernetes Engine API** (`container.googleapis.com`) - For GKE clusters
-- **Cloud Storage API** (`storage.googleapis.com`) - For Cube Store buckets
-- **IAM API** (`iam.googleapis.com`) - For service account management
-- **Cloud Resource Manager API** (`cloudresourcemanager.googleapis.com`) - For project IAM operations
-- **Service Networking API** (`servicenetworking.googleapis.com`) - For private service connectivity
-
-<Info>
-
-**Note:** DNS and Artifact Registry APIs are not required in your project. Cube manages DNS in its own project,
-and container images are pulled from Cube's Artifact Registry using Cube-provided credentials.
-
-</Info>
-
-You can enable these APIs through the [API Library][gcp-api-library] in the GCP Console,
-or use the `gcloud` command:
+Enable the six APIs in the [API Library][gcp-api-library] of the GCP console, or with
+`gcloud`:
 
 ```bash
 # Set your project ID
@@ -89,27 +120,46 @@ gcloud services enable \
   --project=$PROJECT_ID
 ```
 
-### Step 3: Grant IAM permissions
+### Check the organization policies {#check-the-organization-policies}
 
-In order to manage resources in the Cube-dedicated GCP project, the Cube service principal
-needs to be granted administrative permissions to a set of services.
+Check the constraints that apply to the project before you grant the roles.
+If `iam.allowedPolicyMemberDomains` blocks Cube's service account, the role
+grants in the next step fail:
 
-Navigate to **IAM & Admin > IAM** in your dedicated project and add the following IAM
-binding for the Cube service account:
+```bash
+gcloud org-policies describe iam.allowedPolicyMemberDomains \
+  --effective --project=$PROJECT_ID
+gcloud org-policies describe iam.disableServiceAccountKeyCreation \
+  --effective --project=$PROJECT_ID
+gcloud org-policies describe iam.managed.disableServiceAccountKeyCreation \
+  --effective --project=$PROJECT_ID
+```
 
-**Principal:** `cube-cloud-byoc-installer@cube-cloud-byoc.iam.gserviceaccount.com`
+`iam.allowedPolicyMemberDomains` must show `allowAll: true` or no rules, and
+both key creation constraints must show `enforce: false` or no rules. If a
+constraint shows anything else, ask your organization administrator to
+override it on the project.
 
-**Roles:**
+### Grant roles to Cube's service account {#step-3-grant-iam-permissions}
 
-- **Compute Admin** (`roles/compute.admin`) - Allows creation and management of VPC networks, subnets, routers, NAT gateways, firewall rules, IP addresses, and Private Service Connect endpoints
-- **Kubernetes Engine Admin** (`roles/container.admin`) - Allows creation and management of GKE clusters and node pools
-- **Storage Admin** (`roles/storage.admin`) - Allows creation and management of Cloud Storage buckets for Cube Store
-- **Service Account Admin** (`roles/iam.serviceAccountAdmin`) - Allows creation and management of service accounts for cluster nodes and workload identity
-- **Service Account Key Admin** (`roles/iam.serviceAccountKeyAdmin`) - Allows creation and management of service account keys for Cube Store authentication
-- **Project IAM Admin** (`roles/resourcemanager.projectIamAdmin`) - Allows granting IAM permissions to created resources (e.g., bucket access for service accounts)
+In the project, go to **IAM & Admin** → **IAM** and grant
+`cube-cloud-byoc-installer@cube-cloud-byoc.iam.gserviceaccount.com` these
+roles:
 
-You can grant these permissions through the Google Cloud Console UI or using the
-`gcloud` command-line tool:
+- **Compute Admin** (`roles/compute.admin`), for VPC networks, subnets,
+  routers, NAT gateways, firewall rules and IP addresses.
+- **Kubernetes Engine Admin** (`roles/container.admin`), for GKE clusters and
+  node pools.
+- **Storage Admin** (`roles/storage.admin`), for the Cube Store bucket.
+- **Service Account Admin** (`roles/iam.serviceAccountAdmin`), for the service
+  accounts of the cluster nodes and workloads.
+- **Service Account Key Admin** (`roles/iam.serviceAccountKeyAdmin`), for the
+  key that Cube Store uses to reach its bucket.
+- **Project IAM Admin** (`roles/resourcemanager.projectIamAdmin`), to grant
+  the resources Cube creates access to each other, such as a service account
+  to the bucket.
+
+Or grant them with `gcloud`:
 
 ```bash
 # Set your project ID (replace with your actual project ID)
@@ -144,17 +194,13 @@ gcloud projects add-iam-policy-binding $PROJECT_ID \
   --role="roles/resourcemanager.projectIamAdmin"
 ```
 
-### Step 4: Grant Service Account User permissions
+### Let Cube use the default compute service account {#step-4-grant-service-account-user-permissions}
 
-Additionally, the Cube service account needs permission to use the default Compute Engine service account for GKE node pools.
-
-<Info>
-
-Make sure you have the `PROJECT_ID` and `CUBE_SA` environment variables set from Step 3 before running these commands.
-
-</Info>
-
-Run the following command to grant the necessary permissions:
+Cube's node pools run as a service account that Cube creates in your project.
+Cube's service account still needs the **Service Account User** role
+(`roles/iam.serviceAccountUser`) on the project's default Compute Engine
+service account, because GKE uses it for the default node pool it creates with
+each cluster. With `PROJECT_ID` and `CUBE_SA` set as in the previous step, run:
 
 ```bash
 # Get the project number
@@ -168,11 +214,9 @@ gcloud iam service-accounts add-iam-policy-binding \
   --project=$PROJECT_ID
 ```
 
-This allows the Cube service account to create GKE clusters that use the project's default compute service account for worker nodes.
+### Check the setup {#step-5-verify-setup}
 
-### Step 5: Verify setup
-
-Before notifying Cube, verify that all permissions and APIs are correctly configured:
+Before you send Cube the details, check the APIs and the roles:
 
 ```bash
 # Verify APIs are enabled
@@ -190,22 +234,34 @@ gcloud iam service-accounts get-iam-policy \
   --project=$PROJECT_ID
 ```
 
-If all commands return the expected results, you're ready to proceed with deployment.
+The output of the first command includes the six APIs, and the second command
+lists the six roles. The third shows `roles/iam.serviceAccountUser` for Cube's
+service account.
 
-## Deployment
+## Send Cube the details {#deployment}
 
-The actual deployment will be done by Cube automation. All that's left to
-do is notify your Cube contact point that access has been granted, and pass
-along your GCP Project ID and Region information.
+Send these details to your Cube account team or to [Cube support][ref-support]:
 
-After deployment, Cube will manage the following resources in your dedicated project:
+- **Project ID** of the BYOC project.
+- **GCP region** to run Cube in.
 
-- A VPC network with subnets, Cloud Router, and Cloud NAT for outbound connectivity
-- A GKE cluster with node pools for running Cube applications
-- Cloud Storage buckets for Cube Store data
-- Service accounts and IAM bindings for secure resource access
-- Firewall rules and network policies for security
+Cube provisions the region and tells you when it's ready. Then you can:
 
+- [Create deployments][ref-create-deployment] in it: pick the region in the
+  deployment wizard.
+- Connect to your data sources over [Private Service Connect][ref-psc]. In a
+  BYOC region, you set up the connection yourself, in the VPC network that
+  Cube created in your project, as described in
+  [In a BYOC region][ref-psc-byoc].
+- Reach Cube's APIs from your network privately: contact
+  [Cube support][ref-support] to set it up.
+
+[ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
+[ref-cube-region]: /admin/deployment/infrastructure#understanding-cube-cloud-region
+[ref-support]: /admin/account-billing/support
+[ref-create-deployment]: /admin/deployment#creating-a-new-deployment
+[ref-psc]: /admin/deployment/dedicated/gcp/private-service-connect
+[ref-psc-byoc]: /admin/deployment/dedicated/gcp/private-service-connect#in-a-byoc-region
 [gcp-console]: https://console.cloud.google.com/
 [gcp-docs-regions]: https://cloud.google.com/compute/docs/regions-zones
 [gcp-api-library]: https://console.cloud.google.com/apis/library

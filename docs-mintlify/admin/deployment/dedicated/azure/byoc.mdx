@@ -1,28 +1,50 @@
 ---
-title: Bring Your Own Cloud on Azure
+title: Setting up BYOC on Azure
 sidebarTitle: BYOC
-description: Azure BYOC architecture, provisioner app access, and AKS-based onboarding for deploying Cube inside your own Azure subscription.
+description: Give Cube's provisioner app access to an Azure subscription, so that Cube can run every component that works with your data in that subscription with BYOC (Bring Your Own Cloud).
 ---
 
-With Bring Your Own Cloud (BYOC) on Azure, all the components interacting with private data are deployed on
-the customer infrastructure on Azure and managed by the Cube Control Plane via the Cube Operator.
-This document provides step-by-step instructions for deploying Cube BYOC on Azure.
+<Note>
 
-## Overall Design
-Cube will gain access to your Azure account via the Cube Provisioner Enterprise App.
+Available as an add-on on the [Enterprise plan](https://cube.dev/pricing).
+[Contact us](https://cube.dev/contact) to set it up.
 
-It will leverage a dedicated subscription where it will create a new Resource
-Group and bootstrap all the necessary infrastructure. At the center of the BYOC
-infrastructure are two AKS clusters that provide compute resources for Cube
-Store and all Cube deployments you configure in the Cube UI. These AKS
-clusters will have a Cube Operator installed in them that is connected to
-the Cube Control Plane. The Cube Operator receives instructions from the
-Control Plane and dynamically creates or destroys all the necessary
-Kubernetes resources required to support your Cube deployments.
+</Note>
+
+With BYOC (Bring Your Own Cloud) on Azure, every Cube component that works
+with your data runs in your own Azure subscription. You can use it to keep
+your data, and the infrastructure that queries and caches it, in a
+subscription that you control. Cube provisions and operates these components
+remotely from its control plane.
+
+To set it up, you let Cube's provisioner app manage a subscription that you
+set aside for Cube, and send Cube your tenant ID, subscription ID and region.
+Cube does the rest.
+
+## What Cube creates in your subscription {#overall-design}
+
+Cube provisions a BYOC [region][ref-cube-region] in a new resource group in
+your subscription:
+
+- A VNet with a NAT gateway.
+- Two AKS clusters: one runs your Cube deployments, and the other runs
+  [Cube Store][ref-cube-store], which stores pre-aggregations.
+- A storage account for Cube Store.
+- The managed identities and role assignments these resources use.
+
+The Cube Operator runs in the clusters and connects to Cube's control plane.
+When you create, change or delete a deployment in Cube, the Cube Operator
+creates or removes its resources in the clusters. Outbound traffic from the
+clusters, including queries to your data sources, leaves through the NAT
+gateway. To allow it at a data source that accepts only known IP addresses,
+allowlist the NAT gateway's public IP addresses. Once Cube provisions the
+region, go to **NAT gateways** in the Azure portal, open the gateway in your
+BYOC subscription, go to its **Outbound IP** page, and open each public IP
+address listed there to see its address.
 
 <div style={{ textAlign: "center" }}>
   <img
-    alt="High-level diagram of Cube resources deployed on Azure"
+    alt="Diagram of a BYOC region on Azure: a resource group with the AKS worker and Cube Store clusters, their load balancers, a NAT gateway to the Cube control plane, Cube Store blob storage, and private endpoints to data sources"
     src="https://static.cube.dev/docs/admin/deployment/dedicated/azure/byoc/6d0f12db.png"
     style={{ border: "none" }}
     width="100%"
@@ -31,64 +53,104 @@ Kubernetes resources required to support your Cube deployments.
 
 ## Prerequisites
 
-The bulk of provisioning work will be done remotely by Cube automation.
-However, to get started, you'll need to provide Cube with the necessary access
-along with some additional information that includes:
+- An Azure subscription for BYOC, with nothing else in it, and its
+  **subscription ID**, shown on the subscription's **Overview** page in the
+  Azure portal. Cube gets the Contributor and Role Based Access Control
+  Administrator roles on the whole subscription.
+- Your Microsoft Entra **tenant ID**, shown on the **Overview** page of
+  **Microsoft Entra ID** in the Azure portal.
+- The Azure region to run Cube in, such as `eastus`.
+- An account in your tenant that can change the cross-tenant access settings.
+- An account in your tenant that can grant admin consent for the organization.
+- An account that can assign roles on the subscription, such as an Owner.
 
-- **Azure Tenant ID** - the Entra ID of your Azure account
-- **Azure Subscription ID** - The target subscription where Cube will be granted admin permissions to provision the BYOC infrastructure
-- **Region** - The target Azure region where Cube BYOC will be installed
+## Grant Cube access {#provisioning-access}
 
-## Provisioning access
+Cube uses its multi-tenant app `cube-cloud-byoc-provisioner` to work in your
+subscription.
 
-### Add Cube tenant to your organization
+### Add the Cube tenant to your organization {#add-cube-tenant-to-your-organization}
 
-First you should add the Cube tenant to your organization. To do this,
-open the [Azure Portal][azure-console] and go to&nbsp;**Azure Active
-Directory** →&nbsp;**External Identities** →&nbsp;**Cross-tenant
-access settings** →&nbsp;**Organizational Settings**
-→&nbsp;**Add Organization**.
+In the [Azure portal][azure-console], go to **Microsoft Entra ID** →
+**External Identities** → **Cross-tenant access settings** →
+**Organizational settings** → **Add organization**, and enter Cube's tenant ID:
 
-For Tenant ID, enter `197e5263-87f4-4ce1-96c4-351b0c0c714a`.
+```text
+197e5263-87f4-4ce1-96c4-351b0c0c714a
+```
 
-Make sure that&nbsp;**B2B Collaboration** →&nbsp;**Inbound Access**
-→&nbsp;**Applications** is set to&nbsp;**Allows access**.
+In the organization's **Inbound access** settings, make sure that
+**B2B collaboration** → **Applications** allows access.
 
-### Register Cube service principal at your organization
+### Consent to the Cube provisioner app {#register-cube-service-principal-at-your-organization}
 
-To register the Cube service principal for your organization, follow these
-steps:
+Consent adds the app's service principal to your tenant:
 
-1.  Log in with an account that has permissions to register Enterprise
-    applications.
-2.  Open a browser tab and go to the following URL, replacing `<TENANT_ID>` with
-    your tenant ID:
-    `https://login.microsoftonline.com/<TENANT_ID>/oauth2/authorize?client_id=d1c59948-4d4a-43dc-8d04-c0df8795ae19&response_type=code&redirect_uri=https%3A%2F%2Fwww.microsoft.com%2F`
-3.  The Cube service principal has specific credentials. Check that the
-    following details match exactly what you see on the dialog box that pops up:
+1. Sign in with an account that can grant admin consent for your organization.
+2. Open this URL, with your tenant ID in place of `<TENANT_ID>`:
 
-- Client ID: `d1c59948-4d4a-43dc-8d04-c0df8795ae19`
-- Name: `cube-cloud-byoc-provisioner`
+   ```text
+   https://login.microsoftonline.com/<TENANT_ID>/oauth2/authorize?client_id=d1c59948-4d4a-43dc-8d04-c0df8795ae19&response_type=code&redirect_uri=https%3A%2F%2Fwww.microsoft.com%2F
+   ```
 
-Once you have confirmed that all the information is correct,
-select&nbsp;**Consent on behalf of your organization** and
-click&nbsp;**Accept**.
+3. In the consent dialog, check that the app is the one Cube operates:
+   - Name: `cube-cloud-byoc-provisioner`
+   - Client ID: `d1c59948-4d4a-43dc-8d04-c0df8795ae19`
+4. Select **Consent on behalf of your organization** and click **Accept**.
 
-### Grant admin permissions on your BYOC Azure Subscription to the cube-cloud-byoc-provisioner
+### Assign roles on the subscription {#grant-admin-permissions-on-your-byoc-azure-subscription-to-the-cube-cloud-byoc-provisioner}
 
-On the [Azure Portal][azure-console], go to&nbsp;**Subscriptions**
-→ _Your BYOC Subscription_ →&nbsp;**IAM**→&nbsp;**Role Assignment**
- and assign `Contributor` and `Role Based Access Control Administrator` to the `cube-cloud-byoc-provisioner`
- Service Principal.
+In the [Azure portal][azure-console], go to **Subscriptions**, open your BYOC
+subscription, and go to **Access control (IAM)** → **Add** →
+**Add role assignment**. Assign these roles to the
+`cube-cloud-byoc-provisioner` service principal. Both are listed on the
+**Privileged administrator roles** tab, not on the default **Job function
+roles** tab:
+
+- **Contributor**, to create and manage the resources of the region.
+- **Role Based Access Control Administrator**, to give the clusters and
+  Cube Store access to the resources they use.
+
+For **Role Based Access Control Administrator**, the **Conditions** tab asks
+which roles the service principal may assign. Select the option that allows
+all roles except the privileged administrator roles: Owner, User Access
+Administrator and Role Based Access Control Administrator. Cube assigns only
+non-privileged roles, such as Network Contributor and Storage Blob Data
+Contributor.
+
+When you're done, the **Role assignments** tab lists both roles for
+`cube-cloud-byoc-provisioner`:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/deployment/dedicated/azure/byoc/e1e917cd.png" />
+  <img
+    src="https://static.cube.dev/docs/admin/deployment/dedicated/azure/byoc/e1e917cd.png"
+    alt="Role assignments tab of a subscription's Access control (IAM) page, with the Contributor and Role Based Access Control Administrator roles assigned to cube-cloud-byoc-provisioner"
+  />
 </Frame>
 
-## Deployment
+## Send Cube the details {#deployment}
 
-The actual deployment will be done by Cube automation. All that's left to
-do is notify your Cube contact point that access has been granted, and pass
-along your Azure Tenant/Subscription/Region information.
+Send these details to your Cube account team or to [Cube support][ref-support]:
 
+- **Tenant ID** of your Microsoft Entra tenant.
+- **Subscription ID** of the BYOC subscription.
+- **Azure region** to run Cube in.
+
+Cube provisions the region and tells you when it's ready. Then you can:
+
+- [Create deployments][ref-create-deployment] in it: pick the region in the
+  deployment wizard.
+- Connect to your data sources over [Azure Private Link][ref-private-link].
+  In a BYOC region, you set up the connection yourself, in the VNet that Cube
+  created in your subscription, as described in
+  [In a BYOC region][ref-private-link-byoc].
+- Reach Cube's APIs from your network privately: contact
+  [Cube support][ref-support] to set it up.
+
+[ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
+[ref-cube-region]: /admin/deployment/infrastructure#understanding-cube-cloud-region
+[ref-support]: /admin/account-billing/support
+[ref-create-deployment]: /admin/deployment#creating-a-new-deployment
+[ref-private-link]: /admin/deployment/dedicated/azure/private-link
+[ref-private-link-byoc]: /admin/deployment/dedicated/azure/private-link#in-a-byoc-region
 [azure-console]: https://portal.azure.com
