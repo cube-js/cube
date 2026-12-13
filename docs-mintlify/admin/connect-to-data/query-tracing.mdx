@@ -77,10 +77,11 @@ security, make it unique and unpredictable, such as a random UUID.
 
 ## Which queries are tagged
 
-Cube tags the queries that fetch the result of an API request. Other queries
-carry no comment, even when a request started them: pre-aggregation builds,
-export bucket operations, refresh key checks, background refreshes and Cube's
-own internal queries.
+Cube tags the queries that fetch the result of an API request, including a
+query to a pre-aggregation stored in the data source (`external: false`). Other
+queries carry no comment, even when a request started them: pre-aggregation
+builds, export bucket operations, refresh key checks, background refreshes and
+Cube's own internal queries.
 
 One request usually runs one tagged query, but it can run more: for example, a
 query to a lambda pre-aggregation also reads its source table. Match on
@@ -90,8 +91,8 @@ query to a lambda pre-aggregation also reads its source table. Match on
 
 Some requests run no query on your data source:
 
-- A request answered from the cache or from a pre-aggregation never reaches
-  your data source.
+- A request answered from the cache, or from a pre-aggregation in Cube Store,
+  never reaches your data source.
 - When identical queries arrive together, Cube runs only the first request's
   query, tagged with its `trace_id`. The other requests run none.
 
