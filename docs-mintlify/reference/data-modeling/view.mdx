@@ -76,9 +76,11 @@ view(`extended_orders`, {
 
 </CodeGroup>
 
-The child view also gets the [measures](#measures), [dimensions](#dimensions)
-and [folders](#folders) that the parent view defines. So you can define a view
-measure once and reuse it in other views. See [Reusing a view measure across
+The child view also gets the parent's [`cubes`](#cubes) includes,
+[measures](#measures), [dimensions](#dimensions), [folders](#folders),
+[access policies](#access_policy) and [default filters](#default_filters), and
+each other parameter that it doesn't set. So you can define a view measure once
+and reuse it in other views. See [Reusing a view measure across
 views][ref-recipe-reuse-view-measures].
 
 ### `title`
@@ -784,8 +786,6 @@ different cubes.
 Reference the included members as `{CUBE.member}`; a bare `{member}` doesn't
 resolve inside a view.
 
-For example:
-
 <CodeGroup>
 
 ```yaml title="YAML"
@@ -1228,8 +1228,7 @@ view(`customers`, {
 
 </CodeGroup>
 
-A nested folder's `includes` can also use `join_path`, at any depth, just like a
-top-level folder.
+A nested folder's `includes` can also use `join_path`, at any depth.
 
 [Visualization tools][ref-viz-tools] that don't support nested folders get the
 members of nested folders merged into their top-level folder. To keep the tree
@@ -1418,8 +1417,8 @@ roles and groups can see which members and rows of the view.
   defined with `sql`, such as those of a [calendar cube][ref-calendar-cubes]. A
   query by such a granularity, such as `month`, gets the default one, with no
   error.
-- A `multi_stage` view measure fails in a query that uses a
-  [shared view dimension](#shared) that its measures' `cubes` entries remap.
+- A `multi_stage` view measure fails in any query that uses a
+  [shared view dimension](#shared).
   If the measure doesn't need `multi_stage`, remove it. If it needs
   `multi_stage` for `time_shift`, `group_by`, `reduce_by` or `rank` and reads
   the measures of one `cubes` entry, define it on that entry's cube and add it
