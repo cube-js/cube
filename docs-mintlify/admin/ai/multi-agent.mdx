@@ -233,7 +233,7 @@ spaces:
 
 ## Reconciliation
 
-A space or agent declared in `agents/config.yml` needs a record in Cube,
+A space or agent declared under `agents/` needs a record in Cube,
 available to the deployment, before users can chat with it. Creating those
 records from your configuration is **reconciliation**:
 
@@ -435,7 +435,7 @@ link an agent once: after that, the picker is locked.
 
 Delete an agent with **Delete agent** on its page, and type the name the dialog
 shows to confirm. This deletes the agent and all its chats, and can't be
-undone. An agent still declared in `agents/config.yml` reads as pending again,
+undone. An agent still declared under `agents/` reads as pending again,
 so **Import all** recreates it as a new agent. You can't delete the
 [default agent](#default-agent-and-auto): pick another default first, or, with
 Auto on, clear it.
@@ -461,7 +461,7 @@ deployment to list only the spaces it can use.
 
 ### Create a space
 
-Spaces declared in `agents/config.yml` are created when you
+Spaces declared under `agents/` are created when you
 [reconcile](#reconciliation). You can also create a space by hand, with
 **Create space** on the Spaces page. Give it a **Name** that no other space has,
 and pick its **Scope**: **Global (all deployments)**, the default, or one
@@ -510,8 +510,8 @@ Auto's memories: see [Memories](/admin/ai/memory-isolation#limitations).
 ### Delete a space
 
 Delete a space with **Delete space** on its page. You can delete a space only
-when no agents are in it: [delete its agents](#delete-an-agent) first. A space still declared in
-`agents/config.yml` reads as pending again, so **Import all** recreates it
+when no agents are in it: [delete its agents](#delete-an-agent) first. A space still declared under
+`agents/` reads as pending again, so **Import all** recreates it
 empty.
 
 ## Complete example
@@ -544,6 +544,7 @@ agents:
     description: AI assistant for marketing analytics
     space: marketing-analytics
     llm: gpt_5
+    runtime: plain
     memory_mode: user
 ```
 

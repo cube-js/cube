@@ -127,8 +127,9 @@ answer.
 ## Certifying a query from chat
 
 To keep a query the agent ran, click **Certify** on its result card in chat.
-Depending on where your agent configuration lives, Cube saves the query as a
-file on a development branch or adds it to the agent's space. See
+When the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true`, Cube
+saves the query as a file on a development branch. Otherwise, it adds the query
+to the agent's space. See
 [Reading a query result](/docs/explore-analyze/analytics-chat#reading-a-query-result)
 for who can certify and where the query goes.
 

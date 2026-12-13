@@ -70,7 +70,7 @@ suggestions:
   - Show revenue by region
 ```
 
-Cube validates `agents/config.yml` with the data model. A key it doesn't know,
+Cube validates the YAML files under `agents/` with the data model. A key it doesn't know,
 or a value a key doesn't take, is a data model error: the data model on that
 branch doesn't compile until you fix it, and the IDE shows the error. Check the
 spelling against the table below.
@@ -252,9 +252,8 @@ suggestions:
   the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true` explicitly.
   Without the variable, a chat with Auto shows no **Certify**. In a multi-agent
   setup, admins see it on agents other than Auto, and it saves the query to the
-  agent's space in Cube. An agent whose space is linked to `agents/config.yml`
-  doesn't use queries certified this way. To certify into the data model, set
-  the variable to `true`.
+  agent's space in Cube. An agent whose space is linked to the configuration
+  doesn't use queries certified this way.
 - Auto's `auto` space has no space page in **Admin → Spaces**, so you can't
   delete Auto's memories in Cube. Every deployment of your account shares that
   space. To keep Auto in a deployment from using them, set
