@@ -14,8 +14,9 @@ to activate this feature for your account.
 Evals test the agent against questions with known-correct answers. You write
 each question with its ground truth: the SQL or
 [certified query](/admin/ai/certified-queries) that returns the right answer.
-An eval run asks the agent every question on a branch you choose, runs the
-agent's SQL and the ground truth, and compares the results. You get a verdict
+An eval run asks the agent the questions on a branch you choose, all of them
+or those of one file, runs the agent's SQL and the ground truth, and compares
+the results. You get a verdict
 for each question and an accuracy score for the run, so you can check that a
 data model or agent change made the agent better, not worse, before you merge
 it.
@@ -67,8 +68,8 @@ compile, with an error that names the file or the question:
 
 The IDE flags the first two while you edit the file.
 
-A question's [space](/admin/ai/multi-agent#spaces) only scopes its name, which
-must be unique within the space. It doesn't decide which questions a run asks:
+A question's [space](/admin/ai/multi-agent#spaces) only scopes its name. It
+doesn't decide which questions a run asks:
 every run asks all the questions on the branch, or those of the file you pick,
 whichever agent it tests. A `certifiedQuery` can name a certified query from
 any space. To put a file's questions in a space, add a top-level `space` key.
@@ -153,18 +154,21 @@ confirmation.
 
 Run an eval under a [security context](/docs/data-modeling/access-control/context)
 to check the answers that users with that context get, for example under
-row-level security. In the UI, turn on **Run with my selected security
-context**. From the CLI or API, pass the context with the run (see
+row-level security. In the UI, pick the context in the **Security context**
+selector in the IDE toolbar, then turn on **Run with my selected security
+context** in the **Run eval** dialog. From the CLI or API, pass the context with the run (see
 [Run evals from CI](#run-evals-from-ci)).
 
 {/* TODO: screenshot — Security context selector in the IDE toolbar */}
 
 The context you pass is merged over your own. It applies to the ground-truth
-queries and to the queries of agents defined in `agents/config.yml`. The
-**Auto** agent's queries keep your own context. So pick an agent from
-`agents/config.yml` under **Agent**, `--agent` or `agentName`: with **Auto**,
-the agent and the ground truth query different data, and the comparison means
-nothing.
+queries and to the queries of agents in the `agents` list of
+`agents/config.yml` (see [Multi-agent](/admin/ai/multi-agent#agents)). The
+**Auto** agent, including a single agent configured at the root of
+`agents/config.yml`, keeps your own context. So to run under a security
+context, add an agent to the `agents` list and pick it under **Agent**,
+`--agent` or `agentName`. With **Auto**, the agent and the ground truth query
+different data, and the comparison means nothing.
 
 Passing a security context requires the **Edit deployment**
 (`DeploymentUpdate`) or **Manage deployments (account-wide)**
@@ -409,8 +413,8 @@ question to see why it got that verdict:
 - **Response** (`agentResponse`): the agent's text answer, cut off after 4,000
   characters.
 
-A question whose agent failed has no response time or tokens, and one whose
-agent made no LLM call has no tokens. The median response time covers the
+A question whose agent failed can have no response time or tokens, and one
+whose agent made no LLM call has no tokens. The median response time covers the
 questions that recorded one, and the total tokens appear only when every
 question recorded its tokens.
 
