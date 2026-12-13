@@ -1473,6 +1473,83 @@ cubes:
     });
   });
 
+  test('A manual build records the tables of its refresh group', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    const { refreshScheduler, mockDriver, serverCore, compilerApi } = setupScheduler({
+      repository: repositoryWithRefreshGroup,
+      skipAssertSecurityContext: true,
+    });
+    const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-manual-build' };
+    mockDriver.refreshKeyValues = { group_version: 1, daily_version: 1, total_version: 1 };
+
+    const preAggregations = (await serverCore.getOrchestratorApi(ctx)).getQueryOrchestrator().getPreAggregations();
+    const snapshot = async () => {
+      const sqlQuery = await compilerApi.getSql(<NormalizedQuery>{ measures: ['Returns.count'], timezone: 'UTC' });
+      return preAggregations.getRefreshGroupSnapshot(PreAggregations.refreshGroupKeyDescriptions(sqlQuery.preAggregations[0])[0]);
+    };
+    // The build doesn't wait for the check, so the test does
+    const updates: Promise<void>[] = [];
+    const updateAfterJobs = refreshScheduler.updateRefreshGroupSnapshotsAfterJobs.bind(refreshScheduler);
+    const update = jest.spyOn(refreshScheduler, 'updateRefreshGroupSnapshotsAfterJobs')
+      .mockImplementation((...args) => {
+        const done = updateAfterJobs(...args);
+        updates.push(done);
+        return done;
+      });
+
+    for (let i = 0; ; i++) {
+      try {
+        await refreshScheduler.buildPreAggregations(ctx, {
+          timezones: ['UTC'],
+          preAggregations: [{ id: 'Orders.daily' }, { id: 'Returns.total' }],
+          forceBuildPreAggregations: false,
+          throwErrors: true,
+        });
+        break;
+      } catch (e) {
+        if ((<{ error: string }>e).error !== 'Continue wait' || i === 100) {
+          throw e;
+        }
+      }
+    }
+    await Promise.all(updates);
+
+    // One check for the group, as the build ends, not one per partition
+    expect(update.mock.calls.map(args => args.slice(1))).toEqual([[['UTC'], ['Orders.etl']]]);
+    const recorded = (await snapshot())!;
+    expect(recorded.refreshKeyValues).toEqual([[{ refresh_key: 1 }]]);
+    expect(R.map(({ tables }) => [...tables].sort(), recorded.preAggregations)).toEqual({
+      'stb_pre_aggregations.orders_daily': mockDriver.tables.filter(t => t.includes('orders_daily')).sort(),
+      'stb_pre_aggregations.returns_total': mockDriver.tables.filter(t => t.includes('returns_total')),
+    });
+  });
+
+  test('A manual build of pre-aggregations in no refresh group checks no group', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+    const { refreshScheduler } = setupScheduler({ repository: repositoryWithPreAggregations, useOriginalSqlPreAggregations: true });
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'no-group-manual-build' };
+    const update = jest.spyOn(refreshScheduler, 'updateRefreshGroupSnapshotsAfterJobs');
+
+    for (let i = 0; ; i++) {
+      try {
+        await refreshScheduler.buildPreAggregations(ctx, {
+          timezones: ['UTC'],
+          preAggregations: [{ id: 'Foo.second', partitions: ['stb_pre_aggregations.foo_second20201230'] }],
+          forceBuildPreAggregations: false,
+          throwErrors: true,
+        });
+        break;
+      } catch (e) {
+        if ((<{ error: string }>e).error !== 'Continue wait' || i === 100) {
+          throw e;
+        }
+      }
+    }
+
+    expect(update).not.toHaveBeenCalled();
+  });
+
   test('A check after build jobs waits for the group\'s lock and retries a failed check', async () => {
     const { refreshScheduler } = setupScheduler({ repository: repositoryWithRefreshGroup, skipAssertSecurityContext: true });
     const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-jobs-retry' };

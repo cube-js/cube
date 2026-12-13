@@ -1077,7 +1077,10 @@ export class RefreshScheduler {
           });
         }))
       )));
-    })).catch(e => {
+    })).then(() => {
+      // Not awaited, as after build jobs: checking a whole group takes a while
+      this.updateRefreshGroupsOfBuild(context, queryingOptions.timezones, preAggregations);
+    }).catch(e => {
       if (e.error !== 'Continue wait') {
         this.serverCore.logger('Manual Build Pre-aggregations Error', {
           error: e.error || e.stack || e.toString(),
@@ -1095,6 +1098,33 @@ export class RefreshScheduler {
     }
 
     return true;
+  }
+
+  /**
+   * Records the tables of the refresh groups of manually built pre-aggregations, as finished build
+   * jobs do: a deployment without a refresh worker builds them this way alone. Logs errors.
+   */
+  protected async updateRefreshGroupsOfBuild(
+    context: RequestContext,
+    timezones: string[],
+    preAggregations: { preAggregation: { preAggregation?: { refreshGroup?: string | string[] } } }[],
+  ): Promise<void> {
+    const refreshGroups = R.uniq(preAggregations.flatMap(
+      ({ preAggregation }) => ([] as string[]).concat(preAggregation.preAggregation?.refreshGroup || [])
+    ));
+    if (!refreshGroups.length) {
+      return;
+    }
+
+    try {
+      await this.updateRefreshGroupSnapshotsAfterJobs(context, timezones, refreshGroups);
+    } catch (e: any) {
+      this.serverCore.logger('Refresh Group Snapshot Error', {
+        error: e.stack || e.toString(),
+        securityContext: context.securityContext,
+        requestId: context.requestId,
+      });
+    }
   }
 
   /**
