@@ -26,8 +26,6 @@ databases fails. A query can still span data sources in one of three ways:
   appends the rows of rollups from different data sources in Cube Store, so one
   cube can return the rows of both.
 
-This table lists each query shape and whether it works:
-
 | Query shape | Result |
 | --- | --- |
 | [`UNION ALL` of cubes from different data sources](#appending-rows-with-union-all) | Works, in post-processing |
@@ -506,7 +504,7 @@ database scans.
 Wrap the union in a CTE to aggregate over both databases:
 
 ```sql
-WITH all_orders AS (
+WITH combined AS (
   SELECT source, status, MEASURE(revenue) AS revenue
   FROM orders
   GROUP BY 1, 2
@@ -516,7 +514,7 @@ WITH all_orders AS (
   GROUP BY 1, 2
 )
 SELECT status, SUM(revenue) AS revenue
-FROM all_orders
+FROM combined
 GROUP BY 1
 ORDER BY 2 DESC
 ```
@@ -740,8 +738,15 @@ Three things make the `rollup_lambda` work across data sources:
 ### Checking how a query runs
 
 Run `EXPLAIN` on a query to see how the SQL API runs it. In a workbook, the
-**Generated SQL** tab of an [inspected query][ref-inspecting-queries] shows the SQL
-that Cube sends to the data source.
+**Generated SQL** tab of an inspected query shows [where each part of the query
+runs][ref-where-each-part-runs]: in which data source, in Cube Store, or in
+post-processing. The tab needs the [**Access SQL Runner**][ref-access-sql-runner]
+permission.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/generated-sql-where-each-part-runs-light.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/generated-sql-where-each-part-runs-dark.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
+</Frame>
 
 In the `EXPLAIN` output:
 
@@ -818,4 +823,5 @@ Cube Store runs it, `external` is `true` and `dataSource` is `null`.
 [ref-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-sql-row-limit]: /reference/configuration/environment-variables#cubesql_non_streaming_query_max_row_limit
 [ref-stream-mode]: /reference/configuration/environment-variables#cubesql_stream_mode
-[ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
+[ref-where-each-part-runs]: /docs/explore-analyze/workbooks/semantic-sql#where-each-part-runs
+[ref-access-sql-runner]: /admin/users-and-permissions/custom-roles#deployment-permissions
