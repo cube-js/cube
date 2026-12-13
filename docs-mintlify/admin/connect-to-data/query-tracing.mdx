@@ -6,8 +6,7 @@ description: Trace a Cube API request through to the queries it runs on your dat
 Cube can tag the queries it sends to your data source with a `trace_id` SQL
 comment. You can use it to find the API request behind a query in your data
 source's query history, for example to see which dashboard or application ran
-an expensive query. When one API request runs several queries, all of them
-carry the same `trace_id`.
+an expensive query.
 
 ## Tag queries with the trace ID
 
@@ -64,10 +63,11 @@ identifier in the `x-request-id` or `traceparent` header of a
 `requestId` of a WebSocket message. Without one, Cube generates a random
 identifier.
 
-Cube uses the identifier as the `trace_id`, without its `-span-<n>` suffix.
-So all requests of one interaction, such as the retries of a query that
-returns `Continue wait`, share one `trace_id`. If you send both headers, Cube
-uses `x-request-id`.
+From a header, Cube uses the identifier without its `-span-<n>` suffix as the
+`trace_id`. So all requests of one interaction, such as the retries of a query
+that returns `Continue wait`, share one `trace_id`. If you send both headers,
+Cube uses `x-request-id`. Cube uses a WebSocket `requestId` as the `trace_id`
+unchanged.
 
 The identifier must follow the
 [request ID rules][ref-request-id-rules], or Cube rejects the request. For
