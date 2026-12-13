@@ -1653,8 +1653,7 @@ connections on.
 | A valid port number, `false` | `15432` with `CUBEJS_DEV_MODE=true`, otherwise not served |
 
 These are Cube Core defaults. On the Cube cloud platform, the SQL API listens on port
-`5432` by default. To find the user name and generated password, go to the **Status**
-page, click **API credentials** and choose the **SQL API** tab.
+`5432`; see [SQL API](/reference/core-data-apis/sql-api#cube-cloud).
 
 ## `CUBEJS_PRE_AGGREGATIONS_BUILDER`
 
@@ -1897,6 +1896,8 @@ A username required to access the [SQL API][ref-sql-api].
 | --------------- | ----------------------------------------------------------- | --------------------- |
 | A valid string  | Any user name with `CUBEJS_DEV_MODE=true`, otherwise `cube` | `cube`                |
 
+These are Cube Core defaults. For the Cube cloud platform, see [SQL API](/reference/core-data-apis/sql-api#cube-cloud).
+
 See also the [`check_sql_auth` configuration
 option](/reference/configuration/config#check_sql_auth).
 
@@ -1908,8 +1909,7 @@ A password required to access the [SQL API][ref-sql-api].
 | --------------- | ---------------------- | --------------------- |
 | A valid string  | Any password with `CUBEJS_DEV_MODE=true`, otherwise generated and printed at startup | Generated, printed at startup |
 
-These are Cube Core defaults. On the Cube cloud platform, go to the **Status** page,
-click **API credentials** and choose the **SQL API** tab to find the generated password.
+These are Cube Core defaults. For the Cube cloud platform, see [SQL API](/reference/core-data-apis/sql-api#cube-cloud).
 
 See also the [`check_sql_auth` configuration
 option](/reference/configuration/config#check_sql_auth).

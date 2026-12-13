@@ -1720,10 +1720,10 @@ See also the [`CUBEJS_LOG_LEVEL`](/reference/configuration/environment-variables
 Cube sends anonymous high-level usage statistics in both development and production
 mode. They contain no credentials, data model contents or query results, and are used to
 improve the product. When a SQL API query fails, they include the error message and the
-statement, with string literals redacted in the statement. If the error message quotes the
-statement, Cube redacts it while
+statement, with string literals redacted in the statement. While
 [`CUBEJS_LOG_REDACTION`](/reference/configuration/environment-variables#cubejs_log_redaction)
-is on. That variable is off by default in development mode. In development mode, errors from the
+is on, Cube also redacts the statement where the error message quotes it. The variable is
+off by default in development mode. In development mode, errors from the
 REST (JSON) and GraphQL APIs are sent too, unredacted, with the stack trace for internal
 errors.
 
