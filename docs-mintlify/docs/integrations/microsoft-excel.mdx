@@ -29,16 +29,15 @@ instead.
 
 ## Prerequisites
 
-The add-in queries Cube through the [SQL API][ref-sql-api-enabled], so it must be
-enabled in the deployment settings. If it isn't, ask someone who can change the
-deployment's settings to enable it.
+The add-in queries Cube through the [SQL API][ref-sql-api], so the deployment's
+**Enable SQL API** [configuration flag][ref-config-flags] must be on. It's on by
+default.
 
 ## Installation
 
 To add Cube for Excel, click **Add-ins** on the **Home** ribbon (where it sits
 depends on the [Excel version][link-excel-addins]), search for `Cube for Excel`,
-and click **Add**. Microsoft 365 lets users add add-ins themselves unless an
-admin turns that off.
+and click **Add**.
 
 If your organization doesn't let users add add-ins themselves, ask a Microsoft
 365 admin to deploy it. An admin can give the add-in to everyone in the
@@ -57,7 +56,7 @@ pane, then click **Log in to Cube**.
 
 In the window that opens, sign in to Cube if asked and click **Authorize**. The
 window closes by itself. If you have access to more than one deployment, choose
-the one to work with. To switch deployments later, click the deployment name at
+the one to work with in the pane. To switch deployments later, click the deployment name at
 the top of the pane.
 
 {/* TODO: screenshot — the Authorize Cube for Excel to access Cube window with the Cancel and Authorize buttons */}
@@ -66,8 +65,9 @@ To sign out, open the menu at the top right of the pane and click **Sign out**.
 
 ## Create explorations via pivot table
 
-To create an exploration, click **+** (**Create new exploration**) at the top of
-the pane, then select a view. The add-in works only with [views][ref-views], not cubes.
+To create an exploration, select the cell where it should start, click **+**
+(**Create new exploration**) at the top of the pane, then select a view. The
+add-in works only with [views][ref-views], not cubes.
 You build the exploration on four tabs: **Pivot**, **Filters**, **Limit & Order**
 and **Display**.
 
@@ -85,15 +85,16 @@ filter without a value is greyed out and has no effect.
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/create-exploration-v2.png" alt="Cube for Excel pane with the Orders view in the member list and Status, Users City and Count in the Columns, Rows and Measures zones, next to the pivoted result on the sheet" />
 </Frame>
 
-Use the **Filters** tab to filter the data, and the **Limit & Order** tab to sort
-it and limit the number of rows.
+Use the **Limit & Order** tab to sort the data and limit the number of rows.
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/limit-and-order-v2.png" alt="Limit & Order tab of the Cube for Excel pane with the row limit and Count sorted from 9 to 0, next to the re-sorted result on the sheet" />
 </Frame>
 
-The add-in runs the query and updates the sheet after every change. To make the
-sheet update faster, serve the view's queries from [pre-aggregations][ref-pre-aggs].
+The add-in runs the query and updates the sheet after every change. Until the
+first run, the exploration follows your selection, so you can still change where
+it starts. If the cells it would cover already hold content, the add-in asks
+before overwriting them. To make the sheet update faster, serve the view's queries from [pre-aggregations][ref-pre-aggs].
 
 To move the exploration, select its new top-left cell, open the **⋮** menu, and
 click **Move to selection**.
@@ -141,9 +142,9 @@ tab.
 To add a bold **Total** row at the bottom of the exploration, turn on **Column
 totals** on the **Display** tab. The row has one total per measure column, and
 each pivot column gets its own total. The switch needs a measure in the query.
-With measures on **Rows**, you get one **Total** row per measure. Without a
-dimension on **Rows**, there's no **Total** row, since each row already holds one
-measure's values.
+With measures on **Rows**, you get one **Total** row per measure. If there's also
+no dimension on **Rows**, you get no **Total** row, since each row already holds
+one measure's values.
 
 Each total comes from a separate query, not a sum of the cells on the sheet. So
 an average totals to the average over the whole result, and a count-distinct to
@@ -243,8 +244,8 @@ somewhere else first to keep them.
 ### Show applied filters on the sheet
 
 To show the filters behind the data on the sheet itself, turn on **Show applied
-filters in reports**. You can set it for the whole deployment, for yourself, or
-for one exploration. The add-in then adds a summary of active filters above the
+filters in reports**. You can set it for the whole account, for yourself, or for
+one exploration. The add-in then adds a summary of active filters above the
 table and marks each filtered column with "(filtered)" in its header.
 
 An admin sets the default for everyone under **Admin → Settings → Spreadsheet
@@ -347,7 +348,8 @@ the main sidebar or in a chat panel's **Chat history**, but the
 [ref-views]: /docs/data-modeling/views
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-default-ui-filters]: /reference/data-modeling/view#default_ui_filters
-[ref-sql-api-enabled]: /reference/core-data-apis/sql-api#cube-cloud
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-config-flags]: /admin/deployment#configuration-flags
 [link-excel-addins]: https://support.microsoft.com/en-us/office/add-or-remove-add-ins-in-excel-0af570c4-5cf3-4fa9-9b88-403625a0b460
 [link-ms-deploy]: https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-deployment-of-add-ins
 [link-ms-appsource]: https://appsource.microsoft.com/en-us/product/office/WA200008486
