@@ -73,7 +73,7 @@ and **Display**.
 
 If the view defines [`default_ui_filters`][ref-default-ui-filters], they are
 added to the exploration as soon as you select the view, the same way they are in
-workbooks. You can change or remove them.
+Cube workbooks. You can change or remove them.
 
 On the **Pivot** tab, click members to add them to **Rows** and **Measures**, or drag a member onto
 **Rows**, **Columns**, **Measures** or **Filters**. Drag members between zones to
@@ -152,7 +152,7 @@ the distinct count. Totals cover the query's full result, even with a row limit.
 Dimension filters apply to totals, but measure filters don't, so a total also
 includes the groups a measure filter hides.
 [Calculations][ref-calculated-fields] based on window functions, such as running
-totals, get no total, the same as in [workbook totals][ref-workbook-totals].
+totals, get no total, the same as in Cube [workbook totals][ref-workbook-totals].
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/column-totals.png" alt="Display tab of the Cube for Excel pane with Column totals on, next to a pivot of orders by status and gender that ends with a bold Total row" />
@@ -243,9 +243,9 @@ somewhere else first to keep them.
 
 ### Show applied filters on the sheet
 
-To show the filters behind the data on the sheet itself, turn on **Show applied
-filters in reports**. You can set it for the whole account, for yourself, or for
-one exploration. The add-in then adds a summary of active filters above the
+To show the filters behind the data on the sheet itself, turn on applied filters.
+An admin sets the default for the whole account, and you can override it for
+yourself or for one exploration. The add-in then adds a summary of active filters above the
 table and marks each filtered column with "(filtered)" in its header.
 
 An admin sets the default for everyone under **Admin → Settings → Spreadsheet
