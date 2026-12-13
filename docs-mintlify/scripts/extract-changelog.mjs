@@ -97,6 +97,38 @@ function indentBody(body) {
   return trimmed.map((l) => (l.trim() === '' ? '' : `  ${l}`)).join('\n');
 }
 
+// The source ships in the npm package too, so it links docs pages absolutely;
+// on the docs site those links are root-relative.
+for (const r of releases) {
+  r.body = r.body.map((l) => l.replaceAll('](https://docs.cube.dev/', '](/'));
+}
+
+// Names a Platform API reader can't use: server controller names, the console's
+// GraphQL API, feature flags. Fail closed so a leak in the source never ships.
+const INTERNAL_RE = [
+  [/\b\w+Controller\.(\w+|\*)/, 'a server controller name'],
+  [/GraphQL|\bmutation\b/i, 'the GraphQL API'],
+  [/`use(D3|[A-Z])\w*`\s+(tenant\s+)?flag|\bfeature flag\b/i, 'a feature flag'],
+  [/@OpenAPI\b/, 'a server decorator'],
+];
+const leaks = [];
+for (const r of releases) {
+  for (const l of r.body) {
+    for (const [re, what] of INTERNAL_RE) {
+      const m = l.match(re);
+      if (m) leaks.push(`  v${r.version}: ${what}: ${m[0]}`);
+    }
+  }
+}
+if (leaks.length) {
+  console.error(
+    'Aborting: the source changelog names internals a Platform API reader cannot use.\n' +
+      'Rewrite these entries in the source CHANGELOG.md:\n' +
+      leaks.join('\n')
+  );
+  process.exit(1);
+}
+
 const blocks = releases.map((r) => {
   const tags = tagsFor(r.body);
   const tagsAttr = tags.length ? ` tags={${JSON.stringify(tags)}}` : '';
@@ -110,7 +142,7 @@ const blocks = releases.map((r) => {
 const out =
   `---\n` +
   `title: Changelog\n` +
-  `description: Release notes for the Cube platform client and management API.\n` +
+  `description: Release notes for the Cube Platform API and its TypeScript client.\n` +
   `rss: true\n` +
   `---\n\n` +
   `{/* GENERATED FILE — do not edit by hand. */}\n` +
