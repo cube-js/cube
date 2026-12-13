@@ -182,7 +182,7 @@ Like `EXPLAIN ANALYZE`, it doesn't take a query on `information_schema` or
 
 Cube Store always reads a pre-aggregation through one of its indexes, so the
 index in the plan doesn't tell you whether the query runs well. The aggregate
-nodes do:
+nodes do, and for a query with no `GROUP BY`, so does its filter:
 
 - `Inline…Aggregate` or `Sorted…Aggregate` nodes, with `MergeSort` merging
   the partitions, mean that the index is sorted by the query's filters and
@@ -191,8 +191,11 @@ nodes do:
 - `Linear…Aggregate` and `PartiallySorted…Aggregate` nodes mean that it isn't:
   Cube Store groups the rows in memory, which is slower and takes more memory
   on large pre-aggregations. The exception is a query with no `GROUP BY`, such
-  as a total count. It always shows `Linear…Aggregate` nodes and is still
-  optimal.
+  as a total count. It always shows `Linear…Aggregate` nodes, so its filter
+  decides instead. It is optimal when it has no filter, or when it filters with
+  `=` on every column of the index it reads. Any other filter, such as `IN`,
+  `IS NOT NULL`, a range, or `=` on only some of the index's columns, makes it
+  suboptimal.
 
 For example, grouping the table above by a column that no index starts with:
 
@@ -223,7 +226,8 @@ physical plan: CoalescePartitions
 ```
 
 To make such a query optimal, add an [index][ref-indexes] whose columns start
-with the query's filters and `GROUP BY` columns.
+with the query's filters and `GROUP BY` columns. For a query with no `GROUP BY`,
+every column of the index must be one the query filters with `=`.
 
 ### `DUMP`
 
