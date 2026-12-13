@@ -248,7 +248,9 @@ somewhere else first to keep them.
 To show the filters behind the data on the sheet itself, turn on **Show applied
 filters in reports** in the [add-in settings](#change-add-in-settings). The
 add-in then adds a summary of active filters above the table and marks each
-filtered column with "(filtered)" in its header.
+filtered column with "(filtered)" in its header. It does this when it places an
+exploration and on each **Refresh**, so refresh placed explorations to apply a
+change.
 
 Until you change that switch, it follows the default an admin sets for everyone
 under **Admin → Settings → Spreadsheet add-ins**. It's off by default.
@@ -259,9 +261,9 @@ under **Admin → Settings → Spreadsheet add-ins**. It's off by default.
 </Frame>
 
 To override your setting for one exploration, wherever it's placed, set
-**Applied filters** on its **Display** tab to **Show** or **Hide**. To follow
-the default again, pick the **Default** option. Its label shows what the
-exploration inherits: **Default (show)** or **Default (hide)**. The control is
+**Applied filters** on its **Display** tab to **Show** or **Hide**. To make the
+exploration follow your setting again, pick **Default**. Its label shows what the
+exploration then inherits: **Default (show)** or **Default (hide)**. The control is
 available once the exploration has filters. The exploration's choice wins over
 yours, and yours wins over the admin's default.
 
@@ -283,8 +285,8 @@ pane and click **Settings**.
 - **Go to the sheet when opening an exploration:** opening an exploration from
   the pane selects its data on the sheet. On by default.
 - **Show applied filters in reports:** your override of the admin's
-  [default](#show-applied-filters-on-the-sheet). Until you change it, it follows
-  that default. Click **Reset** to follow the default again.
+  [default](#show-applied-filters-on-the-sheet). Click **Reset** to follow the
+  default again.
 
 {/* TODO: screenshot — the add-in's Settings screen with the three switches and the Using the workspace default caption */}
 
@@ -322,7 +324,8 @@ composer. It's attached as context for your next question.
 The pane asks you to confirm before it writes over occupied cells, refreshes
 cells someone edited by hand, clears a placement, or renames or deletes a sheet.
 Folder actions run without confirmation. A query the pane places lands as an
-unsaved exploration: click **Save**, or ask the pane to save it.
+[unsaved exploration](#resume-an-unsaved-exploration). To keep it, open it from
+the workbook's home and click **Save**, or ask the pane to save it.
 
 Answers are tables, not charts.
 
