@@ -524,7 +524,7 @@ filters in a request:
 
 | Property | Description |
 | --- | --- |
-| `status` | `ok`, or `error` when the query or its filters cause the failure. A request the gateway rejects (`400`, `403`) or a server fault has `error` without `status` |
+| `status` | `ok`, or `error` when the query or its filters cause the failure. A request that Cube rejects before planning (`400`, `403`), or a server fault, has `error` without `status` |
 | `sql` | The rewritten query. Only on `ok` |
 | `filters` | The filters of the rewritten query. Only on `ok` |
 | `error` | The error message. Only on `error` |
@@ -855,8 +855,13 @@ curl \
 
 ## `{base_path}/v1/running-query/{requestId}`
 
-`DELETE`. Cancels the running queries with this request ID, in every query
-queue. Use it to stop a query that a user no longer waits for.
+`DELETE`. Cancels running queries, in every query queue. Use it to stop a query
+that a user no longer waits for.
+
+It matches on the span ID, the part of the request ID before the last `-span-`.
+Cancelling `…-span-1` also cancels the queries sent as `…-span-2` or as a plain
+`…`. With a new random UUID and no `-span-` part for each request, it cancels
+only the queries of that request.
 
 The request ID is the [`x-request-id`](#request-headers) header of the request
 that started the query, such as a [`/v1/load`](#base_path/v1/load) or
@@ -864,10 +869,10 @@ that started the query, such as a [`/v1/load`](#base_path/v1/load) or
 
 | Parameter | Description | Required |
 | --- | --- | --- |
-| `requestId` | The request ID of the query to cancel, in the URL path | Yes |
+| `requestId` | The request ID of the query to cancel, in the URL path. Its span ID picks the queries | Yes |
 
 The response has `result`, an array of the cancelled queries. It's empty when no
-query with this ID is running.
+query with this span ID is running.
 
 ### Example
 
