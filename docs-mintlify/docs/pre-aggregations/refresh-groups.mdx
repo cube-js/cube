@@ -173,8 +173,10 @@ After each run of the [refresh worker](/docs/pre-aggregations/refreshing-pre-agg
 in the [cache and queue
 store](/docs/pre-aggregations/cube-store-architecture#cache-and-queue-store). A
 run that ends while a build is still in progress records them at most once a
-minute. A build you start with the **Build** button on the **Pre-aggregations**
-page records them once it finishes. Builds through the [Orchestration
+minute. A build you start with **Build all** or **Build N selected** on the
+**Pre-Aggregations** page (see [Rebuild
+partitions](/admin/monitoring/pre-aggregations#rebuild-partitions)) records them
+once it finishes. Builds through the [Orchestration
 API](/reference/orchestration-api) record them when you request the status of
 their jobs (see [Keep the group's record without a refresh
 worker](#keep-the-groups-record-without-a-refresh-worker)).
@@ -239,8 +241,10 @@ current for the group's recorded `watermark`.
 ## Keep the group's record without a refresh worker
 
 Without a refresh worker, as on a Shared deployment, only builds you start
-check the group: the **Build** button checks it once, and Orchestration API
-build jobs keep it current. To keep its record:
+check the group. **Build all** and **Build N selected** check it after building
+partitions of one pre-aggregation, so when a new `watermark` value rebuilds
+several pre-aggregations of the group, build each of them. To keep the group's
+record current, use Orchestration API build jobs:
 
 <Steps>
 <Step title="Trigger build jobs">
