@@ -1475,6 +1475,30 @@
   },
   "redirects": [
     {
+      "source": "/docs/getting-started/databricks",
+      "destination": "/docs/getting-started/connect-your-data"
+    },
+    {
+      "source": "/docs/getting-started/databricks/load-data",
+      "destination": "/admin/connect-to-data/data-sources/databricks-jdbc"
+    },
+    {
+      "source": "/docs/getting-started/databricks/connect-to-databricks",
+      "destination": "/admin/connect-to-data/data-sources/databricks-jdbc"
+    },
+    {
+      "source": "/docs/getting-started/databricks/create-data-model",
+      "destination": "/docs/data-modeling/overview"
+    },
+    {
+      "source": "/docs/getting-started/databricks/query-from-bi",
+      "destination": "/reference/core-data-apis/sql-api"
+    },
+    {
+      "source": "/docs/getting-started/databricks/query-from-react-app",
+      "destination": "/reference/javascript-sdk/react"
+    },
+    {
       "source": "/cube-core/migrate-from-core/import-github-repository",
       "destination": "/docs/getting-started/migrate-from-core/import-github-repository"
     },
