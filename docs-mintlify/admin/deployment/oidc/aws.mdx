@@ -30,6 +30,8 @@ them give that role access to [Athena](#athena), [Redshift](#redshift) or an
   way. If yours differs, use its host wherever this page has
   `<tenant-name>.cubecloud.dev`.
 
+{/* TODO: screenshot — Admin → OIDC with Issuer and federation setup expanded, showing the Issuer URL */}
+
 Replace every angle-bracket placeholder on this page, such as `<tenant-name>`
 and `<aws-account-id>`, with your value. `<deployment-id>` is the number after
 `/d/` in the deployment's URL. AWS accepts a placeholder as a literal string, so
@@ -147,8 +149,9 @@ the deployment's role.
 
 <Steps>
   <Step title="Create the IAM role">
-    Create the role named in `AWS_ROLE_ARN`, with the
-    [trust policy from Step 3](#step-3-build-the-trust-policy).
+    Create a role, such as `cube-deployment-<deployment-id>`, with the
+    [trust policy from Step 3](#step-3-build-the-trust-policy). You enter its
+    ARN when you connect the deployment.
   </Step>
   <Step title="Attach the Athena permissions">
     Athena needs to run queries, read the Glue Data Catalog, read your data in
@@ -244,8 +247,9 @@ credentials.
 
 <Steps>
   <Step title="Create the IAM role">
-    Create the role named in `AWS_ROLE_ARN`, with the
-    [trust policy from Step 3](#step-3-build-the-trust-policy).
+    Create a role, such as `cube-deployment-<deployment-id>`, with the
+    [trust policy from Step 3](#step-3-build-the-trust-policy). You enter its
+    ARN when you connect the deployment.
   </Step>
   <Step title="Attach the Redshift permissions">
     The role needs to get temporary credentials for your cluster:
@@ -459,7 +463,7 @@ of `*`.
   </Step>
 </Steps>
 
-## Bedrock for bring-your-own LLM
+## Bedrock for Bring Your Own Model {#bedrock-for-bring-your-own-llm}
 
 With [Bring Your Own Model][ref-byom], the agent calls models on Bedrock in your
 AWS account. One role serves the whole tenant: the agent in every deployment
@@ -529,6 +533,7 @@ matches both, and its trailing `*` also matches a `sub` with a region.
   <Step title="Add the model in Cube">
     Under **Admin → Models**, click **Add model** and fill in:
 
+    - **Name**: the name you reference the model by in `agents/config.yml`.
     - **Model type**: **LLM (language model)**.
     - **Provider**: **AWS Bedrock**.
     - **Model**: the model the agent calls.
@@ -543,6 +548,11 @@ matches both, and its trailing `*` also matches a `sub` with a region.
       <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/add-model-bedrock-oidc-light.png" alt="Add model dialog for AWS Bedrock with the Region and Assume Role ARN fields and Use OIDC workload identity turned on" />
       <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/oidc/add-model-bedrock-oidc-dark.png" alt="Add model dialog for AWS Bedrock with the Region and Assume Role ARN fields and Use OIDC workload identity turned on" />
     </Frame>
+  </Step>
+  <Step title="Assign the model to the agent">
+    In `agents/config.yml`, reference the model by its name under `llm`, as
+    [Assigning a model to an agent][ref-byom-assign] shows. Until you do, the
+    agent keeps its default model and doesn't call Bedrock.
   </Step>
 </Steps>
 
@@ -673,6 +683,7 @@ AWS CloudTrail records each `AssumeRoleWithWebIdentity` call with the token's
 [ref-export-integration]: /reference/configuration/environment-variables#cubejs_db_export_integration
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-byom]: /admin/ai/bring-your-own-model
+[ref-byom-assign]: /admin/ai/bring-your-own-model#assigning-a-model-to-an-agent
 [ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
 [ref-cloudwatch]: /admin/monitoring/monitoring-integrations/cloudwatch
