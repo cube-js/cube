@@ -132,9 +132,10 @@ support][ref-support].
 
 Cube Store limits how much data a deployment can process, separately for each
 kind of work: queries, pre-aggregation builds, cache, and queue. Every workload
-in the deployment, or in one cluster of a Multi-cluster deployment, shares each
-quota. When a deployment uses one up, requests
-wait for capacity and then fail with an error like this:
+in the deployment shares each quota. That includes every cluster of a
+Multi-cluster deployment, even though the error suggests adding clusters. When
+a deployment uses one up, requests wait for capacity and then fail with an
+error like this:
 
 ```text
 This deployment has exhausted its Cube Store queue data processing quota, after
@@ -148,11 +149,9 @@ pre-aggregation builds, `cache` or `queue`. To get more headroom:
 - For `select` and `job`, upgrade to a larger [Cube Store Worker
   tier][ref-cube-store-worker-tiers]. A larger tier doesn't raise the `cache`
   and `queue` quotas.
-- Split the workload across a [Multi-cluster deployment][ref-multi-cluster].
-  Each cluster has its own quotas, and all requests in a cluster share them.
-- On a Multi-cluster deployment, turn on [Multi-router Cube
-  Store][ref-multi-router] to split a cluster's requests by Cube Store router
-  id. Each router id, up to **Number of clusters**, gets its own quotas.
+- On a [Multi-cluster deployment][ref-multi-cluster], turn on [Multi-router
+  Cube Store][ref-multi-router] and give each request a router id. Each router
+  id, up to **Number of clusters**, gets its own quotas.
 
 ### Cube Store requests
 
@@ -165,10 +164,11 @@ You exceeded your Cube Store cluster queries rate limit. Please consider using m
 You exceeded your Cube Store cluster cache & queue rate limit. Please consider using multi-cluster deployment.
 ```
 
-As with data processing, each cluster of a [Multi-cluster
-deployment][ref-multi-cluster] has its own quotas, and [Multi-router Cube
-Store][ref-multi-router] gives each router id its own. To get more headroom,
-split the workload across clusters, or turn on Multi-router Cube Store.
+As with data processing, all clusters of a [Multi-cluster
+deployment][ref-multi-cluster] share these quotas, even though the errors
+suggest adding clusters. To get more headroom on a Multi-cluster deployment,
+turn on [Multi-router Cube Store][ref-multi-router], which gives each router
+id its own quotas.
 
 ## Pre-aggregation storage per Cube Store worker {#pre-aggregation-storage}
 

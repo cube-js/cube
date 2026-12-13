@@ -190,8 +190,11 @@ infrastructure and BYOC, where the AI Engineer runs in the region:
   IPs** on **Settings → Data sources**. The wizard's **Set up a database
   connection** step lists them too. Multi-tenant regions share them with other
   customers.
-- **BYOC:** traffic leaves through your own cloud network, so allowlist the
-  egress addresses you set up there.
+- **BYOC:** traffic leaves through the NAT gateways that Cube creates in the
+  region's network in your cloud account, so allowlist their public IP
+  addresses. You can find them on those NAT gateways in your cloud console.
+  See the BYOC setup page for [AWS][ref-byoc-aws], [Azure][ref-byoc-azure] or
+  [GCP][ref-byoc-gcp].
 
 {/* TODO: screenshot — Settings → Data sources with Allow queries from these IPs expanded */}
 
@@ -232,5 +235,8 @@ as "Acme Corp Production (N. Virginia)".
 [ref-private-connectivity]: /admin/deployment/dedicated
 [ref-csps]: /admin/deployment/dedicated/pre-aggregation-storage
 [ref-byom]: /admin/ai/bring-your-own-model
+[ref-byoc-aws]: /admin/deployment/dedicated/aws/byoc
+[ref-byoc-azure]: /admin/deployment/dedicated/azure/byoc
+[ref-byoc-gcp]: /admin/deployment/dedicated/gcp/byoc
 [ref-oidc]: /admin/deployment/oidc
 [ref-support]: /admin/account-billing/support
