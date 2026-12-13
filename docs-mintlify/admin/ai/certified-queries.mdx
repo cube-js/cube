@@ -11,7 +11,9 @@ customers, the same way every time.
 ## How the agent uses certified queries
 
 Each certified query belongs to a [space](/admin/ai/multi-agent#spaces), and the
-agents in that space use it. In the single-agent setup, that's the `auto` space.
+agents in that space use it. In the single-agent setup, the agent is **Auto**.
+With [code-first agent configuration](/admin/ai#agent-configuration), its space
+is `auto`. Without it, Auto has no space and uses no certified queries.
 
 When a user asks a data question, the agent searches the space's certified
 queries for ones similar to the question, by their user request and
@@ -106,11 +108,11 @@ the `auto` space. So does a file in a folder whose name matches no space.
 
 ### Checking a change before you merge
 
-A mistake in a certified query file stops more than that query. A property
-Cube doesn't know, such as a misspelled one, or a `space` that
-`agents/config.yml` doesn't define, fails the whole data model on that branch,
-and with it every agent. The error names the file, so you can find and fix it
-in the Semantic Model IDE before you merge.
+Two mistakes in a certified query file fail the whole data model on its
+branch, and with it every agent: a property Cube doesn't know, such as a
+misspelled one, and a `space` that `agents/config.yml` doesn't define. The
+error names the file, so you can find and fix it in the Semantic Model IDE
+before you merge.
 
 While you're in [development mode](/docs/data-modeling/dev-mode) on a branch,
 the agent in [Analytics Chat](/docs/explore-analyze/analytics-chat) uses that
@@ -134,15 +136,21 @@ for who can certify and where the query goes.
 Admins can add certified queries to a space in the UI, without changing the
 data model repository. Agents use them only in a space that isn't linked to an
 entry in `agents/config.yml`. A linked space reads its certified queries from
-the data model alone, so queries added to it in the UI are **Not used**. To
+the data model alone, so queries added to it in the UI, such as before it was
+linked, are **Not used**. To
 check, open the space in **Admin → Spaces**: for a linked space, **Space
 config** names its entry. See [Reconciliation](/admin/ai/multi-agent#reconciliation)
 for how spaces are linked.
 
-In a space that isn't linked, click **Certified queries**. The page lists the
-space's certified queries. Click one to edit it, or delete it from its row.
+In a space that isn't linked, click **Certified queries**. Click a query to
+edit it, or delete it from its row.
 
 {/* TODO: screenshot — a space's Certified queries page, with the query list, a row's delete action and the Create certified query button */}
+
+In a linked space, **Certified queries** opens the
+[Certified content](#finding-broken-and-unused-certified-queries) page filtered
+to the space instead. From there, you can
+[move its UI queries into the data model](#moving-a-ui-query-into-the-data-model).
 
 To add a query, click **Create certified query** and fill in the fields:
 
@@ -172,11 +180,6 @@ helps it pick the right query.
 There is no suggestion when you edit a saved query, or when no deployment uses
 the space yet.
 
-In a linked space, **Certified queries** opens the
-[Certified content](#finding-broken-and-unused-certified-queries) page filtered
-to the space instead. From there, you can
-[move its UI queries into the data model](#moving-a-ui-query-into-the-data-model).
-
 ## Finding broken and unused certified queries
 
 A change to the data model can break a certified query, for example when it
@@ -188,13 +191,14 @@ Until you fix a broken query, the agent still finds it. When the query fails,
 the agent writes its own instead, so the answer has no **Certified** mark and
 may not follow your definition.
 
-The **Queries** tab lists every certified query of the deployment: the files in
-its data model on the production branch, and the queries added in the UI to
-its spaces. Each row shows the question and description, the space, the
-status, and when the query was certified. For a file, it also shows who
-certified it: the author of the commit that added the file. For a query added
-in the UI, it shows only the date. Search by question, description, space or
-SQL, or narrow the list with the **Space** and **Status** filters.
+The **Queries** tab lists every certified query of the deployment: those in
+their own files or in `agents/config.yml` on the production branch, and those
+added in the UI to its spaces. Each row shows
+the question and description, the space and the status. For a query in its
+own file, it also shows who certified it and when: the author and the date of
+the commit that added the file. For a query added in the UI, it shows only the
+date, and for one in `agents/config.yml`, neither. Search by question,
+description, space or SQL, or narrow the list with the **Space** and **Status** filters.
 
 {/* TODO: screenshot — Certified content page, Queries tab, with the deployment picker, the Space and Status filters, and a Broken row */}
 
@@ -223,12 +227,14 @@ you point to them:
   this deployment, with the query's question typed in for you to send. Use it
   to see how the agent answers the question now. It's there only when an agent
   in that space runs on this deployment.
-- **Open in the data model**, next to the source of a query in a file: open
-  the file in the Semantic Model IDE. Fix the SQL, or delete the file to remove
-  the query, and merge the change.
+- **Open in the data model**, next to the source of a query in the data model:
+  open its file in the Semantic Model IDE. Fix the SQL, or delete the query,
+  and merge the change.
 - **Edit in space**, next to the source of a query added in the UI to a space
   that isn't linked: open the space's **Certified queries** page to edit or
   delete it.
+
+{/* TODO: screenshot — Certified query dialog for a Broken query in a file, with the error, Ask in chat next to the space and Open in the data model next to the source */}
 
 A **Not used** query has no button next to its source. Its dialog has **Add to
 data model** and **Delete** instead (see
@@ -249,14 +255,18 @@ click the query:
 1. Click **Add to data model**. Cube shows the file it will add to
    `agents/certified_queries/`, with the query's space set. Edit the file name
    or the content if you need to, and save. Cube adds the file on a new
-   development branch.
+   development branch named after it, such as `certify-quarterly-revenue`, and
+   names the branch in the confirmation.
 
    {/* TODO: screenshot — Add to data model with the file name and the file content of a Not used query */}
 
-2. Review the branch and merge it.
+2. Click **Open in IDE** in the confirmation. The Semantic Model IDE opens the
+   file on that branch. Review it, then click
+   [**Publish to …**](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request)
+   to put it on the production branch.
 3. Open the query again and click **Delete** to remove the UI copy.
 
-To drop a **Not used** query instead, click **Delete** in step 1.
+To drop a **Not used** query instead, click **Delete** in its dialog.
 
 ## Writing effective certified queries
 
