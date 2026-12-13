@@ -9,10 +9,9 @@ is up. To set up access, authentication and API scopes, see
 [REST (JSON) API][ref-rest-api].
 
 Endpoint URLs start with `{base_path}`, which is `/cubejs-api` by default and
-can be [configured][ref-basepath]. The [health checks](#health-checks) have no
-base path. The Core Data API examples run against Cube Core on
-`http://localhost:4000`, and the [Metadata API](#metadata-api) examples against a
-Cube deployment.
+can be [configured][ref-basepath]. The Core Data API examples run against Cube
+Core on `http://localhost:4000`, and the [Metadata API](#metadata-api) examples
+against a Cube deployment.
 
 ## Request headers
 
@@ -34,8 +33,9 @@ is too long for a URL. The endpoint needs the `data` API scope.
 | `queryType` | Set to `multi` to send an array of queries or a query with [`compareDateRange`][ref-compare-date-range]. Each query in an array needs a time dimension with a granularity, and all of them must use the same granularity | No |
 | `cache` | The [cache control][ref-cache-control] strategy. Default: `stale-if-slow` | No |
 
-Set `responseFormat` in a single query to choose the layout of `data`. In an
-array of queries, it's ignored, and every result has the default layout:
+To choose the layout of `data`, set `responseFormat` inside the query object,
+e.g., `{"query": {"measures": ["orders.count"], "responseFormat": "compact"}}`.
+In an array of queries, it's ignored, and every result has the default layout:
 
 - `default`, the default, returns one object per row, keyed by member name.
 - `compact` returns `{ members, dataset }`, with one array per row.
@@ -606,8 +606,8 @@ curl \
 to build a query UI or to find out what can be queried. It leaves out cubes,
 views and members that aren't [public][ref-cubes-public], except in
 [development mode][ref-dev-mode] and to the Playground. In the Cube cloud
-platform, the [Metadata API](#metadata-api) also returns data lineage. The
-endpoint needs the `meta` API scope.
+platform, the [Metadata API](#metadata-api) returns the data model with its data
+lineage. The endpoint needs the `meta` API scope.
 
 | Parameter | Description | Required |
 | --- | --- | --- |
@@ -1670,8 +1670,11 @@ have no base path and need no `Authorization` header. Each returns `200` with
 ### `/readyz` {#readyz}
 
 `GET`. Reports whether the deployment has started and can serve queries: it
-tests the connection to the _default_ [data source][ref-datasources] and to the
-cache and queue storage, such as Cube Store.
+tests the connection to the cache and queue storage, such as Cube Store, and,
+unless the deployment runs in [rollup-only mode][ref-rollup-only], to the
+_default_ [data source][ref-datasources]. With
+[`context_to_app_id`][ref-context-to-app-id] set, it runs no checks and always
+returns `200`.
 
 ```bash
 curl -i http://localhost:4000/readyz
@@ -1727,6 +1730,8 @@ Content-Type: application/json; charset=utf-8
 [ref-time-zone]: /reference/core-data-apis/queries#time-zone
 [link-tzdb]: https://en.wikipedia.org/wiki/Tz_database
 [ref-datasources]: /admin/connect-to-data/multiple-data-sources
+[ref-rollup-only]: /reference/configuration/environment-variables#cubejs_rollup_only
+[ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-datasources-env]: /admin/connect-to-data/multiple-data-sources#under-the-hood
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-config-extend-context]: /reference/configuration/config#extend_context
