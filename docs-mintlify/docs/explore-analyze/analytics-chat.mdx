@@ -28,7 +28,7 @@ with the agent picker next to **+** before you send the first message. The
 picker starts on the agent you picked last in this browser. Until you pick one,
 it starts on the deployment's
 [default agent](/admin/ai/multi-agent#default-agent-and-auto). With no default
-agent, it starts on the first agent in the list.
+agent, it starts on the first agent in the list other than Auto.
 
 In the chat of a published dashboard, a new chat starts on the dashboard's own
 agent, or on the chart's agent after **Ask a follow up question**. The picker
@@ -92,18 +92,21 @@ From the card, you can also:
 - Click **Explore** to open the result in [Explore](/docs/explore-analyze/explore)
   and keep working on it.
 - Click **Certify** to save the query as a
-  [certified query](/admin/ai/certified-queries) that the agent reuses for
-  similar questions. A certified query shows **Certified** on its card.
+  [certified query](/admin/ai/certified-queries). A certified query shows
+  **Certified** on its card.
 - Check which views and cubes the query used under **Sources**.
 
-Who can certify depends on where the agent's configuration lives:
+Who can certify depends on the deployment's
+[agent configuration](/admin/ai#agent-configuration):
 
-- With [code-first agent configuration](/admin/ai#agent-configuration), anyone
+- When the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true`, anyone
   who can edit the data model can. **Certify** saves the query to a file under
   `agents/certified_queries/` on a development branch.
-- Otherwise, admins can. **Certify** adds the query to the agent's
-  [space](/admin/ai/multi-agent#spaces). A chat on **Auto** has no space, so it
-  has no **Certify**.
+- Otherwise, admins can, on agents other than Auto. **Certify** adds the query
+  to the agent's [space](/admin/ai/multi-agent#spaces) in Cube. An agent whose
+  space is linked to the configuration doesn't use queries certified this way.
+  To make **Certify** save to the data model, an admin sets the variable to
+  `true` (see [Limitations](/admin/ai#limitations)).
 
 ## Copying and rating an answer
 

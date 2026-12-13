@@ -113,7 +113,7 @@ query your agents need.
 
 Two mistakes in a certified query file fail the whole data model on its
 branch, and with it every agent: a property Cube doesn't know, such as a
-misspelled one, and a `space` that `agents/config.yml` doesn't define. The
+misspelled one, and a `space` that no YAML file under `agents/` declares. The
 error names the file, so you can find and fix it in the Semantic Model IDE
 before you merge.
 
@@ -127,8 +127,11 @@ answer.
 ## Certifying a query from chat
 
 To keep a query the agent ran, click **Certify** on its result card in chat.
-Depending on where your agent configuration lives, Cube saves the query as a
-file on a development branch or adds it to the agent's space. See
+When the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true`, Cube
+saves the query as a file on a development branch. Otherwise, only admins see
+**Certify**, and only on agents other than Auto. It then adds the query to the
+agent's space in Cube. An agent whose space is linked to the configuration
+doesn't use that query, and the query shows as **Not used**. See
 [Reading a query result](/docs/explore-analyze/analytics-chat#reading-a-query-result)
 for who can certify and where the query goes.
 
@@ -138,7 +141,7 @@ for who can certify and where the query goes.
 
 Admins can add certified queries to a space in the UI, without changing the
 data model repository. Agents use them only in a space that isn't linked to an
-entry in `agents/config.yml`: a space whose agents were set up in the UI,
+entry in the agent configuration: a space whose agents were set up in the UI,
 before code-first agent configuration. A linked space reads its certified
 queries from the data model alone, so queries added to it in the UI, such as
 before it was linked, are **Not used**. To see whether a space is linked, open
@@ -216,7 +219,7 @@ and checks again as soon as the data model changes. The **Status** column shows:
 | _empty_ | **Valid**: the query still runs on the data model. |
 | **Broken** | The query no longer runs on the data model. Point to the status to see the error. |
 | **Not checked** | Cube couldn't check the query, for example because the data model doesn't compile or the check ran out of time. Point to the status to see why. If the check ran out of time, reload the page. |
-| **Not used** | The query was added in the UI to a space linked to `agents/config.yml`. Agents ignore it. |
+| **Not used** | The query was added in the UI to a space linked to the agent configuration. Agents ignore it. |
 
 The **Dashboards and workbooks** tab lists the deployment's
 [certified workbooks and dashboards](/docs/organize-content/certification).
