@@ -34,7 +34,7 @@ still span data sources in one of three ways:
 | [`JOIN` of ungrouped subqueries](#joining-grouped-results) | Fails |
 | [Join of cubes in one Cube query](#joining-cubes-in-one-query) | Fails, unless a `rollup_join` covers the query |
 | [View query whose members and join path use one data source](#querying-a-view-that-spans-data-sources) | Works, as one Cube query |
-| [View query with members of both data sources](#querying-a-view-that-spans-data-sources) | Fails, unless a `rollup_join` covers the query |
+| [View query whose members or join path use both data sources](#querying-a-view-that-spans-data-sources) | Fails, unless a `rollup_join` covers the query |
 | [Expression over members of both data sources](#expressions-over-both-data-sources) | Fails, unless a `rollup_join` covers the query |
 | [Query to a cube whose `rollup_lambda` lists rollups from both data sources](#appending-rows-in-one-cube) | Works, as one Cube query, if the `rollup_lambda` covers the query. Otherwise, returns only the rows of the cube's own data source |
 
