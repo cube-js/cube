@@ -153,20 +153,59 @@ run queries with the deployment's access instead of the user's:
 
 </Warning>
 
-For BigQuery, return `{ type: "bigquery", authClient }` instead. `authClient`
-is a `google-auth-library` `IdentityPoolClient` whose `audience` is the
-per-user provider from [Prerequisites](#prerequisites), the same value as the
-config's **Custom audience**, and whose `subject_token_supplier` returns the
-user's token. Google exchanges it for the principal
+For BigQuery, `driverFactory` passes the user's token to the driver as an
+`authClient`: a `google-auth-library` `IdentityPoolClient` whose `audience` is
+the per-user provider from [Prerequisites](#prerequisites), the same value as
+the config's **Custom audience**. This example is the Snowflake one with a
+BigQuery `driverFactory`, for a config named `bigquery-user`:
+
+```javascript
+const { IdentityPoolClient } = require("google-auth-library");
+
+const token = (sc) => sc?.cubeCloud?.oidcTokens?.["bigquery-user"];
+
+module.exports = {
+  scheduledRefreshContexts: () => [{ securityContext: { refreshWorker: true } }],
+  contextToOrchestratorId: ({ securityContext: sc }) =>
+    sc?.refreshWorker
+      ? "refresh_worker"
+      : sc?.cubeCloud?.username
+        ? `user_${sc.cubeCloud.username}_${token(sc)?.issuedAt}`
+        : "no_user",
+  driverFactory: ({ securityContext: sc }) => {
+    if (sc?.refreshWorker) {
+      return { type: "bigquery" };
+    }
+    const t = token(sc);
+    return {
+      type: "bigquery",
+      authClient: new IdentityPoolClient({
+        audience:
+          "//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<per-user-provider>",
+        subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
+        // Fail closed: Google's token exchange rejects anything but the user's token.
+        subject_token_supplier: {
+          getSubjectToken: async () =>
+            t?.status === "active" ? t.token : "no-per-user-token",
+        },
+      }),
+    };
+  },
+};
+```
+
+Google exchanges the token for the principal
 `principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/subject/<sub>`,
 which BigQuery [row access policies][link-bq-rls] accept as a grantee.
 
 ## Work without a user
 
 The refresh worker builds [pre-aggregations][ref-pre-aggs] as the deployment.
-Give it a deployment token config, such as one with **Target env var** set to
-`CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`, which the `refreshWorker` branch of the
-example uses. [Shared deployments][ref-deployment-types] and
+Give it a deployment token config, which the `refreshWorker` branch of each
+example uses. For Snowflake, set the config's **Target env var** to
+`CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`. For BigQuery, use the `GCP` token
+config and set up the deployment as the [GCP guide][ref-gcp-bigquery] shows.
+[Shared deployments][ref-deployment-types] and
 [staging and development environments][ref-environments] have no refresh
 worker, so there a user's query builds a missing pre-aggregation with that
 user's token.
@@ -178,7 +217,7 @@ pre-aggregation's builder could see, whoever runs it. Protect that data with
 
 ## Limitations
 
-- [Embedded users][ref-embedding] get no per-user tokens. The example refuses
+- [Embedded users][ref-embedding] get no per-user tokens. The examples refuse
   their queries.
 
 [ref-support]: /admin/account-billing/support
@@ -186,6 +225,7 @@ pre-aggregation's builder could see, whoever runs it. Protect that data with
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-snowflake]: /admin/connect-to-data/data-sources/snowflake#oidc-workload-identity
 [ref-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider
+[ref-gcp-bigquery]: /admin/deployment/oidc/gcp#bigquery
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations

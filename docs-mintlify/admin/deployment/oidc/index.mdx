@@ -181,7 +181,7 @@ You need to be an admin.
     | Cloud | Environment variables                                              |
     | ----- | ------------------------------------------------------------------ |
     | AWS   | `AWS_ROLE_ARN`                                                     |
-    | GCP   | `GCP_POOL_AUDIENCE`, and `GCP_SERVICE_ACCOUNT_EMAIL` to impersonate a service account. Leave it out for [direct federation][ref-gcp-direct], which a BigQuery export bucket doesn't support. |
+    | GCP   | `GCP_POOL_AUDIENCE`, and `GCP_SERVICE_ACCOUNT_EMAIL` to impersonate a service account. Leave it out for [direct federation][ref-gcp-direct], which a GCS export bucket doesn't support. |
     | Azure | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`                               |
 
     <Frame>
@@ -332,10 +332,17 @@ cloud:
 | ----------- | ---------------------------------------- |
 | Athena      | Nothing more: it writes with the deployment's identity, or the assumed role. |
 | ClickHouse  | Nothing more: Cube passes it short-lived credentials for the deployment's identity. |
-| BigQuery    | Nothing more to write it, but Cube Store downloads it through signed URLs, so use service account impersonation, with **Service Account Token Creator** on the service account itself (see [GCS export bucket][ref-gcs-export-bucket]). |
+| BigQuery    | Nothing more: it writes with the deployment's identity. |
 | Redshift    | An IAM role on the cluster in [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn]. |
 | Snowflake   | A [storage integration][ref-export-integration]. |
 | Databricks  | Its own access to the bucket. |
+
+On GCS, Cube Store downloads the export bucket through signed URLs, which
+only a service account can sign. So a GCS export bucket that Cube reads
+without a key needs service account impersonation, with
+**Service Account Token Creator** on the service account itself. The grants
+are the same for every data source (see
+[GCS export bucket][ref-gcs-export-bucket]).
 
 Athena and Redshift can take one more step: with a role in
 `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` or `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`,
