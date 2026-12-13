@@ -99,7 +99,9 @@ features in embeds** in [**Embed → Settings**](/embedding/iframe/feature-visib
 The embed reports each conversation's ID as `chatId` in the
 [`cube:event:ai-query`](/embedding/iframe/events#cube-event-ai-query) event.
 Store it to open the chat on that conversation later, for example from a link
-in your application. Pass it as `chatId` next to `session`:
+in your application. Store only the ID, not the URL: a session is single-use and
+expires 5 minutes after you generate it. When the link is followed, generate a
+new session and pass the stored ID as `chatId` next to `session`:
 
 ```text
 https://your-tenant.cubecloud.dev/embed/chat?session=YOUR_SESSION_ID&chatId=YOUR_CHAT_ID
