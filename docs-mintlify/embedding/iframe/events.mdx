@@ -112,13 +112,6 @@ window.addEventListener("message", (event) => {
 | [`cube:event:session-expired`](#cube-event-session-expired) | A signed session has expired | all |
 | [`cube:event:error`](#cube-event-error) | The embed surfaces an error | all |
 
-<Note>
-  Every event payload is also delivered with the envelope's `surface` field, so
-  you can always tell which surface (`dashboard`, `app`, or `chat`) it came from
-  — including AI queries, which report `app` when run inside the embedded app and
-  `chat` on the standalone chat surface.
-</Note>
-
 #### `cube:event:ready` {#cube-event-ready}
 
 Emitted once per session, as soon as the embed authenticates and mounts. The
@@ -213,7 +206,7 @@ before you hide your own heading or loader around the iframe.
 
 The embed emits it once each time the viewer opens a workspace or folder page.
 A background refresh of the same page does not emit it again. Workbook and
-dashboard pages inside the app do not emit it.
+dashboard pages inside Creator Mode do not emit it.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -285,19 +278,20 @@ or a table cell and choose **Drill down** to see its detail rows.
 
 Emitted around an AI / natural-language query — capturing _what_ the viewer asked
 and the lifecycle stage. Fires wherever AI chat is used: the standalone chat
-surface, the dashboard agent, and the embedded app.
+surface, the dashboard agent, and Creator Mode.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `query` | `string` | The natural-language query the viewer submitted. |
 | `status` | `"submitted" \| "completed" \| "error"` | Lifecycle stage of the query. |
-| `chatId` | `string` _(optional)_ | The chat/session id, when applicable. |
+| `chatId` | `string` _(optional)_ | The conversation's ID. Present on `completed`, and on `submitted` for every message after the first; absent on the first message's `submitted` and on `error`. On the `chat` surface, use it to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
 | `agentId` | `string` _(optional)_ | The agent that answered, when applicable. |
 
 ```json
 {
   "query": "top 10 customers by revenue this quarter",
-  "status": "submitted",
+  "status": "completed",
+  "chatId": "8f3c2a1e-5b7d-4e9a-9c6f-2d1b0a4e7c35",
   "agentId": "1"
 }
 ```
@@ -404,7 +398,7 @@ sendAction("cube:action:refresh");
 | [`cube:action:set-theme`](#cube-action-set-theme) | Apply a brand theme (colors, fonts) | `embedTheme` object |
 | [`cube:action:set-locale`](#cube-action-set-locale) | Switch the UI language | `{ locale }` |
 | [`cube:action:set-timezone`](#cube-action-set-timezone) | Switch the query time zone | `{ timezone }` |
-| [`cube:action:set-filter`](#cube-action-set-filter) | Push a filter into a dashboard or an app | `{ filterUrlParameter }` |
+| [`cube:action:set-filter`](#cube-action-set-filter) | Push a filter into a dashboard or an [app][ref-apps] | `{ filterUrlParameter }` |
 | [`cube:action:navigate`](#cube-action-navigate) | Navigate the embed to a path | `{ path }` |
 | [`cube:action:refresh`](#cube-action-refresh) | Re-run the embed's queries | _none_ |
 | [`cube:action:set-session`](#cube-action-set-session) | Swap in a fresh signed session, in place (no iframe reload) | `{ sessionId }` |
@@ -610,9 +604,10 @@ Events come from one of three customer-facing surfaces, reported in the envelope
 `surface` field:
 
 - `dashboard` — a [published dashboard](/embedding/iframe/dashboards).
-- `app` — the [Creator-mode app](/embedding/iframe/creator-mode) (workbooks,
-  folders, in-app dashboards). AI chat run _inside_ the app reports `app`.
-- `chat` — the standalone [analytics chat](/embedding/iframe/analytics-chat).
+- `app` — [Creator Mode](/embedding/iframe/creator-mode): its workspace,
+  folders, workbooks, and the dashboards opened inside it. AI chat run _inside_
+  Creator Mode reports `app`.
+- `chat` — the standalone [Analytics Chat](/embedding/iframe/analytics-chat).
 
 ## Security
 

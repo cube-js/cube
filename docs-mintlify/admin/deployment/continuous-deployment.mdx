@@ -207,23 +207,31 @@ form of the SSH URL, not the `git@bitbucket.org:` one its **Clone** dialog
 shows. In **Default branch**, enter the production branch, or leave it empty to
 use the repository's default branch. For a monorepo, set **Project directory**
 as described in [Project directory](#project-directory). Then give Cube write
-access:
+access.
 
-- **SSH:** click **Generate SSH key** if the form doesn't show a key yet, and
-  add the key to the Git host with write access. On GitLab, also let the key
-  push to the branch if it's protected. The import guides show where to add the
-  key on [GitLab][ref-import-gitlab-step],
-  [Bitbucket][ref-import-bitbucket-step] and [other hosts][ref-import-ssh-step].
-- **HTTP:** enter the username and a token that can push to the branch, such as
-  a GitLab project access token with the Maintainer role.
+For SSH, click **Generate SSH key** if the form doesn't show a key yet, and add
+the key to the Git host with write access. On GitLab, also let the key push to
+the branch if it's protected.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git connection form with the generated SSH key, Git repo URL, Default branch, Project directory and the Connect button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git connection form with the generated SSH key, Git repo URL, Default branch, Project directory and the Connect button" />
+</Frame>
+
+For HTTP, enter the username and a token that can push to the branch, such as
+a GitLab project access token with the Maintainer role.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8d57ce5b-485d-4f58-906b-817e0ce31483/-/format/auto/-/quality/smart/git-http-light.png" alt="HTTP tab of the Git connection form with Personal access token, Username, Git repo URL, Default branch, Project directory and the Connect button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/23779914-a78e-4b46-9ee2-183e3249fb40/-/format/auto/-/quality/smart/git-http-dark.png" alt="HTTP tab of the Git connection form with Personal access token, Username, Git repo URL, Default branch, Project directory and the Connect button" />
+</Frame>
+
+The import guides show where to add the SSH key on
+[GitLab][ref-import-gitlab-step], [Bitbucket][ref-import-bitbucket-step] and
+[other hosts][ref-import-ssh-step].
 
 Click **Connect**. It checks only read access, so missing write access shows up
 later, when Cube pushes.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git connection form with the generated SSH key, the Git repo URL and the Connect button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-dark.png" alt="SSH tab of the Git connection form with the generated SSH key, the Git repo URL and the Connect button" />
-</Frame>
 
 Cube can't create a webhook on these hosts, so add one yourself: see [Set up the
 webhook](#set-up-the-webhook).
@@ -431,8 +439,11 @@ If a pushed change doesn't appear:
   still missing, [contact support][ref-support] with the deployment, branch,
   commit SHA and webhook delivery result.
 
-For repositories connected over SSH or HTTP, rapid pushes can get `429`
-responses. See [webhook response codes][ref-import-ssh-webhooks].
+For a repository connected over SSH or HTTP, Cube syncs each branch at most
+once every 30 seconds. A push that arrives less than 30 seconds after the
+branch's last sync doesn't start a build. Once those 30 seconds have passed,
+redeliver the webhook from the Git host's webhook settings, or [send the
+request yourself][ref-import-ssh-webhooks].
 
 ## Deploy with CLI
 

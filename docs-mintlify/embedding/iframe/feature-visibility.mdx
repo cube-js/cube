@@ -5,7 +5,8 @@ description: Every switch that shows, hides, or withholds a feature in an embedd
 
 Embedded surfaces can be trimmed down to the feature set you want each of your
 users to see: hide the AI chat, drop a duplicate back button, take sharing away
-from a single-tenant deployment, allow chart downloads.
+where each embed user should see only their own content, or allow chart
+downloads.
 
 Those switches live in three configuration layers, and which layer a switch
 belongs to is not arbitrary — it follows from **what the switch answers**:
@@ -48,7 +49,7 @@ exists in exactly one of them:
 - **Account settings are the default.** Use them when the answer is the same for
   every customer you embed for.
 
-Two consequences worth internalising:
+Two consequences:
 
 - **Private embedding has no session layer.** A [private embed](/embedding/iframe/auth/private)
   carries no session token, so session settings do not exist there; only account
@@ -87,11 +88,11 @@ session value there is an override of what the account already says;
 
 | Setting | Governs | Default |
 | --- | --- | --- |
-| `allowAi` | **Master switch** over every AI surface in the embed. Enforced on the server: a session with `allowAi: false` cannot obtain AI Chat credentials at all, so it cannot spend AI tokens. Outranks every key below — `false` here disables a surface whose own key is `true`. | Account setting, then allowed |
+| `allowAi` | **Master switch** over every AI surface in the embed. Enforced on the server: a session with `allowAi: false` cannot obtain AI credentials at all, so it cannot spend AI tokens. Outranks every key below — `false` here disables a surface whose own key is `true`. | Account setting, then allowed |
 | `showDashboardChat` | The AI chat on embedded published dashboards — agent panel and launcher bubble. | Account setting, then shown |
 | `showWorkbookChat` | The [Creator Mode](/embedding/iframe/creator-mode) workbook's AI entry points: the chat side panel and its toggle, the launchpad's **Ask Cube Agent** button, and **Fix in chat** on a failed report. | Account setting, then shown |
 | `showAiWidgets` | Running and refreshing Analysis widgets: the **Analysis** entry in the dashboard builder's **Other** menu, a widget's prompt box with its **Run** button, and **Refresh** on its freshness leaf. An analysis that has already run keeps rendering, so switching this off never blanks a published dashboard — it only stops it being re-run. | Account setting, then enabled |
-| `allowChatWorkspaceAuthoring` | Whether AI Chat authenticated with this session may create or modify persistent workspace content. `false` keeps ad-hoc analysis and inline tables/charts, but the agent cannot save or update explorations and reports, create or modify workbooks, create or publish dashboards, or point users at those surfaces — for headless chat integrations that render answers in their own UI. `true` never grants authoring the user's role does not already allow. For an `externalId` session, authoring also requires `creatorMode: true`. | Allowed; for `externalId`, only in [Creator Mode](/embedding/iframe/creator-mode) |
+| `allowChatWorkspaceAuthoring` | Whether the agent, in a chat authenticated with this session, may create or modify persistent workspace content. `false` keeps ad-hoc analysis and inline tables/charts, but the agent cannot save or update explorations and reports, create or modify workbooks, create or publish dashboards, or point users at those surfaces — for headless chat integrations that render answers in their own UI. `true` never grants authoring the user's role does not already allow. For an `externalId` session, authoring also requires `creatorMode: true`. | Allowed; for `externalId`, only in [Creator Mode](/embedding/iframe/creator-mode) |
 
 ### Language and time zone
 
@@ -101,8 +102,7 @@ every iframe that session opens uses them. A runtime [host
 message](/embedding/iframe/events) and the per-iframe `?locale=` / `?timezone=`
 parameters both still win where a host sends one. Where none is set, the next
 source applies: for `locale` the account default, for `timezone` the next step in
-[How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved). Neither setting grants anything, which is why a
-viewer-editable URL parameter is allowed to override them.
+[How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).
 
 | Setting | Governs |
 | --- | --- |
@@ -178,9 +178,6 @@ what the parameter does:
   session setting, then the account default; for `timezone` the next step in
   [How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).
 
-Note that the two boolean conventions are inverses of each other: `allowExport`
-must be turned *on*, `show…` must be turned *off*.
-
 ## Account settings
 
 **Embed → Settings** in the Cube console holds the account-wide defaults. They
@@ -211,7 +208,7 @@ embed users may see **Semantic SQL** (shown by default) and **Generated SQL**
 ## Analytics Chat parameters
 
 The standalone [Analytics Chat](/embedding/iframe/analytics-chat) embed has three
-URL parameters of its own.
+URL parameters that hide parts of its UI.
 
 | Parameter | Effect |
 | --- | --- |
@@ -220,11 +217,13 @@ URL parameters of its own.
 | `showChatHistory=false` | Hides the **Chat history** button. |
 
 They follow the same rule as every other `show…` parameter: only the literal
-`false` hides. Each also has an older `hide…` spelling that still works — see
-[Analytics Chat → Customize the chat](/embedding/iframe/analytics-chat#customize-the-chat).
+`false` hides (see [How values are parsed](#parsing)). [Analytics Chat → Customize
+the chat](/embedding/iframe/analytics-chat#customize-the-chat) shows what each
+control is for.
 
-Whether the chat surface is available at all is a session question, not a URL
-one: `settings.allowAi: false` withholds it.
+To withhold the chat entirely, set `settings.allowAi: false` in the session. To
+withhold it from every embed that doesn't set `allowAi`, turn off **Allow AI
+features in embeds** for the account.
 
 ## What hiding does and does not do {#what-hiding-does-and-does-not-do}
 
@@ -277,8 +276,9 @@ wherever the embed is rendered:
 settings: { allowAi: false }
 ```
 
-**A single-tenant deployment with no sharing UI**, and a data pane pinned to
-titles rather than the model's raw identifiers:
+**A deployment where each embed user sees only their own content**, with no
+sharing UI and a data pane pinned to titles rather than the model's raw
+identifiers:
 
 ```javascript
 settings: { showWorkbookShare: false, showMemberNames: false }

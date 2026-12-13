@@ -140,10 +140,12 @@ In GitLab, open the project's **Settings** → **Webhooks** and click **Add new
 webhook**. Paste the webhook URL into **URL**, select **Push events** under
 **Trigger**, and click **Add webhook**. Leave **Secret token** empty: the URL
 already carries Cube's token. Then click **Connect** in Cube to go on to the
-next step.
+next step. Cube doesn't test the webhook here: after your next push, check that
+the push is listed in the [**Webhook history**][ref-webhook-history].
 
 For the status codes Cube returns to a push, or to sync a branch from a CI/CD
-pipeline, see [Webhook format][ref-webhook-format].
+pipeline, see [Start builds from a pipeline or another Git
+host][ref-webhook-format].
 
 ## Connect your database
 
@@ -202,6 +204,7 @@ Data APIs][ref-core-data-apis].
 [cube-signup]: https://cubecloud.dev/auth/signup
 [ref-env-vars]: /admin/deployment#environment-variables
 [ref-webhook-format]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#webhook-format
+[ref-webhook-history]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#check-the-webhook-history
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
 [ref-connection-form]: /admin/connect-to-data/data-sources#connection-form
