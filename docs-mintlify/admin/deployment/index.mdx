@@ -479,7 +479,8 @@ See [Update a deployment][ref-api-update] in the API reference.
 Configuration flags turn deployment features on and off and set the size of its
 resources. Go to **Settings → Configuration**, change them in the
 **Configuration flags** card, and click **Apply**. Which flags you see depends
-on the deployment type and your plan.
+on the deployment type and your plan, and for some flags on your account and
+region.
 
 {/* TODO: screenshot — Settings → Configuration, Configuration flags card of a Dedicated deployment */}
 
@@ -518,7 +519,9 @@ On Dedicated deployments:
 - **Cube Store Worker Tier** (`cubeStoreWorkerTier`): see [Cube Store Worker tiers][ref-pricing-cube-store].
 
 On Shared deployments, **Enable instance keep-alive** (`keepAliveEnabled`) keeps the deployment
-running when it has no requests, instead of letting it suspend.
+running when it has no requests, instead of letting it suspend. This includes a deployment
+whose [version Cube manages](#versions-that-cube-manages). The flag shows only on some
+accounts, and only in some regions.
 
 On Multi-cluster deployments, **Number Of Clusters** (`numberOfBuckets`) and
 **Multi-router Cube Store** (`multiRouterCubeStore`) set how the deployment spreads its load; see
@@ -644,10 +647,10 @@ To resume it yourself, click **Resume** in the same row, or **Resume** at the
 top of the deployment.
 
 Deployments whose [version Cube manages](#versions-that-cube-manages) don't
-have the row, because Cube already stops them after 10 minutes without
-activity. On some accounts, Cube also stops a Shared deployment this way while
-it runs the newest version in its update channel, so it doesn't have the row
-either.
+have the row: Cube stops them after 10 minutes without activity, unless
+**Enable instance keep-alive** is on. On some accounts, Cube also stops a
+Shared deployment this way while it runs the newest version in its update
+channel, so it doesn't have the row either.
 
 ## Rebuild a deployment
 
@@ -806,7 +809,8 @@ deployment][ref-api-update] in the API reference.
 ### Versions that Cube manages
 
 On some accounts, Cube manages the version of a deployment. Cube starts such a
-deployment on its first request and stops it after 10 minutes without activity.
+deployment on its first request and stops it after 10 minutes without activity,
+unless [**Enable instance keep-alive**](#configuration-flags) is on.
 Each build or settings change moves it to the newest version in its update
 channel, even if Auto-upgrade was off before. Tell the
 two cases apart by the disabled controls:
@@ -855,9 +859,9 @@ A deployment consumes resources only while they run:
 
 - The [production environment][ref-environments-prod] of a Shared deployment
   [suspends][ref-auto-sus] after 10 or 30 minutes without activity, depending
-  on the account, and on some accounts never. To keep it running, turn on
-  **Enable instance keep-alive** in [configuration
-  flags](#configuration-flags). The production environment of a
+  on the account, and on some accounts never. If its [configuration
+  flags](#configuration-flags) include **Enable instance keep-alive**, turn
+  it on to keep the deployment running. The production environment of a
   Dedicated deployment runs all the time unless you turn on auto-suspension.
   That of a Multi-cluster deployment always runs.
 - Staging and development [environments][ref-environments] run while someone

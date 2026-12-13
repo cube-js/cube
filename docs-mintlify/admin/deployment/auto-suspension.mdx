@@ -23,7 +23,9 @@ Whether a deployment auto-suspends depends on its
 
 - A [Shared deployment][ref-deployment-shared] suspends after 10 or 30
   minutes without activity, depending on the account. On some accounts, it
-  doesn't suspend at all. You can't change this yourself.
+  doesn't suspend at all. You can't change the threshold. If the deployment's
+  [configuration flags][ref-configuration-flags] include **Enable instance
+  keep-alive**, turn it on to keep the deployment running.
 - A [Dedicated deployment][ref-deployment-dedicated] suspends only if you
   [turn on auto-suspension](#configuration), after the threshold you set.
 - A [Multi-cluster deployment][ref-deployment-multi-cluster] never suspends.
@@ -177,6 +179,7 @@ auto-suspension](#configuration).
 [ref-multitenancy]: /embedding/multitenancy
 [ref-refresh-worker]: /cube-core/architecture#refresh-worker
 [ref-update-channels]: /admin/deployment#update-channels
+[ref-configuration-flags]: /admin/deployment#configuration-flags
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-sql-api]: /reference/core-data-apis/sql-api
