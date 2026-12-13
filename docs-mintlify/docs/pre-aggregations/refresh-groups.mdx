@@ -241,31 +241,10 @@ current for the group's recorded `watermark`.
 ## Keep the group's record without a refresh worker
 
 Without a refresh worker, as on a Shared deployment, only builds you start
-check the group. After each load that changes the group's `watermark` value,
-wait until `every` has passed since the load finished, so that the build reads
-the new value. Then click **Build all** on each pre-aggregation of the group that
-the new value rebuilds (see [When partitions are rebuilt](#when-partitions-are-rebuilt)).
-
-Each security context that renders the group's SQL differently has its own
-record (see [Which tables queries read](#which-tables-queries-read)). Pick one
-with **Security context** in the header of the **Pre-Aggregations** page:
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page with the Security context picker in its header" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-dark.png" alt="Pre-Aggregations page with the Security context picker in its header" />
-</Frame>
-
-Then open the pre-aggregation, pick each time zone your queries use with
-**Timezone** in its header, and click **Build all** for each:
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64bc4571-3e9f-4854-a5b9-d345f5de1702/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f51281d0-6488-4030-bf21-dee484d168fe/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
-</Frame>
-
-To keep the group's record from expiring between loads (see [When queries read
-the latest tables](#when-queries-read-the-latest-tables)), trigger Orchestration
-API build jobs on a schedule:
+check the group. Trigger Orchestration API build jobs on a schedule: each run
+rebuilds the partitions that a new `watermark` value changes, checks the group,
+and keeps its record from expiring (see [When queries read the latest
+tables](#when-queries-read-the-latest-tables)).
 
 <Steps>
 <Step title="Trigger build jobs">
@@ -302,6 +281,28 @@ checks the group in the background. Later requests for the same job don't
 check it again.
 </Step>
 </Steps>
+
+To switch to a new load before the next run, wait until `every` has passed
+since the load finished, so that the build reads the new value. Then click
+**Build all** on each pre-aggregation of the group that the new value rebuilds
+(see [When partitions are rebuilt](#when-partitions-are-rebuilt)).
+
+Each security context that renders the group's SQL differently has its own
+record (see [Which tables queries read](#which-tables-queries-read)). Pick one
+with **Security context** in the header of the **Pre-Aggregations** page:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page with the Security context picker in its header" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-dark.png" alt="Pre-Aggregations page with the Security context picker in its header" />
+</Frame>
+
+Then open the pre-aggregation, pick each time zone your queries use with
+**Timezone** in its header, and click **Build all** for each:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64bc4571-3e9f-4854-a5b9-d345f5de1702/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f51281d0-6488-4030-bf21-dee484d168fe/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+</Frame>
 
 ## Limitations
 
