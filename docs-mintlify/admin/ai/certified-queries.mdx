@@ -22,9 +22,8 @@ description. Then it does one of these:
   question needs, such as a filter or a grouping.
 - If none fits, the agent writes its own query.
 
-So certified queries guide the agent without limiting it to a fixed set of
-questions. When the agent runs a certified query without changing it, the
-result card shows a **Certified** mark (see
+When the agent runs a certified query without changing it, the result card
+shows a **Certified** mark (see
 [Reading a query result](/docs/explore-analyze/analytics-chat#reading-a-query-result)).
 A query the agent adapted isn't marked. The **Certify** button on a card that
 has no mark is different: it saves the query on that card as a new certified
@@ -58,7 +57,7 @@ properties:
 | Property       | Required | Description |
 |----------------|:--------:|-------------|
 | `user_request` | Yes      | The question the query answers, as a user would ask it. |
-| `description`  | No       | What the query returns. The agent matches on it together with `user_request`. |
+| `description`  | No       | What the query returns. |
 | `space`        | No       | The [space](#attaching-a-certified-query-to-a-space) the query belongs to. |
 | `name`         | No       | A name unique within the space. Defaults to the file name without `.md`, such as `quarterly-revenue`. |
 
@@ -83,8 +82,20 @@ certified_queries:
       WHERE status = 'completed'
 ```
 
-In a [multi-agent setup](/admin/ai/multi-agent), put them under the space's
-`certified_queries` key instead.
+In a [multi-agent setup](/admin/ai/multi-agent), add the `certified_queries`
+list to the space's entry under `spaces` instead:
+
+```yaml title="agents/config.yml"
+spaces:
+  - name: sales-analytics
+    certified_queries:
+      - name: total-revenue
+        user_request: What is our total revenue?
+        sql_query: |
+          SELECT MEASURE(revenue) AS revenue
+          FROM orders_view
+          WHERE status = 'completed'
+```
 
 ### Attaching a certified query to a space
 
@@ -101,10 +112,12 @@ Cube doesn't know, such as a misspelled one, or a `space` that
 and with it every agent. The error names the file, so you can find and fix it
 in the Semantic Model IDE before you merge.
 
-On your development branch, the agent in chat uses the branch's data model and
-certified queries. To check a new query, or one that a data model change may
-break, ask its question in chat on that branch and look for the **Certified**
-mark on the answer.
+While you're in [development mode](/docs/data-modeling/dev-mode) on a branch,
+the agent in [Analytics Chat](/docs/explore-analyze/analytics-chat) uses that
+branch's data model and certified queries. To check a new query, or one that a
+data model change may break, stay in development mode on the branch, ask the
+query's question in Analytics Chat, and look for the **Certified** mark on the
+answer.
 
 ## Certifying a query from chat
 
@@ -123,11 +136,13 @@ data model repository. Agents use them only in a space that isn't linked to an
 entry in `agents/config.yml`. A linked space reads its certified queries from
 the data model alone, so queries added to it in the UI are **Not used**. To
 check, open the space in **Admin → Spaces**: for a linked space, **Space
-config** names its entry. See [Spaces](/admin/ai/multi-agent#spaces) for how
-spaces are linked.
+config** names its entry. See [Reconciliation](/admin/ai/multi-agent#reconciliation)
+for how spaces are linked.
 
 In a space that isn't linked, click **Certified queries**. The page lists the
 space's certified queries. Click one to edit it, or delete it from its row.
+
+{/* TODO: screenshot — a space's Certified queries page, with the query list, a row's delete action and the Create certified query button */}
 
 To add a query, click **Create certified query** and fill in the fields:
 
@@ -184,8 +199,8 @@ SQL, or narrow the list with the **Space** and **Status** filters.
 {/* TODO: screenshot — Certified content page, Queries tab, with the deployment picker, the Space and Status filters, and a Broken row */}
 
 Cube checks the queries when you open the page, against the data model on the
-production branch. It reuses a result for up to a day, and checks again as
-soon as the data model changes. The **Status** column shows:
+production branch. It reuses a **Valid** or **Broken** result for up to a day,
+and checks again as soon as the data model changes. The **Status** column shows:
 
 | Status | Meaning |
 |--------|---------|
@@ -211,10 +226,15 @@ you point to them:
 - **Open in the data model**, next to the source of a query in a file: open
   the file in the Semantic Model IDE. Fix the SQL, or delete the file to remove
   the query, and merge the change.
-- **Edit in space**, next to the source of a query added in the UI: open the
-  space's **Certified queries** page to edit or delete it.
+- **Edit in space**, next to the source of a query added in the UI to a space
+  that isn't linked: open the space's **Certified queries** page to edit or
+  delete it.
 
-{/* TODO: screenshot — Certified query dialog for a Not used query, with Ask in chat, Open in the data model, Add to data model and Delete */}
+A **Not used** query has no button next to its source. Its dialog has **Add to
+data model** and **Delete** instead (see
+[Moving a UI query into the data model](#moving-a-ui-query-into-the-data-model)).
+
+{/* TODO: screenshot — Certified query dialog for a Not used query, with Ask in chat, Add to data model and Delete */}
 
 An [eval question](/admin/ai/evals) can use a certified query as its ground
 truth by the query's `name`. When you rename or remove a certified query,
@@ -230,6 +250,9 @@ click the query:
    `agents/certified_queries/`, with the query's space set. Edit the file name
    or the content if you need to, and save. Cube adds the file on a new
    development branch.
+
+   {/* TODO: screenshot — Add to data model with the file name and the file content of a Not used query */}
+
 2. Review the branch and merge it.
 3. Open the query again and click **Delete** to remove the UI copy.
 
@@ -237,9 +260,9 @@ To drop a **Not used** query instead, click **Delete** in step 1.
 
 ## Writing effective certified queries
 
-- **Phrase `user_request` like a real user question.** The agent finds
-  certified queries by how close a question is to the user request and
-  description.
+- **Phrase `user_request` like a real user question.** Use the words your
+  users use for metrics and filters, not the names of members in the data
+  model.
 - **Keep each query to one question.** The agent adapts a focused query to
   variations of it, such as another time range.
 - **Encode your business definitions.** A certified query is the reference
