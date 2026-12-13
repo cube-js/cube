@@ -143,7 +143,7 @@ enum Command {
     Deploy(commands::deploy::Args),
     /// Compile a deployment's data model and report compilation errors
     Validate(commands::validate::Args),
-    /// Tail a deployment's pod logs
+    /// Print a deployment's recent logs from its production pods and dev-mode worker
     Logs(commands::logs::Args),
     /// GitHub integration: link status, installations, repos, and connect
     #[command(alias = "gh")]

@@ -3,20 +3,21 @@ use owo_colors::OwoColorize;
 
 use crate::{output, util, Ctx};
 
-/// Tail a deployment's pod logs (API and worker pods; the same source as
-/// the UI logs page).
+/// Print a deployment's recent logs: production pods and the dev-mode
+/// worker, merged in time order unless --source picks one.
 #[derive(clap::Args)]
 pub struct Args {
     /// Deployment id
     deployment: i64,
-    /// Only this pod (defaults to all tailable pods)
+    /// Only this production pod (defaults to all tailable pods)
     #[arg(long)]
     pod: Option<String>,
-    /// Container within the pod: cubejs-server (default), vector, api-proxy, …
+    /// Container within a production pod: cubejs-server (default), vector,
+    /// api-proxy, …
     #[arg(long, short = 'c')]
     container: Option<String>,
-    /// Log source: production (pods, default) or dev (dev-mode worker;
-    /// ignores --pod/--container)
+    /// Log source: production (pods) or dev (dev-mode worker). Defaults to
+    /// both, merged in time order; --pod/--container apply to production only
     #[arg(long, value_parser = ["production", "dev"])]
     source: Option<String>,
 }
