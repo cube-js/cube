@@ -1,10 +1,10 @@
 ---
 title: Multi-fact views
-description: Query measures from several fact tables that share dimensions, such as customers or dates, or count one fact in several roles, in one result without inflated numbers.
+description: Query measures from several fact tables with common dimensions, such as customers or dates, or count one fact in several roles, in one result without inflated numbers.
 ---
 
 A multi-fact view puts measures from several fact tables side by side, grouped
-by the dimensions the facts share. You can use it to report orders and returns
+by the dimensions common to the facts. You can use it to report orders and returns
 by customer and month in one table, to define a metric such as a refund rate
 whose parts come from different facts, or to count one fact in several roles,
 such as tickets opened and resolved per day.
@@ -14,7 +14,7 @@ joins to the `customers` and `dates` cubes, but they don't join to each other:
 
 ```mermaid actions={false}
 flowchart LR
-    accTitle: Two fact cubes that share two dimension cubes
+    accTitle: Two fact cubes that join the same two dimension cubes
     accDescr: The orders and returns cubes each join to the customers and dates cubes. Orders and returns don't join to each other.
     O["<code>orders</code>"]:::tile --> C["<code>customers</code>"]:::hub
     O --> D["<code>dates</code>"]:::hub
@@ -825,6 +825,11 @@ the income, the expenses and the balance of each branch per month:
 | North | 2025-02 | 1200 | NULL | 1200 |
 | South | 2025-01 | 800 | 900 | -100 |
 | South | 2025-02 | NULL | 300 | -300 |
+
+Every `cubes` entry of the view must remap every shared view dimension,
+including an entry that only includes dimensions. So a view with a shared view
+dimension can't include a dimension cube, such as `customers`, that has no
+member to remap it to.
 
 ## Join views in the SQL API {#joining-views-in-the-sql-api}
 

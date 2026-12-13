@@ -823,8 +823,9 @@ This also holds for cubes that don't join to each other at all; see
 A `multi_stage` view measure fails in a query that uses a [shared view
 dimension](#shared) when the measure is built on measures whose `cubes` entries
 remap that dimension. If the measure doesn't need `multi_stage`, remove it. If it needs `multi_stage` for
-`time_shift`, `group_by`, `reduce_by` or `rank` and reads one role, define it on
-the cube and add it to the `includes` of that role's `cubes` entry.
+`time_shift`, `group_by`, `reduce_by` or `rank` and reads the measures of one
+`cubes` entry, define it on that entry's cube and add it to the entry's
+`includes`.
 
 ### `dimensions`
 
