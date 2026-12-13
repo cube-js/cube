@@ -1,38 +1,48 @@
 ---
-title: Infrastructure Options
-description: "Cube Cloud provides four infrastructure options to host your Cube deployments:"
+title: Infrastructure options
+description: Choose where your deployments run, find which IP addresses to allowlist for Cube, and find your deployment's region.
 ---
 
-* [Multi-tenant infrastructure](#shared-infrastructure) - your
-deployments share compute resources and network with other customers.
-Data in-motion and data at-rest are both on the Cube Cloud side.
-* [Single-tenant infrastructure](#dedicated-infrastructure) - your
-deployments reside in a dedicated VPC inside a Cube Cloud account and do not
-share resources with anyone else. Data in-motion and data at-rest are both on
-the Cube Cloud side.
-* [Single-tenant infrastructure with CSPS](#dedicated-infrastructure-with-csps) -
-same as single-tenant infrastructure, but data at-rest is stored in a customer-supplied
-object store.
-* [Bring Your Own Cloud (BYOC)](#byoc) - Cube Cloud data plane is fully hosted
-in your cloud account.
+Every deployment runs on one of four infrastructure options. The options differ in who shares compute and network
+with your deployments and where your data at rest is stored. Use this page to
+choose an option for your security and isolation needs, to allowlist Cube's IP
+addresses in systems you own, and to find your region when you set up private
+connectivity or contact support.
 
+| Option | Where deployments run | Pre-aggregation storage | Availability |
+| --- | --- | --- | --- |
+| [Multi-tenant](#shared-infrastructure) | A VPC shared with other customers, in Cube's cloud account | In Cube's cloud account | All plans |
+| [Single-tenant](#dedicated-infrastructure) | A VPC for your account only, in Cube's cloud account | In Cube's cloud account | Add-on on the Enterprise plan |
+| [Single-tenant with CSPS](#dedicated-infrastructure-with-csps) | A VPC for your account only, in Cube's cloud account | In your object store | Enterprise plan with the single-tenant add-on |
+| [BYOC](#byoc) | In your cloud account | In your cloud account | Add-on on the Enterprise plan |
+
+You choose multi-tenant, single-tenant or BYOC infrastructure by choosing a
+region when you [create a deployment][ref-create-deployment]. In the wizard's first step, pick a cloud
+provider, then a region under **Select a region**. The list has the
+multi-tenant regions of that provider and the single-tenant and BYOC regions
+set up for your account. You can't move a deployment to another region later:
+create a new deployment in that region instead.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region-light.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region-dark.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
+</Frame>
 
 ## Multi-tenant infrastructure {#shared-infrastructure}
 
-This is the most common deployment option that is the easiest to get started with.
-In this scenario, everything is deployed on the Cube Cloud infrastructure in
-one of our **multi-tenant** VPCs. Cube Cloud Control Plane takes care of creating,
-scaling, and monitoring your Cube Deployments, as well as managing Cube Store
-and persisting pre-aggregated data. This option requires the least effort to
-set up.
+Your deployments run in one of Cube's multi-tenant VPCs, next to other
+customers' deployments. Cube creates, scales and monitors the deployments, runs
+Cube Store, and stores pre-aggregations. It's the quickest way to start: there's
+nothing to set up.
 
-Please note that some Enterprise features, such as PrivateLink, are
-not available on the multi-tenant infrastructure. There's also a possibility of
-resource contention ("noisy neighbor") problem.
+Because the infrastructure is shared, other customers' load can contend with
+yours. Some Enterprise features, such as [private connectivity][ref-private-connectivity],
+aren't available on multi-tenant infrastructure.
 
-AI features are served by a multi-tenant AI Engineer in the Control Plane, backed
-by a multi-tenant Postgres. It calls a Cube-hosted LLM provider (Anthropic by
-default) or [your own model](/admin/ai/bring-your-own-model) (BYOLLM).
+AI features, such as the agent, run in the AI Engineer service. On
+multi-tenant infrastructure, a multi-tenant AI Engineer runs in the control
+plane, backed by a multi-tenant Postgres. It calls a Cube-hosted LLM provider
+(Anthropic by default) or [your own model][ref-byom].
 
 <div style={{ textAlign: "center" }}>
   <img
@@ -45,22 +55,29 @@ default) or [your own model](/admin/ai/bring-your-own-model) (BYOLLM).
 
 ## Single-tenant infrastructure {#dedicated-infrastructure}
 
-It is similar to the previous option, but each customer gets a
-[Dedicated][ref-dedicated-vpc] VPC within one of Cube Cloud's own cloud
-accounts that hosts only that customer's deployments. This option is great for
-most of the typical Enterprise use-cases as it provides a higher level of
-performance, as well as additional security and isolation.
-
 <Note>
 
 Available as an add-on on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
-AI Engineer runs dedicated, inside the deployment in your VPC, with its own
-Postgres (in-cluster or a managed instance such as RDS). It calls a Cube-hosted
-LLM provider (Anthropic by default) or
-[your own model](/admin/ai/bring-your-own-model) (BYOLLM).
+Your deployments run in a VPC that hosts only your account's deployments,
+inside one of Cube's cloud accounts. Use it when you need isolation from other
+customers, steady performance without contention, or private connectivity to
+your data sources and APIs. Cube sets it up in any region you choose. See
+[single-tenant infrastructure and BYOC setup][ref-dedicated-vpc] for each
+cloud provider, including private connectivity.
+
+If your account has no single-tenant region yet, the wizard's first step shows
+a **Dedicated infrastructure\*** button under the region picker. Click it to see
+what single-tenant infrastructure includes and to contact Cube about it. Once
+Cube sets it up, its regions appear under **Select a region**.
+
+{/* TODO: screenshot — Create deployment step with the Dedicated infrastructure* button under the region picker */}
+
+The AI Engineer runs inside your VPC, with its own Postgres (in-cluster or a
+managed instance such as RDS). It calls a Cube-hosted LLM provider (Anthropic
+by default) or [your own model][ref-byom].
 
 <div style={{ textAlign: "center" }}>
   <img
@@ -73,13 +90,6 @@ LLM provider (Anthropic by default) or
 
 ## Single-tenant infrastructure with CSPS {#dedicated-infrastructure-with-csps}
 
-Cube Cloud offers a **customer-supplied pre-aggregation storage (CSPS)** that
-allows moving all data at rest to the customer
-infrastructure. In this scenario, all Cube components reside on the Cube Cloud
-side. However, Cube Store uses a customer-provided object store for reading and
-persisting pre-aggregated data. This provides additional peace of mind when
-processing highly critical business or personal information.
-
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing) with the
@@ -87,10 +97,18 @@ Available on the [Enterprise plan](https://cube.dev/pricing) with the
 
 </Note>
 
-AI Engineer is deployed as in the single-tenant option. Its Postgres defaults to
-in-cluster or RDS on the Cube Cloud side; optionally, it can use a
-customer-provided RDS (or platform equivalent) in your infrastructure, so that
-AI data at rest stays on your side as well.
+With customer-supplied pre-aggregation storage (CSPS), Cube Store reads and
+writes pre-aggregations in an object store you provide, so all data at rest
+stays in your infrastructure. All Cube components still run in your
+single-tenant VPC on Cube's side. CSPS is turned on for a deployment in a
+single-tenant region, not for the region as a whole. Use it when your data at rest must stay in
+your own cloud account, for example for highly sensitive business or personal
+data. See [Pre-aggregation storage][ref-csps] to set it up.
+
+The AI Engineer runs in your VPC, as on single-tenant infrastructure. Its
+Postgres runs in-cluster or on RDS on Cube's side by default. It can also use an
+RDS instance (or your platform's equivalent) in your infrastructure, so that AI
+data at rest stays on your side too.
 
 <div style={{ textAlign: "center" }}>
   <img
@@ -103,19 +121,22 @@ AI data at rest stays on your side as well.
 
 ## BYOC
 
-With [Bring Your Own Cloud](/admin/deployment/dedicated) (BYOC) all the components interacting with private data are deployed on the customer infrastructure
-on a platform of choice (AWS/Azure/GCP) and managed by the Cube Cloud Control Plane via the Cube Cloud Operator.
-
 <Note>
 
 Available as an add-on on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
-AI Engineer is customer-hosted in the data plane, with an in-cluster or managed
-Postgres (e.g. RDS) in your account. The LLM provider is either Cube-hosted
-(Anthropic by default) or [your own model](/admin/ai/bring-your-own-model)
-(BYOLLM), which can run in your own cloud account.
+With Bring Your Own Cloud (BYOC), every component that touches your data runs in
+your own AWS, Azure or GCP account. Cube's control plane manages them there
+through the Cube Operator. Use it when no part of the data plane may run outside
+your cloud account. See [single-tenant infrastructure and BYOC
+setup][ref-dedicated-vpc] for each cloud provider.
+
+The AI Engineer runs in your data plane, with an in-cluster or managed Postgres
+(such as RDS) in your account. The LLM provider is either Cube-hosted (Anthropic
+by default) or [your own model][ref-byom], which can run in your own cloud
+account.
 
 <div style={{ textAlign: "center" }}>
   <img
@@ -128,13 +149,13 @@ Postgres (e.g. RDS) in your account. The LLM provider is either Cube-hosted
 
 ## Egress IP addresses
 
-Allowlist these addresses when a system you own only accepts connections from
+Allowlist these addresses when a system you own accepts connections only from
 known IPs.
 
 ### Control plane
 
-Connections that the Cube control plane initiates leave from two static
-addresses in GCP `us-central1`:
+Connections that the Cube control plane starts come from two static addresses
+in GCP `us-central1`:
 
 ```text
 34.170.34.26
@@ -142,83 +163,84 @@ addresses in GCP `us-central1`:
 ```
 
 These cover, for example, the Git provider integration (GitHub OAuth and API
-calls), LDAP, and [your own model](/admin/ai/bring-your-own-model) calls from
-agents that run in the control plane. They are shared by all customers and
-are also listed in the **Cube IPs** card in **Settings → Build & deploy**.
+calls), LDAP, and, on multi-tenant infrastructure, the agent's calls to [your
+own model][ref-byom], since the AI Engineer runs in the control plane there.
+All customers share these addresses. You can also copy them from the **Cube
+IPs** card in **Settings → Build & deploy**.
+
+{/* TODO: screenshot — Settings → Build & deploy with the Cube IPs card */}
 
 If your GitHub organization or identity provider restricts access by IP (for
-example, a Conditional Access policy), the calls Cube makes on your behalf, such
-as token exchanges and API requests, come from these addresses rather than from
-your users' browsers. Allowlist them there. On GitHub you can instead let the
-Cube GitHub App bypass the IP allow list.
+example, with a Conditional Access policy), allowlist these addresses there.
+The calls Cube makes on your behalf, such as token exchanges and API requests,
+come from them, not from your users' browsers. On GitHub, you can instead let
+the Cube GitHub App bypass the IP allow list.
 
-Cube does not rotate these addresses. If either one has to change, Cube will
+Cube doesn't rotate these addresses. If either one has to change, Cube will
 notify customers by email at least 30 days in advance.
 
 ### Deployments
 
-Connections from your deployments to your data sources, and model calls from
-agents that run in a region rather than the control plane, leave from that
-region's egress IPs, not the addresses above:
+Connections from your deployments to your data sources come from the region's
+egress IPs. So do the agent's calls to your own model on single-tenant
+infrastructure and BYOC, where the AI Engineer runs in the region:
 
-- **Multi-tenant and single-tenant:** copy them from **Allow connections to
-  database from Cube IPs** on the database step of the deployment wizard, or
-  from **Allow queries from these IPs** in **Settings → Data sources**.
-  Multi-tenant regions share them with other customers.
-- **BYOC:** traffic leaves through your own cloud network, so allowlist the
-  egress addresses you configured there.
+- **Multi-tenant and single-tenant:** copy them under **Allow queries from these
+  IPs** on **Settings → Data sources**. The wizard's **Set up a database
+  connection** step lists them too. Multi-tenant regions share them with other
+  customers.
+- **BYOC:** traffic leaves through the NAT gateways that Cube creates in the
+  region's network in your cloud account, so allowlist their public IP
+  addresses. You can find them on those NAT gateways in your cloud console.
+  See the BYOC setup page for [AWS][ref-byoc-aws], [Azure][ref-byoc-azure] or
+  [GCP][ref-byoc-gcp].
 
-## Understanding "Cube Cloud Region"
+{/* TODO: screenshot — Settings → Data sources with Allow queries from these IPs expanded */}
 
-Throughout Cube documentation and when interacting with Cube staff, you may encounter the term **"Cube Cloud Region"** or simply **"Region"**. Understanding this term is crucial for properly configuring and managing your Cube deployments.
+## Regions {#understanding-cube-cloud-region}
 
-### What is a Cube Cloud Region?
+A region is the cloud infrastructure that hosts a deployment: a cloud provider,
+a geographic region of that provider, and whether the region is multi-tenant,
+single-tenant or BYOC. You need your deployment's region identifier when you set up [private
+connectivity][ref-private-connectivity] or [OIDC][ref-oidc] trust policies, and
+when you contact [support][ref-support].
 
-A **Cube Cloud Region** refers to a specific cloud infrastructure instance used to host your Cube deployments. While it includes a geographical location component, it encompasses much more than just a physical data center location.
+### Region identifiers {#what-is-a-cube-cloud-region}
 
-Each Cube Cloud Region is identified by a unique identifier that contains several components:
-- **Cloud provider** (AWS, GCP, or Azure)
-- **Geographical region** (e.g., us-east-1, eu-west-1)
-- **Infrastructure type** (multi-tenant, single-tenant, or BYOC)
-- **Tenant identifier** (for single-tenant infrastructure)
-- **Environment** (e.g., prod, staging)
+Each region has an identifier that starts with the cloud provider and its
+geographic region. A single-tenant or BYOC region's identifier also has `t-`
+and your account's ID, and it can end with a suffix such as `byoc` or the name
+of an environment. For example:
 
-For example, a region identifier might look like:
-- `aws-us-east-1-shared` for multi-tenant infrastructure in AWS US East
-- `aws-us-east-1-t-12345-prod` for single-tenant infrastructure with tenant ID 12345
-- `gcp-europe-west1-t-12345-byoc` for a BYOC deployment in GCP Europe
+- `aws-us-east-1` is a multi-tenant region in AWS US East (N. Virginia).
+- `aws-us-east-1-t-12345-prod` is a single-tenant region of account `12345`.
+- `gcp-europe-west1-t-12345-byoc` is a BYOC region of account `12345` in GCP.
 
-Each region also has a human-readable display name that's visible in the Cube Cloud UI. For single-tenant infrastructure regions, these display names typically include the customer name and/or environment name (e.g., "Acme Corp Production (N. Virginia)" or "Acme Corp Staging (Iowa)") to help distinguish between different infrastructure instances.
+In the region picker, each region has a display name instead. A single-tenant
+region's display name usually includes your company or environment name, such
+as "Acme Corp Production (N. Virginia)".
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region-light.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region-dark.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
-</Frame>
+### Find your region identifier {#finding-your-region-identifier}
 
-### Not to be confused with...
+- **Settings → General** shows it under **Cloud region**.
+- It's part of the deployment's API endpoint, such as
+  `https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v1`. You
+  can copy the endpoint under **Cube API** on the same page.
+- **Admin → Regions** lists the identifiers of your account's single-tenant and
+  BYOC regions, including regions with no deployment yet. Only admins see it.
+  See [Find your region identifier and set its
+  domains][ref-dedicated-region-id].
 
-The term "Cube Cloud Region" should **not** be confused with:
+{/* TODO: screenshot — Settings → General with Cloud region and the Cube API endpoint */}
 
-- **Cloud provider regions alone** (like AWS `us-east-1`) - A Cube Cloud Region includes but is not limited to the underlying cloud provider region
-- **Geographical regions** - While geography is a component, the Cube Cloud Region encompasses infrastructure type and tenant isolation as well
-- **Availability zones** - These are subdivisions within cloud provider regions and are handled transparently by Cube Cloud
-
-### Why this matters
-
-Understanding your Cube Cloud Region is important for:
-
-1. **API endpoints**: Your deployment's API endpoints include the region identifier (e.g., `<deployment-id>.<region>.cubecloudapp.dev`)
-2. **Network configuration**: When setting up PrivateLink or custom domains, you'll need the exact region identifier
-3. **Support requests**: Providing the correct region identifier helps Cube support team quickly locate and assist with your deployment
-4. **Infrastructure planning**: Different region types offer different capabilities (e.g., PrivateLink is only available in single-tenant and BYOC regions)
-
-### Finding your region identifier
-
-You can find your Cube Cloud Region identifier in:
-- The Cube Cloud UI deployment settings
-- API endpoint URLs provided in the deployment overview
-- Communication from Cube Cloud support when your infrastructure is provisioned
-
-When in doubt, contact Cube Cloud support with your deployment ID, and they can provide the exact region identifier for your infrastructure.
-
+[ref-create-deployment]: /admin/deployment#creating-a-new-deployment
 [ref-dedicated-vpc]: /admin/deployment/dedicated
+[ref-dedicated-region-id]: /admin/deployment/dedicated#find-your-region-identifier-and-set-its-domains
+[ref-private-connectivity]: /admin/deployment/dedicated
+[ref-csps]: /admin/deployment/dedicated/pre-aggregation-storage
+[ref-byom]: /admin/ai/bring-your-own-model
+[ref-byoc-aws]: /admin/deployment/dedicated/aws/byoc
+[ref-byoc-azure]: /admin/deployment/dedicated/azure/byoc
+[ref-byoc-gcp]: /admin/deployment/dedicated/gcp/byoc
+[ref-oidc]: /admin/deployment/oidc
+[ref-support]: /admin/account-billing/support

@@ -55,7 +55,8 @@ You can review its [support terms][ref-free-tier-support] and [limits][ref-cloud
 
 It offers a [Dedicated deployment][ref-cloud-deployment-prod-cluster], the ability
 to use third-party packages from the npm registry, AWS, GCP, and Azure support in
-select regions, pre-aggregations of up to 150GB in size, and auto-suspend controls.
+select regions, up to 150GB of [pre-aggregation storage per Cube Store
+worker][ref-preagg-storage], and auto-suspend controls.
 
 You can review its [pricing][cube-pricing], [support
 terms][ref-starter-tier-support], and [limits][ref-cloud-limits].
@@ -78,7 +79,7 @@ terms][ref-premium-tier-support], and [limits][ref-cloud-limits].
 deployments with more significant security and compliance needs.**
 
 It offers everything in the [Premium product tier](#premium) as well as SAML
-support for [single sign-on][ref-sso], [dedicated
+support for [single sign-on][ref-sso], [single-tenant
 infrastructure][ref-dedicated-infra], [private
 connectivity][ref-cloud-private-connectivity], [monitoring
 integrations][ref-monitoring-integrations], and [role-based access
@@ -163,11 +164,10 @@ requests through [APIs & integrations][ref-apis] under the following tiers:
 | Performance M | <nobr>8 — _for Dedicated deployment_</nobr><br/><nobr>2 — _for Shared deployment_</nobr><br/><nobr>2 — _for Cube API Instance_</nobr> | 200% | [DAX API][ref-dax-api], [MDX API][ref-mdx-api] |
 
 The Dedicated deployment rate includes 2 Cube API instances. Each additional
-instance, whether added in **Settings** or by [auto-scaling][ref-scalability-api],
-consumes CCUs at the Cube API Instance rate for the deployment's tier.
+instance, whether added in **Settings → Configuration** or by
+[auto-scaling][ref-scalability-api], consumes CCUs at the Cube API Instance rate for the deployment's tier.
 
-You can upgrade to a chosen tier in the
-**Settings** of your deployment.
+You can choose a tier in **Settings → Configuration** of your deployment.
 Upgrading to the Performance M tier is only available on the [Enterprise][cube-pricing] product tier.
 
 ### Shared deployment hours
@@ -209,8 +209,8 @@ in **Settings → Configuration** of your deployment. Larger tiers aren't
 available on every account; [contact us][link-contact-us] if you need one.
 
 A deployment that uses pre-aggregations runs at least 2 Cube Store workers. You
-can [set a higher number][ref-cube-store-sizing] in the **Settings** of your
-deployment. Idle workers hibernate after 10 minutes of inactivity and don't
+can [set a higher number][ref-cube-store-sizing] in **Settings → Configuration**
+of your deployment. Idle workers hibernate after 10 minutes of inactivity and don't
 consume CCUs while they hibernate. They resume when a query should be accelerated
 by a pre-aggregation, or when a scheduled refresh runs.
 
@@ -227,8 +227,11 @@ features analyze and visualize the data available under the following tiers:
 | L    | 10            | Up to 500,000/day   | 21 days        |
 | XL   | 20            | Up to 1,000,000/day | 30 days        |
 
-You can upgrade to a chosen tier in the
-**Settings** of your deployment.
+On a Dedicated deployment, you can choose up to the M tier in **Settings →
+Configuration**. For L and XL, [contact support][ref-support]. On a paid
+plan, a Shared deployment always uses the XS tier. On the Free plan, Query
+History records 1,000 queries per day for the whole account; see
+[Limits][ref-cloud-limits].
 
 ### Monitoring Integrations tiers
 
@@ -330,6 +333,7 @@ for the AI token consumption at the **Billing** page of their Cube Cloud account
 [ref-cloud-deployment-dev-instance]: /admin/deployment/deployment-types#shared
 [ref-cloud-deployment-prod-cluster]: /admin/deployment/deployment-types#dedicated
 [ref-cloud-limits]: /admin/deployment/limits
+[ref-preagg-storage]: /admin/deployment/limits#pre-aggregation-storage
 [ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
 [ref-cloud-acl]: /admin/users-and-permissions/custom-roles
 [ref-cloud-deployment-prod-multicluster]: /admin/deployment/deployment-types#multi-cluster
