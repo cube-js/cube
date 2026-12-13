@@ -53,11 +53,10 @@ schedule in your browser's time zone, which you can change.
 **Refresh a dashboard**, **Deliver a dashboard** and **Deliver a report to
 Google Sheets** run without AI, so they don't count toward AI usage. The other
 templates, and every automation you create with your own instructions, are
-carried out by the agent. To change
-what any template does beyond its inputs, select **Edit instructions**. The
-instructions become plain text that the agent carries out, so each run counts
-toward AI usage, even for the three templates that otherwise run without AI. **Back to the template** drops your edits and brings
-back the inputs.
+carried out by the agent. To change what any template does beyond its
+inputs, select **Edit instructions**. The instructions become plain text that
+the agent carries out, so each run counts toward AI usage. **Back to the
+template** drops your edits and brings back the inputs.
 
 ## Describe it to the agent
 
@@ -101,13 +100,15 @@ schedule before you save it. Administrators can set a minimum interval and a
 limit on how many active schedules one person has in a deployment, with the
 [automation settings API](/api-reference/automation-settings/update-automation-settings).
 
+{/* TODO: screenshot — Schedule trigger with Repeat on an interval, Time zone and Next runs */}
+
 | Event group | Event | Details |
 | --- | --- | --- |
 | **Data model** | **Branch pushed** | **On branches** and **On branches owned by**. Leave both empty for any branch, the production one included. A shared branch has no owner, so it matches only when nobody is picked. |
 | **Data model** | **Build finished** | Whether the production build **succeeded**, **failed**, or either. |
 | **Data model** | **Model sync finished** | Runs whether the sync imported changes or failed. |
-| **Workspace** | **Review requested** | Runs when someone asks for a dashboard review, only for dashboards the owner can open. |
-| **Workspace** | **Dashboard published** | Runs when someone publishes a dashboard, only for dashboards the owner can open. |
+| **Workspace** | **Review requested** | Runs when someone asks for a dashboard review, only for dashboards the automation's owner can open. |
+| **Workspace** | **Dashboard published** | Runs when someone publishes a dashboard, only for dashboards the automation's owner can open. |
 | **Administration** | **User added** | Runs when someone joins by invite, SSO or SCIM. The run gets their name and email. |
 
 ## Write instructions for an agent run
@@ -193,18 +194,20 @@ handle, see [Create an automation webhook](/api-reference/automations/create-an-
 
 ## Set run limits
 
-A run that reaches a limit stops and shows which one it reached. Open
-**Settings** in the form and select **Configure** to change them. **Reset to
+**Run time** and **AI usage per run** stop a run that reaches them, and the
+run shows which one it reached. Open **Settings** in the form and select **Configure** to change them. **Reset to
 defaults** brings back the defaults.
 
 | Setting | What it limits | Default |
 | --- | --- | --- |
-| **Run time** | How long one run can take, in minutes. | The most your account allows: 30 minutes, unless an administrator lowered it with the [automation settings API](/api-reference/automation-settings/update-automation-settings). |
-| **AI usage per run** | How much AI usage one run can spend, in dollars. | The most your account allows: $10, unless an administrator lowered it. |
-| **Open change requests** | How many of its change requests can wait for review at once. | The most your account allows: 5, unless an administrator changed it with the [automation settings API](/api-reference/automation-settings/update-automation-settings). |
+| **Run time** | How long one run can take, in minutes. | The most your account allows: 30 minutes. |
+| **AI usage per run** | How much AI usage one run can spend, in dollars. | The most your account allows: $10. |
+| **Open change requests** | How many of its change requests can wait for review at once. Past it, a run updates one of them instead of opening another. | The most your account allows: 5. |
 | **Fix merge conflicts** | When a change to the production branch conflicts with one of its open change requests, a run merges it in and resolves the conflict. Each fix counts as a run. | On |
 | **Runs per day** | How many runs its event or webhook trigger can start in 24 hours, up to 50. Events and webhook calls past it start no run. Only for event and webhook triggers. | 50 |
 
+Administrators change what your account allows with the
+[automation settings API](/api-reference/automation-settings/update-automation-settings).
 Automations that run without AI have no AI usage or change request limits.
 
 <Frame>
