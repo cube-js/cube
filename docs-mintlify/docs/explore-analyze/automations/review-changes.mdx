@@ -121,7 +121,10 @@ the deploy branch conflicts with one of its open requests, a run merges the
 deploy branch in and resolves the conflict. While that run works, the
 request shows **Fixing conflicts** instead of **Merge**. Each fix counts as
 a run of the automation. To resolve conflicts yourself instead, turn off
-**Fix merge conflicts** in the automation's **Settings**.
+**Fix merge conflicts** in the automation's **Settings**. From code, set
+`limits.fixMergeConflicts` to `false` with
+[Update an automation](/api-reference/automations/update-an-automation)
+and [send its other limits along](#limit-how-many-requests-an-automation-opens).
 
 {/* TODO: screenshot — automation Settings with the Open change requests limit and the Fix merge conflicts switch */}
 
@@ -152,7 +155,12 @@ run finishes and leaves the request with no changes.
 **Open change requests** in an automation's **Settings** sets how many of its
 requests can wait for review at once. By default, it's your account's limit,
 which is 5 unless an admin changed it. You can set a lower number for one
-automation. Admins can raise or lower the
+automation. To set it from code, send `limits.maxOpenChangeRequests` with
+[Update an automation](/api-reference/automations/update-an-automation).
+`limits` replaces all of the automation's own limits, `fixMergeConflicts`
+included, so read the current ones with
+[Get an automation](/api-reference/automations/get-an-automation) first and
+send them back along with the new value. Admins can raise or lower the
 account's limit, up to 20, with
 [Update automation settings](/api-reference/automation-settings/update-automation-settings).
 That request replaces all of the account's automation limits, so read the
