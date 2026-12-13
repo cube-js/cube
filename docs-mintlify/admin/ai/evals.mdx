@@ -74,6 +74,8 @@ If a branch has no questions yet, both tabs show a sample file and an **Ask the
 agent to add them** button. It opens the IDE chat with a prompt that drafts
 questions from the queries people run most on your deployment.
 
+{/* TODO: screenshot — Evals tab on a branch with no questions, with the sample file and the Ask the agent to add them button */}
+
 ### Checking your questions
 
 The **Questions** tab shows how Cube read the question files on the branch you
@@ -105,8 +107,10 @@ On the **Evals** tab, click **Run eval** and choose what to test:
 - **Description:** an optional note, such as `baseline` or `after prompt
   change`, shown under the run's date in the list.
 - **Run with my selected security context:** run under the security context
-  you picked in the IDE's **Security context** selector. It's disabled until
-  you pick one. See [Running an eval under a security context](#evaluating-under-a-security-context).
+  you picked in the **Security context** selector in the IDE toolbar. It's
+  disabled until you pick one. See [Evaluating under a security context](#evaluating-under-a-security-context).
+
+{/* TODO: screenshot — Security context selector in the IDE toolbar */}
 
 <Frame>
   <img
@@ -127,7 +131,7 @@ Click **Run**. The run continues in the background, and the list on the
 | Column | Shows |
 | --- | --- |
 | **Eval run** | When the run started, and its description. A lock icon means it ran under a custom security context. |
-| **Environment** | The branch: "*Name* Dev Mode" for a dev mode branch, or the branch name. Icons tell dev mode, staging and the deploy branch apart. |
+| **Environment** | The branch: "*Name* Dev Mode" for a dev mode branch, or the branch name. Icons tell a dev mode branch, a shared branch and the deploy branch apart. |
 | **Agent** | The agent that answered. |
 | **Execution status** | **Pending**, **Running**, **Completed** or **Failed**. |
 | **Questions** | The question file the run used, or **All questions**. |
@@ -141,7 +145,7 @@ confirmation.
 
 {/* TODO: screenshot — Evals tab with the eval run list, a run's description and lock icon under Eval run, and the Run eval button */}
 
-### Running an eval under a security context {#evaluating-under-a-security-context}
+### Evaluating under a security context {#evaluating-under-a-security-context}
 
 Run an eval under a [security context](/docs/data-modeling/access-control/context)
 to check the answers that users with that context get, for example under
@@ -156,8 +160,9 @@ queries and to the queries of agents defined in `agents/config.yml`. The
 the agent and the ground truth query different data, and the comparison means
 nothing.
 
-Passing a security context requires deployment edit or manage access, or the
-admin role. Only an admin can set its `cubeCloud` key, and under `cubeCloud`,
+Passing a security context requires the **Edit deployment**
+(`DeploymentUpdate`) or **Manage deployments** (`DeploymentsManage`)
+permission, or the admin role. Only an admin can set its `cubeCloud` key, and under `cubeCloud`,
 only `groups` and `userAttributes` take effect. The CLI and API reject a run
 that breaks these rules with `403`.
 
@@ -190,10 +195,9 @@ and run another file in CI with the CLI's `--file` or the API's `questionFile`.
 <Tabs>
 <Tab title="CLI">
 
-Store the Cube CLI release you have tested, such as `v1.7.5`, as the
-`CUBE_CLI_VERSION` variable. The installer installs the release tag in
-`CUBE_VERSION`, and the step fails if it's empty. Then run `cube evals run`
-with `--wait`:
+Store the Cube CLI release you have tested, v1.8.9 or later, such as
+`v1.8.40`, as the `CUBE_CLI_VERSION` variable. Then run `cube evals run` with
+`--wait`:
 
 ```yaml
 name: Cube agent evals
@@ -398,8 +402,9 @@ question to see why it got that verdict:
 - **Response** (`agentResponse`): the agent's text answer, cut off after 4,000
   characters.
 
-The median response time covers the questions that recorded one. The total
-tokens appear only when every question recorded its tokens.
+The median response time covers the questions that recorded one. A question
+whose agent made no LLM call has no tokens, and the total tokens appear only
+when every question recorded its tokens.
 
 The results endpoint and the CLI's `--json` output return the fields named in
 parentheses, without the response time or tokens. A field with nothing to show
@@ -437,8 +442,8 @@ grader compares results this way:
 Keep `exact` for a question that pins its output, such as "What are our top 5
 products by revenue, highest first?". Use `ai` for a question that doesn't,
 such as "Which products sell best?". There, `exact` would fail an answer with
-a different number of rows or other columns, though the question never asked
-for particular ones.
+a different number of rows or without one of the ground truth's columns,
+though the question never asked for particular ones.
 
 ```yaml
 eval_questions:
@@ -482,8 +487,8 @@ grade SQL style.
   the **AI check unavailable** tag, so an outage doesn't look like the agent
   getting worse.
 - **Model:** the judge uses the [small LLM](/admin/ai/bring-your-own-model#small-llm)
-  of the run's agent, so on a bring-your-own-model deployment it runs on your
-  own models.
+  of the run's agent. It runs on your own models only when that small LLM is a
+  bring-your-own-model model.
 - **Large results:** for a result with more than 50 rows, the judge gets the
   first 25 rows in query order and a sample of up to 50 rows, each block capped
   at 20,000 characters. It also gets the true row counts, so it decides on row
