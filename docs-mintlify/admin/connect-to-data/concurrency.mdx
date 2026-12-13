@@ -113,14 +113,15 @@ module.exports = {
 
 </CodeGroup>
 
+When you set `maxPoolSize`, make it at least the sum of the query and
+pre-aggregation build queue concurrency. Otherwise, queries wait for a
+connection after the queue has started them.
+
 A custom `driver_factory` serves every data source, so with
 [multiple data sources][ref-multiple-data-sources], return each one's `type`
 based on the `dataSource` in its context. It also replaces the separate
 [pre-aggregation connection][ref-preagg-data-source] that the
 `CUBEJS_PRE_AGGREGATIONS_*` variables set up, for every data source.
-
-Give the pool at least as many connections as both queues can run at once.
-Otherwise, queries wait for a connection after the queue has started them.
 
 ## Separate queues per tenant
 
