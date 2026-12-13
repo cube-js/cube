@@ -12,8 +12,9 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 
 With [OIDC][ref-oidc-overview], Cube deployments assume IAM roles in your AWS
 account with short-lived tokens, so you store no AWS access keys in Cube and
-have none to rotate. Set up the trust once, in steps 1 to 3. Then give the
-deployment's role access to [Athena](#athena), [Redshift](#redshift) or an
+have none to rotate. Steps 1 to 3 set up the trust: you register Cube once per
+AWS account and give each deployment a role that trusts it. The sections after
+them give that role access to [Athena](#athena), [Redshift](#redshift) or an
 [S3 export bucket](#s3-export-bucket), and create separate roles for a
 [Cube Store CSPS bucket](#cube-store-csps-bucket),
 [Bedrock](#bedrock-for-bring-your-own-llm), and
@@ -207,7 +208,9 @@ the deployment's role.
   <Step title="Connect the deployment">
     In the deployment wizard or in **Settings → Data sources**, choose **AWS
     Athena**, select **IAM role authentication**, and enter the role in **IAM
-    role ARN**. Also fill in **AWS Region** and **S3 Bucket for Query Output**.
+    role ARN**. Also fill in **AWS Region** and **AWS Athena Workgroup**, and
+    **S3 Bucket for Query Output** unless your workgroup sets a query result
+    location.
 
     <Frame>
       <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/athena-connection-light.png" alt="Set up a database connection step of the deployment wizard with the AWS Athena form: access key or IAM role authentication, AWS Region, S3 output bucket and workgroup" />
@@ -221,13 +224,15 @@ the deployment's role.
     AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/cube-deployment-<deployment-id>
     CUBEJS_AWS_REGION=us-east-1
     CUBEJS_AWS_S3_OUTPUT_LOCATION=s3://my-athena-results/queries/
+    CUBEJS_AWS_ATHENA_WORKGROUP=primary
     ```
 
     If Athena is in another AWS account, also set
     [`CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`][ref-athena-assume-role] to a role in
     that account, and put the Athena permissions on that role. The driver
-    assumes it with the deployment's role. So that role needs `sts:AssumeRole`
-    on it, and its trust policy must trust the deployment's role.
+    assumes the Athena role with the deployment's role. So give the
+    deployment's role `sts:AssumeRole` on the Athena role, and make the Athena
+    role's trust policy trust the deployment's role.
   </Step>
 </Steps>
 
@@ -261,12 +266,14 @@ credentials.
   <Step title="Grant the database user access">
     Redshift signs Cube in as the database user `IAMR:<role-name>`, named after
     the role. Grant that user access to the schemas and tables Cube queries.
+    Also let it create the pre-aggregations schema, or create tables in it if
+    the schema exists (see [Batching][ref-redshift-batching]).
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or in **Settings → Data sources**, choose **AWS
-    Redshift** and select **OIDC workload identity federation**. Enter the
-    **Cluster identifier**, the **AWS region**, and the role in **IAM role
-    ARN**.
+    Redshift**, and fill in **Hostname**, **Port** and **Database**. Then
+    select **OIDC workload identity federation** and enter the **Cluster
+    identifier**, the **AWS region**, and the role in **IAM role ARN**.
 
     <Frame>
       <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/redshift-connection-light.png" alt="Set up a database connection step of the deployment wizard with the AWS Redshift form: hostname, port, database, username/password or OIDC authentication, and SSL" />
@@ -293,13 +300,15 @@ credentials.
 
 With an [export bucket][ref-export-bucket], the data source unloads
 pre-aggregation data to S3, and Cube reads it from there. Cube reads the bucket
-with the deployment's role, so you store no access keys for it.
+with an IAM role, so you store no access keys for it.
 
 <Steps>
   <Step title="Grant the deployment's role access to the bucket">
     Add this policy to the role in `AWS_ROLE_ARN`. Cube lists
     and reads the bucket with this role, and Athena and ClickHouse also write
-    to it with this role:
+    to it with this role. If you set
+    [`CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`](#athena), add the policy to that role
+    instead: Athena writes the bucket and Cube reads it with that role.
 
     ```json
     {
@@ -328,8 +337,7 @@ with the deployment's role, so you store no access keys for it.
   <Step title="Configure the export bucket">
     Set the [export bucket variables][ref-export-bucket-env] on the deployment,
     without `CUBEJS_DB_EXPORT_BUCKET_AWS_KEY` and
-    `CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`. With no keys, Cube reads the bucket
-    with the deployment's role:
+    `CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`:
 
     ```dotenv
     CUBEJS_DB_EXPORT_BUCKET_TYPE=s3
@@ -343,8 +351,8 @@ with the deployment's role, so you store no access keys for it.
 
     | Data source | What to set |
     | --- | --- |
-    | Athena | Nothing: Athena writes with the deployment's role. |
-    | ClickHouse | Only `CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`, which ClickHouse requires. Cube passes ClickHouse short-lived credentials for the deployment's role. |
+    | Athena | Nothing more: Athena writes with the role that runs its queries, the deployment's role or the one in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`. |
+    | ClickHouse | Nothing more: Cube passes ClickHouse short-lived credentials for the deployment's role. ClickHouse requires `CUBEJS_DB_EXPORT_BUCKET_AWS_REGION` from the previous step. |
     | Redshift | [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-export-bucket-redshift-arn]: an IAM role that is associated with your cluster and can write to the bucket. |
     | Snowflake | [`CUBEJS_DB_EXPORT_INTEGRATION`][ref-export-integration]: a [Snowflake storage integration][snowflake-docs-aws-integration] that can write to the bucket, in place of access keys. |
 
@@ -597,9 +605,9 @@ role what each of your sinks needs.
     CUBE_CLOUD_MONITORING_AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/<role-name>
     ```
 
-    Vector takes the AWS region from the `region` of your first
-    `aws_cloudwatch_logs` sink. With no CloudWatch sink, or to use another
-    region, set `CUBE_CLOUD_MONITORING_AWS_REGION` too.
+    Cube takes the region for the credential exchange (AWS STS) from the
+    `region` of your first `aws_cloudwatch_logs` sink. With no CloudWatch sink,
+    or to use another STS region, set `CUBE_CLOUD_MONITORING_AWS_REGION` too.
 
     Then remove the `auth` blocks from the sinks in `vector.toml`, as
     [Integration with Amazon CloudWatch][ref-cloudwatch] shows.
@@ -620,8 +628,18 @@ Pre-aggregation storage**: Cube assumes the role and shows any AWS error.
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The trust policy doesn't admit the token. Compare its `sub` condition with the deployment, the component, and the [subject claim format](#step-3-build-the-trust-policy), and remove any `sts:ExternalId` condition. |
 | `Incorrect token audience` | The OIDC provider in AWS doesn't list `sts.amazonaws.com` as an audience. Add it to the provider. |
 | `No OpenIDConnect provider found in your account` | This AWS account has no provider for your issuer URL, or the provider's URL differs from it. [Register the provider](#step-1-register-cube-as-an-oidc-provider-in-aws) with your issuer URL. |
-| `OpenIDConnect provider's HTTPS certificate doesn't match configured thumbprint` | The provider's thumbprints don't match the certificates your issuer URL serves now. Replace them with `aws iam update-open-id-connect-provider-thumbprint`. |
+| `OpenIDConnect provider's HTTPS certificate doesn't match configured thumbprint` | The provider's thumbprints don't match the certificates your issuer URL serves now. Replace them, as shown below the table. |
 | `Couldn't retrieve verification key from your identity provider` | AWS couldn't fetch your issuer's signing keys. Retry in a few minutes. |
+
+To replace a stale thumbprint, get the thumbprint of your issuer URL's
+certificate as [AWS describes][aws-docs-thumbprint], then set it on the
+provider:
+
+```bash
+aws iam update-open-id-connect-provider-thumbprint \
+  --open-id-connect-provider-arn arn:aws:iam::<aws-account-id>:oidc-provider/<tenant-name>.cubecloud.dev \
+  --thumbprint-list <thumbprint>
+```
 
 AWS CloudTrail records each `AssumeRoleWithWebIdentity` call with the token's
 `sub`, so you can audit which deployment assumed which role.
@@ -651,4 +669,6 @@ AWS CloudTrail records each `AssumeRoleWithWebIdentity` call with the token's
 [ref-query-history-export]: /admin/monitoring/query-history-export
 [ref-athena-assume-role]: /admin/connect-to-data/data-sources/aws-athena#environment-variables
 [ref-redshift-driver-iam]: /admin/connect-to-data/data-sources/aws-redshift#iam-authentication
+[ref-redshift-batching]: /admin/connect-to-data/data-sources/aws-redshift#batching
+[aws-docs-thumbprint]: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc_verify-thumbprint.html
 [snowflake-docs-aws-integration]: https://docs.snowflake.com/en/user-guide/data-load-s3-config-storage-integration

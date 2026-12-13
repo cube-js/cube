@@ -88,11 +88,11 @@ such as `s3:PutObject` on the bucket.
     CUBE_CLOUD_MONITORING_AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/<role-name>
     ```
 
-    Setting the role ARN turns keyless authentication on; it is the only
-    required variable.
-
-    Cube takes the region for the credential exchange from your sink's
-    `region`. Set `CUBE_CLOUD_MONITORING_AWS_REGION` only when the STS region
+    Setting the role ARN turns keyless authentication on. With a CloudWatch
+    sink, it's the only variable you need: Cube takes the region for the
+    credential exchange from the `region` of your first `aws_cloudwatch_logs`
+    sink. Also set `CUBE_CLOUD_MONITORING_AWS_REGION` when you have no
+    CloudWatch sink, such as with only an S3 sink, or when the STS region
     should differ from the sink's.
   </Step>
   <Step title="Drop the auth block from vector.toml">
