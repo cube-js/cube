@@ -51,13 +51,10 @@ Produce a weekly revenue report from `orders_view`:
 5. Answer with a short summary, then one table.
 ```
 
-The file name is the skill's name and its command in chat: `weekly-revenue-report.md`
-defines `/weekly-revenue-report`. Use letters, digits, hyphens and underscores,
-starting with a letter or digit. Two skills of one agent can't have the same
-name, and subfolders don't change the name.
-
-All frontmatter properties are listed in the
-[reference](#frontmatter-properties) below.
+By default, the file name is the skill's name and its command in chat:
+`weekly-revenue-report.md` defines `/weekly-revenue-report`. Use letters,
+digits, hyphens and underscores, starting with a letter or digit. Two skills of
+one agent can't have the same name, and subfolders don't change the name.
 
 ### Testing a skill on a branch {#deploying-and-testing}
 
@@ -65,8 +62,7 @@ Save the skill in [development mode](/docs/data-modeling/dev-mode) and chat with
 the agent while you are on that branch: chat offers the skills from the branch
 you're on, so you can run the skill before your users see it. Open a new chat
 to load the branch's current skills. Merge the branch to your production branch
-to give the skill to everyone. There, a new or changed skill can take a few
-minutes to appear in the chat menus.
+to give the skill to everyone.
 
 Testing on a branch also catches mistakes in the file: an invalid file under
 `agents/` stops the data model from compiling (see
@@ -96,18 +92,20 @@ the agent runs that skill on its own. See
   />
 </Frame>
 
-The agent knows each skill only by its name, title and description until a
-user runs it. Then it loads the instructions and follows them. If the skill has
+The agent knows each skill only by its name, title and description until the
+skill runs. Then it loads the instructions and follows them. If the skill has
 an `input` question and the user hasn't answered it in the request, the agent
-asks it first. The instructions never reach the browser: users see only the
-title and description.
+asks it first. The instructions never reach the browser: users see only a
+skill's command, title and description.
 
 A skill you write with the same name as a skill built into Cube replaces the
-built-in one.
+built-in one. The `/` menu lists the built-in skills together with yours, so
+check their commands there.
 
-Skills also run in the [Cube connector](/docs/integrations/mcp-server) for MCP
-clients and in the [Microsoft Excel](/docs/integrations/microsoft-excel) and
-[Google Sheets](/docs/integrations/google-sheets) add-ins. There, the agent
+Skills also run in the [Microsoft Excel](/docs/integrations/microsoft-excel) and
+[Google Sheets](/docs/integrations/google-sheets) add-ins, whose chat offers
+them the same ways as Analytics Chat, and in the [Cube connector](/docs/integrations/mcp-server)
+for MCP clients, where users run a skill by asking for it. There, the agent
 can't build workbooks or dashboards or change the data model. It does the steps
 it can and tells the user which steps need Cube.
 
@@ -137,9 +135,9 @@ a space instead.
 
 Writing a skill means editing the data model, so it takes the **Admin** or
 **Developer** [role](/admin/users-and-permissions/roles-and-permissions), or a
-[custom role](/admin/users-and-permissions/custom-roles) that can edit the
-semantic model. The same goes for [rules](/admin/ai/rules) and
-[certified queries](/admin/ai/certified-queries).
+[custom role](/admin/users-and-permissions/custom-roles) with the
+**Edit data model** permission. **Edit data model on dev branches** lets a role
+write and test a skill on a branch, but not merge it to the production branch.
 
 Anyone who can chat with the agent can run its skills, including users with
 the **Explorer** and **Viewer** roles.

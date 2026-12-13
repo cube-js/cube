@@ -39,23 +39,19 @@ or names a quarter, use fiscal periods: Q1 is April to June. Say in one line tha
 the answer uses fiscal periods.
 ```
 
-The file name is the rule's name: `fiscal-year.md` defines `fiscal-year`. Two rules of
-one agent can't have the same name. Subfolders don't change the name.
-
-The agent reads rules when each answer starts. Cube caches the agent
-configuration for about 30 seconds, so a change can take a minute or so to reach
-the agent, and the first message after it can still get the previous version.
+By default, the file name is the rule's name: `fiscal-year.md` defines
+`fiscal-year`. Two rules of one agent can't have the same name. Subfolders don't
+change the name.
 
 To try a rule before your users get it, save it in
-[development mode](/docs/data-modeling/dev-mode) and chat with the agent while you
-are on that branch. Chat uses the rules from the branch you're on. Merge the
+[development mode](/docs/data-modeling/dev-mode) and open Analytics Chat while
+you're on that branch. Chat uses the rules from the branch you're on. Merge the
 branch to your production branch to apply the rule for everyone. Testing on a
 branch also catches mistakes in the file: an invalid file under `agents/` stops
 the data model from compiling (see
-[Troubleshooting](#no-rules-apply-after-a-change)).
+[Troubleshooting](#the-data-model-fails-to-compile-after-a-change)).
 
-All frontmatter properties are listed in the
-[reference](#frontmatter-properties) below.
+{/* TODO: screenshot — Analytics Chat in development mode on a branch, answering with a rule from that branch */}
 
 ## Rule types
 
@@ -103,6 +99,7 @@ type: always
 conditions:
   - user_attribute: marketplace_id
     values: ["acme", "acme-eu"]
+  - group: analysts
 ---
 Campaigns named `us#...` are US campaigns.
 ```
@@ -113,9 +110,8 @@ Campaigns named `us#...` are US campaigns.
 | `group`                     | The user is in this [group](/admin/users-and-permissions/user-groups).                       |
 | `groups`                    | The user is in any of these groups.                                                          |
 
-To require two things, such as one client's users who are also in the
-`analysts` group, list two conditions: a user must meet every condition in the
-list.
+A user must meet every condition in the list, so this rule applies only to
+Acme users in the `analysts` group.
 
 - Conditions see the same user attributes and groups as
   [access policies](/docs/data-modeling/data-access-policies). A user without the
@@ -126,9 +122,6 @@ list.
   `marketplace_id: acme` is ignored, and the rule applies to everyone. A key that
   looks like a misplaced condition, such as `groups` or `user_attribute`, fails
   validation.
-- A rule with `conditions` doesn't replace a general rule on the same topic:
-  users who meet the conditions get both (see
-  [Resolving conflicts](#resolving-conflicts)).
 
 <Warning>
 
@@ -217,7 +210,7 @@ such as `agents/rules/sales-analytics/`.
 
 ## Troubleshooting
 
-### The data model fails to compile after a change {#no-rules-apply-after-a-change}
+### The data model fails to compile after a change
 
 Cube validates the files under `agents/` together with the data model, so one
 invalid rule file is a data model error. Until you fix it, the data model on
@@ -229,6 +222,12 @@ in the IDE. Check the file you changed:
 - `type` is `always` or `agent_requested`.
 - No other rule of the same agent has the same name.
 - A `space` value names a space that exists.
+
+### A changed rule doesn't apply yet
+
+Cube caches the agent configuration for about 30 seconds, so a change can take
+a minute or so to reach the agent. The first message after a change can still
+get the previous version. Wait a minute and ask again.
 
 ### A rule applies to the wrong agent
 
