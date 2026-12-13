@@ -8,7 +8,7 @@ Cube exposes three HTTP API families:
 | API | What it's for | Authentication |
 | --- | --- | --- |
 | **Core Data API** | Query your data model over HTTP — run queries (`/v1/load`) and read metadata (`/v1/meta`) | Cube API token (a JWT) sent **directly** in the `Authorization` header — no prefix |
-| **Chat API** | Stream conversations with Cube AI agents (`/chat/stream-chat-state`) | Cube API key with the **`Api-Key`** prefix in `Authorization`, or a Cube token in `X-Cube-Auth-Token` |
+| **Chat API** | Stream conversations with Cube AI agents (`/chat/stream-chat-state`) | Cube API key with the **`Api-Key`** prefix in `Authorization`, or the same Cube API token (a JWT) in `X-Cube-Auth-Token` |
 | **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | **`Bearer`** prefix for REST and SCIM 2.0 |
 
 The [Authentication](/api-reference/authentication) page details the Platform and SCIM schemes. The Core Data

@@ -28,7 +28,8 @@ POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployme
 The first URL talks to one agent. Copy it from the agent's **Chat API URL**
 field in **Admin → Agents**. The agent's **Enable Chat API** switch above it is
 read-only and on by default. If it's off, requests to this URL fail with an
-[authentication and session error](#errors):
+[authentication and session error](#errors). Ask the
+[Cube support team](/admin/account-billing/support) to turn it back on:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2c1c65d1-4a76-4356-bc7f-a4dcf8558806/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-light.png" alt="Agent settings, Chat API section with the Chat API URL field" />
@@ -1191,8 +1192,7 @@ HTTP status `200`, as the only line of the response. They cover:
 
 - a missing or invalid credential, or a missing `sessionSettings`;
 - an unknown agent, or a `chatId` that doesn't exist or belongs to another user;
-- an agent whose **Enable Chat API** switch, in its settings in **Admin →
-  Agents**, is off;
+- an agent whose **Enable Chat API** switch is off (see [Endpoint](#endpoint));
 - a rejected `sessionSettings` field;
 - AI turned off for the user. With an API key, that is `allowAi: false` in
   `sessionSettings.settings`, or no `allowAi` while **Allow AI features in
