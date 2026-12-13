@@ -13,8 +13,8 @@ project.
 ## Prerequisites
 
 - A Cube account. If you don't have one, [sign up][cube-signup].
-- A Cube Core project in a GitLab repository, with the data model in the
-  `model` folder.
+- A Cube Core project in a GitLab repository, with the data model in a `model`
+  or `schema` folder.
 - The Maintainer or Owner role in the GitLab project, to add the deploy key or
   access token, the branch rule and the webhook.
 - The credentials of the database your data model queries.
@@ -25,7 +25,9 @@ project.
 ## What carries over from Cube Core
 
 - **The data model and the configuration file** (`cube.js` or `cube.py`) come
-  from the repository.
+  from the repository. Cube reads the data model from `model`. If yours is in
+  `schema`, set `CUBEJS_SCHEMA_PATH` to `schema` in the deployment's
+  [environment variables][ref-env-vars].
 - **The database connection** doesn't: you enter its credentials when you
   [connect your database](#connect-your-database). Add the variables your
   configuration file or data model reads, such as API keys, to the
@@ -68,7 +70,8 @@ Before you click **Connect**, fill in two fields on either tab:
 - **Default branch**: the branch Cube builds from, such as `main`. If you leave
   it empty, Cube builds from the repository's default branch.
 - **Project directory (for monorepos)**, when the project isn't at the root of
-  the repository. Enter the folder that holds `model`, such as `analytics`.
+  the repository. Enter the folder that holds `model` or `schema`,
+  such as `analytics`.
 
 <Tabs>
 <Tab title="SSH">
@@ -87,8 +90,7 @@ Before you click **Connect**, fill in two fields on either tab:
    keys**, and click **Add new key**. Enter a **Title**, such as `Cube`, paste
    the key into **Key**, select **Grant write permissions to this key**, and
    click **Add key**.
-4. If the branch Cube builds from is protected, let the key push to it: a
-   deploy key can't push to a protected branch until you allow it. GitLab
+4. If the branch Cube builds from is protected, let the key push to it. GitLab
    protects the project's default branch, so this applies when you leave
    **Default branch** empty or enter that branch. In **Settings** →
    **Repository**, expand **Branch rules** and click **View details** next to
@@ -106,11 +108,11 @@ Before you click **Connect**, fill in two fields on either tab:
    project access token**. Copy the token. The Maintainer role lets Cube push
    to protected branches, such as the default branch.
 
-   GitLab requires the token to expire, so set an **Expiration date** that
-   suits you. Once the token expires, Cube can't fetch or push and stops
-   rebuilding on push. Before that, create a new token, click **Update access
-   token** in the deployment's **Git repository** card, and paste the new
-   token (see [Manage the connected repository][ref-manage-repo]).
+   GitLab requires the token to expire, so set an **Expiration date**. Once
+   the token expires, Cube can't fetch or push and stops rebuilding on push.
+   Before that, create a new token, click **Update access token** in the
+   deployment's **Git repository** card, and paste the new token (see
+   [Manage the connected repository][ref-manage-repo]).
 2. In Cube, select the **HTTP** tab. Paste the token into **Personal access
    token**, and enter any name in **Username**, such as `cube`.
 3. In **Git repo URL**, enter the project's **Clone with HTTPS** URL without a
