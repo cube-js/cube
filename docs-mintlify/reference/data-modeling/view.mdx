@@ -8,8 +8,8 @@ along the paths you choose, and exposes the members under the names you choose.
 Workbooks, Explore and the AI agent work with views, not cubes. See
 [Views][ref-views-concept] for when and how to build them.
 
-A view needs a [`name`](#name) and [`cubes`](#cubes). It has no SQL, joins or
-pre-aggregations of its own: queries against it use those of its cubes, so
+A view needs a [`name`](#name) and [`cubes`](#cubes). It has no `sql` or
+`sql_table`, joins or pre-aggregations of its own: queries against it use those of its cubes, so
 rollups defined in the cubes [serve view queries][ref-matching-preaggs] too.
 
 ## Parameters
@@ -309,9 +309,8 @@ In the Cube cloud platform, you can use the `default_ui_filters` key in a
 view's `meta` to define default filters for [workbooks][ref-workbook-filtering],
 views embedded via the React Embed SDK, [Cube for Sheets][ref-sheets] and
 [Cube for Excel][ref-excel].
-When the view is selected, these filters are pre-populated as regular, fully
-editable filters — data consumers can change their values, switch operators,
-or remove them entirely.
+When the view is selected, these filters are added as regular filters that
+data consumers can change or remove.
 
 Unlike [`default_filters`](#default_filters), which apply to every query
 against the view, `default_ui_filters` are only a starting point. Queries
@@ -320,8 +319,7 @@ queries only: changing them in the data model doesn't change existing queries
 or saved explorations.
 
 Each entry has a `member` (a dimension or measure exposed by the view), an
-`operator`, and a list of `values` — or a single `value`, which is natural for
-single-value operators. The null and empty checks take no value. A `top n` or
+`operator`, and a list of `values`, or a single `value`. The null and empty checks take no value. A `top n` or
 `bottom n` entry also has a `measure`.
 
 <CodeGroup>
@@ -475,7 +473,7 @@ invalid when:
 | [`includes`](#includes-and-excludes) | The members of the cube that the view exposes. Required. |
 | [`excludes`](#includes-and-excludes) | Members to leave out of `includes: "*"`. |
 | [`prefix`](#prefix) | Whether the cube's name prefixes its members in the view. |
-| `alias` | The name of the cube in the view, used as the [prefix](#prefix). Defaults to the last part of `join_path`. |
+| `alias` | The name of the cube in the view, which prefixes its members when [`prefix`](#prefix) is `true`. Defaults to the last part of `join_path`. |
 | [`dimension_remap`](#dimension_remap) | The dimension each [shared view dimension](#shared) stands for in this entry. |
 
 <CodeGroup>
@@ -612,7 +610,8 @@ measures take this key. A view's own [measures](#measures) take
 
 A view offers the drill queries of the measures it includes. Each member maps
 to the view member included through the same join path. Members the view
-doesn't include are dropped, as in `drill_members`. The view doesn't offer an
+doesn't include are dropped, as they are from a measure's
+[`drill_members`](/reference/data-modeling/measures#drill_members). The view doesn't offer an
 inherited drill query in these cases:
 
 - a member in its `filters` is missing;
@@ -1245,6 +1244,10 @@ filter suggestions. Use it to scope a view to one value, such as a region or a
 currency, so that data consumers don't filter it themselves. For defaults that
 data consumers can edit or remove in the UI, use
 [`meta.default_ui_filters`](#default_ui_filters) instead.
+
+Default filters need Tesseract, the default SQL planner. With
+[`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, they aren't
+applied, and queries against the view aren't scoped.
 
 <CodeGroup>
 
