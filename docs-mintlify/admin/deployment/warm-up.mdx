@@ -92,9 +92,9 @@ still fails, or doesn't finish within 24 hours, the new build isn't deployed.
 While the warm-up runs, the **Status** page shows the **Warming up
 pre-aggregations for build #N** notice, and **Resources & logs** shows
 **Pre-Aggregations warm up**, with the logs of the warm-up job. The notice goes
-away when the new build takes requests, or about 24 hours after a failed warm-up
-(see [Limitations](#limitations)). If it stays, or goes away while the previous
-build keeps serving, see
+away when the new build takes requests, or, if the warm-up fails, about 24 hours
+after the new build is ready (see [Limitations](#limitations)). If it stays, or
+goes away while the previous build keeps serving, see
 [Troubleshooting](#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up).
 
 {/* TODO: screenshot — Status page with the Warming up pre-aggregations for build #N notice and the Pre-Aggregations warm up entry in Resources & logs */}
@@ -150,8 +150,9 @@ away without the new build taking requests. Check **Resources & logs**:
 - **Pre-Aggregations warm up shows `Timeout`:** the warm-up failed, or ran out
   of time (see [Limitations](#limitations)). If the `warmup-job` logs have an
   error, fix it and deploy a new build, as for a failed warm-up above. If they
-  don't, the warm-up took longer than 24 hours: turn it off and deploy, as for a
-  warm-up that is still running.
+  have none, the warm-up took longer than 24 hours: turn it off and deploy, as
+  for a warm-up that is still running. If you can't read the `warmup-job` logs,
+  contact [support][ref-support].
 
 ### The new build doesn't take requests after data model warm-up {#the-new-build-doesnt-take-requests-after-data-model-warm-up}
 
