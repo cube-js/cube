@@ -486,20 +486,23 @@ The API takes a flat list of policies instead of the builder's cards:
     You get the new role with its `id`.
   </Step>
   <Step title="Assign it">
-    Find the user's id, then assign the role:
+    Find the user's id among the holders of a role they hold, then assign
+    the role. This doesn't find an admin who holds no other role: the Admin
+    role's ID answers `404` when you list its holders.
 
     <Tabs>
       <Tab title="CLI">
         ```bash
-        cube users list   # find the user's id
+        cube api GET /api/v1/roles/-4/users   # find the user's id among a role's holders
         USER_ID=42
         cube roles assign "$ROLE_ID" "$USER_ID"
         ```
       </Tab>
       <Tab title="API">
         [`POST /api/v1/users`][ref-api-create-user] returns the user's `id`
-        when your script creates the user. For an existing user, find the id
-        with `cube users list`, as in the CLI tab. Pass it to
+        when your script creates the user. For an existing user, take the id
+        from [`GET /api/v1/roles/{roleId}/users`][ref-api-role-holders],
+        called for a role they hold. Pass it to
         [`PUT /api/v1/roles/{roleId}/users/{userId}`][ref-api-assign-role].
       </Tab>
     </Tabs>
@@ -556,7 +559,7 @@ To read, change or remove roles and their assignments:
   ids][ref-built-in-role-ids]. Admin is the exception: its id answers `404` when
   you list its holders, and it can't be assigned this way.
 
-[ref-cli-roles]: /reference/cli#role-commands
+[ref-cli-roles]: /reference/cli/users-and-access#roles
 [ref-api-roles]: /api-reference/roles/list-custom-roles
 [ref-api-auth]: /api-reference/authentication
 [ref-api-create-role]: /api-reference/roles/create-a-custom-role

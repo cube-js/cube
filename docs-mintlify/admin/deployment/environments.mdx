@@ -214,7 +214,8 @@ cube environments list DEPLOYMENT_ID --type staging --json
 ```
 
 Without `--json`, the CLI prints only each environment's ID, type, branch and
-user. Omit `--type` to list all environments. See the [CLI reference][ref-cli].
+user. Omit `--type` to list all environments. See
+[`environments list`][ref-cli-environments-list] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -249,7 +250,8 @@ cube environments tokens DEPLOYMENT_ID ENVIRONMENT_ID
 
 The first command prints the token. The second lists the tokens you created.
 Pass the token in the `Authorization` header of requests to the environment's
-REST (JSON) API endpoint from the list. See the [CLI reference][ref-cli].
+REST (JSON) API endpoint from the list. See
+[`environments create-token`][ref-cli-create-token] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -353,9 +355,10 @@ no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-preagg-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-preaggs-page]: /admin/monitoring/pre-aggregations#rebuild-partitions
-[ref-cli]: /reference/cli
+[ref-cli-environments-list]: /reference/cli/deployments#environments-list
+[ref-cli-create-token]: /reference/cli/deployments#environments-create-token
 [ref-api-keys]: /admin/account-billing/api-keys
-[ref-cli-enable-branch]: /reference/cli#keeping-a-branch-queryable-with-enable-branch
+[ref-cli-enable-branch]: /reference/cli/data-model#keeping-a-branch-queryable-with-enable-branch
 [ref-api-staging]: /api-reference/data-model/enable-or-disable-a-branchs-staging-environment
 [ref-api-environments]: /api-reference/environments/get-deployment-environments
 [ref-api-create-token]: /api-reference/environments/create-deployment-environment-token

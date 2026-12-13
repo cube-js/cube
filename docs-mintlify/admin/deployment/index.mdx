@@ -224,7 +224,9 @@ make sure to upgrade to the latest [LTS version][ref-lts] every few months.
 ### Changing the version
 
 When you select a different version and save the settings, Cube redeploys the
-current build on the new version. It does not start a new build.
+current build on the new version. It does not start a new build, except on a
+switch across Cube v1.7.0, in either direction: a build from one side of v1.7.0
+doesn't run on the other, so Cube may start a new one.
 
 The change is shown in the [activity log](#activity-log) as **Cube version update**,
 with the previous and the new version. The time of this entry is when the version was
