@@ -275,9 +275,10 @@ is the grand total.
 ### Keep the share when a query filters to one brand
 
 A multi-stage measure applies the query's filters too. So in a query filtered to
-one brand, the total is that brand's revenue, and its share is 100%. To keep the
-total of all brands, add [`filter`][ref-filter] with `exclude` to the total
-measure. It drops the filter on `brand` from that measure only:
+one brand, each total measure gives only that brand's revenue, and both shares
+are 100%. To keep the totals of all brands, add [`filter`][ref-filter] with
+`exclude` to each total measure. It drops the filter on `brand` from that
+measure only:
 
 <CodeGroup>
 
@@ -293,6 +294,17 @@ cubes:
         type: sum
         grain:
           keep_only: []
+        filter:
+          exclude:
+            - brand
+
+      - name: category_revenue_total
+        multi_stage: true
+        sql: "{total_sale_price}"
+        type: sum
+        grain:
+          keep_only:
+            - category
         filter:
           exclude:
             - brand
@@ -313,6 +325,18 @@ cube(`order_items`, {
       filter: {
         exclude: [brand]
       }
+    },
+
+    category_revenue_total: {
+      multi_stage: true,
+      sql: `${total_sale_price}`,
+      type: `sum`,
+      grain: {
+        keep_only: [category]
+      },
+      filter: {
+        exclude: [brand]
+      }
     }
   }
 })
@@ -320,9 +344,10 @@ cube(`order_items`, {
 
 </CodeGroup>
 
-With it, a query filtered to Patagonia returns 30%, Patagonia's share of all
-revenue. `exclude` drops only the filters on the members it lists, so list the
-member that queries filter on.
+With them, a query filtered to Patagonia returns 30% for `revenue_share`,
+Patagonia's share of all revenue, and `revenue_share_of_category` returns
+Patagonia's share of its category's revenue. `exclude` drops only the filters
+on the members it lists, so list the member that queries filter on.
 
 ### Hide the total measures in a view
 
