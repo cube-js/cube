@@ -322,8 +322,8 @@ Put it on the view when the two cubes must not reference each other, for
 example when different teams own them. A [view measure][ref-view-measures]
 references members the view includes, here `revenue` and `order_count`. Cube
 aggregates each of them before it divides, so the view measure needs no
-`multi_stage` (see [combining facts in one measure][ref-multi-fact-measure]). Here `order_lines` keeps only `order_count`,
-and `store_sales` owns AOV:
+`multi_stage` (see [combining facts in one measure][ref-multi-fact-measure]).
+Here `order_lines` keeps only `order_count`, and `store_sales` owns AOV:
 
 <CodeGroup>
 
