@@ -208,16 +208,10 @@ login --api-key` (see [Cube CLI][ref-cli-auth]). The group `analysts` and the at
 
 `settings` holds per-session overrides for embed behavior, applied to every embed opened
 with this session. Use it for anything that differs per customer, such as turning AI off
-for one of them. Omit a key to inherit its default:
-
-- `allowAi`, `showDashboardChat`, `showWorkbookChat`, `showAiWidgets` and `locale`
-  inherit the account-wide setting under **Embed → Settings**.
-- `timezone` inherits the next source in [How the zone is
-  resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).
-- The other keys, including `allowChatWorkspaceAuthoring`, inherit the built-in default.
+for one of them. Omit a key to inherit its default.
 
 The switches are signed into the session token, so a viewer can't turn one back on.
-`true` or `false` pins the behavior for this session over the layer below.
+`true` or `false` overrides the inherited value for this session.
 
 ```json
 {
@@ -351,10 +345,9 @@ A user can belong to two kinds of groups, which do different jobs:
   Generate Session API never creates them. Creator Mode doesn't show them.
 - **`tenantGroups`** are groups of the user's [embed tenant](#embed-tenant-admin-api), for
   **sharing content in Creator Mode**: a creator can share a workbook, dashboard or
-  folder with one. They need `creatorMode: true`. Create them in
-  the same request with `tenantGroupDefinitions` (see [Create embed tenant
-  groups](#creator-mode-bootstrapping-groups-and-user-attributes)), or with the [embed
-  tenant API](#embed-tenant-admin-api). In the security context they appear as
+  folder with one. Create them in the same request with `tenantGroupDefinitions` (see
+  [Create embed tenant groups](#creator-mode-bootstrapping-groups-and-user-attributes)),
+  or with the [embed tenant API](#embed-tenant-admin-api). In the security context they appear as
   `system:tenant:{embedTenantName}:group:{groupName}`, so they never clash with an
   account-wide group of the same name.
 
@@ -380,8 +373,9 @@ or `Tenant groups with names <names> not found`.
 assign the user to them in the same call that creates the session, with no separate
 admin request.
 
-It needs `creatorMode: true`, and the groups go into the session's embed tenant. The request is idempotent: sending
-it again gives the same result.
+It needs `creatorMode: true`, and the groups go into the session's embed tenant. Sending
+the same `tenantGroupDefinitions` again creates no duplicate groups: an existing group is
+reused, and its description is updated if it changed.
 
 | Property      | Type   | Required | Notes                                                                       |
 | ------------- | ------ | -------- | --------------------------------------------------------------------------- |
@@ -441,8 +435,9 @@ embed tenant on its first session.
 To review or clean up an embed tenant, use the [Embed Tenants API][ref-api-embed-tenants]
 with an admin's API key. It lists, creates, updates and deletes the embed tenant's
 groups and their members, provisions users before their first session, and deletes an
-embed tenant with everything in it. The CLI covers listing and deleting groups and
-deleting an embed tenant:
+embed tenant with everything in it. The CLI covers three of these requests: [list the
+groups][ref-api-list-embed-groups], [delete a group][ref-api-delete-embed-group] and
+[delete the embed tenant][ref-api-delete-embed-tenant]:
 
 <CodeGroup>
 
@@ -490,7 +485,7 @@ Authenticate as an admin, for example with an admin's API key.
 
 <Warning>
 
-Unlike Generate Session, an API key's scope is **not** checked: the request body
+Unlike Generate Session, the key's deployment scope is **not** checked: the request body
 carries only a `sessionId`, so a key scoped to one deployment can revoke a session
 belonging to any deployment in the account.
 
@@ -518,6 +513,9 @@ enabled for the account.
 [ref-api-generate-session]: /api-reference/embed/generate-an-embed-session
 [ref-api-session-token]: /api-reference/embed/exchange-a-session-for-an-embed-token
 [ref-api-embed-tenants]: /api-reference/embed-tenants/list-embed-tenants
+[ref-api-list-embed-groups]: /api-reference/embed-tenants/list-embed-groups
+[ref-api-delete-embed-group]: /api-reference/embed-tenants/delete-an-embed-group
+[ref-api-delete-embed-tenant]: /api-reference/embed-tenants/delete-embed-tenant
 [ref-api-user-attributes]: /api-reference/user-attributes/create-user-attribute
 [ref-revoke-session]: /api-reference/embed/revoke-an-embed-session
 [ref-deployment-token]: /api-reference/deployments/deployment-token
