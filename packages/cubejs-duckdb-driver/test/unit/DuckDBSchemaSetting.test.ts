@@ -19,14 +19,18 @@ const OTHER_SQL = `
 
 type Tables = Record<string, string[]>;
 
+function sortTables(tables: Tables): Tables {
+  return Object.fromEntries(Object.entries(tables).map(([schema, names]) => [schema, [...names].sort()]));
+}
+
 function byTableSchema(rows: { schema_name: string, table_name: string }[]): Tables {
   const result: Tables = {};
 
   for (const { schema_name: schema, table_name: table } of rows) {
-    result[schema] = [...(result[schema] || []), table].sort();
+    (result[schema] ??= []).push(table);
   }
 
-  return result;
+  return sortTables(result);
 }
 
 describe('DuckDBDriver with the schema setting', () => {
@@ -73,17 +77,20 @@ describe('DuckDBDriver with the schema setting', () => {
   test.each<[string, string | undefined, Tables]>([
     ['a schema name', 'main', { main: ['orders'] }],
     ['another schema name', 'analytics', { analytics: ['events'] }],
+    ['a schema name in another case', 'MAIN', { main: ['orders'] }],
     ['a database name lists every schema in it', 'warehouse', { main: ['orders'], analytics: ['events'] }],
     ['a database and schema name', 'warehouse.analytics', { analytics: ['events'] }],
+    ['a database and schema name in another case', 'Warehouse.Analytics', { analytics: ['events'] }],
+    ['a database attached in initSql', 'other', { main: ['customers'], analytics: ['visits'] }],
+    ['a schema of a database attached in initSql', 'other.analytics', { analytics: ['visits'] }],
+    ['a name that matches nothing lists nothing', 'missing', {}],
     ['no value lists every database', undefined, { main: ['customers', 'orders'], analytics: ['events', 'visits'] }],
   ])('%s', async (_, schema, expected) => {
     await withDriver(schema, async (driver) => {
       const tablesSchema = await driver.tablesSchema();
-      const fromTablesSchema: Tables = {};
-
-      for (const [schemaName, tables] of Object.entries(tablesSchema)) {
-        fromTablesSchema[schemaName] = Object.keys(tables as object).sort();
-      }
+      const fromTablesSchema = sortTables(Object.fromEntries(
+        Object.entries(tablesSchema).map(([schemaName, tables]) => [schemaName, Object.keys(tables)])
+      ));
 
       expect(fromTablesSchema).toEqual(expected);
 
@@ -91,11 +98,19 @@ describe('DuckDBDriver with the schema setting', () => {
       const schemas = await driver.getSchemas();
       expect(schemas.map(s => s.schema_name).sort()).toEqual(Object.keys(expected).sort());
 
-      const tables = await driver.getTablesForSpecificSchemas(schemas);
-      expect(byTableSchema(tables)).toEqual(expected);
+      if (schemas.length) {
+        const tables = await driver.getTablesForSpecificSchemas(schemas);
+        expect(byTableSchema(tables)).toEqual(expected);
 
-      const columns = await driver.getColumnsForSpecificTables(tables);
-      expect(byTableSchema(columns)).toEqual(expected);
+        const columns = await driver.getColumnsForSpecificTables(tables);
+        expect(byTableSchema(columns)).toEqual(expected);
+      }
+    });
+  });
+
+  test('the schema option sets where unqualified table names resolve', async () => {
+    await withDriver('analytics', async (driver) => {
+      expect(await driver.query('SELECT count(*) AS count FROM events')).toEqual([{ count: '0' }]);
     });
   });
 

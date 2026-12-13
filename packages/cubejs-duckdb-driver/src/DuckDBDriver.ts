@@ -6,7 +6,7 @@ import {
   StreamTableData,
   GenericDataBaseType,
 } from '@cubejs-backend/base-driver';
-import { getEnv } from '@cubejs-backend/shared';
+import { escapeStringLiteral, getEnv } from '@cubejs-backend/shared';
 import { finished } from 'stream/promises';
 import { DuckDBConnection, DuckDBInstance } from '@duckdb/node-api';
 
@@ -225,27 +225,38 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
   }
 
   /**
-   * Limits metadata queries to the tables DuckDB resolves `schema` to. The setting
-   * takes a schema (`main`), a database (`my_db`) or both (`my_db.main`); `SET schema`
-   * has already resolved it into `current_database()` and `current_schema()`.
-   * A database name lists every schema in that database.
+   * Limits metadata queries to the tables that `schema` names. Like DuckDB's `schema`
+   * setting, it takes a schema of the current database (`main`), a database (`my_db`,
+   * every schema in it) or both (`my_db.main`), matched case-insensitively. It reads the
+   * value rather than the connection's state, because `SET schema` runs before `initSql`
+   * attaches databases and a failed `SET` is only logged.
    */
   protected schemaCondition(): string | null {
     if (!this.schema) {
       return null;
     }
 
-    const value = this.schema.replace(/'/g, "''");
+    const dot = this.schema.indexOf('.');
+    if (dot !== -1) {
+      const database = escapeStringLiteral(this.schema.slice(0, dot));
+      const schema = escapeStringLiteral(this.schema.slice(dot + 1));
 
-    return `table_catalog = current_database() AND (lower(current_database()) = lower('${value}') OR table_schema = current_schema())`;
+      return `(lower(table_catalog) = lower(${database}) AND lower(table_schema) = lower(${schema}))`;
+    }
+
+    const value = escapeStringLiteral(this.schema);
+
+    return `(lower(table_catalog) = lower(${value}) OR (table_catalog = current_database() AND lower(table_schema) = lower(${value})))`;
+  }
+
+  protected schemaFilter(): string {
+    const condition = this.schemaCondition();
+
+    return condition ? ` AND ${condition}` : '';
   }
 
   public override informationSchemaQuery(): string {
-    const condition = this.schemaCondition();
-
-    return condition
-      ? `${super.informationSchemaQuery()} AND ${condition}`
-      : super.informationSchemaQuery();
+    return `${super.informationSchemaQuery()}${this.schemaFilter()}`;
   }
 
   public override getSchemasQuery(): string {
@@ -263,18 +274,11 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
   }
 
   protected override getTablesForSpecificSchemasQuery(schemasPlaceholders: string): string {
-    const condition = this.schemaCondition();
-    const query = super.getTablesForSpecificSchemasQuery(schemasPlaceholders);
-
-    return condition ? `${query} AND ${condition}` : query;
+    return `${super.getTablesForSpecificSchemasQuery(schemasPlaceholders)}${this.schemaFilter()}`;
   }
 
   protected override getColumnsForSpecificTablesQuery(conditionString: string): string {
-    const condition = this.schemaCondition();
-
-    return super.getColumnsForSpecificTablesQuery(
-      condition ? `(${conditionString}) AND ${condition}` : conditionString
-    );
+    return super.getColumnsForSpecificTablesQuery(`(${conditionString})${this.schemaFilter()}`);
   }
 
   protected async getInitiatedState(): Promise<InitPromise> {
