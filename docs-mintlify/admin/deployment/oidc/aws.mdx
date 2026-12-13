@@ -58,14 +58,19 @@ arn:aws:iam::<aws-account-id>:oidc-provider/<tenant-name>.cubecloud.dev
 ## Step 2: Set the deployment identity
 
 `AWS_ROLE_ARN` is the IAM role a deployment assumes for its AWS calls: data
-source drivers, export bucket access, and AWS SDK clients in your data model
-code. The [Athena](#athena) and [Redshift](#redshift) data source settings set
+source drivers, export bucket access, and AWS SDK clients in your
+configuration and data model code. The [Athena](#athena) and [Redshift](#redshift) data source settings set
 it for you. Otherwise, add it to the deployment under **Settings → Environment
 variables**:
 
 ```dotenv
 AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/cube-deployment-<deployment-id>
 ```
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
 Create this role with the trust policy from Step 3, then give it access to your
 data as the sections below show.
@@ -351,8 +356,8 @@ instead of access keys.
 
     | Data source | What to set |
     | --- | --- |
-    | Athena | Nothing more: Athena writes with the role that runs its queries, the deployment's role or the one in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`. |
-    | ClickHouse | Nothing more: Cube passes ClickHouse short-lived credentials for the deployment's role. ClickHouse requires `CUBEJS_DB_EXPORT_BUCKET_AWS_REGION` from the previous step. |
+    | Athena | Nothing more: Athena writes with the role that runs its queries, the deployment's role or the one in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`. Of the variables in the previous step, Athena reads only `CUBEJS_DB_EXPORT_BUCKET`, and it needs the `s3://` form, such as `s3://my-export-bucket/athena`. Cube reads the bucket in the region from `CUBEJS_AWS_REGION`. |
+    | ClickHouse | Nothing more: Cube passes ClickHouse short-lived credentials for the deployment's role. |
     | Redshift | [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-export-bucket-redshift-arn]: an IAM role that is associated with your cluster and can write to the bucket. |
     | Snowflake | [`CUBEJS_DB_EXPORT_INTEGRATION`][ref-export-integration]: a [Snowflake storage integration][snowflake-docs-aws-integration] that can write to the bucket, in place of access keys. |
 
@@ -629,8 +634,10 @@ what it's for.
 Click **Test connection** in the data source settings or in **Settings →
 Pre-aggregation storage**: Cube assumes the role and shows any AWS error.
 
-Monitoring integrations and Bedrock have no such check. For monitoring
-integrations, the AWS errors appear in the
+Monitoring integrations, Bedrock and the S3 export bucket have no such check.
+**Test connection** doesn't use the export bucket, so a role that can't read
+or write it fails the first pre-aggregation build that unloads to it. For
+monitoring integrations, the AWS errors appear in the
 [Vector agent's logs][ref-vector-agent-logs]. For Bedrock, a role that Cube
 can't assume makes the chat fail with an error the first time the agent calls
 the model.
