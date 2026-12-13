@@ -456,11 +456,11 @@ dimension](#synthetic-dimensions) name. The `label` is the text viewers see.
 
 Each link has either a `url` or a `dashboard`, never both:
 
-- `url` is a SQL expression that builds the address. In a JavaScript model, it
-  can [reference][ref-references] columns and dimensions, like the [`sql`
-  parameter](#sql). In a YAML model, it can only reference a dimension, such as
-  `{google_search_url}`: build the address in that dimension, as in the example
-  below.
+- `url` is a SQL expression that builds the address. Like the [`sql`
+  parameter](#sql), it can use SQL functions and operators and
+  [reference][ref-references] columns and dimensions. In a YAML model, anything
+  other than a single dimension reference, such as `{full_name}`, requires Cube
+  v1.8.40 or newer.
 - `dashboard` is the [slug][ref-dashboard-slug] of a dashboard in the same
   deployment. The link's address is `/dashboard/<dashboard>`, with
   [`params`](#params) as its query string.
@@ -497,7 +497,7 @@ cubes:
         links:
           - name: google_search
             label: Search on Google
-            url: "{google_search_url}"
+            url: "CONCAT('https://www.google.com/search?q=', {CUBE}.full_name)"
             icon: brand-google
             primary: true
 
@@ -507,18 +507,8 @@ cubes:
         links:
           - name: send_email
             label: Write an email
-            url: "{mailto_url}"
+            url: "CONCAT('mailto:', {CUBE}.email)"
             icon: send
-
-      - name: google_search_url
-        sql: "CONCAT('https://www.google.com/search?q=', {CUBE}.full_name)"
-        type: string
-        public: false
-
-      - name: mailto_url
-        sql: "CONCAT('mailto:', {CUBE}.email)"
-        type: string
-        public: false
 ```
 
 ```javascript title="JavaScript"
@@ -533,7 +523,7 @@ cube(`users`, {
         {
           name: `google_search`,
           label: `Search on Google`,
-          url: `${google_search_url}`,
+          url: `CONCAT('https://www.google.com/search?q=', ${CUBE}.full_name)`,
           icon: `brand-google`,
           primary: true
         }
@@ -547,22 +537,10 @@ cube(`users`, {
         {
           name: `send_email`,
           label: `Write an email`,
-          url: `${mailto_url}`,
+          url: `CONCAT('mailto:', ${CUBE}.email)`,
           icon: `send`
         }
       ]
-    },
-
-    google_search_url: {
-      sql: `CONCAT('https://www.google.com/search?q=', ${CUBE}.full_name)`,
-      type: `string`,
-      public: false
-    },
-
-    mailto_url: {
-      sql: `CONCAT('mailto:', ${CUBE}.email)`,
-      type: `string`,
-      public: false
     }
   }
 })
@@ -573,8 +551,7 @@ cube(`users`, {
 #### `params`
 
 The optional `params` parameter is a list of `key` and `value` pairs that the link
-passes on. Each `value` is a SQL expression, like `url`, with the same
-restriction in YAML: it can only reference a dimension there.
+passes on. Each `value` is a SQL expression, like `url`.
 
 - For a `url` link, each pair is added to the address as a query parameter, with
   `key` as its name. The first pair starts the query string with `?`, so use

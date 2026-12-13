@@ -8,6 +8,7 @@ import type { FileContent } from '@cubejs-backend/shared';
 
 import {
   CubePropContextTranspiler,
+  linkSqlFieldsPatterns,
   transpiledFields,
   transpiledFieldsPatterns,
   TranspilerCubeResolver, TranspilerSymbolResolver
@@ -198,9 +199,9 @@ export class YamlCompiler {
           // as an undefined identifier.
           const isViewFilterMember = /^defaultFilters\.\d+\.member$/.test(fullPath);
           const isViewFilterUnless = /^defaultFilters\.\d+\.unless$/.test(fullPath);
-          if (typeof obj === 'string' && ['sql', 'sqlTable'].includes(propertyPath[propertyPath.length - 1])) {
-            return this.parsePythonIntoArrowFunction(`f"${this.escapeDoubleQuotes(obj)}"`, cubeName, obj, errorsReport);
-          } else if (typeof obj === 'string' && isViewFilterMember) {
+          const isSqlTemplate = ['sql', 'sqlTable'].includes(propertyPath[propertyPath.length - 1]) ||
+            isViewFilterMember || linkSqlFieldsPatterns.includes(p);
+          if (typeof obj === 'string' && isSqlTemplate) {
             return this.parsePythonIntoArrowFunction(`f"${this.escapeDoubleQuotes(obj)}"`, cubeName, obj, errorsReport);
           } else if (typeof obj === 'string') {
             return this.parsePythonIntoArrowFunction(obj, cubeName, obj, errorsReport);
