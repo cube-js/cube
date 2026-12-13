@@ -291,7 +291,7 @@ surface, the dashboard agent, and the embedded app.
 | --- | --- | --- |
 | `query` | `string` | The natural-language query the viewer submitted. |
 | `status` | `"submitted" \| "completed" \| "error"` | Lifecycle stage of the query. |
-| `chatId` | `string` _(optional)_ | The conversation's ID, once the conversation exists. Pass it as `chatId` to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
+| `chatId` | `string` _(optional)_ | The conversation's ID, once the conversation exists. On the `chat` surface, pass it as `chatId` to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
 | `agentId` | `string` _(optional)_ | The agent that answered, when applicable. |
 
 ```json
@@ -610,9 +610,9 @@ Events come from one of three customer-facing surfaces, reported in the envelope
 `surface` field:
 
 - `dashboard` — a [published dashboard](/embedding/iframe/dashboards).
-- `app` — the [Creator-mode app](/embedding/iframe/creator-mode) (workbooks,
+- `app` — the [Creator Mode app](/embedding/iframe/creator-mode) (workbooks,
   folders, in-app dashboards). AI chat run _inside_ the app reports `app`.
-- `chat` — the standalone [analytics chat](/embedding/iframe/analytics-chat).
+- `chat` — the standalone [Analytics Chat](/embedding/iframe/analytics-chat).
 
 ## Security
 

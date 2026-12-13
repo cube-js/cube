@@ -5,7 +5,7 @@ description: Every switch that shows, hides, or withholds a feature in an embedd
 
 Embedded surfaces can be trimmed down to the feature set you want each of your
 users to see: hide the AI chat, drop a duplicate back button, take sharing away
-from a single-tenant deployment, allow chart downloads.
+where each embed user should see only their own content, allow chart downloads.
 
 Those switches live in three configuration layers, and which layer a switch
 belongs to is not arbitrary — it follows from **what the switch answers**:
@@ -48,7 +48,7 @@ exists in exactly one of them:
 - **Account settings are the default.** Use them when the answer is the same for
   every customer you embed for.
 
-Two consequences worth internalising:
+Two consequences:
 
 - **Private embedding has no session layer.** A [private embed](/embedding/iframe/auth/private)
   carries no session token, so session settings do not exist there; only account
@@ -224,8 +224,9 @@ They follow the same rule as every other `show…` parameter: only the literal
 the chat](/embedding/iframe/analytics-chat#customize-the-chat) shows what each
 control is for.
 
-To withhold the chat entirely, set `settings.allowAi: false` in the session, or
-turn off **Allow AI features in embeds** for the account.
+To withhold the chat entirely, set `settings.allowAi: false` in the session. To
+withhold it from every embed that doesn't set `allowAi`, turn off **Allow AI
+features in embeds** for the account.
 
 ## What hiding does and does not do {#what-hiding-does-and-does-not-do}
 
@@ -278,8 +279,9 @@ wherever the embed is rendered:
 settings: { allowAi: false }
 ```
 
-**A single-tenant deployment with no sharing UI**, and a data pane pinned to
-titles rather than the model's raw identifiers:
+**A deployment where each embed user sees only their own content**, with no
+sharing UI and a data pane pinned to titles rather than the model's raw
+identifiers:
 
 ```javascript
 settings: { showWorkbookShare: false, showMemberNames: false }

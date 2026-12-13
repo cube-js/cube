@@ -4,7 +4,7 @@ description: Embed Cube Analytics Chat into your applications via iframe.
 ---
 
 <Note>
-  Iframe embedding is available on [Premium and Enterprise plans](https://cube.dev/pricing).
+  Available on [Premium and above plans](https://cube.dev/pricing).
 </Note>
 
 Embed [Analytics Chat](/docs/explore-analyze/analytics-chat) into your
@@ -19,7 +19,7 @@ Analytics Chat can be embedded with either authentication mode:
 ## Embed with private embedding
 
 Point the iframe at your deployment's chat. Replace `{deploymentId}` with the
-number after `/d/` in your deployment's URL in Cube Cloud:
+number after `/d/` in your deployment's URL in Cube:
 
 ```html
 <iframe
@@ -89,9 +89,10 @@ Only the exact string `false` hides a control, as with every other `show…`
 parameter (see [How values are
 parsed](/embedding/iframe/feature-visibility#parsing)).
 
-These parameters only hide controls. To turn AI off, set `settings.allowAi:
-false` when you generate the session, or turn off **Allow AI features in
-embeds** in [**Embed → Settings**](/embedding/iframe/feature-visibility#account-settings).
+These parameters only hide controls. To turn AI off for a session, set
+`settings.allowAi: false` when you generate it. To turn it off for every embed
+that doesn't set `allowAi`, including private embeds, turn off **Allow AI
+features in embeds** in [**Embed → Settings**](/embedding/iframe/feature-visibility#account-settings).
 
 ## Open a past conversation
 
