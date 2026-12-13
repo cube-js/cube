@@ -423,9 +423,10 @@ If a pushed change doesn't appear:
   commit SHA and webhook delivery result.
 
 For a repository connected over SSH or HTTP, Cube syncs each branch at most
-once every 30 seconds, and a push that follows another too soon doesn't start a
-build. After 30 seconds, redeliver the webhook from the Git host's webhook
-settings, or [send the request yourself][ref-import-ssh-webhooks].
+once every 30 seconds. A push that arrives less than 30 seconds after the
+branch's last sync doesn't start a build. Once those 30 seconds have passed,
+redeliver the webhook from the Git host's webhook settings, or [send the
+request yourself][ref-import-ssh-webhooks].
 
 ## Deploy with CLI
 

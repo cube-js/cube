@@ -161,17 +161,18 @@ To connect the database later, click **Set up later**.
 
 ## Check the deployment
 
-If the first build fails, click **Check logs** in the wizard to see why, or
-**Update environment variables** to fix the deployment's settings.
-
-{/* TODO: screenshot — Failed first build with the Check logs and Update environment variables buttons */}
-
-Then follow the build on the deployment's **Status** page:
+Cube builds the deployment once you finish the wizard. Follow the build on the
+deployment's **Status** page:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
+
+If the first build fails, click **Check logs** in the wizard to see why, or
+**Update environment variables** to fix the deployment's settings.
+
+{/* TODO: screenshot — Failed first build with the Check logs and Update environment variables buttons */}
 
 Once the deployment is up, query the data model in [Playground][ref-playground],
 or connect your application through the [Core Data APIs][ref-core-data-apis].
@@ -195,10 +196,11 @@ curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
   authenticates the request.
 - The `x-git-event: push` header is required. Without it, Cube doesn't pull
   the repository or list the request in the **Webhook history**.
-- `ref` names the branch to sync, in the `refs/heads/<branch>` form. Without
-  it, Cube syncs the production branch and, in **Deploy with Git** mode,
-  deploys it to production. With `ref` set to another [branch already added
-  to Cube][ref-cd-branches], Cube syncs that branch without changing production.
+- `ref` names the branch to sync, in the `refs/heads/<branch>` form, and
+  defaults to the production branch. Cube syncs only the production branch and
+  [branches already added to Cube][ref-cd-branches]. In **Deploy with Git**
+  mode, a sync of the production branch deploys it; a sync of any other branch
+  leaves production unchanged.
 
 Cube answers before it syncs the branch, with one of these status codes:
 
@@ -209,8 +211,9 @@ Cube answers before it syncs the branch, with one of these status codes:
 | `403`  | The `token` query parameter is missing or invalid                           |
 
 A `202` doesn't mean the build started. Cube syncs each branch at most once
-every 30 seconds, and an event that arrives sooner after the previous one
-still gets a `202` but starts no build. Send it again after 30 seconds.
+every 30 seconds. An event that arrives less than 30 seconds after the
+branch's last sync still gets a `202` but starts no build: send it again once
+those 30 seconds have passed.
 
 ### Check the webhook history
 
