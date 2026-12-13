@@ -442,7 +442,8 @@ The query has the measure's [`drill_members`][ref-drill-members] as dimensions,
 and filters for the measure, the original query's filters and the clicked
 values. It keeps the original query's segments. A clicked time value becomes
 the `dateRange` of its time dimension, such as the whole of February for a
-`month`. The query is `null` when the measure has no drill members.
+`month`. Without a drill query, the query is `null` when the measure has no
+drill members.
 
 ```javascript
 const resultSet = await cubeApi.load({
@@ -469,8 +470,9 @@ const rows = await cubeApi.load({ ...query, limit: 30 })
 
 To build the query of one of the measure's [drill queries][ref-drill-queries],
 pass its name: `{ drillQuery: '<name>' }`. The query then has the drill query's
-members, `order`, `limit` and filters, plus the same filters as above. When the
-measure has no drill query with that name, `drillDown` throws an error.
+members, `order` and `limit`. Its filters are the drill query's own `filters`,
+followed by the same filters as above. When the measure has no drill query with
+that name, `drillDown` throws an error.
 
 `drillDown` throws an error on a data blending or a compare date range query.
 
