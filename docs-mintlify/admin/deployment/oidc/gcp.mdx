@@ -332,6 +332,13 @@ bq update --source dataset.json <project-id>:<dataset>
 
 ## Cube Store CSPS bucket
 
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing) with the
+[Single-tenant infrastructure][ref-single-tenant] add-on.
+
+</Note>
+
 With customer-supplied pre-aggregation storage (CSPS), Cube Store keeps
 pre-aggregations in your own GCS bucket. Cube Store requests its own tokens,
 with `cube:component` set to `cube_store`.
@@ -503,5 +510,6 @@ with the token's `sub`.
 
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-byom]: /admin/ai/bring-your-own-model
+[ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket

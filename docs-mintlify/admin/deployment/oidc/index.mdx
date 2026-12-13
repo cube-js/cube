@@ -133,8 +133,9 @@ You need to be an admin.
     </Warning>
 
     Click **Create OIDC token config**, choose the **Audience type** of the
-    system you connect to, and click **Create**. For `GCP`, also paste the
-    Workload Identity Federation provider into **WIF provider audience**. For
+    system you connect to, and click **Create**. For `GCP`, create the config
+    in [Step 2 of the GCP guide][ref-gcp-step-2] instead: its **WIF provider
+    audience** is the provider that the guide's Step 1 creates. For
     `Custom`, enter a **Name** and the **Custom audience** your system expects.
     See [Token configs](#token-configs) for the other fields.
 
@@ -443,6 +444,7 @@ audience and `sub`. Your cloud records the other side:
 [ref-byom]: /admin/ai/bring-your-own-model
 [ref-oidc-snowflake]: /admin/connect-to-data/data-sources/snowflake#oidc-workload-identity
 [ref-gcp-direct]: /admin/deployment/oidc/gcp#direct-federation
+[ref-gcp-step-2]: /admin/deployment/oidc/gcp#step-2-create-the-gcp-token-config
 [ref-per-user-tokens]: /admin/deployment/oidc/per-user-tokens
 [ref-cli-tenant-update]: /reference/cli/administration#tenant-update
 [ref-cli-oidc]: /reference/cli/administration#oidc-token-configs
