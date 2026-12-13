@@ -626,7 +626,7 @@ const assertSecurityContext = (securityContext: unknown, skipAssertSecurityConte
 class TestRefreshScheduler extends RefreshScheduler {
   public declare readonly refreshGroupSnapshotUpdatedAt: LRUCache<string, number>;
 
-  public declare buildQueuePollInterval: number;
+  public declare manualBuildQueuePollInterval: number;
 
   public static readonly chainsOf: typeof RefreshScheduler.partitionChains = RefreshScheduler.partitionChains;
 
@@ -1475,13 +1475,60 @@ cubes:
     });
   });
 
+  test('A manual build that ends within the wait records the tables of its refresh group', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    const { refreshScheduler, mockDriver, serverCore, compilerApi } = setupScheduler({
+      repository: repositoryWithRefreshGroup,
+      skipAssertSecurityContext: true,
+    });
+    // A call that has to continue waiting never checks the group within the test
+    refreshScheduler.manualBuildQueuePollInterval = 10 * 60 * 1000;
+    const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-quick-build' };
+    mockDriver.refreshKeyValues = { group_version: 1, daily_version: 1, total_version: 1 };
+
+    const preAggregations = (await serverCore.getOrchestratorApi(ctx)).getQueryOrchestrator().getPreAggregations();
+    const snapshot = async () => {
+      const sqlQuery = await compilerApi.getSql(<NormalizedQuery>{ measures: ['Returns.count'], timezone: 'UTC' });
+      return preAggregations.getRefreshGroupSnapshot(PreAggregations.refreshGroupKeyDescriptions(sqlQuery.preAggregations[0])[0]);
+    };
+    const updates: Promise<void>[] = [];
+    const updateAfterJobs = refreshScheduler.updateRefreshGroupSnapshotsAfterJobs.bind(refreshScheduler);
+    const update = jest.spyOn(refreshScheduler, 'updateRefreshGroupSnapshotsAfterJobs')
+      .mockImplementation((...args) => {
+        const done = updateAfterJobs(...args);
+        updates.push(done);
+        return done;
+      });
+
+    // Calls again until one ends within the wait, so the last check comes from that call
+    for (let i = 0; ; i++) {
+      try {
+        await refreshScheduler.buildPreAggregations(ctx, {
+          timezones: ['UTC'],
+          preAggregations: [{ id: 'Orders.daily' }, { id: 'Returns.total' }],
+          forceBuildPreAggregations: false,
+          throwErrors: true,
+        });
+        break;
+      } catch (e) {
+        if ((<{ error: string }>e).error !== 'Continue wait' || i === 100) {
+          throw e;
+        }
+      }
+    }
+    await Promise.all(updates);
+
+    expect(update.mock.calls.map(args => args.slice(1))).toEqual([[['UTC'], ['Orders.etl']]]);
+    expect((await snapshot())?.refreshKeyValues).toEqual([[{ refresh_key: 1 }]]);
+  });
+
   test('A manual build that outlasts the wait records the tables of its refresh group once it ends', async () => {
     process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
     const { refreshScheduler, mockDriver, serverCore, compilerApi } = setupScheduler({
       repository: repositoryWithRefreshGroup,
       skipAssertSecurityContext: true,
     });
-    refreshScheduler.buildQueuePollInterval = 100;
+    refreshScheduler.manualBuildQueuePollInterval = 100;
     const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-manual-build' };
     mockDriver.refreshKeyValues = { group_version: 1, daily_version: 1, total_version: 1 };
     // Longer than continueWaitTimeout (1s), so the request returns while the table builds, and
@@ -1533,7 +1580,7 @@ cubes:
       repository: repositoryWithRefreshGroup,
       skipAssertSecurityContext: true,
     });
-    refreshScheduler.buildQueuePollInterval = 100;
+    refreshScheduler.manualBuildQueuePollInterval = 100;
     const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-joined-build' };
     mockDriver.refreshKeyValues = { group_version: 1, daily_version: 1, total_version: 1 };
     mockDriver.slowQueryPattern = /CREATE TABLE stb_pre_aggregations\.returns_total/;

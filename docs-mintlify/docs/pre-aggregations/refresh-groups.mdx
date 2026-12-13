@@ -175,8 +175,8 @@ store](/docs/pre-aggregations/cube-store-architecture#cache-and-queue-store). A
 run that ends while a build is still in progress records them at most once a
 minute. A build you start with **Build all** or **Build N selected** on the
 **Pre-Aggregations** page (see [Rebuild
-partitions](/admin/monitoring/pre-aggregations#rebuild-partitions)) records them
-once it finishes. Builds through the [Orchestration
+partitions](/admin/monitoring/pre-aggregations#rebuild-partitions)) checks the group
+once it finishes, within an hour of starting. Builds through the [Orchestration
 API](/reference/orchestration-api) record them when you request the status of
 their jobs (see [Keep the group's record without a refresh
 worker](#keep-the-groups-record-without-a-refresh-worker)).
@@ -241,10 +241,17 @@ current for the group's recorded `watermark`.
 ## Keep the group's record without a refresh worker
 
 Without a refresh worker, as on a Shared deployment, only builds you start
-check the group. **Build all** and **Build N selected** check it after building
-partitions of one pre-aggregation, so when a new `watermark` value rebuilds
-several pre-aggregations of the group, build each of them. To keep the group's
-record current, use Orchestration API build jobs:
+check the group. **Build all** and **Build N selected** build partitions of one
+pre-aggregation and then check the group. So when a new `watermark` value
+rebuilds several pre-aggregations of the group, click **Build all** on each of
+them:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64bc4571-3e9f-4854-a5b9-d345f5de1702/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f51281d0-6488-4030-bf21-dee484d168fe/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+</Frame>
+
+To keep the group's record current, use Orchestration API build jobs:
 
 <Steps>
 <Step title="Trigger build jobs">
@@ -286,6 +293,12 @@ check it again.
 
 ## Limitations
 
+- A build that you start with **Build all** or **Build N selected** checks the
+  group within an hour of starting, even when it's still running. If it takes
+  longer, [trigger a build
+  job](/reference/core-data-apis/rest-api/reference#triggering-jobs) with
+  `"force": false` once it finishes, and request its status, so that Cube checks
+  the group.
 - Queries served through a
   [`rollup_lambda`](/reference/data-modeling/pre-aggregations#rollup_lambda) read
   the latest tables of the rollups it references, even when those rollups are in

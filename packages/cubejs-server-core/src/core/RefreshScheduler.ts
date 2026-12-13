@@ -1109,10 +1109,9 @@ export class RefreshScheduler {
     return true;
   }
 
-  // How often, and for how long, a manual build that outlasts the wait is watched in the queue
-  protected buildQueuePollInterval = 5000;
+  protected manualBuildQueuePollInterval = 5000;
 
-  protected buildQueueTimeout = 60 * 60 * 1000;
+  protected manualBuildQueueTimeout = 60 * 60 * 1000;
 
   protected refreshGroupsOfBuild(preAggregations: ManualBuildPreAggregation[]): string[] {
     return R.uniq(preAggregations.flatMap(
@@ -1167,8 +1166,8 @@ export class RefreshScheduler {
     const tableNames = new Set(descriptions.map(({ tableName }) => tableName));
 
     try {
-      for (const deadline = Date.now() + this.buildQueueTimeout; Date.now() < deadline;) {
-        await pausePromise(this.buildQueuePollInterval);
+      for (const deadline = Date.now() + this.manualBuildQueueTimeout; Date.now() < deadline;) {
+        await pausePromise(this.manualBuildQueuePollInterval);
         const queues = await Promise.all(dataSources.map(dataSource => orchestratorApi.getPreAggregationQueueStates(dataSource)));
         if (!queues.flat().some(({ query }) => tableNames.has(query?.newVersionEntry?.table_name))) {
           break;
