@@ -547,6 +547,45 @@ const DROPPED_PARAMS = [
     }
     op.description = op.description.replace(re, repl);
   }
+  // The same refused Scheduled operations, past their prose. Their request fields and
+  // success responses describe the old behaviour (`true` resumes, the created task...),
+  // so an operation refusing every call publishes no body and only its `403`, and a
+  // pause-only update accepts just `{"isEnabled": false}`.
+  const REFUSED_OPS = [
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post', 'Scheduled tasks can no longer be created.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries', 'post', 'Report deliveries can no longer be created.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}', 'put', 'Report deliveries can no longer be edited or transferred.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume', 'post', 'Report deliveries can no longer be resumed.'],
+    ['/api/v1/deployments/{deploymentId}/notifications', 'post', 'Scheduled notifications can no longer be created.'],
+    ['/api/v1/deployments/{deploymentId}/notifications/{id}/recipients', 'post', 'Recipients can no longer be added to a scheduled notification.'],
+  ];
+  for (const [p, m, refusal] of REFUSED_OPS) {
+    const op = src.paths[p]?.[m];
+    if (!op?.responses?.['200']) {
+      console.error(`Aborting: REFUSED_OPS ${m.toUpperCase()} ${p} has no 200 response (changed upstream?)`);
+      process.exit(1);
+    }
+    delete op.requestBody;
+    op.deprecated = true;
+    op.responses = { 403: { description: refusal } };
+  }
+  for (const [name, noun] of [['UpdateScheduledTaskInput', 'task'], ['UpdateNotificationInput', 'notification']]) {
+    if (!sch[name]?.properties?.isEnabled) {
+      console.error(`Aborting: ${name}.isEnabled not found (renamed upstream?)`);
+      process.exit(1);
+    }
+    sch[name] = {
+      properties: {
+        isEnabled: {
+          type: 'boolean',
+          enum: [false],
+          description: `Send \`false\` to pause the ${noun}. Any other body returns \`403\`, and a paused ${noun} can't be resumed.`,
+        },
+      },
+      required: ['isEnabled'],
+      type: 'object',
+    };
+  }
 }
 
 // 1. Filter to v1 REST paths, normalize keys (keep the real absolute path; drop a
