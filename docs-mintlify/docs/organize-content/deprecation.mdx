@@ -1,0 +1,125 @@
+---
+title: Deprecating workbooks and dashboards
+sidebarTitle: Deprecation
+description: Mark a workbook or dashboard as deprecated, with a note and a replacement, so that everyone knows to stop using it and where to go instead.
+---
+
+When a workbook or dashboard is out of date but you don't want to delete it yet,
+mark it as deprecated. Everyone who sees it in the workspace, in search or on
+Home also sees a marker, and a deprecated dashboard shows a banner with your
+note and a link to its replacement. The workbook and its dashboard keep
+working, and nothing is deleted.
+
+{/* TODO: video — marking a dashboard as deprecated (GTM-304) */}
+
+A dashboard is the published version of a [workbook][ref-workbooks], so
+deprecating a workbook also deprecates its dashboard.
+
+## Deprecating a workbook or dashboard
+
+You need **Full access** to the workbook (see [Sharing][ref-sharing-workbooks]).
+Users without it don't see **Deprecate…** or **Edit deprecation…**. Only an
+admin can deprecate a certified workbook, and doing so removes its
+certification (see [Certification and
+deprecation][ref-certification-deprecation]).
+
+1. Open the workbook's menu in either of these places:
+   - On the **Workspace** page, the row's action menu.
+   - The **Workbook actions** menu, the down arrow after the title, on the
+     workbook's tabs, in the dashboard builder or on the published dashboard
+     (see [Rename, transfer, unpublish or delete a dashboard][ref-workbook-menu]).
+2. Select **Deprecate…**.
+3. Optionally, pick a **Replacement**: another workbook or dashboard in the
+   same deployment. Type to search by name. Workbooks with a published
+   dashboard show the dashboard icon.
+4. If the dialog names people who can open this workbook but not the
+   replacement, select **Copy sharing settings to the replacement** so that
+   they can open it. This needs **Full access** to the replacement.
+5. Optionally, write a **Note** that says why the workbook is deprecated, up
+   to 500 characters.
+6. Click **Deprecate**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/c08b7851-0b83-4f39-8871-1630d349bc4d/-/format/auto/-/quality/smart/deprecate-dialog-light.png"
+    alt="Deprecate workbook dialog with Sales overview picked as the Replacement, a Note, and the Deprecate button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/793db6ba-208e-4caf-b81d-155662ab4e46/-/format/auto/-/quality/smart/deprecate-dialog-dark.png"
+    alt="Deprecate workbook dialog with Sales overview picked as the Replacement, a Note, and the Deprecate button"
+  />
+</Frame>
+
+## Removing or editing a deprecation
+
+To undo a deprecation, open the same menus, where the item is now **Edit
+deprecation…**, and click **Remove deprecation** in the dialog. You need the
+same access as to deprecate. The marker and the banner go away, and the
+workbook, its dashboard and the replacement stay as they were. A certification
+that the deprecation removed doesn't come back: an admin has to certify the
+workbook again.
+
+To change the replacement or the note, make the change in the same dialog and
+click **Save**. The marker keeps the name of the user who first deprecated the
+workbook and the date they did it.
+
+## What everyone sees
+
+Everyone who can see a deprecated workbook sees that it is deprecated, whatever
+their access.
+
+**A banner on the dashboard.** A deprecated dashboard shows a banner under its
+header with who deprecated it and when, your note, and the replacement's name.
+**Open replacement** opens the replacement's published dashboard, or the
+replacement workbook if it has no published dashboard. Viewers who can't open
+the replacement see the banner without the replacement's name and without
+**Open replacement**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/6272ede3-490c-4971-8d06-84260255f81a/-/format/auto/-/quality/smart/deprecated-dashboard-banner-v2-light.png"
+    alt="Deprecated dashboard with the banner Deprecated by Igor Lukanin on Dec 20, 2026, its note, Use Sales overview instead, and the Open replacement button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/ca5f4f07-bce3-43b6-b71d-5c0833fa721a/-/format/auto/-/quality/smart/deprecated-dashboard-banner-v2-dark.png"
+    alt="Deprecated dashboard with the banner Deprecated by Igor Lukanin on Dec 20, 2026, its note, Use Sales overview instead, and the Open replacement button"
+  />
+</Frame>
+
+**A marker after the name.** An amber warning icon follows the workbook's name
+on the **Workspace** page, in workspace search, on Home, in the search dialog
+(**Ctrl+K** or **⌘K**), and in your [favorites][ref-favorites] on the
+**Workspace** start page and in the sidebar. Hover it to see who deprecated the
+workbook and when.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/61761c71-5e54-40f0-991e-d568515517a0/-/format/auto/-/quality/smart/workspace-marker-tooltip-v2-light.png"
+    alt="Workspace page with the deprecated marker after Legacy sales overview and its tooltip, Deprecated by Igor Lukanin on Dec 20, 2026"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/dd05fba5-5443-4c67-9030-e17d46b90033/-/format/auto/-/quality/smart/workspace-marker-tooltip-v2-dark.png"
+    alt="Workspace page with the deprecated marker after Legacy sales overview and its tooltip, Deprecated by Igor Lukanin on Dec 20, 2026"
+  />
+</Frame>
+
+**A label on the workbook.** The [workbook's header][ref-workbook-header]
+shows **Deprecated** after the **Workbook actions** menu (↓), where a certified
+workbook shows **Certified**.
+
+[Embedded dashboards][ref-embedded-dashboards] show no deprecation: no marker,
+no banner and no menu items.
+
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-workbook-header]: /docs/explore-analyze/workbooks#workbook-header
+[ref-sharing-workbooks]: /docs/organize-content/sharing#workbooks-and-dashboards
+[ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
+[ref-certification-deprecation]: /docs/organize-content/certification#certification-and-deprecation
+[ref-embedded-dashboards]: /embedding/iframe/dashboards
+[ref-favorites]: /docs/organize-content/folders#favorites
