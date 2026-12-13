@@ -58,12 +58,15 @@ keeps each deployment's pre-aggregations in its own folder there.
     your trust also pins the Cube region. If it already is one of them, leave
     it as it is.
 
-    Otherwise, change it to the first format. If trust policies or federated
-    credentials already match this token config's current `sub`, first add the
-    `sub` in the new format to them, and keep the old one for an hour: tokens
-    issued before the change stay valid that long (see
-    [Subject claim format][ref-sub-format]). Then edit the token config and set
-    **Subject claim format**.
+    Otherwise, change it to the first format. If trust already matches this
+    token config's current `sub`, make it accept the new `sub` first. On AWS,
+    add the new `sub` to the `sub` condition of each trust policy, next to the
+    old one. On Azure, a federated credential holds a single subject, so add a
+    credential with the new subject next to each existing one; these count
+    toward the limit in [Limitations](#limitations). Keep the old `sub` for an
+    hour: tokens issued before the change stay valid that long (see
+    [Subject claim format][ref-sub-format]). Then edit the token config and
+    set **Subject claim format**.
 
     <Frame>
       <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
@@ -116,10 +119,9 @@ keeps each deployment's pre-aggregations in its own folder there.
     Cube's control plane, and it uses the values in the form, so you can run
     it before you save them.
 
-    The result lists each step and says where the test ran. A failed step
-    shows the kind of failure (network, authentication, permissions or
-    configuration) and the error from your cloud. The OIDC guide for your
-    cloud lists common errors and their fixes.
+    The result lists each step, says where the test ran and shows the error
+    from your cloud for a failed step. The OIDC guide for your cloud lists
+    common errors and their fixes.
 
     {/* TODO: screenshot — Test connection result with the passed and failed steps and where the test ran */}
   </Step>
