@@ -110,8 +110,8 @@ Both tabs have the same two optional fields:
   production. Leave it empty to use the repository's default branch.
 - **Project directory (for monorepos)** is the path to the Cube project when
   it isn't at the root of the repository, such as `analytics/cube`. Cube checks
-  that the directory holds a `model` or `schema` folder, and shows *Data model
-  folder not found at this location* if it doesn't.
+  that the directory holds a `model` or `schema` folder, and shows **Data model
+  folder not found at this location** if it doesn't.
 
 ## Add the webhook
 
@@ -154,17 +154,15 @@ sources][ref-data-sources].
 If the test fails, check that the database accepts connections from Cube. The
 form lists the Cube IP addresses to allow in the database's firewall, such as
 a security group on AWS. Once the deployment is created, copy them again from
-**Settings → Configuration**; see [egress IP addresses][ref-egress-ips].
+**Settings → Data sources** → **Allow queries from these IPs**; see [egress IP
+addresses][ref-egress-ips].
 
 To connect the database later, click **Set up later**.
 
 ## Check the deployment
 
-Cube builds the project from the repository and starts the deployment, while
-the wizard shows its progress. If the first build fails, the wizard shows *We've
-encountered a problem while spinning up your deployment*. Click **Check logs**
-there to see why, or **Update environment variables** to fix the deployment's
-settings.
+If the first build fails, click **Check logs** in the wizard to see why, or
+**Update environment variables** to fix the deployment's settings.
 
 {/* TODO: screenshot — Failed first build with the Check logs and Update environment variables buttons */}
 
@@ -199,8 +197,8 @@ curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
   the repository or list the request in the **Webhook history**.
 - `ref` names the branch to sync, in the `refs/heads/<branch>` form. Without
   it, Cube syncs the production branch and, in **Deploy with Git** mode,
-  deploys it to production. A [branch already added to Cube][ref-cd-branches]
-  syncs without changing production.
+  deploys it to production. With `ref` set to another [branch already added
+  to Cube][ref-cd-branches], Cube syncs that branch without changing production.
 
 Cube answers before it syncs the branch, with one of these status codes:
 
