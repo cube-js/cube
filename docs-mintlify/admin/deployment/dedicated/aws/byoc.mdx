@@ -54,6 +54,8 @@ what Cube can do there:
 - IAM actions on roles, instance profiles and policies apply only to names that
   start with `CubeCloud` or `cubeapp-`, and on roles and instance profiles also
   `cube-store-`.
+- Service-linked roles can be created only for Amazon EKS, EKS node groups,
+  EKS Fargate and Amazon RDS.
 - S3 actions apply only to buckets whose names start with `cube-store-`.
 - Describe and list actions, and launching EC2 instances, apply to the whole
   account.
@@ -336,6 +338,7 @@ documents above as `cube-byoc-policy.json` and `cube-byoc-trust.json`, with
 your account ID in the policy, and run:
 
 ```bash
+# Replace with your AWS account ID
 export AWS_ACCOUNT_ID="123456789012"
 
 aws iam create-policy \

@@ -67,9 +67,7 @@ Cloud NAT IP addresses.
 ## Grant Cube access {#provisioning-access}
 
 Cube works in your project as its service account
-`cube-cloud-byoc-installer@cube-cloud-byoc.iam.gserviceaccount.com`. You create
-the project, enable the APIs Cube uses, and grant the service account roles in
-the project.
+`cube-cloud-byoc-installer@cube-cloud-byoc.iam.gserviceaccount.com`.
 
 ### Create a project for Cube {#step-1-create-a-dedicated-gcp-project}
 
@@ -102,7 +100,7 @@ Cube keeps DNS records in its own project and pulls container images from its
 own Artifact Registry, so you don't enable the Cloud DNS or Artifact Registry
 API in your project.
 
-Enable them in the [API Library][gcp-api-library] of the GCP console, or with
+Enable the six APIs in the [API Library][gcp-api-library] of the GCP console, or with
 `gcloud`:
 
 ```bash
