@@ -135,9 +135,9 @@ page, and the previous build keeps serving requests. Check **Resources & logs**:
 - **Pre-Aggregations warm up is still running:** building every pre-aggregation
   with a scheduled refresh is taking long. If it doesn't finish within 24 hours
   of the new build being ready, the warm-up runs out of time. To deploy without
-  waiting, turn off **Warm-up pre-aggregations before deploying API** and deploy
-  a new build: the refresh worker then builds the pre-aggregations after the new
-  build takes requests. Until it builds them, queries that new or changed
+  waiting, turn off **Warm-up pre-aggregations before deploying API**, click
+  **Apply**, and deploy a new build: the refresh worker then builds the
+  pre-aggregations after the new build takes requests. Until it builds them, queries that new or changed
   pre-aggregations would serve fail.
 
 About 24 hours after the new build is ready, the notice goes away and
