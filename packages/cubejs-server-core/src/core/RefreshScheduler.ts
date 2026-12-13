@@ -1165,20 +1165,22 @@ export class RefreshScheduler {
     const dataSources = R.uniq(descriptions.map(({ dataSource }) => dataSource || 'default'));
     const tableNames = new Set(descriptions.map(({ tableName }) => tableName));
 
-    try {
-      for (const deadline = Date.now() + this.manualBuildQueueTimeout; Date.now() < deadline;) {
-        await pausePromise(this.manualBuildQueuePollInterval);
+    for (const deadline = Date.now() + this.manualBuildQueueTimeout; Date.now() < deadline;) {
+      await pausePromise(this.manualBuildQueuePollInterval);
+
+      try {
         const queues = await Promise.all(dataSources.map(dataSource => orchestratorApi.getPreAggregationQueueStates(dataSource)));
         if (!queues.flat().some(({ query }) => tableNames.has(query?.newVersionEntry?.table_name))) {
           break;
         }
+      } catch (e: any) {
+        // A failed read says nothing about the build: keep waiting, as this is its only check
+        this.serverCore.logger('Refresh Group Snapshot Error', {
+          error: e.stack || e.toString(),
+          securityContext: context.securityContext,
+          requestId: context.requestId,
+        });
       }
-    } catch (e: any) {
-      this.serverCore.logger('Refresh Group Snapshot Error', {
-        error: e.stack || e.toString(),
-        securityContext: context.securityContext,
-        requestId: context.requestId,
-      });
     }
 
     await this.updateRefreshGroupsOfBuild(context, timezones, preAggregations);

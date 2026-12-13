@@ -1551,6 +1551,13 @@ cubes:
         return done;
       });
 
+    // A queue read that fails while the table builds doesn't end the wait
+    const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
+    const readQueue = orchestratorApi.getPreAggregationQueueStates.bind(orchestratorApi);
+    const queueRead = jest.spyOn(orchestratorApi, 'getPreAggregationQueueStates')
+      .mockRejectedValueOnce(new Error('Queue is unavailable'))
+      .mockImplementation(readQueue);
+
     // As the Build button calls it: once, without waiting for the build
     expect(await refreshScheduler.buildPreAggregations(ctx, {
       timezones: ['UTC'],
@@ -1564,6 +1571,7 @@ cubes:
     await Promise.all(updates);
 
     // One check for the group, once the build ends
+    expect(queueRead.mock.calls.length).toBeGreaterThan(1);
     expect(mockDriver.tables.some(t => t.includes('returns_total'))).toBe(true);
     expect(update.mock.calls.map(args => args.slice(1))).toEqual([[['UTC'], ['Orders.etl']]]);
     const recorded = (await snapshot())!;
