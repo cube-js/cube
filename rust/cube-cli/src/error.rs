@@ -94,6 +94,7 @@ mod tests {
             method: reqwest::Method::GET,
             path: "/api/v1/deployments".to_string(),
             detail: "unknown field".to_string(),
+            credential_rejected: false,
         });
         assert!(is_api_error(&err));
         assert!(is_api_error(&err.context("while listing deployments")));
@@ -117,6 +118,7 @@ mod tests {
                 method: reqwest::Method::GET,
                 path: "/api/v1/deployments".to_string(),
                 detail: String::new(),
+                credential_rejected: false,
             });
             assert!(is_api_error(&err), "{status} should be an API error");
         }
