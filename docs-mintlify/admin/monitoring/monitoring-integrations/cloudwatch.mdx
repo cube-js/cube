@@ -76,8 +76,8 @@ such as `s3:PutObject` on the bucket.
     [Monitoring integrations (CloudWatch, S3)][ref-oidc-aws-cloudwatch] to create a role that
     trusts your deployment and can write to the log group.
 
-    Two settings from that section matter here: the `sub` claim needs the
-    non-default `:component:` **Subject claim format**, and
+    Two settings matter here: the **Subject claim format** must include
+    `:component:` (see [Step 3][ref-oidc-aws-trust-policy]), and
     `logs:DescribeLogGroups` must be granted on `"*"`, or Vector's healthcheck
     fails at startup.
   </Step>
@@ -88,11 +88,11 @@ such as `s3:PutObject` on the bucket.
     CUBE_CLOUD_MONITORING_AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/<role-name>
     ```
 
-    Setting the role ARN turns keyless authentication on; it is the only
-    required variable.
-
-    Cube takes the region for the credential exchange from your sink's
-    `region`. Set `CUBE_CLOUD_MONITORING_AWS_REGION` only when the STS region
+    Setting the role ARN turns keyless authentication on. With a CloudWatch
+    sink, it's the only variable you need: Cube takes the region for the
+    credential exchange from the `region` of your first `aws_cloudwatch_logs`
+    sink. Also set `CUBE_CLOUD_MONITORING_AWS_REGION` when you have no
+    CloudWatch sink, such as with only an S3 sink, or when the STS region
     should differ from the sink's.
   </Step>
   <Step title="Drop the auth block from vector.toml">
@@ -137,6 +137,7 @@ such as `s3:PutObject` on the bucket.
 [ref-oidc]: /admin/deployment/oidc
 [ref-oidc-aws-cloudwatch]: /admin/deployment/oidc/aws#monitoring-integrations-cloudwatch-s3
 [ref-oidc-aws-provider]: /admin/deployment/oidc/aws#step-1-register-cube-as-an-oidc-provider-in-aws
+[ref-oidc-aws-trust-policy]: /admin/deployment/oidc/aws#step-3-build-the-trust-policy
 [ref-s3]: /admin/monitoring/monitoring-integrations/s3
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
 [ref-preagg-warmup]: /admin/deployment/warm-up
