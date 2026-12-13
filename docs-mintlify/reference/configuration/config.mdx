@@ -931,8 +931,11 @@ You may also need to configure
 
 ### `scheduled_refresh_time_zones`
 
-This option specifies a list of time zones that pre-aggregations will be built
-for. It has impact on [pre-aggregation matching][ref-matching-preaggs].
+This option lists the time zones that the refresh worker builds
+pre-aggregations for, `UTC` by default. In production, a query that a rollup
+serves fails with *No pre-aggregation partitions were built yet* if its time
+zone isn't listed, because API instances don't build pre-aggregations by
+default. See [Matching time dimensions][ref-matching-preaggs-time-dimensions].
 
 Either an array or function returning an array can be passed. Providing a function
 allows to set the time zones dynamically depending on the security context.
@@ -987,8 +990,6 @@ module.exports = {
 ```
 
 </CodeGroup>
-
-The default value is a list of a single time zone: `UTC`.
 
 This configuration option can also be set using the
 [`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones) environment variable.
@@ -1147,15 +1148,11 @@ module.exports = {
 
 </CodeGroup>
 
-This configuration option can also be set using the
-[`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`](/reference/configuration/environment-variables#cubejs_allow_ungrouped_without_primary_key) environment variable.
-
-<Info>
-
-When query pushdown in the SQL API is enabled via the `CUBESQL_SQL_PUSH_DOWN`
-environment variable, this option is enabled as well.
-
-</Info>
+This option matters only when the
+[`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`](/reference/configuration/environment-variables#cubejs_allow_ungrouped_without_primary_key)
+environment variable is `false`. The variable takes the value of
+`CUBESQL_SQL_PUSH_DOWN`, which is `true` by default, so the check is off unless
+you turn it on.
 
 ## APIs
 
@@ -1752,7 +1749,7 @@ module.exports = {
 [ref-compile-context]: /reference/data-modeling/context-variables#compile_context
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-websockets]: /recipes/core-data-api/real-time-data-fetch
-[ref-matching-preaggs]: /docs/pre-aggregations/matching-pre-aggregations
+[ref-matching-preaggs-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
 [link-snake-case]: https://en.wikipedia.org/wiki/Snake_case
 [link-camel-case]: https://en.wikipedia.org/wiki/Camel_case
 [link-github-cube-drivers]: https://github.com/cube-js/cube/tree/master/packages
