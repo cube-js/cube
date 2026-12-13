@@ -27,11 +27,13 @@ project.
 - **The data model and the configuration file** (`cube.js` or `cube.py`) come
   from the repository.
 - **The database connection** doesn't: you enter its credentials when you
-  [connect your database](#connect-your-database). Add the other variables from
-  your `.env` file in the deployment's [environment
-  variables][ref-env-vars].
-- **Docker settings** don't apply. Cube runs the API instances, the refresh
-  worker and Cube Store for you.
+  [connect your database](#connect-your-database). Add the variables your
+  configuration file or data model reads, such as API keys, to the
+  deployment's [environment variables][ref-env-vars].
+- **Self-hosting settings** don't apply. Cube runs the API instances, the
+  refresh worker and Cube Store for you, so leave out the variables that set
+  them up, such as `CUBEJS_DEV_MODE`, `CUBEJS_CUBESTORE_HOST` and
+  `CUBEJS_REFRESH_WORKER`.
 
 ## Create a deployment
 
