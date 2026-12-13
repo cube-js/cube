@@ -1,151 +1,265 @@
 ---
 title: MCP Connectors
-description: Connect external MCP servers so the agent can use their tools — search Notion, file Linear issues, query Sentry, and more — from chat.
+description: Connect external MCP servers so the agent can use their tools in chat, choose which tools it may call, and decide whose account each connector uses.
 ---
 
 <Note>
 
-MCP Connectors are available on [Premium and Enterprise plans](https://cube.dev/pricing).
+Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-MCP Connectors let the [agent](/admin/ai) use tools from external services. An
-administrator connects an external [MCP](https://modelcontextprotocol.io) server — such as
-Notion, Linear, Sentry, or Attio — and its tools become available to the agent in
-[Analytics Chat](/docs/explore-analyze/analytics-chat). The agent can then search a Notion
-workspace, file a Linear issue, look up a Sentry error, or call any tool a connected server
-exposes, alongside the data it queries from your semantic model.
+MCP Connectors let the [agent](/admin/ai) use tools from other services. You connect an
+external [MCP](https://modelcontextprotocol.io) server, such as Notion, Linear or Sentry,
+and choose which of its tools the agent may call. In
+[Analytics Chat](/docs/explore-analyze/analytics-chat), the agent can then search a Notion
+workspace, file a Linear issue or look up a Sentry error alongside the data it queries
+from your semantic model.
 
-<Note>
+A connector is one external MCP server, and each server exposes **tools**: the actions the
+agent can call, such as "search pages" or "create issue". Connectors belong to the
+organization, not to a deployment, so you set up each one once.
 
-**MCP Connectors are the inverse of the [MCP server](/docs/integrations/mcp-server).** A
-connector lets the **Cube agent reach out** to an external MCP server and call its tools.
-The MCP server lets **external MCP clients reach in** to Cube and query your data — including
-backend apps that [authenticate with an API key](/docs/integrations/mcp-server#authenticate-with-an-api-key).
-One is outbound, the other inbound — you can use either or both.
+<Info>
 
-</Note>
+MCP Connectors work in the opposite direction to the [MCP server](/docs/integrations/mcp-server).
+A connector lets the agent call an external MCP server. The MCP server lets external MCP
+clients, such as Claude or Cursor, call Cube. You can use either or both.
 
-## Concepts
+</Info>
 
-- A **connector** is a connection to one external MCP server. Each connector is configured
-  and authenticated once, at the organization level, by an administrator.
-- Each connector exposes one or more **tools** — the individual actions the agent can call
-  (for example, "search pages" or "create issue"). A single connector typically exposes
-  many tools.
-- Connectors are managed in the admin panel under **MCP connectors** and apply across the
-  organization, so every agent can use the tools you enable.
+## Add a connector from the directory {#adding-a-connector}
 
-## Adding a connector
-
-Open the admin panel and go to **MCP connectors**. You can add a connector from the
-built-in directory or connect a custom MCP server.
-
-<Frame>
-  <img
-    src="https://static.cube.dev/docs/admin/ai/mcp-connectors/mcp-connectors-page-v2.png"
-    alt="MCP connectors page with the Add custom connector and Add connector buttons and a connected custom connector"
-  />
-</Frame>
-
-### From the directory
-
-The connector directory includes vetted, first-party integrations with streamlined setup.
+The directory lists ready-made connectors for Slack, Notion, Linear, Sentry and Attio.
+They all sign in with OAuth 2.0.
 
 <Steps>
-  <Step title="Browse the directory">
-    Select **Add connector** and choose a service (for example, Notion, Linear, Sentry,
-    or Attio).
+  <Step title="Open the directory">
+    In the admin panel, go to **MCP connectors** and select **Add connector**.
+
+    <Frame>
+      <img
+        className="block dark:hidden"
+        src="https://static.cube.dev/docs/admin/ai/mcp-connectors/mcp-connectors-page-light.png"
+        alt="MCP connectors page with the Add custom connector and Add connector buttons and a connected custom connector"
+      />
+      <img
+        className="hidden dark:block"
+        src="https://static.cube.dev/docs/admin/ai/mcp-connectors/mcp-connectors-page-dark.png"
+        alt="MCP connectors page with the Add custom connector and Add connector buttons and a connected custom connector"
+      />
+    </Frame>
   </Step>
-  <Step title="Authenticate">
-    Complete the connector's authentication flow (see [Authentication](#authentication)
-    below). For OAuth-based connectors you'll be redirected to the provider to authorize
-    access.
+  <Step title="Choose a service">
+    Select the service's card, then **Connect**.
+
+    <Frame>
+      <img
+        className="block dark:hidden"
+        src="https://static.cube.dev/docs/admin/ai/mcp-connectors/connector-directory-light.png"
+        alt="Directory page of MCP connectors with the Slack, Notion, Linear, Sentry, and Attio connectors"
+      />
+      <img
+        className="hidden dark:block"
+        src="https://static.cube.dev/docs/admin/ai/mcp-connectors/connector-directory-dark.png"
+        alt="Directory page of MCP connectors with the Slack, Notion, Linear, Sentry, and Attio connectors"
+      />
+    </Frame>
   </Step>
-  <Step title="Enable tools">
-    Review the tools the connector exposes and choose which ones are available to the
-    agent. See [Choosing which tools are available](#choosing-which-tools-are-available).
+  <Step title="Authorize Cube">
+    Cube opens the service's authorization page in a pop-up window, so allow pop-ups for
+    Cube. Sign in and approve access. Cube then discovers the server's tools and allows
+    all of them.
+  </Step>
+  <Step title="Review the tools">
+    Open the connector from the list and clear the tools the agent shouldn't call. See
+    [Choose which tools the agent can call](#choosing-which-tools-are-available).
   </Step>
 </Steps>
 
-### Custom connector
+## Add a custom connector {#custom-connector}
 
-Any service that exposes a remote MCP endpoint can be connected as a custom connector.
+You can connect any service that exposes a remote MCP endpoint over HTTPS.
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/admin/ai/mcp-connectors/add-custom-connector-no-auth-v2.png"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/ai/mcp-connectors/add-custom-connector-no-auth-light.png"
+    alt="Add custom MCP connector dialog with the Connection name, Server URL, Authentication set to No authentication, and Description fields"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/ai/mcp-connectors/add-custom-connector-no-auth-dark.png"
     alt="Add custom MCP connector dialog with the Connection name, Server URL, Authentication set to No authentication, and Description fields"
   />
 </Frame>
 
-<Steps>
-  <Step title="Add a custom connector">
-    Select **Add custom connector**, then enter a **Connection name** and the server's HTTPS
-    endpoint as the **Server URL** (for example, `https://mcp.example.com/mcp`).
-  </Step>
-  <Step title="Authenticate">
-    Under **Authentication**, choose the method the server requires: **OAuth 2.0**,
-    **API key**, **Basic Auth**, **Custom header**, or **No authentication** for a server
-    that needs no credential. See [Authentication](#authentication) for how each one works.
-  </Step>
-  <Step title="Enable tools">
-    Once connected, the server's tools are discovered automatically. Choose which ones the
-    agent may call.
-  </Step>
-</Steps>
+1. On the **MCP connectors** page, select **Add custom connector**.
+2. Enter a **Connection name**. The agent sees the connector's tools under this name.
+3. Enter the server's endpoint as the **Server URL**, for example
+   `https://mcp.example.com/mcp`.
+4. Under **Authentication**, choose the method the server requires and fill in its
+   fields. See [Authentication methods](#authentication).
+5. Optionally, enter a **Description** of what the server provides. The agent doesn't
+   read it: it picks tools by the descriptions the server gives them.
+6. Select **Add connector**.
 
-## Authentication
+With an API key, Basic Auth or a custom header, Cube connects right away with the
+credential you entered. With OAuth 2.0 or no authentication, select **Connect** in the
+dialog that follows. Either way, Cube discovers the server's tools and allows all of
+them. If the connection fails, you see the server's error and can select **Retry**.
 
-Connectors authenticate to the external service in one of the following ways, depending
-on what the service supports. Prefer OAuth 2.0 when the service offers it.
+{/* TODO: screenshot — dialog shown after Add connector for an OAuth 2.0 connector, with the Connect button, and its error state with Retry */}
 
-| Method | How it works |
-|--------|--------------|
-| **OAuth 2.0** | You authorize Cube with the provider through a standard OAuth flow. The connector stores the resulting tokens and refreshes them as needed. Used by most directory connectors. |
-| **API key** | You supply an API key or access token. Cube sends it to the server as a Bearer token in the `Authorization` header. A value that already starts with a scheme, such as `Token <key>`, is sent as is. |
-| **Basic Auth** | You supply a username and password. Cube sends them to the server in an HTTP Basic `Authorization` header. |
-| **Custom header** | You supply a header name and value, such as `X-Api-Key`. Cube sends the value to the server in that header. |
-| **No authentication** | Cube connects to the server directly and sends no `Authorization` header. If Cube can't discover the server's tools, the connector stays **Not connected**, and you can select **Connect** to try again. |
+### Authentication methods {#authentication}
 
-A connector's status indicator in the connectors list shows whether it is connected.
+Choose OAuth 2.0 when the server offers it.
 
-## Choosing which tools are available
+| Method | What you enter | What Cube sends to the server |
+| --- | --- | --- |
+| **OAuth 2.0** | Nothing, unless the provider doesn't support dynamic client registration (see [below](#advanced-oauth-settings)). You authorize Cube with the provider in a pop-up window. | The access token, as a Bearer token. Cube refreshes it when it expires. |
+| **API key** | An API key or access token. | The key as a Bearer token in the `Authorization` header. A value that already starts with a scheme, such as `Token <key>`, is sent as is. |
+| **Basic Auth** | A **Username** and **Password**. | An HTTP Basic `Authorization` header. |
+| **Custom header** | A **Header name**, such as `X-Api-Key`, and a **Header value**. | The value in that header. |
+| **No authentication** | Nothing. | No credential. If Cube can't discover the server's tools, the connector stays **Not connected**. |
 
-Each connected server reports the full set of tools it exposes (shown as a count, for
-example `16 / 16`). You control which of those tools the agent is allowed to call.
-Enabling only the tools you need keeps the agent focused and limits what it can do through
-each connector.
+Only OAuth 2.0 connectors can let each user [connect their own account](#credentials).
+
+### Servers without dynamic client registration {#advanced-oauth-settings}
+
+By default, an OAuth 2.0 connector registers itself with the server's OAuth provider.
+If the provider doesn't support this dynamic client registration, create an OAuth client
+in the provider yourself and enter it when you add the connector:
+
+1. In the **Add custom MCP connector** dialog, choose **OAuth 2.0** under
+   **Authentication**, then expand **Advanced OAuth settings**.
+2. Copy the **Redirect URI** and register it as the callback URL of your OAuth client in
+   the provider.
+3. Enter the **OAuth client ID** and, if the provider issued one, the
+   **OAuth client secret**.
+
+Directory connectors don't take a client ID: Cube sets up their OAuth client for you.
+
+{/* TODO: screenshot — Add custom MCP connector dialog with OAuth 2.0 selected and Advanced OAuth settings expanded, showing Redirect URI, OAuth client ID and OAuth client secret */}
+
+## Choose which tools the agent can call {#choosing-which-tools-are-available}
+
+Allow only the tools the agent needs. This limits what it can do in each service, for
+example, reading pages but not deleting them.
+
+Open a connector from the list. Under **Tools**, select or clear the checkbox next to each
+tool, or use **Allow all** and **Disallow all**. You can see how many tools are allowed
+in the heading and in the **Tools** column of the list.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/ai/mcp-connectors/connector-tools-light.png"
+    alt="Tools section of an MCP connector's page with Allow all and Disallow all buttons and a checkbox for each tool, two of three allowed"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/ai/mcp-connectors/connector-tools-dark.png"
+    alt="Tools section of an MCP connector's page with Allow all and Disallow all buttons and a checkbox for each tool, two of three allowed"
+  />
+</Frame>
+
+## Choose whose account the agent uses {#credentials}
+
+A connector calls the external service either with the account you connected it with or
+with each user's own account. When each user connects their own account, the service
+applies that user's access and records actions under their name.
+
+On the connector's page, under **Credentials**, set
+**Use as organization service account**:
+
+- **On:** every user's tool calls use the account you connected. Connecting the connector
+  from the **MCP connectors** page or the directory turns this on. Connecting your own
+  account in chat or on **Connected accounts** doesn't change it.
+- **Off:** on an OAuth 2.0 connector, each user connects their own account before the
+  agent can use the tools for them. Users connect
+  [in chat or on **Connected accounts**](#connect-your-own-account).
+
+With the setting off, keep the connector connected. The agent offers only the tools of a
+connected connector, and the tool list you choose comes from your connection. You also
+connect your own account, like every other user, before the agent can use the tools for
+you.
+
+Above **Credentials**, under **Connection**, you can check the connector's status and
+server URL.
+
+{/* TODO: screenshot — MCP connector page with the Connection section (Status, Server URL, Authentication) and the Credentials section with the Use as organization service account toggle */}
+
+## Connect your own account {#connect-your-own-account}
+
+An OAuth 2.0 connector whose admin turned off **Use as organization service account**
+uses your own account in the external service. You connect each of these once, and the
+agent uses its tools on your behalf from then on.
+
+**In chat.** When the agent needs a connector you haven't connected, its tool call shows
+**Connect**. Select it and approve access in the pop-up window. Cube then asks the agent
+to continue, and it retries the tool.
+
+{/* TODO: screenshot — Analytics Chat with an MCP connector's tool call showing the Connect button */}
+
+**On Connected accounts.** Open **Connected accounts**, listed below **Preferences** in
+the settings sidebar. The **MCP connectors** section lists each OAuth 2.0 connector in
+your organization.
+Select **Connect** to authorize your account, **Reconnect** to authorize it again, or
+**Disconnect** to remove your own stored credentials. This **Disconnect** affects only
+you, unlike the one on the [**MCP connectors** page](#manage-connectors).
+
+| Status | What it means |
+| --- | --- |
+| **Not connected** | You haven't connected your account. |
+| **Pending** | Cube is checking the connection with your account. |
+| **Connected** | The agent can use the connector's tools on your behalf. |
+| **Error** | Cube couldn't reach the server with your credentials. You can read the error in the row. Select **Reconnect**. |
+| **Setup needed** | Your account is connected, but the agent can't use the connector yet: an admin hasn't connected it on the **MCP connectors** page, or none of its tools are allowed. Admins see a link to the connector's settings. |
+
+{/* TODO: screenshot — Connected accounts page, MCP connectors section with a connector row, its status and the Connect, Reconnect and Disconnect buttons */}
+
+## Manage connectors {#manage-connectors}
+
+To stop the agent from using a connector and keep it in the list, disconnect it. To
+remove it entirely, delete it. Both are in each row's menu on the **MCP connectors** page:
+
+- **Disconnect** removes the organization's credentials, every user's own connection and
+  the discovered tools, so you lose the connector's tool selection. You can connect it
+  again, except a Basic Auth or Custom header connector (see [Limitations](#limitations)).
+- **Delete connector** removes the connector, its organization credentials and its tool
+  settings.
+
+{/* TODO: screenshot — MCP connectors page with a connected connector's row menu open, showing Manage, Disconnect and Delete connector */}
+
+The row menu also has **Connect**, for a connector that isn't connected, and **Manage**,
+which opens the connector's page. Selecting a row does the same: it opens a connected
+connector's page and connects one that isn't connected. You can also reconnect a
+directory connector from its card in the directory.
 
 ## How the agent uses connector tools
 
-Once a connector is configured and its tools are enabled, the agent can call them in
-[Analytics Chat](/docs/explore-analyze/analytics-chat) as part of answering a request — the
-same way it queries your semantic model. The agent decides when a tool is relevant based on
-the user's request and the tool's description. If a tool requires the user to authenticate
-to the external service, the agent prompts for authorization in chat before the tool runs.
+When an MCP client asks the agent a question through the MCP server's
+[`chat`](/docs/integrations/mcp-server#deployments-and-chat) tool, the agent calls only the
+connector tools that their server marks as read-only and not destructive.
 
 ## Permissions
 
-Managing MCP Connectors requires administrator access, or a
+Adding and managing connectors requires administrator access, or a
 [custom role](/admin/users-and-permissions/custom-roles#global-permissions) with the
-**Manage MCP server and connectors** permission. Connectors apply
-across the organization; using the tools they expose is available to anyone with chat
-access, subject to the tools you enable.
+**Manage MCP server and connectors** permission. Anyone who can chat with the agent can
+use the tools you allow, within the limits of [whose account the agent uses](#credentials).
 
-## Related
+## Limitations
 
-<CardGroup cols={2}>
-  <Card title="MCP server" icon="plug" href="/docs/integrations/mcp-server">
-    Let external MCP clients connect to Cube and query your data over HTTPS.
-  </Card>
-  <Card title="Overview" icon="robot" href="/admin/ai">
-    Configure the agent that powers Cube's AI features.
-  </Card>
-  <Card title="Skills" icon="wand-magic-sparkles" href="/admin/ai/skills">
-    Package reusable, named agent workflows users can run on demand from chat.
-  </Card>
-  <Card title="Analytics Chat" icon="comments" href="/docs/explore-analyze/analytics-chat">
-    Ask questions of your data in natural language.
-  </Card>
-</CardGroup>
+- You can't edit a connector after you add it. To change its server URL, authentication
+  method or OAuth client, delete the connector and add it again.
+- After **Disconnect**, a Basic Auth or Custom header connector can't be connected again,
+  because Cube no longer has its credentials. Delete it and add it again. An API key
+  connector asks for the key when you connect it again.
+- Reconnecting a connector, from the directory or with **Connect** after **Disconnect**,
+  allows all of its tools again and turns **Use as organization service account** back on.
+  After you reconnect, review the tools and the credentials setting.
+- Turning off **Use as organization service account** on a connector that doesn't use
+  OAuth 2.0 makes every tool call fail, because only OAuth 2.0 connectors have a per-user
+  connection. Keep it on for those connectors.

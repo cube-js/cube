@@ -27,13 +27,26 @@ Before proceeding, ensure you have the following:
 First, enable SAML authentication in Cube Cloud:
 
 1. In Cube Cloud, navigate to **Admin → Settings**.
-2. On the **Authentication & SSO** tab, enable the **SAML**
+2. In the **Authentication & SSO** section, turn on the **Enable SAML**
    toggle.
 3. For a new integration, set **Audience (SP entity ID)** to the
    **Single sign-on URL** shown directly above it. This gives the AuthnRequest
    issuer and response audience one matching service provider identifier.
 4. Take note of the **Single sign-on URL** and **Audience (SP entity ID)**
    values — you'll need them when configuring the SAML integration in Okta.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/sso/saml-sso-settings-light.png"
+    alt="Authentication & SSO section with the Password authentication, Google SSO, and GitHub SSO toggles, and the SAML section with Enable SAML turned on, the Single sign-on URL, and the Audience (SP entity ID)"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/sso/saml-sso-settings-dark.png"
+    alt="Authentication & SSO section with the Password authentication, Google SSO, and GitHub SSO toggles, and the SAML section with Enable SAML turned on, the Single sign-on URL, and the Audience (SP entity ID)"
+  />
+</Frame>
 
 <Note>
 
@@ -116,11 +129,24 @@ identity provider details:
   default; see [Default role for new users](#default-role-for-new-users)
   to choose a different role.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/sso/saml-idp-settings-light.png"
+    alt="SAML section with the Upload metadata file button, the Entity ID / issuer, SSO (sign on) URL, and Certificate fields, and the Auto-provision new users toggle"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/sso/saml-idp-settings-dark.png"
+    alt="SAML section with the Upload metadata file button, the Entity ID / issuer, SSO (sign on) URL, and Certificate fields, and the Auto-provision new users toggle"
+  />
+</Frame>
+
 ## Default role for new users
 
 Auto-provisioned users — both via SAML and via [SCIM][ref-scim] — receive
 the **Viewer** role by default. To assign a different role, expand the
-**Advanced** section of the SAML configuration form and pick from
+**Advanced settings** section of the SAML configuration form and pick from
 **Default role for new users**:
 
 - **Developer**, **Explorer**, or **Viewer** — Cube's [default
@@ -171,7 +197,20 @@ To configure group-based role mapping:
    map:
    - **IdP group name** — the Okta group **display name** exactly as it
      appears in the SAML assertion (case-insensitive).
-   - **Cube Cloud role** — pick a default or [custom role][ref-custom-roles].
+   - **Cube role** — pick a default or [custom role][ref-custom-roles].
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/sso/saml-map-roles-by-group-light.png"
+    alt="Advanced settings of the SAML section with the Default role, the Map roles by group toggle, and two group mappings under Group → role"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/sso/saml-map-roles-by-group-dark.png"
+    alt="Advanced settings of the SAML section with the Default role, the Map roles by group toggle, and two group mappings under Group → role"
+  />
+</Frame>
 
 For SAML SSO, group mappings are evaluated **only when a new user is
 auto-provisioned** on first login. If any matching group resolves to a

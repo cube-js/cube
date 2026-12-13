@@ -1,43 +1,32 @@
 ---
 title: Calculating period-over-period changes
-description: Often, there's a need to calculate a period-over-period change in a metric, e.g., week-over-week or month-over-month growth of clicks, orders, revenue, etc.
+description: Compare a metric with its value in the previous period, such as month-over-month growth of orders or revenue, with a time-shift measure and a ratio.
 ---
 
 ## Use case
 
-Often, there's a need to calculate a period-over-period change in a
-metric, e.g., week-over-week or month-over-month growth of clicks, orders,
-revenue, etc.
+A period-over-period change compares a metric with its value in the previous
+period, such as month-over-month or year-over-year growth of orders or revenue.
+You can use it to show whether a metric grows or shrinks, next to the metric
+itself.
 
-<Note>
-
-This recipe compares against a single fixed interval. To let a data consumer choose the
-interval (and the rolling window) at query time, see [Configurable rolling
-windows](/recipes/data-modeling/dynamic-rolling-windows).
-
-</Note>
+To let a data consumer choose the interval at query time, see [configurable
+rolling windows][ref-dynamic-rolling-windows]. To compare periods of a retail
+or fiscal calendar, see [custom calendars][ref-custom-calendar].
 
 ## Data modeling
 
-In Cube, calculating a period-over-period metric involves the following
-steps:
-- Define a [multi-stage measure][ref-multi-stage] for the _current period_.
-- Define a [time-shift measure][link-time-shift] that references the current
-period measure and shifts it to the _previous period_.
-- Define a [calculated measure][ref-calculated-measure] that references
-these measures and uses them in a calculation, e.g., divides or subtracts them.
+The `month_over_month` cube below has two values per month, January to April
+2024, and three measures:
 
-<Warning>
-
-Multi-stage calculations are powered by Tesseract, the [next-generation data modeling
-engine][link-tesseract]. In versions before v1.7.0, it was not enabled by default.
-
-</Warning>
-
-The following data model allows to calculate a month-over-month change of
-some value. `current_month_sum` is the base measure, `previous_month_sum` 
-is a time-shift measure that shifts the current month data to the previous 
-month, and the `month_over_month_ratio` measure divides their values:
+- `current_month_sum` sums the values.
+- `previous_month_sum` is a [time-shift measure][ref-time-shift]: a
+  [multi-stage measure][ref-multi-stage] with
+  [`time_shift`][ref-time-shift-param]. It takes `current_month_sum` and shifts
+  it by one month back, so each month gets the previous month's sum.
+- `month_over_month_ratio` divides the two. Multiply by `1.0`, because some
+  databases, such as Postgres, round the result of dividing two integers down
+  to a whole number. `NULLIF` avoids division by zero.
 
 <CodeGroup>
 
@@ -74,7 +63,7 @@ cubes:
 
       - name: month_over_month_ratio
         multi_stage: true
-        sql: "{current_month_sum} / NULLIF({previous_month_sum}, 0)"
+        sql: "1.0 * {current_month_sum} / NULLIF({previous_month_sum}, 0)"
         type: number
 ```
 
@@ -116,7 +105,7 @@ cube(`month_over_month`, {
 
     month_over_month_ratio: {
       multi_stage: true,
-      sql: `${current_month_sum} / NULLIF(${previous_month_sum}, 0)`,
+      sql: `1.0 * ${current_month_sum} / NULLIF(${previous_month_sum}, 0)`,
       type: `number`
     }
   }
@@ -125,19 +114,67 @@ cube(`month_over_month`, {
 
 </CodeGroup>
 
+For year-over-year growth, set `interval` under `time_shift` to `1 year`.
+
+## Query
+
+Query the measures by month, with the [`/v1/load` endpoint][ref-load] of the
+REST (JSON) API or with the [SQL API][ref-sql-api]. Set a date range that
+covers only the months you want, here February to April. Without one, the
+result also has a January row with no previous value, and a May row whose
+previous value is April's sum:
+
+<Tabs>
+<Tab title="REST (JSON) API">
+
+```json
+{
+  "measures": [
+    "month_over_month.current_month_sum",
+    "month_over_month.previous_month_sum",
+    "month_over_month.month_over_month_ratio"
+  ],
+  "timeDimensions": [
+    {
+      "dimension": "month_over_month.date",
+      "granularity": "month",
+      "dateRange": ["2024-02-01", "2024-04-30"]
+    }
+  ]
+}
+```
+
+</Tab>
+<Tab title="SQL API">
+
+```sql
+SELECT
+  DATE_TRUNC('month', date),
+  MEASURE(current_month_sum),
+  MEASURE(previous_month_sum),
+  MEASURE(month_over_month_ratio)
+FROM month_over_month
+WHERE date >= '2024-02-01' AND date < '2024-05-01'
+GROUP BY 1
+```
+
+</Tab>
+</Tabs>
+
 ## Result
 
-When querying period-over-period measures, use a time dimension with a
-[granularity][ref-time-dimension-granularity] that matches the period — e.g.,
-`month` for month-over-month calculations:
+A ratio above 1 is growth. In February, the sum is 7 and January's is 3, so the ratio
+is 2.333: February is 133% above January.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/recipes/data-modeling/period-over-period/result.png" alt="Playground results for the month_over_month cube by month: current_month_sum, previous_month_sum and month_over_month_ratio for February to April 2024" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/data-modeling/period-over-period/result-light.png" alt="Playground results for the month_over_month cube by month: current_month_sum, previous_month_sum and month_over_month_ratio for February to April 2024" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/data-modeling/period-over-period/result-dark.png" alt="Playground results for the month_over_month cube by month: current_month_sum, previous_month_sum and month_over_month_ratio for February to April 2024" />
 </Frame>
 
-
+[ref-time-shift]: /docs/data-modeling/measures#time-shift
+[ref-time-shift-param]: /reference/data-modeling/measures#time_shift
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
-[ref-calculated-measure]: /docs/data-modeling/overview#4-using-calculated-measures
-[ref-time-dimension-granularity]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
-[link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine
-[link-time-shift]: /docs/data-modeling/measures#time-shift
+[ref-dynamic-rolling-windows]: /recipes/data-modeling/dynamic-rolling-windows
+[ref-custom-calendar]: /recipes/data-modeling/custom-calendar
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-sql-api]: /reference/core-data-apis/sql-api

@@ -181,6 +181,7 @@ export class PreAggregationLoader {
       return {
         ...result,
         refreshKeyValues,
+        ...(this.isJob && this.preAggregation.refreshGroups?.length ? { refreshGroupKeyValues: await this.getRefreshGroupKeyValues() } : {}),
         queryKey: this.isJob
           // We need to return a queryKey value for the jobed build query
           // (initialized by the /cubejs-system/v1/pre-aggregations/jobs
@@ -446,18 +447,33 @@ export class PreAggregationLoader {
       last_updated_at: new Date().getTime(),
       naming_version: 2,
     };
-    const builtStructure = versionEntries.versionEntries.some(entry => (
+    const sameStructure = versionEntries.versionEntries.filter(entry => (
       entry.table_name === this.preAggregation.tableName &&
       entry.structure_version === structureVersion &&
       this.targetTableName(entry) !== builtTableName
     ));
+    let latestBuilt: VersionEntry | undefined;
+    if (this.preAggregation.refreshGroups?.length) {
+      // Newest first; a build record means the table is being built or its build failed
+      for (const entry of sameStructure) {
+        if (!await this.preAggregations.getPreAggregationBuildStatus(this.targetTableName(entry))) {
+          latestBuilt = entry;
+          break;
+        }
+      }
+    }
 
     return {
       targetTableName: this.targetTableName(targetVersionEntry),
       refreshKeyValues: [],
       lastUpdatedAt: targetVersionEntry.last_updated_at,
       buildRangeEnd: this.preAggregation.buildRangeEnd,
-      versionStatus: builtStructure ? 'outdated' : 'missing_partition',
+      versionStatus: sameStructure.length ? 'outdated' : 'missing_partition',
+      latestBuilt: latestBuilt && {
+        targetTableName: this.targetTableName(latestBuilt),
+        lastUpdatedAt: latestBuilt.last_updated_at,
+        buildRangeEnd: latestBuilt.build_range_end,
+      },
     };
   }
 
@@ -494,6 +510,18 @@ export class PreAggregationLoader {
         (sqlQuery) => this.loadCache.keyQueryResult(sqlQuery, this.waitForRenew, this.priority(QueuePriority.Interactive))
       )
     );
+  }
+
+  /**
+   * Its refresh groups' refresh keys by group, from the same load cache as its own: the values the
+   * table's own refresh keys are checked with, read from each group's watermark as of then.
+   */
+  protected async getRefreshGroupKeyValues(): Promise<Record<string, unknown[]>> {
+    return Object.fromEntries(await Promise.all((this.preAggregation.refreshGroups || []).map(
+      async ({ id, invalidateKeyQueries }) => [id, await Promise.all(invalidateKeyQueries.map(
+        (sqlQuery) => this.loadCache.keyQueryResult(sqlQuery, this.waitForRenew, this.priority(QueuePriority.Interactive))
+      ))]
+    )));
   }
 
   protected getPartitionInvalidationKeyValues() {
@@ -537,6 +565,8 @@ export class PreAggregationLoader {
         newVersionEntry,
         requestId: this.requestId,
         invalidationKeys,
+        // Read when the version was: the same queries in the same load cache
+        refreshGroupKeyValues: this.preAggregation.refreshGroups?.length ? await this.getRefreshGroupKeyValues() : undefined,
         forceBuild: this.forceBuild,
         isJob: this.isJob,
         metadata: this.metadata,
@@ -559,7 +589,37 @@ export class PreAggregationLoader {
     return PreAggregations.targetTableName(versionEntry);
   }
 
-  public refresh(newVersionEntry: VersionEntry, invalidationKeys: InvalidationKeys, client: RefreshClient) {
+  /**
+   * Schema of the tables this pre-aggregation builds in the data source: the temp table
+   * an external one is unloaded from, or the table of one that stays there.
+   */
+  protected sourceSchema(): string {
+    return this.preAggregation.sourcePreAggregationsSchema ?? this.preAggregation.preAggregationsSchema;
+  }
+
+  /**
+   * Name of `tableName` in the data source. Table names carry the schema of the tables they
+   * are queried from, Cube Store's for an external pre-aggregation, which a data source
+   * table swaps for its own when `cubeStorePreAggregationsSchema` sets one apart.
+   */
+  protected toSourceTableName(tableName: string): string {
+    const sourceSchema = this.sourceSchema();
+    const cubeStoreSchema = this.preAggregation.cubeStorePreAggregationsSchema;
+    if (!sourceSchema || !cubeStoreSchema || sourceSchema === cubeStoreSchema) {
+      return tableName;
+    }
+    const prefix = `${cubeStoreSchema}.`;
+    return tableName.startsWith(prefix)
+      ? `${sourceSchema}.${tableName.substring(prefix.length)}`
+      : tableName;
+  }
+
+  public refresh(
+    newVersionEntry: VersionEntry,
+    invalidationKeys: InvalidationKeys,
+    client: RefreshClient,
+    refreshGroupKeyValues?: Record<string, unknown[]>,
+  ) {
     const targetTableName = this.targetTableName(newVersionEntry);
     this.updateLastTouch(targetTableName);
 
@@ -589,6 +649,12 @@ export class PreAggregationLoader {
         });
 
         try {
+          // Written by the build itself: queued callers share one build, each with its own table name.
+          // A failed write fails the build, so the cleanup below runs for it too.
+          for (const [groupId, values] of Object.entries(refreshGroupKeyValues || {})) {
+            await this.preAggregations.setRefreshGroupTableKeyValues(targetTableName, groupId, values);
+          }
+
           return await refreshStrategy.bind(this)(
             client,
             newVersionEntry,
@@ -764,7 +830,7 @@ export class PreAggregationLoader {
     dropSourceTempTable: boolean,
   ) {
     if (withTempTable) {
-      await client.createSchemaIfNotExists(this.preAggregation.preAggregationsSchema);
+      await client.createSchemaIfNotExists(this.sourceSchema());
     }
     const targetTableName = this.targetTableName(newVersionEntry);
     const queryOptions = await this.prepareWriteStrategy(
@@ -819,10 +885,12 @@ export class PreAggregationLoader {
       await this.withDropLock(`drop-temp-table:${this.preAggregation.dataSource}:${targetTableName}`, async () => {
         this.logger('Dropping source temp table', queryOptions);
 
-        const actualTables = await client.getTablesQuery(this.preAggregation.preAggregationsSchema);
-        const mappedActualTables = actualTables.map(t => `${this.preAggregation.preAggregationsSchema}.${t.table_name || t.TABLE_NAME}`);
-        if (mappedActualTables.includes(targetTableName)) {
-          await client.dropTable(targetTableName, queryOptions);
+        const sourceSchema = this.sourceSchema();
+        const sourceTableName = this.toSourceTableName(targetTableName);
+        const actualTables = await client.getTablesQuery(sourceSchema);
+        const mappedActualTables = actualTables.map(t => `${sourceSchema}.${t.table_name || t.TABLE_NAME}`);
+        if (mappedActualTables.includes(sourceTableName)) {
+          await client.dropTable(sourceTableName, queryOptions);
         }
       });
     }
@@ -845,18 +913,19 @@ export class PreAggregationLoader {
   ): Promise<QueryOptions> {
     if (withTempTable) {
       const [loadSql, params] = this.preAggregation.loadSql;
+      const sourceTableName = this.toSourceTableName(targetTableName);
 
       const query = QueryCache.replacePreAggregationTableNamesInSql(
         loadSql,
         this.preAggregationsTablesToTempTables,
       ).replace(
         this.preAggregation.tableName,
-        targetTableName
+        sourceTableName
       );
       const queryOptions = this.queryOptions(invalidationKeys, query, params, targetTableName, newVersionEntry);
       this.logExecutingSql(queryOptions);
       await saveCancelFn(client.loadPreAggregationIntoTable(
-        targetTableName,
+        sourceTableName,
         query,
         params,
         {
@@ -970,7 +1039,7 @@ export class PreAggregationLoader {
     queryOptions: QueryOptions,
     withTempTable: boolean
   ) {
-    const table = this.targetTableName(newVersionEntry);
+    const table = this.toSourceTableName(this.targetTableName(newVersionEntry));
     this.logger('Downloading external pre-aggregation', queryOptions);
 
     try {
@@ -1195,15 +1264,15 @@ export class PreAggregationLoader {
   ) {
     await this.preAggregations.addTableUsed(justCreatedTable);
 
+    // `external` tells the client is Cube Store's. Every other one is the data source's,
+    // whose schema can differ: names to keep are matched in that schema
+    const schema = external ? this.preAggregation.preAggregationsSchema : this.sourceSchema();
+    const inClientSchema = (table: string) => (external ? table : this.toSourceTableName(table));
+
     return this.withDropLock(this.dropOrphanedLockKey(external), async () => {
       this.logger('Dropping orphaned tables', { ...queryOptions, external });
-      const actualTables = await client.getTablesQuery(
-        this.preAggregation.preAggregationsSchema,
-      );
-      const versionEntries = tablesToVersionEntries(
-        this.preAggregation.preAggregationsSchema,
-        actualTables,
-      );
+      const actualTables = await client.getTablesQuery(schema);
+      const versionEntries = tablesToVersionEntries(schema, actualTables);
       const versionEntriesToSave = R.uniqBy(v => v.table_name, versionEntries);
       const structureVersionCutoff = Date.now() - this.structureVersionPersistTime * 1000;
       const structureVersionsToSave = R.uniqBy(
@@ -1213,7 +1282,7 @@ export class PreAggregationLoader {
 
       const refreshEndReached = this.preAggregations.dropPreAggregationsWithoutTouch &&
         await this.preAggregations.getRefreshEndReached();
-      const toSave =
+      const toSave = new Set((
         refreshEndReached
           ? (await this.preAggregations.tablesUsed())
             .concat(await this.preAggregations.tablesTouched())
@@ -1221,10 +1290,14 @@ export class PreAggregationLoader {
           : (await this.preAggregations.tablesUsed())
             .concat(structureVersionsToSave.map(v => this.targetTableName(v)))
             .concat(versionEntriesToSave.map(v => this.targetTableName(v)))
-            .concat([justCreatedTable]);
+            .concat([justCreatedTable])
+      )
+        // Queries read them until the refresh group moves on, newer versions or not
+        .concat(await this.preAggregations.refreshGroupSnapshotTables())
+        .map(inClientSchema));
       const toDrop = actualTables
-        .map(t => `${this.preAggregation.preAggregationsSchema}.${t.table_name || t.TABLE_NAME}`)
-        .filter(t => toSave.indexOf(t) === -1);
+        .map(t => `${schema}.${t.table_name || t.TABLE_NAME}`)
+        .filter(t => !toSave.has(t));
 
       await Promise.all(toDrop.map(table => saveCancelFn(client.dropTable(table, queryOptions))));
       this.logger('Dropping orphaned tables completed', {

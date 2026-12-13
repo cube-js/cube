@@ -2,6 +2,7 @@ use super::{TemplateGroupByColumn, TemplateOrderByColumn, TemplateProjectionColu
 use crate::cube_bridge::driver_tools::DriverTools;
 use crate::cube_bridge::sql_templates_render::SqlTemplatesRender;
 use crate::physical_plan::join::JoinType;
+use crate::planner::params_allocator::protect_identifier;
 use crate::planner::sql_templates::structs::TemplateCalcGroup;
 use crate::utils::sql_expression_scanner::is_top_level_compound;
 use convert_case::{Boundary, Case, Casing};
@@ -214,7 +215,7 @@ impl PlanSqlTemplates {
         Ok(format!(
             "{}{}{}",
             quote,
-            column_name.replace(quote.as_str(), escape),
+            protect_identifier(column_name.replace(quote.as_str(), escape)),
             quote
         ))
     }

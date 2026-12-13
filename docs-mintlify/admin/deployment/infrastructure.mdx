@@ -144,7 +144,7 @@ addresses in GCP `us-central1`:
 These cover, for example, the Git provider integration (GitHub OAuth and API
 calls), LDAP, and [your own model](/admin/ai/bring-your-own-model) calls from
 agents that run in the control plane. They are shared by all customers and
-are also listed as **Cube IPs** in your deployment settings.
+are also listed in the **Cube IPs** card in **Settings → Build & deploy**.
 
 If your GitHub organization or identity provider restricts access by IP (for
 example, a Conditional Access policy), the calls Cube makes on your behalf, such
@@ -161,8 +161,9 @@ Connections from your deployments to your data sources, and model calls from
 agents that run in a region rather than the control plane, leave from that
 region's egress IPs, not the addresses above:
 
-- **Multi-tenant and single-tenant:** copy them from the **Database Setup**
-  step when creating a deployment, or from **Settings → Configuration**.
+- **Multi-tenant and single-tenant:** copy them from **Allow connections to
+  database from Cube IPs** on the database step of the deployment wizard, or
+  from **Allow queries from these IPs** in **Settings → Data sources**.
   Multi-tenant regions share them with other customers.
 - **BYOC:** traffic leaves through your own cloud network, so allowlist the
   egress addresses you configured there.
@@ -190,7 +191,8 @@ For example, a region identifier might look like:
 Each region also has a human-readable display name that's visible in the Cube Cloud UI. For single-tenant infrastructure regions, these display names typically include the customer name and/or environment name (e.g., "Acme Corp Production (N. Virginia)" or "Acme Corp Staging (Iowa)") to help distinguish between different infrastructure instances.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region-light.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region-dark.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
 </Frame>
 
 ### Not to be confused with...

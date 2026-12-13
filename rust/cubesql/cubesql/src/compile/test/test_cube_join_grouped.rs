@@ -435,14 +435,14 @@ LIMIT 1000
     ));
 
     // Outer filter
-    assert_eq!(wrapped_sql_node.request.segments.as_ref().unwrap().len(), 1);
+    assert_eq!(wrapped_sql_node.request.segments.as_ref().unwrap().len(), 2);
     assert!(
         wrapped_sql_node.request.segments.as_ref().unwrap()[0].contains(
             r#"${KibanaSampleDataEcommerce.order_date} >= timestamptz '2022-09-16T00:00:00.000Z'"#
         )
     );
     assert!(
-        wrapped_sql_node.request.segments.as_ref().unwrap()[0].contains(
+        wrapped_sql_node.request.segments.as_ref().unwrap()[1].contains(
             r#"${KibanaSampleDataEcommerce.order_date} < timestamptz '2024-09-16T00:00:00.000Z'"#
         )
     );

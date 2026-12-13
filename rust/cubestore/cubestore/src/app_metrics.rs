@@ -174,6 +174,17 @@ pub static IN_MEMORY_COMPACTION_PENDING_PARTITIONS: Gauge =
 pub static GC_CHUNKS_DELETED: Counter = metrics::counter("cs.gc.chunks_deleted");
 pub static GC_CHUNK_DELETE_BATCHES: Counter = metrics::counter("cs.gc.chunk_delete_batches");
 
+/// Undelivered websocket results kept for a reconnecting client, sampled with the
+/// orphaned-message sweep.
+pub static WS_COMPLETE_RESULTS: Gauge = metrics::gauge("cs.http.ws.complete_results");
+pub static WS_COMPLETE_RESULTS_BYTES: Gauge = metrics::gauge("cs.http.ws.complete_results.bytes");
+/// Complete results dropped before their TTL, tagged `reason`: `max_size` evicts the oldest to
+/// fit the cap, `oversized` is a result larger than the whole cap, never kept.
+pub static WS_COMPLETE_RESULTS_EVICTED: Counter =
+    metrics::counter("cs.http.ws.complete_results.evicted");
+pub static WS_COMPLETE_RESULTS_EVICTED_BYTES: Counter =
+    metrics::counter("cs.http.ws.complete_results.evicted.bytes");
+
 /// Metastore events the scheduler lost because its channel overflowed. Lost chunk deletions
 /// are only recovered by the workers' in-memory chunk reconcile.
 pub static SCHEDULER_EVENTS_DROPPED: Counter = metrics::counter("cs.scheduler.events_dropped");
@@ -245,6 +256,10 @@ pub static REMOTE_FS_FILES_REMOVED: Counter = metrics::counter("cs.remote_fs.fil
 /// Startup warmup files that were gone by the time the pass reached them, which says how far
 /// behind its snapshot a pass ran rather than that anything is wrong.
 pub static WARMUP_MISSING: Counter = metrics::counter("cs.warmup.missing");
+
+/// `QUEUE ADD` and `QUEUE ADD_AND_RETRIEVE` items refused because their queue is at
+/// `CUBESTORE_QUEUE_MAX_SIZE`, tagged with the queue prefix
+pub static QUEUE_ADD_REFUSED: Counter = metrics::counter("cs.queue.add.refused");
 
 /// Cache Store Cache
 pub static CACHESTORE_TTL_PERSIST: Counter = metrics::counter("cs.cachestore.ttl.persist");

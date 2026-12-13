@@ -7,27 +7,46 @@ Each user can customize their Cube experience from the **Preferences** page
 (`/preferences`), accessible from the user menu. These settings are saved to your own
 account, apply across all devices, and don't affect other users in the account.
 
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/z63J_p9jf-c"
+  title="User preferences in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/preferences-page-v2-light.png" alt="Preferences page with the Appearance section: Theme, Language, Default deployment, Expand sidebar on hover, Use pointer cursors and Alternating row colors" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/preferences-page-v2-dark.png" alt="Preferences page with the Appearance section: Theme, Language, Default deployment, Expand sidebar on hover, Use pointer cursors and Alternating row colors" />
+</Frame>
+
 | Preference | Description | Default |
 | --- | --- | --- |
 | Theme | Choose between System, Light, or Dark visual theme | System |
 | Language | Choose the language for the Cube interface | English (US) |
-| Time zone | Run your queries in this time zone, so dates like "today" match your local day | Deployment default |
-| Sidebar drawer | Show only icons and expand the sidebar on hover | Off |
+| Time zone | Run your queries in this time zone, so dates like "today" match your local day | The account-wide time zone, or Deployment default |
+| Expand sidebar on hover | Slide the collapsed sidebar open while you hover it, instead of leaving it as icons | Off |
 | Pointer cursors | Use pointer cursors on interactive elements | On |
-| Code editor | Switch to the new CodeMirror-based code editor for data models | Off |
+| Code editor | Use the CodeMirror-based code editor for data models | Off |
 | New message scrolling | Automatically scroll to new messages in chat | On |
 | Alternating row colors | Highlight alternating rows in data tables | Off |
 | Default deployment | Open this deployment when you go to Cube without one in the URL | Account default |
-| Notifications | Choose whether alert, budget, comment, report delivery, sharing, access-request, dashboard review and dbt sync notifications also arrive by email | On |
+| Notifications | Choose whether alert, budget, comment, report delivery, automation, sharing, access-request, dashboard review, dbt sync, end-of-support and AI tokens notifications also arrive by email | On |
 
 ## Language
 
 The Cube interface is available in 10 languages across 12 locales (Spanish and
 Portuguese each have two regional variants). Set your language from the
-**Language** picker in the **Appearance** section of the **Preferences** page. The
-setting is per-user — it's stored on your profile and follows you across browsers and
-devices. It also determines the language of transactional emails you receive from Cube,
-such as budget alerts.
+**Language** picker in the **Appearance** section of the **Preferences** page. It also
+determines the language of transactional emails you receive from Cube, such as budget
+alerts.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/language-picker-light.png" alt="Appearance section of the Preferences page with the Language picker open, listing languages with their locale codes" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/language-picker-dark.png" alt="Appearance section of the Preferences page with the Language picker open, listing languages with their locale codes" />
+</Frame>
 
 | Language                   | Locale code |
 | -------------------------- | ----------- |
@@ -44,8 +63,6 @@ such as budget alerts.
 | Svenska (Sverige)          | `sv-SE`     |
 | Tiếng Việt (Việt Nam)      | `vi-VN`     |
 
-English (`en-US`) is the default and the fallback when no language is configured.
-
 <Info>
 
 To set the language of **embedded** Cube surfaces (dashboards, Analytics Chat, and
@@ -55,20 +72,28 @@ Creator Mode) instead, see [embedding localization](/embedding/iframe/localizati
 
 ## Time zone
 
-By default your queries run in the deployment's
-[default time zone](/docs/data-modeling/configuration#default-time-zone). If your admin has
-enabled **user time zones** and left personal time zones allowed, you can pick your own
-under **Time zone** on the **Preferences** page — so time dimensions bucket into your
-local day and `today` means your today.
+While your admin allows personal time zones, pick your own under **Time zone**, so time
+dimensions bucket into your local day and `today` means your today. Until you do, your queries run in the account-wide time
+zone your admin set, or the deployment's
+[default time zone](/docs/data-modeling/configuration#default-time-zone) when there isn't
+one.
 
-Only a zone you pick is applied; Cube never silently switches you to your browser's zone.
-If your device is somewhere else, Cube offers the detected zone as a dismissible
-suggestion rather than applying it.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/time-zone-picker-light.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/time-zone-picker-dark.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
+</Frame>
 
-Leaving it as **Deployment default** follows the account-wide zone your admin set, or the
-deployment's default time zone when there isn't one. The control is hidden when your admin
-has not enabled the feature, or has turned off personal time zones — in that case
-everyone queries in the account-wide zone.
+Cube never switches you to your device's zone on its own.
+If your device is in another zone, Cube suggests that zone, and you can accept or dismiss
+the suggestion.
+
+The first row of the picker clears your choice. When your admin has set an account-wide
+time zone, that row shows it, marked **Set by your admin**. Otherwise it's **Deployment
+default**, the deployment's default time zone.
+
+The control is hidden while your admin hasn't turned on user time zones. Your queries
+then run in the deployment's default time zone. It's also hidden while personal time
+zones aren't allowed, and your queries then run in the account-wide time zone.
 
 See [Time zones](/admin/time-zones) for what a zone changes and how dashboards carry their
 own.
@@ -95,10 +120,8 @@ admins see the **End of support**, **Model syncs** and **AI tokens** switches:
 {/* TODO: video — Preferences → Notifications, with the Skip email if already read switch and an email skipped after reading it in the Inbox (GTM-321) */}
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/preferences/notifications/notifications-section-v6.png"
-    alt="Notifications section of the Preferences page with the email switches for Alerts, Mentions in comments, Replies to comments, End of support, Report deliveries, Automations and Model syncs"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-light.png" alt="Notifications section of the Preferences page with the email switches for Alerts, Mentions in comments, Replies to comments, End of support, Report deliveries, Automations and Model syncs" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-dark.png" alt="Notifications section of the Preferences page with the email switches for Alerts, Mentions in comments, Replies to comments, End of support, Report deliveries, Automations and Model syncs" />
 </Frame>
 
 | Switch | You get an email when | Default |
@@ -108,15 +131,14 @@ admins see the **End of support**, **Model syncs** and **AI tokens** switches:
 | Replies to comments | Someone replies [in a comment thread][ref-replies] you wrote in | On |
 | End of support | A deployment's Cube version is about to reach end of support. Only admins see this switch | On |
 | Report deliveries | A [report delivery][ref-report-deliveries] you own fails or starts working again, and the delivery has **Email** notifications on. As an admin, also while a delivery's owner can't open its spreadsheet, at most once a day | On |
-| Automations | An automation fails, is paused, or works again, and its failure settings email you. Shown when automations are on for your account | On |
+| Automations | An automation fails, is paused, or works again, and its failure settings email you. | On |
 | Model syncs | A [dbt sync][ref-dbt-review] that a webhook started has changes ready to review and the dbt project has no notification list, or a webhook dbt sync starts failing, with or without a list. Only admins see this switch | On |
 | Shared with you | Someone [shares][ref-sharing] a workbook, a folder, or a chat with you, or approves your access request | On |
 | Access requests | Someone [requests access][ref-request-access] to an item you can share, or declines your request | On |
 | AI tokens | An automatic AI tokens top-up fails. Only admins see this switch | On |
 | Dashboard reviews | Someone [requests your review][ref-reviews] of a dashboard, or comments on, approves, requests changes to, or publishes a review you take part in | On |
 
-A switch saves as soon as you change it. Turning a switch off stops the email
-only; the notification still arrives in your inbox.
+A switch saves as soon as you change it.
 
 You can also turn a switch off from the email itself. The link at the bottom of
 each email, such as **Unsubscribe from Mentions in comments emails**, turns off
@@ -149,10 +171,8 @@ menu or choose **Mark all read**. Opening the comment or the item from
 somewhere else does not. All other emails go out at once.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/preferences/notifications/notifications-section-v6-skip-email.png"
-    alt="Rest of the Notifications section with the Shared with you, Access requests, AI tokens and Dashboard reviews switches, and the Skip email if already read switch"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-skip-email-light.png" alt="Rest of the Notifications section with the Shared with you, Access requests, AI tokens and Dashboard reviews switches, and the Skip email if already read switch" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-skip-email-dark.png" alt="Rest of the Notifications section with the Shared with you, Access requests, AI tokens and Dashboard reviews switches, and the Skip email if already read switch" />
 </Frame>
 
 The switch is on by default. Turn it off to get each email as soon as the

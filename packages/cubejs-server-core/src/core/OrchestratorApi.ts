@@ -155,8 +155,7 @@ export class OrchestratorApi {
 
         if (query.scheduledRefresh) {
           throw {
-            error: 'Continue wait',
-            stage: null
+            error: 'Continue wait'
           };
         }
 
@@ -180,8 +179,7 @@ export class OrchestratorApi {
         }
 
         throw {
-          error: 'Continue wait',
-          stage: await this.orchestrator.queryStage(query)
+          error: 'Continue wait'
         };
       }
 
@@ -325,6 +323,10 @@ export class OrchestratorApi {
       preAggregationsSchema,
       context.requestId
     );
+  }
+
+  public getRefreshGroupPartitionStatuses(partitions: Parameters<QueryOrchestrator['getRefreshGroupPartitionStatuses']>[0]) {
+    return this.orchestrator.getRefreshGroupPartitionStatuses(partitions);
   }
 
   public getPreAggregationPreview(context: RequestContext, preAggregation: PreAggregationDescription) {

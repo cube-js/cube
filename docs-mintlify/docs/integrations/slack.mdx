@@ -29,15 +29,16 @@ Once connected, the admin selects:
 - An **agent** that will respond to questions in Slack.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/integrations/slack/slack-integration-configuration.png" alt="Slack integration page with the connected workspace and the Configuration panel, where you pick the deployment and the agent" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/slack/slack-integration-configuration-light.png" alt="Slack integration page with the connected workspace and the Configuration panel, where you pick the deployment and the agent" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/slack/slack-integration-configuration-dark.png" alt="Slack integration page with the connected workspace and the Configuration panel, where you pick the deployment and the agent" />
 </Frame>
 
 ## Notifications
 
-A [dashboard delivery or alert][ref-dashboard-deliveries] can post a dashboard
-screenshot to any number of Slack channels, alongside or instead of its emails.
-See [Slack channels][ref-slack-channels] for connecting your workspace and
-picking the channels.
+To post a dashboard to Slack on a schedule, use the **Deliver a dashboard**
+template in [Automations](/docs/explore-analyze/automations/create). Existing
+[dashboard deliveries and alerts][ref-dashboard-deliveries] continue posting
+to their saved channels.
 
 ## Slack Agent
 
@@ -103,5 +104,4 @@ Slack Agent is in active development. The following limitations apply:
 
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
 [ref-dashboard-deliveries]: /docs/explore-analyze/dashboard-deliveries
-[ref-slack-channels]: /docs/explore-analyze/dashboard-deliveries#slack-notifications
 [ref-rules]: /admin/ai/rules

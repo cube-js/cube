@@ -1,0 +1,47 @@
+cubes:
+  - name: orders
+    sql: "SELECT * FROM wide_series_orders"
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: created_at
+        type: time
+        sql: created_at
+    measures:
+      - name: count
+        type: count
+      - name: amount
+        type: sum
+        sql: amount
+      - name: trailing_7d_amount
+        type: sum
+        sql: amount
+        rolling_window:
+          trailing: 7 day
+      - name: cumulative_count
+        type: count
+        rolling_window:
+          trailing: unbounded
+    pre_aggregations:
+      - name: daily_external
+        type: rollup
+        external: true
+        measures:
+          - count
+          - amount
+          - trailing_7d_amount
+          - cumulative_count
+        time_dimension: created_at
+        granularity: day
+      - name: hourly_external
+        type: rollup
+        external: true
+        measures:
+          - count
+          - amount
+          - trailing_7d_amount
+          - cumulative_count
+        time_dimension: created_at
+        granularity: hour

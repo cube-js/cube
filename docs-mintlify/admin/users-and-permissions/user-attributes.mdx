@@ -7,21 +7,49 @@ User attributes allow you to implement row-level security by filtering data base
 
 ## Creating User Attributes
 
-1. Go to **Admin → Attributes**
-2. Click to create a new attribute
+1. Go to **Admin → Attributes**.
+2. Click **Create user attribute**.
 3. Configure the attribute:
-   - Set a name
-   - Choose the type
-   - Optionally set a default value
-   - Optionally set a display name
+   - Set a **Name**. It can contain only letters, numbers, and underscores.
+   - Optionally, set a **Display name**.
+   - Choose the **Type**: String, Number, Boolean, String Array, or Number Array.
+   - Optionally, add a **Description** and a **Default value**.
+4. Click **Create**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/user-attributes/create-attribute-dialog-light.png"
+    alt="Create user attribute dialog with the Name, Display name, Type, Description, and Default value fields"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/user-attributes/create-attribute-dialog-dark.png"
+    alt="Create user attribute dialog with the Name, Display name, Type, Description, and Default value fields"
+  />
+</Frame>
 
 ## Setting User Attribute Values
 
 User attributes can be set on a per-user basis:
 
-1. Go to the user's page
-2. Locate the attributes section
-3. Set the desired attribute value (e.g., setting city to "Los Angeles")
+1. Go to **Admin → Users** and click the user.
+2. Find the attribute in the **User attributes** section.
+3. Enter the value, for example, `Los Angeles` for `city`. The value is saved when
+   you leave the field.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/user-attributes/user-attribute-value-light.png"
+    alt="User attributes section of a user page with the City attribute set to Los Angeles"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/user-attributes/user-attribute-value-dark.png"
+    alt="User attributes section of a user page with the City attribute set to Los Angeles"
+  />
+</Frame>
 
 ## Implementing Row-Level Access Policy
 

@@ -1,23 +1,20 @@
 ---
 title: Extending cubes and views
-description: Use extends on cubes and views to inherit and merge members from a parent so shared measures, dimensions, joins, and includes stay defined once.
+description: Define shared members, joins and settings once in a parent cube or view, and reuse them in child cubes and views with extends.
 ---
 
-The `extends` parameter, supported for [cubes][ref-cube-extends] and
-[views][ref-view-extends], allows you to create a _child_ cube (or a view) that reuses
-all declared members of a _parent_ cube (or a view). This helps build reusable data models.
+With [`extends`][ref-cube-extends], a _child_ cube reuses everything that a
+_parent_ cube declares: its measures, dimensions, segments, joins,
+pre-aggregations and other parameters. The child adds its own members on top
+and replaces the ones it redefines. So shared logic lives in one place, the
+parent, and each change to it reaches every child. A view can
+[extend another view](#extending-views) in the same way.
 
-Cubes declare members such as measures, dimensions, and segments. When a child cube extends
-the parent cube, lists of measures, dimensions, and segments are merged.
-For example, if the parent cube defines the `a` measure and the child cube defines the `b`
-measure, the resulting cube will have both measures `a` and `b`.
+## Extend a cube {#extend-a-cube}
 
-The usual pattern is to extract common measures, dimensions, and joins into
-the parent cube and then extend from it. This helps prevent code duplication
-and makes code easier to maintain and refactor.
-
-In the example below, the `base_events` cube defines the common events measures,
-dimensions, and a join to the `users` cube:
+Put the members, joins and settings that several cubes share into a parent
+cube. Here, `base_events` defines a `count` measure, the `id` and `timestamp`
+dimensions, and a join to `users`:
 
 <CodeGroup>
 
@@ -36,6 +33,11 @@ cubes:
         type: count
 
     dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
       - name: timestamp
         sql: time
         type: time
@@ -59,6 +61,12 @@ cube(`base_events`, {
   },
 
   dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
     timestamp: {
       sql: `time`,
       type: `time`
@@ -69,17 +77,10 @@ cube(`base_events`, {
 
 </CodeGroup>
 
-<Info>
-
-It’s important to use the [`CUBE` variable][ref-cube-variable] when referencing members
-and columns of the cube. Not specifying the cube name or using `${base_events}` does not
-work when the cube is extended.
-
-</Info>
-
-The `product_purchases` and `page_views` cubes are extended from `base_events`
-and define only the specific dimensions: `product_name` for product purchases
-and `page_path` for page views.
+Then set `extends` to the parent's name in each child cube. In YAML, the value
+is the name; in JavaScript, it's a reference to the cube. The child declares
+only what's specific to it. Here, `product_purchases` and `page_views` read
+from their own tables and add one dimension each:
 
 <CodeGroup>
 
@@ -132,24 +133,81 @@ cube(`page_views`, {
 
 </CodeGroup>
 
-## Extending views
+As a result, `product_purchases` has the `count`, `id`, `timestamp` and
+`product_name` members and joins to `users`. A query on it reads the
+`product_purchases` table. The parent and each child are separate cubes, and
+you can query each of them.
 
-A child view that extends a parent view gets these items from the parent view:
+A child cube can itself be a parent: a cube that extends `product_purchases`
+gets the members of both `product_purchases` and `base_events`. The parent and
+the child can be in different files and use different syntaxes, YAML or
+JavaScript.
+
+Extend cubes from cubes and views from views. A view can't extend a cube.
+
+## What a child cube inherits {#what-a-child-cube-inherits}
+
+**A redefined member replaces the parent's member as a whole.** Cube doesn't
+merge their parameters. For example, if the parent's `status` dimension has a
+`title` and the child redefines `status` with only `sql` and `type`, the
+child's `status` has no `title`. A redefined member must be of the same kind:
+a child measure named like a parent dimension is a compile error.
+
+For each parameter, a child cube combines its own value with the parent's:
+
+| Parameter | What the child cube gets |
+| --- | --- |
+| `measures`, `dimensions`, `segments`, `hierarchies`, `member_sets`, `pre_aggregations` | The parent's items and its own. An item of its own replaces the parent's item with the same name. |
+| `joins` | The parent's joins and its own. A join of its own to a cube that the parent joins without an alias replaces the parent's join. Redeclaring an aliased join is a compile error (see [Limitations](#limitations)). |
+| `access_policy` | The parent's policies and its own. |
+| `sql_table`, `sql` | The parent's, unless the child sets either of them. |
+| Any other parameter, such as `title`, `description`, `public`, `data_source` or `refresh_key` | The parent's value, unless the child sets its own. So give each child its own `title` and `description`, and set `public: true` on a child of a hidden parent. |
+
+## How references work in a child cube {#references}
+
+A reference that names the parent cube keeps pointing to the parent, so it
+breaks in each child. In any cube that you extend, reference its own columns
+with [`{CUBE}.column`][ref-cube-variable] or the bare column name, and its
+members with `{CUBE.member}` or the bare member name:
+
+- Cube checks column references when it compiles the data model, so
+  `{base_events}.time` in the parent is a compile error in each child.
+- A member reference such as `{base_events.count}` makes Cube join the parent
+  into each query on the child. The child doesn't join to the parent, so these
+  queries fail with `Can't find join path`.
+
+Cube evaluates each inherited member in the child cube, as if the child had
+declared it. So these references in the parent's code point to the child:
+
+- `{CUBE}` is the child cube. `{CUBE}.user_id` in the inherited join reads
+  the `user_id` column of `product_purchases`.
+- A column without a cube name, such as `time` in the `timestamp` dimension,
+  is read from the child's table.
+- A reference to a member by its name, such as `{count}`, points to the
+  child's member. If the child redefines `count`, inherited measures that
+  reference `{count}` use the child's definition.
+
+## Extend a view {#extending-views}
+
+With [`extends`][ref-view-extends], a child view gets these items from the
+parent view:
 
 - The [`cubes`][ref-view-cubes] includes. The child view's own `cubes` items are
   added to them.
-- The view's own [measures][ref-view-measures] and
-  [dimensions][ref-view-dimensions], defined on the parent view.
+- The [measures][ref-view-measures] and [dimensions][ref-view-dimensions]
+  that the parent view defines itself.
 - The [folders][ref-view-folders]. The child view's own folders are added to
   them.
 - The [access policies][ref-view-access-policy]. The child view's own policies
-  are added to them; they do not replace the parent's.
+  are added to them.
 - Each other parameter that the child view does not set, such as `public` and
   `description`.
 
 In the example below, `sales_overview` gets `orders_total_amount`,
 `orders_count` and `average_order_value` from `orders_base`, and adds
-`orders_status`:
+`orders_status`. In the view's own `average_order_value` measure,
+`{CUBE.orders_total_amount}` references the view's member by its name in the
+view, with the `orders_` prefix:
 
 <CodeGroup>
 
@@ -217,25 +275,30 @@ view(`sales_overview`, {
 
 </CodeGroup>
 
-A child view cannot remove an inherited member. To reuse a multi-fact measure
-that only a view defines, and for the limits of view inheritance, see [Reusing a
-view measure across views][ref-recipe-reuse-view-measures].
+To reuse a multi-fact measure that only a view defines, see [Reusing a view
+measure across views][ref-recipe-reuse-view-measures].
 
-## Usage with `FILTER_PARAMS`
+## Use `FILTER_PARAMS` in a parent cube {#usage-with-filter_params}
 
-If the parent cube is using [`FILTER_PARAMS`][ref-schema-ref-cube-filter-params]
-in any `sql` parameter, then child cubes can accomodate to that in two ways.
+[`FILTER_PARAMS`][ref-filter-params] names a cube and a member, such as
+`FILTER_PARAMS.base_events.timestamp` in the parent's `sql`. A child cube
+that sets neither `sql_table` nor `sql` inherits that `sql` unchanged, so a
+filter on the child's `timestamp` doesn't reach it: the parent's
+`FILTER_PARAMS` renders as `1 = 1`. You can handle this in two ways.
 
-First, the `sql` parameter can be overridden in each child cube:
+Set `sql` in each child cube to the query for that child's rows, with
+`FILTER_PARAMS` that name the child. The child's `sql` replaces the inherited
+one, so it can read any table:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: product_purchases
+    extends: base_events
     sql: |
       SELECT *
-      FROM events
+      FROM product_purchases
       WHERE {FILTER_PARAMS.product_purchases.timestamp.filter('time')}
 
     # ...
@@ -243,10 +306,11 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`product_purchases`, {
+  extends: base_events,
   sql: `
     SELECT *
-    FROM events
-    WHERE ${FILTER_PARAMS.product_purchases.timestamp.filter("time")}
+    FROM product_purchases
+    WHERE ${FILTER_PARAMS.product_purchases.timestamp.filter(`time`)}
   `,
 
   // ...
@@ -255,9 +319,10 @@ cube(`product_purchases`, {
 
 </CodeGroup>
 
-Alternatively, all filters can be put inside the parent cube and referenced
-in the child cubes using `AND`. The unused filters will be rendered to `1 = 1`
-in the SQL query:
+If the children read the parent's table and set neither `sql_table` nor
+`sql`, you can instead put the filters for every cube into the parent's `sql`,
+joined with `AND`. A filter on a cube that the query doesn't filter renders as
+`1 = 1`, so only the queried cube's filter applies:
 
 <CodeGroup>
 
@@ -281,9 +346,9 @@ cube(`base_events`, {
     SELECT *
     FROM events
     WHERE
-      {$FILTER_PARAMS.base_events.timestamp.filter('time')} AND
-      {$FILTER_PARAMS.product_purchases.timestamp.filter('time')} AND
-      {$FILTER_PARAMS.page_views.timestamp.filter('time')}
+      ${FILTER_PARAMS.base_events.timestamp.filter(`time`)} AND
+      ${FILTER_PARAMS.product_purchases.timestamp.filter(`time`)} AND
+      ${FILTER_PARAMS.page_views.timestamp.filter(`time`)}
   `,
 
   // ...
@@ -292,6 +357,18 @@ cube(`base_events`, {
 
 </CodeGroup>
 
+## Limitations
+
+- A child cube can't remove a member, join or pre-aggregation that it
+  inherits. To hide an inherited member, redefine it in the child with its
+  full definition and `public: false`.
+- A child cube can't redeclare a join that the parent declares with an
+  [`alias`][ref-join-alias]: it's a compile error. Give the child's join a
+  different alias.
+- A child view can't remove an inherited member, and `excludes` doesn't apply
+  to inherited members. Keep the parent view to the members that every child
+  view needs, as in [Reusing a view measure across
+  views][ref-recipe-view-trade-off].
 
 [ref-cube-extends]: /reference/data-modeling/cube#extends
 [ref-view-extends]: /reference/data-modeling/view#extends
@@ -301,5 +378,7 @@ cube(`base_events`, {
 [ref-view-folders]: /reference/data-modeling/view#folders
 [ref-view-access-policy]: /reference/data-modeling/view#access_policy
 [ref-recipe-reuse-view-measures]: /recipes/data-modeling/reusing-view-measures
-[ref-schema-ref-cube-filter-params]: /reference/data-modeling/context-variables#filter_params
+[ref-recipe-view-trade-off]: /recipes/data-modeling/reusing-view-measures#trade-off-the-child-view-gets-all-members-of-the-base-view
+[ref-filter-params]: /reference/data-modeling/context-variables#filter_params
 [ref-cube-variable]: /docs/data-modeling/concepts/syntax#cube-variable
+[ref-join-alias]: /reference/data-modeling/joins#alias

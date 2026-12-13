@@ -350,7 +350,7 @@ fn extract_projections_and_havings(
             for e in expr {
                 match e {
                     Expr::Alias(Alias {
-                        expr: box Expr::Column(c),
+                        expr: Expr::Column(c),
                         relation: _,
                         name: _,
                     })
@@ -359,7 +359,7 @@ fn extract_projections_and_havings(
                         input_columns.push(fi);
                     }
                     Expr::Alias(Alias {
-                        expr: box Expr::ScalarFunction(ScalarFunction { func, args }),
+                        expr: Expr::ScalarFunction(ScalarFunction { func, args }),
                         relation: _,
                         name: _,
                     })

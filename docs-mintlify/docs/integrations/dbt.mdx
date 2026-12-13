@@ -147,10 +147,8 @@ Whichever method you use, the secret is stored encrypted and resolved server-sid
 at pull time — your Git credentials never reach the browser.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-v2.png"
-    alt="dbt project card in Settings → Data sources with the HTTPS token method selected and the Repository URL, Access token and Project path fields"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-light.png" alt="dbt project card in Settings → Data sources with the HTTPS token method selected and the Repository URL, Access token and Project path fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-dark.png" alt="dbt project card in Settings → Data sources with the HTTPS token method selected and the Repository URL, Access token and Project path fields" />
 </Frame>
 
 </Step>
@@ -570,10 +568,8 @@ The dbt settings card shows the exact REST endpoint for your deployment if your
 pipeline calls the API directly.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/dbt/trigger-via-api.png"
-    alt="Trigger via API section of the dbt settings card with the Endpoint (POST) URL and its copy button"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/trigger-via-api-light.png" alt="Trigger via API section of the dbt settings card with the Endpoint (POST) URL and its copy button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/trigger-via-api-dark.png" alt="Trigger via API section of the dbt settings card with the Endpoint (POST) URL and its copy button" />
 </Frame>
 
 The [Cube CLI](/reference/cli#dbt-sync) parses and uploads the manifest, then can
@@ -735,10 +731,8 @@ signature, de-duplicated (redeliveries and no-op ref changes are ignored), and s
 to the branch you're syncing.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/dbt/automated-sync-webhook.png"
-    alt="Automated sync webhook section of the dbt settings card with the Callback URL and the Regenerate secret button"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/automated-sync-webhook-light.png" alt="Automated sync webhook section of the dbt settings card with the Callback URL and the Regenerate secret button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/automated-sync-webhook-dark.png" alt="Automated sync webhook section of the dbt settings card with the Callback URL and the Regenerate secret button" />
 </Frame>
 
 #### Skip unchanged webhook syncs
@@ -759,10 +753,8 @@ To create a review branch for every push instead, turn the option off:
 3. Click **Save dbt settings**.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/dbt/skip-unchanged-webhook-syncs-v2.png"
-    alt="Review notifications section of the dbt settings card with the Notification emails field and Skip unchanged webhook syncs checked"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/skip-unchanged-webhook-syncs-light.png" alt="Review notifications section of the dbt settings card with the Notification emails field and Skip unchanged webhook syncs checked" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/skip-unchanged-webhook-syncs-dark.png" alt="Review notifications section of the dbt settings card with the Notification emails field and Skip unchanged webhook syncs checked" />
 </Frame>
 
 Settings saved with the option cleared keep it off, including settings saved while
@@ -846,10 +838,8 @@ Click a row to see its details: the **dbt ref** of a sync pinned to a ref, the
 failed sync, and the duration of each step.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/dbt/sync-history-v2.png"
-    alt="Sync history section of the dbt settings card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/sync-history-light.png" alt="Sync history section of the dbt settings card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/sync-history-dark.png" alt="Sync history section of the dbt settings card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations" />
 </Frame>
 
 To read the same history from the command line, run `cube dbt history DEPLOYMENT_ID`.

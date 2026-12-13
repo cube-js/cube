@@ -18,6 +18,7 @@ export default defineConfig({
     environment: 'jsdom',
     exclude: ['dist/**', 'node_modules/**'],
     coverage: {
+      enabled: process.env.CUBE_TEST_COVERAGE !== 'false',
       provider: 'v8',
       reportsDirectory: 'coverage',
       include: ['src/**/*.{ts,tsx}'],

@@ -1743,6 +1743,30 @@ describe('Cube RBAC Engine', () => {
       // order_open should return all values since it has no access policy
       expect(result.rawData()).toMatchSnapshot('orders_open_rest');
     });
+
+    // A filter adds no column to the result, so the hidden member check on the
+    // result doesn't cover it: the access policy has to deny the query itself
+    test('filter on a hidden cube member next to a member of its view', async () => {
+      const viewOnly = await client.load({
+        measures: ['orders_view.count'],
+      });
+      expect(Number(viewOnly.rawData()[0]['orders_view.count'])).toBeGreaterThan(0);
+
+      const filters: Query['filters'][] = [
+        [{ member: 'orders.id', operator: 'equals', values: ['10'] }],
+        [{ member: 'orders.id', operator: 'gte', values: ['10'] }],
+        [{ member: 'orders.id', operator: 'set' }],
+        [{ or: [{ member: 'orders.id', operator: 'equals', values: ['10'] }] }],
+      ];
+      const counts = await Promise.all(filters.map(async (queryFilters) => {
+        const filtered = await client.load({
+          measures: ['orders_view.count'],
+          filters: queryFilters,
+        });
+        return filtered.rawData().reduce((sum, row) => sum + Number(row['orders_view.count']), 0);
+      }));
+      expect(counts).toEqual([0, 0, 0, 0]);
+    });
   });
 });
 

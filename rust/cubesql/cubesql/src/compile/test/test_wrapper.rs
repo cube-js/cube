@@ -2549,7 +2549,7 @@ GROUP BY
     let dimension = &dimensions[0];
     assert!(dimension.contains(".day"));
     let segments = request.segments.unwrap();
-    assert_eq!(segments.len(), 1);
+    assert_eq!(segments.len(), 2);
     let segment = &segments[0];
     assert!(segment.contains(".day"));
 }
@@ -8136,7 +8136,7 @@ GROUP BY 1, 2
 }
 
 /// A conjunct over a scalar subquery column can't go below `Subquery`. It must stay in the
-/// same Filter as the `IN`, so the wrapper still pushes both down as one SQL segment.
+/// same Filter as the `IN`, so the wrapper still pushes both down as SQL segments.
 #[tokio::test]
 async fn test_wrapper_in_and_scalar_subquery_keeps_member_filters() {
     if !Rewriter::sql_push_down_enabled() {
@@ -8197,12 +8197,12 @@ GROUP BY 1, 2
         }])
     );
     let segments = request.segments.unwrap();
-    assert_eq!(segments.len(), 1);
+    assert_eq!(segments.len(), 2);
     assert!(
         segments[0].contains("${KibanaSampleDataEcommerce.notes} IN (SELECT")
-            && segments[0].contains(") > 0"),
-        "IN and scalar subquery stay one SQL segment: {}",
-        segments[0]
+            && segments[1].contains(") > 0"),
+        "IN and scalar subquery are SQL segments: {:?}",
+        segments
     );
 }
 
@@ -9018,5 +9018,53 @@ async fn test_wrapper_source_pre_aggregations_explain() {
         ),
         "the scan runs in the data source over both rollups:\n{}",
         plan
+    );
+}
+
+/// Grouping again by the same columns makes a plan an input of its own class, which must
+/// not make the rewrite nest wrapped selects without end
+#[tokio::test]
+async fn test_wrapper_regroup_by_same_columns() {
+    init_testing_logger();
+
+    let query_plan = convert_select_to_query_plan(
+        "SELECT dim_str0 FROM (SELECT dim_str0 FROM MultiTypeCube GROUP BY 1) t GROUP BY dim_str0"
+            .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+    let logical_plan = query_plan.as_logical_plan();
+    assert_eq!(
+        logical_plan.expect_root_cube_scan().request.dimensions,
+        Some(vec!["MultiTypeCube.dim_str0".to_string()])
+    );
+}
+
+#[tokio::test]
+async fn test_wrapper_rejects_watermark_param_literal() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let context = TestContext::new(DatabaseProtocol::PostgreSQL).await;
+
+    // Cube would replace the literal's param with a refresh group's watermark
+    let error = context
+        .convert_sql_to_cube_query(
+            r#"
+            SELECT CONCAT(customer_gender, '__cube_watermark__:KibanaSampleDataEcommerce.etl') AS w
+            FROM KibanaSampleDataEcommerce
+            GROUP BY 1
+            "#,
+        )
+        .await
+        .expect_err("a literal that looks like a watermark param should fail");
+    assert!(
+        error
+            .to_string()
+            .contains("A query value can't start with '__cube_watermark__:'"),
+        "unexpected error: {}",
+        error
     );
 }

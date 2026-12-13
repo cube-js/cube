@@ -157,6 +157,7 @@ export function hasPreAggregationsEnvVars(dataSource: string = 'default'): boole
       'CUBEJS_PRE_AGGREGATIONS_BUILDER',
       'CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME',
       'CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH',
+      'CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER',
     ]);
 
     for (const key of Object.keys(process.env)) {
@@ -477,6 +478,12 @@ const variables: Record<string, (...args: any) => any> = {
     .default('false')
     .asEnum(['exit', 'log', 'false']),
   preAggregationsSchema: () => get('CUBEJS_PRE_AGGREGATIONS_SCHEMA')
+    .asString(),
+  /**
+   * Schema for pre-aggregation tables in Cube Store. Unset: the tables use the
+   * pre-aggregation schema, as in the data source.
+   */
+  cubeStorePreAggregationsSchema: () => get('CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA')
     .asString(),
   maxPartitionsPerCube: () => get('CUBEJS_MAX_PARTITIONS_PER_CUBE')
     .default('10000')

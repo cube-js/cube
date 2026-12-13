@@ -1,12 +1,12 @@
 ---
 title: Views
-description: Views are curated compositions of cube members that simplify consumption and clarify join paths for downstream tools.
+description: Reference for view parameters — which cubes and members a view exposes, under which names and join paths, and who can see them.
 ---
 
-Views sit on top of the data graph of [cubes][ref-ref-cubes] and create a facade of your whole
-data model with which data consumers can interact. They are useful for defining
-metrics, managing governance and data access, and controlling ambiguous join
-paths.
+A view picks members from one or more [cubes][ref-ref-cubes], joins those cubes
+along the paths you choose, and exposes the members under the names you choose.
+Workbooks, Explore and the AI agent work with views, not cubes. See
+[Views][ref-views-concept] for when and how to build them.
 
 Any view should have the following parameters: [`name`](#name) and [`cubes`](#cubes).
 
@@ -90,15 +90,13 @@ Use the `title` parameter to change the display name of the view.
 <CodeGroup>
 
 ```yaml title="YAML"
-cubes:
+views:
   - name: orders
-    sql_table: orders
     title: Product Orders
 ```
 
 ```javascript title="JavaScript"
-cube(`orders`, {
-  sql_table: `orders`,
+view(`orders`, {
   title: `Product Orders`
 })
 ```
@@ -107,12 +105,10 @@ cube(`orders`, {
 
 ### `description`
 
-This parameter provides a human-readable description of a view.
-When applicable, it will be displayed in [Playground][ref-playground] and exposed
-to data consumers via [APIs and integrations][ref-apis].
-
-A description can give a hint both to your team and end users, making sure they
-interpret the data correctly.
+The `description` parameter says what a view is for. The data pane in
+[workbooks and Explore][ref-member-tooltip] shows it under the view's title, and
+in full in its tooltip. [Playground][ref-playground] and
+[APIs and integrations][ref-apis] expose it to data consumers too.
 
 <CodeGroup>
 
@@ -132,9 +128,13 @@ view(`active_users`, {
 
 ### `public`
 
-The `public` parameter is used to manage the visibility of a view. Valid values
-for `public` are `true` and `false`. When set to `false`, this view **cannot**
-be queried through the API. Defaults to `true`.
+Whether the view is listed in [`/v1/meta`][ref-meta], so that tools show it.
+Defaults to `true`. With `public: false`, the REST (JSON) API rejects a query
+that selects members of the view, though [`/v1/sql`][ref-sql-endpoint] still
+returns its SQL, and the SQL API doesn't show the view. When
+[`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and in Playground, the view
+stays listed and queryable, so you can test it. To deny access to some members
+or rows of a view, use [access policies][ref-ref-dap].
 
 <CodeGroup>
 
@@ -152,10 +152,14 @@ view(`orders`, {
 
 </CodeGroup>
 
-You can also use `COMPILE_CONTEXT` for dynamic visibility if necessary, check
-out our
-[Controlling access to cubes and views ](/docs/data-modeling/access-control)
-recipe.
+To compute `public` from the security context, use `COMPILE_CONTEXT` together
+with [`context_to_app_id`][ref-context-to-app-id]; see [Using
+COMPILE_CONTEXT][ref-compile-context].
+Without `context_to_app_id`, the data model fails to compile. If it returns the
+same ID for users who should see different views, they share one data model, and
+all of them get the visibility of the user whose request compiled it first.
+An expression that evaluates to `null` or `undefined`, such as a key missing from
+the security context, leaves `public` unset, so the view is visible.
 
 <CodeGroup>
 
@@ -191,17 +195,13 @@ view(`arr`, {
     },
     {
       join_path: revenue.customers,
-      includes: `plan`
+      includes: [`plan`]
     }
   ]
 })
 ```
 
 </CodeGroup>
-
-To learn more about using `public` to control visibility based on security
-context, read the [Controlling access to cubes and views
-recipe][ref-recipe-control-access-cubes-views].
 
 ### `meta`
 
@@ -239,20 +239,15 @@ view(`active_users`, {
 
 In the Cube cloud platform, you can use the `auto_run` key in a view's `meta`
 to control whether [workbook][ref-workbook-running] queries against the view
-run automatically. By default, a workbook re-runs the query every time a data
-consumer changes it — adds a member, edits a filter, and so on. Setting
-`auto_run: false` turns this off for the view: the query only runs when the
-user clicks **Run query**.
+run automatically. By default, a workbook runs the query every time a data
+consumer changes it — adds a member, edits a filter, and so on — unless the
+deployment's [**Auto-run queries**][ref-configuration-auto-run] switch is off.
+`auto_run` overrides that switch for the view: with `auto_run: false`, the query
+runs only when the user clicks **Run**; with `auto_run: true`, it runs on every
+change. A user's auto-run toggle in a tab overrides both.
 
-This is useful for views backed by heavy or expensive queries, where running
-on every change would be wasteful.
-
-<Info>
-
-Please note, currently `auto_run` is defined inside the `meta` property; this
-may change in the future.
-
-</Info>
+`auto_run: false` is useful for views backed by heavy or expensive queries,
+where running on every change would be wasteful.
 
 <CodeGroup>
 
@@ -285,15 +280,12 @@ view(`orders_view`, {
 
 </CodeGroup>
 
-The setting only provides the default for the view. Data consumers can toggle
-auto-run on or off in each workbook tab, and their choice takes precedence
-over the view's default. When `auto_run` is not set, auto-run is on.
-
 #### `default_ui_filters`
 
 In the Cube cloud platform, you can use the `default_ui_filters` key in a
 view's `meta` to define default filters for [workbooks][ref-workbook-filtering],
-views embedded via the React Embed SDK, and the Google Sheets / Excel add-in.
+views embedded via the React Embed SDK, [Cube for Sheets][ref-sheets] and
+[Cube for Excel][ref-excel].
 When the view is selected, these filters are pre-populated as regular, fully
 editable filters — data consumers can change their values, switch operators,
 or remove them entirely.
@@ -302,13 +294,6 @@ Each entry has a `member` (a dimension or measure exposed by the view), an
 `operator`, and a list of `values` — or a single `value`, which is natural for
 single-value operators. The null and empty checks take no value. A `top n` or
 `bottom n` entry also has a `measure`.
-
-<Info>
-
-Please note, currently default UI filters are defined inside the `meta`
-property; this may change in the future.
-
-</Info>
 
 <CodeGroup>
 
@@ -393,9 +378,7 @@ what you see in the filter bar is what you type:
   `2026-03-14` means all of 2026.
 
 Operators are case-insensitive and whitespace-tolerant. Internal type names and
-REST (JSON) API aliases (e.g. `equals`, `gte`, `inDateRange`) are also accepted,
-as are the older `after date` / `before or on date` spellings the filter bar used
-before the noun was dropped.
+REST (JSON) API aliases (e.g. `equals`, `gte`, `inDateRange`) are also accepted.
 
 On a date or time member, `is` with a relative value is an **equality** at that
 value's grain, not a range — `is yesterday` matches yesterday only (e.g.
@@ -470,9 +453,8 @@ existing queries or saved explorations.
 
 ### `cubes`
 
-Use `cubes` parameter in view to include exposed cubes in bulk. You can build
-your view by combining multiple joined cubes together and specifying the path by
-which they should be joined for that particular view.
+`cubes` lists the cubes the view draws from, each with the `join_path` to reach
+it and the members to include.
 
 <CodeGroup>
 
@@ -540,7 +522,7 @@ view(`orders`, {
     },
     {
       join_path: base_orders.users,
-      prefix: true
+      prefix: true,
       includes: `*`,
       excludes: [
         `company`
@@ -557,8 +539,8 @@ view(`orders`, {
 When listing cubes to expose, you need to provide a `join_path` parameter.
 It uses the "dot notation" to describe the join path: `cube_1.cube_2.cube_3`.
 
-For the root cube of the view, just use the cube name as in the example
-above for `base_orders`.
+For the root cube of the view, use the cube name, as with `base_orders`
+above.
 
 #### `includes` and `excludes`
 
@@ -573,42 +555,202 @@ you'd like to exclude.
 <Info>
 
 A view defines its own surface, so included members don't inherit the
-[`public`][ref-dim-public] flag from the underlying cube: a member that is
-`public: false` on the cube becomes queryable through the view. Use `excludes`
-to keep such members out of the view.
+[`public`][ref-measure-public] flag from the underlying cube: a member that is
+`public: false` on the cube is listed in [`/v1/meta`][ref-meta] and can be
+queried through the view. Use `excludes` to keep such members out of the view.
 
 </Info>
 
 #### `prefix`
 
-If you'd like to prefix exposed members with the cube name, you can do so by setting the
-`prefix` parameter to `true`. It will prefix members with the cube name, e.g. `users_city`.
-You can use the [`alias` parameter](#alias) to specify a custom prefix.
+Set `prefix: true` to prefix the members of a cube with its name: the users'
+`city` becomes `users_city`. To use another prefix, also set `alias` on the
+`cubes` entry: with `prefix: true` and `alias: customer`, `city` becomes
+`customer_city`.
+
+#### `dimension_remap`
+
+The `dimension_remap` parameter maps each [shared view dimension](#shared) of
+the view to the dimension it stands for in this `cubes` entry. The key is the
+name of a shared view dimension. The value is a path that starts at the entry's
+`join_path`, follows joins by their name or [alias][ref-join-alias], and ends at
+a dimension.
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: support
+    dimensions:
+      - name: date
+        shared: true
+
+    cubes:
+      - join_path: tickets
+        alias: opened
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          date: tickets.opened_on.date
+      - join_path: tickets
+        alias: resolved
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          date: tickets.resolved_on.date
+```
+
+```javascript title="JavaScript"
+view(`support`, {
+  dimensions: {
+    date: { shared: true }
+  },
+
+  cubes: [
+    {
+      join_path: tickets,
+      alias: `opened`,
+      prefix: true,
+      includes: [`count`],
+      dimension_remap: {
+        date: `tickets.opened_on.date`
+      }
+    },
+    {
+      join_path: tickets,
+      alias: `resolved`,
+      prefix: true,
+      includes: [`count`],
+      dimension_remap: {
+        date: `tickets.resolved_on.date`
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+Above, `opened_count` is grouped and filtered by `tickets.opened_on.date`, and
+`resolved_count` by `tickets.resolved_on.date`.
+
+Every `cubes` entry must remap every shared view dimension of the view. Remapping a
+name that isn't a shared view dimension of the view is an error, so a regular
+view dimension can't be remapped. See [one fact in several
+roles][ref-multi-fact-roles] for a full example.
 
 #### `alias`
 
-If you'd like to [rename][ref-dim-name] an included member, you can use the `alias`
-parameter.
+To [rename][ref-dim-name] an included member, set `alias` on its entry in
+`includes`. (`alias` on the `cubes` entry replaces the cube name in the prefix;
+see [`prefix`](#prefix).)
 
 #### `title`
 
-If you'd like to override the [title][ref-dim-title] of a member, you can use the
-`title` parameter.
+Overrides the [title][ref-dim-title] of the member.
 
 #### `description`
 
-If you'd like to override the [description][ref-dim-description] of a member, you
-can use the `description` parameter.
+Overrides the [description][ref-dim-description] of the member.
 
 #### `format`
 
-If you'd like to override the [format][ref-dim-format] of a member, you can use the
-`format` parameter.
+Overrides the [format][ref-dim-format] of the member.
 
 #### `meta`
 
-If you'd like to override the [metadata][ref-dim-meta] of a member, you can use the
-`meta` parameter. Note that the `meta` is overridded as a whole.
+Overrides the [metadata][ref-dim-meta] of the member as a whole.
+
+#### `drill_queries`
+
+Adds [drill queries][ref-drill-queries] to an included measure. A drill query
+with the name of an inherited one replaces it. Of the included members, only
+measures take this parameter. A view's own [measures](#measures) take
+`drill_queries` too.
+
+A view offers the drill queries of the measures it includes. Each member maps
+to the view member included through the same join path. Members the view
+doesn't include are dropped, as in `drill_members`. The view doesn't offer an
+inherited drill query in these cases:
+
+- a member in its `filters` is missing;
+- a member in its `order` is missing, and the drill query has a `limit`;
+- none of its members remain.
+
+When a view includes a measure from another view, it inherits the drill queries
+the measure has in that view. Members those drill queries name as
+`<other view or cube>.<member>` are dropped, and the rules above decide whether
+the drill query is still offered.
+
+In a view's drill query, a member name can be:
+
+- a member or member set of the view;
+- `<view or cube>.<member or member set>`;
+- a join path through a join alias, such as `orders.customer.city`.
+
+Member sets are accepted in `members` only. The members of a view drill query
+must be joinable with the measure.
+
+A view can't name a cube member set whose members go through a join without an
+alias, such as a set of `orders` with the members
+`[order_details, users.city]`. Name those members instead:
+`[orders.order_details, users.city]`.
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: orders_overview
+    cubes:
+      - join_path: orders
+        includes:
+          - status
+          - created_at
+          - name: total_amount
+            drill_queries:
+              - name: top_cities
+                members: [users_city, total_amount]
+                order: { total_amount: desc }
+                limit: 10
+
+      - join_path: orders.users
+        prefix: true
+        includes: [city]
+```
+
+```javascript title="JavaScript"
+view(`orders_overview`, {
+  cubes: [
+    {
+      join_path: orders,
+      includes: [
+        `status`,
+        `created_at`,
+        {
+          name: `total_amount`,
+          drill_queries: [
+            {
+              name: `top_cities`,
+              members: [users_city, total_amount],
+              order: { total_amount: `desc` },
+              limit: 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      join_path: orders.users,
+      prefix: true,
+      includes: [`city`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
 
 ### `measures`
 
@@ -616,13 +758,14 @@ The `measures` parameter defines measures on the view itself. A view measure is
 always _derived_: its `sql` may only reference members that the view already
 includes, never columns of a table. Use it for a metric whose parts come from
 different cubes. (A cube can own such a metric too, by referencing the other
-cube's member; the [average order value recipe][ref-recipe-aov] compares the two
-placements.)
+cube's member. If the two cubes don't join to each other, that cube measure
+needs [`multi_stage`][ref-ref-multi-stage]; see [multi-fact
+views][ref-multi-fact-combine].)
 
 Reference the included members as `{CUBE.member}` (or `{view_name.member}`); a
 bare `{member}` does not resolve inside a view.
 
-In the example below, `orders` joins `line_items` `one_to_many`:
+For example:
 
 <CodeGroup>
 
@@ -640,7 +783,6 @@ views:
     measures:
       - name: average_line_value
         type: number
-        multi_stage: true
         sql: "{CUBE.total_amount} / NULLIF({CUBE.count}, 0)"
 ```
 
@@ -660,7 +802,6 @@ view(`orders_overview`, {
   measures: {
     average_line_value: {
       type: `number`,
-      multi_stage: true,
       sql: `${CUBE.total_amount} / NULLIF(${CUBE.count}, 0)`
     }
   }
@@ -674,19 +815,17 @@ member — is rejected at compile time with `View 'orders_overview' defines own
 member 'orders_overview.average_line_value'`. Move that definition to a cube and
 include it instead.
 
-Mark a measure that combines members of **different cubes**
-[`multi_stage`][ref-ref-multi-stage], as above. Without it the expression is
-evaluated inside a single joined scan, which is only correct when nothing in it
-is affected by the join:
+Cube aggregates each referenced measure on its own first and then evaluates the
+expression, so a view measure needs no [`multi_stage`][ref-ref-multi-stage].
+This also holds for cubes that don't join to each other at all; see
+[multi-fact views][ref-multi-fact-views].
 
-- Across cubes joined `one_to_many`, an aggregate on the one side is taken over
-  the rows the join multiplied, so the result is silently inflated.
-- Across cubes that don't join to each other at all, there is no single join
-  tree to evaluate it in and the query fails with `Can't find join path to
-  join …`. See [multi-fact views][ref-multi-fact-views].
-
-`multi_stage` defers the expression until each referenced measure has been
-aggregated on its own, so neither happens.
+A `multi_stage` view measure fails in a query that uses a [shared view
+dimension](#shared) when the measure is built on measures whose `cubes` entries
+remap that dimension. If the measure doesn't need `multi_stage`, remove it. If it needs `multi_stage` for
+`time_shift`, `group_by`, `reduce_by` or `rank` and reads the measures of one
+`cubes` entry, define it on that entry's cube and add it to the entry's
+`includes`.
 
 ### `dimensions`
 
@@ -731,6 +870,37 @@ view(`orders_overview`, {
 
 </CodeGroup>
 
+#### `shared`
+
+A dimension with `shared: true` has no `sql` of its own. It stands for a
+different dimension in each `cubes` entry of the view, which the entry sets in
+its [`dimension_remap`](#dimension_remap). Use it when one fact plays several roles
+in a view, such as tickets opened and tickets resolved per day, or when facts
+with their own date or branch columns are put side by side. See [one fact in
+several roles][ref-multi-fact-roles] and [facts without a common dimension
+cube][ref-multi-fact-own-dims].
+
+A shared view dimension takes its type from the dimensions it's remapped to,
+which must all be of the same type: `string`, `number`, `boolean` or `time`. A
+`time` shared view dimension has the custom granularities that every remap
+target defines with the same `interval`, `offset` and `origin`. Granularities
+defined with `sql`, such as those of a [calendar cube][ref-calendar-cubes],
+don't carry over: a query by such a granularity, such as `month`, gets the
+default one, with no error. A declared `type` only checks that every remap target has that
+type; nothing is cast. Display parameters, such as `title`, `description` and
+`format`, apply as for any view dimension.
+
+`shared: true` on a cube's dimension doesn't compile; only a view can declare
+it. A query that uses a shared view dimension needs
+something that picks the remap: a measure, or other dimensions from the view's
+includes that all remap it to the same member. A view measure can't reference a shared view
+dimension, directly or through a view dimension or segment built on one: only
+included members have a remap for it.
+
+Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default
+SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
+`false`, a query that uses a shared view dimension fails.
+
 ### `folders`
 
 The `folders` parameter is used to organize members of a view (e.g., dimensions,
@@ -739,9 +909,11 @@ subsets of members from a view.
 
 <Info>
 
-Folders display is subject to support in [visualization tools][ref-viz-tools].
-Check [APIs & Integrations][ref-apis-support] for details.
-You can also preview folders in [Playground][ref-playground].
+The data pane in [workbooks][ref-workbooks] and [Explore][ref-explore] shows
+folders, including nested ones. Some tools, such as [Cube for Excel][ref-excel]
+and [Cube for Sheets][ref-sheets], read only flat folders; see
+[Nesting](#nesting). You can also preview folders in
+[Playground][ref-playground].
 
 </Info>
 
@@ -944,7 +1116,6 @@ views:
           - name: Metrics
             includes:
               - orders_count
-              - orders_average_value
 ```
 
 ```javascript title="JavaScript"
@@ -994,8 +1165,7 @@ view(`customers`, {
         {
           name: `Metrics`,
           includes: [
-            `orders_count`,
-            `orders_average_value`
+            `orders_count`
           ]
         }
       ]
@@ -1009,34 +1179,23 @@ view(`customers`, {
 A nested folder's `includes` can also use `join_path`, at any depth, just like a
 top-level folder.
 
-You can still define nested folders in the data model even if some of your [visualization
-tools][ref-viz-tools] do not support them. Check [APIs & Integrations][ref-apis-support]
-for details on the nested folders support.
-
-For tools that do not support nested folders, the nested structure will be flattened:
-by default, the members of nested folders are merged into folders at the root level.
+In [visualization tools][ref-viz-tools] that do not support nested folders, the
+nested structure is flattened: by default, the members of nested folders are
+merged into folders at the root level.
 You can also set the [`CUBEJS_NESTED_FOLDERS_DELIMITER`](/reference/configuration/environment-variables#cubejs_nested_folders_delimiter) environment variable to preserve
 nested folders and give them path-like names, e.g., `Customer Information / Personal
 Details`.
 
 ### `default_filters`
 
-The `default_filters` parameter is used to define default filters on a view.
-These filters are applied to every query against the view, narrowing down the
-result set to a specific subset of data without requiring data consumers to
-specify the filter explicitly.
+`default_filters` applies filters to every query against the view, including
+filter suggestions. Data consumers get only a specific subset of data without
+having to filter it themselves.
 
 Default filters are useful for governance scenarios where a view should
 always be scoped to a particular value (e.g., a tenant, region, or currency).
 To provide sensible defaults that data consumers can edit or remove in the UI,
 use [`meta.default_ui_filters`](#default_ui_filters) instead.
-
-<Note>
-
-`default_filters` are enforced on every query against the view, including
-filter suggestions.
-
-</Note>
 
 <CodeGroup>
 
@@ -1085,7 +1244,7 @@ The name of the dimension to filter on. The member must be exposed by the view.
 #### `operator`
 
 The filter operator. Supported operators match the ones available in the
-[REST API query format][ref-rest-query-ops]: `equals`, `notEquals`, `contains`,
+[REST (JSON) API query format][ref-rest-query-ops]: `equals`, `notEquals`, `contains`,
 `notContains`, `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `in`,
 `notIn`, `gt`, `gte`, `lt`, `lte`, `set`, `notSet`, `inDateRange`,
 `notInDateRange`, `onTheDate`, `beforeDate`, `beforeOrOnDate`, `afterDate`,
@@ -1151,33 +1310,91 @@ In the example above, the `country = US` filter is applied by default. However,
 if a query explicitly filters on `country` (e.g., `country = FR`), the default
 filter is released and the explicit filter is used instead.
 
+### `member_sets`
+
+The `member_sets` parameter defines named lists of members to use in [drill
+queries][ref-drill-queries]. A set lists members and member sets of the view,
+`<view or cube>.<member or member set>`, or join paths through a join alias,
+such as `orders.customer.city`, as in a view drill query. Other views use the
+set by its qualified name, e.g., `customer_details.contact`.
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: customer_details
+    member_sets:
+      - name: contact
+        members: [name, email, city]
+
+    cubes:
+      - join_path: users
+        includes: [name, email, city]
+```
+
+```javascript title="JavaScript"
+view(`customer_details`, {
+  member_sets: [
+    {
+      name: `contact`,
+      members: [`name`, `email`, `city`]
+    }
+  ],
+
+  cubes: [
+    {
+      join_path: users,
+      includes: [`name`, `email`, `city`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
 ### `access_policy`
 
 The `access_policy` parameter is used to configure [access policies][ref-ref-dap].
 
 [ref-ai-context]: /docs/data-modeling/ai-context
-[ref-recipe-control-access-cubes-views]: /docs/data-modeling/access-control
+[ref-views-concept]: /docs/data-modeling/views
+[ref-compile-context]: /docs/data-modeling/access-control/context#using-compile_context
+[ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-apis]: /reference
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
-[ref-recipe-aov]: /recipes/data-modeling/average-order-value#where-to-put-the-measure
+[ref-multi-fact-combine]: /docs/data-modeling/multi-fact-views#combining-facts-in-one-measure
+[ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
 [ref-rest-query-ops]: /reference/core-data-apis/rest-api/query-format#filters-operators
 [ref-rest-number-values]: /reference/core-data-apis/rest-api/query-format#number-values
-[ref-apis-support]: /reference#data-modeling
+[ref-excel]: /docs/integrations/microsoft-excel
+[ref-sheets]: /docs/integrations/google-sheets
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-explore]: /docs/explore-analyze/explore
 [ref-playground]: /docs/explore-analyze/playground#viewing-the-data-model
+[ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
 [ref-viz-tools]: /admin/connect-to-data/visualization-tools
-[ref-workbook-filtering]: /docs/explore-analyze/workbooks/querying-data#filtering
-[ref-workbook-top-n]: /docs/explore-analyze/workbooks/querying-data#top-n-and-bottom-n
+[ref-workbook-filtering]: /docs/explore-analyze/workbooks/filtering
+[ref-workbook-top-n]: /docs/explore-analyze/workbooks/filtering#top-n-and-bottom-n
 [ref-workbook-running]: /docs/explore-analyze/workbooks/querying-data#running-queries
+[ref-configuration-auto-run]: /docs/data-modeling/configuration#auto-run
 [ref-extension]: /docs/data-modeling/extending-cubes#extending-views
 [ref-recipe-reuse-view-measures]: /recipes/data-modeling/reusing-view-measures
 [ref-dim-name]: /reference/data-modeling/dimensions#name
-[ref-dim-public]: /reference/data-modeling/dimensions#public
+[ref-measure-public]: /reference/data-modeling/measures#public
 [ref-dim-title]: /reference/data-modeling/dimensions#title
 [ref-dim-description]: /reference/data-modeling/dimensions#description
 [ref-dim-format]: /reference/data-modeling/dimensions#format
 [ref-dim-meta]: /reference/data-modeling/dimensions#meta
+[ref-drill-queries]: /reference/data-modeling/measures#drill_queries
+[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-sql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
+[ref-multi-fact-roles]: /docs/data-modeling/multi-fact-views#one-fact-in-several-roles
+[ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
+[ref-multi-fact-own-dims]: /docs/data-modeling/multi-fact-views#facts-with-dimensions-of-their-own
+[ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes

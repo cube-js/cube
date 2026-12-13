@@ -798,7 +798,7 @@ where
         FieldValue::String(s) => match s.parse::<T::Native>() {
             Ok(v) => builder.append_value(v),
             Err(error) => {
-                warn!("Unable to parse value as {}: {}", type_name, error);
+                warn!("Unable to parse value {:?} as {}: {}", s, type_name, error);
 
                 builder.append_null()
             }
@@ -940,7 +940,8 @@ fn append_decimal(
             let frac_part = format!("{:0<width$}", parts.next().unwrap_or(""), width = scale);
             if frac_part.len() > scale {
                 Err(DataFusionError::Execution(format!(
-                    "Decimal scale is higher than requested: expected {}, got {}",
+                    "Decimal scale is higher than requested for value {:?}: expected {}, got {}",
+                    s,
                     scale,
                     frac_part.len()
                 )))?;
@@ -954,7 +955,8 @@ fn append_decimal(
             let decimal_str = format!("{}{}", int_part, frac_part);
             if decimal_str.len() > precision {
                 Err(DataFusionError::Execution(format!(
-                    "Decimal precision is higher than requested: expected {}, got {}",
+                    "Decimal precision is higher than requested for value {:?}: expected {}, got {}",
+                    s,
                     precision,
                     decimal_str.len()
                 )))?;
@@ -963,8 +965,8 @@ fn append_decimal(
                 builder.append_value(value);
             } else {
                 Err(DataFusionError::Execution(format!(
-                    "Unable to parse decimal as an i128: {}",
-                    decimal_str
+                    "Unable to parse decimal value {:?} as an i128",
+                    s
                 )))?;
             }
         }

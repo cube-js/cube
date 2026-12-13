@@ -1,50 +1,186 @@
 ---
 title: Memories
-description: How the agent stores, retrieves, and isolates memories across tenants, spaces, and users.
+description: Choose a memory mode for the agent, see what its memories can hold, and how they're kept apart by account, space and, in `user` mode, user.
 ---
 
-Memory in Cube allows Agents to learn from and recall past interactions, user preferences, and contextual information. When users interact with Agents, relevant information is stored as memories that can be retrieved in future conversations, enabling more personalized and context-aware responses. Memories help Agents understand user preferences, remember previous decisions, and provide continuity across sessions.
+Agents keep two kinds of memory. Query memories record the requests the agent
+answered with a query, so it can answer similar questions the same way without
+working out the data model again. When the [Memory page](#memory-page) preview
+is active, chats in the Cube interface keep Markdown files of lasting facts
+instead. You choose with the `memory_mode` property whether all users of a
+space share query memories, each user keeps their own, or the agent neither
+reads nor writes memories. Agents in other Cube accounts never read your
+memories, and agents read only the memories of their own
+[space](/admin/ai/multi-agent#spaces).
 
-Memories are scoped and enforced at the Tenant/Space boundary. Cube applies both application-layer and (optionally) infrastructure-layer isolation so one customer's end users cannot see another customer's memories.
+## What memories contain
 
-## How It Works
+Chats in the Cube interface, including Analytics Chat embedded with
+[signed embedding](/embedding/iframe/auth/signed), keep query memories, as do
+chats through the [Chat API](/reference/embed-apis/chat-api),
+[MCP](/docs/integrations/mcp-server) and Slack. When the Memory page preview is
+active, chats in the Cube interface keep Markdown files instead.
 
-### Space-Scoped Memories
+After each answer, the agent reviews the chat in the background and writes a
+memory for every request it completed with a query. Each memory has:
 
-Cube memories are stored at the Space level. Agents only learn from and retrieve memories within the current Space, ensuring no cross-Space exposure by design.
+- the user's objective, such as "Monthly revenue for the last year";
+- what the agent did to reach it: the views and members it used;
+- the SQL query it ran;
+- context from the chat that shaped the answer, such as approaches it tried or
+  a definition the user gave.
 
-Because a Space can be [scoped globally or to a single deployment](/admin/ai/multi-agent#space-scope), that boundary also decides whether memories are shared across deployments: agents in different deployments that use the same global Space share its memories, while a Space scoped to one deployment keeps them to that deployment.
+Before each answer, the agent looks up the memories closest to the user's
+latest message, up to four, and adds them to its prompt. When it reviews a
+chat, the agent is also instructed to delete the memories whose queries failed
+because a view or member no longer exists. [Eval](/admin/ai/evals) runs don't
+write memories.
 
-### Tenant-Aware Security Context
+When it writes a memory, the agent is instructed to replace numbers, dimension
+values, names, emails and other personal data with placeholders. This is an
+instruction to the model, not a filter, so a memory can hold a figure from a
+query result. The agent can then repeat that figure in a later answer without
+running a query, and the figure may be out of date or wrong for the new
+question.
 
-Every request carries a tenant-bound security context (JWT). Cube maps that context to an app/tenant ID and uses it across caching, orchestration, and query flows. This is the backbone of multi-tenancy isolation.
+To have the agent take every figure from a query, add an `always`
+[rule](/admin/ai/rules) like this one:
 
-### RBAC and Policy Guardrails
+```markdown agents/rules/figures-from-queries.md
+---
+type: always
+---
+Take every number you state from a query you run in this chat. Never repeat
+a figure from a memory or from an earlier chat.
+```
 
-Role-based access policies gate what entities and content are visible within a tenant. These same guardrails apply to what agents can read and write as memories.
+In a [multi-agent setup](/admin/ai/multi-agent#attaching-rules-and-certified-queries-to-a-space),
+add `space: <space-name>` to the frontmatter, or put the file under
+`agents/rules/<space-name>/`.
 
-### Data Model and API Isolation
+A rule is an instruction the agent can miss too. If no memory may reach an
+answer, set `memory_mode: disabled`.
 
-Even when using the SQL API or custom views, hidden members and non-public entities remain inaccessible. Multitenancy configuration ensures queries and artifacts resolve only within the current tenant's scope.
+## Choosing a memory mode
 
-### Optional Infrastructure Isolation
+Set `memory_mode` in the [agent configuration](/admin/ai#memory). In a
+multi-agent setup, the agent's page in Admin shows the mode under **Memory**,
+read-only.
 
-Many customers run in multi-tenant regions, but single-tenant infrastructure and BYOC (Bring Your Own Cloud) variants are available. These provide stronger blast-radius isolation at the cluster, storage, and key-management levels.
+| Mode | Who shares query memories | Use it when |
+| --- | --- | --- |
+| `space` (default) | Every user of the space's agents that run in `space` mode, including embedded users | One team asks similar questions about the same data. |
+| `user` | No one: each user has only their own | Users see different data, or you embed chat for several of your customers. |
+| `disabled` | No one: no memories are read or written, but stored ones are kept | Every answer must start from the data model and the rules alone. |
 
-## Practical Implications
+A memory carries a query, not access to data. When the agent reuses a memory's
+query, the query runs with the permissions and security context of the user
+who asked. A figure in a memory, though, reaches every user who shares the
+memory. So when users have different access, such as with row-level
+security, use `user` mode.
 
-- **Tenant Separation**: An end user in Customer A can only create and retrieve memories in Customer A's Spaces
-- **Cross-Tenant Protection**: Memories are not retrievable by Customer B's users or agents, because requests from B carry a different security context and resolve to different Space and tenant IDs
-- **Intra-Tenant Controls**: Even within a customer, RBAC and policies can further restrict which users or agents can contribute to or benefit from memories
+Changing the mode doesn't move or delete memories. `user` mode doesn't read
+the query memories written in `space` mode, and `space` mode doesn't read the
+query memories written in `user` mode. Switch back, and the agent uses them again.
+To delete the query memories that `disabled` keeps, see
+[Deleting memories](#deleting-memories).
 
-## Technical Implementation
+## How memories are isolated
 
-Cube ensures memory isolation through multiple layers of security controls:
+Each query memory is stored with your account, its space and, in `user` mode,
+its user. Every read and write is filtered by them, and every delete by the
+account and the space. The account and the user come from the token Cube signs
+for the session, and the space from the configuration of the agent the user
+chats with, never from what the user types:
 
-1. **Tenant Isolation**: Every request is scoped to a specific tenant via JWT and middleware
-2. **User Isolation**: Additional user-level filtering for user-mode memories
-3. **Automatic Filtering**: Database queries are automatically filtered by tenant using decorators
-4. **Vector Store Security**: All vector searches include tenant and user filters
-5. **Container Isolation**: Each tenant gets its own dependency injection container
-6. **JWT Security**: All security context comes from cryptographically signed JWT tokens
-7. **Memory Mode Controls**: Configurable memory isolation levels (user/space/disabled)
+- **Account.** The agents of one Cube account never read the memories of
+  another.
+- **Space.** An agent reads and writes only the memories of its own space.
+  A space's [scope](/admin/ai/multi-agent#space-scope) decides whether
+  deployments share it: agents in different deployments that use one global
+  space share its memories, while a space scoped to one deployment keeps them
+  there. The agent of the [single-agent setup](/admin/ai) is
+  [Auto](/admin/ai/multi-agent#default-agent-and-auto), which a multi-agent
+  setup keeps too. Auto uses the `auto` space, and every deployment of your
+  account shares that space's memories.
+- **User.** In `user` mode, each user reads only the query memories written
+  from their own chats. With [signed embedding](/embedding/iframe/auth/signed),
+  each `externalId` is a separate user.
+
+## Deleting memories
+
+To delete the query memories of a space, an admin opens the space's page under
+**Spaces** in Admin and clicks **Delete memories**. This deletes the query
+memories of every user, written in any mode, and can't be undone. For a global
+space, this covers every deployment that uses it.
+
+{/* TODO: screenshot — space page in Admin with the Delete memories button */}
+
+You can't delete the query memories of one user, or a single query memory.
+For Auto's `auto` space, see [Limitations](#limitations). **Delete memories**
+doesn't touch the files on the [Memory page](#memory-page).
+
+## Memory page
+
+<Warning>
+
+The Memory page is currently in preview, and what it shows may still change.
+Reach out to the [Cube support team](/admin/account-billing/support) to
+activate it for your account.
+
+</Warning>
+
+On the Memory page, you can read what agents remember from your chats, and
+turn off their learning from your chats in the background. Open
+**Preferences** from the user menu: **Memory** is next to it in the sidebar.
+
+The page shows memory that agents keep as Markdown files. From a finished
+chat, agents record lasting facts that you stated or confirmed: what a business
+term means, how you want answers, decisions, ongoing work and corrections you
+made. As with [query memories](#what-memories-contain), they are instructed to
+leave out values from query results and personal data, and this is an
+instruction, not a filter.
+
+Facts learned from an admin's chats that are true for everyone go to the org
+memory of the space. Every other fact goes to the user's own memory.
+
+`memory_mode` applies to this memory too:
+
+- In `user` mode, agents read and write only your own memory, not the org
+  memory.
+- With `disabled`, agents don't read or write it, and the files stay.
+
+**Generate memory from chats** is on by default. Turn it off to stop agents
+from learning from your chats in the background. Agents can still save to
+memory while you chat, for example when you ask them to remember something.
+The switch covers only this memory, not query memories.
+
+{/* TODO: screenshot — Memory page with the Generate memory from chats switch above the list of spaces, with the Space, Files and Last updated columns */}
+
+The list has one row per space whose agents remember something you can read,
+with its number of **Files** and when it was **Last updated**. Auto's `auto`
+space is listed as **Agents without a space**.
+
+Click a space to read its files:
+
+- **Your memory** is what agents learned from your chats. Only you can see it.
+- **Org memory** is what the space's agents use for every user, except agents
+  in `user` mode. Only admins can see it.
+
+{/* TODO: screenshot — a space on the Memory page with the Your memory and Org memory file lists and an open file */}
+
+The files are read-only on the page. To change your memory, ask the agent in a
+chat to remember, correct or forget something. Only an admin can have the
+agent change the org memory.
+
+## Limitations
+
+- The `auto` space has no space page, so you can't delete Auto's query
+  memories. In the single-agent setup, set `memory_mode: disabled` at the root
+  of `agents/config.yml` in each deployment whose agent shouldn't use them. In
+  a multi-agent setup, Auto takes no properties: to keep users off its
+  memories, set a default agent and turn off **Let users choose Auto**, as
+  [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
+  describes.
+- With `memory_mode: disabled`, agents can't change the files on the Memory
+  page. To change them, switch the mode back first.

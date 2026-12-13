@@ -40,7 +40,10 @@ irm https://raw.githubusercontent.com/cube-js/cube/master/install-cli.ps1 | iex
 ```
 
 The installer downloads the binary of the newest release that ships one for
-your platform and adds it to your `PATH`. Set `CUBE_VERSION` to pin a release
+your platform. On Linux and macOS, it puts the binary in `/usr/local/bin` if it
+can write there, or in `~/.local/bin` otherwise, and prints the line to add if
+that directory isn't on your `PATH`. On Windows, it adds its install directory
+to your user `PATH`. Set `CUBE_VERSION` to pin a release
 tag, or `CUBE_INSTALL_DIR` to change the install location. In CI, set
 `GITHUB_TOKEN` to avoid GitHub's rate limit on release lookups.
 
@@ -186,7 +189,7 @@ checked against that environment's real variables and drivers, and a branch is
 validated by the environment serving it — with `--dev-mode`, against your
 uncommitted working copy, before you commit it.
 
-```
+```text
 ✓ Data model on master is valid (12 cubes)
 ```
 
@@ -248,7 +251,7 @@ takes its id as the first argument.
 | `deployments settings` | Show every setting of a deployment |
 | `deployments versions` | List the Cube versions a deployment can switch to — see [Changing the Cube version](#changing-the-cube-version) |
 | `deployments token` | Generate a Cube API token for a deployment |
-| `deployments build-status` | Show the latest build status for a branch and the Cube version it runs |
+| `deployments build-status` | Show the latest build status for a branch: its build number (`buildJobId`), commit (`lastHash`) and the Cube version it runs |
 | `deployments advance-step`, `reset-step` | Advance onboarding to a creation step, or reset it to the first |
 | `environments list` | List a deployment's environments |
 | `environments tokens`, `create-token` | List tokens issued for an environment, or create one |
@@ -282,8 +285,8 @@ takes its id as the first argument.
 | `data-model branches` | List branches and their staging environment state |
 | `data-model create-branch` | Create a branch, optionally entering dev mode |
 | `data-model delete-branch` | Delete a branch and its Cube-side Git ref |
-| `data-model enable-branch` | Keep the branch's staging environment always active — see [Keeping a branch queryable](#keeping-a-branch-queryable-with-enable-branch) |
-| `data-model disable-branch` | Revert to an environment that is active only while the branch is viewed |
+| `data-model enable-branch` | Keep the branch's staging environment queryable at any time — see [Keeping a branch queryable](#keeping-a-branch-queryable-with-enable-branch) |
+| `data-model disable-branch` | Revert to an environment that is active only while someone has the branch selected |
 | `data-model dev-mode`, `exit-dev-mode` | Enter dev mode on a branch, printing the personal `dev-…` branch that writes must target — or leave it |
 | `data-model commit` | Commit and push a branch to the shared branch it was forked from |
 | `data-model pull` | Sync a branch from its remote and rebuild if it moved |
@@ -335,9 +338,9 @@ Usage is under [Apache Ossie](#apache-ossie).
 
 | Command | Description |
 | --- | --- |
-| `dbx-mv targets` | List a data source's publication targets, each with its newest run |
+| `dbx-mv targets` | List a data source's publication targets, each with its access policy mode and newest run |
 | `dbx-mv target get` | Show a publication target's settings (`--target`) |
-| `dbx-mv target set` | Create or update a publication target (`--target`, `--enabled`, `--sync-on-deploy`, `--catalog`, `--schema`, `--selection-mode`, `--views`, `--view-name-regex`, `--deletion-policy`, `--data`) |
+| `dbx-mv target set` | Create or update a publication target (`--target`, `--enabled`, `--sync-on-deploy`, `--catalog`, `--schema`, `--selection-mode`, `--views`, `--view-name-regex`, `--deletion-policy`, `--access-policy-mode`, `--data`) |
 | `dbx-mv target delete` | Delete a publication target; its Metric Views stay in Databricks (`--target`) |
 | `dbx-mv sync` | Start a publication run, or promote a run of another target (`--target`, `--promote-from`, `--idempotency-key`, `--wait`) |
 | `dbx-mv runs` | List a publication target's runs, newest first (`--target`, `--status`, `--first`, `--after`) |
@@ -390,8 +393,8 @@ Usage is under [Databricks Metric Views](#databricks-metric-views).
 | Command | Description |
 | --- | --- |
 | `tenant settings`, `update` | Show or update tenant settings |
-| `notifications list`, `get`, `create`, `update`, `delete` | Manage scheduled notifications (admin only); deleting one removes its recipients |
-| `notifications recipients list`, `add`, `remove` | Subscribe and unsubscribe a notification's recipients |
+| `notifications list`, `get`, `create`, `update`, `delete` | Manage scheduled notifications (admin only); deleting one removes its recipients. `create` is refused, and `update` can only pause a notification |
+| `notifications recipients list`, `add`, `remove` | List and unsubscribe a notification's recipients. `add` is refused |
 | `integrations list`, `get`, `create`, `update`, `delete` | Manage OAuth integrations |
 | `integrations tokens list`, `get`, `revoke`, `initiate` | Manage the current user's OAuth tokens, or start the OAuth flow |
 | `oidc list`, `get`, `create`, `update`, `delete` | Manage OIDC token configs |
@@ -473,7 +476,7 @@ versions your account has run before:
 cube deployments versions DEPLOYMENT_ID
 ```
 
-```
+```text
 VERSION  CHANNEL  LATEST  CURRENT  PASS AS
 1.7.20   latest   true    true     cubejs/cube:v1.7.20
 1.6.69   latest   false   false    cubejs/cube:v1.6.69
@@ -517,7 +520,7 @@ With no arguments it lists every operation:
 cube spec
 ```
 
-```
+```text
 METHOD  PATH                                            SUMMARY
 GET     /api/v1/deployments                             Get deployments
 PUT     /api/v1/deployments/{deploymentId}              Update a deployment
@@ -610,12 +613,13 @@ as `dev_mode`. Run `dev-mode` on it to get a name you can write to.
 ### Keeping a branch queryable with enable-branch
 
 `enable-branch` keeps a shared branch's [staging environment][ref-staging-env]
-always active, so it stays queryable without anyone viewing the branch in the
-UI — useful for running tests against a branch from CI. `disable-branch` reverts
-to the default, where the environment is only active while viewed.
-`cube data-model branches DEPLOYMENT_ID` shows the current state per branch, and
-`cube environments list DEPLOYMENT_ID --type staging` lists the enabled ones with
-their API credentials.
+queryable at any time, without anyone having the branch selected in the UI —
+useful for running tests against a branch from CI. It still suspends after 10
+minutes without requests and resumes on the next one. `disable-branch` reverts
+to the default, where the environment is only active while someone has
+the branch selected. `cube data-model branches DEPLOYMENT_ID` shows the current
+state per branch, and `cube environments list DEPLOYMENT_ID --type staging --json`
+lists the enabled ones with their API credentials.
 
 ```bash
 cube data-model enable-branch DEPLOYMENT_ID my-branch
@@ -627,15 +631,15 @@ cube data-model disable-branch DEPLOYMENT_ID my-branch
 Run an agent's benchmark questions against a branch:
 
 ```bash
-cube evals run DEPLOYMENT_ID --branch my-branch --agent auto --wait
+cube evals run DEPLOYMENT_ID --branch my-branch --wait
 ```
 
-Omit `--agent` to use the auto agent. Pass
+Omit `--agent` to use the **Auto** agent. Pass
 `--file eval_questions/revenue.yml` to run only that question file. Pass
 `--security-context` with a JSON object (inline, `@file`, or `-` for stdin) to
-evaluate under that security context; see
-[Run evals from CI](/admin/ai/evals#run-evals-from-ci) for which queries it
-applies to and the access it requires. Without `--wait`, the command returns
+run under that security context; see
+[Running an eval under a security context](/admin/ai/evals#running-an-eval-under-a-security-context)
+for which queries it applies to and the access it requires. Without `--wait`, the command returns
 immediately; use the returned id to inspect the run later, or find it with
 `cube evals list`, which lists the deployment's eval runs newest first:
 
@@ -647,8 +651,8 @@ cube evals results DEPLOYMENT_ID EVAL_RUN_ID
 
 Both waiting commands exit non-zero when the run fails, when no question
 results are returned, or when any question has a verdict other than `pass`.
-They also fail closed if the API does not return a complete result set. This
-makes the eval suite usable as a CI gate. With `--json`, the waiting commands
+They also exit non-zero when the API doesn't confirm it returned every
+result. With `--json`, the waiting commands
 print the terminal eval run and its per-question results as one JSON document
 when the result set is complete, before returning the same exit code. Each
 result carries its grading details, such as `scoreReasons`, `analysis`,
@@ -657,6 +661,29 @@ result carries its grading details, such as `scoreReasons`, `analysis`,
 
 `--timeout` bounds the run-status wait. If the run finishes at that deadline,
 the CLI allows up to five additional seconds to fetch its terminal results.
+
+To record which build of the data model a run tested, read it from
+`build-status`. `buildJobId` is the number the Cube UI shows as **Build #N**,
+and `lastHash` is the commit that build ran from:
+
+```bash
+set -o pipefail
+BUILD=$(cube deployments build-status DEPLOYMENT_ID --branch main --wait --json \
+  | jq -ec 'select(.deploymentStatus == "Deployed") | {buildJobId, lastHash}') \
+  || { echo "no deployed build of main to record (see any error above)" >&2; exit 1; }
+echo "$BUILD" > eval-build.json
+cube evals run DEPLOYMENT_ID --branch main --wait --json > eval-results.json
+```
+
+`build-status` reports the newest build of the branch, so name the branch with
+`--branch`. Without it, the command reports the credential's active dev-mode
+branch if one is open, else the deploy branch. `--wait` stops when the build
+finishes. If the build failed or was cancelled, it exits non-zero with the
+build's error, and `pipefail` carries that exit code through `jq`. A finished
+build serves queries once its `deploymentStatus` is `Deployed`. Until then it
+is still rolling out, `jq` finds no match, and the step fails rather than
+record a build the run didn't test; retry it a little later. Only the deploy
+branch reports `deploymentStatus`, so point the recipe at the deploy branch.
 
 See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
 Actions recipes using either the CLI or the public Platform API.
@@ -934,13 +961,11 @@ branch created by the sync. The shared branch has no active runtime by default.
 Keep `shell: bash` on the piped step so a failed `cube` command cannot be hidden by a
 successful `jq` process.
 
-New dbt inputs such as `dbt sync --ref` reject an empty value, as do required branch
-arguments such as `data-model dev-mode` and `delete-branch`. Existing optional flags keep
-their previous behavior: `deployments build-status --branch ''` is still accepted for a
-one-shot status request, but is rejected with the new `--wait` gate.
-
-Other existing optional `--branch` flags may accept an empty value for compatibility;
-omit them when you want the documented default.
+These arguments reject an empty value: `dbt sync --ref` and `--branch`, `evals run
+--branch`, the branch name of `data-model create-branch`, `delete-branch`, `dev-mode`,
+`enable-branch` and `disable-branch`, and `deployments build-status --branch` with
+`--wait`. Other `--branch` flags don't check for an empty value, so omit the flag to get
+its default rather than pass a variable that may be unset.
 
 The API key needs `SchemaUpdate`, `SchemaRead`, `SchemaUpdateDevBranches`, and
 `DeploymentRead` for this deployment. See [API keys][ref-api-keys] and [custom
@@ -1023,7 +1048,10 @@ configuration version it read, so a save that races another fails with `409`. Th
 only what they name. `--data` (inline JSON, `@file`, or `-` for standard input) replaces all
 settings instead, with the flags winning over the same key; it can also carry the target's own
 [`connection`](/docs/integrations/databricks-metric-views#publish-to-another-workspace) and an
-`expectedConfigurationVersion` to send as given.
+`expectedConfigurationVersion` to send as given. `--access-policy-mode ignore` publishes
+[views with access policies](/docs/integrations/databricks-metric-views#views-with-access-policies)
+without them, and `refuse` blocks them again; only an admin can change it. `--access-policy-mode`
+needs Cube CLI v1.8.37 or later.
 
 Publish to staging, run your own checks there, then publish the same build to production:
 
@@ -1073,7 +1101,6 @@ cancelled or promoted.
 | `CUBE_AUTH_SCHEME` | Force the `Authorization` scheme: `bearer` or `api-key` (auto-detected by default) |
 | `CUBE_NO_UPDATE_CHECK` | Disable the background update check |
 | `CUBE_NO_TELEMETRY` | Disable anonymous usage telemetry (also disabled when `CI` is set) |
-| `CUBEJS_TELEMETRY=false` | Legacy alias for `CUBE_NO_TELEMETRY`, kept for compatibility with the previous `cubejs` CLI |
 | `CUBE_VERSION` | Installer only: release tag to install |
 | `CUBE_INSTALL_DIR` | Installer only: install directory |
 | `CUBE_RELEASES_URL` | Installer only: GitHub releases API endpoint to pick the release from (for mirrors and tests) |
@@ -1084,7 +1111,7 @@ cancelled or promoted.
 The CLI sends anonymous usage events (command group, success/failure,
 version, platform). No personal data is collected; the anonymous identifier
 is a hash of the OS machine id. Telemetry is disabled automatically in CI,
-or explicitly with `CUBE_NO_TELEMETRY=1` (or the legacy `CUBEJS_TELEMETRY=false`).
+or explicitly with `CUBE_NO_TELEMETRY=1`.
 
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
