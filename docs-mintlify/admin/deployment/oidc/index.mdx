@@ -128,8 +128,9 @@ You need to be an admin.
       `AZURE_FEDERATED_TOKEN_FILE`, or the **Target env var** of a `Custom`
       config. It replaces a value that a deployment sets itself, such as
       `GOOGLE_APPLICATION_CREDENTIALS` pointing to a service account file.
-      Before you create the config, move such deployments to OIDC or to their
-      data source's own credential variables.
+      Before you create the config, move such deployments to their data
+      source's own credential variables. Switch them to OIDC once the config
+      exists.
     </Warning>
 
     Click **Create OIDC token config**, choose the **Audience type** of the
@@ -182,7 +183,7 @@ You need to be an admin.
     | Cloud | Environment variables                                              |
     | ----- | ------------------------------------------------------------------ |
     | AWS   | `AWS_ROLE_ARN`                                                     |
-    | GCP   | `GCP_POOL_AUDIENCE`, and `GCP_SERVICE_ACCOUNT_EMAIL` to impersonate a service account. Leave it out for [direct federation][ref-gcp-direct], which a GCS export bucket doesn't support. |
+    | GCP   | `GCP_POOL_AUDIENCE`, and `GCP_SERVICE_ACCOUNT_EMAIL` to impersonate a service account. Leave `GCP_SERVICE_ACCOUNT_EMAIL` out for [direct federation][ref-gcp-direct], which a GCS export bucket doesn't support. |
     | Azure | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`                               |
 
     <Frame>

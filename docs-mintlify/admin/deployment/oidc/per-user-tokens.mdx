@@ -28,13 +28,22 @@ Cube.
 - Your data source trusts your Cube issuer and maps the token's `sub` to its
   own users. For Snowflake, follow
   [OIDC workload identity][ref-oidc-snowflake] on its data source page. For
-  BigQuery, add a second provider to the pool from [GCP Step 1][ref-gcp-pool]
-  with `--attribute-mapping='google.subject=assertion.sub'`. The Step 1
-  provider maps `cube:component`, which per-user tokens don't have. Set the
-  config's **Custom audience** to the new provider's full audience. Grant each
-  user's `principal://…/subject/<sub>` member `roles/bigquery.jobUser` on the
-  project that runs the queries, and `roles/bigquery.dataViewer` on each
-  dataset your data model reads.
+  BigQuery, add a second provider to the pool from [GCP Step 1][ref-gcp-pool]:
+  run the same `gcloud iam workload-identity-pools providers create-oidc`
+  command under a new provider ID, with
+  `--attribute-mapping='google.subject=assertion.sub'`. The Step 1 provider
+  maps `cube:component`, which per-user tokens don't have. Set the config's
+  **Custom audience** to the new provider's full audience. Grant each user's
+  member `roles/bigquery.jobUser` on the project that runs the queries, and
+  `roles/bigquery.dataViewer` on each dataset your data model reads. The
+  member is
+  `principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/subject/<sub>`,
+  where `<sub>` is the user's `sub`.
+- Where users build pre-aggregations (see
+  [Work without a user](#work-without-a-user)), also let them create tables
+  in the pre-aggregations dataset or schema. In BigQuery, grant their members
+  `roles/bigquery.dataEditor` on that dataset. In Snowflake, give their roles
+  the right to create tables in that schema.
 - A deployment token config for the work that runs without a user, such as
   pre-aggregation builds (see [Work without a user](#work-without-a-user)).
 
