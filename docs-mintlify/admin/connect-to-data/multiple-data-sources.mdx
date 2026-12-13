@@ -96,9 +96,10 @@ while the page reads the data model.
 
 {/* TODO: screenshot — Cube will only query these data sources dialog with the list of data sources and the Save and Cancel buttons */}
 
-Check that the list has every data source your cubes use, then click
-**Save**. If one is missing, such as a data source that only `driver_factory`
-serves:
+Check that the list has every data source Cube should accept queries for,
+then click **Save**. If one is missing, such as a data source that
+`driver_factory` serves and no cube uses yet, or one whose driver failed to
+load:
 
 1. Click **Cancel**. The page saves nothing.
 2. In [**Settings → Environment variables**][ref-env-vars], add
@@ -199,15 +200,16 @@ edit in [**Settings → Environment variables**][ref-env-vars]. You need them
 to connect a data source that the connection form doesn't list, or to set an
 option the form doesn't have.
 
-- The default data source uses the `CUBEJS_DB_*` variables from its
-  [data source page](/admin/connect-to-data/data-sources).
+- The default data source uses the variables from its
+  [data source page](/admin/connect-to-data/data-sources), such as
+  `CUBEJS_DB_HOST` or `CUBEJS_AWS_KEY`.
 - Each named data source uses the same variables with a
   `CUBEJS_DS_<NAME>_` prefix instead of `CUBEJS_`, where `<NAME>` is the name
   in upper case.
 - [`CUBEJS_DATASOURCES`][ref-env-datasources] lists the data sources Cube
   accepts queries for. While it's not set, Cube accepts every data source
   name, but ignores `CUBEJS_DS_<NAME>_*` variables: every data source then
-  connects with the `CUBEJS_DB_*` variables of the default one.
+  connects with the variables of the default one.
 
 ```dotenv
 CUBEJS_DATASOURCES=default,analytics
