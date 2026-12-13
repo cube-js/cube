@@ -4,16 +4,18 @@ description: Embed the full Cube application so users can build and modify their
 ---
 
 <Note>
-  Creator Mode is available on the [Enterprise plan](https://cube.dev/pricing).
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
 </Note>
 
 Creator Mode embeds the full Cube application instead of an individual dashboard or chat. Users can create and modify workbooks, dashboards, and reports inside the iframe.
 
 To enable it, pass `creatorMode: true` to the [Generate Session API][ref-generate-session-api]. Add `branchName` to run the session's queries against a staging or development branch's data model instead of production. Saved content isn't tied to the branch.
 
-<Note>
+<Info>
   Creator Mode requires [Signed embedding](/embedding/iframe/auth/signed). Private embedding is not supported.
-</Note>
+</Info>
 
 ## Embed the app {#example}
 
@@ -105,9 +107,9 @@ To turn AI off for one customer only, pass `allowAi: false` in `settings` when y
   <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-dark.png" alt="AI chat section under Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
 </Frame>
 
-The agent creates and modifies workbooks, explorations, and dashboards only in Creator Mode sessions. In a session for an `externalId` user minted without `creatorMode: true` — an embedded dashboard, an [embedded chat](/embedding/iframe/analytics-chat), or a [Chat API](/reference/embed-apis/chat-api) session — it can answer questions with queries, tables, and charts, but it does not save them.
+For an `externalId` user, the agent creates and modifies workbooks, explorations, and dashboards only in a Creator Mode session. In their other sessions, such as an embedded dashboard or an [embedded chat](/embedding/iframe/analytics-chat), the agent can answer questions with queries, tables, and charts, but it doesn't save them. The [Chat API](/reference/embed-apis/chat-api) agent never saves workspace content, for any user.
 
-See [AI session settings][ref-ai-session-settings] for the full list of AI-related keys, including `allowChatWorkspaceAuthoring` for headless chat integrations that shouldn't let the agent create or modify workbooks, explorations, or dashboards.
+See [AI session settings][ref-ai-session-settings] for the full list of AI-related keys, including `allowChatWorkspaceAuthoring`: set it to `false` to keep the agent from creating or modifying workbooks, explorations, or dashboards, even in a Creator Mode session.
 
 To let users [dictate messages](/docs/explore-analyze/analytics-chat#voice-input) in the chat side panel, include `microphone` in the iframe's `allow` attribute, as in the [example above](#example). Without it, the chat shows no dictation control. The [Analytics Chat embed](/embedding/iframe/analytics-chat#voice-input) page lists the other requirements.
 
@@ -133,8 +135,9 @@ These are account-wide only — there's no per-session `settings` key or URL par
 
 In Creator Mode, workbooks, dashboards and tenant groups belong to an **embed
 tenant**. Pass `embedTenantName` to give each of your customers their own embed
-tenant, so their users see and share only their own content. Omit it, and every
-embed user in your account shares one scope.
+tenant, so their users see and share only their own content. Omit it, and the user
+goes into the default embed tenant, which every embed user without an
+`embedTenantName` shares.
 
 `embedTenantName` is 2–36 characters long and contains only lowercase letters,
 digits and hyphens. It starts with a letter and ends with a letter or digit.
@@ -151,7 +154,8 @@ A Creator Mode session can put the embed user into two kinds of groups:
   share content: they are the only groups embed users see when they share a
   workbook, dashboard or folder. List them in `tenantGroupDefinitions` in the
   same call, and Cube creates or updates each one before it assigns the user.
-  `tenantGroups` and `tenantGroupDefinitions` need `creatorMode: true` and
+  `tenantGroups` and `tenantGroupDefinitions` need `creatorMode: true`. They
+  go into the session's embed tenant, or into the default one when you omit
   `embedTenantName`.
 
 ```json
@@ -195,9 +199,9 @@ To set up default dashboards:
 2. Open the share dialog for a workbook, exploration, or folder and share it with **All embed users**. The only available access level is **Can view**.
 3. Embed users in Creator Mode now see the shared items at the root of their workspace as soon as they open the app.
 
-<Note>
+<Info>
   **All embed users** can't be renamed or deleted. You can find it in **Admin → User Groups**.
-</Note>
+</Info>
 
 What embed users see:
 
@@ -221,13 +225,15 @@ Embed users in Creator Mode can share the workbooks, explorations, dashboards, a
   allowFullScreen
 />
 
-<Note>
+<Info>
   Sharing is scoped to the [embed tenant](#embed-tenant-scoping): users can only share with others in the same tenant, never across tenants.
-</Note>
+</Info>
 
 ## Folders and workbook actions
 
 Embed users in Creator Mode can create, rename, and delete folders in their own workspace — gated by the same permissions as the full Cube app, and disabled inside a folder shared in from the main workspace. Opening a workbook's actions menu from its header (click the workbook name, or its chevron) offers **Rename**, **Duplicate**, and **Delete**, permission-gated the same way as the full app, plus **View all** and **Create workbook** for navigating between workbooks.
+
+{/* TODO: screenshot — Creator Mode workbook header with the workbook actions menu open */}
 
 ## Embed in a sandboxed iframe {#sandboxed-iframes}
 

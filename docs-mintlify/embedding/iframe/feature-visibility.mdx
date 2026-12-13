@@ -4,12 +4,10 @@ description: Every switch that shows, hides, or withholds a feature in an embedd
 ---
 
 Embedded surfaces can be trimmed down to the feature set you want each of your
-users to see: hide the AI chat, drop a duplicate back button, take sharing away
-where each embed user should see only their own content, or allow chart
-downloads.
+users to see: hide the AI chat, drop a duplicate back button, hide sharing when
+each embed user should see only their own content, or allow chart downloads.
 
-Those switches live in three configuration layers, and which layer a switch
-belongs to is not arbitrary — it follows from **what the switch answers**:
+Those switches live in three configuration layers:
 
 | Layer | Set where | Applies to | Can the viewer change it? |
 | --- | --- | --- | --- |
@@ -23,20 +21,13 @@ already loaded.
 
 ## Which layer to use {#which-layer}
 
-<Note>
-**The rule.** A session setting answers *what is this customer entitled to*. A
-URL parameter answers *what should this particular placement look like*. An
-account setting is the default behind both.
-</Note>
-
-That is why the layers are not interchangeable, and why a given switch usually
-exists in exactly one of them:
+A session setting answers *what is this customer entitled to*. A URL parameter
+answers *what should this particular placement look like*. An account setting
+is the default behind both.
 
 - **Session settings are per-viewer, and the switches are tamper-proof.** Your
   backend decides them when it mints the session, and they are signed into the
-  session token, so a viewer cannot switch on something you withheld. (The two
-  value settings, `locale` and `timezone`, are deliberately softer: a URL
-  parameter overrides them, because neither grants anything.) Everything that
+  session token, so a viewer cannot switch on something you withheld. Everything that
   differs *per customer* — whether sharing exists, whether the AI agent may
   write to the workspace, whether raw member names may be revealed — is a
   session setting. Some of them are enforced on the server, not merely hidden in
@@ -49,7 +40,7 @@ exists in exactly one of them:
 - **Account settings are the default.** Use them when the answer is the same for
   every customer you embed for.
 
-Two consequences:
+Two cases change which layers apply:
 
 - **Private embedding has no session layer.** A [private embed](/embedding/iframe/auth/private)
   carries no session token, so session settings do not exist there; only account
@@ -65,7 +56,7 @@ inherits the layer below it when you omit it: the account setting for `locale`
 and the AI keys that have one, the next step in
 [How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved)
 for `timezone`, and the built-in default for the rest. The switches are
-**tri-state**: `true` / `false` pins the behavior for every embed opened with that
+tri-state: `true` / `false` pins the behavior for every embed opened with that
 session. Two keys (`locale`, `timezone`) carry a value instead, and an unusable
 one is ignored as if you had omitted it, rather than failing the session.
 
@@ -80,25 +71,30 @@ body: JSON.stringify({
 }),
 ```
 
-### AI
+<Info>
+The [Chat API](/reference/embed-apis/chat-api) takes this object as
+`sessionSettings.settings`. With an API key it acts on `allowAi` and `timezone`
+in it, and with a Cube token only on `timezone`. With a Cube token, the account's
+**Allow AI features in embeds** setting decides whether AI is on. A valid
+`sessionSettings.timezone` sent to the Chat API takes precedence over
+`settings.timezone`. In the Chat API, `timezone` applies whether user time zones
+are on or off.
+</Info>
 
-All but the last inherit an account-wide default from **Embed → Settings**, so a
-session value there is an override of what the account already says;
-`allowChatWorkspaceAuthoring` has no account-wide counterpart.
+### AI
 
 | Setting | Governs | Default |
 | --- | --- | --- |
-| `allowAi` | **Master switch** over every AI surface in the embed. Enforced on the server: a session with `allowAi: false` cannot obtain AI credentials at all, so it cannot spend AI tokens. Outranks every key below — `false` here disables a surface whose own key is `true`. | Account setting, then allowed |
+| `allowAi` | Master switch over every AI surface in the embed. Enforced on the server: a session with `allowAi: false` cannot obtain AI credentials at all, so it cannot spend AI tokens. Outranks every key below — `false` here disables a surface whose own key is `true`. | Account setting, then allowed |
 | `showDashboardChat` | The AI chat on embedded published dashboards — agent panel and launcher bubble. | Account setting, then shown |
 | `showWorkbookChat` | The [Creator Mode](/embedding/iframe/creator-mode) workbook's AI entry points: the chat side panel and its toggle, the launchpad's **Ask Cube Agent** button, and **Fix in chat** on a failed report. | Account setting, then shown |
 | `showAiWidgets` | Running and refreshing Analysis widgets: the **Analysis** entry in the dashboard builder's **Other** menu, a widget's prompt box with its **Run** button, and **Refresh** on its freshness leaf. An analysis that has already run keeps rendering, so switching this off never blanks a published dashboard — it only stops it being re-run. | Account setting, then enabled |
-| `allowChatWorkspaceAuthoring` | Whether the agent, in a chat authenticated with this session, may create or modify persistent workspace content. `false` keeps ad-hoc analysis and inline tables/charts, but the agent cannot save or update explorations and reports, create or modify workbooks, create or publish dashboards, or point users at those surfaces — for headless chat integrations that render answers in their own UI. `true` never grants authoring the user's role does not already allow. For an `externalId` session, authoring also requires `creatorMode: true`. | Allowed; for `externalId`, only in [Creator Mode](/embedding/iframe/creator-mode) |
+| `allowChatWorkspaceAuthoring` | Whether the agent, in a chat authenticated with this session, may create or modify persistent workspace content. `false` keeps ad-hoc analysis and inline tables/charts, but the agent cannot save or update explorations and reports, create or modify workbooks, create or publish dashboards, or point users at those surfaces. Applies to the embedded AI chats; the [Chat API](/reference/embed-apis/chat-api) agent never authors, whatever this key says. `true` never grants authoring the user's role does not already allow. For an `externalId` session, authoring also requires `creatorMode: true`. | Allowed; for `externalId`, only in [Creator Mode](/embedding/iframe/creator-mode) |
 
 ### Language and time zone
 
-These two carry a value rather than a switch, and they are the answer for a
-viewer rather than for a placement: set them once when you mint the session and
-every iframe that session opens uses them. A runtime [host
+Set them once when you mint the session, and every iframe that session opens
+uses them. A runtime [host
 message](/embedding/iframe/events) and the per-iframe `?locale=` / `?timezone=`
 parameters both still win where a host sends one. Where none is set, the next
 source applies: for `locale` the account default, for `timezone` the next step in
@@ -111,23 +107,14 @@ source applies: for `locale` the account default, for `timezone` the next step i
 
 ### Creator Mode controls
 
-These have no account-wide counterpart: what they answer is a per-customer
-question, so the session is the only place to answer it. All default to shown.
+These have no account-wide counterpart. All default to shown.
 
 | Setting | Governs |
 | --- | --- |
 | `showWorkbookShare` | Sharing in the Creator Mode workspace: the workbook header's **Share** button and the **Share** action on a workbook, dashboard, exploration, or folder row. Set `false` for a deployment where each embed user should only ever see their own content. Hides the entry points — it does not revoke access already granted. |
 | `showDashboardSettings` | The dashboard editor's settings panel — the gear button and the sidebar behind it. That panel is the only place an embed user can reach the dashboard slug, the per-dashboard time zone, the per-dashboard agent, the grid behavior switches, and the dashboard theme, so `false` withdraws all of them together. |
-| `showMemberNames` | The **Show member names** item in the data pane's more-actions menu. Member names are your data model's own identifiers, so this belongs to the same schema-protection family as **Show generated SQL**. `false` hides the item **and** pins the pane to titles, so a user who had already switched to names is returned to them. It also hides the **Headers** choice of the [CSV download dialog](/docs/explore-analyze/workbooks/downloading-results#download-as-csv), so the file always has column titles. |
-| `showGroupByCube` | The **Group by Cube** / **Group by folder** item in the data pane's more-actions menu. `false` hides the item **and** pins the pane to the grouping it would have defaulted to — by folder when the view defines folders, by cube otherwise. No content is withdrawn either way. |
-
-<Note>
-The [Chat API](/reference/embed-apis/chat-api) has no `settings` object. Its
-`sessionSettings` object accepts `allowChatWorkspaceAuthoring` and `timezone`,
-which mean the same as here, except that `sessionSettings.timezone` applies
-whether user time zones are on or off. A Chat API session for an `externalId`
-user is never in Creator Mode, so its agent does not author workspace content.
-</Note>
+| `showMemberNames` | The **Show member names** item in the data pane's more-actions menu. `false` hides the item and pins the pane to titles, so a user who had already switched to names is returned to them. It also hides the **Headers** choice of the [CSV download dialog](/docs/explore-analyze/workbooks/downloading-results#download-as-csv), so the file always has column titles. |
+| `showGroupByCube` | The **Group by Cube** / **Group by folder** item in the data pane's more-actions menu. `false` hides the item and pins the pane to the grouping it would have defaulted to — by folder when the view defines folders, by cube otherwise. No content is withdrawn either way. |
 
 ## URL parameters
 
@@ -155,8 +142,7 @@ published dashboard embedded on its own shows no header, so they don't apply
 there. `showDashboardExportMenu` is the exception: it also hides the **Download**
 row above a published-dashboard embed. The header switches exist because a host that already frames Creator Mode in its own
 chrome otherwise ends up with two of everything — most visibly two back buttons
-that navigate to different places. Each control is its own switch because which
-of them duplicate yours is your decision; `showDashboardHeader=false` is the
+that navigate to different places. `showDashboardHeader=false` is the
 shortcut for all of them, and hiding the last remaining control collapses the bar
 for you. The workbook-editing header is a different one, which
 `showWorkbookBackButton` controls.
@@ -227,8 +213,7 @@ features in embeds** for the account.
 
 ## What hiding does and does not do {#what-hiding-does-and-does-not-do}
 
-Most of these switches take an **entry point** out of the UI. They are how you
-shape the product your users see; they are not a replacement for permissions.
+Most of these switches take an **entry point** out of the UI.
 
 - **Permissions still apply underneath.** None of these switches widens what a
   session may do. `showDashboardEditButton` cannot give edit rights;
@@ -238,18 +223,12 @@ shape the product your users see; they are not a replacement for permissions.
   `creatorMode: true`.
 - **Two of them are enforced on the server, not merely hidden.** `allowAi: false`
   stops the session obtaining AI credentials at all. `allowChatWorkspaceAuthoring:
-  false` changes the tools and instructions the agent is given. The agent of an
-  `externalId` session outside Creator Mode (`creatorMode` omitted or `false`) gets
-  no authoring tools whatever this key says: it can query and chart, but it cannot
-  save workspace content.
+  false` changes the tools and instructions the agent is given.
 - **Two more reset state as well as hiding a control**, in the browser rather
   than on the server: `showMemberNames: false` and `showGroupByCube: false` pin
-  the data pane so a user who had already switched cannot stay switched. That
-  keeps the pane consistent for every viewer of the session; it is not a
-  server-side guarantee about what the data model reveals.
-- **URL parameters are visible to the viewer.** They are chrome and layout
-  decisions, made per placement. Anything a viewer must not be able to turn back
-  on belongs in the session settings.
+  the data pane so a user who had already switched cannot stay switched.
+- **URL parameters are visible to the viewer.** Anything a viewer must not be
+  able to turn back on belongs in the session settings.
 - **Chart-widget export is client-side.** A widget's CSV is serialized in the browser from
   data the widget has already loaded, so `allowExport` decides whether the action
   is offered, not whether the viewer's browser holds the rows.
@@ -266,7 +245,7 @@ shape the product your users see; they are not a replacement for permissions.
 back link, so hide both Creator Mode back buttons:
 
 ```text
-https://your-tenant.cubecloud.dev/embed/d/{deploymentId}/app?session={sessionId}&showDashboardBackButton=false&showWorkbookBackButton=false
+https://your-account.cubecloud.dev/embed/d/{deploymentId}/app?session={sessionId}&showDashboardBackButton=false&showWorkbookBackButton=false
 ```
 
 **A customer whose plan has no AI.** Decide it on your backend, so it holds
@@ -284,18 +263,11 @@ identifiers:
 settings: { showWorkbookShare: false, showMemberNames: false }
 ```
 
-**A chat integration that renders answers in your own UI**, with no Cube
-workspace behind it:
-
-```javascript
-settings: { allowChatWorkspaceAuthoring: false }
-```
-
 **Downloads for one placement only.** Grant export on the iframe that should
 have it, and leave it off the others:
 
 ```text
-https://your-tenant.cubecloud.dev/embed/dashboard/PUBLIC_ID?session=SESSION_ID&allowExport=true
+https://your-account.cubecloud.dev/embed/dashboard/PUBLIC_ID?session=SESSION_ID&allowExport=true
 ```
 
 [ref-generate-session]: /reference/embed-apis/generate-session#session-settings

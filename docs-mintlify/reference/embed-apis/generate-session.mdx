@@ -3,17 +3,17 @@ title: Generate Session
 description: HTTP reference for creating the short-lived sessions that sign a user of your application into embedded Cube content, and for revoking them.
 ---
 
-The Generate Session API creates a session for one user of your application, for
-[signed embedding][ref-signed-embedding]. Your server calls it with an API key and passes
-the session ID it returns to the embed, so the API key never reaches the browser. A
-session sets who the user is, what data they can reach, and what they can do in embedded
-dashboards, Analytics Chat and Creator Mode.
-
 <Note>
 
 The Generate Session API is available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
+
+The Generate Session API creates a session for one user of your application, for
+[signed embedding][ref-signed-embedding]. Your server calls it with an API key and passes
+the session ID it returns to the embed, so the API key never reaches the browser. A
+session sets who the user is, what data they can reach, and what they can do in embedded
+dashboards, Analytics Chat and Creator Mode.
 
 ## Authentication
 
@@ -245,10 +245,12 @@ both layers together and the rule for choosing between them.
 </Info>
 
 The [Chat API](/reference/embed-apis/chat-api) accepts the same object as
-`sessionSettings.settings` and acts on `allowAi` and `timezone` in it. Its agent never
-creates or modifies workspace content. There, `timezone` applies whether user time zones
-are on or off. An omitted or unusable value falls back to the account-wide time zone while
-user time zones are on, and to the deployment's default time zone otherwise.
+`sessionSettings.settings`. With an API key it acts on `allowAi` and `timezone` in it,
+and with a Cube token only on `timezone`. In the Chat API, `timezone` applies whether
+user time zones are on or off. A valid `sessionSettings.timezone` sent to the Chat API takes
+precedence over it. Without a valid value in either, queries run in the account-wide time zone
+while user time zones are on, and in the deployment's default time zone otherwise. The Chat
+API agent never creates or modifies workspace content.
 
 ## Branch selection
 
