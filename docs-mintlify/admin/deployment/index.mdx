@@ -136,21 +136,23 @@ CLI][ref-upload-cli].
 
 <Step title="Set up a database connection">
 
-Pick your [data source][ref-data-sources] and enter its credentials. If you
-aren't ready to connect one, [create a demo deployment](#demo-deployments)
-instead.
+Pick your [data source][ref-data-sources], enter its credentials and click
+**Apply** to test the connection. To connect it later, click **Set up later**
+and enter the credentials in **Settings → Data sources**. To try Cube on sample
+data instead, [create a demo deployment](#demo-deployments).
 
 </Step>
 
 <Step title="Generate data model">
 
-Pick the tables to build the first data model from. You can edit it later in
+Pick the tables and click **Generate**: Cube builds the first data model from
+them with AI. You can edit it later in
 the [data model editor][ref-data-model-ide]. To deploy an empty data model
 instead, click **Skip & deploy**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/select-tables-light.png" alt="Generate data model step of the deployment wizard with the list of tables to build the data model from" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/select-tables-dark.png" alt="Generate data model step of the deployment wizard with the list of tables to build the data model from" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/select-tables-light.png" alt="Generate data model step of the deployment wizard with the list of tables and the Skip & deploy and Generate buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/select-tables-dark.png" alt="Generate data model step of the deployment wizard with the list of tables and the Skip & deploy and Generate buttons" />
 </Frame>
 
 </Step>
@@ -332,7 +334,7 @@ cube deployments build-status DEPLOYMENT_ID --branch main --wait
 
 `--wait` waits up to 15 minutes, which you can change with `--timeout`, and
 exits non-zero if the build fails or is cancelled. See
-[Deployment commands][ref-cli-deployment-commands] in the CLI reference.
+[Deployments][ref-cli-deployment-commands] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -376,7 +378,7 @@ cube logs DEPLOYMENT_ID
 Without `--source`, the output merges the production instances and the
 development-mode worker. Pass `--source production` or `--source dev` to read
 one of them. `--pod` limits the output to one instance and `-c` to one
-container. See [Command reference][ref-cli-commands] in the CLI reference.
+container. See [`logs`][ref-cli-logs] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -400,8 +402,8 @@ To change a deployment, click **Settings** in its sidebar. You need the Admin
 or Developer role, or a [custom role][ref-custom-roles] with **Manage
 deployments (account-wide)**, or with **Edit deployment** or **Manage secrets**
 on the deployment. With **Manage secrets** alone, you see only the pages that
-don't change the deployment itself, such as **Data sources** and **Environment
-variables**. Settings are split into pages:
+hold secrets and model configuration, such as **Data sources**, **Environment
+variables** and **Power BI**. Settings are split into pages:
 
 | Page | What you set there |
 | --- | --- |
@@ -483,54 +485,55 @@ on the deployment type and your plan.
 
 On every deployment type:
 
-- **Rollup Only mode**: serve queries only from pre-aggregations. See
+- **Rollup Only mode** (`rollupOnly`): serve queries only from pre-aggregations. See
   [rollup-only mode][ref-rollup-only].
-- **Enable SQL API**: on by default. Turn it off to stop serving the [SQL
+- **Enable SQL API** (`enableCubeSql`): on by default. Turn it off to stop serving the [SQL
   API][ref-sql-api], which the DAX API and MDX API also need.
-- **Enable DAX API and MDX API**: serve the [DAX API][ref-dax-api] and the [MDX
+- **Enable DAX API and MDX API** (`enableXmlaApi`): serve the [DAX API][ref-dax-api] and the [MDX
   API][ref-mdx-api]. Needs the Performance M deployment tier.
-- **Token-based authentication in DAX API and MDX API**: shown while the DAX
+- **Token-based authentication in DAX API and MDX API**
+  (`xmlaApiAuthTokenPolicy`): shown while the DAX
   API and MDX API are on. See [authentication][ref-dax-auth].
-- **Use Cube authentication for Chat and embedding APIs**: let the [Chat
+- **Use Cube authentication for Chat and embedding APIs**
+  (`enableCubeAuthForChat`): let the [Chat
   API][ref-chat-api-auth] and embedding APIs accept a Cube token.
-- **Enable DDL operations in SQL**: allow statements other than `SELECT`,
+- **Enable DDL operations in SQL** (`enableSqlRunnerDdl`): allow statements other than `SELECT`,
   `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE`, such as `CREATE` and `DROP`, in
   [Source SQL tabs][ref-source-sql], the [SQL Runner][ref-sql-runner] and the
   [Snowflake semantic views][ref-snowflake-semantic-views] push.
-- **Enable Cloud Auth Integration**: pass the Cube user's identity to the
+- **Enable Cloud Auth Integration** (`enableCloudAuth`): pass the Cube user's identity to the
   [security context][ref-cloud-auth].
-- **Deployment Tier**: **Standard** or **Performance M**. See [deployment
+- **Deployment Tier** (`deploymentTier`): **Standard** or **Performance M**. See [deployment
   tiers][ref-pricing-tiers].
 
 On Dedicated deployments:
 
-- **Warm-up pre-aggregations before deploying API** and **Warm-up data model
-  before deploying API**: see [warm-up][ref-warmup-page].
-- **Cube Store Workers**: see [sizing Cube Store workers][ref-scalability-cube-store].
-- **Cube API autoscaling limits**: see [auto-scaling][ref-scalability-api].
-- **Enable auto-suspension (not recommended)** and **Auto-suspension
-  threshold**: see [auto-suspension][ref-auto-sus-config].
-- **Query History Tier**: see [Query History tiers][ref-pricing-query-history].
-- **Cube Store Worker Tier**: see [Cube Store Worker tiers][ref-pricing-cube-store].
+- **Warm-up pre-aggregations before deploying API** (`warmupMode`) and
+  **Warm-up data model before deploying API** (`eagerModelCompilation`): see [warm-up][ref-warmup-page].
+- **Cube Store Workers** (`cubeStoreWorkers`): see [sizing Cube Store workers][ref-scalability-cube-store].
+- **Cube API autoscaling limits** (`replicasRange`): see [auto-scaling][ref-scalability-api].
+- **Enable auto-suspension (not recommended)** (`autoSuspend`) and
+  **Auto-suspension threshold** (`autoSuspendTimeoutInMinutes`): see [auto-suspension][ref-auto-sus-config].
+- **Query History Tier** (`apmTier`): see [Query History tiers][ref-pricing-query-history].
+- **Cube Store Worker Tier** (`cubeStoreWorkerTier`): see [Cube Store Worker tiers][ref-pricing-cube-store].
 
-On Shared deployments, **Enable instance keep-alive** keeps the deployment
+On Shared deployments, **Enable instance keep-alive** (`keepAliveEnabled`) keeps the deployment
 running when it has no requests, instead of letting it suspend.
 
-On Multi-cluster deployments, **Number Of Clusters** and **Multi-router Cube
-Store** set how the deployment spreads its load; see
+On Multi-cluster deployments, **Number Of Clusters** (`numberOfBuckets`) and
+**Multi-router Cube Store** (`multiRouterCubeStore`) set how the deployment spreads its load; see
 [Multi-cluster][ref-deployment-types-multi-cluster].
 
-To set flags from a script, first read the deployment's settings. The flags
-are under `templateVariables`, with their keys and current values. Then send
-the keys you change in `templateVariables`; flags you leave out keep their
-values:
+To set flags from a script, send them in `templateVariables`, by the keys in
+parentheses above. Flags you leave out keep their values. To see the current
+values and their types, read the deployment's settings first:
 
 <Tabs>
 <Tab title="CLI">
 
 ```bash
 cube deployments settings DEPLOYMENT_ID
-cube deployments update DEPLOYMENT_ID -d '{"templateVariables": {"FLAG_KEY": true}}'
+cube deployments update DEPLOYMENT_ID -d '{"templateVariables": {"rollupOnly": true}}'
 ```
 
 </Tab>
@@ -544,7 +547,7 @@ curl \
 curl -X PUT \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"templateVariables": {"FLAG_KEY": true}}' \
+  -d '{"templateVariables": {"rollupOnly": true}}' \
   "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID"
 ```
 
@@ -706,7 +709,9 @@ Pick one in the **Update channel** field. On the LTS channel, upgrade to the
 latest [LTS version][ref-lts] every few months.
 
 To switch the channel from a script, pass `release` for LTS or `latest` for
-Regular:
+Regular. This also moves the production environment to the newest version in
+the new channel. To land on a specific version, pass it with
+`--release-channel-version` (`releaseChannelVersion`) in the same call:
 
 <Tabs>
 <Tab title="CLI">
@@ -748,7 +753,7 @@ The **Version** drop-down lists the newest version in each channel and, marked
 **previous**, the versions a deployment in your account ran in the last 6
 months.
 
-### Change the version
+### Change the version {#changing-the-version}
 
 When you select another version and click **Apply**, Cube redeploys the current
 build on the new version. It doesn't start a new build, except when the switch
@@ -775,7 +780,7 @@ cube deployments versions DEPLOYMENT_ID
 cube deployments update DEPLOYMENT_ID --release-channel-version 1.7.20
 ```
 
-See [Changing the Cube version][ref-cli-version] in the CLI reference.
+See [Change the Cube version][ref-cli-version] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -802,8 +807,8 @@ deployment][ref-api-update] in the API reference.
 
 On some accounts, Cube manages the version of a deployment. Cube starts such a
 deployment on its first request and stops it after 10 minutes without activity.
-It runs the newest version in its update channel, and each build or settings
-change moves it to that version, even if Auto-upgrade was off before. Tell the
+Each build or settings change moves it to the newest version in its update
+channel, even if Auto-upgrade was off before. Tell the
 two cases apart by the disabled controls:
 
 - **Version** and **Auto-upgrade** are disabled on a Shared deployment, and
@@ -831,12 +836,13 @@ older version gets upgraded to a supported one, whether Auto-upgrade is on or
 off:
 
 1. Cube sends the account's admins an **End of support** notice in the
-   [inbox][ref-inbox] and by email, with the date of the upgrade, 30 days
-   ahead. A notice for a security fix says so.
+   [inbox][ref-inbox], and by email unless they turned off **End of support**
+   in [Preferences][ref-preferences-notifications], with the date of the
+   upgrade, 30 days ahead. A notice for a security fix says so.
 2. It sends a second notice 15 days before that date and a third one day
    before.
 3. On that date, it upgrades the deployment, as if you had [changed the
-   version](#change-the-version) yourself.
+   version](#changing-the-version) yourself.
 
 To avoid the forced upgrade, change the version yourself before the date. If
 you later switch back to a version below the minimum, the notices start again.
@@ -917,6 +923,7 @@ See [pricing][ref-pricing] for how many CCUs each resource consumes.
 [ref-snowflake-semantic-views]: /docs/integrations/snowflake-semantic-views
 [ref-preferences-default]: /docs/preferences#default-deployment
 [ref-inbox]: /docs/inbox
+[ref-preferences-notifications]: /docs/preferences#notifications
 [ref-import-github]: /docs/getting-started/migrate-from-core/import-github-repository
 [ref-import-git-ssh]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh
 [ref-upload-cli]: /docs/getting-started/migrate-from-core/upload-with-cli
@@ -932,9 +939,9 @@ See [pricing][ref-pricing] for how many CCUs each resource consumes.
 [ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-cli]: /reference/cli
 [ref-cli-onboarding]: /reference/cli#onboarding
-[ref-cli-deployment-commands]: /reference/cli#deployment-commands
-[ref-cli-version]: /reference/cli#changing-the-cube-version
-[ref-cli-commands]: /reference/cli#command-reference
+[ref-cli-deployment-commands]: /reference/cli/deployments#commands
+[ref-cli-version]: /reference/cli/deployments#change-the-cube-version
+[ref-cli-logs]: /reference/cli/deployments#logs
 [ref-api-logs]: /api-reference/deployments/recent-runtime-logs-tail-for-a-deployment-with-no-%60source%60-reads-both-the-production-api-worker-pods-and-the-dev-mode-worker-merged-chronologically%3B-scope-with-%60%3Fsource%3Dproduction%60-or-%60%3Fsource%3Ddev%60
 [ref-api-build-status]: /api-reference/deployments/latest-buildcompile-status-for-a-branch-production-build-or-dev-mode
 [ref-api-get-deployments]: /api-reference/deployments/get-deployments
