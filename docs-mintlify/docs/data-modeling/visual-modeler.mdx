@@ -21,15 +21,16 @@ To open it, go to **Model › Visual Model**.
 Visual Model edits the same YAML files as the IDE. When you save a dialog, Visual
 Model writes the change to the file and compiles the data model. If you aren't in
 [development mode][ref-dev-mode] yet, your first save enters it. Your changes stay
-on your development branch, away from production, until you
-[merge them or open a pull request][ref-dev-mode-ship].
+out of production until they reach the deploy branch, with **Publish to …** or a
+pull request (see [Commit, merge or publish changes][ref-dev-mode-ship]).
 
 To check a change, click **Explore** in the header. It opens [Explore][ref-explore]
 in a dialog, where you can query the data model you're editing.
 
-The ⋮ menu at the right of the tabs holds Git actions for your branch, such as
-opening its pull request, and **Generate data model**. They work as in the IDE: see
-[Git integration][ref-ide-git] and [Generating data model files][ref-ide-generate].
+The ⋮ menu at the right of the tabs holds **Generate data model** (see
+[Generate data model files][ref-ide-generate]) and the Git actions for your branch:
+**Open pull request to …**, **Reset uncommitted changes** and **Force sync …** (see
+[Open a pull request, reset or sync a branch][ref-ide-git-menu]).
 
 ## Find your way around the canvas
 
@@ -223,8 +224,8 @@ several groups combine is described in [Policy evaluation][ref-dap-evaluation].
 ## Edit in YAML {#yaml-mode}
 
 The cube, view and relationship dialogs can show what you're editing as YAML, in the
-[data model syntax][ref-yaml-syntax]. In YAML, you can use every data modeling feature,
-including those that the dialogs don't offer (see [Limitations](#limitations)).
+[data model syntax][ref-yaml-syntax]. In YAML, you can use every data modeling feature
+(see [Limitations](#limitations)).
 
 To switch, click **Edit with YAML**. In the cube and view dialogs, the button is
 unavailable until you set the name and fix any errors in the form. To drop your YAML changes and return to the form, click
@@ -248,9 +249,9 @@ unavailable until you set the name and fix any errors in the form. To drop your 
   [custom granularities][ref-granularities], [drill members][ref-drill-members],
   [rolling window][ref-rolling-window] measures or
   [multi-stage][ref-multi-stage] measures. Use [YAML](#yaml-mode) or the IDE.
-- The access policy dialog doesn't edit [member masking][ref-dap-member-masking], or
-  the list of groups of a policy that names several in `groups`. Change them in the
-  IDE.
+- The access policy dialog can't edit [member masking][ref-dap-member-masking], and
+  can't change the groups of a policy that lists more than one group in `groups`.
+  Change them in the IDE.
 - You can add an access policy only to a cube. To add one to a view, use the view
   dialog's [YAML](#yaml-mode) or the IDE; you can then edit it in Visual Model.
 - You can't delete a cube or view in Visual Model. Delete its file, or its entry in
@@ -262,7 +263,7 @@ unavailable until you set the name and fix any errors in the form. To drop your 
 
 [ref-data-modeling]: /docs/data-modeling/overview
 [ref-ide]: /docs/data-modeling/data-model-ide
-[ref-ide-git]: /docs/data-modeling/data-model-ide#git-integration
+[ref-ide-git-menu]: /docs/data-modeling/data-model-ide#open-a-pull-request-reset-or-sync-a-branch
 [ref-ide-generate]: /docs/data-modeling/data-model-ide#generating-data-model-files
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-ship]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
