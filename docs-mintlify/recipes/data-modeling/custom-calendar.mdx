@@ -28,9 +28,6 @@ Calendar cubes need Tesseract, the default SQL planner (see
 
 ## Data modeling
 
-The model has a calendar table, a calendar cube over it, a fact cube joined to the
-calendar cube, and a pre-aggregation.
-
 ### Calendar table
 
 Every row of the calendar table is a date, and the other columns hold the start
@@ -126,9 +123,11 @@ cube(`retail_calendar`, {
 
 </CodeGroup>
 
-Each granularity is named after the default one it replaces (see [naming a
-granularity defined with `sql`][ref-calendar-cubes-naming]). `day` isn't
-overridden: a retail day is a calendar day.
+Keep the default names `week`, `month`, `quarter` and `year`: a granularity
+defined with `sql` must have the name of a default granularity, so `retail_month`
+doesn't compile (see [naming a granularity defined with
+`sql`][ref-calendar-cubes-naming]). `day` isn't overridden: a retail day is a
+calendar day.
 
 ### Fact cube
 
@@ -376,7 +375,7 @@ month:
 
 - A to-date rolling window, such as `count_month_to_date`, grouped by a calendar
   cube's time dimension returns no row for a period without facts, such as a week
-  with no orders, so the running total skips that week.
+  with no orders.
 
 
 [link-454]: https://nrf.com/resources/4-5-4-calendar
