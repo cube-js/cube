@@ -167,9 +167,11 @@ module.exports = {
 
 Queries from ThoughtSpot run as the ThoughtSpot user, so data access policies
 apply to each user: before each query, the connection switches to the user's
-email with `SET USER`. The SQL API user must be allowed to
-[switch users][ref-switch-user]. If it isn't, `SET USER` fails, and so do the
-queries.
+email with `SET USER`. The connection logs in as the deployment's SQL API
+user, set in [`CUBEJS_SQL_USER`][ref-sql-user]. Set
+[`CUBEJS_SQL_SUPER_USER`][ref-sql-super-user] to the same user name, or allow
+this user to switch users in [`can_switch_sql_user`][ref-switch-user]. If it
+can't switch users, `SET USER` fails, and so do the queries.
 
 To run all queries as the SQL API user instead, set `useRlsFilters` to `false`
 on the sync, next to `type` and `name`.
@@ -179,6 +181,8 @@ on the sync, next to `type` and `name`.
 [ref-views]: /docs/data-modeling/views
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-switch-user]: /reference/configuration/config#can_switch_sql_user
+[ref-sql-user]: /reference/configuration/environment-variables#cubejs_sql_user
+[ref-sql-super-user]: /reference/configuration/environment-variables#cubejs_sql_super_user
 [ref-ts-manual]: /admin/connect-to-data/visualization-tools/thoughtspot
 [ts-api]: https://developers.thoughtspot.com/docs/rest-api-reference
 [ts-secret-key]: https://developers.thoughtspot.com/docs/trusted-auth-secret-key
