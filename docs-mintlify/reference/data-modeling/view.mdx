@@ -878,9 +878,7 @@ its [`dimension_remap`](#dimension_remap). Use it when one fact plays several ro
 in a view, such as tickets opened and tickets resolved per day, or when facts
 with their own date or branch columns are put side by side. See [one fact in
 several roles][ref-multi-fact-roles] and [facts without a common dimension
-cube][ref-multi-fact-own-dims]. The example under
-[`dimension_remap`](#dimension_remap) declares a shared view dimension and
-remaps it in each `cubes` entry.
+cube][ref-multi-fact-own-dims].
 
 A shared view dimension takes its type from the dimensions it's remapped to,
 which must all be of the same type: `string`, `number`, `boolean` or `time`. A

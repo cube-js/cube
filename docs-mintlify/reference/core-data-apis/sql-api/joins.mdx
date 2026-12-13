@@ -214,7 +214,10 @@ cube member** and group by that dimension, Cube doesn't perform a row-level
 join. Instead it merges them into a single
 [multi-fact query][ref-multi-fact-views]: each view becomes its own
 aggregating subquery and the results are stitched together on the join key,
-so measures from both views are combined without fan-out.
+so measures from both views are combined without fan-out. Each view must
+include that member's cube at a root-level join path, such as `customers`, not
+`orders.customers`. Otherwise, the query fails with `Can't find join path to
+join …`.
 
 ```sql
 SELECT
