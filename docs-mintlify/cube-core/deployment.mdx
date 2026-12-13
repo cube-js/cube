@@ -133,8 +133,7 @@ you [update it](#update-to-the-latest-version). Use the same tag for the
 `cubejs/cube` and `cubejs/cubestore` images. The project folder is mounted at
 `/cube/conf`, where Cube reads your data model and configuration files.
 
-`deploy.replicas` starts two `cube_api` containers. Only `nginx` publishes a
-port, so clients reach the API instances through it and never directly.
+`deploy.replicas` sets the number of `cube_api` containers.
 
 ## Set up reverse proxy
 
@@ -177,8 +176,13 @@ The server accepts TLS 1.2 and 1.3 only and uses the NGINX default ciphers. The
 when you turn on [`CUBEJS_WEB_SOCKETS`][ref-env-web-sockets].
 
 NGINX looks up the `cube_api` containers when it starts and sends requests to
-each in turn. After you change the number of replicas, restart it with `docker
-compose restart nginx`.
+each in turn. When Docker Compose recreates these containers, for example after
+you change the number of replicas or [update Cube](#update-to-the-latest-version),
+their addresses can change. NGINX then returns `502` until you restart it:
+
+```bash
+docker compose restart nginx
+```
 
 ## Start the stack
 
@@ -254,23 +258,28 @@ services:
     environment:
       # Other environment variables
       - CUBEJS_JWK_URL=https://cognito-idp.<AWS_REGION>.amazonaws.com/<USER_POOL_ID>/.well-known/jwks.json
-      - CUBEJS_JWT_AUDIENCE=<APPLICATION_URL>
+      - CUBEJS_JWT_AUDIENCE=<APP_CLIENT_ID>
       - CUBEJS_JWT_ISSUER=https://cognito-idp.<AWS_REGION>.amazonaws.com/<USER_POOL_ID>
       - CUBEJS_JWT_ALGS=RS256
-      - CUBEJS_JWT_CLAIMS_NAMESPACE=<CLAIMS_NAMESPACE>
 ```
 
 Cube verifies each token against the key set and puts its claims into the
 [security context][ref-sec-ctx], where your data model and access policies can
-use them. The [environment variables reference][ref-env-vars] lists every
-`CUBEJS_JWK_*` and `CUBEJS_JWT_*` variable. To set the same options in
-`cube.py` or `cube.js`, use the [`jwt` option][ref-config-jwt].
+use them. Send Cognito ID tokens to Cube. Cognito access tokens have no `aud`
+claim, so Cube rejects them when `CUBEJS_JWT_AUDIENCE` is set.
+
+If your provider puts your custom claims under a single claim, set
+`CUBEJS_JWT_CLAIMS_NAMESPACE` to that claim's name. Cube then uses only that
+claim's value as the security context. The [environment variables
+reference][ref-env-vars] lists every `CUBEJS_JWK_*` and `CUBEJS_JWT_*`
+variable. To set the same options in `cube.py` or `cube.js`, use the [`jwt`
+option][ref-config-jwt].
 
 ### Keep Cube Store private
 
 Only the Cube API instances and the refresh worker need to reach Cube Store.
 The stack above keeps it private: the `cubestore_*` services have no `ports`
-section. Keep it that way.
+section.
 
 Cube Store runs as the non-root `cubestore` user. On start, it makes that user
 the owner of its data directories, including `.cubestore` on the host, so you
@@ -286,10 +295,13 @@ restart the stack with the new images:
 ```bash
 docker compose pull
 docker compose up -d
+docker compose restart nginx
 ```
 
 If you [extended the Docker image](#extend-the-docker-image), set the same tag in
-the `FROM` line of its `Dockerfile` and rebuild the image first.
+the `FROM` line of its `Dockerfile` and rebuild the image first. Docker Compose
+can't pull an image that exists only on the host, so run
+`docker compose pull --ignore-pull-failures` instead of `docker compose pull`.
 
 To get patch releases without editing the file, pin a minor tag such as `v1.8`
 instead, and run the same commands to update. [Distribution][ref-distribution]
@@ -374,17 +386,13 @@ settings before you serve production traffic.
 ### Disable development mode
 
 Set [`CUBEJS_DEV_MODE`][ref-env-dev-mode] to `false` on every API instance and
-on the refresh worker, as the stack above does:
-
-```dotenv
-CUBEJS_DEV_MODE=false
-```
+on the refresh worker, as the stack above does.
 
 <DevModeWarning />
 
 ### Set up refresh worker
 
-Run a separate refresh worker to refresh the in-memory cache and
+Run a separate refresh worker to refresh the cache and
 [pre-aggregations][ref-schema-ref-preaggs] in the background, so that the API
 instances keep serving queries. This variable makes a Cube instance a refresh
 worker:
@@ -427,10 +435,9 @@ them as readiness and liveness probes.
 
 ### Size the cluster
 
-What Cube needs depends on the traffic it serves and the data it processes. The
-numbers below are starting points for the default settings. Adjust them to the
-usage you see. To keep load off your data source, see [Optimizing data source
-usage][ref-data-store-cost-saving-guide].
+The numbers below are starting points for the default settings. Adjust them to
+the usage you see. To keep load off your data source, see [Optimizing data
+source usage][ref-data-store-cost-saving-guide].
 
 #### Memory and CPU
 
