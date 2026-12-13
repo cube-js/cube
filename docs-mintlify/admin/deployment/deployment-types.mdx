@@ -42,10 +42,10 @@ no credit card required: on the Free plan, you can have 2 Shared deployments
 and run 1,000 queries per day across them.
 
 A Shared deployment suspends after 10 or 30 minutes without
-[activity][ref-auto-sus-activity], depending on the account, and resumes on the
-next request, which then takes longer. On some accounts, it doesn't suspend at
-all. The [auto-suspension][ref-auto-sus] settings apply to Dedicated
-deployments only. If the deployment's [configuration
+[activity][ref-auto-sus-activity], and resumes on the next request, which then
+takes longer. The threshold depends on the account and, on some accounts, on
+the deployment's version. On some accounts, it doesn't suspend at all. The
+[auto-suspension][ref-auto-sus] settings apply to Dedicated deployments only. If the deployment's [configuration
 flags][ref-configuration-flags] include **Enable instance keep-alive**, turn it
 on to keep the deployment running.
 

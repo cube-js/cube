@@ -82,14 +82,14 @@ An admin sets it in either place:
   default deployment has a house icon next to its name; click **Remove as
   default** to unset it.
 - In the deployment's **Settings → Configuration**, turn on **Default for the
-  workspace** in the **Default deployment** card and click **Apply**.
+  workspace** in the **Default deployment** section and click **Apply**.
 
-The same card has **Default for MCP**: the deployment that [MCP
+The same section has **Default for MCP**: the deployment that [MCP
 clients][ref-mcp-server] connect to unless they pick another one. You can turn
 it on only for a deployment that MCP clients can reach; see [deployment
 access][ref-mcp-access].
 
-{/* TODO: screenshot — Settings → Configuration, Default deployment card with the Default for the workspace and Default for MCP toggles */}
+{/* TODO: screenshot — Settings → Configuration, Default deployment section with the Default for the workspace and Default for MCP toggles */}
 
 ## Create a deployment {#creating-a-new-deployment}
 
@@ -423,7 +423,7 @@ You see only the pages your role and plan allow.
 
 ### General
 
-The **Deployment** card holds the deployment's identity and version. Change a
+The **Deployment** section holds the deployment's identity and version. Change a
 field and click **Apply** to save it.
 
 <Frame>
@@ -443,8 +443,8 @@ field and click **Apply** to save it.
   them when you create the deployment.
 - **Cube API**: the base URL of the deployment's [REST (JSON) API][ref-rest-api].
 
-Below it, the **Custom domain** card serves the APIs on your own domain; see
-[custom domains][ref-custom-domains]. The **Danger zone** card holds the
+Below it, the **Custom domain** section serves the APIs on your own domain; see
+[custom domains][ref-custom-domains]. The **Danger zone** section holds the
 actions on the whole deployment: [suspend or
 resume](#suspend-or-resume-a-deployment), [rebuild](#rebuild-a-deployment) and
 [delete](#delete-a-deployment).
@@ -478,11 +478,11 @@ See [Update a deployment][ref-api-update] in the API reference.
 
 Configuration flags turn deployment features on and off and set the size of its
 resources. Go to **Settings → Configuration**, change them in the
-**Configuration flags** card, and click **Apply**. Which flags you see depends
+**Configuration flags** section, and click **Apply**. Which flags you see depends
 on the deployment type and your plan, and for some flags on your account and
 region.
 
-{/* TODO: screenshot — Settings → Configuration, Configuration flags card of a Dedicated deployment */}
+{/* TODO: screenshot — Settings → Configuration, Configuration flags section of a Dedicated deployment */}
 
 On every deployment type:
 
@@ -568,7 +568,7 @@ no control elsewhere in settings. Go to **Settings → Environment variables**.
 You need the Admin or Developer role, **Manage deployments (account-wide)**, or
 **Manage secrets** on the deployment. Viewing variables is recorded in the [Audit Log][ref-audit-log].
 
-The page groups variables into cards:
+The page groups variables into sections:
 
 - **General variables**: the variables you add, and those Cube adds when it
   creates the deployment, such as `CUBEJS_API_SECRET`.
@@ -579,14 +579,14 @@ The page groups variables into cards:
   such as **Default row limit**, or the **Rollup Only mode** or **Multi-router
   Cube Store** [configuration flag](#configuration-flags). You can't edit these
   variables here, or add one of them, such as `CUBEJS_DB_QUERY_DEFAULT_LIMIT`,
-  to another card. Change the option each variable links to instead. If a
+  to another section. Change the option each variable links to instead. If a
   script, e.g., `cube variables set`, set the variable behind a configuration
   flag, it has a delete button. The flag overrides it, so delete it and use the
   flag.
 
-{/* TODO: screenshot — Environment variables page with the Managed configuration card and its links to the Configuration page */}
+{/* TODO: screenshot — Environment variables page with the Managed configuration section and its links to the Configuration page */}
 
-Each card hides its variables until you click **Show variables**, and masks
+Each section hides its variables until you click **Show variables**, and masks
 their values until you click **Reveal all values**.
 
 <Frame>
@@ -595,7 +595,7 @@ their values until you click **Reveal all values**.
 </Frame>
 
 To add a variable, type its name and value in the empty row at the bottom of a
-card and click the plus button. To change one, click its edit button, then
+section and click the plus button. To change one, click its edit button, then
 apply the change. To remove a
 variable, click its delete button and confirm.
 
@@ -635,11 +635,11 @@ variables][ref-api-list-env-vars] in the API reference.
 ## Suspend or resume a deployment
 
 Suspend a deployment to stop it from consuming resources right away, instead of
-waiting for [auto-suspension][ref-auto-sus]. Go to **Settings → General**. In the **Danger zone** card, find **Suspend deployment**, click
+waiting for [auto-suspension][ref-auto-sus]. Go to **Settings → General**. In the **Danger zone** section, find **Suspend deployment**, click
 **Suspend**, and confirm. You need the Admin or Developer role, **Manage
 deployments (account-wide)**, or **Edit deployment** on the deployment.
 
-{/* TODO: screenshot — Settings → General, Danger zone card with Suspend deployment, Trigger build & deploy and Delete deployment */}
+{/* TODO: screenshot — Settings → General, Danger zone section with Suspend deployment, Trigger build & deploy and Delete deployment */}
 
 A suspended deployment resumes on its next API request, or when someone opens
 it, like an auto-suspended one; see [effects on experience][ref-auto-sus-effects].
@@ -656,7 +656,7 @@ channel, so it doesn't have the row either.
 
 To build and deploy the production data model again without changing it, for
 example after a build failed for a reason outside the model, go to **Settings →
-General**. In the **Danger zone** card, find **Trigger build & deploy** and
+General**. In the **Danger zone** section, find **Trigger build & deploy** and
 click **Build & deploy**. Cube builds the latest commit of the deploy branch, or the
 project last uploaded with the CLI, and the build shows in the [activity
 log](#activity-log).
@@ -665,7 +665,7 @@ log](#activity-log).
 
 Deleting a deployment removes it with its settings and API endpoints, and can't
 be undone. A Git repository connected to it stays as it is. Go to **Settings →
-General**. In the **Danger zone** card, find **Delete deployment** and click
+General**. In the **Danger zone** section, find **Delete deployment** and click
 **Delete**. Type the deployment's name and click **Delete**. You need the Admin
 or Developer role, **Manage deployments (account-wide)**, or both **Edit
 deployment** and **Delete deployment** on the deployment: **Settings → General**
@@ -812,25 +812,26 @@ On some accounts, Cube manages the version of a deployment. Cube starts such a
 deployment on its first request and stops it after 10 minutes without activity,
 unless [**Enable instance keep-alive**](#configuration-flags) is on.
 Each build or settings change moves it to the newest version in its update
-channel, even if Auto-upgrade was off before. Tell the
-two cases apart by the disabled controls:
+channel, even if Auto-upgrade was off before.
+
+You can tell which case applies from the controls that are disabled in
+**Settings → General**:
 
 - **Version** and **Auto-upgrade** are disabled on a Shared deployment, and
-  **Update channel** isn't: Cube runs the account's Shared deployments this
-  way. To keep a deployment on a pinned version, change its **Type** to
+  **Update channel** isn't: Cube manages the version of the account's Shared
+  deployments. To keep a deployment on a pinned version, change its **Type** to
   [Dedicated][ref-deployment-types-dedicated] in [**Settings →
   General**](#general).
 - All three controls are disabled, with no upgrade button: on some accounts on
-  the Free plan, Cube runs every deployment this way, and the update channel
-  can't be switched.
-
-When **Update channel**, **Version** and **Auto-upgrade** are all disabled and
-an upgrade button shows next to **Update channel**, Cube doesn't manage the
-version: your plan doesn't include the **Update channels** feature. The button
-names the plan that does. The deployment keeps the version it runs and upgrades
-as described in [update channels](#update-channels): to each new patch version
-while Auto-upgrade is on, and to a supported version when it falls below the
-[minimum supported version](#minimum-supported-version).
+  the Free plan, Cube manages the version of every deployment, and the update
+  channel can't be switched.
+- All three controls are disabled, with an upgrade button next to **Update
+  channel**: Cube doesn't manage the version, but your plan doesn't include the
+  **Update channels** feature. The button names the plan that does. The
+  deployment keeps the version it runs and upgrades as described in [update
+  channels](#update-channels): to each new patch version while Auto-upgrade is
+  on, and to a supported version when it falls below the [minimum supported
+  version](#minimum-supported-version).
 
 ### Minimum supported version
 

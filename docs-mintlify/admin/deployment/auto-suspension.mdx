@@ -23,9 +23,11 @@ Whether a deployment auto-suspends depends on its
 
 - A [Shared deployment][ref-deployment-shared] suspends after 10 or 30
   minutes without activity, depending on the account. On some accounts, it
-  doesn't suspend at all. You can't change the threshold. If the deployment's
-  [configuration flags][ref-configuration-flags] include **Enable instance
-  keep-alive**, turn it on to keep the deployment running.
+  doesn't suspend at all. On others, the threshold also depends on the
+  deployment's version; see [suspending a deployment
+  manually](#suspending-a-deployment-manually). You can't change the
+  threshold. If the deployment's [configuration
+  flags][ref-configuration-flags] include **Enable instance keep-alive**, turn it on to keep the deployment running.
 - A [Dedicated deployment][ref-deployment-dedicated] suspends only if you
   [turn on auto-suspension](#configuration), after the threshold you set.
 - A [Multi-cluster deployment][ref-deployment-multi-cluster] never suspends.
@@ -166,6 +168,12 @@ auto-suspension turned on. On other deployments, **Suspend** has no effect: to
 suspend a Dedicated deployment manually, first [turn on
 auto-suspension](#configuration).
 
+Some Shared deployments don't have the **Suspend deployment** row, because
+Cube already stops them after 10 minutes without activity: those whose
+[version Cube manages][ref-managed-versions] and, on some accounts, those that
+run the newest version in their update channel. See [suspend or resume a
+deployment][ref-suspend-deployment].
+
 {/* TODO: screenshot — Danger zone section in Settings → General with the Suspend deployment row and its Suspend button */}
 
 [ref-deployment-types]: /admin/deployment/deployment-types
@@ -180,6 +188,8 @@ auto-suspension](#configuration).
 [ref-refresh-worker]: /cube-core/architecture#refresh-worker
 [ref-update-channels]: /admin/deployment#update-channels
 [ref-configuration-flags]: /admin/deployment#configuration-flags
+[ref-managed-versions]: /admin/deployment#versions-that-cube-manages
+[ref-suspend-deployment]: /admin/deployment#suspend-or-resume-a-deployment
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-sql-api]: /reference/core-data-apis/sql-api
