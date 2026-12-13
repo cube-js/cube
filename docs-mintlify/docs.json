@@ -1475,6 +1475,30 @@
   },
   "redirects": [
     {
+      "source": "/docs/getting-started/cloud",
+      "destination": "/docs/getting-started/connect-your-data"
+    },
+    {
+      "source": "/docs/getting-started/cloud/load-data",
+      "destination": "/admin/connect-to-data/data-sources/snowflake"
+    },
+    {
+      "source": "/docs/getting-started/cloud/connect-to-snowflake",
+      "destination": "/admin/connect-to-data/data-sources/snowflake"
+    },
+    {
+      "source": "/docs/getting-started/cloud/create-data-model",
+      "destination": "/docs/data-modeling/overview"
+    },
+    {
+      "source": "/docs/getting-started/cloud/query-from-bi",
+      "destination": "/reference/core-data-apis/sql-api"
+    },
+    {
+      "source": "/docs/getting-started/cloud/query-from-react-app",
+      "destination": "/reference/javascript-sdk/react"
+    },
+    {
       "source": "/docs/getting-started/databricks",
       "destination": "/docs/getting-started/connect-your-data"
     },

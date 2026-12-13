@@ -3,20 +3,19 @@ title: Getting Started with Cube Core
 description: Create a project, connect a database, query data, and add a pre-aggregation in self-hosted Cube Core.
 ---
 
- Getting started with Cube Core
+This guide takes you from an empty folder to a Cube Core project that runs on
+your computer, answers queries from your database, and serves a query from a
+pre-aggregation. You'll need [Docker][docker-docs] installed.
 
-First, we'll create a new project, connect it to a database and generate a data
-model from it. Then, we'll run queries using the Developer Playground and APIs.
-Finally, we'll add a pre-aggregation to optimize query latency down to
-milliseconds.
+1. [Create a project](/cube-core/getting-started/create-a-project): start Cube
+   with Docker Compose, connect a database and generate a data model.
+2. [Query data](/cube-core/getting-started/query-data): run queries in the
+   Developer Playground and through the APIs.
+3. [Add a pre-aggregation](/cube-core/getting-started/add-a-pre-aggregation):
+   speed up a query with a pre-aggregation.
 
-This guide will walk you through the following tasks:
+To use Cube without running it yourself, [connect your data in
+Cube][ref-connect-your-data] instead.
 
-- [Create a new project](/cube-core/getting-started/create-a-project)
-- [Run queries using the Developer Playground and APIs](/cube-core/getting-started/query-data)
-- [Add a pre-aggregation to optimize query performance](/cube-core/getting-started/add-a-pre-aggregation)
-
-If you'd prefer to try Cube Cloud, then you can refer to [Getting Started using
-Cube Cloud][ref-getting-started-cloud-overview] instead.
-
-[ref-getting-started-cloud-overview]: /docs/getting-started/cloud
+[docker-docs]: https://docs.docker.com/get-docker/
+[ref-connect-your-data]: /docs/getting-started/connect-your-data
