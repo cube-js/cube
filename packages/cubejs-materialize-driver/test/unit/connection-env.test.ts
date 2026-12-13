@@ -138,17 +138,5 @@ describe('MaterializeDriver connection environment variables', () => {
         cluster: ['SET CLUSTER TO default_cluster'],
       });
     });
-
-    test('a dedicated pre-aggregation connection reads the PRE_AGGREGATIONS variables', async () => {
-      process.env.CUBEJS_DS_MZ_DB_SSL = 'true';
-      process.env.CUBEJS_DS_MZ_DB_MATERIALIZE_CLUSTER = 'analytics';
-      process.env.CUBEJS_DS_MZ_PRE_AGGREGATIONS_DB_SSL = 'false';
-      process.env.CUBEJS_DS_MZ_PRE_AGGREGATIONS_DB_MATERIALIZE_CLUSTER = 'preaggs';
-
-      expect(await connect({ dataSource: 'mz', preAggregations: true })).toEqual({
-        ssl: false,
-        cluster: ['SET CLUSTER TO preaggs'],
-      });
-    });
   });
 });

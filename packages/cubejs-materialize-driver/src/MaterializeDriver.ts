@@ -55,11 +55,6 @@ export class MaterializeDriver extends PostgresDriver<MaterializeDriverConfigura
       dataSource?: string,
 
       /**
-       * Whether this driver is used for pre-aggregations.
-       */
-      preAggregations?: boolean,
-
-      /**
        * Max pool size value for the [cube]<-->[db] pool.
        */
       maxPoolSize?: number,
@@ -83,10 +78,10 @@ export class MaterializeDriver extends PostgresDriver<MaterializeDriverConfigura
     } = {},
   ) {
     const dataSource = options.dataSource || assertDataSource('default');
-    const preAggregations = options.preAggregations || false;
 
-    // Read raw: getEnv('dbSsl') maps an unset variable to false, but SSL is on by default here
-    const sslEnv = process.env[keyByDataSource('CUBEJS_DB_SSL', dataSource, preAggregations)]?.toLowerCase();
+    // Read raw: getEnv('dbSsl') maps an unset variable to false, but SSL is on by default here.
+    // A dedicated pre-aggregation connection shares the data source's SSL and cluster settings.
+    const sslEnv = process.env[keyByDataSource('CUBEJS_DB_SSL', dataSource)]?.toLowerCase();
     if (sslEnv === 'false') {
       options.ssl = false;
     } else if (sslEnv === 'true') {
@@ -106,7 +101,7 @@ export class MaterializeDriver extends PostgresDriver<MaterializeDriverConfigura
   ): Partial<MaterializeDriverConfiguration> {
     return {
       ...super.getInitialConfiguration(dataSource, preAggregations),
-      cluster: getEnv('materializeCluster', { dataSource, preAggregations }),
+      cluster: getEnv('materializeCluster', { dataSource }),
     };
   }
 
