@@ -63,8 +63,10 @@ to use. The cloud side accepts a token when two things match:
   public keys from it to check the signature, so tokens from any other Cube
   account fail.
 - **Who the token is for.** AWS and Azure match the `sub` claim, which the
-  token config's [subject claim format](#subject-claim-format) sets. GCP
-  matches the `cube:component` and `cube:deployment_id` claims instead.
+  token config's [subject claim format](#subject-claim-format) sets. On GCP,
+  the bindings in the [GCP guide](/admin/deployment/oidc/gcp) match the
+  `cube:component` and `cube:deployment_id` claims, and a binding to a
+  `principal://…/subject/<sub>` member matches the `sub`.
 
 Each deployment token carries these claims:
 
@@ -214,16 +216,17 @@ The token config dialog has these fields:
 | **Name**                 | Identifies the config. For a [per-user](#per-user-tokens) config, it's the key of the token in the security context. It's set to `aws`, `gcp` or `azure` for those types. For `Custom`, enter one in lowercase letters, digits and hyphens. |
 | **WIF provider audience** | `GCP` only: your Workload Identity Federation provider, such as `//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`. |
 | **Custom audience**      | `Custom` only: the audience your system expects, such as your Snowflake account URL.               |
-| **Subject claim format** | The template for the `sub` claim. See [Subject claim format](#subject-claim-format).               |
+| **Subject claim format** | The template for the `sub` claim. See [Subject claim format](#subject-claim-format), or [Per-user tokens][ref-per-user-tokens] for a per-user config. |
 | **Target env var**       | `Custom` only: the environment variable that gets the path to the token. See [Custom token configs](#custom-token-configs). |
 | **Custom claims**        | Extra claims in every token. See [Custom claims](#custom-claims).                                  |
 
 ### Subject claim format
 
-AWS trust policies and Azure federated credentials decide which tokens to
-accept by their `sub` claim. The subject claim format sets that claim. The
-dialog fills in `cube:deployment:{deployment_id}`, which identifies the
-deployment only. To admit only part of a deployment, such as Cube Store,
+AWS trust policies, Azure federated credentials and GCP bindings to a
+`subject/<sub>` member decide which tokens to accept by their `sub` claim. The
+subject claim format sets that claim. For a deployment config, the dialog
+fills in `cube:deployment:{deployment_id}`, which identifies the deployment
+only. To admit only part of a deployment, such as Cube Store,
 choose one of the **Common templates** that add more:
 
 - `cube:deployment:{deployment_id}` (default)
@@ -238,8 +241,8 @@ choose one of the **Common templates** that add more:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-dark.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
 </Frame>
 
-The template takes these placeholders. Outside them, it may contain only
-letters, digits, `:`, `_` and `-`.
+A deployment config's template takes these placeholders. Outside them, it
+may contain only letters, digits, `:`, `_` and `-`.
 
 | Placeholder       | Value                                                                               |
 | ----------------- | ----------------------------------------------------------------------------------- |
@@ -254,8 +257,9 @@ A config created through the CLI or API without a format uses
 
 <Warning>
 
-Trust policies and federated credentials that match the old `sub` stop
-accepting tokens when you change the format. Add the new `sub` to them first,
+Trust policies, federated credentials and GCP bindings to a `subject/<sub>`
+member that match the old `sub` stop accepting tokens when you change the
+format. Add the new `sub` to them first,
 then change the format, and keep the old `sub` for an hour: tokens issued
 before the change stay in use until they expire.
 
