@@ -224,8 +224,8 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
     }
   }
 
-  // Matches the value the way `SET schema` resolves it, by name and ignoring case, so it also
-  // works when that SET failed, e.g. for a database that initSql attaches afterwards.
+  // Matches the value by name, ignoring case, the way `SET schema` resolves it. Reading the value,
+  // not the connection's state, still lists a database that initSql attaches after that SET.
   protected schemaCondition(): string | null {
     if (!this.schema) {
       return null;

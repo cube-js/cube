@@ -38,6 +38,7 @@ function byTableSchema(rows: { schema_name: string, table_name: string }[]): Tab
 }
 
 describe('DuckDBDriver with the schema setting', () => {
+  const originalSchema = process.env.CUBEJS_DB_DUCKDB_SCHEMA;
   let directory: string;
   let warehousePath: string;
   let otherPath: string;
@@ -46,6 +47,7 @@ describe('DuckDBDriver with the schema setting', () => {
   jest.setTimeout(2 * 60 * 1000);
 
   beforeAll(async () => {
+    delete process.env.CUBEJS_DB_DUCKDB_SCHEMA;
     directory = await mkdtemp(join(tmpdir(), 'cube-duckdb-schema-'));
     warehousePath = join(directory, 'warehouse.duckdb');
     otherPath = join(directory, 'other.duckdb');
@@ -64,6 +66,10 @@ describe('DuckDBDriver with the schema setting', () => {
 
   afterAll(async () => {
     await rm(directory, { recursive: true, force: true });
+
+    if (originalSchema !== undefined) {
+      process.env.CUBEJS_DB_DUCKDB_SCHEMA = originalSchema;
+    }
   });
 
   async function withDriver<T>(
