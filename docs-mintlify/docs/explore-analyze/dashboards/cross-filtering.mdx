@@ -3,7 +3,7 @@ title: Cross-filtering
 description: Let viewers click a chart's data to filter the other charts on a published dashboard.
 ---
 
-With cross-filtering on, a viewer of a published dashboard can click a bar, a slice, a point or a map region, or open a table cell's [menu][ref-cell-menu], and filter the other charts by it: from a chart on the dashboard itself, all of them, those in tabs included; from a chart in a tab, only the other charts in that tab ([Charts in tabs](#charts-in-tabs)). Bar, funnel, pie, donut and stacked area charts, point maps and tables with [inline bars](/docs/explore-analyze/charts/chart-types/table#inline-bars) on a measure [highlight](#highlighting) the selection instead, with a few exceptions. The chart they clicked isn't filtered: it dims the data outside the selection.
+Turn on cross-filtering to let viewers click a chart's data and filter the other charts by it. For example, a viewer clicks the California bar of *Orders by state*, and every other chart on the dashboard shows California's orders.
 
 <iframe
   width="100%"
@@ -17,7 +17,7 @@ With cross-filtering on, a viewer of a published dashboard can click a bar, a sl
 
 ## Turning cross-filtering on
 
-Cross-filtering is off on every dashboard until you turn it on. In the dashboard builder, open the dashboard options and turn on **Cross-filtering** on the **Editing** tab, then publish the dashboard: viewers get it with the published version, not with your draft. You can also ask the [Workbook Agent][ref-workbook-agent] to turn it on.
+Cross-filtering is off on every dashboard until you turn it on. In the dashboard builder, open the dashboard options, turn on **Cross-filtering** on the **Editing** tab, and publish the dashboard. Viewers get cross-filtering with the published version, not with your draft. You can also ask the [Workbook Agent][ref-workbook-agent] to turn it on.
 
 <Frame>
   <img
@@ -32,16 +32,11 @@ Cross-filtering is off on every dashboard until you turn it on. In the dashboard
   />
 </Frame>
 
-Cross-filtering works on published dashboards in Cube and on [embedded dashboards][ref-embedding], with private and signed embedding alike. In the dashboard builder, a click on a chart selects the chart, whether cross-filtering is on or off.
+Cross-filtering works on published dashboards in Cube and on [embedded dashboards][ref-embedding], with private and signed embedding alike. In the dashboard builder, a click on a chart selects the chart.
 
 ## Filtering by a data point
 
-Click a data point in a chart, or open a table cell's [menu][ref-cell-menu], and choose **Filter dashboard by this point**, which reads **Filter tab by this point** on a chart in a [tab](#charts-in-tabs). From the keyboard, the same menu opens on a focused table cell or chart point: see [Opening the menu from the keyboard][ref-value-menu-keyboard]. The point's values become the chart's cross-filter:
-
-- a bar, a line or area point, or a pie slice filters by its category, plus its color or series value on a stacked, grouped or multi-series chart;
-- a scatter point filters by every dimension it carries;
-- a map region filters by the region, and a point on a point map by its dimension values;
-- a table cell of a dimension column filters by that value, and a cell of a measure column by every dimension value in its row. In a pivot table, a value cell filters by its row's and its column's values.
+Click a data point in a chart, or open a table cell's [menu][ref-cell-menu], and choose **Filter dashboard by this point**. You can also open the menu [from the keyboard][ref-value-menu-keyboard].
 
 <Frame>
   <img
@@ -56,68 +51,32 @@ Click a data point in a chart, or open a table cell's [menu][ref-cell-menu], and
   />
 </Frame>
 
-Every other chart that the cross-filter reaches and that can take it re-runs its query with it. A bar, funnel, pie, donut or stacked area chart, a point map and a table with inline bars on a measure [highlight](#highlighting) the filtered part of their data, with a few exceptions. Any other chart, such as a line chart, a KPI, a region map, a point map with density, an area that is **Overlaid** or has no **Break down by**, or a table without inline bars on a measure, shows only the filtered numbers; a filtered table's totals and a KPI's comparison are filtered too. The chart you clicked shows the selected data at full strength and the rest dimmed.
+The point's values become the chart's cross-filter:
 
-On another value of the same chart, **Filter dashboard by this point** replaces the chart's selection with that value.
+- a bar, a line or area point, or a pie slice filters by its category, plus its color or series value on a stacked, grouped or multi-series chart;
+- a scatter point filters by every dimension it carries;
+- a map region filters by the region, and a point on a point map by its dimension values;
+- a table cell of a dimension column filters by that value, and a cell of a measure column by every dimension value in its row. In a pivot table, a value cell filters by its row's and its column's values.
 
-Bar, line, area, scatter, pie and composite charts, maps and tables can start a cross-filter. Heatmaps, box plots, funnels, KPIs, Sankey charts and HTML charts can't, but they still take the other charts' cross-filters. Over the bars, lines, areas, points and slices of a chart that can start one, the pointer turns into a hand.
+Every other chart that the cross-filter reaches re-runs its query with it. Most charts then show only the filtered numbers, including a table's totals and a KPI's comparison. Bar, pie and a few other charts [highlight](#highlighting) the filtered part of their data instead. The chart you clicked keeps all of its data: it shows the selected data at full strength and dims the rest. To pick another value of that chart instead, click the value and choose **Filter dashboard by this point** again.
 
-### Highlighting
-
-A bar, funnel, pie, donut or stacked area chart that another chart's cross-filter reaches keeps all of its data, dimmed, and draws the filtered part over it at full strength, so you can see each category's share of the selection. Stacked, grouped and small-multiples bars highlight each segment. An area chart highlights when it has a **Break down by** field and is **Stacked** or **Stacked to 100%**, and it fills each band's filtered part from the band's base. An **Overlaid** area, or one without **Break down by**, filters instead. On an area [stacked to 100%](/docs/explore-analyze/charts/chart-types/area#stacking), the dimmed bands still fill the chart to 100%, and each band's filtered part is drawn as its share of that band. The tooltip of a bar, slice or band gives the filtered value next to the full one. Data labels and a donut's center total keep showing the full numbers. A bar chart's axes stay put when you set, change or reset the cross-filter.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/highlighting-dashboard-light.png"
-    alt="Dashboard cross-filtered by the us-ca bar of Orders by state: Orders by city and Orders by status draw the filtered part of their data over the dimmed rest, and the Orders KPI and Orders over time show only the filtered numbers"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/highlighting-dashboard-dark.png"
-    alt="Dashboard cross-filtered by the us-ca bar of Orders by state: Orders by city and Orders by status draw the filtered part of their data over the dimmed rest, and the Orders KPI and Orders over time show only the filtered numbers"
-  />
-</Frame>
-
-A [point map](/docs/explore-analyze/charts/chart-types/map#point-map) keeps all of its points, dimmed, and draws a solid circle inside each one. The circle takes up the same share of the point's area as the filtered data takes of the point's **Size by** value. A cluster does the same with the total of its points. On a map without **Size by**, a point with filtered data is drawn solid. Point sizes stay put, and a tooltip field that is a measure gives the filtered value next to the full one. A region map, and a point map with [density](/docs/explore-analyze/charts/chart-types/map#density) turned on, filter instead.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/point-map-highlighting-light.png"
-    alt="Point map of Orders by city cross-filtered by the completed bar of Orders by status: each city is a dimmed ring with a solid circle for its completed orders, and the San Antonio tooltip reads Count: 90 of 194 (46%)"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/point-map-highlighting-dark.png"
-    alt="Point map of Orders by city cross-filtered by the completed bar of Orders by status: each city is a dimmed ring with a solid circle for its completed orders, and the San Antonio tooltip reads Count: 90 of 194 (46%)"
-  />
-</Frame>
-
-A table with inline bars on a measure keeps all of its rows and numbers. Each bar is dimmed, with the filtered value drawn as a solid bar over it, and its tooltip gives the filtered value next to the full one. The table's totals keep showing the full numbers. A table without inline bars on a measure filters instead, and so does one with [row grouping](/docs/explore-analyze/charts/chart-types/table#row-grouping), with **Measures** in **Rows** of its [Pivot](/docs/explore-analyze/charts/chart-types/table#pivots) section, as in the [Vertical records](/docs/explore-analyze/charts/chart-types/table#pivot-presets) layout, or with a dimension in **Columns** of its pivot.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/table-bars-highlighting-light.png"
-    alt="Table of Orders by city with inline bars, cross-filtered by the completed bar of Orders by status: each bar is dimmed with a solid bar for completed orders, the counts stay full, and the San Antonio bar tooltip reads 90 of 194 (46%)"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/table-bars-highlighting-dark.png"
-    alt="Table of Orders by city with inline bars, cross-filtered by the completed bar of Orders by status: each bar is dimmed with a solid bar for completed orders, the counts stay full, and the San Antonio bar tooltip reads 90 of 194 (46%)"
-  />
-</Frame>
-
-Some charts filter instead, like a line chart: a composite chart that draws a line, a chart with a period comparison, and a chart with a Top N field or filter, or a filter on a measure, since the cross-filter can change which rows it shows. A chart with a row limit highlights while all its rows fit under the limit, and filters once the limit cuts some of them. A [download][ref-downloads] as CSV holds the filtered rows, as do a schedule's AI summary and an alert's check.
+Bar, line, area, scatter, pie and composite charts, maps and tables can start a cross-filter, and the pointer turns into a hand over their data. Heatmaps, box plots, funnels, KPIs, Sankey charts and HTML charts can't start one, but they still take the other charts' cross-filters.
 
 ### Adding and removing values
 
-Once a chart has a cross-filter, <kbd>Cmd</kbd>+click (macOS) or <kbd>Ctrl</kbd>+click (Windows and Linux) another value of that chart to add it to the selection, with no menu: the other charts then show rows matching any of the selected values. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click a value already in the cross-filter to take it out; taking out the last one removes the chart's cross-filter. On a chart with no cross-filter yet, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click opens the menu like a plain click, and on a table it opens the cell's menu at once. On a Mac, <kbd>Ctrl</kbd>+click on a table cell opens the cell's menu, as a right-click does, so use <kbd>Cmd</kbd>+click to add a value to a table's cross-filter. In a table, <kbd>Shift</kbd>+click selects a range of cells, and <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click on a link opens it in a new tab.
+Once a chart's cross-filter holds one or more values, <kbd>Cmd</kbd>+click (macOS) or <kbd>Ctrl</kbd>+click (Windows and Linux) another value of that chart to add it. The other charts then show the rows that match any of the selected values. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click a selected value to take it out; taking out the last one removes the chart's cross-filter.
+
+A few clicks work differently:
+
+- On a chart with no cross-filter yet, or one whose cross-filter is a [dragged range](#selecting-a-range), <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click opens the menu, as a plain click does. On a table, it opens the cell's menu at once.
+- On a Mac, <kbd>Ctrl</kbd>+click on a table cell opens the cell's menu, as a right-click does. Use <kbd>Cmd</kbd>+click to add a value to a table's cross-filter.
+- On a table cell that holds a link, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click opens the link in a new tab instead of adding the value.
 
 ### Selecting a range
 
-On a chart whose horizontal axis is a date or a number — a line, area or scatter chart, or a vertical bar chart or composite over dates or numbers — drag across the plot with the mouse to select a range. When you release, the menu has one item, **Filter dashboard by these points**, whether or not the chart already has a cross-filter. Choose it to filter the other charts to the range between the two ends; the range replaces the chart's cross-filter, a range from an earlier drag included. Over dates, the range runs from the start of the first period to the end of the last one. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+drag doesn't add a second range. A drag on a touchscreen selects nothing, and a tap opens the menu as a click does.
+On a chart whose horizontal axis is a date or a number, drag across the plot to filter the other charts by a range. That works on line, area and scatter charts, and on vertical bar and composite charts. When you release, choose **Filter dashboard by these points**. The other charts are filtered to the range between the two ends; over dates, it runs from the start of the first period to the end of the last one.
+
+A range replaces the chart's cross-filter, an earlier range included, so a chart holds one range at a time.
 
 <Frame>
   <img
@@ -132,41 +91,71 @@ On a chart whose horizontal axis is a date or a number — a line, area or scatt
   />
 </Frame>
 
-### Resetting from the menu
+### Highlighting
 
-The menu of a value inside the chart's own cross-filter offers **Reset this filter**. It removes the chart's cross-filter, as the chart's bolt button does.
-
-- When the cross-filter is exactly the clicked point's values, such as the bar you just picked or the same value in another table row, **Reset this filter** takes the place of **Filter dashboard by this point**.
-- Inside a wider cross-filter, the menu offers **Narrow filter to this point**, then **Reset this filter**. That is a cross-filter holding several values added with <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click, a dragged range, or fewer fields than the point carries, such as only the category of a stacked segment or only the row's dimension value under a measure cell. **Narrow filter to this point** replaces the cross-filter with the point's own values, and **Reset this filter** removes it.
+Some charts highlight a cross-filter instead of dropping the rest of their data, so you can see each category's share of the selection. They keep all of their data, dimmed, and draw the filtered part over it at full strength. Their tooltips give the filtered value next to the full one, for example *90 of 194 (46%)*.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/value-menu-reset-filter-light.png"
-    alt="Value menu of a selected bar on Orders by state, whose cross-filter holds two states, with Narrow filter to this point and Reset this filter"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/highlighting-dashboard-light.png"
+    alt="Dashboard cross-filtered by the us-ca bar of Orders by state: Orders by city and Orders by status draw the filtered part of their data over the dimmed rest, and the Orders KPI and Orders over time show only the filtered numbers"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/value-menu-reset-filter-dark.png"
-    alt="Value menu of a selected bar on Orders by state, whose cross-filter holds two states, with Narrow filter to this point and Reset this filter"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/highlighting-dashboard-dark.png"
+    alt="Dashboard cross-filtered by the us-ca bar of Orders by state: Orders by city and Orders by status draw the filtered part of their data over the dimmed rest, and the Orders KPI and Orders over time show only the filtered numbers"
   />
 </Frame>
 
-The menu of a value outside the chart's cross-filter offers only **Filter dashboard by this point**. The items follow the cross-filter however it was set: by a click, from a link or a reload, or by the [Dashboard Agent][ref-dashboard-agent].
+| Chart | Highlights | Also filters instead when |
+| --- | --- | --- |
+| Bar, including stacked, grouped and small multiples | Each bar or segment | — |
+| Pie, donut and funnel | Each slice or stage | — |
+| Area | Each band's filtered part, from the band's base. On an area [stacked to 100%][ref-area-stacking], the bands still fill the chart, and each filtered part is its share of the band. | It's **Overlaid**, or has no **Break down by** |
+| [Point map][ref-point-map] | Each point or cluster | [Density][ref-density] is on |
+| Table with [inline bars][ref-inline-bars] on a measure | Each inline bar | It has [row grouping][ref-row-grouping], **Measures** in **Rows** of its [Pivot][ref-pivots] section, or a dimension in **Columns** |
+| Composite | Each bar, and each band of a stacked area | It draws a line or points, or an area that isn't stacked |
 
-### Empty values
+Any chart in the table also filters instead when it has a period comparison, a Top N field or filter, or a filter on a measure, since the cross-filter could change which rows it shows. A chart with a row limit highlights while all of its rows fit under the limit, and filters once the limit cuts some of them. Every other chart filters, such as a line chart, a KPI, a region map or a table without inline bars.
 
-A data point whose value is empty (null) can't start a cross-filter: **Filter dashboard by this point** is disabled, with "Cross-filters don't apply to empty values" under it, and <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click on it adds nothing.
+While a chart highlights, its data labels, a donut's center total and a table's totals keep showing the full numbers. A bar chart's axes and a point map's point sizes stay put.
 
-### Buckets of a custom granularity
+A point map draws a solid circle inside each point. The circle covers the same share of the point's area as the filtered data takes of the point's **Size by** value. A cluster does the same with the total of its points. Without **Size by**, a point with filtered data is drawn solid.
 
-A data point on a bucket of a [custom granularity][ref-custom-granularities], such as a fiscal year, filters the other charts to exactly the rows its chart grouped into that bucket. Cube asks the data source which rows those are, so the charts the cross-filter reaches show their loading placeholder until it answers, and so does the value list of a [faceted filter][ref-faceted-filters] the cross-filter narrows. If the data source can't say, each of those charts shows "Couldn't find which rows belong to the Fiscal Year bucket of this cross-filter, so this chart did not run." with the data source's error under it, and the faceted filter's list isn't narrowed by that cross-filter. Several buckets of the same chart filter to the rows of any of them.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/point-map-highlighting-light.png"
+    alt="Point map of Orders by city cross-filtered by the completed bar of Orders by status: each city is a dimmed ring with a solid circle for its completed orders, and the San Antonio tooltip reads Count: 90 of 194 (46%)"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/point-map-highlighting-dark.png"
+    alt="Point map of Orders by city cross-filtered by the completed bar of Orders by status: each city is a dimmed ring with a solid circle for its completed orders, and the San Antonio tooltip reads Count: 90 of 194 (46%)"
+  />
+</Frame>
+
+A table with inline bars draws the filtered value as a solid bar over each dimmed bar.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/table-bars-highlighting-light.png"
+    alt="Table of Orders by city with inline bars, cross-filtered by the completed bar of Orders by status: each bar is dimmed with a solid bar for completed orders, the counts stay full, and the San Antonio bar tooltip reads 90 of 194 (46%)"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/table-bars-highlighting-dark.png"
+    alt="Table of Orders by city with inline bars, cross-filtered by the completed bar of Orders by status: each bar is dimmed with a solid bar for completed orders, the counts stay full, and the San Antonio bar tooltip reads 90 of 194 (46%)"
+  />
+</Frame>
 
 ## Seeing and removing cross-filters
 
-Hover a chart to see its cross-filter buttons. They sit beside the chart's other buttons, such as **Download** and **⋮**, and look like them:
+Hover a chart to see its cross-filter buttons, next to its other buttons such as **Download**.
 
-- A chart with a cross-filter of its own shows a bolt button, *Is filtering other charts. Click to reset*. Click it, or choose **Reset this filter** on one of the chart's selected values, to remove that chart's cross-filter; the other charts go back to what they showed without it.
+- **Bolt:** the chart has a cross-filter of its own. Click it to remove that cross-filter, and the other charts go back to what they showed without it.
 
   <Frame>
     <img
@@ -181,7 +170,7 @@ Hover a chart to see its cross-filter buttons. They sit beside the chart's other
     />
   </Frame>
 
-- A chart filtered by other charts' cross-filters shows a filter button with a check mark, whose tooltip names the fields filtering it, for example *Filtered by Status, City. Click to reset*, or *Highlighting Status, City. Click to reset* on a chart that [highlights](#highlighting). When one chart's cross-filter reaches it, clicking the button removes that cross-filter from the whole dashboard, as the bolt on the chart that set it does. When several reach it, clicking the button opens a **Cross-filter to reset** menu that lists them by their fields, in the order they were set: pick one to remove it and keep the others.
+- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does. When several reach it, the button opens a menu that lists them by their fields: pick one to remove it and keep the others.
 
   <Frame>
     <img
@@ -196,49 +185,76 @@ Hover a chart to see its cross-filter buttons. They sit beside the chart's other
     />
   </Frame>
 
-A chart that has a cross-filter of its own and is filtered by other charts shows both buttons. Its filter button only ever removes another chart's cross-filter, never the chart's own: the bolt removes that one.
+{/* TODO: screenshot — the filter button's menu on a chart that two cross-filters reach, listing both by their fields */}
+
+### Resetting from the menu
+
+You can also remove a chart's cross-filter from its menu: click one of its selected values and choose **Reset this filter**. If the cross-filter holds several values, a dragged range, or only some of the point's values, such as only a stacked segment's category, the menu also offers **Narrow filter to this point**. It replaces the cross-filter with the values of the point you clicked.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/value-menu-reset-filter-light.png"
+    alt="Value menu of a selected bar on Orders by state, whose cross-filter holds two states, with Narrow filter to this point and Reset this filter"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/value-menu-reset-filter-dark.png"
+    alt="Value menu of a selected bar on Orders by state, whose cross-filter holds two states, with Narrow filter to this point and Reset this filter"
+  />
+</Frame>
 
 ## Charts in tabs {#charts-in-tabs}
 
-A chart placed in a [tab][ref-layout-tabs] filters only the other charts in that tab, as a [control placed in a tab][ref-controls-in-a-tab] does: its cross-filter leaves every chart outside the tab as it is, on the dashboard itself and in the other tabs. A chart on the dashboard itself, or in a grid or stack that is in no tab, filters every other chart, those in tabs included. With tabs nested in tabs, a chart belongs to the tab that most closely holds it: a chart in an outer tab also filters the charts of the tabs nested in it, and a chart in a nested tab filters only that nested tab's charts.
+A chart in a [tab][ref-layout-tabs] filters only the other charts in that tab, as a [control placed in a tab][ref-controls-in-a-tab] does. A chart on the dashboard itself, or in a grid or stack that is in no tab, filters every other chart, those in tabs included. To have a chart's cross-filter reach the whole dashboard, move the chart out of its tab.
 
-On a chart in a tab, the menu's cross-filter items read **Filter tab by this point** and, after a drag, **Filter tab by these points**, where a chart on the dashboard itself reads **Filter dashboard by this point** and **Filter dashboard by these points**. **Narrow filter to this point** and **Reset this filter** read the same on both.
+With tabs nested in tabs, a chart belongs to the tab that most closely holds it. A chart in an outer tab also filters the charts in the tabs nested in it, and a chart in a nested tab filters only that tab's charts.
 
-A chart that is the only chart in its tab, counting the tabs nested in it, has no other chart to filter: **Filter tab by this point** is disabled, with "No other chart in this tab to filter" under it, and <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click on it adds nothing. A chart whose tab's only other chart sits in a nested tab can still cross-filter, since it filters that chart. A link carrying a cross-filter from a chart alone in its tab opens with that cross-filter ignored: no chart is filtered by it and the chart shows no bolt.
-
-A chart that a cross-filter doesn't reach shows no filter button for it and doesn't highlight it. Switching tabs keeps every cross-filter, and the tab you open shows its charts filtered by the cross-filters that reach them, a link that opens on another tab included.
-
-<Warning>
-
-To have a chart's cross-filter reach the whole dashboard, move the chart out of its tab onto the dashboard. A chart in a tab used to filter all the other charts, wherever they sat; on a dashboard that already had one, it now filters only that tab's charts, and no setting brings back the old behavior.
-
-</Warning>
+On a chart in a tab, the menu items read **Filter tab by this point** and **Filter tab by these points**. Switching tabs keeps every cross-filter, and each tab shows its charts filtered by the cross-filters that reach them.
 
 ## How cross-filters combine
 
-Several charts can each have a cross-filter, and every other chart gets all of the ones that reach it at once: rows must match each one. A chart is never filtered by its own cross-filter, but it is filtered by the other charts'. Cross-filters combine with the dashboard's [controls][ref-controls] the same way, and clearing a control leaves the cross-filters in place, and the other way round.
+Several charts can each have a cross-filter, and every chart gets all of the ones that reach it: rows must match each one. A chart is never filtered by its own cross-filter. Cross-filters combine with the dashboard's [controls][ref-controls] the same way. Clearing a control keeps the cross-filters, and removing a cross-filter keeps the controls.
 
-A cross-filter reaches a chart on the same semantic view through the same dimension. A chart on another semantic view gets it when that view includes the same cube dimension once; otherwise it isn't filtered. A cross-filter that holds several dimensions, such as a category and a color, reaches only the charts that can take all of them. [Python analysis][ref-python] reports and [Analysis widgets][ref-analysis] are never cross-filtered.
+A cross-filter reaches the charts on the same semantic view, and the charts on another semantic view that includes the same cube dimension exactly once. A cross-filter that holds several dimensions, such as a category and a color, reaches only the charts that can take all of them. [Python analysis][ref-python] reports and [Analysis widgets][ref-analysis] are never cross-filtered.
 
-A [faceted filter][ref-faceted-filters] whose sources are left at **All** narrows its value list by the cross-filters that reach it too, so a cross-filter from a chart in a tab narrows only a faceted filter in that tab, and its tooltip names each as *Status (cross-filter)*. A cross-filter on the filter's own field, or one holding several periods of a date, doesn't narrow it, and neither does any cross-filter when you picked the filter's sources.
+A [faceted filter][ref-faceted-filters] whose sources are left at **All** narrows its value list by the cross-filters that reach it. It isn't narrowed by a cross-filter on its own field, or by one holding several periods of a date.
+
+A data point on a bucket of a [custom granularity][ref-custom-granularities], such as a fiscal year, filters the other charts to exactly the rows its chart grouped into that bucket.
 
 ## Sharing and the other dashboard features
 
-Cross-filters are your own: they live in the page's URL and never change the dashboard for other viewers. Reloading the page or opening a bookmark keeps them, and so does a link copied with **Copy link** in the dashboard header. While such a link opens, every chart shows its loading placeholder until the dashboard knows which charts the cross-filters reach, charts on other semantic views included, so no chart shows unfiltered numbers first. Only a chart whose own cross-filter is the link's only one draws at once. A link carrying cross-filters to a dashboard with cross-filtering off opens it unfiltered.
+Setting a cross-filter never changes the dashboard for other viewers. Cross-filters live in the page's URL, so reloading the page or opening a bookmark keeps them. To share them, send a link copied with **Copy link** in the dashboard header. A link with cross-filters to a dashboard whose cross-filtering is off opens it unfiltered.
 
-Other features read your cross-filters as they read your control selections:
+Other features apply your cross-filters as they apply your control selections:
 
-- [Drill down][ref-drill-down] on another chart shows only rows that match them.
-- A chart's **Explore** button and its **Edit in workbook** item open its query with them applied.
-- A [download][ref-downloads] of the whole dashboard with **Control values** on **Current** (the default) renders the dashboard with them, and its [print version][ref-print-version] states them on the line under the title, after the controls, for example `Status is completed`; a cross-filter from a chart in a tab is stated under that tab's heading instead, after the tab's controls. A cross-filter on a bucket of a custom granularity is stated as the range of days its rows span. **Default** and **Custom** leave them out. A single chart's PNG or PDF download renders with them.
+- [Drill down][ref-drill-down] on another chart shows only the rows that match them.
+- A chart's **Explore** button and its **Edit in workbook** item open its query with them. **Edit in workbook** turns a cross-filter on several periods of a date, such as March and May, into one range from the first to the last, so the workbook also shows the periods in between.
+- A chart's [CSV download][ref-csv] holds only the filtered rows, even on a chart that highlights. Its PNG or PDF download renders with the cross-filters.
+- A download of the whole dashboard with [**Control values**][ref-download-controls] on **Current**, the default, renders it with them, and its [print version][ref-print-version] states them under the title, or under a tab's heading for a chart in a tab. It states a cross-filter on a bucket of a custom granularity as the range of days its rows span.
 - The [Dashboard Agent][ref-dashboard-agent] can set and remove them for you.
-- Existing dashboard schedules apply their [saved cross-filters][ref-schedule-cross-filters] when rendering a notification or checking an alert condition.
 
-<Info>
+Dashboard deliveries and alerts never pick up your cross-filters from the page:
 
-**Edit in workbook** carries a cross-filter on several periods of a date, such as March and May, as one range from the start of the first to the end of the last, so the workbook also shows the periods in between.
+- A delivery or alert made with [Automations][ref-automations], such as **Deliver a dashboard** or **Alert when a metric changes**, renders the published dashboard without cross-filters.
+- A [dashboard delivery or alert][ref-schedules] created before Automations applies the cross-filters [saved with it][ref-schedule-cross-filters] to its notification, its AI summary and its alert check.
 
-</Info>
+## Troubleshooting
+
+### The filter item in a chart's menu is disabled
+
+**Filter dashboard by this point**, or **Filter tab by this point** on a chart in a tab, is disabled in two cases:
+
+- **The value is empty (null).** An empty value can't start a cross-filter, and <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click on it adds nothing.
+- **The chart is the only chart in its tab,** counting the tabs nested in it, so it has no chart to filter. Move another chart into the tab, or move this chart out of it.
+
+### A chart couldn't find which rows belong to a bucket
+
+A cross-filter on a bucket of a custom granularity needs the data source to say which rows the bucket holds. When it can't, each chart the cross-filter reaches shows "Couldn't find which rows belong to the Fiscal Year bucket of this cross-filter, so this chart did not run." with the data source's error under it. A faceted filter's value list isn't narrowed by that cross-filter. To run the charts again, remove the cross-filter with the bolt button on the chart that set it.
+
+## Limitations
+
+- Selecting a range needs a mouse, a trackpad or a pen. On a touchscreen, a drag with a finger selects nothing, and a tap opens the menu as a click does.
 
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-embedding]: /embedding/iframe/dashboards
@@ -252,7 +268,16 @@ Other features read your cross-filters as they read your control selections:
 [ref-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-value-menu-keyboard]: /docs/explore-analyze/charts#opening-the-menu-from-the-keyboard
 [ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
-[ref-downloads]: /docs/explore-analyze/dashboards#download-as-png-or-pdf
+[ref-csv]: /docs/explore-analyze/dashboards#csv-of-a-chart
+[ref-download-controls]: /docs/explore-analyze/dashboards#control-values-in-a-download
 [ref-print-version]: /docs/explore-analyze/dashboards#print-version
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent#changing-filters-and-time-granularity
 [ref-schedule-cross-filters]: /docs/explore-analyze/dashboard-deliveries#cross-filters
+[ref-automations]: /docs/explore-analyze/automations
+[ref-schedules]: /docs/explore-analyze/dashboard-deliveries
+[ref-area-stacking]: /docs/explore-analyze/charts/chart-types/area#stacking
+[ref-point-map]: /docs/explore-analyze/charts/chart-types/map#point-map
+[ref-density]: /docs/explore-analyze/charts/chart-types/map#density
+[ref-inline-bars]: /docs/explore-analyze/charts/chart-types/table#inline-bars
+[ref-row-grouping]: /docs/explore-analyze/charts/chart-types/table#row-grouping
+[ref-pivots]: /docs/explore-analyze/charts/chart-types/table#pivots
