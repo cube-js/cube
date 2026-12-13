@@ -109,6 +109,8 @@ credential you entered. With OAuth 2.0 or no authentication, select **Connect** 
 dialog that follows. Either way, Cube discovers the server's tools and allows all of
 them. If the connection fails, you see the server's error and can select **Retry**.
 
+{/* TODO: screenshot — dialog shown after Add connector for an OAuth 2.0 connector, with the Connect button, and its error state with Retry */}
+
 ### Authentication methods {#authentication}
 
 Choose OAuth 2.0 when the server offers it.
@@ -136,8 +138,7 @@ in the provider yourself and enter it when you add the connector:
 3. Enter the **OAuth client ID** and, if the provider issued one, the
    **OAuth client secret**.
 
-To change the client later, delete the connector and add it again. Directory connectors
-don't take a client ID: Cube sets up their OAuth client for you.
+Directory connectors don't take a client ID: Cube sets up their OAuth client for you.
 
 {/* TODO: screenshot — Add custom MCP connector dialog with OAuth 2.0 selected and Advanced OAuth settings expanded, showing Redirect URI, OAuth client ID and OAuth client secret */}
 
@@ -172,10 +173,14 @@ applies that user's access and records actions under their name.
 On the connector's page, under **Credentials**, set
 **Use as organization service account**:
 
-- **On:** every user's tool calls use the account you connected. Connecting a connector
-  turns this on.
-- **Off:** each user connects their own account before the agent can use the tools for
-  them. Users connect [in chat or on **Connected accounts**](#connect-your-own-account).
+- **On:** every user's tool calls use the account you connected. Connecting the connector
+  from the **MCP connectors** page or the directory turns this on. Connecting your own
+  account in chat or on **Connected accounts** doesn't change it.
+- **Off:** on an OAuth 2.0 connector, each user connects their own account before the
+  agent can use the tools for them. Users connect
+  [in chat or on **Connected accounts**](#connect-your-own-account). Other connectors have
+  no per-user connection, so turning this off makes every tool call fail. Keep it on for
+  them.
 
 With the setting off, keep the connector connected. The agent offers only the tools of a
 connected connector, and the tool list you choose comes from your connection. You also
@@ -233,7 +238,8 @@ which opens the connector's page. Selecting a row does the same: it opens a conn
 connector's page and connects one that isn't connected.
 
 You can also reconnect a directory connector from its card in the directory.
-Reconnecting resets some settings (see [Limitations](#limitations)).
+Reconnecting allows all of its tools again and turns
+**Use as organization service account** back on.
 
 ## How the agent uses connector tools
 
@@ -261,6 +267,3 @@ use the tools you allow, within the limits of [whose account the agent uses](#cr
 - Reconnecting a connector, from the directory or with **Connect** after **Disconnect**,
   allows all of its tools again and turns **Use as organization service account** back on.
   After you reconnect, review the tools and the credentials setting.
-- You can turn off **Use as organization service account** on any connector, but only
-  OAuth 2.0 connectors offer a per-user connection. On other connectors, turning it off
-  makes every tool call fail. Keep it on.
