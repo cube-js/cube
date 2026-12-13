@@ -44,7 +44,7 @@ enum Cmd {
         /// the first run instead of publishing twice
         #[arg(long, value_name = "UUID", value_parser = util::nonempty_filter)]
         idempotency_key: Option<String>,
-        /// Wait for the run, and exit non-zero unless it completes with no measures withheld
+        /// Wait for the run, and exit non-zero unless it completes with no members withheld
         #[arg(long)]
         wait: bool,
         /// Give up waiting after this long
@@ -79,7 +79,7 @@ enum Cmd {
         /// Run id, as returned by `sync`
         #[arg(value_parser = util::path_name)]
         run_id: String,
-        /// Wait for the run, and exit non-zero unless it completes with no measures withheld
+        /// Wait for the run, and exit non-zero unless it completes with no members withheld
         #[arg(long)]
         wait: bool,
         /// Give up waiting after this long
@@ -352,7 +352,7 @@ fn is_terminal(status: &str) -> bool {
 }
 
 /// Why a finished run fails `--wait`, or `None` when it passes: it completed and published
-/// every view in scope with all its measures, which is also what promoting it requires.
+/// every view in scope with no members withheld, which is also what promoting it requires.
 fn gate_failure(run: &Value) -> Option<String> {
     let id = util::one_cell(&output::field(run, "runId"));
     let status = util::status_of(run, "status");
@@ -363,7 +363,7 @@ fn gate_failure(run: &Value) -> Option<String> {
         ));
     }
 
-    // Fail closed: without the count, nothing says every view kept all its measures.
+    // Fail closed: without the count, nothing says no view had members withheld.
     let Some(incomplete) = run.get("incompleteViewCount").and_then(Value::as_u64) else {
         return Some(format!(
             "publication run {id} completed, but Cube returned no incompleteViewCount to \
@@ -373,7 +373,7 @@ fn gate_failure(run: &Value) -> Option<String> {
     if incomplete > 0 {
         return Some(format!(
             "publication run {id} completed, but {incomplete} view(s) published without \
-             some measures; see their withheldMembers"
+             some members; see their withheldMembers"
         ));
     }
 
@@ -1078,11 +1078,12 @@ mod tests {
                 format!("publication run r-1 ended {status}, not COMPLETED")
             );
         }
-        // Promotion refuses a run that withheld measures, so the gate does too.
+        // Promotion refuses a run that withheld any member, so the gate does too.
         let incomplete =
             gate_failure(&json!({"runId": "r-1", "status": "COMPLETED", "incompleteViewCount": 2}))
                 .unwrap();
         assert!(incomplete.contains("2 view(s)"), "{incomplete}");
+        assert!(incomplete.contains("without some members"), "{incomplete}");
         // Without the count, the gate can't tell, so it fails rather than passing.
         let unknown = gate_failure(&json!({"runId": "r-1", "status": "COMPLETED"})).unwrap();
         assert!(unknown.contains("no incompleteViewCount"), "{unknown}");
