@@ -81,8 +81,8 @@ paths:
 
         Special sentinel messages:
 
-        - `__cutoff__` — initial marker emitted before new content; also carries the thread `chatId`
-        and `isStreaming` under `state`.
+        - `__cutoff__` — sent after the replay of the thread's messages and before the new turn;
+        carries the thread `chatId` and `isStreaming` under `state`.
 
         - `__state__` — the run's internal state, emitted many times per turn. Clients can ignore it.
 
@@ -201,6 +201,14 @@ paths:
                     sort: 10
                     state:
                       cubeSqlApiQueries: []
+                jsonRpcError:
+                  summary: Authentication or session error (JSON-RPC)
+                  value:
+                    error:
+                      code: -32603
+                      message: sessionSettings are required when using Api-Key authentication
+                    id: null
+                    jsonrpc: '2.0'
                 runStatus:
                   summary: Setup phase (__status__)
                   value:
@@ -271,9 +279,21 @@ paths:
                     type: string
                   error:
                     description: >-
-                      Present on error lines (`{ "error": "<message>" }`), which carry no message
-                      fields, and on the `__aborted__`, `__suspended__` and `__interrupted__` frames.
-                    type: string
+                      A string on mid-stream error lines (`{ "error": "<message>" }`), which carry
+                      no message fields, and on the `__aborted__`, `__suspended__` and
+                      `__interrupted__` frames. An object `{ code, message }` on a JSON-RPC error,
+                      the only line of a response refused for an authentication or session error.
+                    oneOf:
+                      - type: string
+                      - properties:
+                          code:
+                            description: >-
+                              `-32600` when Cube refuses the credential or what it carries,
+                              `-32603` for the rest.
+                            type: integer
+                          message:
+                            type: string
+                        type: object
                   graphPath:
                     description: >-
                       The agent graph node that produced the message. Tool calls have `tools` as
@@ -284,8 +304,9 @@ paths:
                     type: array
                   id:
                     description: >-
-                      Unique message identifier. Sentinel values: `__cutoff__` (initial marker,
-                      carries the chatId under `state`), `__state__` (the run's internal state, which clients can ignore),
+                      Unique message identifier. Sentinel values: `__cutoff__` (sent after the
+                      replay of the thread's messages and before the new turn, carries the chatId
+                      under `state`), `__state__` (the run's internal state, which clients can ignore),
                       `__aborted__` (run stopped via the abort endpoint), `__suspended__` (run
                       suspended by a server restart; resend to resume), `__interrupted__` (run
                       stopped by a server failure), `__queued__` (message queued while a turn
@@ -293,7 +314,12 @@ paths:
                       `summary`), `__status__` (the setup phase of the turn, under `status`), and
                       `__usage__` (always the last frame, carries model/token counts under
                       `usage`).
-                      Absent on error lines.
+                      Absent on mid-stream error lines, and `null` on a JSON-RPC error.
+                    type:
+                      - string
+                      - 'null'
+                  jsonrpc:
+                    description: Present only on a JSON-RPC error, always `2.0`.
                     type: string
                   isDelta:
                     description: >-
@@ -422,7 +448,8 @@ paths:
             text/html; charset=utf-8: {}
           description: >-
             Newline-delimited stream of chat message / state / usage / error objects (served as
-            `Content-Type: application/json`). Each line is a JSON object of the schema below.
+            `Content-Type: application/json`). Each line is a JSON object of the schema below; an authentication or session error is a
+            single JSON-RPC error line.
         '400':
           description: >-
             The request body is invalid, such as a `messageId` in the wrong format, or the thread

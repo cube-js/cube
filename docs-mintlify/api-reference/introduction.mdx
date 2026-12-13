@@ -11,13 +11,14 @@ Cube exposes three HTTP API families:
 | **Chat API** | Stream conversations with Cube AI agents (`/chat/stream-chat-state`) | Cube API key with the **`Api-Key`** prefix in `Authorization`, or a Cube token in `X-Cube-Auth-Token` |
 | **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | **`Bearer`** prefix for REST and SCIM 2.0 |
 
-The Platform and SCIM schemes are detailed on the [Authentication](/api-reference/authentication) page; the Core
-Data and Chat API headers are also documented on their own reference pages.
+The [Authentication](/api-reference/authentication) page details the Platform and SCIM schemes. The Core Data
+API and the Chat API document their headers on their own reference pages, such as
+[Chat API authentication](/reference/embed-apis/chat-api#authentication).
 
 ## Available endpoints
 
 Copy the exact host from the Cube interface where noted. Only HTTPS is accepted, and every request must be
-authenticated (see [Authentication](/api-reference/authentication)).
+authenticated as in the **Authentication** column above.
 
 ### Core Data API
 
@@ -181,11 +182,11 @@ the fully-typed `fetchClient`:
 ```ts
 import { createCubePlatformClient } from '@cube-dev/platform-client';
 
-const client = createCubePlatformClient({
-  baseUrl: 'https://<accountName>.cubecloud.dev',
-  // Returned on every request — provide the Platform API auth header.
-  getHeaders: () => ({ Authorization: `Bearer ${process.env.CUBE_API_KEY}` }),
-});
+const baseUrl = 'https://<accountName>.cubecloud.dev';
+// Called on every request — returns the Platform API auth header.
+const getHeaders = () => ({ Authorization: `Bearer ${process.env.CUBE_API_KEY}` });
+
+const client = createCubePlatformClient({ baseUrl, getHeaders });
 
 const { data, error } = await client.fetchClient.GET('/api/v1/deployments/', {
   params: { query: { first: 50 } },
@@ -207,6 +208,9 @@ import {
   CubePlatformApiProvider,
   useCubePlatformApiQuery,
 } from '@cube-dev/platform-client/react-query';
+
+const baseUrl = 'https://<accountName>.cubecloud.dev';
+const getHeaders = () => ({ Authorization: `Bearer ${process.env.CUBE_API_KEY}` });
 
 const client = createCubePlatformClient({ baseUrl, getHeaders });
 

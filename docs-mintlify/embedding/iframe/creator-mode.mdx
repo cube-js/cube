@@ -135,8 +135,9 @@ These are account-wide only — there's no per-session `settings` key or URL par
 
 In Creator Mode, workbooks, dashboards and tenant groups belong to an **embed
 tenant**. Pass `embedTenantName` to give each of your customers their own embed
-tenant, so their users see and share only their own content. Omit it, and every
-embed user in your account shares one scope.
+tenant, so their users see and share only their own content. Omit it, and the user
+goes into the default embed tenant, which every embed user without an
+`embedTenantName` shares.
 
 `embedTenantName` is 2–36 characters long and contains only lowercase letters,
 digits and hyphens. It starts with a letter and ends with a letter or digit.
