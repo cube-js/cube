@@ -240,9 +240,10 @@ current for the group's recorded `watermark`.
 
 ## Keep the group's record without a refresh worker
 
-Without a refresh worker, as on a Shared deployment, only builds you start
-check the group. Trigger Orchestration API build jobs on a schedule: each run
-rebuilds the partitions that a new `watermark` value changes, checks the group,
+Without a refresh worker, as on a Shared deployment, only builds you start from
+the **Pre-Aggregations** page or with build jobs check the group. Builds that
+queries trigger don't. Trigger Orchestration API build jobs on a schedule: each
+run rebuilds the partitions that a new `watermark` value changes, checks the group,
 and keeps its record from expiring (see [When queries read the latest
 tables](#when-queries-read-the-latest-tables)).
 
@@ -326,7 +327,8 @@ for each time zone your queries use, picking it with **Timezone** in the header.
   **Queued...** or **Processing...** on the **Partitions** tab, [trigger a build
   job](/reference/core-data-apis/rest-api/reference#triggering-jobs) with
   `"force": false` for the same pre-aggregations, security context and time
-  zone, and request its status. That request checks the group.
+  zone, and request its status until it's `done`: the first request that finds it
+  `done` checks the group.
 - Queries served through a
   [`rollup_lambda`](/reference/data-modeling/pre-aggregations#rollup_lambda) read
   the latest tables of the rollups it references, even when those rollups are in
