@@ -58,19 +58,23 @@ keeps each deployment's pre-aggregations in its own folder there.
     your trust also pins the Cube region. If it already is one of them, leave
     it as it is.
 
-    Otherwise, change it to the first format. If trust already matches this
-    token config's current `sub`, first make it also accept the `sub` in the
-    new format: `cube:deployment:<deployment-id>:component:cube_api` for a role
-    that Cube API assumes, and on AWS
-    `cube:deployment:global:component:ai_engineer` for a
-    [Bedrock role][ref-oidc-aws-bedrock] that the agent assumes. On AWS, add
-    the new `sub` to the `sub` condition of each trust policy, next to the old
-    one. On Azure, a federated credential holds a single subject, so add a
-    credential with the new subject next to each existing one; these count
-    toward the limit in [Limitations](#limitations). Then edit the token config and set
-    **Subject claim format**. Remove the old `sub` only an hour after that:
-    tokens issued before the change stay valid that long (see
-    [Subject claim format][ref-sub-format]).
+    Otherwise, change it to the first format. If no trust policy or federated
+    credential matches this token config's current `sub` yet, edit the token
+    config and set **Subject claim format**. If some do, change the
+    format in this order, so that they keep working:
+
+    1. Add the new `sub` next to the old one. A role that Cube API assumes
+       gets `cube:deployment:<deployment-id>:component:cube_api`. On AWS, a
+       [Bedrock role][ref-oidc-aws-bedrock] that the agent assumes gets
+       `cube:deployment:global:component:ai_engineer`.
+       - On AWS, add the new `sub` to the `sub` condition of each trust
+         policy.
+       - On Azure, a federated credential holds a single subject. Add a
+         credential with the new subject next to each existing one. These
+         credentials count toward the limit in [Limitations](#limitations).
+    2. Edit the token config and set **Subject claim format**.
+    3. After an hour, remove the old `sub`. Tokens issued before the change
+       stay valid that long (see [Subject claim format][ref-sub-format]).
 
     <Frame>
       <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
@@ -132,8 +136,8 @@ keeps each deployment's pre-aggregations in its own folder there.
   <Step title="Apply the settings">
     Click **Apply**. Within a couple of minutes, Cube restarts the
     deployment's Cube Store processes to use your bucket. A pre-aggregation
-    build that runs during the restart may not finish, so start it again on
-    the [Pre-aggregations][ref-preaggs-page] page.
+    build that runs during the restart may not finish, so start it again as
+    described in [Rebuild partitions][ref-preaggs-page].
 
     Cube doesn't copy existing pre-aggregations to your bucket: Cube Store
     builds them there on their next refresh. The
@@ -244,11 +248,12 @@ before you click **Apply**.
   `eu-west-1`, `eu-west-2`, `eu-west-3`, `eu-central-1`, `eu-north-1`,
   `ap-southeast-1`, `ap-southeast-2`, `ap-northeast-1`, `ap-northeast-2`,
   `ap-south-1`, `ca-central-1` and `sa-east-1`.
-- On Azure, an app registration takes at most 20 federated credentials, so
-  one **Client ID** covers up to 20 deployments. For more, create another app
-  registration, give it its own **Storage Blob Data Contributor** assignment,
-  and use its ID for the other deployments (see the
-  [Azure guide][ref-oidc-azure-limits]).
+- On Azure, an app registration takes at most 20 federated credentials, and
+  each deployment that uses the container needs one. Credentials for Cube API,
+  or for an old subject during a format change, take from the same 20. For
+  more deployments, create another app registration, give it its own
+  **Storage Blob Data Contributor** assignment, and use its ID for the other
+  deployments (see the [Azure guide][ref-oidc-azure-limits]).
 
 [ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-csps-infra]: /admin/deployment/infrastructure#dedicated-infrastructure-with-csps
@@ -263,7 +268,7 @@ before you click **Apply**.
 [ref-oidc-azure-limits]: /admin/deployment/oidc/azure#limitations
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-preaggs-page]: /admin/monitoring/pre-aggregations
+[ref-preaggs-page]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-support]: /admin/account-billing/support
 [ref-api-update-deployment]: /api-reference/deployments/update-a-deployment
