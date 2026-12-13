@@ -13,7 +13,8 @@ customers, the same way every time.
 Each certified query belongs to a [space](/admin/ai/multi-agent#spaces), and the
 agents in that space use it. In the single-agent setup, the agent is **Auto**.
 With [code-first agent configuration](/admin/ai#agent-configuration), its space
-is `auto`. Without it, Auto has no space and uses no certified queries.
+is `auto`. Without code-first agent configuration, Auto has no space and uses
+no certified queries.
 
 When a user asks a data question, the agent searches the space's certified
 queries for ones similar to the question, by their user request and
@@ -137,10 +138,12 @@ Admins can add certified queries to a space in the UI, without changing the
 data model repository. Agents use them only in a space that isn't linked to an
 entry in `agents/config.yml`. A linked space reads its certified queries from
 the data model alone, so queries added to it in the UI, such as before it was
-linked, are **Not used**. To
-check, open the space in **Admin → Spaces**: for a linked space, **Space
-config** names its entry. See [Reconciliation](/admin/ai/multi-agent#reconciliation)
-for how spaces are linked.
+linked, are **Not used**. To see whether a space is linked, open it in
+**Admin → Spaces**: for a linked space, **Space config** names its entry. See
+[Reconciliation](/admin/ai/multi-agent#reconciliation) for how spaces are
+linked.
+
+{/* TODO: screenshot — a space's page in Admin → Spaces, with Space config naming its config entry and the Certified queries button */}
 
 In a space that isn't linked, click **Certified queries**. Click a query to
 edit it, or delete it from its row.
@@ -152,7 +155,8 @@ In a linked space, **Certified queries** opens the
 to the space instead. From there, you can
 [move its UI queries into the data model](#moving-a-ui-query-into-the-data-model).
 
-To add a query, click **Create certified query** and fill in the fields:
+In a space that isn't linked, click **Create certified query** to add a query,
+and fill in the fields:
 
 - **Description:** what the query returns. Optional.
 - **User request:** the question the query answers.
@@ -265,8 +269,6 @@ click the query:
    [**Publish to …**](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request)
    to put it on the production branch.
 3. Open the query again and click **Delete** to remove the UI copy.
-
-To drop a **Not used** query instead, click **Delete** in its dialog.
 
 ## Writing effective certified queries
 
