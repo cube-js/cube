@@ -172,8 +172,9 @@ server {
 Put the certificate, with its full chain, and its private key in the `ssl`
 folder of the project, as `cert.pem` and `key.pem`. To get a free certificate
 from [Let's Encrypt][link-letsencrypt] and renew it automatically, see [NGINX
-and Let's Encrypt with Docker][medium-letsencrypt-nginx]. Its HTTP challenge
-needs port 80, so publish that port on `nginx` too.
+and Let's Encrypt with Docker][medium-letsencrypt-nginx]. Let's Encrypt's HTTP
+challenge needs NGINX to answer on port 80: publish port 80 on `nginx` and add
+the port-80 `server` block from that guide to `nginx/cube.conf`.
 
 The server accepts TLS 1.2 and 1.3 only and uses the NGINX default ciphers. The
 `Upgrade` and `Connection` headers pass WebSocket connections through, for
@@ -402,13 +403,15 @@ Run a separate refresh worker to refresh the cache and
 instances keep serving queries. This variable makes a Cube instance a refresh
 worker:
 
-```dotenv
+```text
 CUBEJS_REFRESH_WORKER=true
 ```
 
-Set it on the refresh worker only, as the stack above does. Don't put it in a
-`.env` file in the project folder: the API instances read that file too, and
-would then refresh pre-aggregations as well.
+Set it on the refresh worker only, as the stack above does. Outside the official
+Docker image, also set `CUBEJS_REFRESH_WORKER=false` on the API instances: when
+`NODE_ENV` isn't `production`, every Cube instance is a refresh worker by
+default. Don't put the variable in a `.env` file in the project folder: the API
+instances read that file too.
 
 If you use [`context_to_app_id`][ref-config-ctx-to-app-id] for multitenancy,
 also configure [`scheduled_refresh_contexts`][ref-config-sched-ref-ctx].
@@ -463,8 +466,12 @@ an API instance. To let Node.js use that memory, raise its heap size with the
 [`--max-old-space-size` option][node-heap-size]. Add this variable to the
 `environment` of `cube_refresh_worker`:
 
-```dotenv
-NODE_OPTIONS=--max-old-space-size=6144
+```yaml
+services:
+  cube_refresh_worker:
+    environment:
+      # Other environment variables
+      - NODE_OPTIONS=--max-old-space-size=6144
 ```
 
 Node.js reads `NODE_OPTIONS` only when it starts. In another setup, set it in
