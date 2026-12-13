@@ -5,42 +5,66 @@ description: Define week-, month-, quarter-, and year-to-date logic once in a Ji
 
 ## Use case
 
-Period-to-date metrics — week-to-date (WTD), month-to-date (MTD), quarter-to-date (QTD),
-and year-to-date (YTD) — multiply quickly. A model with 100 base measures and four
-periods needs 400 measure definitions, and each one repeats the same window logic. Adding
-a fifth period means touching every cube.
+Period-to-date metrics, such as week-to-date (WTD), month-to-date (MTD),
+quarter-to-date (QTD) and year-to-date (YTD), multiply quickly. A model with 100
+base measures and four periods needs 400 measure definitions, and each one
+repeats the same window logic. Adding a fifth period means editing every cube.
 
-The period logic itself does not vary. Only the base measure, its aggregation type, and
-the period change. That makes it a good fit for a [Jinja macro][ref-jinja-macros]: define
-the shape once, then call it per measure.
+Only the base measure, its type and the period change between these
+definitions. Define the shape once in a [Jinja macro][ref-jinja-macros], and
+call it once per base measure in your YAML models.
 
-<Note>
-
-This recipe generates measures at compile time, so the model still contains one member per
-(measure × period) pair. What it removes is the duplication in the source files. To let a
-data consumer choose the period at query time instead, see [Configurable rolling
+The macro generates the measures when Cube compiles the model, so the model
+still has one measure per base measure and period. To let a data consumer choose
+the period at query time instead, see [configurable rolling
 windows][ref-dynamic-rolling-windows].
-
-</Note>
 
 ## Data modeling
 
-Period-to-date is a built-in [rolling window][ref-rolling-window] type. A single measure
-looks like this:
+A period-to-date measure is a [rolling window][ref-period-to-date] of type
+`to_date`. Without a macro, each one looks like this:
 
-```yaml
-measures:
-  - name: revenue_year_to_date
-    sql: amount
-    type: sum
-    rolling_window:
-      type: to_date
-      granularity: year
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    measures:
+      - name: revenue_year_to_date
+        sql: amount
+        type: sum
+        rolling_window:
+          type: to_date
+          granularity: year
 ```
 
-### Defining the macro
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
 
-Put the macro in a `.jinja` file under `model/macros` so that every cube can import it:
+  measures: {
+    revenue_year_to_date: {
+      sql: `amount`,
+      type: `sum`,
+      rolling_window: {
+        type: `to_date`,
+        granularity: `year`
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### Define the macro
+
+Put the macro in a `.jinja` file, such as `model/macros/period_to_date.jinja`,
+to import it from any cube file. The import path is relative to the `model`
+folder. The macro takes the base measure's name, its `sql` and `type`, and the
+list of periods, and generates one measure per period:
 
 ```yaml title="model/macros/period_to_date.jinja"
 {%- macro to_date_measures(name, sql='', type='sum', periods=['week', 'month', 'quarter', 'year']) -%}
@@ -57,22 +81,23 @@ Put the macro in a `.jinja` file under `model/macros` so that every cube can imp
 {%- endmacro -%}
 ```
 
-<Warning>
+The macro applies `safe` to every string it inserts, so Jinja inserts the
+strings without quotes. It emits the SQL as a `|-` block scalar and indents it
+with `indent`, so any SQL expression, including a multi-line one, stays valid
+YAML. `indent` comes before `safe` because `indent` drops the `safe` mark: with
+`safe` first, the SQL would arrive in quotes.
+The Jinja page covers both rules: [inserting strings without
+quotes][ref-jinja-escaping] and [passing a SQL expression to a
+macro][ref-jinja-sql-macro]. In Cube, [preview the
+rendered YAML][ref-jinja-preview] to check what the macro generates.
 
-The `safe` filters and the `|-` block scalar above are load-bearing. Every value that is
-concatenated with other text needs `safe` — the macro applies it throughout for
-consistency — and a SQL argument has to be emitted as a literal string with `indent`
-applied before `safe` — see [escaping unsafe strings][ref-jinja-escaping]. Getting either
-wrong surfaces as a YAML parse error far from the macro that caused it.
+### Apply it to a cube
 
-The macro also emits its own leading indentation. Indenting the `{{ ... }}` call in the
-cube file instead only indents the first generated line.
-
-</Warning>
-
-### Applying it to a cube
-
-Import the macro and call it once per base measure:
+Import the macro, and call it once per base measure, at the start of a line in
+the `measures` list. The macro indents the measures it generates by six spaces
+and their SQL by ten, as in the cube files below. If the `measures` items in
+your cube files start at another column, shift every line of the macro by the
+difference, and change `indent(10)` to match:
 
 ```yaml title="model/cubes/orders.yml"
 {%- import "macros/period_to_date.jinja" as ptd -%}
@@ -102,18 +127,19 @@ cubes:
 {{ ptd.to_date_measures("count", type="count") }}
 ```
 
-Two calls generate eight measures: `revenue_week_to_date` through
-`revenue_year_to_date`, and the same four for `count`. Adding a period is a one-token
-change to the macro's default list, not an edit to every cube.
+The two calls generate eight measures: `revenue_week_to_date` to
+`revenue_year_to_date`, and the same four for `count`. To add a period to every
+call that doesn't pass `periods`, add it to the macro's default list.
 
-`sql` is optional so that a `count` measure stays a `COUNT(*)`, matching its base
-measure. Passing a column to a `count` makes it a `COUNT(<column>)` instead, which skips
-rows where that column is null.
+The `count` call passes no `sql`, so each generated measure counts the same
+rows as the base `count` measure. If you pass a column to a `count` measure,
+it becomes
+`COUNT(<column>)`, which skips the rows where that column is `NULL`.
 
-### Overriding the periods
+### Generate only some periods
 
-The `periods` parameter defaults to all four periods. Pass a list to generate a subset,
-which keeps the model free of members nobody queries:
+To generate a subset of the periods, pass the `periods` list. This keeps the
+model free of measures nobody queries:
 
 ```yaml title="model/cubes/customer_signups.yml"
 {%- import "macros/period_to_date.jinja" as ptd -%}
@@ -138,31 +164,80 @@ cubes:
 {{ ptd.to_date_measures("signups", type="count", periods=["month", "year"]) }}
 ```
 
+This call generates `signups_month_to_date` and `signups_year_to_date`.
+
+## Query
+
+Query the generated measures by day, with a date range, with the [`/v1/load`
+endpoint][ref-load] of the REST (JSON) API or with the [SQL API][ref-sql-api]:
+
+<Tabs>
+<Tab title="REST (JSON) API">
+
+```json
+{
+  "measures": [
+    "orders.revenue",
+    "orders.revenue_week_to_date",
+    "orders.revenue_month_to_date",
+    "orders.revenue_quarter_to_date",
+    "orders.revenue_year_to_date"
+  ],
+  "timeDimensions": [
+    {
+      "dimension": "orders.created_at",
+      "granularity": "day",
+      "dateRange": ["2025-01-01", "2025-01-07"]
+    }
+  ]
+}
+```
+
+</Tab>
+<Tab title="SQL API">
+
+```sql
+SELECT
+  DATE_TRUNC('day', created_at),
+  MEASURE(revenue),
+  MEASURE(revenue_week_to_date),
+  MEASURE(revenue_month_to_date),
+  MEASURE(revenue_quarter_to_date),
+  MEASURE(revenue_year_to_date)
+FROM orders
+WHERE created_at >= '2025-01-01' AND created_at < '2025-01-08'
+GROUP BY 1
+```
+
+</Tab>
+</Tabs>
+
 ## Result
 
-Querying the generated measures by day shows each window accumulating from the start of
-its own period and resetting at the boundary. The columns below are
-`revenue_week_to_date`, `revenue_month_to_date`, `revenue_quarter_to_date`, and
-`revenue_year_to_date`.
+Each window accumulates from the start of its own period and starts over at
+the next period. The columns below are `revenue`, `revenue_week_to_date`,
+`revenue_month_to_date`, `revenue_quarter_to_date` and `revenue_year_to_date`.
 
-The orders cube holds 30 in revenue on 30 December 2024 and nothing earlier. 1 January
-falls in the ISO week that began on 30 December, so WTD opens with that 30 already
-counted, while MTD, QTD, and YTD all start fresh:
+The `orders` cube has 30 in revenue on December 30, 2024, and nothing earlier.
+January 1 is in the ISO week that starts on December 30, so WTD starts with
+that 30, while MTD, QTD and YTD start from zero:
 
 | created_at | revenue |   WTD |   MTD |   QTD |   YTD |
 |------------|--------:|------:|------:|------:|------:|
 | 2025-01-01 |     100 |   130 |   100 |   100 |   100 |
 | 2025-01-02 |     200 |   330 |   300 |   300 |   300 |
+| 2025-01-03 |    NULL |   330 |   300 |   300 |   300 |
+| 2025-01-04 |    NULL |   330 |   300 |   300 |   300 |
 | 2025-01-05 |     400 |   730 |   700 |   700 |   700 |
 | 2025-01-06 |     800 |   800 |  1500 |  1500 |  1500 |
 | 2025-01-07 |    1600 |  2400 |  3100 |  3100 |  3100 |
 
-On 6 January, a Monday, WTD resets to that day's own revenue while the longer windows
-carry on.
+On January 6, a Monday, WTD starts over at that day's revenue, while the longer
+windows keep accumulating. On days without orders, each window keeps its value.
 
-Grouping by month shows the longer windows one level up. January starts a new quarter and
-a new year, so both QTD and YTD drop December's 30 and restart; February then accumulates
-on top of January in both:
+Grouped by month instead, with a date range from December 2024 to February
+2025, QTD and YTD start over in January, which starts a new quarter and a new
+year. In February, they add to January:
 
 | created_at |   QTD |   YTD |
 |------------|------:|------:|
@@ -170,68 +245,57 @@ on top of January in both:
 | 2025-01    |  3100 |  3100 |
 | 2025-02    |  8100 |  8100 |
 
-MTD is omitted here on purpose: grouping a `to_date` window by its own granularity
-collapses it onto the base measure, so the MTD column would just repeat each month's
-revenue. Group by a finer granularity than the window to see it accumulate.
+MTD is left out of this table: by month, an MTD measure equals the base
+measure, because each month's window is the month itself.
 
-## Following a fiscal or retail calendar
+## Follow a fiscal or retail calendar
 
-The macro needs no change to follow a fiscal or retail calendar. A [calendar
-cube][ref-calendar-cubes] overrides what `week`, `month`, `quarter`, and `year` mean, and
-the generated measures pick that up unchanged, because they already emit those names as
-their granularity. See [custom calendars][ref-custom-calendar] for the calendar cube
-itself, how a `to_date` window behaves over it, and its [pre-aggregation
+When a query groups by a time dimension that redefines `week`, `month`,
+`quarter` or `year` with `sql`, such as the time dimension of a [calendar
+cube][ref-calendar-cubes], the generated measures follow that fiscal or retail
+calendar, such as a 4-5-4 calendar, with no change to the macro. A query by a
+time dimension that doesn't redefine them, such as `orders.created_at` here,
+gets Gregorian periods, with no error.
+See [custom calendars][ref-custom-calendar] for the calendar cube, how a
+`to_date` window behaves over it, and its [pre-aggregation
 requirements][ref-custom-calendar-pre-aggregations].
 
-<Warning>
-
-Rolling windows over calendar granularities require Tesseract, the [next-generation data
-modeling engine][link-tesseract]. In versions before v1.7.0, it was not enabled by
-default. Querying a `to_date` window over an overridden granularity also requires v1.7.32
-or later.
-
-</Warning>
-
-What the macro adds is the period list. Pass only the periods the calendar cube actually
-overrides. A calendar cube that defines `week`, `month`, and `year` but not `quarter`
-still accepts `granularity: quarter` — it falls back to `DATE_TRUNC` and reports Gregorian
-quarters next to retail months, with no error. Restrict the list to match:
+**Leave out the default periods that the calendar doesn't redefine.** A time
+dimension that redefines `week`, `month` and `year` but not `quarter` still
+accepts `granularity: quarter`. The generated QTD measure then follows
+Gregorian quarters, while WTD, MTD and YTD follow the retail calendar, with no
+error. Leave such a period out:
 
 ```yaml
 {{ ptd.to_date_measures("revenue", "amount", periods=["week", "month", "year"]) }}
 ```
 
-<Warning>
+A period with a name of your own, such as `retail_month`, doesn't compile when
+it's defined with `sql` from a column of the calendar table. A granularity
+defined with `sql` must be [named after a default
+granularity][ref-granularity-naming], so use `month`.
 
-**Group by the time dimension that carries the override.** The retail periods come from
-the calendar cube's overridden dimension. A query that groups by a dimension without the
-override falls back to `DATE_TRUNC` and returns Gregorian periods, with no error.
-
-</Warning>
-
-Do not pass a name like `retail_month`. A variable-length period is defined with `sql`,
-and a granularity defined that way must be named after a default granularity, so
-`retail_month` does not compile.
-
-A period of a regular interval is different: a [custom granularity][ref-custom-granularities]
-defined with `interval` does carry a name of your own, and the macro takes it like any
-other period. This too requires Tesseract — on the legacy planner a custom granularity
-name in a `to_date` window compiles but fails at query time.
-
-A name of your own also has to be declared under `granularities` on the very time
-dimension the query groups by. Unlike a default name, it has nothing to fall back to, so
-the query fails outright rather than silently reporting Gregorian periods.
+A [custom granularity][ref-custom-granularities] defined with `interval`, such
+as `fiscal_year`, can have a name of your own. The macro takes it like any
+other period:
 
 ```yaml
 {{ ptd.to_date_measures("revenue", "amount", periods=["fiscal_year"]) }}
 ```
 
-[link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine
-[ref-rolling-window]: /reference/data-modeling/measures#type-and-granularity
+Define such a granularity under `granularities` on the time dimension that
+queries group by. A query by a time dimension that doesn't define it fails.
+
+[ref-period-to-date]: /docs/data-modeling/measures#period-to-date
 [ref-jinja-macros]: /docs/data-modeling/dynamic/jinja#macros
 [ref-jinja-escaping]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
+[ref-jinja-sql-macro]: /docs/data-modeling/dynamic/jinja#emitting-sql-from-a-macro
+[ref-jinja-preview]: /docs/data-modeling/dynamic/jinja#previewing-yaml
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-granularity-naming]: /docs/data-modeling/concepts/calendar-cubes#naming-a-granularity-defined-with-sql
 [ref-custom-granularities]: /recipes/data-modeling/custom-granularity
 [ref-custom-calendar]: /recipes/data-modeling/custom-calendar
 [ref-custom-calendar-pre-aggregations]: /recipes/data-modeling/custom-calendar#pre-aggregations
 [ref-dynamic-rolling-windows]: /recipes/data-modeling/dynamic-rolling-windows
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-sql-api]: /reference/core-data-apis/sql-api
