@@ -154,9 +154,10 @@ run queries with the deployment's access instead of the user's:
 </Warning>
 
 For BigQuery, return `{ type: "bigquery", authClient }` instead. `authClient`
-is a `google-auth-library` `IdentityPoolClient` with your Workload Identity
-Federation provider as its `audience`, and a `subject_token_supplier` that
-returns the user's token. Google exchanges it for the principal
+is a `google-auth-library` `IdentityPoolClient` whose `audience` is the
+per-user provider from [Prerequisites](#prerequisites), the same value as the
+config's **Custom audience**, and whose `subject_token_supplier` returns the
+user's token. Google exchanges it for the principal
 `principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/subject/<sub>`,
 which BigQuery [row access policies][link-bq-rls] accept as a grantee.
 

@@ -122,19 +122,21 @@ You need to be an admin.
     </Tabs>
   </Step>
   <Step title="Add token configs">
+    <Warning>
+      An enabled deployment config sets a variable in every deployment:
+      `AWS_WEB_IDENTITY_TOKEN_FILE`, `GOOGLE_APPLICATION_CREDENTIALS`,
+      `AZURE_FEDERATED_TOKEN_FILE`, or the **Target env var** of a `Custom`
+      config. It replaces a value that a deployment sets itself, such as
+      `GOOGLE_APPLICATION_CREDENTIALS` pointing to a service account file.
+      Before you create the config, move such deployments to OIDC or to their
+      data source's own credential variables.
+    </Warning>
+
     Click **Create OIDC token config**, choose the **Audience type** of the
     system you connect to, and click **Create**. For `GCP`, also paste the
     Workload Identity Federation provider into **WIF provider audience**. For
     `Custom`, enter a **Name** and the **Custom audience** your system expects.
     See [Token configs](#token-configs) for the other fields.
-
-    An enabled deployment config sets a variable in every deployment:
-    `AWS_WEB_IDENTITY_TOKEN_FILE`, `GOOGLE_APPLICATION_CREDENTIALS`,
-    `AZURE_FEDERATED_TOKEN_FILE`, or the **Target env var** of a `Custom`
-    config. It replaces a value that a deployment sets itself, such as
-    `GOOGLE_APPLICATION_CREDENTIALS` pointing to a service account file. So
-    before you create the config, move such deployments to OIDC or to their
-    data source's own credential variables.
 
     <Tabs>
       <Tab title="CLI">
