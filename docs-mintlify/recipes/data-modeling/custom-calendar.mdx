@@ -12,8 +12,10 @@ same approach works for any other custom calendar, such as a fiscal one.
 
 The 4-5-4 calendar makes sales comparable between years. It divides the retail
 year into four quarters, and each quarter into three months of four, five and
-four weeks. Every retail month starts on the same weekday and has the same number
-of Saturdays and Sundays as the same month a year earlier.
+four weeks. Every retail month starts on the same weekday. A retail year usually
+has 52 weeks, so each month has the same number of Saturdays and Sundays as the
+same month a year earlier. Every five or six years, the retail year has 53 weeks,
+and its last month has five weeks instead of four.
 
 You want reports to group orders by the retail month, quarter or year in which
 they were created or completed, and to compare each period with the same weeks
@@ -52,6 +54,14 @@ second month starts on 2024-03-03. That month has five weeks, so the third start
 `date_prev_year` holds the same weekday 52 weeks earlier. A comparison with last
 year reads the facts of these dates, so each retail week is compared with a full
 week that starts on the same weekday.
+
+After a 53-week year, 52 weeks earlier is one week later in last year's retail
+calendar. Retail year 2023 has 53 weeks, so 2024-02-04, the first day of retail
+year 2024, maps to 2023-02-05, the first day of the second week of retail year
+2023. This is the [restated calendar][link-454] that the National Retail
+Federation uses to compare a year with the 53-week year before it. A report that
+compares with last year's retail months as originally reported gets different
+numbers.
 
 ### Calendar cube
 
