@@ -270,9 +270,9 @@ To change the app's files yourself, switch the app editor from **Preview** to
 
 Click **Publish**, the same way you [publish a dashboard][ref-publishing].
 Viewers see the published app read-only, with the report definitions from the
-version you published, and Cube runs these reports for each viewer. Viewers
-can't open the app's code. The app follows each viewer's light or dark theme and
-locale.
+version you published, and Cube runs these reports for each viewer, except
+[Python reports](#governed-data-access). Viewers can't open the app's code. The
+app follows each viewer's light or dark theme and locale.
 
 <Frame>
   <img
@@ -297,9 +297,9 @@ add it.
 ### Certified workbooks
 
 When the app's workbook is [certified][ref-certification], the app shows
-**Certified** next to its title in [presentation mode][ref-presentation], where
-the dashboard header's own marker is hidden, and in downloaded and delivered
-files, except those for embed users. If it shows none, ask the agent to add the
+**Certified** next to its title in [presentation mode][ref-presentation], which
+hides the dashboard header, and in downloaded and delivered files, except files
+for embed users. If it shows none, ask the agent to add the
 certification marker, or [place it yourself][ref-certified-marker].
 
 {/* TODO: screenshot — app in presentation mode with the Certified marker next to its title */}
@@ -333,16 +333,17 @@ To present the deck, click **Full screen** under it: the deck alone fills the
 screen, with the same keys. Click **Exit full screen** or press **Esc** to
 leave. The dashboard's [presentation mode][ref-presentation] is different: it
 shows the whole app full screen, with the deck and its buttons inside. In an
-[embed](#apps-in-embedded-analytics), **Full screen** shows only when the iframe
-allows it.
+[embed](#apps-in-embedded-analytics), **Full screen** shows only when the
+embedding page allows full screen.
 
 ## Send the app on a schedule {#deliver-the-app}
 
 To send a published app by email or to Slack, create an automation from the
 **Deliver a dashboard** template in [Automations][ref-automations] and pick the
-app as the dashboard. It runs every Monday at 07:00 UTC until you change the
-schedule, and attaches the whole published app as a PDF or a PNG image. To
-refresh the app's results before people open it, use **Refresh a dashboard**.
+app as the dashboard. The automation runs every Monday at 07:00 UTC until you
+change its schedule, and attaches the whole published app as a PDF or a PNG
+image. To refresh the app's results before people open it, use
+**Refresh a dashboard**.
 To manage the refreshes, deliveries and alerts that a dashboard already has,
 see [Refreshes, deliveries and alerts][ref-dashboard-deliveries].
 
@@ -387,7 +388,8 @@ Embed a published app as you would any other dashboard, in
 [signed and private embeds][ref-embedding]. It reads the reports pinned by the
 published version, and Cube runs them with the viewer's permissions and, in
 signed embeds, the embed user's [user attributes][ref-user-attributes], so two
-viewers can see different numbers in the same app.
+viewers can see different numbers in the same app. Python reports are the
+exception; see [Governed data access](#governed-data-access).
 
 [`cube:action:set-filter`][ref-action-set-filter] and
 [filter parameters in the embed URL][ref-url-filters] filter every report that
@@ -413,9 +415,14 @@ the data.
 ## Governed data access
 
 An app reads only the results of reports in its own workbook. Cube runs those
-reports with the viewer's permissions and passes the results to the app. The app
-gets no credentials for your data source or Cube APIs, and it can't query your
-warehouse directly.
+reports with the viewer's permissions and passes the results to the app.
+
+A [Python report][ref-python-analysis] is the exception: the app reads its last
+saved result, with the rows of whoever ran it. Have someone whose access matches
+the app's viewers run it.
+
+The app gets no credentials for your data source or Cube APIs, and it can't
+query your warehouse directly.
 
 Apps run in a sandbox, isolated from the Cube interface:
 

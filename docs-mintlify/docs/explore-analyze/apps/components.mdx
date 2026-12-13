@@ -56,9 +56,7 @@ Pass the report's `id` from `useReports()`, which lists each report as
 
 The options are `filters`, Cube filters added to the report, and
 `timeDimensions`, `[{ dimension, granularity }]` to regroup a time dimension
-that the report already selects. An app that reads its reports from
-`useReports()` or `cube.getReports()`, instead of naming them, can show any of them, so the app editor
-shows no **reports not used** count for it.
+that the report already selects.
 
 ```js
 import { useReportData } from 'app/_cube.js';
