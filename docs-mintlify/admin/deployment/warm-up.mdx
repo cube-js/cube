@@ -74,8 +74,6 @@ each time a new API instance starts, including when
 
 ## Pre-aggregation warm-up
 
-Pre-aggregation warm-up runs on Dedicated deployments only.
-
 Without warm-up, the refresh worker builds [pre-aggregations][ref-pre-aggs]
 after the new build starts taking requests. Until a pre-aggregation is built,
 queries can't use it: they go to the data source, which is slower, or fail in
@@ -93,8 +91,8 @@ still fails, or doesn't finish within 24 hours, the new build isn't deployed.
 While the warm-up runs, the **Status** page shows **Warming up
 pre-aggregations for build #N** to users who can change the deployment, and
 **Pre-Aggregations warm up** in **Resources & logs**, with the logs of the
-warm-up job. The notice goes away when the new build takes requests, or when
-the warm-up times out (see
+warm-up job. The notice goes away when the new build takes requests, or about
+24 hours after the build if the warm-up fails or runs out of time (see
 [Troubleshooting](#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up)).
 
 {/* TODO: screenshot — Status page with the Warming up pre-aggregations for build #N notice */}
@@ -114,8 +112,9 @@ compiling takes from a few milliseconds to a few seconds.
 
 With data model warm-up, each new API instance compiles the data model before
 it takes requests. It compiles it for each security context that
-[`scheduled_refresh_contexts`][ref-refresh-contexts] returns, or for an empty
-security context if you don't define it. So, define
+[`scheduled_refresh_contexts`][ref-refresh-contexts] returns. If you don't
+define `scheduled_refresh_contexts`, it compiles it for an empty security
+context. So, define
 `scheduled_refresh_contexts` to warm up the data model for your tenants. For
 any other security context, the data model is compiled on the first request,
 as without warm-up.

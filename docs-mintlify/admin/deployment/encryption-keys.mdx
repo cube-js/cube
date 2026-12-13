@@ -19,17 +19,22 @@ Also requires the Performance M or higher [Cube Store Worker tier](/admin/accoun
 </Note>
 
 You manage the keys of a deployment in its **Settings → Encryption keys**. You
-need permission to change the deployment. You can see each key's **ID** and
-**Name** there. Cube never shows a key's value after you add it.
+can see each key's **ID** and **Name** there. Cube never shows a key's value
+after you add it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/encryption-keys/encryption-keys-light.png" alt="Encryption keys page with two keys and the Create encryption key button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/encryption-keys/encryption-keys-dark.png" alt="Encryption keys page with two keys and the Create encryption key button" />
 </Frame>
 
-To manage keys on a deployment with the Standard Cube Store Worker tier, first
-switch it to Performance M or higher under **Cube Store Worker Tier** in
-**Settings → Configuration**.
+## Prerequisites
+
+- Permission to change the deployment.
+- The Performance M or higher Cube Store Worker tier. To switch from Standard,
+  change **Cube Store Worker Tier** in the deployment's
+  **Settings → Configuration**.
+
+  {/* TODO: screenshot — Cube Store Worker Tier picker in Settings → Configuration */}
 
 ## How Cube Store uses the keys
 
@@ -42,7 +47,7 @@ switch it to Performance M or higher under **Cube Store Worker Tier** in
   [build it manually][ref-pre-aggs-build-manually], Cube Store encrypts it with
   that key.
 - **A partition keeps its key until it's rebuilt.** Cube Store decrypts it
-  with any key that's still on the page.
+  with any key you haven't dropped.
 
 Changes to the keys take a few minutes to take effect.
 
