@@ -16,7 +16,7 @@ you can use to:
 
 ## Connecting
 
-Connect to the Cube Store router with a MySQL client:
+When you run Cube Store yourself, connect to its router with a MySQL client:
 
 ```bash
 mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
@@ -29,7 +29,8 @@ Cube Store doesn't check the user name or the password, so keep its port
 reachable only from your Cube deployment, as in
 [Running in production][ref-cube-store-auth].
 
-In Cube, pick **Cube Store** as the data source of a
+Cube doesn't expose Cube Store's port, so a MySQL client can't reach it. In
+Cube, pick **Cube Store** as the data source of a
 [Source SQL tab][ref-source-sql-tabs] or of [source SQL in
 Explore][ref-explore-source-sql] instead. By default, they run only `SELECT`,
 `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE` statements, so use them for
@@ -127,10 +128,10 @@ partitions (see [Reading a query plan](#reading-a-query-plan)):
 ```sql
 EXPLAIN ANALYZE SELECT orders__platform, sum(orders__count)
 FROM dev_pre_aggregations.orders_main_o32v4dvq_vbyemtl2_1h5hs8r
-GROUP BY orders__platform;
+GROUP BY orders__platform\G
 ```
 
-End it with `\G` instead of `;` in the MySQL client to print each node's plan as a block:
+The `\G` at the end prints each node's plan as a block:
 
 ```text
 *************************** 1. row ***************************
@@ -384,12 +385,12 @@ Cube sends the second group to run the queue:
 | Command | Does |
 | --- | --- |
 | `QUEUE ADD` | Adds an item and returns its queue id. Adding an item that is already queued returns `added` as `false`. `PRIORITY` orders pending items, highest first. `ORPHANED` is the time in seconds the item may stay pending; adding the item again with `ORPHANED` pushes that deadline later, never earlier. `EXTERNAL_ID` is returned with the result. `EXCLUSIVE` needs a process id that only Cube's own connection sends |
-| `QUEUE ADD_AND_RETRIEVE` | Adds an item and, if fewer than `concurrency` items under its prefix are active, claims it in the same step |
+| `QUEUE ADD_AND_RETRIEVE` | Adds an item and claims it in the same step if the active items under its prefix, plus the other pending ones, are fewer than `concurrency`. This is stricter than `QUEUE RETRIEVE`, which counts only the active items |
 | `QUEUE RETRIEVE` | Claims a pending item, making it active, if fewer than `CONCURRENCY` items under its prefix are active (default 1). With `EXTENDED`, it also returns the pending count and active items when it claims nothing |
 | `QUEUE HEARTBEAT` | Marks an active item as still running |
 | `QUEUE MERGE_EXTRA` | Merges a JSON object into an item's extra data |
 | `QUEUE ACK` | Removes an item and stores its result. With `NULL`, it stores nothing |
-| `QUEUE RESULT` | Returns an item's result. Looked up by path, the result is then removed. Looked up by queue id or by a matching `EXTERNAL_ID`, it stays until it expires |
+| `QUEUE RESULT` | Returns an item's result. Looked up by path, it's returned once, and later lookups by path return nothing. Looked up by queue id or by a matching `EXTERNAL_ID`, it's returned every time. Either way, Cube Store keeps the result for 5 minutes after the `ACK` |
 | `QUEUE RESULT_BLOCKING` | Waits up to `timeout` milliseconds for the result of the item with this queue id |
 
 In `QUEUE GET`, `CANCEL`, `HEARTBEAT`, `MERGE_EXTRA`, `ACK` and `RESULT`, `key`
