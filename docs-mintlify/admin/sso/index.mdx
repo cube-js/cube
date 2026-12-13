@@ -72,8 +72,8 @@ ID)**. It must exactly match the value configured in your identity provider.
 
 For a new integration, set **Audience (SP entity ID)** to the **Single sign-on
 URL**, and use that value as your identity provider's Entity ID or Audience.
-Cube sends sign-in requests from this URL, and some identity providers expect
-one identifier for both.
+Cube uses the **Single sign-on URL** as the issuer of its sign-in requests, and
+some identity providers expect the issuer and the audience to be the same value.
 
 <Warning>
 
@@ -88,16 +88,29 @@ Expand **Advanced settings** in the **SAML** section to choose the role of new
 users, match the attribute names your identity provider sends, and see why a
 sign-in fails.
 
-{/* TODO: screenshot — Attribute mapping in the Advanced settings of the SAML section, with the Email attribute, Display name attribute, and Groups attribute fields, and the SAML debug mode toggle */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/sso/saml-map-roles-by-group-light.png"
+    alt="Advanced settings of the SAML section with the Default role, the Map roles by group toggle, and two group mappings under Group → role"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/sso/saml-map-roles-by-group-dark.png"
+    alt="Advanced settings of the SAML section with the Default role, the Map roles by group toggle, and two group mappings under Group → role"
+  />
+</Frame>
 
 | Setting | What it does |
 | --- | --- |
 | **Default role** | The role of users that Cube creates through SAML or SCIM. Defaults to Viewer. |
 | **Map roles by group** | Gives users in the identity provider groups you list a role other than the default. SAML sign-in applies it only to users it creates. SCIM also applies it when it adds an existing user to a listed group. See the [Okta][ref-okta-map-roles] and [Microsoft Entra ID][ref-entra-map-roles] guides. |
-| **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. On a user's first SAML sign-in, Cube links them to the Cube account with this email. If there is none, Cube creates one when **Auto-provision new users** is on. |
+| **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. On a user's first SAML sign-in, Cube links them to the Cube account with this email. With **Auto-provision new users** on, Cube creates that account if it doesn't exist. |
 | **Display name attribute** | The SAML attribute that holds the user's name. Defaults to `name`. Cube shows the email when the attribute is missing. |
 | **Groups attribute** | The SAML attribute that lists the user's groups, which **Map roles by group** reads. Defaults to `groups`. |
 | **SAML debug mode** | Shows why SAML sign-in failed on the error page. See [Troubleshooting](#troubleshooting). |
+
+{/* TODO: screenshot — Attribute mapping in the Advanced settings of the SAML section, with the Email attribute, Display name attribute, and Groups attribute fields, and the SAML debug mode toggle */}
 
 ## Troubleshooting
 
