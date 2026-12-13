@@ -10,8 +10,9 @@ Trash on its own.
 
 Folders and explorations don't go to the Trash: deleting them is permanent. So
 is deleting a workbook or unpublishing a dashboard in [Creator
-Mode](#creator-mode) or through the [API](#api), except deleting a workbook
-through the API with `trash` outside an [embed session][ref-embed-session].
+Mode](#creator-mode), with the [Cube CLI](#cube-cli), or through the
+[API](#api), except deleting a workbook through the API with `trash` outside an
+[embed session][ref-embed-session].
 Cube also deletes [empty workbooks][ref-empty-workbooks] permanently, a day
 after anyone last opened them.
 
@@ -136,6 +137,12 @@ access**, click **Restore** in the banner to restore it.
 [Creator Mode][ref-creator-mode] embeds have no Trash. Deleting a workbook or
 unpublishing a dashboard there is permanent, after a confirmation.
 
+## Cube CLI
+
+`cube workbooks delete <deployment-id> <workbook-id>` in the [Cube
+CLI][ref-cli] deletes a workbook permanently, with its dashboard. It has no
+option to move the workbook to the Trash.
+
 ## API
 
 The [Platform API][ref-platform-api] deletes workbooks permanently unless you
@@ -169,6 +176,7 @@ workbook or a dashboard was moved there.
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-creator-mode]: /embedding/iframe/creator-mode
+[ref-cli]: /reference/cli#workspace-content-commands
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-bulk-delete]: /api-reference/workspace/delete-workspace-items-in-bulk
 [ref-embed-session]: /reference/embed-apis/generate-session

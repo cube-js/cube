@@ -30,10 +30,11 @@ place already has the name, the dialog notes it, and you can still create or
 rename the folder.
 
 You can also create a folder from the [Cube CLI][ref-cli] or the Platform
-API. Leave out the parent folder to create it at the workspace root. The
-commands on this page take ids: `cube deployments list` lists your deployments,
-and `cube workspace list <deployment-id> --search <name>` finds a folder,
-workbook, or exploration by name.
+API. Leave out `--parent`, or `parentId` in the API, to create it at the
+workspace root. The commands and requests on this page take ids: `cube
+deployments list` lists your deployments, and `cube workspace list
+<deployment-id> --search <name>` or [List workspace items][ref-api-list] with
+`search` finds a folder, workbook, or exploration by name.
 
 <Tabs>
   <Tab title="CLI">
@@ -139,6 +140,10 @@ Search always looks through the whole workspace, whatever the **Owner** filter
 is set to. A folder hidden from you shows as **…** in a result's location,
 for example **Finance / … / Board pack**.
 
+To search from the Cube CLI, run `cube workspace list <deployment-id> --search
+<name>`. In the Platform API, pass `search` to [List workspace
+items][ref-api-list].
+
 ## Showing only your items
 
 To list only the folders, workbooks, dashboards, and explorations you own, set
@@ -147,6 +152,9 @@ filter applies to every folder you open, and it's kept in the page URL, so you
 can bookmark or share the filtered view. To see everyone's items again, set it
 back to **All owners**, or click **Show all owners** when nothing you own is in
 the folder.
+
+In the Platform API, pass your user id as `ownerIds` to [List workspace
+items][ref-api-list].
 
 To find your old workbooks, also click the **Last viewed by you** column
 header to sort by it, then clean them up with the
@@ -199,8 +207,9 @@ the root.
 When you save a new exploration in Explore, you can pick its folder in the
 **Save exploration** dialog.
 
-You can also move an item from the Cube CLI or the Platform API. Pass
-`WORKBOOK` for a workbook and its dashboard, or `REPORT` for an exploration.
+You can also move an item from the Cube CLI or the Platform API. Set
+`--type`, or `type` in the API, to `WORKBOOK` for a workbook and its dashboard,
+or `REPORT` for an exploration.
 To move the item to the workspace root, leave out `--folder`, or send
 `"folderId": null`.
 
@@ -364,8 +373,7 @@ contents inherit access, see [Share content][ref-sharing].
   Sheets, an MCP client, the Cube CLI, or the Platform API checks only that you have **Full
   access** (**manage** in the Platform API) to the folder, not that your role
   can create and edit workbooks. So a Viewer with **Full access** to a folder
-  can move its workbooks to the workspace root, where people lose the access
-  they had through this folder and the folders above it. Give **Full access**
+  can move its workbooks out of it to the workspace root. Give **Full access**
   to a folder only to people who may move everything inside it.
 
 [ref-sharing]: /docs/organize-content/sharing
@@ -379,6 +387,7 @@ contents inherit access, see [Share content][ref-sharing].
 [ref-api-update]: /api-reference/folders/update-a-folder
 [ref-api-delete]: /api-reference/folders/delete-a-folder
 [ref-cli]: /reference/cli#workspace-content-commands
+[ref-api-list]: /api-reference/workspace/list-workspace-items
 [ref-api-move]: /api-reference/workspace/move-a-workspace-item
 [ref-api-bulk-share]: /api-reference/workspace/share-workspace-items-in-bulk
 [ref-api-bulk-move]: /api-reference/workspace/move-workspace-items-in-bulk

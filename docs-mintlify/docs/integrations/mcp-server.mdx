@@ -192,10 +192,6 @@ question. In Claude Code, run `/mcp` to confirm the connector is available and a
 if prompted. Alternatively, install the [Cube plugin](/docs/integrations/agent-skills#claude-code),
 which bundles this server with Cube agent skills.
 
-<Frame>
-  <img src="https://static.cube.dev/docs/integrations/mcp-server/68c3e7e2.png" alt="Claude Code /mcp screen listing cube-mcp-server as connected" />
-</Frame>
-
 ### Custom connector {#claude-custom-connector}
 
 To connect Claude to a [region-specific endpoint](#one-endpoint-for-everyone) or your own
@@ -213,6 +209,10 @@ In Claude Code, add the endpoint with the CLI, then run `/mcp` to authenticate:
 ```bash
 claude mcp add --transport http cube-mcp-server <mcp-endpoint>
 ```
+
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/mcp-server/68c3e7e2.png" alt="Claude Code /mcp screen listing cube-mcp-server as connected" />
+</Frame>
 
 ## Connect to ChatGPT
 
