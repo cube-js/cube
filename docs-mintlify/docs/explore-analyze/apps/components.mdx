@@ -93,6 +93,9 @@ function OrdersByWeek() {
 | `Tooltip`, `EmptyState`, `ErrorState`, `Skeleton` | A note on hover, the no-data and error messages, and a placeholder while loading. |
 | `CertifiedMarker` | The certification marker. See [Certification marker](#certification-marker). |
 
+An app can import a component from `app/components/<Name>.js` only after the
+agent has added it. To use one the app doesn't have yet, ask the agent for it.
+
 ## How the agent picks charts
 
 The agent picks each chart from the question it answers and the shape of the
@@ -158,7 +161,8 @@ current period, ask the agent to update its chart and KPI components.
 `RegionMap` shades countries or US states by a value, for example revenue by
 country. `PointMap` draws one point per row at its latitude and longitude, for
 example stores sized by their orders. Ask the agent for a map or a globe, for
-example "show revenue by country on a globe", or use the components in code:
+example "show revenue by country on a globe". Once the app has
+`app/components/RegionMap.js` or `PointMap.js`, you can also use them in code:
 
 ```js
 import { React, useReportData } from 'app/_cube.js';
