@@ -245,9 +245,10 @@ check the group. **Build all** and **Build N selected** build one
 pre-aggregation, so when a new `watermark` value rebuilds several
 pre-aggregations of the group, click **Build all** on each of them.
 
-Each time zone keeps its own record, and so does each security context that
-renders the group's SQL differently. Pick each security context your queries use
-with **Security context** in the header of the **Pre-Aggregations** page:
+Pick each time zone and each security context your queries use, as their
+records can differ (see [Which tables queries read](#which-tables-queries-read)).
+Pick a security context with **Security context** in the header of the
+**Pre-Aggregations** page:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page with the Security context picker in its header" />
@@ -262,16 +263,13 @@ Then open the pre-aggregation, pick each time zone your queries use with
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f51281d0-6488-4030-bf21-dee484d168fe/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
 </Frame>
 
-**Build all** checks the group only after a build you start, never on a
-schedule, and the group's record expires `CUBEJS_TOUCH_PRE_AGG_TIMEOUT` after a check last wrote it (see [When
-queries read the latest tables](#when-queries-read-the-latest-tables)). To keep
-the record from expiring between loads, trigger Orchestration API build jobs on a
-schedule:
+To keep the group's record from expiring between loads (see [When queries read
+the latest tables](#when-queries-read-the-latest-tables)), trigger Orchestration
+API build jobs on a schedule:
 
 <Steps>
 <Step title="Trigger build jobs">
-More often than once per half of `CUBEJS_TOUCH_PRE_AGG_TIMEOUT` (see [When
-queries read the latest tables](#when-queries-read-the-latest-tables)), [trigger build
+More often than once per half of `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`, [trigger build
 jobs](/reference/core-data-apis/rest-api/reference#triggering-jobs) for the
 group's pre-aggregations with `"force": false` in the `selector`. List every
 pre-aggregation of the group: a job rebuilds only the pre-aggregations it
