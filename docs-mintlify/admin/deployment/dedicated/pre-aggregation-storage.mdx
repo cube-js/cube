@@ -50,16 +50,24 @@ keeps each deployment's pre-aggregations in its own folder there.
   </Step>
   <Step title="Let Cube Store access the bucket">
     Cube Store requests its own OIDC token. On AWS and Azure, the trust
-    matches the token's whole `sub` claim, so set your token config's
-    **Subject claim format** to the one the guide uses:
-    `cube:deployment:{deployment_id}:component:{component}`. On GCP, the
-    bindings match the token's `cube:component` or `cube:deployment_id`
-    claim, so the subject claim format doesn't matter.
+    matches the token's whole `sub` claim, so the claim has to name the
+    component: the token config's **Subject claim format** has to be
+    `cube:deployment:{deployment_id}:component:{component}`.
 
     If trust policies or federated credentials already match this token
-    config's current `sub`, add the new `sub` to them before you change the
-    format, and keep the old one for an hour: tokens issued before the change
-    stay valid that long (see [Subject claim format][ref-sub-format]).
+    config's current `sub`, first add the `sub` in the new format to them, and
+    keep the old one for an hour: tokens issued before the change stay valid
+    that long (see [Subject claim format][ref-sub-format]). Then, under
+    **Admin → OIDC**, edit the `AWS` or `Azure` token config and set
+    **Subject claim format** to that format.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-dark.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
+    </Frame>
+
+    On GCP, the bindings match the token's `cube:component` or
+    `cube:deployment_id` claim, so you can leave the format as it is.
 
     In your cloud, trust Cube Store's token and give it read, write, list and
     delete access to the bucket. The OIDC guide for your cloud has the exact
@@ -69,7 +77,7 @@ keeps each deployment's pre-aggregations in its own folder there.
     | --- | --- | --- |
     | AWS | An IAM role that Cube Store assumes | [AWS guide][ref-oidc-aws] |
     | GCP | A Workload Identity provider, plus either a service account that Cube Store impersonates or bucket access granted to Cube Store directly | [GCP guide][ref-oidc-gcp] |
-    | Azure | An app registration with **Storage Blob Data Contributor** on the container, and a federated credential on it for each deployment | [Azure guide][ref-oidc-azure] |
+    | Azure | An app registration with **Storage Blob Data Contributor** on the container, and a federated credential on the app registration for each deployment | [Azure guide][ref-oidc-azure] |
 
     If you haven't set up OIDC in that cloud yet, start at the top of the
     guide. CSPS doesn't need the deployment identity environment variables
@@ -226,6 +234,11 @@ before you click **Apply**.
   `eu-west-1`, `eu-west-2`, `eu-west-3`, `eu-central-1`, `eu-north-1`,
   `ap-southeast-1`, `ap-southeast-2`, `ap-northeast-1`, `ap-northeast-2`,
   `ap-south-1`, `ca-central-1` and `sa-east-1`.
+- On Azure, an app registration takes at most 20 federated credentials, so
+  one **Client ID** covers up to 20 deployments. For more, create another app
+  registration, give it its own **Storage Blob Data Contributor** assignment,
+  and use its ID for the other deployments (see the
+  [Azure guide][ref-oidc-azure-limits]).
 
 [ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-csps-infra]: /admin/deployment/infrastructure#dedicated-infrastructure-with-csps
@@ -236,6 +249,7 @@ before you click **Apply**.
 [ref-oidc-aws]: /admin/deployment/oidc/aws#cube-store-csps-bucket
 [ref-oidc-gcp]: /admin/deployment/oidc/gcp#cube-store-csps-bucket
 [ref-oidc-azure]: /admin/deployment/oidc/azure#azure-blob-storage-csps-bucket
+[ref-oidc-azure-limits]: /admin/deployment/oidc/azure#limitations
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-preaggs-page]: /admin/monitoring/pre-aggregations
