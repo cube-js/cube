@@ -85,9 +85,7 @@ still fails, or doesn't finish within 24 hours, the new build isn't deployed.
 While the warm-up runs, users who can change the deployment see the **Warming
 up pre-aggregations for build #N** notice on the **Status** page.
 **Resources & logs** shows **Pre-Aggregations warm up**, with the logs of the
-warm-up job. The notice goes away when the new build takes requests, or about
-24 hours after the new build is ready if the warm-up fails or runs out of time
-(see [Troubleshooting](#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up)).
+warm-up job. The notice goes away when the new build takes requests.
 
 {/* TODO: screenshot — Status page with the Warming up pre-aggregations for build #N notice and the Pre-Aggregations warm up entry in Resources & logs */}
 
@@ -133,25 +131,23 @@ page, and the previous build keeps serving requests. Check **Resources & logs**:
   one, or it uses [keyless authentication][ref-keyless-auth] to AWS, contact
   [support][ref-support]. Fix the error and deploy a new build.
 - **Pre-Aggregations warm up is still running:** building every pre-aggregation
-  with a scheduled refresh is taking long. If it doesn't finish within 24 hours
-  of the new build being ready, the warm-up runs out of time. To deploy without
-  waiting, turn off **Warm-up pre-aggregations before deploying API**, click
-  **Apply**, and deploy a new build: the refresh worker then builds the
-  pre-aggregations after the new build takes requests. Until it builds them, queries that new or changed
-  pre-aggregations would serve fail.
+  with a scheduled refresh is taking long. To deploy without waiting, turn off
+  **Warm-up pre-aggregations before deploying API**, click **Apply**, and
+  deploy a new build: the refresh worker then builds the pre-aggregations after
+  the new build takes requests. Until it builds them, queries that new or
+  changed pre-aggregations would serve fail.
 
-About 24 hours after the new build is ready, the notice goes away and
-**Pre-Aggregations warm up** shows the `Timeout` status, even if the warm-up
-failed earlier. From then on, look for an error in the `warmup-job` logs before
-you turn warm-up off.
+If the notice is gone and **Pre-Aggregations warm up** shows the `Timeout`
+status, the warm-up may have failed rather than run out of time (see
+[Limitations](#limitations)).
 
 ### The new build doesn't take requests after data model warm-up {#the-new-build-doesnt-take-requests-after-data-model-warm-up}
 
 The previous build keeps serving requests, and the new API instances keep
 restarting: compiling the data model for every context that
-`scheduled_refresh_contexts` returns takes them longer than 15 minutes, so they
-restart and compile again. To deploy, turn off **Warm-up data model
-before deploying API** and click **Apply**. The new API instances then take
+`scheduled_refresh_contexts` returns takes them longer than 15 minutes. To
+deploy, turn off **Warm-up data model before deploying API** and click
+**Apply**. The new API instances then take
 requests without compiling first, and compile the data model on the first
 request for each app ID, as without warm-up.
 
@@ -159,6 +155,11 @@ request for each app ID, as without warm-up.
 
 - On Multi-cluster deployments, the **Warm-up pre-aggregations before deploying
   API** toggle has no effect: only data model warm-up runs.
+- If a pre-aggregation warm-up fails, the **Warming up pre-aggregations for
+  build #N** notice stays on the **Status** page until about 24 hours after the
+  new build is ready. **Pre-Aggregations warm up** then shows the `Timeout`
+  status, even though the warm-up failed. To find out why it failed, read the
+  `warmup-job` logs of your [monitoring integration][ref-monitoring-integrations].
 
 
 [ref-dedicated]: /admin/deployment/deployment-types#dedicated
