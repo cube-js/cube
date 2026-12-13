@@ -24,6 +24,8 @@ ask the agent to change the data model.
   Without it, the request has no **Merge** button or status menu.
 - To use **Ask about these changes** or **Resolve conflicts**, you need
   **Access AI agents**.
+- To change an automation's **Fix merge conflicts** or **Open change
+  requests** setting, you need to own the automation.
 
 Administrators grant these permissions in
 [custom roles](/admin/users-and-permissions/custom-roles#deployment-permissions).
@@ -79,8 +81,8 @@ The request has three tabs:
 {/* TODO: screenshot — Overview tab with the compile check, the No conflicts row, and the files changed row with Review changes */}
 
 To ask the agent about a change, or to have it change the proposal, use
-**Ask about these changes**. It opens a chat about the run that made the
-changes.
+**Ask about these changes**. It opens a chat about a run that committed to
+the request: the one you last followed up on, otherwise the latest.
 
 To change the proposal yourself, use **Open in IDE**. It opens the request's
 branch in the [IDE](/docs/data-modeling/data-model-ide#development-mode).
@@ -138,38 +140,42 @@ yourself, use **Open in IDE** and
 
 To decline a proposal, open the **Open** status menu next to **Merge** and
 select **Close change request**. In **Why? (optional)**, tell the automation
-what was wrong, so that its later runs can avoid it. Each run reads the notes of the automation's three most recently closed requests.
-Closing merges nothing and keeps the branch.
+what was wrong, so that its later runs can avoid it. Each run reads the
+notes of the automation's three most recently closed requests. Closing keeps
+the branch.
 
 {/* TODO: screenshot — status menu next to Merge with Close change request, and the close dialog with the Why? (optional) field */}
 
 To put a closed request back into review, select **Reopen change request**
 in the **Closed** status menu. You can't reopen a request whose branch was
-deleted, or one whose branch already has another open request. A merged request can't be reopened.
+deleted, or one whose branch already has another open request.
 
 Cube also closes a request for you when its branch is deleted, and when a
 run finishes and leaves the request with no changes.
 
 ## Limit how many requests an automation opens
 
-**Open change requests** in an automation's **Settings** sets how many of its
-requests can wait for review at once. By default, it's your account's limit,
-which is 5 unless an admin changed it. You can set a lower number for one
-automation. To set it from code, send `limits.maxOpenChangeRequests` with
+When an automation reaches its limit of open change requests, its runs
+can't open new requests. They add commits to the open ones instead. Close or
+merge requests to let the automation open new ones.
+
+**Open change requests** in an automation's **Settings** sets that limit.
+By default, it's your account's limit, which is 5 unless an admin changed
+it. You can set a lower number for one automation.
+
+To set it from code, send `limits.maxOpenChangeRequests` with
 [Update an automation](/api-reference/automations/update-an-automation).
 `limits` replaces all of the automation's own limits, `fixMergeConflicts`
 included, so read the current ones with
 [Get an automation](/api-reference/automations/get-an-automation) first and
-send them back along with the new value. Admins can raise or lower the
-account's limit, up to 20, with
+send them back along with the new value.
+
+Admins can raise or lower the account's limit, up to 20, with
 [Update automation settings](/api-reference/automation-settings/update-automation-settings).
 That request replaces all of the account's automation limits, so read the
 current ones with
 [Get automation settings](/api-reference/automation-settings/get-automation-settings)
 first and send them back along with the new limit.
-When an automation reaches its limit, Cube doesn't let its runs open new
-requests, so they can only add commits to the open ones. Close or merge
-requests to let it open new ones.
 
 ## Manage change requests from code
 
