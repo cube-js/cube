@@ -307,7 +307,8 @@ To count purchases and cancellations side by side by one date, include
 `subscriptions` in the view once per role and map a [shared view
 dimension][ref-view-shared] to the calendar date of each role. See [one fact in
 several roles][ref-multi-fact-roles]. Granularities defined with `sql`, such
-as the fiscal `month` above, don't carry over to a shared view dimension.
+as the fiscal `month` above, don't carry over to a shared view dimension: a
+query that groups it by `month` gets Gregorian months, with no error.
 
 ## Granularities {#overriding-granularities}
 

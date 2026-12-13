@@ -639,7 +639,6 @@ view(`support`, {
 
 </CodeGroup>
 
-Members of the include read each shared view dimension through this remap.
 Above, `opened_count` is grouped and filtered by `tickets.opened_on.date`, and
 `resolved_count` by `tickets.resolved_on.date`.
 
@@ -886,13 +885,14 @@ which must all be of the same type: `string`, `number`, `boolean` or `time`. A
 `time` shared view dimension has the custom granularities that every remap
 target defines with the same `interval`, `offset` and `origin`. Granularities
 defined with `sql`, such as those of a [calendar cube][ref-calendar-cubes],
-don't carry over. A declared `type` only checks that every remap target has that
+don't carry over: a query by such a granularity, such as `month`, gets the
+default one, with no error. A declared `type` only checks that every remap target has that
 type; nothing is cast. Display parameters, such as `title`, `description` and
 `format`, apply as for any view dimension.
 
-Only a view can declare a shared view dimension. A query that uses one needs a
-measure, or other dimensions of the view's includes that all remap it to the
-same member: that picks the remap. A view measure can't reference a shared view
+Only a view can declare a shared view dimension. A query that uses one needs
+something that picks the remap: a measure, or other dimensions from the view's
+includes that all remap it to the same member. A view measure can't reference a shared view
 dimension, directly or through a view dimension or segment built on one: only
 included members have a remap for it.
 

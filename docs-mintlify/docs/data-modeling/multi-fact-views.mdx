@@ -24,12 +24,12 @@ flowchart LR
 Joining `orders` and `returns` row by row would match every order of a customer
 with every return of that customer, and inflate every count and sum. A
 multi-fact query avoids this: Cube aggregates each fact on its own and then
-joins the aggregated results on the shared dimensions.
+joins the aggregated results on the common dimensions.
 
 ## Define the cubes {#how-to-model-it}
 
 In this model, each fact cube joins `customers` and `dates` with a
-`many_to_one` relationship, so both dimension cubes are shared between the
+`many_to_one` relationship, so both dimension cubes are common to the
 facts:
 
 <CodeGroup>
@@ -188,13 +188,13 @@ one fact, such as a `created_at` dimension of `orders`, belongs to that fact
 only, so a multi-fact query can group by it only through a [shared view
 dimension](#facts-with-dimensions-of-their-own).
 
-A fact can also reach a shared dimension cube through other cubes, for example
+A fact can also reach a common dimension cube through other cubes, for example
 `returns` → `accounts` → `customers`. What matters is that every fact has a
 join path to every dimension the query groups or filters by.
 
 ## Create the view
 
-The view includes both facts and the shared dimension cubes. Include the
+The view includes both facts and the common dimension cubes. Include the
 dimension cubes at root-level join paths (`customers`, not `orders.customers`),
 so that their dimensions are common to both facts. Set `prefix` on the facts,
 because both have a `count` measure:
@@ -332,7 +332,7 @@ dimensions.
 
 ## Filter a multi-fact query {#filters-and-segments}
 
-A filter on a shared dimension, such as `city = 'New York'` or a date range, is
+A filter on a common dimension, such as `city = 'New York'` or a date range, is
 applied in every fact's subquery, so all facts are filtered the same way.
 
 A filter on a measure, such as `orders_count > 1`, is applied after the
@@ -343,7 +343,8 @@ A dimension or [segment][ref-segments] that belongs to one fact, such as
 the REST (JSON) API, as a `WHERE` condition in the SQL API, or as a grouping.
 The other facts have no join path to it, so the query fails with `Can't find
 join path to join …`. The same member works in a query with measures of that
-fact only.
+fact only. To group or filter each fact by a dimension of its own, map a
+[shared view dimension](#facts-with-dimensions-of-their-own) to it.
 
 To narrow down one fact in a multi-fact query, add the condition to the
 measure's own [`filters`][ref-measure-filters], and include the measure in the
@@ -466,7 +467,7 @@ total_refund / NULLIF(total_amount, 0)
 ```
 
 You can query `refund_rate` on its own or next to its parts, grouped by any of
-the shared dimensions.
+the common dimensions.
 
 One of the fact cubes can own the measure instead, by referencing the other
 fact's measure. Mark such a cube measure [`multi_stage`][ref-multi-stage]:
@@ -479,7 +480,9 @@ measure in other views, make them extend the view that defines it, as shown in
 ## Group by a dimension that one fact lacks {#facts-that-dont-share-all-dimensions}
 
 A multi-fact query can group by a dimension only if every fact in it has a join
-path to that dimension's cube. For example, an `ad_spend` fact has no customer.
+path to that dimension's cube, or if it's a [shared view
+dimension](#facts-with-dimensions-of-their-own) mapped to a member of each
+fact. For example, an `ad_spend` fact has no customer.
 Include it in the view like the other facts. A query with `ad_spend` and
 `orders` measures grouped by `date` works, but grouped by `name` it fails with `Can't find join path to join …`.
 
@@ -825,7 +828,7 @@ by it. This is useful when each fact already has its own view.
 
 Cube merges the views into one multi-fact query when:
 
-- each view includes the cube of the shared dimension at a root-level join
+- each view includes the cube of the common dimension at a root-level join
   path, such as `customers`, not `orders.customers`;
 - every column in the join condition is a dimension, and both sides of each
   equality resolve to the same cube member;
@@ -926,7 +929,7 @@ A query fails if it joins on `DATE_TRUNC('month', …)` and groups by
 
 A `WHERE` condition, and a condition in the `ON` clause next to the join key,
 become filters of the merged query. The rules of [filtering a multi-fact
-query](#filters-and-segments) apply to them, so they can use only shared
+query](#filters-and-segments) apply to them, so they can use only common
 dimensions.
 
 ## Troubleshooting
@@ -959,13 +962,13 @@ to the same cube member, and the query groups by exactly the join key.
   measure without `multi_stage`.
 - In a query that uses a shared view dimension, an [ungrouped
   query][ref-ungrouped-query] whose measures need different remaps fails.
-- In a query that uses a shared view dimension, the query fails if a remap
-  reaches a cube that has [access policies][ref-access-policies] and either
-  none of them applies to the user or one masks members for the user. A policy
-  that filters the user's rows also fails the query, unless the remap target
-  is a dimension of the include's own cube. A target reached through a join or
-  join alias, such as `dates` through `opened_on`, doesn't count as the
-  include's own cube.
+- A query that uses a shared view dimension fails when a remap reaches a
+  cube with [access policies][ref-access-policies] and none of them applies to
+  the user, or one of them masks members for the user.
+- A query that uses a shared view dimension fails when a policy filters the
+  user's rows on a cube that a remap reaches through a join or join alias,
+  such as `dates` through `opened_on`. A row filter on the include's own cube
+  works.
 - A query with a shared view dimension and no measure fails, unless its other
   dimensions come from the view's includes and all of them remap the shared
   view dimension to the same member.
