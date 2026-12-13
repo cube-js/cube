@@ -74,6 +74,7 @@ The same prefix applies to every HTTP endpoint, such as `/cubejs-api/v1/load`,
 ```bash
 curl https://cube.example.com/deployment/thirsty-raccoon/cubejs-api/v1/load \
   -H "Authorization: $CUBE_JWT" \
+  -H "Content-Type: application/json" \
   -d '{"query":{"measures":["orders.count"]}}'
 ```
 
@@ -118,7 +119,7 @@ available.
 Cube's HTTP APIs present TLS certificates only for the Cube hostname of your
 region, such as `aws-us-east-1-t-12345-prod.cubecloudapp.dev`, and its
 subdomains. Until you set a domain override, this hostname is in the REST (JSON)
-API endpoint of every deployment in the region. Choose how your clients get a
+API endpoints of the region's deployments. Choose how your clients get a
 matching certificate:
 
 - **Reuse the Cube hostnames** ([option A](#option-a-reuse-the-cube-hostname-via-private-dns)):
@@ -301,10 +302,9 @@ These clients connect to your hostnames, and each must resolve and reach them:
   send their queries from the user's machine, not from Cube. The hostname must
   resolve to the VPC endpoint through your corporate VPN's DNS and route over
   the VPN to your VPC. A name that resolves only inside the VPC fails on a
-  laptop. A name that resolves publicly bypasses PrivateLink. In
-  [regions where Cube Network is required](#regions-where-cube-network-is-required),
-  the Cube UI at your account's URL doesn't need this. Embedded analytics
-  still does.
+  laptop. A name that resolves publicly bypasses PrivateLink. (Not needed for
+  the Cube UI in
+  [regions where Cube Network is required](#regions-where-cube-network-is-required).)
 - **BI tools** that use configs from [Semantic Layer Sync][ref-sls], such as BI
   desktop clients and gateways in your network.
 
@@ -319,9 +319,9 @@ permission. The Cube UI is served from a public URL, and your hostnames resolve
 to private addresses, so each browser needs this permission to show charts, the
 Semantic Model IDE and other views with data. The browser decides by the
 resolved address, so this applies to both options. Clients other than browsers,
-such as `curl`, `psql` or BI gateways, aren't affected. In regions where Cube
-Network is required, the Cube UI at your account's URL doesn't need the
-permission. Embedded analytics still does.
+such as `curl`, `psql` or BI gateways, aren't affected. (Not needed for the
+Cube UI in
+[regions where Cube Network is required](#regions-where-cube-network-is-required).)
 
 A blocked call appears in DevTools as a failed request with
 `ERR_BLOCKED_BY_PRIVATE_NETWORK_ACCESS_CHECKS`, or as a console error that names
@@ -348,12 +348,13 @@ profile, which enterprise policies don't reach.
 
 ### Regions where Cube Network is required
 
-In such a region, your users need neither the VPN nor the Chrome permission to
-use the Cube UI at your account's URL. Cube Network carries the Cube UI's API
-calls: the browser sends them to Cube, and Cube forwards them to your region.
-Everything else still connects to your hostnames over your VPC endpoints: your
-applications, BI tools, SQL clients and embedded analytics. So you still set the hostnames in Cube, for
-Semantic Layer Sync and the API credentials.
+In some regions, Cube Network is required. Cube Network carries the Cube UI's
+API calls: the browser sends them to Cube, and Cube forwards them to your
+region. There, your users need neither the VPN nor the Chrome permission to use
+the Cube UI at your account's URL. Everything else still connects to your
+hostnames over your VPC endpoints: your applications, BI tools, SQL clients and
+embedded analytics. So you still set the hostnames in Cube, for Semantic Layer
+Sync and the API credentials.
 
 You can tell such a region by the deployment's **Settings → General** page: the
 **Cube Network** switch is on and locked, with the note **Cube Network is
@@ -387,17 +388,21 @@ These hostnames apply to every deployment in the region. Cube puts them into:
 - the configs that Semantic Layer Sync generates for your BI tools;
 - the endpoints and SQL API host under **Settings → API credentials**.
 
+The exception is a deployment with a [custom domain][ref-custom-domains]: Cube
+keeps its custom domain in its HTTP API endpoints, so its clients connect to the
+custom domain, not to your HTTP hostname.
+
 Changing them doesn't change routing on Cube's side. It only tells your clients
 where to connect, and each client then connects to that hostname directly. So
 set them only once they resolve and are reachable from your VPCs and your
 users' networks. Otherwise, clients that connect directly fail. Unless Cube
-Network is required in your region, that includes the Cube UI for every user. A
-deployment with a [custom domain][ref-custom-domains] keeps using its custom
-domain for the HTTP APIs.
+Network is required in your region, that includes the Cube UI for every user.
 
 ## Verify the connection {#verifying-connectivity}
 
-From a host in your VPC or on your corporate VPN:
+From a host in your VPC or on your corporate VPN, run these checks with your
+hostnames. With option A, use `<cube-region>.cubecloudapp.dev` and the SQL API
+host under **Settings → API credentials**.
 
 ```bash
 # The hostnames resolve to the private IP addresses of the VPC endpoints
@@ -426,7 +431,9 @@ endpoints of your region.
 If charts, the Semantic Model IDE or other views with data show **Can't reach
 the Cube API** while `curl` from your VPC works, the user's browser can't reach
 your HTTP hostname. The problem is on the path from the user's machine to the
-VPC endpoint. If `curl` from your VPC fails too, see
+VPC endpoint. If `curl` from your VPC fails too, the problem is between the VPC
+and the endpoint: read its error against the outcomes in step 2 below. If it
+hangs, see
 [Connections hang although the hostname resolves](#connections-hang-although-the-hostname-resolves).
 
 {/* TODO: screenshot — "Can't reach the Cube API" notice with Show details expanded, showing the Endpoint and Failure lines */}
