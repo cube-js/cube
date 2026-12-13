@@ -16,7 +16,7 @@ proxy. Size it for your traffic; see [Size the cluster](#size-the-cluster).
 - A domain name for the Cube API, and a TLS certificate for it
 - Credentials for your [data source][ref-config-connect-db]
 
-## Configuration
+## Create the stack {#configuration}
 
 Create a folder for the project, for example `cluster`, with your data model in
 `model/` and your [`cube.py` or `cube.js` file][ref-config-files], if you have
@@ -180,10 +180,11 @@ The server accepts TLS 1.2 and 1.3 only and uses the NGINX default ciphers. The
 `Upgrade` and `Connection` headers pass WebSocket connections through, for
 when you turn on [`CUBEJS_WEB_SOCKETS`][ref-env-web-sockets].
 
-NGINX looks up the `cube_api` containers when it starts and sends requests to
-each in turn. When Docker Compose recreates these containers, for example after
-you change the number of replicas or [update Cube](#update-to-the-latest-version),
-their addresses can change. NGINX then returns `502` until you restart it:
+NGINX looks up the `cube_api` containers only when it starts, and sends
+requests to each in turn. After you change the number of replicas or [update
+Cube](#update-to-the-latest-version), restart NGINX. Until you do, it sends no
+requests to new containers, and it returns `502` once none of the old ones
+answer:
 
 ```bash
 docker compose restart nginx
@@ -459,7 +460,7 @@ source usage][ref-data-store-cost-saving-guide].
 #### Memory and CPU
 
 Run at least 2 Cube API instances, each with at least 3 GB of RAM and 2 CPU
-cores. The stack above runs two.
+cores.
 
 Give the refresh worker at least 6 GB of RAM: it uses more CPU and memory than
 an API instance. To let Node.js use that memory, raise its heap size with the
@@ -474,8 +475,9 @@ services:
       - NODE_OPTIONS=--max-old-space-size=6144
 ```
 
-Node.js reads `NODE_OPTIONS` only when it starts. In another setup, set it in
-the refresh worker's process environment: in a `.env` file, it has no effect.
+Node.js reads `NODE_OPTIONS` only when it starts, before Cube loads `.env`.
+Outside Docker Compose, set it in the environment that starts the refresh
+worker's process, not in a `.env` file.
 
 Give the Cube Store router at least 6 GB of RAM and 4 CPU cores, and each Cube
 Store worker at least 8 GB of RAM and 4 CPU cores. Run at least two Cube Store
