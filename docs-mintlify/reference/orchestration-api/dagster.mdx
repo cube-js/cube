@@ -49,7 +49,7 @@ cd cube-dagster
 Install the integration package:
 
 ```bash
-pip install dagster_cube
+pip install dagster_cube PyJWT
 ```
 
 ## Configuration
@@ -89,22 +89,32 @@ Don't add `jobs` to [`CUBEJS_DEFAULT_API_SCOPES`][ref-env-api-scopes]. That
 grants it to every token, including the ones in browsers, and lets any holder
 start builds that query your data source.
 
-The build asset below uses a token signed with
-[`CUBEJS_API_SECRET`][ref-env-api-secret] whose payload carries the marker. The
-marker goes in the token, not in `contexts` of the selector, which sets the
-security context of each build.
+The assets below [sign their tokens][ref-jwt] with
+[`CUBEJS_API_SECRET`][ref-env-api-secret], read from the environment, and the
+build asset puts the marker in the payload of its token. The marker goes in the
+token, not in `contexts` of the selector, which sets the security context of
+each build.
 
 Create a new file named `cube_assets.py` with the following contents:
 
 ```python
+import os
+import time
+import jwt
 from dagster import asset
 from dagster_cube.cube_resource import CubeResource
+
+CUBE_API_SECRET = os.environ["CUBEJS_API_SECRET"]
 
 @asset
 def cube_query_workflow():
   my_cube_resource = CubeResource(
     instance_url="https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v1/",
-    api_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjEwMDAwMDAwMDAsImV4cCI6NTAwMDAwMDAwMH0.OHZOpOBVKr-sCwn8sbZ5UFsqI3uCs6e4omT7P6WVMFw"
+    api_key=jwt.encode(
+      {"exp": int(time.time()) + 300},
+      CUBE_API_SECRET,
+      algorithm="HS256"
+    )
   )
 
   response = my_cube_resource.make_request(
@@ -124,7 +134,11 @@ def cube_query_workflow():
 def cube_build_workflow():
   my_cube_resource = CubeResource(
     instance_url="https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v1/",
-    api_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJvcmNoZXN0cmF0b3IiOnRydWUsImlhdCI6MTAwMDAwMDAwMCwiZXhwIjo1MDAwMDAwMDAwfQ.4yIvknLw8X_ARLAtrupxOm9Fasu1Far3nnZdl5m8F4k"
+    api_key=jwt.encode(
+      {"orchestrator": True, "exp": int(time.time()) + 300},
+      CUBE_API_SECRET,
+      algorithm="HS256"
+    )
   )
 
   response = my_cube_resource.make_request(
@@ -142,14 +156,13 @@ def cube_build_workflow():
   return response
 ```
 
-For the `load` endpoint, pass the Cube query as `query` in `data`. For
-`pre-aggregations/jobs`, pass `action` and `selector` in `data`.
-
 ## Running workflows
 
-Load the assets into Dagster:
+Set `CUBEJS_API_SECRET` to the API secret of your Cube deployment, then load the
+assets into Dagster:
 
 ```bash
+export CUBEJS_API_SECRET=SECRET
 dagster dev -f cube_assets.py
 ```
 
@@ -174,3 +187,4 @@ Open the [Dagster UI][dagster-docs-dagit] at
 [ref-env-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
 [ref-context-to-api-scopes]: /reference/configuration/config#context_to_api_scopes
 [ref-env-api-secret]: /reference/configuration/environment-variables#cubejs_api_secret
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens

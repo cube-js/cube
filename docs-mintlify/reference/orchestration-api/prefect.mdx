@@ -12,11 +12,6 @@ sources to Cube through the [Orchestration API][ref-orchestration-api].
 
 ## Tasks
 
-In Prefect, each workflow is represented by flows, Python functions decorated
-with a `@flow` decorator. Flows include calls to tasks, Python functions
-decorated with a `@task` decorator, as well as to child flows. Tasks represent
-distinct pieces of work executed within a flow.
-
 Integration between Cube and Prefect is enabled by the
 [`prefect-cubejs`][github-prefect-cubejs] package.
 
@@ -98,8 +93,7 @@ The build workflow below sends the marker in `security_context`. The marker goes
 in the token, not in `contexts` of the selector, which sets the security context
 of each build.
 
-Create a new workflow named `cube_query.py` with the following contents. The
-`run_query` task takes a Cube query in the `query` option.
+Create a new workflow named `cube_query.py` with the following contents:
 
 ```python
 from prefect import flow
@@ -121,9 +115,7 @@ def cube_query_workflow():
 cube_query_workflow()
 ```
 
-Create a new workflow named `cube_build.py` with the following contents. The
-`build_pre_aggregations` task takes a pre-aggregation selector in the `selector`
-option.
+Create a new workflow named `cube_build.py` with the following contents:
 
 ```python
 from prefect import flow

@@ -12,10 +12,6 @@ sources to Cube through the [Orchestration API][ref-orchestration-api].
 
 ## Tasks
 
-In Airflow, pipelines are represented by directed acyclic graphs (DAGs), Python
-functions decorated with a `@dag` decorator. DAGs include calls to tasks,
-implemented as instances of the `Operator` class.
-
 Integration between Cube and Airflow is enabled by the
 [`airflow-provider-cube`][github-airflow-provider-cube] package that provides
 the following operators.
@@ -130,7 +126,6 @@ airflow:
           orchestrator: true
 ```
 
-- By default, Cube operators use `cube_default` as an Airflow connection name.
 - Use the `generic` connection type.
 - Set `conn_host` to the URL of your Cube deployment.
 - Set `conn_password` to the value of the [`CUBEJS_API_SECRET`](/reference/configuration/environment-variables#cubejs_api_secret)
@@ -141,8 +136,7 @@ airflow:
 ### DAGs
 
 Create a new DAG named `cube_query.py` in the `dags` subdirectory with the
-following contents. The `CubeQueryOperator` takes a Cube query in the `query`
-option.
+following contents:
 
 ```python
 from typing import Any
@@ -177,8 +171,7 @@ cube_query_workflow()
 ```
 
 Create a new DAG named `cube_build.py` in the `dags` subdirectory with the
-following contents. The `CubeBuildOperator` takes a pre-aggregation selector in
-the `selector` option.
+following contents:
 
 ```python
 from typing import Any

@@ -34,8 +34,8 @@ is too long for a URL. The endpoint needs the `data` API scope.
 | `queryType` | Set to `multi` to send an array of queries or a query with [`compareDateRange`][ref-compare-date-range]. Each query in an array needs a time dimension with a granularity, and all of them must use the same granularity | No |
 | `cache` | The [cache control][ref-cache-control] strategy. Default: `stale-if-slow` | No |
 
-Set `responseFormat` inside the [query][ref-query-format] to choose the layout
-of `data`:
+Set `responseFormat` in a single query to choose the layout of `data`. In an
+array of queries, it's ignored, and every result has the default layout:
 
 - `default`, the default, returns one object per row, keyed by member name.
 - `compact` returns `{ members, dataset }`, with one array per row.
@@ -81,7 +81,7 @@ reported as the rollups it reads, not as itself.
 <Note>
 
 `usedPreAggregations` names your pre-aggregations, and every API consumer gets
-it, including browsers that hold a public embedding token. The table of one
+it, including a browser app that holds an API token. The table of one
 specific build (`targetTableName`) and `refreshKeyValues` are returned only in
 [development mode][ref-dev-mode] and to the Playground.
 
@@ -605,9 +605,9 @@ curl \
 `GET`. Returns the cubes and views of the data model with their members. Use it
 to build a query UI or to find out what can be queried. It leaves out cubes,
 views and members that aren't [public][ref-cubes-public], except in
-[development mode][ref-dev-mode] and to the Playground. In Cube, the
-[Metadata API](#metadata-api) adds data lineage. The endpoint needs the `meta`
-API scope.
+[development mode][ref-dev-mode] and to the Playground. In the Cube cloud
+platform, the [Metadata API](#metadata-api) also returns data lineage. The
+endpoint needs the `meta` API scope.
 
 | Parameter | Description | Required |
 | --- | --- | --- |
@@ -643,8 +643,10 @@ and views, members have `public` and `isVisible`. A view member also has
 
 - **Measures** have `aggType`, the measure type in the data model (e.g.,
   `count`), while `type` is the type of the value (e.g., `number`). They also
-  have `cumulative`, `cumulativeTotal`, `formatDescription`, and the drill-down
-  members as `drillMembers` and `drillMembersGrouped`.
+  have `cumulative`, `cumulativeTotal`, and the drill-down members as
+  `drillMembers` and `drillMembersGrouped`. A measure also has
+  `formatDescription`, unless its `type` is `string`, `boolean` or `time`, or
+  its format is [dynamic][ref-dynamic-format].
 - A measure with [drill queries][ref-drill-queries] lists them in
   `drillQueries`. Each has a `name`, a `title`, which defaults to the humanized
   name, and `members` with the qualified names of the members to show, also
@@ -1702,6 +1704,7 @@ Content-Type: application/json; charset=utf-8
 [ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
 [ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-dynamic-format]: /reference/data-modeling/measures#dynamic-format
 [ref-query-properties]: /reference/core-data-apis/rest-api/query-format#query-properties
 [ref-filters-format]: /reference/core-data-apis/rest-api/query-format#filters-format
 [ref-compare-date-range]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
