@@ -122,13 +122,13 @@ exceeded.
 
 ### Can I bring my own AI model?
 
-Yes. When using a [Bring Your Own Model (BYOM)][ref-byom] configuration, AI
-requests bypass the token quota system entirely — no tokens are consumed
-against your Cube AI token balance, and you're billed directly by your
-model provider. BYOM calls still appear, at zero cost, on the **AI usage** and
-**AI requests** tabs above. They're also recorded in the **AI Calls & Cost**
-view in [Usage Analytics][ref-usage-analytics]; no pre-built dashboard uses
-that view, so administrators need to build one on it.
+Yes. Calls to a [Bring Your Own Model (BYOM)][ref-byom] model don't consume
+Cube AI tokens: your model provider bills you for them. Some calls on an agent
+with a BYOM LLM do consume them, such as voice input transcription (see
+[Billing](/admin/ai/bring-your-own-model#billing)). BYOM calls are also
+recorded in the **AI Calls & Cost** view in
+[Usage Analytics][ref-usage-analytics]; no pre-built dashboard uses that view,
+so administrators need to build one on it.
 
 ### Why does a single prompt sometimes use more tokens than expected?
 
