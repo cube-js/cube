@@ -38,6 +38,8 @@ before you run a command:
   datasets and buckets. It can differ from the pool's project.
 - `<deployment-id>`: the number after `/d/` in your deployment's URL, such as
   `9` in `https://acme.cubecloud.dev/d/9`.
+- `<dataset>`: a BigQuery dataset that your data model reads, and
+  `<pre-aggregations-dataset>`: the dataset Cube writes pre-aggregations to.
 
 ## How GCP federation works
 
@@ -165,9 +167,9 @@ account it impersonates. To skip the service account, use
     Its email is `cube-deployment@<project-id>.iam.gserviceaccount.com`.
   </Step>
   <Step title="Let Cube impersonate it">
-    Grant the deployments a member from [Step 3](#step-3-choose-who-gets-access)
-    the right to impersonate the service account. This example allows every
-    deployment in the tenant:
+    Grant a member from [Step 3](#step-3-choose-who-gets-access) the right
+    to impersonate the service account. This example lets every deployment in
+    the tenant impersonate it:
 
     ```bash
     gcloud iam service-accounts add-iam-policy-binding \
@@ -186,11 +188,20 @@ account it impersonates. To skip the service account, use
       --role=roles/bigquery.user
     ```
 
-    Then grant `roles/bigquery.dataViewer` on the datasets that your data
-    model reads, in the BigQuery console or with `bq`. If the
-    pre-aggregations dataset already exists, also grant
+    Then grant `roles/bigquery.dataViewer` on each dataset that your data
+    model reads. If the pre-aggregations dataset already exists, also grant
     `roles/bigquery.dataEditor` on it, so Cube can write pre-aggregation
-    tables there.
+    tables there:
+
+    ```bash
+    bq query --use_legacy_sql=false \
+      'GRANT `roles/bigquery.dataViewer` ON SCHEMA `<project-id>.<dataset>`
+       TO "serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com"'
+
+    bq query --use_legacy_sql=false \
+      'GRANT `roles/bigquery.dataEditor` ON SCHEMA `<project-id>.<pre-aggregations-dataset>`
+       TO "serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com"'
+    ```
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or the deployment's data source settings,
@@ -275,8 +286,29 @@ gcloud projects add-iam-policy-binding <project-id> \
   --role=roles/bigquery.user
 ```
 
-Then grant the same member `roles/bigquery.dataViewer` on the datasets that
-your data model reads.
+Then grant the same member `roles/bigquery.dataViewer` on each dataset that
+your data model reads. To grant a dataset role to a `principalSet` member,
+add the member to the dataset's access list. Export the dataset's metadata:
+
+```bash
+bq show --format=prettyjson <project-id>:<dataset> > dataset.json
+```
+
+Add this entry to the `access` array in `dataset.json`, and keep the existing
+entries, because the update replaces the whole list:
+
+```json
+{
+  "role": "roles/bigquery.dataViewer",
+  "iamMember": "principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/attribute.component/cube_api"
+}
+```
+
+Then apply the file:
+
+```bash
+bq update --source dataset.json <project-id>:<dataset>
+```
 
 ## Cube Store CSPS bucket
 
@@ -288,7 +320,6 @@ without giving it to the rest of the deployment.
 To share one bucket across the tenant, bind the Cube Store member from
 [Step 3](#step-3-choose-who-gets-access). To give one deployment a bucket
 that no other deployment can reach, bind the one-deployment member instead.
-That member also covers the deployment itself, not only its Cube Store.
 
 <Steps>
   <Step title="Grant access to the bucket">
@@ -431,9 +462,18 @@ the service account if one is set, and shows GCP's error if a step fails.
 | Error                                                        | Cause and fix                                                                                                                              |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `invalid_grant: The audience in ID Token ... does not match the expected audience` | **WIF provider audience** on the token config isn't the provider's full audience. Copy it again from [Step 1](#step-1-create-a-workload-identity-pool-and-provider). |
-| An invalid audience                                          | The audience set on the deployment or model isn't the provider's full audience. Check that it starts with `//iam.googleapis.com/`.         |
-| An issuer that doesn't match                                 | The provider's `--issuer-uri` isn't your tenant URL. Update the provider with `gcloud iam workload-identity-pools providers update-oidc`.  |
+| An invalid audience                                          | **WIF pool audience** on the data source or **Workload Identity Pool Audience** on the model isn't the provider's full audience: it lacks the `//iam.googleapis.com/` prefix, or its project number, pool ID or provider ID is wrong. Copy it again from [Step 1](#step-1-create-a-workload-identity-pool-and-provider). |
+| An issuer that doesn't match                                 | The provider's `--issuer-uri` isn't your tenant URL. Update the provider with the command below.                                          |
 | `Permission iam.serviceAccounts.getAccessToken denied`       | The `roles/iam.workloadIdentityUser` binding on the service account is missing, or its member doesn't match the component or deployment. |
+
+To set the provider's issuer to your tenant URL:
+
+```bash
+gcloud iam workload-identity-pools providers update-oidc cube \
+  --location=global \
+  --workload-identity-pool=cube-pool \
+  --issuer-uri="https://<tenant-name>.cubecloud.dev"
+```
 
 To trace which deployment used which service account, turn on Data Access
 audit logs for the Security Token Service and IAM Service Account Credentials
