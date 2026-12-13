@@ -4,6 +4,12 @@ sidebarTitle: Azure
 description: Let Cube read your Azure export bucket and write pre-aggregations to your Blob Storage container, with a Microsoft Entra ID app registration that trusts Cube's OIDC issuer instead of storage keys.
 ---
 
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
 With OIDC, Cube signs in to Azure as a Microsoft Entra ID app registration that
 you control, so you don't store account keys or client secrets in Cube. This
 guide sets up the app registration and uses it for two targets:
@@ -15,12 +21,6 @@ guide sets up the app registration and uses it for two targets:
 
 If you haven't enabled OIDC for your tenant yet, start with the
 [OIDC overview][ref-oidc-overview].
-
-<Note>
-
-Available on the [Enterprise plan](https://cube.dev/pricing).
-
-</Note>
 
 ## Prerequisites
 
@@ -35,7 +35,8 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 
 Replace every placeholder in angle brackets, such as `<tenant-name>` and
 `<deployment-id>`, with your value before you run a command. Azure accepts a
-federated credential with a wrong value, and the token exchange then fails.
+federated credential with a wrong value, and the token exchange then fails. To
+find `<deployment-id>`, run `cube deployments list`.
 
 ## How Azure federation works
 
@@ -85,7 +86,9 @@ registration instead, if it has a service principal.
 
 Roles belong to the app registration, not to a federated credential: every
 component that signs in as it gets all of its roles. To keep Cube API out of
-the CSPS container, create a second app registration for Cube Store.
+the CSPS container, repeat this step for a second app registration, and use its
+client ID throughout [Azure Blob Storage CSPS
+container](#azure-blob-storage-csps-bucket).
 
 ## Step 2: Set the subject claim format
 
@@ -158,6 +161,11 @@ account, because it can't sign in with Cube's tokens.
     AZURE_CLIENT_ID=<client-id>
     ```
 
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+    </Frame>
+
     Cube provides the token itself, so the deployment needs no client secret.
   </Step>
   <Step title="Let the app registration read the container">
@@ -182,8 +190,8 @@ account, because it can't sign in with Cube's tokens.
     Set the export bucket on the data source. Leave out
     `CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`,
     `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN` and
-    `CUBEJS_DB_EXPORT_BUCKET_AZURE_CLIENT_SECRET`: when one of them is set,
-    Cube downloads with it instead of OIDC.
+    `CUBEJS_DB_EXPORT_BUCKET_AZURE_CLIENT_SECRET`, so that Cube downloads with
+    OIDC.
 
     <Tabs>
       <Tab title="Snowflake">
@@ -216,8 +224,7 @@ account, because it can't sign in with Cube's tokens.
 ## Azure Blob Storage CSPS container {#azure-blob-storage-csps-bucket}
 
 With [CSPS][ref-csps], Cube Store keeps a deployment's pre-aggregations in a
-Blob Storage container that you own. Cube Store signs in with its own `sub`,
-which ends in `:component:cube_store`.
+Blob Storage container that you own.
 
 <Steps>
   <Step title="Add a federated credential for Cube Store">
@@ -284,7 +291,7 @@ which ends in `:component:cube_store`.
 
 For CSPS, **Test connection** on **Settings → Pre-aggregation storage** shows
 the error that Azure returns. For an export bucket, build a pre-aggregation and
-find the error on the [**Build history**][ref-build-history] tab of the
+find the error on the [**Build History**][ref-build-history] tab of the
 **Pre-aggregations** page. These are the common errors:
 
 | Error                                       | Cause and fix                                                                                                                                                       |

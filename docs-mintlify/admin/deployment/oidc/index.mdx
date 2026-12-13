@@ -22,15 +22,14 @@ You can use OIDC workload identity to authenticate to:
 
 - **Data sources** — AWS Athena, Redshift, BigQuery, Snowflake, and any other
   driver that supports federated credentials.
-- **Export buckets** — S3, GCS and Azure Blob Storage buckets used for
-  `EXPORT_BUCKET` pre-aggregation unloads. OIDC covers Cube's download of the unloaded objects; the warehouse's
-  `UNLOAD` write still needs its own credentials configured on the client side
-  — see the per-cloud guides for details.
+- **Export buckets** — S3, GCS and Azure Blob Storage buckets that your data
+  warehouse unloads pre-aggregations to. OIDC covers Cube's download of the
+  unloaded files. See the per-cloud guides for what the warehouse writes with.
 - **Cube Store CSPS** — a per-deployment S3, GCS, or Azure Blob Storage
   bucket that holds your Cube Store pre-aggregations (Customer-Supplied
   Pre-aggregation Storage).
-- **Bring-your-own LLM providers** — AWS Bedrock, Google Vertex AI, and Azure
-  OpenAI behind your own cloud account.
+- **Bring-your-own LLM providers** — AWS Bedrock and Google Vertex AI behind
+  your own cloud account.
 - **Other cloud services** — any cloud service that supports OIDC federation
   that you'd like to access from the dynamic part of your data model
   (`cube.py` / `cube.js`, dynamic schema generators, `checkAuth`, custom
