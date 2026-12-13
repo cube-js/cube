@@ -30,17 +30,16 @@ The deployment doesn't use the image version you pinned. It runs the latest
 version of its update channel, and you can pin a specific version in
 **Settings → General**. See [Cube version][ref-cube-version].
 
-Environment variables don't come from the repository. Cube takes them from the
-deployment's settings, not from a `.env` file or your Docker settings:
+Cube takes environment variables from the deployment's settings, not from a
+`.env` file or your Docker settings:
 
 - The database step below sets the `CUBEJS_DB_*` variables.
-- Cube generates a new `CUBEJS_API_SECRET`. If your applications sign tokens
-  with the secret of your Cube Core project, set it to that value.
-- Add any other variables your project uses.
+- Cube generates a new `CUBEJS_API_SECRET`.
+- Other variables your project uses aren't set.
 
 You set the API secret and the other variables in [Step
-4](#step-4-check-the-deployment), once the deployment is created (see
-[Environment variables][ref-env-vars]).
+4](#step-4-check-the-build-and-set-environment-variables), once the deployment
+is created (see [Environment variables][ref-env-vars]).
 
 ## Step 1: Create a deployment
 
@@ -111,7 +110,9 @@ To connect the database later, click **Set up later**. You can then enter the
 credentials in **Settings → Data sources**, and copy the same IPs from **Allow
 queries from these IPs** there.
 
-## Step 4: Check the deployment
+{/* TODO: screenshot — Settings → Data sources editor for the default data source, with Allow queries from these IPs expanded */}
+
+## Step 4: Check the build and set environment variables
 
 Cube builds the data model from your repository and spins up your
 deployment. To follow the build, open **Monitoring → Status** and check the
