@@ -105,7 +105,9 @@ spaces:
 A certified query file belongs to the space that its `space` property names.
 Without the property, it belongs to the space its folder is named after, such
 as `agents/certified_queries/sales-analytics/`. A file with neither belongs to
-the `auto` space. So does a file in a folder whose name matches no space.
+the `auto` space. So does a file in a folder whose name matches no space. In a
+multi-agent setup, only Auto uses the `auto` space, so set `space` on every
+query your agents need.
 
 ### Checking a change before you merge
 
@@ -136,31 +138,30 @@ for who can certify and where the query goes.
 
 Admins can add certified queries to a space in the UI, without changing the
 data model repository. Agents use them only in a space that isn't linked to an
-entry in `agents/config.yml`. A linked space reads its certified queries from
-the data model alone, so queries added to it in the UI, such as before it was
-linked, are **Not used**. To see whether a space is linked, open it in
-**Admin → Spaces**: for a linked space, **Space config** names its entry. See
-[Reconciliation](/admin/ai/multi-agent#reconciliation) for how spaces are
+entry in `agents/config.yml`: a space whose agents were set up in the UI,
+before code-first agent configuration. A linked space reads its certified
+queries from the data model alone, so queries added to it in the UI, such as
+before it was linked, are **Not used**. To see whether a space is linked, open
+it in **Admin → Spaces**: for a linked space, **Space config** names its entry.
+See [Reconciliation](/admin/ai/multi-agent#reconciliation) for how spaces are
 linked.
-
-{/* TODO: screenshot — a space's page in Admin → Spaces, with Space config naming its config entry and the Certified queries button */}
-
-In a space that isn't linked, click **Certified queries**. Click a query to
-edit it, or delete it from its row.
-
-{/* TODO: screenshot — a space's Certified queries page, with the query list, a row's delete action and the Create certified query button */}
 
 In a linked space, **Certified queries** opens the
 [Certified content](#finding-broken-and-unused-certified-queries) page filtered
 to the space instead. From there, you can
 [move its UI queries into the data model](#moving-a-ui-query-into-the-data-model).
 
-In a space that isn't linked, click **Create certified query** to add a query,
-and fill in the fields:
+{/* TODO: screenshot — a space's page in Admin → Spaces, with Space config naming its config entry and the Certified queries button */}
+
+In a space that isn't linked, click **Certified queries**. Click a query to
+edit it, or delete it from its row. To add one, click **Create certified
+query** and fill in the fields:
 
 - **Description:** what the query returns. Optional.
 - **User request:** the question the query answers.
 - **SQL query:** the query itself.
+
+{/* TODO: screenshot — a space's Certified queries page, with the query list, a row's delete action and the Create certified query button */}
 
 While **Description** is empty, the agent suggests a one-sentence description
 once you stop typing the SQL query. It never replaces text you typed. Review
