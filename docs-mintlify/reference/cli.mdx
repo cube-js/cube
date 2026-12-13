@@ -159,9 +159,12 @@ cube regions --first 10 --after "$(jq -r .pageInfo.endCursor page1.json)"
 
 ### Waiting for a result
 
-Commands that start a long-running job, such as a build, a dbt sync or an eval
-run, return right away. Pass `--wait` to wait until the job finishes; the command
-then exits non-zero if the job failed, which makes it a CI gate:
+Most commands that start a long-running job, such as a build, a dbt sync or an
+eval run, return right away. Pass `--wait` to wait until the job finishes; the
+command then exits non-zero if the job failed, which makes it a CI gate.
+[`dbt generate`](/reference/cli/dbt#dbt-generate) and [`ossie
+import`](/reference/cli/ossie#ossie-import) always wait, so they take `--timeout`
+and `--poll` without `--wait`:
 
 ```bash
 cube deployments build-status DEPLOYMENT_ID --wait --timeout 20m --poll 10s

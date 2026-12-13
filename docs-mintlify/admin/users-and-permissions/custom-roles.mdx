@@ -491,15 +491,16 @@ The API takes a flat list of policies instead of the builder's cards:
     <Tabs>
       <Tab title="CLI">
         ```bash
-        cube users list   # find the user's id
+        cube api GET /api/v1/roles/-4/users   # find the user's id among a role's holders
         USER_ID=42
         cube roles assign "$ROLE_ID" "$USER_ID"
         ```
       </Tab>
       <Tab title="API">
         [`POST /api/v1/users`][ref-api-create-user] returns the user's `id`
-        when your script creates the user. For an existing user, find the id
-        with `cube users list`, as in the CLI tab. Pass it to
+        when your script creates the user. For an existing user, take the id
+        from [`GET /api/v1/roles/{roleId}/users`][ref-api-role-holders],
+        called for a role they hold. Pass it to
         [`PUT /api/v1/roles/{roleId}/users/{userId}`][ref-api-assign-role].
       </Tab>
     </Tabs>

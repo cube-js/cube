@@ -101,8 +101,16 @@ so you can change a role's name or description safely.
 Users are the people who sign in to your account. See [Manage
 users](/admin/users-and-permissions/manage-users) for invitations,
 deactivation and roles. The `USER_ID` that commands on this page take is the
-`id` that [`users create`](#users-create) prints for a new user. To find your
-own user ID, run [`cube whoami`](/reference/cli#log-in).
+`id` that [`users create`](#users-create) prints for a new user. For an
+existing user, take the `id` from [List the users holding a
+role](/api-reference/roles/list-the-users-holding-a-role), called for a role
+they hold, such as the built-in Explorer role, `-4`:
+
+```bash
+cube api GET /api/v1/roles/-4/users
+```
+
+To find your own user ID, run [`cube whoami`](/reference/cli#log-in).
 
 ### `users create`
 
