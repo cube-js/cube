@@ -11,9 +11,9 @@ Trash on its own.
 Folders and explorations don't go to the Trash: deleting them is permanent. So
 is deleting a workbook or unpublishing a dashboard in [Creator
 Mode](#creator-mode) or through the [API](#api), and deleting a workbook with
-the [Cube CLI](#cube-cli). The one exception: outside an [embed
-session][ref-embed-session], the API moves a workbook to the Trash when you
-pass `trash`.
+`cube workbooks delete` in the [Cube CLI](#cube-cli). The one exception:
+outside an [embed session][ref-embed-session], the API moves a workbook to the
+Trash when you pass `trash`.
 Cube also deletes [empty workbooks][ref-empty-workbooks] permanently, a day
 after anyone last opened them.
 
@@ -140,11 +140,18 @@ unpublishing a dashboard there is permanent, after a confirmation.
 
 ## Cube CLI
 
-The [Cube CLI][ref-cli] deletes a workbook permanently, with its dashboard. It
-has no option to move the workbook to the Trash:
+`cube workbooks delete` in the [Cube CLI][ref-cli] deletes a workbook
+permanently, with its dashboard:
 
 ```bash
 cube workbooks delete <deployment-id> <workbook-id>
+```
+
+To move a workbook to the Trash instead, send the [API](#api) request through
+`cube api`:
+
+```bash
+cube api DELETE /api/v1/deployments/<deployment-id>/workbooks/<workbook-id> -q trash=true
 ```
 
 ## API
