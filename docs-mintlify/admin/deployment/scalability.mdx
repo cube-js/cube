@@ -19,15 +19,17 @@ Click **Apply** to save a change. On a Multi-cluster deployment, each setting
 applies to each cluster.
 
 A Shared deployment runs one API instance and has no Cube Store worker
-settings. To scale it, [switch it to Dedicated][ref-switch-type].
+settings: you can only [raise its deployment
+tier](#raise-throughput-with-a-higher-tier). To run more instances, [switch it
+to Dedicated][ref-switch-type].
 
 ## Set API instance auto-scaling limits {#auto-scaling-of-api-instances}
 
 Cube API instances serve requests to the APIs. A Dedicated deployment adds API
 instances as the load grows and removes them as it falls, within the range you
-set with the **Cube API autoscaling limits** slider. The range is 2 to 10
-instances by default. On the Enterprise plan, you can [contact
-us][cube-contact-us] for more than 10.
+set with the **Cube API autoscaling limits** slider. The slider starts at 2 to
+10 instances, which is also the widest range you can set. On the Enterprise
+plan, you can [contact us][cube-contact-us] for more than 10.
 
 Plan for 1 API instance for every 5 to 10 requests per second at peak. For
 example, if your dashboards send up to 40 requests per second, set the maximum
@@ -48,19 +50,20 @@ more storage and spread builds and queries across more machines.
 Pick the number in the **Cube Store Workers** drop-down: 2, 4, 8 (the default)
 or 16. Use at least 4. As a rough estimate, plan for 2 workers for every 4 GB of
 pre-aggregated data that you build per day. 32 workers are available in select
-regions; [contact support][cube-contact-us] for them.
+regions; [contact us][cube-contact-us] for them.
 
 Idle workers hibernate after 10 minutes without activity and don't consume CCUs
 while they hibernate. A worker resumes when a query needs a pre-aggregation or
 when a scheduled refresh runs.
 
 More workers don't raise the deployment's [Cube Store data processing
-quota][ref-cube-store-quota]. A higher Cube Store Worker tier does (see below).
+quota][ref-cube-store-quota]. A higher [Cube Store Worker tier](#raise-throughput-with-a-higher-tier) does.
 
 ## Raise throughput with a higher tier
 
 A higher tier gives each instance more CPU and memory, so it processes more
-data in the same time. Pick a tier under **Settings → Configuration**:
+data in the same time. Pick a tier in the **Configuration flags** section of
+**Settings → Configuration**:
 
 - **Deployment Tier** sets the throughput of the deployment and its API
   instances: **Standard** or **Performance M**, which has twice the throughput
@@ -68,9 +71,9 @@ data in the same time. Pick a tier under **Settings → Configuration**:
 - **Cube Store Worker Tier** sets the throughput of each Cube Store worker:
   **Standard** or **Performance M**, which has twice the throughput. Larger
   tiers, up to **Performance XXXL** with 32 times the throughput, aren't
-  available on every account; [contact support][cube-contact-us] if you need
-  one. A higher tier also raises the deployment's [Cube Store data processing
-  quota][ref-cube-store-quota].
+  available on every account; [contact us][cube-contact-us] if you need one.
+
+{/* TODO: screenshot — Deployment Tier and Cube Store Worker Tier pickers in the Configuration flags section of Settings → Configuration */}
 
 Each tier consumes CCUs at its own rate, and the Performance M deployment tier
 is available on the Enterprise plan only. See [deployment

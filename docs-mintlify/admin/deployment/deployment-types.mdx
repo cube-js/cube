@@ -18,8 +18,8 @@ workload:
 | Compute | Shared with other deployments in the region | Dedicated to your deployment | Several Dedicated deployments, called clusters |
 | API instances | 1 | 2 or more, [auto-scaling][ref-scalability-api] | 2 or more in each cluster, 2 to 10 clusters |
 | Pre-aggregations | Built when a query needs them | Refreshed on schedule | Refreshed on schedule |
-| [Auto-suspension][ref-auto-sus] | After 10 or 30 minutes without activity; you can't turn it off | Off unless you turn it on | Never |
-| Cube version | On some accounts, always the newest in its [update channel][ref-update-channels] | The version you set, which you can pin | The version you set, which you can pin |
+| [Auto-suspension][ref-auto-sus] | After 10 or 30 minutes without activity, or never, depending on the account; you can't change it | Off unless you turn it on | Never |
+| Cube version | The version you set, which you can pin; on some accounts, always the newest in its [update channel][ref-update-channels] | The version you set, which you can pin | The version you set, which you can pin |
 | Plans | All, including Free | Starter and above | Premium and above |
 
 You can [switch a deployment's type](#switching-between-deployment-types) at
@@ -34,11 +34,11 @@ Available on [all plans](https://cube.dev/pricing), including Free.
 </Note>
 
 A Shared deployment runs one Cube instance on compute shared with other
-deployments in its region. It costs little, and it's for development and
-testing only: it has no high availability and guarantees no response times.
+deployments in its region. It's for development and testing only: it has no
+high availability and guarantees no response times.
 On the Free and Starter plans, it also has a [daily query limit][ref-limits].
 You can try it for free, with no credit card required: on the Free plan, you
-can have 2 Shared deployments and run 1,000 queries per day on each.
+can have 2 Shared deployments and run 1,000 queries per day across them.
 
 A Shared deployment suspends after 10 or 30 minutes without
 [activity][ref-auto-sus-activity], depending on the account, and resumes on the
@@ -259,6 +259,30 @@ who can manage billing can pick them, and picking one opens the page where you
 subscribe. A type that your plan doesn't include is disabled, and the button
 next to it shows which plan has it.
 
+To switch the type from a script, set `template` to `single` (Shared),
+`simpleCluster` (Dedicated) or `multiCluster` (Multi-cluster):
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube deployments update DEPLOYMENT_ID -d '{"template": "simpleCluster"}'
+```
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X PUT "https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID" \
+  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"template": "simpleCluster"}'
+```
+
+See [Update a deployment][ref-api-update-deployment] in the API reference.
+
+</Tab>
+</Tabs>
+
 After you switch to Multi-cluster, [set the number of
 clusters](#set-the-number-of-clusters).
 
@@ -269,8 +293,9 @@ clusters](#set-the-number-of-clusters).
   sends all requests to the shared Cube Store router until it restarts. That
   includes requests whose router id had its own router before. Each API
   instance falls back on its own, so different instances can serve the same
-  tenant from different routers. Keep the number of distinct router ids at or
-  below **Number Of Clusters**.
+  tenant from different routers. To avoid this, map tenants onto at most
+  **Number Of Clusters** router ids, as shown in
+  [Multi-router Cube Store](#multi-router-cube-store).
 
 [ref-ctx-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-ctx-to-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
@@ -286,4 +311,5 @@ clusters](#set-the-number-of-clusters).
 [ref-refresh-worker]: /cube-core/architecture#refresh-worker
 [ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-update-channels]: /admin/deployment#update-channels
+[ref-api-update-deployment]: /api-reference/deployments/update-a-deployment
 [cube-contact-us]: https://cube.dev/contact

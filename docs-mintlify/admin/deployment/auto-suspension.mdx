@@ -126,13 +126,16 @@ deployment is suspended right now.
 Opening a deployment in Cube resumes it, so check the **Status** column
 instead of opening the deployment.
 
-A deployment shows **Always on** when it never auto-suspends: a Multi-cluster
-deployment, or a Dedicated deployment with auto-suspension turned off.
+A Multi-cluster deployment, or a Dedicated deployment with auto-suspension
+turned off, shows **Always on**. A Shared deployment shows **Active** while it
+runs, even on an account where it doesn't suspend.
 
 To find deployments that nobody uses, rather than ones suspended right now, go
-to **Billing → Cost and usage** and group by **Deployment**. A Shared
-deployment consumes CCUs only for the hours it runs, so a low number means it
-was rarely used. This page doesn't resume deployments either.
+to **Billing → Cost and usage** and, on the **Cost explorer** tab, set
+**Group by** to **Deployments**. A Shared deployment that suspends consumes
+CCUs only for the hours it runs, so a low number means it was rarely used. This page doesn't resume deployments either.
+
+{/* TODO: screenshot — Cost explorer tab of Billing → Cost and usage with Group by set to Deployments */}
 
 ## Resuming a suspended deployment {#resuming-a-suspended-deployment}
 
@@ -150,15 +153,13 @@ any transient network error.
 To suspend a deployment right away, e.g., one you won't use for a while, go to
 its **Settings → General**, find **Suspend deployment** in the **Danger zone**
 section, and click **Suspend**. To start it again, click **Resume** in the
-same row, which then reads **Resume deployment**. See
-[Deployments][ref-deployments] for the other actions in that section.
+same row, which then reads **Resume deployment**.
 
 Suspending works on Shared deployments, and on Dedicated deployments with
 auto-suspension turned on. On other deployments, **Suspend** has no effect.
 
 {/* TODO: screenshot — Danger zone section in Settings → General with the Suspend deployment row and its Suspend button */}
 
-[ref-deployments]: /admin/deployment
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-deployment-shared]: /admin/deployment/deployment-types#shared
 [ref-deployment-dedicated]: /admin/deployment/deployment-types#dedicated
