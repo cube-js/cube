@@ -7,7 +7,9 @@ description: Run each user's queries as that user in Snowflake or BigQuery, so t
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing). Reach out to the
-[Cube support team][ref-support] to enable OIDC for your account.
+[Cube support team][ref-support] to make OIDC available for your account. An
+admin then turns it on (see
+[Enabling OIDC for your account][ref-oidc-enable]).
 
 </Note>
 
@@ -20,7 +22,7 @@ Cube.
 ## Prerequisites
 
 - OIDC is on for your account (see
-  [Enabling OIDC for your tenant][ref-oidc-enable]). If the token config dialog
+  [Enabling OIDC for your account][ref-oidc-enable]). If the token config dialog
   has no **Token subject** field, reach out to the
   [Cube support team][ref-support] to turn on per-user tokens.
 - Your data source trusts your Cube issuer and maps the token's `sub` to its
@@ -72,7 +74,7 @@ gets no token. Every per-user token also has a `cube:user_id` claim.
 Cube puts the token into the user's [security context][ref-security-context]
 for each query, and never writes it to a file. This works for queries from
 Playground and Analytics Chat, the REST (JSON), SQL, DAX and MDX APIs, and an
-admin who impersonates the user. The token is at
+admin who clicks **Impersonate** on the user in **Admin → Users**. The token is at
 `securityContext.cubeCloud.oidcTokens.<name>`, in one of two shapes:
 
 - `{ status: "active", token, expiresAt, issuedAt }`: a valid token. It lives

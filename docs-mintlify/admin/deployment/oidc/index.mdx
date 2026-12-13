@@ -7,7 +7,9 @@ description: Let Cube deployments reach your cloud accounts, data sources and LL
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing). Reach out to the
-[Cube support team][ref-support] to enable OIDC for your account.
+[Cube support team][ref-support] to make OIDC available for your account. An
+admin then turns it on (see
+[Enabling OIDC for your account](#enabling-oidc-for-your-tenant)).
 
 </Note>
 
@@ -86,7 +88,7 @@ return `404` until you turn OIDC on:
 | `/.well-known/openid-configuration` | The discovery document: the issuer, the signing algorithm (RS256) and where the keys are. |
 | `/.well-known/jwks.json`            | The public keys that verify token signatures.                           |
 
-## Enabling OIDC for your tenant
+## Enabling OIDC for your account {#enabling-oidc-for-your-tenant}
 
 You need to be an admin. Turn the issuer on, create a token config for each
 audience, set up trust on the cloud side, and point each deployment at its
@@ -95,9 +97,8 @@ identity.
 <Steps>
   <Step title="Turn on the issuer">
     In **Admin → OIDC**, turn on the switch next to **OIDC token issuance is
-    disabled**. Before you turn it on, review deployments that authenticate
-    with access keys or service account files. Then expand **Issuer and federation
-    setup** to copy your **Issuer URL**, which you register with your cloud.
+    disabled**. Then expand **Issuer and federation setup** to copy your
+    **Issuer URL**, which you register with your cloud.
 
     <Frame>
       <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/admin-page-v2-light.png" alt="OIDC token configs page with the issuance toggle, the Create OIDC token config button and AWS and Azure configs" />
@@ -126,6 +127,14 @@ identity.
     Workload Identity Federation provider into **WIF provider audience**. For
     `Custom`, enter a **Name** and the **Custom audience** your system expects.
     See [Token configs](#token-configs) for the other fields.
+
+    An enabled deployment config sets a variable in every deployment:
+    `AWS_WEB_IDENTITY_TOKEN_FILE`, `GOOGLE_APPLICATION_CREDENTIALS`,
+    `AZURE_FEDERATED_TOKEN_FILE`, or the **Target env var** of a `Custom`
+    config. It replaces a value that a deployment sets itself, such as
+    `GOOGLE_APPLICATION_CREDENTIALS` pointing to a service account file. So
+    before you create the config, move such deployments to OIDC or to their
+    data source's own credential variables.
 
     <Tabs>
       <Tab title="CLI">
@@ -180,7 +189,9 @@ identity.
 
     This becomes the deployment's
     [default identity](#default-identity-for-a-deployment). Cube Store CSPS
-    and Bring Your Own Model take their identity from their own forms instead.
+    and Bring Your Own Model take their identity from their own forms instead,
+    and monitoring integrations from `CUBE_CLOUD_MONITORING_AWS_ROLE_ARN` (see
+    [AWS](/admin/deployment/oidc/aws#monitoring-integrations-cloudwatch-s3)).
   </Step>
 </Steps>
 
@@ -200,7 +211,7 @@ The token config dialog has these fields:
 | ------------------------ | -------------------------------------------------------------------------------------------------- |
 | **Token subject**        | **Deployment (workload)** for a token per deployment, or **Signed-in user** for a [token per user](#per-user-tokens). You can't change it later. |
 | **Audience type**        | `AWS`, `GCP`, `Azure` or `Custom`. You can't change it later. `AWS` sets the audience to `sts.amazonaws.com`, and `Azure` to `api://AzureADTokenExchange`. |
-| **Name**                 | Names the token. It's set to `aws`, `gcp` or `azure` for those types. For `Custom`, enter one in lowercase letters, digits and hyphens. |
+| **Name**                 | Identifies the config. For a [per-user](#per-user-tokens) config, it's the key of the token in the security context. It's set to `aws`, `gcp` or `azure` for those types. For `Custom`, enter one in lowercase letters, digits and hyphens. |
 | **WIF provider audience** | `GCP` only: your Workload Identity Federation provider, such as `//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`. |
 | **Custom audience**      | `Custom` only: the audience your system expects, such as your Snowflake account URL.               |
 | **Subject claim format** | The template for the `sub` claim. See [Subject claim format](#subject-claim-format).               |
@@ -278,9 +289,6 @@ variable, because Cube sets the variables their SDKs read.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/snowflake-token-config-dialog-dark.png" alt="Create OIDC token config dialog for Snowflake: Custom audience type, the Snowflake account URL as the custom audience, a Target env var of CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH, and a custom claim scp set to session:role-any." />
 </Frame>
 
-The [Snowflake data source page][ref-oidc-snowflake] walks through the whole
-setup.
-
 ### Per-user tokens
 
 With **Token subject** set to **Signed-in user**, Cube issues a token for each
@@ -290,8 +298,8 @@ the user, and applies its own row access and masking policies. See
 
 ## Default identity for a deployment
 
-The identity in a deployment's environment variables is what everything in the
-deployment uses on your cloud:
+The identity in a deployment's environment variables is what these use on your
+cloud:
 
 - **Data sources.** Athena and Redshift use the AWS role, and BigQuery the GCP
   identity. Other data sources use their own credentials, except Snowflake,
