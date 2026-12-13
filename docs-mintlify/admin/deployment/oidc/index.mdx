@@ -125,7 +125,8 @@ You need to be an admin.
   </Step>
   <Step title="Add token configs">
     <Warning>
-      An enabled deployment config sets a variable in every deployment:
+      An enabled token config whose **Token subject** is **Deployment
+      (workload)** sets a variable in every deployment:
       `AWS_WEB_IDENTITY_TOKEN_FILE`, `GOOGLE_APPLICATION_CREDENTIALS`,
       `AZURE_FEDERATED_TOKEN_FILE`, or the **Target env var** of a `Custom`
       config. It replaces a value that a deployment sets itself, such as

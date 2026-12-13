@@ -178,8 +178,12 @@ Cube puts the token into the user's [security context][ref-security-context]
 for each query, and never writes it to a file. This works for queries from
 Playground and Analytics Chat and from the REST (JSON), SQL, DAX and MDX APIs.
 When an admin clicks **Impersonate** on a user in **Admin → Users**, the
-admin's queries carry that user's token. The token is at
-`securityContext.cubeCloud.oidcTokens.<name>`, in one of two shapes:
+admin's queries carry that user's token.
+
+{/* TODO: screenshot — Admin → Users with the Impersonate action on a user */}
+
+The token is at `securityContext.cubeCloud.oidcTokens.<name>`, in one of two
+shapes:
 
 - `{ status: "active", token, expiresAt, issuedAt }`: a valid token. It lives
   one hour, and Cube issues a new one, with a new `issuedAt`, after half an
@@ -245,9 +249,12 @@ run queries with the deployment's access instead of the user's:
   deployment's token file, and the query runs as the deployment.
 - Don't fall back on a missing `cubeCloud.username`. Requests authenticated
   with your own JWT or `checkAuth` have no Cube user, and would run with the
-  deployment's grants. The example refuses them. Anyone who can sign tokens
-  with the deployment's API secret can still set `refreshWorker`, just as they
-  can set `cubeCloud.username`.
+  deployment's grants. The example refuses them.
+
+Anyone who can sign tokens with the deployment's API secret can set
+`refreshWorker` and query with the deployment's access, or set
+`cubeCloud.username` and query as any user. Protect the API secret like your
+users' credentials.
 
 </Warning>
 
