@@ -144,8 +144,10 @@ ask it to move them to the Trash:
 - `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}` takes the
   optional `trash=true` query parameter.
 - [`POST /api/v1/deployments/{deploymentId}/workspace/bulk-delete`][ref-bulk-delete]
-  takes `"trash": true` in the request body. Explorations (`REPORT` items) and
-  folders are deleted permanently either way.
+  takes `"trash": true` in the request body. Explorations (`REPORT` items) are
+  deleted permanently either way. A folder is deleted permanently too, and the
+  workbooks, dashboards, and explorations directly inside it move to the
+  workspace root, not to the Trash.
 
 `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`
 unpublishes a dashboard permanently, with its schedules and alerts. It has no
