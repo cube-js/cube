@@ -283,7 +283,7 @@ value:
 - The chart's filters and segments carry over as they are.
 - The clicked time value replaces the chart's time dimension with the date
   range of its period, here March 2025, without a granularity. The range
-  stays within the chart's date range.
+  is cut to fit the date range of the chart's first time dimension.
 - If the chart's time dimension has no granularity, the query keeps it and
   its date range as is.
 - Each other value of the clicked point becomes an `equals` filter, or a
@@ -303,9 +303,10 @@ date range is the same too.
   queries or data blending queries, and throws an error for them.
 - When the chart has more than one time dimension, the drilldown query keeps
   only some of their date ranges. It keeps the clicked periods, or the chart's
-  first time dimension if no period was clicked, and drops the rest. Put the
-  date ranges you need in `filters` with the `inDateRange` operator, so they
-  carry over.
+  first time dimension if no period was clicked, and drops the rest. Each
+  clicked period is also cut to the first time dimension's date range, so a
+  period outside it gives an empty range and no rows. Put the date ranges you
+  need in `filters` with the `inDateRange` operator, so they carry over.
 
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-drill-members]: /reference/data-modeling/measures#drill_members

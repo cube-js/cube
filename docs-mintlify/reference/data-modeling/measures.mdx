@@ -1805,6 +1805,8 @@ cube(`orders`, {
 Using the `drill_queries` parameter, you can define several named
 [drilldowns][ref-drilldowns] on a measure. Each drill query has its own members,
 sort, limit and filters. The drilldown from `drill_members` is the default.
+Call [`ResultSet.drillDown()`][ref-client-drilldown] with a drill query's name
+to build its query.
 
 | Key | Required | Description |
 | --- | --- | --- |
@@ -1951,13 +1953,9 @@ A drill query runs under the access policies of every view and cube it names.
 names a member the user can't access. A member reached through a join alias is
 checked as the joined cube's member.
 
-As with `drill_members`, a drill query that names a member that isn't
-`public` works only through a view that includes the member, which maps it to
-its own member. A drilldown query on the cube itself fails on such a member, so
-set `public: true` on each member the drill query names to offer the drill
-query there. Call
-[`ResultSet.drillDown()`][ref-client-drilldown] with a drill query's name to
-build its query.
+As with `drill_members`, a drilldown query on the cube fails on a member that
+isn't `public`, so set `public: true` on each member the drill query names. A
+view that includes the member maps it to its own member instead.
 
 
 [ref-ai-context]: /docs/data-modeling/ai-context

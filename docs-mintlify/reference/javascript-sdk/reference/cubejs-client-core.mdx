@@ -6,7 +6,7 @@ description: Reference for the JavaScript client that queries Cube from a browse
 `@cubejs-client/core` sends queries to the [REST (JSON) API][ref-rest-api] and
 the [SQL API][ref-sql-api] of a Cube deployment. You can use it to load data,
 pivot the result into rows for a table or series for a chart, and build
-drill-down queries. The React, Vue and Angular packages build on it.
+drilldown queries. The React, Vue and Angular packages build on it.
 
 To install it and make your first query, see [JavaScript SDK][ref-sdk].
 
@@ -438,9 +438,9 @@ display it. When `y` has dimensions, also pass the `yValues` of the point's
 series from [`seriesNames`](#seriesnames). Without them, the query filters each
 `y` dimension to values that are not set.
 
-The query has the measure's [`drill_members`][ref-drill-members] as dimensions,
-and filters for the measure, the original query's filters and the clicked
-values. It keeps the original query's segments. A clicked time value becomes
+The query has the dimensions and measures listed in the measure's
+[`drill_members`][ref-drill-members], and filters for the measure, the original
+query's filters and the clicked values. It keeps the original query's segments. A clicked time value becomes
 the `dateRange` of its time dimension, such as the whole of February for a
 `month`. Without a drill query, the query is `null` when the measure has no
 drill members.
