@@ -139,7 +139,7 @@ they are ignored outside `/embed/*`.
 | Parameter | Effect | Surface |
 | --- | --- | --- |
 | `allowExport=true` | The grant for export: each chart widget's **Download** button and its **Download settings** dialog (CSV, PNG, PDF), the whole-dashboard **Download** button and its **Download settings** dialog (on a published dashboard, and in the Creator Mode dashboard builder, where it downloads the draft), and the **Download** button in the Creator Mode report builder (CSV, PNG, PDF), where a workbook's queries are authored before publishing. | Dashboards, Creator Mode |
-| `showDashboardExportMenu=false` | Hides the whole-dashboard **Download** button (in the Creator Mode dashboard header and the Creator Mode dashboard builder's header; floating over a published-dashboard embed). Each chart widget keeps its own **Download** button. A hide switch, not the grant — `allowExport=true` is still what hands out export at all. | Dashboards, Creator Mode |
+| `showDashboardExportMenu=false` | Hides the whole-dashboard **Download** button (in the Creator Mode dashboard header and the Creator Mode dashboard builder's header; in its own row above a published-dashboard embed). Each chart widget keeps its own **Download** button. A hide switch, not the grant — `allowExport=true` is still what hands out export at all. | Dashboards, Creator Mode |
 | `showDashboardHeader=false` | Hides the entire dashboard header bar. | Creator Mode |
 | `showDashboardBackButton=false` | Hides the dashboard header's back button. | Creator Mode |
 | `showDashboardTitle=false` | Hides the dashboard title. | Creator Mode |
@@ -152,7 +152,8 @@ they are ignored outside `/embed/*`.
 The dashboard header switches govern the header of a dashboard opened in Creator
 Mode, with its back button, title, Edit, Duplicate, and download-menu controls. A
 published dashboard embedded on its own shows no header, so they don't apply
-there. They exist because a host that already frames Creator Mode in its own
+there. `showDashboardExportMenu` is the exception: it also hides the **Download**
+row above a published-dashboard embed. The header switches exist because a host that already frames Creator Mode in its own
 chrome otherwise ends up with two of everything — most visibly two back buttons
 that navigate to different places. Each control is its own switch because which
 of them duplicate yours is your decision; `showDashboardHeader=false` is the
@@ -197,7 +198,7 @@ and the AI ones are what a session's own AI keys override.
 | **Show AI chat on embedded dashboards** | `showDashboardChat`. | On |
 | **Show AI chat in the embedded workspace** | `showWorkbookChat`. | On |
 | **Allow AI summary widgets in embeds** | `showAiWidgets`. | On |
-| **Allow comments on embedded dashboards** | The comment panel on embedded published dashboards — off hides the panel, but the comment API still answers. Separate from commenting in the Cube app, which has its own setting. See [Dashboard Comments](/reference/embed-apis/dashboard-comments). | Off |
+| **Allow comments on embedded dashboards** | No comment panel renders on an embedded dashboard either way; the [Dashboard Comments](/reference/embed-apis/dashboard-comments) API answers whether it's on or off. Separate from commenting in the Cube app, which has its own setting. | Off |
 | **Language** | Default UI language for embedded surfaces, below a host message, `?locale=`, and `settings.locale`. | English |
 | **Time zone** | The time zone the embed's queries run in, below a host message, `?timezone=`, `settings.timezone` and the dashboard's own time zone. See [Embed default](/embedding/iframe/time-zones#account-wide-default). | Account-wide time zone |
 
