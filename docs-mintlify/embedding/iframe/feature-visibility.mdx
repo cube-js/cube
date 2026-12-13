@@ -152,7 +152,8 @@ they are ignored outside `/embed/*`.
 The dashboard header switches govern the header of a dashboard opened in Creator
 Mode, with its back button, title, Edit, Duplicate, and download-menu controls. A
 published dashboard embedded on its own shows no header, so they don't apply
-there. They exist because a host that already frames Creator Mode in its own
+there. `showDashboardExportMenu` is the exception: it also hides the **Download**
+row above a published-dashboard embed. They exist because a host that already frames Creator Mode in its own
 chrome otherwise ends up with two of everything — most visibly two back buttons
 that navigate to different places. Each control is its own switch because which
 of them duplicate yours is your decision; `showDashboardHeader=false` is the

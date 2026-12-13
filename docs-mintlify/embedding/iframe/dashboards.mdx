@@ -12,7 +12,7 @@ Embed a published [dashboard](/docs/explore-analyze/dashboards) into your applic
 - **[Private embedding](/embedding/iframe/auth/private)** — for internal users with Cube accounts (e.g., embedding in Notion, Salesforce, internal tools)
 - **[Signed embedding](/embedding/iframe/auth/signed)** — for external/customer-facing applications using server-generated sessions
 
-Only a published dashboard can be embedded. [Publish](/docs/explore-analyze/dashboards#publishing-and-versions) it first: until then, you can't copy embed code from its Share dialog.
+[Publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard first: until then, you can't copy embed code from its Share dialog.
 
 ## Embed with private embedding
 
@@ -76,7 +76,7 @@ See [Signed embedding](/embedding/iframe/auth/signed) for the full session gener
 
 Keep `fullscreen` and `microphone` in the iframe's `allow` attribute, as in the snippets above, with either authentication mode:
 
-- `fullscreen` lets viewers present an [app's slide deck](/docs/explore-analyze/apps#present-a-slide-deck) full screen. Without it, the deck shows no **Full screen** button.
+- `fullscreen` lets viewers present an [app's slide deck](/docs/explore-analyze/apps#present-a-slide-deck) full screen. Without it, the deck shows no **Full screen** button. The host page's `Permissions-Policy` header, and any parent iframe, must allow it too.
 - `microphone` lets viewers [dictate messages](/docs/explore-analyze/analytics-chat#voice-input) in the [AI chat](#show-or-hide-the-ai-chat). Without it, the chat shows no dictation control. The [Analytics Chat embed](/embedding/iframe/analytics-chat#voice-input) page lists the other requirements.
 
 ## Pre-set dashboard filters, granularities, and tabs via URL {#pre-set-dashboard-filters-via-url}
@@ -90,6 +90,7 @@ container](/docs/explore-analyze/dashboards/widgets/layout#tabs) opens on:
 | Widget | Parameter | Example |
 |---|---|---|
 | Filter | `f_<semantic_view>.<dimension>=<JSON>` | `f_orders_transactions.users_country={"value":"USA"}` |
+| [Filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/controls#filling-a-sql-parameter) | `p_<parameter>=<value>` | `p_min_orders=100` |
 | Time granularity switcher | `tg_<semantic_view>.<dimension>=<granularity>` | `tg_orders_transactions.created_at=week` |
 | Field switcher | `ms_<semantic_view>.<replaced_member>=<selected_member>` | `ms_orders_transactions.status=users_city` |
 | Control added to the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls) widget | `dc_<key>=<JSON>` | `dc_h87irx={"type":"FILTER","config":{"dimension":"orders_transactions.users_country"}}` |
@@ -110,11 +111,11 @@ https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sess
 
 `f_`, `tg_` and `ms_` apply to the dashboard's control for that member, in the
 dashboard builder and on a published dashboard. A `tg_` or `ms_` that no
-control can take is ignored, and so is a value the control doesn't offer. Write
-the semantic view and member by their names in the data model, not their
-display titles. [Controls → Sharing the current
+control can take is ignored, and so is a granularity or member that the
+switcher doesn't offer. Write the semantic view and member by their names in
+the data model, not their display titles. [Controls → Sharing the current
 selection](/docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection)
-describes the filter JSON, the granularity values, and how a value lands on a
+describes the filter JSON, the `p_` value format, the granularity values, and how a value lands on a
 field with [several
 filters](/docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field),
 with **Disabled** filters, or with no filter at all.
@@ -179,14 +180,13 @@ downloads](/admin/users-and-permissions/roles-and-permissions#restricting-data-d
 A chart's CSV holds the rows the chart has already loaded, and downloading it
 doesn't run another query. Its **CSV settings** choose the headers and the
 value format: see [Downloading results as
-CSV](/docs/explore-analyze/workbooks/querying-data#download-as-csv).
+CSV](/docs/explore-analyze/workbooks/downloading-results#download-as-csv).
 
-**Hidden values in the print version.** The print version's summary line
-states the value of every control, including
+The print version's summary line states the value of every control, including
 [Hidden](/docs/explore-analyze/dashboards/widgets/controls#visibility) ones. So
-viewers can read a Hidden control's value in the file, such as a tenant filter
-that you pre-set with `f_` or take from a user attribute. Don't rely on Hidden
-to keep a value from viewers.
+viewers can read a Hidden control's value in the file, such as a region filter
+that you pre-set with `f_` or a tenant filter that takes its value from a user
+attribute. Don't rely on Hidden to keep a value from viewers.
 
 ### Downloads in a sandboxed iframe {#sandboxed-iframe-downloads}
 
@@ -241,8 +241,7 @@ You can control it in two ways:
   [generate the session](/reference/embed-apis/generate-session#session-settings).
   It takes precedence over the account-wide switch: `false` hides the chat for
   that session even when the switch is on, and `true` shows it even when the
-  switch is off. Nothing shows the chat while AI features are off for the
-  session:
+  switch is off:
 
   ```javascript
   body: JSON.stringify({
@@ -255,6 +254,9 @@ You can control it in two ways:
   }),
   ```
 
+  Nothing shows the chat while [AI
+  features](/embedding/iframe/feature-visibility#ai) are off for the session.
+
 Neither affects the standalone
 [Analytics Chat](/embedding/iframe/analytics-chat) surface, where embedding the
 chat is itself the opt-in. To withhold AI from a session entirely, on every surface
@@ -263,10 +265,13 @@ features](/embedding/iframe/feature-visibility).
 
 ## Let viewers comment on a dashboard {#comments}
 
-An embedded dashboard has no comment panel. To let viewers discuss a dashboard,
+An embedded dashboard has no comment panel. With signed embedding, you can
 build your own comment UI on the [Dashboard
-Comments](/reference/embed-apis/dashboard-comments) API. It keeps each embed
-tenant's threads separate, so one customer never sees another's conversation.
+Comments](/reference/embed-apis/dashboard-comments) API, using a session
+generated with `externalId`. Threads are kept per embed tenant: pass a distinct
+`embedTenantName` for each customer when you generate the session, or your
+customers share one conversation. Viewers of a private embed can't comment on
+an embedded dashboard.
 
 ## Show or hide header controls
 
