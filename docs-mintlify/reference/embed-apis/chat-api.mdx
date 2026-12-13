@@ -340,7 +340,7 @@ All fields are optional, except `sessionSettings` with
 | `sessionSettings.userAttributes` | array | [User attributes](#user-attributes) as `{ name, value }` pairs. |
 | `sessionSettings.groups` | string[] | Names of the groups the user belongs to. |
 | `sessionSettings.securityContext` | object | The security context of the agent's queries for this user. With a Cube token, see [Security context in the request body](#security-context-in-the-request-body). |
-| `sessionSettings.timezone` | string | The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube never infers it from `securityContext` or `userAttributes`. Without a usable value, queries run in the account-wide time zone. While user time zones are off, they run in the deployment's default time zone. |
+| `sessionSettings.timezone` | string | The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube never infers it from `securityContext` or `userAttributes`. Without a usable value, queries run in the account-wide time zone while [user time zones](/admin/time-zones#turn-it-on) are on, and in the deployment's default time zone while they're off. |
 | `activeBranchName` | string | The branch of the deployment to run the agent's queries against. Omit it to use production. |
 | `isDefaultBranch` | boolean | Whether `activeBranchName` is the production branch. Defaults to `false` when `activeBranchName` is set, and to `true` when it isn't. |
 | `streamRunStatus` | boolean | Set to `true` to get the setup phase of the turn as `__status__` frames. See [Run status](#run-status). Defaults to `false`. |
