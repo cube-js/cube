@@ -91,13 +91,14 @@ role's **license tier**. A user's tier is the highest Base role among all of the
 | --------- | ---------------------------------------------------------------------- |
 | Viewer    | Viewing dashboards and chats.                                          |
 | Explorer  | Viewer's work, plus creating and editing workbooks and running queries. |
-| Developer | Explorer's work, plus editing the data model.                          |
+| Developer | Explorer's work, plus developer features, such as editing agents.     |
 
 The tier gates features, such as creating a workbook (Explorer) or editing an
 agent (Developer). It doesn't gate deployment actions, such as **Edit data
 model**: an action a policy grants works at any tier. The role builder keeps
 the two in line by [raising the Base role to
-Developer](#auto-bump-to-developer) when you grant an action that needs it.
+Developer](#auto-bump-to-developer) when you grant an action outside the eleven
+it allows at any tier.
 
 <Frame>
   <img
@@ -338,8 +339,8 @@ For someone who consumes dashboards and chats but never edits anything.
     Click **Add deployment policy** and leave **Scope** on **All deployments**.
     Check **Access deployment** and **Download data**. To let the user chat with
     the agent and set up automations, also check **Access AI agents** and
-    **Create automations**. None of these actions [needs Developer](#auto-bump-to-developer), so the role stays
-    a Viewer.
+    **Create automations**. The role builder [allows all four at any
+    tier](#auto-bump-to-developer), so the role stays a Viewer.
   </Step>
   <Step title="Save">
     Click **Create**.
@@ -368,8 +369,8 @@ For an analyst who works in one deployment.
     Check **Access deployment**, and **Download data** if the analyst should
     export query results. Add **Access AI agents** and **Create automations** as
     in the previous example. Don't check **Access
-    query history**: it needs Developer, so checking it would make the role a
-    Developer.
+    query history**: the role builder requires Developer for it, so checking it
+    would make the role a Developer.
   </Step>
   <Step title="Save">
     Click **Create**.
@@ -387,9 +388,9 @@ For a data engineer who edits the data model of one deployment and nothing else.
   <Step title="Add the deployment policy">
     Add a deployment policy, set **Scope** to **Specific deployments**, and pick
     the deployment. Check **Access deployment**, **View data model** and **Edit
-    data model**. The builder sets the Base role to **Developer**, which editing
-    the data model needs. To let the engineer own the deployment end to end,
-    check **Full access** instead.
+    data model**. The builder sets the Base role to **Developer**, as it does
+    for any action outside the eleven it allows at any tier. To let the
+    engineer own the deployment end to end, check **Full access** instead.
   </Step>
   <Step title="Save">
     Click **Create**.
