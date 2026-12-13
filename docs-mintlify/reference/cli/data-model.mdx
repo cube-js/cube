@@ -75,10 +75,11 @@ To review the changes in the Cube UI before they reach production, stop after
 ### Keep a branch queryable for tests {#keeping-a-branch-queryable-with-enable-branch}
 
 `enable-branch` keeps a shared branch's
-[staging environment](/admin/deployment/environments#staging-environments) always
-active, so it stays queryable while no one views the branch in the Cube UI. You can use
-it to run tests against a branch from CI. `disable-branch` reverts to the default,
-where the environment is active only while someone views the branch.
+[staging environment](/admin/deployment/environments#staging-environments) queryable
+at any time, also while no one has the branch selected in the Cube UI. You can use it
+to run tests against a branch from CI. The environment still suspends after 10 minutes
+without requests and resumes on the next one. `disable-branch` reverts to the default,
+where the environment is active only while someone has the branch selected.
 
 ```bash
 cube data-model enable-branch DEPLOYMENT_ID my-branch
@@ -201,8 +202,8 @@ cube data-model create-branch DEPLOYMENT_ID my-branch
 
 ### `data-model enable-branch`, `data-model disable-branch` {#data-model-enable-branch}
 
-Keep a shared branch's staging environment always active, or make it active only while
-someone views the branch. See
+Keep a shared branch's staging environment queryable at any time, or make it active only
+while someone has the branch selected. See
 [Keep a branch queryable for tests](#keeping-a-branch-queryable-with-enable-branch).
 A `dev-…` branch can't have a staging environment, so enabling one is rejected.
 

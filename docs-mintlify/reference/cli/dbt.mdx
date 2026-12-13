@@ -222,6 +222,11 @@ steps:
   needs `SchemaUpdate`, `SchemaRead`, `SchemaUpdateDevBranches` and `DeploymentRead` on
   the deployment. See [API keys](/admin/account-billing/api-keys) and
   [custom roles](/admin/users-and-permissions/custom-roles).
+- `dbt sync --ref` and `--branch`, `evals run --branch`, the branch name of
+  `data-model create-branch`, `delete-branch`, `dev-mode`, `enable-branch` and
+  `disable-branch`, and `deployments build-status --branch` with `--wait` reject an
+  empty value. Other `--branch` options don't check, so leave out an option to get its
+  default rather than pass a variable that may be unset.
 - A passing run deletes both branches it created. A failing run keeps them for
   inspection. To also delete the branches on your Git provider, add
   `--remove-on-upstream` to the `delete-branch` commands.
