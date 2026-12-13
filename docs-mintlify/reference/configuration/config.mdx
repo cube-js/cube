@@ -932,9 +932,10 @@ You may also need to configure
 ### `scheduled_refresh_time_zones`
 
 This option lists the time zones that the refresh worker builds
-pre-aggregations for, `UTC` by default. A query in an unlisted time zone still
-uses the rollup, but finds no built partitions. See [Matching time
-dimensions][ref-matching-preaggs-time-dimensions].
+pre-aggregations for, `UTC` by default. In production, a query in a time zone
+that isn't listed fails with *No pre-aggregation partitions were built yet*,
+because API instances don't build pre-aggregations by default. See [Matching
+time dimensions][ref-matching-preaggs-time-dimensions].
 
 Either an array or function returning an array can be passed. Providing a function
 allows to set the time zones dynamically depending on the security context.
@@ -989,8 +990,6 @@ module.exports = {
 ```
 
 </CodeGroup>
-
-The default value is a list of a single time zone: `UTC`.
 
 This configuration option can also be set using the
 [`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones) environment variable.

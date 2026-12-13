@@ -1815,11 +1815,11 @@ instances.
 ## `CUBEJS_SCHEDULED_REFRESH_TIMEZONES`
 
 A comma-separated [list of timezones to schedule refreshes
-for][ref-config-sched-refresh-timer].
+for][ref-config-sched-refresh-time-zones].
 
 | Possible Values                                           | Default in Development | Default in Production |
 | --------------------------------------------------------- | ---------------------- | --------------------- |
-| [A valid timezone from the tz database][wiki-tz-database] | N/A                    | N/A                   |
+| [A valid timezone from the tz database][wiki-tz-database] | `UTC`                  | `UTC`                 |
 
 <Warning>
 
@@ -3132,7 +3132,7 @@ The port for a Cube deployment to listen to API connections on.
 [ref-config-multiple-ds-cloud]: /admin/connect-to-data/multiple-data-sources
 [ref-config-multiple-ds-decorating-env]: /admin/connect-to-data/multiple-data-sources#under-the-hood
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
-[ref-config-sched-refresh-timer]: /reference/configuration/config#scheduled_refresh_timer
+[ref-config-sched-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
 [ref-rest-scopes]: /reference/core-data-apis/rest-api#api-scopes
 [snowflake-docs-account-id]:
   https://docs.snowflake.com/en/user-guide/admin-account-identifier.html

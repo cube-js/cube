@@ -96,10 +96,9 @@ alternative order format - array of tuples:
 ```json
 {
   "order": [
-      ["stories.time", "asc"],
-      ["stories.count", "asc"]
-    ]
-  }
+    ["stories.time", "asc"],
+    ["stories.count", "asc"]
+  ]
 }
 ```
 
@@ -400,9 +399,6 @@ same formats supported by `timeDimensions.dateRange`. Cube resolves the string
 to an absolute `[start, end]` range using the query timezone before generating
 SQL. This applies to every date operator on this page.
 
-There is a convenient way to use date filters with grouping -
-[learn more about the `timeDimensions` property here](#time-dimensions-format)
-
 A rollup pre-aggregation serves a date filter when its dates fall on period
 boundaries of the rollup's granularity, or when the rollup also lists the time
 dimension in `dimensions`. By default, a range in
@@ -611,14 +607,15 @@ WHERE (created_at >= ... AND created_at <= ...)
    OR (status = 'pending')
 ```
 
-<Warning>
-
 This differs from [`timeDimensions.dateRange`](#time-dimensions-format), which
 is always emitted as a global `AND` at the top of the `WHERE` clause and also
-drives granularity and pre-aggregation matching. Use a `filters` entry when
-you need the date constraint scoped to one branch of an `or`/`and` group;
-use `timeDimensions.dateRange` when you need a global date constraint that
-can match pre-aggregations.
+drives granularity. Use a `filters` entry when you need the date constraint
+scoped to one branch of an `or`/`and` group, and `timeDimensions.dateRange`
+for a global date constraint. Unlike a date filter, a `timeDimensions` range
+doesn't have to fall on the rollup's period boundaries to match a
+pre-aggregation. See [Matching time dimensions][ref-matching-time-dimensions].
+
+<Warning>
 
 If you set both `timeDimensions.dateRange` and a date filter in `filters` on
 the same member, both predicates are emitted and `AND`-ed together — the
@@ -637,7 +634,7 @@ provides a convenient shortcut to pass a dimension and a filter as a
 - `dimension`: Time dimension name.
 - `dateRange`: An array of dates with the following format `YYYY-MM-DD` or in
   `YYYY-MM-DDTHH:mm:ss.SSS` format. Values should always be local and in query
-  `timezone`. Dates in `YYYY-MM-DD` format are also accepted. Such dates are
+  `timezone`. Dates in `YYYY-MM-DD` format are
   padded to the start and end of the day if used in start and end of date range
   interval accordingly. Please note that for timestamp comparison, `>=` and `<=`
   operators are used. It requires, for example, that the end date range date
