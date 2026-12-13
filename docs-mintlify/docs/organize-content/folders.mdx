@@ -1,6 +1,6 @@
 ---
 title: Folders
-description: Organize workbooks, dashboards, and explorations into a hierarchical folder structure for easy navigation and access control.
+description: Group workbooks, dashboards, and explorations into folders to find them faster and share them together.
 ---
 
 Folders group workbooks, dashboards, and explorations on the **Workspace**
@@ -31,7 +31,7 @@ rename the folder.
 
 ## Nesting folders
 
-Folders nest up to **10 levels** deep:
+Folders nest up to 10 levels deep:
 
 ```text
 Workspace (root)
@@ -69,9 +69,9 @@ of them.
 
 Some folders above an item you can open may be hidden from you, for example
 when you own it and someone moved it into a folder you can't access.
-[Folder visibility][ref-folder-visibility] says which folders you can see. A
-hidden folder shows in the path as an unnamed **…** that isn't a menu, and the
-**…** menu leaves it out.
+[Folder visibility][ref-folder-visibility] says which folders you can see.
+Hidden folders show in the path as an unnamed **…** that isn't a menu, one for
+several in a row, and the **…** menu leaves them out.
 
 The path doesn't show on [embedded dashboards](/embedding/iframe/dashboards),
 for workbooks in the [Trash][ref-trash], or in
@@ -137,9 +137,9 @@ actions you can apply to all of them at once:
 - **Share** grants access to every selected item. See
   [Sharing several items at once][ref-sharing-several].
 - **Move** moves every selected item into one folder, or to the workspace root.
-- **Delete** works as [deleting a folder](#deleting-folders) does, for every
-  selected item. A selected dashboard takes its whole workbook to the
-  [Trash][ref-trash]. Folders and explorations are deleted permanently, so Cube
+- **Delete** moves selected workbooks to the [Trash][ref-trash], and a selected
+  dashboard takes its whole workbook with it. Folders and explorations are
+  deleted permanently, as when you [delete a folder](#deleting-folders), so Cube
   asks you to confirm when the selection includes one.
 
 Click **✕** in the bar to clear the selection. If an action fails on some of
@@ -219,7 +219,8 @@ the Excel or Google Sheets chat pane, an MCP client, or the
 [Platform API](/api-reference/folders/delete-a-folder). These delete only the
 folder itself, and its workbooks, dashboards, and explorations move to the
 workspace root. There, they lose the access that came from this folder and the
-folders above it. A folder with subfolders can't be deleted this way.
+folders above it. A folder with subfolders can't be deleted this way. These
+paths don't check your role: see [Limitations](#limitations).
 
 ## Folder permissions
 
@@ -239,10 +240,11 @@ access, see [Share content][ref-sharing].
 
 - Deleting a folder through Analytics Chat, the chat pane in Excel or Google
   Sheets, an MCP client, or the Platform API checks only that you have **Full
-  access** to the folder, not that your role can delete workbooks. So a Viewer
-  with **Full access** to a folder can move its workbooks to the workspace root,
-  where people lose the access they had through the folder. Give **Full
-  access** to a folder only to people who may move everything inside it.
+  access** (**manage** in the Platform API) to the folder, not that your role
+  can delete workbooks. So a Viewer with **Full access** to a folder can move
+  its workbooks to the workspace root, where people lose the access they had
+  through this folder and the folders above it. Give **Full access** to a
+  folder only to people who may move everything inside it.
 
 [ref-sharing]: /docs/organize-content/sharing
 [ref-folder-visibility]: /docs/organize-content/sharing#folder-visibility

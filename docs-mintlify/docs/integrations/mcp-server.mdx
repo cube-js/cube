@@ -633,10 +633,9 @@ The MCP server exposes the tools below, grouped by purpose.
 
 Every tool runs as the authenticated user. Queries respect the same
 [permissions][ref-roles] as the rest of Cube, including row-level security. Deleting a
-[workspace folder][ref-folders] is a [known limitation][ref-folders-limitations]: through
-[`deleteFolder`](#dashboard-authoring) or the agent behind [`chat`](#deployments-and-chat),
-it checks your access to the folder but not whether your role can delete the
-workbooks inside it.
+[workspace folder][ref-folders] through [`deleteFolder`](#dashboard-authoring) or the agent
+behind [`chat`](#deployments-and-chat) checks only that you have **Full access** to the
+folder, not that your role can delete workbooks. See [Limitations][ref-folders-limitations].
 
 ### Read and write tools
 
