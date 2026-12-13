@@ -93,6 +93,12 @@ role's **license tier**. A user's tier is the highest Base role among all of the
 | Explorer  | Viewer's work, plus creating and editing workbooks and running queries. |
 | Developer | Explorer's work, plus editing the data model.                          |
 
+The tier gates features, such as creating a workbook (Explorer) or editing an
+agent (Developer). It doesn't gate deployment actions, such as **Edit data
+model**: an action a policy grants works at any tier. The role builder keeps
+the two in line by [raising the Base role to
+Developer](#auto-bump-to-developer) when you grant an action that needs it.
+
 <Frame>
   <img
     className="block dark:hidden"
@@ -146,8 +152,6 @@ and Explorer. Uncheck that action to unlock them.
 </Frame>
 
 ### Global permissions
-
-Check any number of global permissions on the **Global permissions** card.
 
 <Frame>
   <img
@@ -411,8 +415,8 @@ See [Manage users][ref-manage-users] for the user's other settings.
 
 Provision roles from a script or CI with the [Cube CLI][ref-cli-roles] or the
 [Platform API][ref-api-roles]. For example, a pipeline that creates a deployment
-can grant a team access to it in the same run. Both need an admin. From a
-script or CI, use an admin's [account-wide API key][ref-api-auth]: a key scoped
+can grant a team access to it in the same run. Only admins can use either.
+Authenticate with an admin's [account-wide API key][ref-api-auth]: a key scoped
 to specific deployments answers `403`.
 
 The API takes a flat list of policies instead of the builder's cards:
@@ -507,10 +511,9 @@ The API checks the request, not the role builder's rules:
   role that carries one. A user whose only role has none has no license tier and
   can't sign in.
 - **Tier:** not checked against the actions when you save the role. A lower
-  tier doesn't block an action a policy grants, such as **Edit data model**.
-  Features tied to a tier still check it: creating a workbook needs Explorer,
-  and editing an agent needs Developer. Send `AIBIDevelop` when the role grants
-  any deployment action outside the [eleven the role builder allows at any
+  tier gates features but not the actions a policy grants (see [Base
+  role](#base-role)). Send `AIBIDevelop` when the role grants any deployment
+  action outside the [eleven the role builder allows at any
   tier](#auto-bump-to-developer), so the tier matches what the builder would
   save. Otherwise, send the tier its holders need. The builder shows a lower
   tier as sent, but sets it to Developer as soon as you grant a Developer-only
@@ -594,8 +597,7 @@ full lists.
 
 ### Base role actions (Global)
 
-As a custom role's Base role, the action sets the license tier. See [Base
-role](#base-role) for what each tier licenses.
+See [Base role](#base-role) for what each tier licenses.
 
 | API name        | Label     |
 | --------------- | --------- |
