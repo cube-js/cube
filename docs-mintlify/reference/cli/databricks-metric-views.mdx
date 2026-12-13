@@ -17,7 +17,8 @@ a deployment, and promote a build you tested in a staging schema to production.
 Every command takes the deployment id and the data source name, such as `default`. `--target`
 picks a [publication target](/docs/integrations/databricks-metric-views#publish-to-staging-then-production),
 such as `staging` or `production`. It defaults to `default`, except on `target delete`, where it's
-required. `dbx-mv run` and `dbx-mv cancel` find a run by its id, so they take no `--target`.
+required. `dbx-mv targets` lists every target, and `dbx-mv run` and `dbx-mv cancel` find a run
+by its id, so these three take no `--target`.
 
 ## Prerequisites
 

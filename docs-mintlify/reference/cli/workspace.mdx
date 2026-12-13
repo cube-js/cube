@@ -535,9 +535,17 @@ they are.
 cube notifications update DEPLOYMENT_ID NOTIFICATION_ID -d '{"isEnabled": false}'
 ```
 
+<Warning>
+
+Pausing can't be undone. A paused schedule stays paused for everyone. To stop
+one person's deliveries, remove them with
+[`notifications recipients remove`](#notifications-recipients-remove) instead.
+
+</Warning>
+
 | Option | Description |
 | --- | --- |
-| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Update a scheduled notification](/api-reference/notifications/update-a-scheduled-notification). |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Update a scheduled notification](/api-reference/notifications/update-a-scheduled-notification). Cube accepts only `{"isEnabled": false}` and answers `403` to any other body. |
 
 ### `notifications delete`
 

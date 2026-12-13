@@ -89,7 +89,7 @@ cube data-model disable-branch DEPLOYMENT_ID my-branch
 Tests send queries to `DEPLOYMENT_URL/dev-mode/BRANCH/cubejs-api/v1`, where
 `DEPLOYMENT_URL` is the `deploymentUrl` that `cube deployments get DEPLOYMENT_ID --json`
 prints. `cube environments list DEPLOYMENT_ID --type staging --json` prints this URL and
-the SQL API credentials of each enabled branch. The **ENABLED** column of
+the SQL API host, port and database of each enabled branch. The **ENABLED** column of
 `cube data-model branches DEPLOYMENT_ID` shows which branches are enabled.
 
 ## Commands

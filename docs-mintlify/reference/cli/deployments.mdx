@@ -62,15 +62,22 @@ cube deployments token DEPLOYMENT_ID
 
 `--wait` returns when the build finishes and exits non-zero if it fails. The deployment then rolls
 the build out, and queries can reach the previous build until `deploymentStatus` in
-[`build-status`](#deployments-build-status) is `Deployed`. Use the token with the deployment's
-[REST (JSON) API](/reference/core-data-apis/rest-api).
+[`build-status`](#deployments-build-status) is `Deployed`. Before you query or test the new
+build, wait for that too:
+
+```bash
+timeout 10m sh -c 'until [ "$(cube deployments build-status DEPLOYMENT_ID --json | jq -r .deploymentStatus)" = Deployed ]; do sleep 10; done'
+```
+
+Use the token with the deployment's [REST (JSON) API](/reference/core-data-apis/rest-api).
 
 </Step>
 
 </Steps>
 
-In CI, run only `cube deploy` and `build-status --wait`, authenticated with an
-[API key](/admin/account-billing/api-keys) (see [Log in](/reference/cli#log-in)).
+In CI, run `cube deploy` and `build-status --wait`, and the `deploymentStatus` wait if the job
+queries the new build. Authenticate with an [API key](/admin/account-billing/api-keys) (see
+[Log in](/reference/cli#log-in)).
 
 ## Import a project from GitHub
 
@@ -205,8 +212,9 @@ cube deployments get DEPLOYMENT_ID
 
 ### `deployments create` {#deployments-create}
 
-Creates a deployment with an empty starter project and starts its first build. It prints the new
-deployment, including its `id`.
+Creates a deployment and prints it, including its `id`. By default, the deployment starts from an
+empty starter project and builds it. With `creationMethod` set to `github`, it starts empty and
+builds once you [connect a repository](#import-a-project-from-github).
 
 ```bash
 cube deployments create --name my-deployment --region aws-us-east-1-2
