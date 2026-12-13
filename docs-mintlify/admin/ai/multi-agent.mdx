@@ -379,11 +379,11 @@ ORDER BY 1
 ```
 
 You can also put the files in a folder named after the space:
-`agents/rules/<space-name>/` or `agents/certified_queries/<space-name>/`. A file
-there belongs to that space without a `space` property. The folder name must
-match a declared space, in any letter case. A file with no `space` property and
-no matching folder belongs to the `auto` space, which only Auto uses, with no
-warning.
+`agents/rules/<space-name>/`, `agents/certified_queries/<space-name>/` or
+`agents/skills/<space-name>/`. A file there belongs to that space without a
+`space` property. The folder name must match a declared space, in any letter
+case. A file with no `space` property and no matching folder belongs to the
+`auto` space, which only Auto uses, with no warning.
 
 To list rules, certified queries or skills in `agents/config.yml` instead, put
 them under the space's `rules`, `certified_queries` or `skills` key.
@@ -465,9 +465,9 @@ and pick its **Scope**: **Global (all deployments)**, the default, or one
 deployment.
 
 A space created this way has no entry in the configuration and no agents.
-Create one to pick a space's name and scope yourself: then
+Create a space by hand when you want to pick its name and scope yourself. Then
 [link it](#link-an-existing-space-to-the-configuration) to a `spaces` entry
-before you reconcile, and reconciliation uses it instead of creating a space.
+before you reconcile, so reconciliation uses it instead of creating a space.
 
 {/* TODO: screenshot — Create space dialog with the Name field and the Scope picker set to Global (all deployments) */}
 
