@@ -6,15 +6,16 @@ description: Choose a memory mode for the agent, see what its memories can hold,
 The agent keeps memories of the requests it has answered, so it can answer
 similar questions the same way without working out the data model again. You
 choose with the `memory_mode` property whether all users of a space share these
-memories, each user keeps their own, or the agent keeps none. Agents in other
-Cube accounts never read your memories, and agents read only the memories of
-their own [space](/admin/ai/multi-agent#spaces).
+memories, each user keeps their own, or the agent neither reads nor writes
+them. Agents in other Cube accounts never read your memories, and agents read
+only the memories of their own [space](/admin/ai/multi-agent#spaces).
 
 ## What memories contain
 
 This section covers query memories. When the [Memory page](#memory-page)
 preview is active for your account, agents keep Markdown files instead of query
-memories in chats in Cube. Chats through the
+memories in chats in the Cube interface, including Analytics Chat embedded with
+[signed embedding](/embedding/iframe/auth/signed). Chats through the
 [Chat API](/reference/embed-apis/chat-api),
 [MCP](/docs/integrations/mcp-server) and Slack keep query memories.
 
@@ -76,15 +77,17 @@ security, use `user` mode.
 Changing the mode doesn't move or delete memories. `user` mode doesn't read
 the query memories written in `space` mode, and `space` mode doesn't read the
 query memories written in `user` mode. Switch back, and the agent uses them again.
-To remove the query memories that `disabled` keeps, [delete
-them](#deleting-memories) on the space's page.
+In a multi-agent setup, you can [delete](#deleting-memories) the query
+memories that `disabled` keeps on the space's page. Auto's can't be deleted
+(see [Limitations](#limitations)).
 
 ## How memories are isolated
 
 Each query memory is stored with your account, its space and, in `user` mode,
-its user. Every read, write and delete is filtered by them. The account and the
-user come from the token Cube signs for the session, and the space from the
-configuration of the agent the user chats with, never from what the user types:
+its user. Every read and write is filtered by them, and every delete by the
+account and the space. The account and the user come from the token Cube signs
+for the session, and the space from the configuration of the agent the user
+chats with, never from what the user types:
 
 - **Account.** The agents of one Cube account never read the memories of
   another.
@@ -97,18 +100,15 @@ configuration of the agent the user chats with, never from what the user types:
   setup keeps too. Auto uses the `auto` space, and every deployment of your
   account shares that space's memories.
 - **User.** In `user` mode, each user reads only the query memories written
-  from their own chats.
-
-Users of [signed embedding](/embedding/iframe/auth/signed) are separate users,
-one per `externalId`.
+  from their own chats. With [signed embedding](/embedding/iframe/auth/signed),
+  each `externalId` is a separate user.
 
 ## Deleting memories
 
 To delete the query memories of a space, an admin opens the space's page under
 **Spaces** in Admin and clicks **Delete memories**. This deletes the query
 memories of every user, written in any mode, and can't be undone. For a global
-space, this covers every deployment that uses it. See
-[Delete memories](/admin/ai/multi-agent#delete-memories).
+space, this covers every deployment that uses it.
 
 {/* TODO: screenshot — space page in Admin with the Delete memories button */}
 
