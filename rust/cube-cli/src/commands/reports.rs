@@ -105,7 +105,11 @@ enum Cmd {
         /// Report id
         report: i64,
     },
-    /// Re-run a report's query
+    /// Mark a report as refreshed, without running its query
+    ///
+    /// Sets the report's refreshedAt to now and refreshedBy to you. The
+    /// spreadsheet add-ins call this after they write fresh results into a
+    /// sheet.
     Refresh {
         /// Deployment id
         deployment: i64,
@@ -262,7 +266,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             if ctx.json {
                 output::print_json(&res);
             } else {
-                output::success(&format!("Refreshed report {report}"));
+                output::success(&format!("Marked report {report} as refreshed"));
             }
         }
         Cmd::ConnectWorkbook {
