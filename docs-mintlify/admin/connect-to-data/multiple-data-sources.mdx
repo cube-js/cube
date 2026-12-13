@@ -230,8 +230,11 @@ Variables that tune a data source take the prefix too, such as
 the `analytics` data source.
 
 The query timeout, [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout] without
-the prefix, applies to every data source. With the prefix, it can only make
-the timeout shorter for one data source: see
+the prefix, applies to every data source. Some drivers of a named data source,
+such as Postgres, Snowflake and BigQuery, also read
+`CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, which defaults to `10m`. A query to that
+data source stops at whichever timeout is shorter. To let it run longer than 10
+minutes, raise both variables: see
 [Limitations](/docs/data-modeling/configuration#limitations).
 
 A data source can also build its pre-aggregations over a connection of its
