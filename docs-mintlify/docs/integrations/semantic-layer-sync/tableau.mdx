@@ -4,21 +4,22 @@ description: Publish your Cube data model to Tableau Cloud or Tableau Server as 
 hidden: true
 ---
 
-[Semantic Layer Sync][ref-sls] publishes the cubes and views of your data model
-to [Tableau](https://www.tableau.com) as data sources that query Cube through
-the [SQL API][ref-sql-api]. You can use it so that Tableau users build workbooks
-on the same measures and dimensions as the rest of Cube, and each change to the
-data model reaches Tableau without manual edits.
-
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
+[Semantic Layer Sync][ref-sls] publishes the cubes and views of your data model
+to [Tableau](https://www.tableau.com) as data sources that query Cube through
+the [SQL API][ref-sql-api]. You can use it so that Tableau users build workbooks
+on the same measures and dimensions as the rest of Cube, and each change to the
+data model reaches Tableau without manual edits.
+
 Semantic Layer Sync works with Tableau Cloud, Tableau Server, and Tableau
 Desktop. For Tableau Cloud and Tableau Server, Cube publishes the data sources
-for you. For Tableau Desktop, you download them as files.
+for you. In Tableau Desktop, you open the published data sources, or download
+them as files.
 
 ## Prerequisites
 
@@ -57,8 +58,8 @@ file: it stores the secret as an encrypted environment variable of your
 deployment, such as `CUBE_SLS_TABLEAU_CLOUD_PERSONAL_ACCESS_TOKEN_SECRET`, and
 the configuration reads it from there.
 
-Commit and push your changes to the production branch to make the sync
-[run on each build][ref-sls-running].
+Then commit the sync and [merge or publish it][ref-dev-mode-publish] to the
+production branch to make the sync [run on each build][ref-sls-running].
 
 ### Tableau Cloud
 
@@ -309,7 +310,9 @@ config: {
 ## Configuration options
 
 These are the options of a Tableau sync's `config` object. Set `type` to
-`tableau-cloud` for Tableau Cloud and to `tableau` for Tableau Server.
+`tableau-cloud` for Tableau Cloud, to `tableau` for Tableau Server, and to
+`tableau-desktop` for Tableau Desktop. A Tableau Desktop sync doesn't sign in to
+Tableau, so it needs none of the connection options.
 
 | Option | Description |
 | --- | --- |
@@ -362,6 +365,7 @@ trusted certificate, so this doesn't happen there.
 [ref-sls-dap]: /docs/integrations/semantic-layer-sync#data-access-policies
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-dev-mode-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
 [ref-support]: /admin/account-billing/support
 [ref-env-vars]: /admin/deployment#environment-variables
 [ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
