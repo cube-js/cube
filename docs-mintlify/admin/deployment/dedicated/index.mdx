@@ -86,7 +86,8 @@ In the **Path-based routing** section, set **Domain override** and **SQL
 domain override** if your clients reach the region's APIs on hostnames in your
 own domain, such as `cube.example.com` and `sql.cube.example.com`. Cube puts
 these hostnames in the Cube UI's API calls, in Semantic Layer Sync configs and
-in API connection details, for every deployment in the region. So set them only
+in API connection details, for every deployment in the region, except the HTTP
+endpoints of a deployment with a custom domain. So set them only
 once the hostnames resolve and are reachable from your users' networks. See
 [Private API connectivity on AWS][ref-aws-private-api-domains] for how to
 choose them, and

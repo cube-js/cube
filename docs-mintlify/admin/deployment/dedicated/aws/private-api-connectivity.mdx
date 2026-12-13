@@ -37,11 +37,12 @@ sources privately, see [AWS PrivateLink][ref-private-link].
 The Cube UI is served from your account's public URL, such as
 `https://<your-account>.cubecloud.dev`, and needs no private connectivity. API
 calls go to the data plane in your region: REST (JSON) and GraphQL API queries
-from your applications, SQL API connections from BI tools, the
-[Chat API][chat-api], and the queries that the Cube UI sends from your users'
-browsers while it renders charts and dashboards. In some regions, the Cube UI
-sends its queries through Cube instead (see
-[Regions where Cube Network is required](#regions-where-cube-network-is-required)).
+from your applications, SQL API connections from BI tools, and the queries that
+the Cube UI sends from your users' browsers while it renders charts and
+dashboards. In some regions, the Cube UI sends its queries through Cube instead
+(see [Regions where Cube Network is required](#regions-where-cube-network-is-required)).
+The [Chat API][chat-api] goes to your region only in some regions (see
+[How requests reach a deployment](#how-queries-are-routed)).
 
 Each region publishes two [VPC endpoint services][aws-endpoint-service], one for
 the HTTP APIs and one for the SQL API. You create an
@@ -68,10 +69,11 @@ by the path:
 https://<hostname>/deployment/<deployment-slug>/cubejs-api/v1/...
 ```
 
-Every HTTP endpoint takes the `/deployment/<deployment-slug>` prefix, such as
-[`/livez`][ref-livez] at `/deployment/<deployment-slug>/livez` and the
-[GraphQL API][ref-graphql] at `/deployment/<deployment-slug>/cubejs-api/graphql`.
-This query calls [`/v1/load`][ref-load]:
+Every HTTP endpoint except the Chat API's takes the
+`/deployment/<deployment-slug>` prefix, such as [`/livez`][ref-livez] at
+`/deployment/<deployment-slug>/livez` and the [GraphQL API][ref-graphql] at
+`/deployment/<deployment-slug>/cubejs-api/graphql`. This query calls
+[`/v1/load`][ref-load]:
 
 ```bash
 curl https://cube.example.com/deployment/thirsty-raccoon/cubejs-api/v1/load \
@@ -83,6 +85,15 @@ curl https://cube.example.com/deployment/thirsty-raccoon/cubejs-api/v1/load \
 The SQL API listens on port 5432 and picks the deployment by the database name
 in the connection, not by the hostname. Use the user, password and database
 from the SQL API credentials.
+
+Depending on the region, the [Chat API][chat-api] runs in your region or in
+Cube's control plane. To see which, check its URL on the **Chat API** tab under
+**Settings → API credentials**. If the URL starts with the region's HTTP
+hostname followed by `/ai`, such as
+`https://cube.example.com/ai/api/v1/public/...`, Chat API calls use the same
+VPC endpoint, DNS record and **Domain override** as the other HTTP APIs. If it
+points at a `cubecloud.dev` host, Chat API calls go to Cube's public endpoint
+over the internet and don't use PrivateLink.
 
 You can see the REST (JSON) API endpoint of a deployment's environment, with
 the deployment slug, and its SQL API credentials under
@@ -427,11 +438,7 @@ the public endpoints.
 
 Cube gives out these hostnames as soon as you save them, so set them only once
 they pass [the checks above](#verifying-connectivity) from your VPCs and your
-users' networks.
-Otherwise, every client that uses these hostnames fails to connect: Semantic
-Layer Sync configs, applications that use the endpoints under **Settings → API
-credentials** and, unless Cube Network is required in your region, the Cube UI
-for every user.
+users' networks. Otherwise, every client in the list above fails to connect.
 
 ## Verify the connection
 
@@ -454,12 +461,13 @@ If a check fails:
 
 ## Turn off the public endpoints
 
-Once every client that connects to your hostnames works over PrivateLink, you
-can ask [Cube support][ref-support] to turn off the public HTTP and SQL API
-endpoints of your region. These clients are your applications, BI tools and SQL
-clients, embedded analytics, and the Cube UI unless
-[Cube Network is required](#regions-where-cube-network-is-required) in your
-region.
+Once every client works over PrivateLink, you can ask
+[Cube support][ref-support] to turn off the public HTTP and SQL API endpoints of
+your region. Every client means your applications, BI tools and SQL clients,
+embedded analytics, the Cube UI unless
+[Cube Network is required](#regions-where-cube-network-is-required), and the
+HTTP clients of any deployment with a
+[custom domain](#configuring-the-private-domain).
 
 ## Troubleshooting
 
@@ -470,11 +478,11 @@ the Cube API** while `curl` from your VPC works, the user's browser can't reach
 your HTTP hostname, or blocks the call to it. If `curl` from your VPC fails
 too, see [`curl` from your VPC fails](#curl-from-your-vpc-fails) first.
 
-If charts don't load on a page that embeds Cube, follow the same steps, and
-find the failed request on the **Network** tab in DevTools.
+If charts don't load on a page that embeds Cube, follow the same steps.
 
 In a region where [Cube Network is required](#regions-where-cube-network-is-required),
 the Cube UI doesn't connect to your hostnames, so these steps don't apply to it.
+If the Cube UI shows this notice there, contact [Cube support][ref-support].
 
 {/* TODO: screenshot — "Can't reach the Cube API" notice with Show details expanded, showing the Endpoint and Failure lines */}
 
