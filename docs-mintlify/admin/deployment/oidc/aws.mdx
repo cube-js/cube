@@ -25,8 +25,8 @@ them give that role access to [Athena](#athena), [Redshift](#redshift) or an
 - OIDC is enabled for your tenant, and it has an `AWS` token config under
   **Admin → OIDC** (see [Enabling OIDC for your tenant][ref-oidc-enable]).
 - Your AWS user can create IAM OIDC providers and IAM roles.
-- Your issuer URL, shown as **Issuer URL** under **Admin → OIDC**. It's
-  usually `https://<tenant-name>.cubecloud.dev`, and this page writes it that
+- Your issuer URL. In **Admin → OIDC**, expand **Issuer and federation
+  setup** to see it under **Issuer URL**. It's usually `https://<tenant-name>.cubecloud.dev`, and this page writes it that
   way. If yours differs, use its host wherever this page has
   `<tenant-name>.cubecloud.dev`.
 
@@ -299,16 +299,14 @@ credentials.
 ## S3 export bucket
 
 With an [export bucket][ref-export-bucket], the data source unloads
-pre-aggregation data to S3, and Cube reads it from there. Cube reads the bucket
-with an IAM role, so you store no access keys for it.
+pre-aggregation data to S3, and Cube reads it from there with an IAM role
+instead of access keys.
 
 <Steps>
   <Step title="Grant the deployment's role access to the bucket">
-    Add this policy to the role in `AWS_ROLE_ARN`. Cube lists
-    and reads the bucket with this role, and Athena and ClickHouse also write
-    to it with this role. If you set
-    [`CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`](#athena), add the policy to that role
-    instead: Athena writes the bucket and Cube reads it with that role.
+    Add this policy to the role in `AWS_ROLE_ARN`. If you set
+    [`CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`](#athena), add it to that role
+    instead.
 
     ```json
     {
@@ -346,8 +344,6 @@ with an IAM role, so you store no access keys for it.
     ```
   </Step>
   <Step title="Let the data source write to the bucket">
-    What the data source needs to write to the bucket depends on the data
-    source:
 
     | Data source | What to set |
     | --- | --- |
@@ -623,13 +619,27 @@ what it's for.
 Click **Test connection** in the data source settings or in **Settings →
 Pre-aggregation storage**: Cube assumes the role and shows any AWS error.
 
+Monitoring integrations and Bedrock have no such check. For monitoring
+integrations, the AWS errors appear in the
+[Vector agent's logs][ref-vector-agent-logs]. For Bedrock, a role that Cube
+can't assume makes the chat fail with an error the first time the agent calls
+the model.
+
 | Error | Cause and fix |
 | --- | --- |
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The trust policy doesn't admit the token. Compare its `sub` condition with the deployment, the component, and the [subject claim format](#step-3-build-the-trust-policy), and remove any `sts:ExternalId` condition. |
-| `Incorrect token audience` | The OIDC provider in AWS doesn't list `sts.amazonaws.com` as an audience. Add it to the provider. |
+| `Incorrect token audience` | The OIDC provider in AWS doesn't list `sts.amazonaws.com` as an audience. Add it, as shown below the table. |
 | `No OpenIDConnect provider found in your account` | This AWS account has no provider for your issuer URL, or the provider's URL differs from it. [Register the provider](#step-1-register-cube-as-an-oidc-provider-in-aws) with your issuer URL. |
 | `OpenIDConnect provider's HTTPS certificate doesn't match configured thumbprint` | The provider's thumbprints don't match the certificates your issuer URL serves now. Replace them, as shown below the table. |
 | `Couldn't retrieve verification key from your identity provider` | AWS couldn't fetch your issuer's signing keys. Retry in a few minutes. |
+
+To add the missing audience to the provider:
+
+```bash
+aws iam add-client-id-to-open-id-connect-provider \
+  --open-id-connect-provider-arn arn:aws:iam::<aws-account-id>:oidc-provider/<tenant-name>.cubecloud.dev \
+  --client-id sts.amazonaws.com
+```
 
 To replace a stale thumbprint, get the thumbprint of your issuer URL's
 certificate as [AWS describes][aws-docs-thumbprint], then set it on the
@@ -653,6 +663,7 @@ AWS CloudTrail records each `AssumeRoleWithWebIdentity` call with the token's
   [Integration with Amazon CloudWatch][ref-cloudwatch]).
 
 [ref-oidc-overview]: /admin/deployment/oidc
+[ref-vector-agent-logs]: /admin/monitoring/monitoring-integrations#vector-agent-logs
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-sub-editor]: /admin/deployment/oidc#subject-claim-format
 [ref-cube-cloud-region]: /admin/deployment/infrastructure#what-is-a-cube-cloud-region
