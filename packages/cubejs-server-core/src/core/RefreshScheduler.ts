@@ -1156,14 +1156,11 @@ export class RefreshScheduler {
     tableNames: Set<string>,
     preAggregations: ManualBuildPreAggregation[],
     deadline: number,
-  }>();
+  }[]>();
 
   /**
-   * Checks the refresh groups of a manual build that outlasted the wait once no build of its tables
-   * is left in the queue of a data source it builds in. Matches tables, not the request ID: the
-   * queue keeps one item per build, with the ID of the request that queued it first. A build with
-   * the same context, time zones and data sources joins a running watch instead of reading the
-   * queue again.
+   * Matches tables, not the request ID: the queue keeps one item per build, with the ID of the
+   * request that queued it first.
    */
   protected async updateRefreshGroupsAfterQueue(
     context: RequestContext,
@@ -1180,47 +1177,52 @@ export class RefreshScheduler {
     ));
     const dataSources = R.uniq(descriptions.map(({ dataSource }) => dataSource || 'default')).sort();
     const key = JSON.stringify([context.securityContext, [...timezones].sort(), dataSources]);
-    const deadline = Date.now() + this.manualBuildQueueTimeout;
+    const build = {
+      tableNames: new Set(descriptions.map(({ tableName }) => tableName)),
+      preAggregations,
+      deadline: Date.now() + this.manualBuildQueueTimeout,
+    };
 
+    // Builds with the same key share the queue reads, and each is checked once its own tables leave
     const running = this.manualBuildQueueWatches.get(key);
     if (running) {
-      descriptions.forEach(({ tableName }) => running.tableNames.add(tableName));
-      running.preAggregations.push(...preAggregations);
-      running.deadline = deadline;
+      running.push(build);
       return;
     }
 
-    const watch = {
-      tableNames: new Set(descriptions.map(({ tableName }) => tableName)),
-      preAggregations: [...preAggregations],
-      deadline,
-    };
-    this.manualBuildQueueWatches.set(key, watch);
+    const builds = [build];
+    this.manualBuildQueueWatches.set(key, builds);
 
     try {
-      while (Date.now() < watch.deadline) {
+      while (builds.length) {
         await pausePromise(this.manualBuildQueuePollInterval);
 
+        let queuedTableNames: Set<string> | null = null;
         try {
-          const queues = await Promise.all(dataSources.map(dataSource => orchestratorApi.getPreAggregationQueueStates(dataSource)));
-          if (!queues.flat().some(({ query }) => watch.tableNames.has(query?.newVersionEntry?.table_name))) {
-            break;
-          }
+          const queues = await Promise.all(dataSources.map(dataSource => orchestratorApi.getPreAggregationQueueQueryDefs(dataSource)));
+          queuedTableNames = new Set(queues.flat().map(({ query }) => query?.newVersionEntry?.table_name));
         } catch (e: any) {
-          // A failed read says nothing about the build: keep waiting, as this is its only check
+          // A failed read says nothing about the builds: keep waiting, as this is their only check
           this.serverCore.logger('Refresh Group Snapshot Error', {
             error: e.stack || e.toString(),
             securityContext: context.securityContext,
             requestId: context.requestId,
           });
         }
+
+        const now = Date.now();
+        const ended = builds.filter(({ tableNames, deadline }) => now >= deadline || (
+          queuedTableNames && ![...tableNames].some(tableName => queuedTableNames!.has(tableName))
+        ));
+        ended.forEach(endedBuild => builds.splice(builds.indexOf(endedBuild), 1));
+
+        if (ended.length) {
+          await this.updateRefreshGroupsOfBuild(context, timezones, ended.flatMap(endedBuild => endedBuild.preAggregations));
+        }
       }
     } finally {
-      // Builds that join from here start a watch of their own
       this.manualBuildQueueWatches.delete(key);
     }
-
-    await this.updateRefreshGroupsOfBuild(context, timezones, watch.preAggregations);
   }
 
   /**
