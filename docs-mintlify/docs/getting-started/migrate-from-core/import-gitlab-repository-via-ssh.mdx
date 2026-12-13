@@ -26,12 +26,12 @@ project.
 
 - **The data model and the configuration file** (`cube.js` or `cube.py`) come
   from the repository. Cube reads the data model from `model`. If yours is in
-  `schema`, set `CUBEJS_SCHEMA_PATH` to `schema` in the deployment's
-  [environment variables][ref-env-vars].
+  `schema`, set `CUBEJS_SCHEMA_PATH` to `schema` when you [check the
+  deployment](#check-the-deployment).
 - **The database connection** doesn't: you enter its credentials when you
   [connect your database](#connect-your-database). Add the variables your
-  configuration file or data model reads, such as API keys, to the
-  deployment's [environment variables][ref-env-vars].
+  configuration file or data model reads, such as API keys, when you [check
+  the deployment](#check-the-deployment).
 - **Self-hosting settings** don't apply. Cube runs the API instances, the
   refresh worker and Cube Store for you, so leave out the variables that set
   them up, such as `CUBEJS_DEV_MODE`, `CUBEJS_CUBESTORE_HOST` and
@@ -180,6 +180,12 @@ log:
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
+
+If your data model is in `schema`, or your configuration file or data model
+reads other variables, add them on the deployment's **Settings → Environment
+variables** page (see [Environment variables][ref-env-vars]). Then start a new
+build, so that it uses them: push a change to the branch, or trigger a build as
+described in [Webhook format][ref-webhook-format].
 
 Once the build succeeds, run your first queries in the
 [Playground][ref-playground], or connect your application through the [Core
