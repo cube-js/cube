@@ -23,6 +23,16 @@ next runs update them.
 To connect ThoughtSpot to Cube by hand instead, without syncing the data
 model, see [ThoughtSpot][ref-ts-manual].
 
+## Prerequisites
+
+By default, queries from ThoughtSpot switch to each ThoughtSpot user with
+`SET USER` (see [Access control](#access-control)). The connection logs in as
+the deployment's SQL API user, set in [`CUBEJS_SQL_USER`][ref-sql-user], so
+this user must be able to switch users: set
+[`CUBEJS_SQL_SUPER_USER`][ref-sql-super-user] to the same user name, or allow
+it in [`can_switch_sql_user`][ref-switch-user]. Otherwise `SET USER` fails, and
+so do the queries.
+
 ## Configuration
 
 To create a new sync, choose **ThoughtSpot**:
@@ -42,8 +52,8 @@ two ways, not both:
   `secret_key`. You get it when you enable trusted authentication in
   ThoughtSpot.
 
-If your instance has several Orgs, set `org_id` to the numeric ID of the Org
-to sync to. All of these keys go in the sync's `config`.
+If your instance has several [Orgs][ts-orgs], set `org_id` to the numeric ID
+of the Org to sync to. All of these keys go in the sync's `config`.
 
 Example configuration for ThoughtSpot:
 
@@ -167,14 +177,12 @@ module.exports = {
 
 Queries from ThoughtSpot run as the ThoughtSpot user, so data access policies
 apply to each user: before each query, the connection switches to the user's
-email with `SET USER`. The connection logs in as the deployment's SQL API
-user, set in [`CUBEJS_SQL_USER`][ref-sql-user]. Set
-[`CUBEJS_SQL_SUPER_USER`][ref-sql-super-user] to the same user name, or allow
-this user to switch users in [`can_switch_sql_user`][ref-switch-user]. If it
-can't switch users, `SET USER` fails, and so do the queries.
+email with `SET USER`. This needs the SQL API user to be able to switch users
+(see [Prerequisites](#prerequisites)).
 
 To run all queries as the SQL API user instead, set `useRlsFilters` to `false`
-on the sync, next to `type` and `name`.
+on the sync, next to `type` and `name`. Then the SQL API user doesn't need to
+switch users.
 
 
 [ref-support]: /admin/account-billing/support
@@ -186,3 +194,4 @@ on the sync, next to `type` and `name`.
 [ref-ts-manual]: /admin/connect-to-data/visualization-tools/thoughtspot
 [ts-api]: https://developers.thoughtspot.com/docs/rest-api-reference
 [ts-secret-key]: https://developers.thoughtspot.com/docs/trusted-auth-secret-key
+[ts-orgs]: https://docs.thoughtspot.com/cloud/latest/orgs-overview

@@ -51,20 +51,21 @@ To create a sync, open the IDE, choose **Semantic Layer Sync** in the
 **Integrations** menu and click **Create sync**. A sync is part of the data model, so Cube asks you
 to pick a branch and starts [development mode][ref-dev-mode] on it.
 
-In the wizard, choose the BI tool and enter its credentials. Cube checks the
-connection, then shows the configuration it will add:
+In the wizard, choose the BI tool and enter its credentials:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/index/create-sync-wizard-light.png" alt="Create sync wizard on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/index/create-sync-wizard-dark.png" alt="Create sync wizard on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
 </Frame>
 
-When you click **Create sync**, Cube adds the sync to the `semantic_layer_sync`
+Cube checks the connection, then shows the configuration it will add. When you
+click **Create sync**, Cube adds the sync to the `semantic_layer_sync`
 option of your configuration file. It stores each password or secret as an
 encrypted environment variable of the deployment, such as
 `CUBE_SLS_SUPERSET_PASSWORD`, and the configuration reads it from there.
 
-Commit and push the change to run the sync automatically in production.
+To run the sync automatically in production, commit the change and
+[merge or publish it][ref-dev-mode-publish] to the deploy branch.
 
 ### Configuration
 
@@ -209,13 +210,13 @@ module.exports = {
 
 ## Running syncs
 
-A sync in [development mode][ref-dev-mode] updates a database of its own, so
-the database of the production branch stays as it is.
-
 Syncs run [on every build](#on-build), and can also run
 [on schedule](#on-schedule) or [manually](#manually). A sync that fails, for
 example because the BI tool rejects its credentials, retries up to three times,
 a minute apart.
+
+A sync in [development mode][ref-dev-mode] updates a database of its own, so
+the database of the production branch stays as it is.
 
 ### On build
 
@@ -352,6 +353,7 @@ For other tools, delete the synced database or connection in the BI tool.
 [ref-config-contexts]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-config-schemaversion]: /reference/configuration/config#schema_version
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-dev-mode-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
 [ref-support]: /admin/account-billing/support
 [ref-shared]: /admin/deployment/deployment-types#shared
 [ref-auto-sus]: /admin/deployment/auto-suspension
