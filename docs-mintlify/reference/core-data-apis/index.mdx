@@ -5,9 +5,7 @@ description: "Choose the Core Data API for your tool or application, and see whi
 ---
 
 Core Data APIs let applications and tools query the Cube semantic layer over SQL, MDX,
-REST (JSON), or GraphQL. Use this page to choose an API, and to check which tools show
-each data modeling feature and which authentication methods each API and integration
-supports.
+REST (JSON), or GraphQL.
 
 ## Choose an API
 
@@ -45,7 +43,7 @@ Some data modeling features show only in some tools:
 | --- | --- |
 | [Hierarchies][ref-hierarchies] | [Cube for Excel][ref-cube-cloud-for-excel]<br/>[Cube for Sheets][ref-cube-cloud-for-sheets]<br/>[Workbooks][ref-workbooks]<br/>[Explore][ref-explore]<br/>[Playground][ref-playground] (Cube Core) |
 | Flat [folders][ref-folders] | [Cube for Excel][ref-cube-cloud-for-excel]<br/>[Cube for Sheets][ref-cube-cloud-for-sheets]<br/>[Workbooks][ref-workbooks]<br/>[Explore][ref-explore]<br/>[Playground][ref-playground] (Cube Core) |
-| [Nested folders][ref-nested-folders] | [Workbooks][ref-workbooks]<br/>[Explore][ref-explore]<br/>[Playground][ref-playground] (Cube Core) |
+| [Nested folders][ref-nested-folders] | [Workbooks][ref-workbooks]<br/>[Explore][ref-explore] |
 | [Custom time formats][ref-custom-time-formats] | [Workbooks][ref-workbooks]<br/>[Playground][ref-playground] (Cube Core) |
 
 Tools that show only flat folders flatten nested ones; see [Nesting][ref-nested-folders].
@@ -89,13 +87,11 @@ Use one for tools that can't get a token from your identity provider.
 
 ## Authentication methods
 
-Each API and integration supports a different set of authentication methods:
-
 | Method | Supported in |
 | --- | --- |
 | User name and password | [MDX API][ref-auth-mdx]<br/>[SQL API][ref-auth-sql] |
 | Kerberos and NTLM | [MDX API][ref-auth-mdx] |
-| Personal connection URL (preview) | [MDX API][ref-auth-mdx] |
+| Personal connection URL (preview), for Power BI Desktop | [MDX API][ref-auth-mdx] |
 | Cube account sign-in | [Cube for Excel][ref-auth-excel]<br/>[Cube for Sheets][ref-auth-sheets] |
 | [JSON Web Token][ref-auth-jwt] | [REST (JSON) API][ref-rest-api]<br/>[GraphQL API][ref-graphql-api] |
 | [Personal Core Data API token](#personal-core-data-api-token) | [SQL API][ref-sql-api]<br/>[REST (JSON) API][ref-rest-api] |
