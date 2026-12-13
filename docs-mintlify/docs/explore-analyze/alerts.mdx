@@ -167,8 +167,8 @@ a task's page and its row menu on the **Tasks** tab:
   check** stay as they were.
 - **Check condition** checks the condition now, as a scheduled run would, and
   notifies only if the condition starts to hold. The result shows in **Last
-  check** when the run ends, which can take a few minutes. On a paused alert,
-  see [Limitations](#limitations).
+  check** when the run ends, which can take a few minutes. On a paused
+  dashboard alert, see [Limitations](#limitations).
 
 <Frame>
   <img
@@ -291,8 +291,10 @@ example:
 
 ## Pause or replace an alert {#editing-duplicating-and-deleting}
 
-With **Edit** or **Manage** permission on the workbook, turn off an alert's
-switch to pause it for everyone. To stop only your own emails,
+To pause an alert for everyone, turn off its switch. A dashboard alert needs
+**Edit** or **Manage** permission on the workbook. A task's switch is in its
+row on the **Tasks** tab, and its creator, admins, and users with **Manage all
+scheduled tasks** can turn it off. To stop only your own emails,
 [unsubscribe](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
 To remove an alert, select **Delete** on a
 dashboard alert's card or **Delete alert** in its row menu. For a task, select
@@ -323,8 +325,8 @@ for who can ask.
 
 ## Limitations
 
-- On a paused alert, **Check condition** notifies each time it finds the
-  condition met, not only when the condition starts to hold.
+- On a paused dashboard alert, **Check condition** notifies each time it
+  finds the condition met, not only when the condition starts to hold.
 
 [ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary

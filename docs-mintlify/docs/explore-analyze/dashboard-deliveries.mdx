@@ -174,7 +174,7 @@ schedule's card:
 | Action | Shown on | What it does |
 | --- | --- | --- |
 | **Send now** | A dashboard delivery or an alert | Sends the notification to every person and Slack channel now. On an alert, it doesn't check the condition, and leaves the alert's **Last check** as it was. |
-| **Check condition** | An alert | Checks the condition now, and sends only if the condition starts to hold, as a scheduled run would. |
+| **Check condition** | An alert | Checks the condition now, and sends only if the condition starts to hold, as a scheduled run would. On a paused alert, it sends each time it finds the condition met (see [Limitations](/docs/explore-analyze/alerts#limitations)). |
 | **Run now** | A refresh | Refreshes the dashboard now. It notifies nobody. |
 | **Delete** | Every schedule | Removes the schedule after you confirm. |
 
@@ -188,13 +188,15 @@ stays off.
 </Warning>
 
 Admins can also list, pause, and delete schedules from the
-[Cube CLI](/reference/cli#administration-commands) or the Platform API:
+[Cube CLI](/reference/cli#administration-commands) or the Platform API. To
+list a dashboard's schedules, pass its public id: the part of the dashboard's
+URL after `/dashboard/`.
 
 <Tabs>
   <Tab title="CLI">
 
 ```bash
-cube notifications list <deployment-id> --dashboard <dashboard-id>
+cube notifications list <deployment-id> --dashboard-public-id <public-id>
 cube notifications update <deployment-id> <schedule-id> -d '{"isEnabled": false}'
 cube notifications delete <deployment-id> <schedule-id>
 ```
