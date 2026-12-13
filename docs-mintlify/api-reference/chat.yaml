@@ -9,13 +9,15 @@ info:
     its default agent when Auto is off — from the deployment's Settings → API
     credentials → Chat API tab.
 
-    The deployment-scoped base URL accepts only Cube token authentication; an API
-    key carries no agent, so it cannot resolve the deployment's agent.
+    Both URLs end in `/chat/stream-chat-state`; the base URLs below are the copied
+    URLs without that suffix. The deployment-scoped URL accepts only Cube token
+    authentication.
 servers:
   - url: https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}
     description: >-
-      Agent-scoped base URL — talks to that specific agent. Copy the exact URL from your agent
-      settings (Admin → Agents → Chat API URL). Accepts an API key or a Cube token.
+      Agent-scoped base URL — talks to that specific agent. It is the agent's Chat API URL
+      (Admin → Agents → Chat API URL) without the trailing `/chat/stream-chat-state`. Accepts
+      an API key or a Cube token.
     variables:
       cloudRegion:
         default: gcp-us-central1
@@ -29,8 +31,9 @@ servers:
   - url: https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}
     description: >-
       Deployment-scoped base URL — talks to the deployment's Auto agent, or to its default agent
-      when an admin has turned Auto off. Copy the exact URL from
-      Settings → API credentials → Chat API. Accepts only Cube token authentication, which is
+      when an admin has turned Auto off. It is the Endpoint URL from
+      Settings → API credentials → Chat API without the trailing `/chat/stream-chat-state`.
+      Accepts only Cube token authentication, which is
       disabled by default (Settings → Configuration → Use Cube authentication for Chat and
       embedding APIs).
     variables:
@@ -466,7 +469,9 @@ paths:
         required: true
       responses:
         '204':
-          description: Chat streaming was aborted successfully. The response has no body.
+          description: >-
+            The abort was sent, or the turn had already finished or been aborted. The response
+            has no body.
         '400':
           description: The request body has no `chatId`.
       security:

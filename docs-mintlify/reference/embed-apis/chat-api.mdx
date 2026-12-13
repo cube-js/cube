@@ -42,8 +42,7 @@ then, it links to that setting instead.
 
 {/* TODO: screenshot — Settings → API credentials, Chat API tab with the Endpoint field, with Cube token authentication turned on */}
 
-The second URL accepts only Cube token authentication, because an API key
-doesn't name an agent:
+The second URL accepts only Cube token authentication:
 
 | URL | [API key](#api-key-authentication) | [Cube token](#cube-token-authentication) |
 |---|:---:|:---:|
@@ -198,7 +197,7 @@ and embedding APIs**:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dd61a4bd-d135-4540-996b-d790f7a4682b/-/format/auto/-/quality/smart/chat-api-cube-auth-toggle-dark.png" alt="Deployment configuration with the Use Cube authentication for Chat and embedding APIs toggle" />
 </Frame>
 
-The token's payload must include these claims:
+The token's payload carries these claims:
 
 - `externalId`: the ID of the user of your application. Cube converts it to
   lowercase and trims it, so IDs that differ only in casing are the same user.
@@ -1177,6 +1176,8 @@ HTTP status `200`, as the only line of the response. They cover:
 
 - a missing or invalid credential, or a missing `sessionSettings`;
 - an unknown agent, or a `chatId` that doesn't exist or belongs to another user;
+- an agent whose **Enable Chat API** switch, in its settings in **Admin →
+  Agents**, is off;
 - a rejected `sessionSettings` field;
 - AI turned off for the user. With an API key, that is `allowAi: false` in
   `sessionSettings.settings`, or no `allowAi` while **Allow AI features in
