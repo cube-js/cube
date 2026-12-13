@@ -162,10 +162,10 @@ alongside path-based routing.
 
 ### Option B: Front the endpoint with your own domain and certificate
 
-Put a TLS-terminating proxy in front of the HTTP VPC endpoint: it presents your
-certificate for your hostname, such as `cube.example.com`, and opens a new TLS
-connection to the endpoint on port 443, because Cube's certificates don't cover
-your hostname. Point your SQL hostname straight at the SQL VPC endpoint: a
+Cube's certificates don't cover your hostname, so put a TLS-terminating proxy in
+front of the HTTP VPC endpoint: it presents your certificate for your hostname,
+such as `cube.example.com`, and opens a new TLS connection to the endpoint on
+port 443. Point your SQL hostname straight at the SQL VPC endpoint: a
 TLS-terminating proxy in front of the SQL API breaks the connection.
 
 The steps below use an internal Network Load Balancer (NLB), with the AWS
@@ -343,8 +343,8 @@ analytics.
 
 **For a managed fleet,** grant the permission with a Chrome Enterprise policy
 that lists your Cube UI URL, such as `https://<your-account>.cubecloud.dev`, and
-the origin of each public site that embeds Cube analytics. Users can dismiss the
-prompt, and it comes back for each profile.
+the origin of each public site that embeds Cube analytics. Use a policy rather
+than the prompt, which users can dismiss and which comes back for each profile.
 
 | Chrome version | Policy                                                              |
 | -------------- | ------------------------------------------------------------------- |
@@ -371,6 +371,25 @@ features, such as Analytics Chat, the **AI Engineer Cube Network** switch is
 locked on the same way.
 
 {/* TODO: screenshot — deployment Settings → General with the Cube Network and AI Engineer Cube Network switches locked on and the "required in this region" notes */}
+
+### Check that the hostnames resolve and answer {#verifying-connectivity}
+
+From a host in your VPC or on your corporate VPN, run these checks with your
+hostnames. With option A, use `<cube-region>.cubecloudapp.dev` and the SQL API
+host under **Settings → API credentials**.
+
+```bash
+# The SQL hostname resolves to the SQL VPC endpoint. The HTTP hostname
+# resolves to the HTTP VPC endpoint (option A) or to your NLB (option B).
+dig +short cube.example.com
+dig +short sql.cube.example.com
+
+# The HTTP API answers for a deployment
+curl -v https://cube.example.com/deployment/<deployment-slug>/livez
+
+# The SQL API answers, with the SQL API credentials
+psql "host=sql.cube.example.com port=5432 user=<user> dbname=<database> sslmode=require" -c "select 1;"
+```
 
 ## Set the hostnames in Cube {#configuring-the-private-domain}
 
@@ -405,31 +424,15 @@ HTTP traffic on PrivateLink, ask [Cube support][ref-support] before you turn off
 the public endpoints.
 
 Cube gives out these hostnames as soon as you save them, so set them only once
-they resolve and are reachable from your VPCs and your users' networks.
+they pass [the checks above](#verifying-connectivity) from your VPCs and your
+users' networks.
 Otherwise, clients that connect directly fail. Unless Cube Network is required
 in your region, that includes the Cube UI for every user.
 
-## Verify the connection {#verifying-connectivity}
+## Verify the connection
 
-From a host in your VPC or on your corporate VPN, run these checks with your
-hostnames. With option A, use `<cube-region>.cubecloudapp.dev` and the SQL API
-host under **Settings → API credentials**.
-
-```bash
-# The SQL hostname resolves to the SQL VPC endpoint. The HTTP hostname
-# resolves to the HTTP VPC endpoint (option A) or to your NLB (option B).
-dig +short cube.example.com
-dig +short sql.cube.example.com
-
-# The HTTP API answers for a deployment
-curl -v https://cube.example.com/deployment/<deployment-slug>/livez
-
-# The SQL API answers, with the SQL API credentials
-psql "host=sql.cube.example.com port=5432 user=<user> dbname=<database> sslmode=require" -c "select 1;"
-```
-
-Then, from a laptop on the VPN, open a dashboard in the Cube UI and a page of
-your application with embedded analytics.
+From a laptop on the VPN, open a dashboard in the Cube UI and a page of your
+application with embedded analytics.
 
 ## Turn off the public endpoints
 
@@ -492,8 +495,11 @@ the Cube UI doesn't connect to your hostnames, so these steps don't apply to it.
       check that your proxy presents a certificate for the hostname in
       **Domain override**, signed by a CA the user's machine trusts.
     - **Cube answers, even with an error such as an authorization error:** the
-      network path works. If the Cube UI still fails, find the failed request in
-      DevTools, as in the previous step, and read its error.
+      network path works, so the browser is most likely blocking the call from
+      the Cube UI. Check for `ERR_BLOCKED_BY_PRIVATE_NETWORK_ACCESS_CHECKS` on
+      the request or a console error that names a private or local address
+      space, and grant the
+      [local network access permission](#chrome-local-network-access-permission).
   </Step>
   <Step title="Check the hostname in Cube">
     If every user fails, check **Domain override** on the region: no `https://`,
