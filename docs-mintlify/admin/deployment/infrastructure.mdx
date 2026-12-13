@@ -161,10 +161,10 @@ Connections from your deployments to your data sources, and model calls from
 agents that run in a region rather than the control plane, leave from that
 region's egress IPs, not the addresses above:
 
-- **Multi-tenant and single-tenant:** copy them from the **Set up a database
-  connection** step when creating a deployment, or from **Allow queries from
-  these IPs** in **Settings → Data sources**. Multi-tenant regions share them
-  with other customers.
+- **Multi-tenant and single-tenant:** copy them from **Allow connections to
+  database from Cube IPs** on the database step of the deployment wizard, or
+  from **Allow queries from these IPs** in **Settings → Data sources**.
+  Multi-tenant regions share them with other customers.
 - **BYOC:** traffic leaves through your own cloud network, so allowlist the
   egress addresses you configured there.
 
