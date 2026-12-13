@@ -35,9 +35,10 @@ offers an upgrade instead. Delete a deployment you no longer need, or upgrade to
 
 This is the largest maximum you can set for API instance
 [auto-scaling][ref-scalability-api] in a Dedicated deployment. A Shared
-deployment runs one API instance. For more instances, upgrade to the Enterprise
-plan or, on the Premium plan, use a [Multi-cluster
-deployment][ref-multi-cluster].
+deployment runs one API instance. For more instances, use a [Multi-cluster
+deployment][ref-multi-cluster], available on Premium and above plans. On the
+Enterprise plan, you can also [contact us][cube-contact-us] for a higher
+maximum.
 
 ### Cube Store workers {#number-of-cube-store-workers}
 
@@ -153,8 +154,8 @@ pre-aggregation builds, `cache` or `queue`. To get more headroom:
 - For any of the four, turn on [Multi-router Cube Store][ref-multi-router]
   and give each request a router id. Each router id, up to **Number of
   clusters**, gets its own quotas. Multi-router Cube Store needs a
-  [Multi-cluster deployment][ref-multi-cluster], which is available on the
-  Premium plan and above. On another deployment type, [switch][ref-switch-type]
+  [Multi-cluster deployment][ref-multi-cluster], available on Premium and
+  above plans. On another deployment type, [switch][ref-switch-type]
   to Multi-cluster first, and upgrade your [plan][ref-pricing] if you need to.
 
 ### Cube Store requests
