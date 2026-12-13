@@ -9,7 +9,8 @@ A [Semantic Layer Sync](/docs/integrations/semantic-layer-sync) with
 [ThoughtSpot](https://www.thoughtspot.com) publishes the [views][ref-views] of
 your data model, not cubes. In ThoughtSpot, it creates a connection to the Cube
 [SQL API][ref-sql-api] named after the `database` you set, and a table and a
-model for each view. The next runs update them.
+model for each view. The next runs update them, as
+[`modelSyncMode`](#keeping-changes-made-in-thoughtspot) sets.
 
 <Note>
 
@@ -54,6 +55,10 @@ two ways, not both:
 
 If your instance has several [Orgs][ts-orgs], set `org_id` to the numeric ID
 of the Org to sync to. All of these keys go in the sync's `config`.
+
+Store the `password` or `secret_key` as an [environment variable][ref-env-vars]
+of the deployment, and read it in the configuration, as the samples below do
+with `CUBE_SLS_THOUGHTSPOT_PASSWORD`.
 
 Example configuration for ThoughtSpot:
 
@@ -188,6 +193,7 @@ on the sync, next to `type` and `name`. Then the
 [ref-support]: /admin/account-billing/support
 [ref-views]: /docs/data-modeling/views
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-env-vars]: /admin#cube-cloud
 [ref-users]: /admin/users-and-permissions/manage-users
 [ref-switch-user]: /reference/configuration/config#can_switch_sql_user
 [ref-sql-user]: /reference/configuration/environment-variables#cubejs_sql_user

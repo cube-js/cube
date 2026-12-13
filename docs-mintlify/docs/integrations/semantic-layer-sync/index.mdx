@@ -72,7 +72,9 @@ To run the sync automatically in production, commit the change and
 
 You can also write syncs in the [configuration file][ref-config-file]
 yourself, for example, to [sync each tenant separately](#multitenancy) or to
-load the list of syncs from an API.
+load the list of syncs from an API. Store each password or secret as an
+[environment variable][ref-env-vars] of the deployment, and read it in the
+configuration, as the samples below do with `CUBE_SLS_SUPERSET_PASSWORD`.
 
 `semantic_layer_sync` is a function that receives a context with the
 `securityContext` and returns a list of syncs. It can be asynchronous. Each sync takes these keys:
@@ -238,9 +240,9 @@ Set `scheduleInterval` in a sync's `config` to run it on schedule as well. A
 schedule helps when a BI tool's API is sometimes unavailable during a build:
 the next scheduled run updates the database.
 
-`scheduleInterval` takes a value such as `every 10 minutes`, `every 6 hours` or
-`every 1 day`: a positive whole number followed by `minute`, `hour` or `day`,
-singular or plural.
+`scheduleInterval` takes `every <number> <unit>`, where `<number>` is a
+positive whole number and `<unit>` is `minute`, `hour` or `day`, singular or
+plural: for example, `every 10 minutes`, `every 6 hours` or `every 1 day`.
 
 <CodeGroup>
 
@@ -351,6 +353,7 @@ For other tools, delete the synced database or connection in the BI tool.
 [ref-data-model]: /docs/data-modeling/overview
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-config-file]: /reference/configuration/config
+[ref-env-vars]: /admin#cube-cloud
 [ref-config-contexts]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-config-schemaversion]: /reference/configuration/config#schema_version
 [ref-dev-mode]: /docs/data-modeling/dev-mode
