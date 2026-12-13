@@ -1828,7 +1828,11 @@
     },
     {
       "source": "/admin/connect-to-data/visualization-tools/tableau",
-      "destination": "/docs/integrations/tableau"
+      "destination": "/docs/integrations/semantic-layer-sync/tableau"
+    },
+    {
+      "source": "/docs/integrations/tableau",
+      "destination": "/docs/integrations/semantic-layer-sync/tableau"
     },
     {
       "source": "/admin/connect-to-data/visualization-tools/superset",
