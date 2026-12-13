@@ -67,8 +67,12 @@ compile, with an error that names the file or the question:
 
 The IDE flags the first two while you edit the file.
 
-To assign a file's questions to a [space](/admin/ai/multi-agent#spaces), add a
-top-level `space` key. Without it, they belong to the `auto` space.
+A question's [space](/admin/ai/multi-agent#spaces) only scopes its name, which
+must be unique within the space. It doesn't decide which questions a run asks:
+every run asks all the questions on the branch, or those of the file you pick,
+whichever agent it tests. A `certifiedQuery` can name a certified query from
+any space. To put a file's questions in a space, add a top-level `space` key.
+Without it, they belong to the `auto` space.
 
 If a branch has no questions yet, both tabs show a sample file and an **Ask the
 agent to add them** button. It opens the IDE chat with a prompt that drafts
@@ -110,7 +114,7 @@ On the **Evals** tab, click **Run eval** and choose what to test:
   change`, shown under the run's date in the list.
 - **Run with my selected security context:** run under the security context
   you picked in the **Security context** selector in the IDE toolbar. It's
-  disabled until you pick one. See [Evaluating under a security context](#evaluating-under-a-security-context).
+  disabled until you pick one. See [Running an eval under a security context](#running-an-eval-under-a-security-context).
 
 <Frame>
   <img
@@ -145,7 +149,7 @@ confirmation.
 
 {/* TODO: screenshot — Evals tab with the eval run list, a run's description and lock icon under Eval run, and the Run eval button */}
 
-### Evaluating under a security context {#evaluating-under-a-security-context}
+### Running an eval under a security context {#running-an-eval-under-a-security-context}
 
 Run an eval under a [security context](/docs/data-modeling/access-control/context)
 to check the answers that users with that context get, for example under
@@ -254,11 +258,10 @@ and its results whenever it has all of them, even when they fail the gate.
 When it can't verify the results, the step log says why, and the job removes
 the empty `eval.json`.
 
-Add `--agent NAME` to test an agent from `agents/config.yml`,
-`--file eval_questions/revenue.yml` to run one question file, given relative
-to `agents/`, or
-`--security-context` with a JSON object to
-[run under a security context](#evaluating-under-a-security-context). To
+Add `--agent NAME` to test an agent from `agents/config.yml`; `--file` with a
+path relative to `agents/`, such as `eval_questions/revenue.yml`, to run one
+question file; or `--security-context` with a JSON object to
+[run under a security context](#running-an-eval-under-a-security-context). To
 inspect an earlier run, find its ID with `cube evals list "$DEPLOYMENT_ID"`, then pass it to `cube evals status`
 or `cube evals results`. See [Agent evals](/reference/cli#agent-evals) in the
 CLI reference.

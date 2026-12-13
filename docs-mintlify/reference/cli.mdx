@@ -634,8 +634,8 @@ cube evals run DEPLOYMENT_ID --branch my-branch --wait
 Omit `--agent` to use the auto agent. Pass
 `--file eval_questions/revenue.yml` to run only that question file. Pass
 `--security-context` with a JSON object (inline, `@file`, or `-` for stdin) to
-evaluate under that security context; see
-[Evaluating under a security context](/admin/ai/evals#evaluating-under-a-security-context)
+run under that security context; see
+[Running an eval under a security context](/admin/ai/evals#running-an-eval-under-a-security-context)
 for which queries it applies to and the access it requires. Without `--wait`, the command returns
 immediately; use the returned id to inspect the run later, or find it with
 `cube evals list`, which lists the deployment's eval runs newest first:
