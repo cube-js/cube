@@ -51,13 +51,17 @@ Take every number you state from a query you run in this chat. Never repeat
 a figure from a memory or from an earlier chat.
 ```
 
+In a [multi-agent setup](/admin/ai/multi-agent#attaching-rules-and-certified-queries-to-a-space),
+add `space: <space-name>` to the frontmatter, or put the file under
+`agents/rules/<space-name>/`.
+
 ## Choosing a memory mode
 
 Set `memory_mode` in the [agent configuration](/admin/ai#memory). In a
 multi-agent setup, the agent's page in Admin shows the mode under **Memory**,
 read-only.
 
-| Mode | Who shares memories | Use it when |
+| Mode | Who shares query memories | Use it when |
 | --- | --- | --- |
 | `space` (default) | Every user of the space's agents that run in `space` mode, including embedded users | One team asks similar questions about the same data. |
 | `user` | No one: each user has only their own | Users see different data, or you embed chat for several of your customers. |
@@ -70,15 +74,15 @@ memory. So when users have different access, such as with row-level
 security, use `user` mode.
 
 Changing the mode doesn't move or delete memories. `user` mode doesn't read
-the memories written in `space` mode, and `space` mode doesn't read the
-memories written in `user` mode. Switch back, and the agent uses them again.
+the query memories written in `space` mode, and `space` mode doesn't read the
+query memories written in `user` mode. Switch back, and the agent uses them again.
 To remove the query memories that `disabled` keeps, [delete
 them](#deleting-memories) on the space's page.
 
 ## How memories are isolated
 
-Each memory is stored with your account, its space and, in `user` mode, its
-user. Every read, write and delete is filtered by them. The account and the
+Each query memory is stored with your account, its space and, in `user` mode,
+its user. Every read, write and delete is filtered by them. The account and the
 user come from the token Cube signs for the session, and the space from the
 configuration of the agent the user chats with, never from what the user types:
 
@@ -92,13 +96,11 @@ configuration of the agent the user chats with, never from what the user types:
   [Auto](/admin/ai/multi-agent#default-agent-and-auto), which a multi-agent
   setup keeps too. Auto uses the `auto` space, and every deployment of your
   account shares that space's memories.
-- **User.** In `user` mode, each user reads only the memories written from
-  their own chats.
+- **User.** In `user` mode, each user reads only the query memories written
+  from their own chats.
 
 Users of [signed embedding](/embedding/iframe/auth/signed) are separate users,
-one per `externalId`. In `user` mode, each of them keeps their own memories. In
-`space` mode, they share the space's memories with each other and with your own
-users of the space's agents that run in `space` mode.
+one per `externalId`.
 
 ## Deleting memories
 
@@ -130,14 +132,12 @@ On the Memory page, you can read what agents remember from your chats, and
 turn off their learning from your chats in the background. Open **Memory** in
 the sidebar next to **Preferences**.
 
-The page shows memory that agents keep as Markdown files. In chats in Cube,
-this memory takes the place of [query memories](#what-memories-contain).
-Chats through the Chat API, MCP and Slack still keep query memories. From a
-finished chat, agents record lasting facts that you stated or confirmed: what a
-business term means, how you want answers, decisions, ongoing work and
-corrections you made. As with query
-memories, they are instructed to leave out values from query results and
-personal data, and this is an instruction, not a filter.
+The page shows memory that agents keep as Markdown files. From a finished
+chat, agents record lasting facts that you stated or confirmed: what a business
+term means, how you want answers, decisions, ongoing work and corrections you
+made. As with [query memories](#what-memories-contain), they are instructed to
+leave out values from query results and personal data, and this is an
+instruction, not a filter.
 
 Facts learned from an admin's chats that are true for everyone go to the org
 memory of the space. Every other fact goes to the user's own memory.
@@ -180,6 +180,5 @@ agent change the org memory.
   memories, set a default agent and turn off **Let users choose Auto**, as
   [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
   describes.
-- With `memory_mode: disabled`, agents don't read the files on the Memory page,
-  so they can't change them either. To change the files, switch the mode back
-  first.
+- With `memory_mode: disabled`, agents can't change the files on the Memory
+  page. To change them, switch the mode back first.
