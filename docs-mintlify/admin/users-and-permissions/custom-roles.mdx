@@ -486,7 +486,9 @@ The API takes a flat list of policies instead of the builder's cards:
     You get the new role with its `id`.
   </Step>
   <Step title="Assign it">
-    Find the user's id, then assign the role:
+    Find the user's id among the holders of a role they hold, then assign
+    the role. This doesn't find an admin who holds no other role: the Admin
+    role's ID answers `404` when you list its holders.
 
     <Tabs>
       <Tab title="CLI">

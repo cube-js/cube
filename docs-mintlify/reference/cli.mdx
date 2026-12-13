@@ -313,10 +313,11 @@ This page covers the rest: `login`, `logout`, `whoami`, `context`, `onboarding`,
 
 ## Telemetry
 
-The CLI sends anonymous usage events: the command group you ran, such as
+The CLI sends usage events: the command group you ran, such as
 `deployments`, without its subcommand or arguments; whether it succeeded; the
-error message when it failed; the CLI version; and your platform and
-architecture. The anonymous id is a hash of your machine's id. Telemetry is off
+error message when it failed, which can include your tenant URL, API paths with
+deployment IDs, and local file paths; the CLI version; and your platform and
+architecture. The id it sends is a hash of your machine's id. Telemetry is off
 when the `CI` environment variable is set, as it is in most CI systems, or when
 you set `CUBE_NO_TELEMETRY`.
 

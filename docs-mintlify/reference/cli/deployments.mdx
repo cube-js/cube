@@ -147,13 +147,15 @@ version than production. To fail a CI job when a branch runs a different version
 branch (`main` here), compare their `cubeVersion`:
 
 ```bash
-PROD=$(cube deployments build-status "$DEPLOYMENT_ID" --branch main --json | jq -r .cubeVersion)
-BRANCH=$(cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait --json | jq -r .cubeVersion)
-[ "$PROD" != null ] && [ "$BRANCH" = "$PROD" ] || { echo "branch runs Cube $BRANCH, production $PROD"; exit 1; }
+set -euo pipefail
+PROD=$(cube deployments build-status "$DEPLOYMENT_ID" --branch main --json | jq -er .cubeVersion)
+BRANCH=$(cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEV_BRANCH" --wait --json | jq -er .cubeVersion)
+[ "$BRANCH" = "$PROD" ] || { echo "branch runs Cube $BRANCH, production $PROD"; exit 1; }
 ```
 
 `DEV_BRANCH` is the `dev-…` branch that [`cube data-model dev-mode`](/reference/cli/data-model)
-prints.
+prints. `pipefail` and `jq -e` make the job fail when the CLI can't reach Cube or a branch has no
+version, instead of comparing two empty values.
 
 ## Creation steps
 

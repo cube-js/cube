@@ -110,7 +110,9 @@ they hold, such as the built-in Explorer role, `-4`:
 cube api GET /api/v1/roles/-4/users
 ```
 
-To find your own user ID, run [`cube whoami`](/reference/cli#log-in).
+This doesn't find an admin who holds no other role: the Admin role's ID
+answers `404` when you list its holders. To find your own user ID, run
+[`cube whoami`](/reference/cli#log-in).
 
 ### `users create`
 
