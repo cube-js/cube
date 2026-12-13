@@ -82,9 +82,10 @@ list of periods, and generates one measure per period:
 ```
 
 The macro applies `safe` to every string it inserts, so Jinja inserts the
-strings without quotes. It emits the SQL as a `|-` block scalar, with `indent`
-before `safe`, so any SQL expression, including a multi-line one, stays valid
-YAML.
+strings without quotes. It emits the SQL as a `|-` block scalar and indents it
+with `indent`, so any SQL expression, including a multi-line one, stays valid
+YAML. `indent` comes before `safe` because `indent` drops the `safe` mark, and
+the SQL would arrive in quotes.
 See [inserting strings without quotes][ref-jinja-escaping] and [passing a SQL
 expression to a macro][ref-jinja-sql-macro] for why. In Cube, [preview the
 rendered YAML][ref-jinja-preview] to check what the macro generates.
