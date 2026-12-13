@@ -96,14 +96,15 @@ From the card, you can also:
   similar questions. A certified query shows **Certified** on its card.
 - Check which views and cubes the query used under **Sources**.
 
-Who can certify depends on where the agent's configuration lives:
+Who can certify depends on the deployment's
+[agent configuration](/admin/ai#agent-configuration):
 
-- With [code-first agent configuration](/admin/ai#agent-configuration), anyone
+- When the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true`, anyone
   who can edit the data model can. **Certify** saves the query to a file under
   `agents/certified_queries/` on a development branch.
-- Otherwise, admins can. **Certify** adds the query to the agent's
-  [space](/admin/ai/multi-agent#spaces). A chat on **Auto** has no space, so it
-  has no **Certify**.
+- Otherwise, admins can, on agents other than Auto. **Certify** adds the query
+  to the agent's [space](/admin/ai/multi-agent#spaces) in Cube. An agent whose
+  space is linked to `agents/config.yml` doesn't use it.
 
 ## Copying and rating an answer
 

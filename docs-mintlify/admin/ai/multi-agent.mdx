@@ -10,8 +10,9 @@ certified queries and memories.
 
 Spaces and agents are declared in `agents/config.yml`. Cube creates a record for
 each when you [reconcile](#reconciliation), and the **Agents** and **Spaces**
-pages in Admin show them. Their settings there are read-only: you change them in
-the configuration.
+pages in Admin show them. Their properties there are read-only: you change them
+in the configuration. Admin sets only what the configuration doesn't hold, such
+as a space's [scope](#space-scope).
 
 ## When to use multiple agents
 
@@ -34,8 +35,8 @@ request, and uses the default agent when it names none. Use one agent instead:
   The agent runs with the permissions of the user it operates under, so access
   policies decide what it can see and return.
 - Add subject-area knowledge as
-  [`agent_requested` rules](/admin/ai/rules#rule-types), which the agent pulls
-  in only when a question needs them.
+  [`agent_requested` rules](/admin/ai/rules#rule-types). For each message, the
+  agent gets the five that come closest to it.
 
 Subject-area agents in separate spaces make sense only when their audiences
 don't overlap and their rules, certified queries and memories must stay apart.
@@ -56,8 +57,6 @@ A multi-agent setup adds one concept to the single-agent setup: **spaces**.
 - Each **agent** belongs to exactly one space and uses everything that space
   owns. Several agents can share a space, and with it the same rules, certified
   queries and memories.
-- A space belongs to the account, so one space can serve agents in several
-  deployments: see [Space scope](#space-scope).
 
 So you draw a space's boundary around the context that should be shared: two
 agents serving the same team usually share a space.
@@ -112,8 +111,9 @@ changes is the shape of `agents/config.yml`:
    to, and the same [properties](/admin/ai#properties) as the single agent
    (`llm`, `accessible_views`, `memory_mode`, `suggestions` and so on).
 2. **Spaces are a list.** Each space has a unique `name`.
-3. **Rules and certified queries name their space.** A `space` property in the
-   frontmatter of each rule or certified query file attaches it to a space.
+3. **Rules, certified queries and skills name their space.** A `space`
+   property in the frontmatter of each file attaches it to a space. Those
+   listed inline go under their space's entry instead of the root of the file.
 
 A file can't mix root-level agent properties, the single-agent style, with
 `spaces` or `agents` lists. Cube rejects a file that does.
@@ -193,8 +193,8 @@ With Auto off, anything that asks for Auto runs on the default agent instead,
 including the [Chat API](/reference/embed-apis/chat-api)'s deployment-scoped
 URL, which otherwise always talks to Auto.
 
-You can't delete the default agent, or move it to another deployment. Pick
-another default first, or, with Auto on, clear it.
+You can't delete the default agent. Pick another default first, or, with Auto
+on, clear it.
 
 <Frame>
   <img
@@ -211,8 +211,7 @@ another default first, or, with Auto on, clear it.
 
 ## Spaces
 
-A space is the context its agents work in: it owns the rules, certified queries
-and memories they share. Declare spaces in a `spaces` list, next to the agents:
+Declare spaces in a `spaces` list, next to the agents:
 
 ```yaml agents/config.yml
 spaces:
@@ -229,15 +228,15 @@ spaces:
 | `name` | string | Yes | Unique identifier of the space. Agents and rule files refer to it by this name. |
 | `title` | string | No | The name shown in Admin. Defaults to `name`. |
 | `description` | string | No | What the space is for. |
-
-Each agent names exactly one space in its `space` property, and that space must
-be declared.
+| `rules` | array | No | [Rules](/admin/ai/rules) of the space, listed inline. |
+| `certified_queries` | array | No | [Certified queries](/admin/ai/certified-queries) of the space, listed inline. |
+| `skills` | array | No | [Skills](/admin/ai/skills) of the space, listed inline. |
 
 ## Reconciliation
 
-A space or agent declared in `agents/config.yml` needs a record in Cube before
-users can chat with it. Creating those records from your configuration is
-**reconciliation**:
+A space or agent declared in `agents/config.yml` needs a record in Cube,
+available to the deployment, before users can chat with it. Creating those
+records from your configuration is **reconciliation**:
 
 <Steps>
   <Step title="Declare the space and the agent">
@@ -246,11 +245,13 @@ users can chat with it. Creating those records from your configuration is
   </Step>
   <Step title="Open Import from YAML">
     On the **Agents** or **Spaces** page in Admin, pick the deployment. If any
-    entry has no record yet, a status line next to the deployment picker counts
-    the pending spaces and agents, and **Import from YAML** opens a dialog that
-    lists them. When nothing is pending, neither shows. The Semantic Model IDE
+    entry has no record available to the deployment, a status line next to the
+    deployment picker counts the pending spaces and agents, and **Import from
+    YAML** opens a dialog that lists them. When nothing is pending, neither shows. The Semantic Model IDE
     also shows **Reconcile agent configs** with the pending count, which opens
     the **Agents** page for that deployment.
+
+    {/* TODO: screenshot — Semantic Model IDE with the Reconcile agent configs button and its pending count */}
   </Step>
   <Step title="Import them">
     In the dialog, choose the [space scope](#space-scope) under **Create
@@ -273,11 +274,11 @@ users can chat with it. Creating those records from your configuration is
   />
 </Frame>
 
-Users can chat with an agent only once it's reconciled. Cube matches entries to
-records by `name`, and reconciliation only creates what's missing. So you
-reconcile after you add a `name`, and the first time on each deployment. An
-agent belongs to one deployment, while a global space counts as created
-everywhere. Everything else, such as `llm`, rules and certified queries, is read
+Cube matches entries to records by `name`, and reconciliation only creates
+what's missing. So you reconcile after you add a `name`, and the first time on
+each deployment. An agent belongs to one deployment. A global space is
+available to every deployment, and a space created per deployment only to its
+own. Everything else, such as `llm`, rules and certified queries, is read
 from the configuration and takes effect without reconciling.
 
 An agent's `space` must name a space declared in the configuration. Otherwise
@@ -286,9 +287,9 @@ missing space.
 
 An agent's `space` is linked when the agent is created, so changing it in YAML
 doesn't move an existing agent, and the agent's page flags the mismatch. If the
-newly named space has no record yet, it's pending, and **Import all** creates
-it and moves the agent onto it. If that space already has a record, see
-[Limitations](#limitations).
+newly named space isn't available to the deployment yet, it's pending, and
+**Import all** creates it and moves the agent onto it. If the space is already
+available to the deployment, see [Limitations](#limitations).
 
 <Warning>
   Changing an entry's `name` reads as a new entry. For an agent, reconciling
@@ -331,12 +332,9 @@ Spaces created per deployment are named after the deployment, such as
 `Product (production)` and `Product (staging)`. They still match the entry they
 were created from.
 
-<Warning>
-  Reconciling again doesn't split a global space: it already counts as created
-  for every deployment, so **Import all** creates nothing. To split one,
-  re-scope it to a deployment on its page, then press **Import all** for the
-  other deployments.
-</Warning>
+Reconciling again doesn't split a global space: it's already available to every
+deployment, so **Import all** creates nothing. To split one, re-scope it to a
+deployment on its page, then press **Import all** for the other deployments.
 
 A space with no scope stored shows as **Not scoped** in the Spaces list. Cube
 infers its deployment from the agents in it. Set its scope on its page to make
@@ -350,11 +348,12 @@ global space shares is storage, memories in particular. Two deployments that
 use the same global space read and write the same memories, while each applies
 its own `agents/` configuration.
 
-## Attaching rules and certified queries to a space
+## Attaching rules, certified queries and skills to a space {#attaching-rules-and-certified-queries-to-a-space}
 
-Attach each [rule](/admin/ai/rules) and
-[certified query](/admin/ai/certified-queries) to a space with the `space`
-property in its frontmatter. The space must be declared in `agents/config.yml`:
+Attach each [rule](/admin/ai/rules),
+[certified query](/admin/ai/certified-queries) and [skill](/admin/ai/skills) to
+a space with the `space` property in its frontmatter. The space must be
+declared in `agents/config.yml`:
 
 ```markdown agents/rules/fiscal-year.md
 ---
@@ -386,6 +385,9 @@ match a declared space, in any letter case. A file with no `space` property and
 no matching folder belongs to the `auto` space, which only Auto uses, with no
 warning.
 
+To list rules, certified queries or skills in `agents/config.yml` instead, put
+them under the space's `rules`, `certified_queries` or `skills` key.
+
 ## Managing agents in Admin
 
 The **Agents** page in Admin lists the agents of the deployment you pick, with
@@ -412,8 +414,8 @@ data model, where you change them.
   `accessible_views`.
 - **Analytics Chat suggestions:** the `suggestions`.
 - **Enable Chat API** and **Chat API URL:** whether the
-  [Chat API](/reference/embed-apis/chat-api) can reach the agent, and the URL to
-  copy for it.
+  [Chat API](/reference/embed-apis/chat-api) can reach the agent, and the URL
+  to copy for it. No property sets it.
 
 An agent whose entry is gone from the configuration is marked misconfigured.
 Restore the entry, or delete the agent.
@@ -430,12 +432,10 @@ link an agent once: after that, the picker is locked.
 
 ### Delete an agent
 
-Delete an agent with **Delete** on its row in the Agents list, or with **Delete
-agent** on its page, and type the agent's name to confirm. This deletes the agent
-and all its chats, and can't be undone. You can't delete the
-[default agent](#default-agent-and-auto). An agent still declared in
-`agents/config.yml` reads as pending again, so **Import all** recreates it as a
-new agent.
+Delete an agent with **Delete agent** on its page, and type the name the dialog
+shows to confirm. This deletes the agent and all its chats, and can't be
+undone. An agent still declared in `agents/config.yml` reads as pending again,
+so **Import all** recreates it as a new agent.
 
 ## Managing spaces in Admin
 
@@ -464,10 +464,10 @@ Spaces declared in `agents/config.yml` are created when you
 and pick its **Scope**: **Global (all deployments)**, the default, or one
 deployment.
 
-A space created this way has no entry in the configuration and no agents. It
-holds [certified queries you manage in the UI](/admin/ai/certified-queries). To
-use it for a `spaces` entry, [link it](#link-an-existing-space-to-the-configuration)
-before you reconcile: reconciliation then uses it instead of creating a space.
+A space created this way has no entry in the configuration and no agents.
+Create one to pick a space's name and scope yourself: then
+[link it](#link-an-existing-space-to-the-configuration) to a `spaces` entry
+before you reconcile, and reconciliation uses it instead of creating a space.
 
 {/* TODO: screenshot — Create space dialog with the Name field and the Scope picker set to Global (all deployments) */}
 
@@ -493,16 +493,16 @@ picker is locked.
 **Delete memories** on a space's page deletes the space's query memories for
 all users, whatever the `memory_mode`. It doesn't remove the files on the
 [Memory page](/admin/ai/memory-isolation#memory-page). For a global space, that
-covers every deployment that uses it. It can't be undone. The
-agents keep working and start saving memories again. Use it, for example, after
-memories picked up wrong figures, or after you switch an agent to
-`memory_mode: disabled`, which keeps the memories it already saved.
+covers every deployment that uses it. It can't be undone. The agents keep
+working, and those not set to `memory_mode: disabled` save new memories from
+then on. Use it, for example, after memories picked up wrong figures, or after
+you switch an agent to `memory_mode: disabled`, which keeps the memories it
+already saved.
 
 ### Delete a space
 
-Delete a space with **Delete** on its row in the Spaces list, or with **Delete
-space** on its page. You can delete a space only when no agents are in it:
-[delete its agents](#delete-an-agent) first. A space still declared in
+Delete a space with **Delete space** on its page. You can delete a space only
+when no agents are in it: [delete its agents](#delete-an-agent) first. A space still declared in
 `agents/config.yml` reads as pending again, so **Import all** recreates it
 empty.
 
@@ -541,8 +541,8 @@ agents:
 
 ## Limitations
 
-- When you change an agent's `space` to a space that already has a record,
-  **Import all** doesn't move the agent. [Delete the agent](#delete-an-agent) so
-  it reads as pending again, then press **Import all** to recreate it in the
-  space the configuration names. The recreated agent is a new agent, so its
-  earlier chats are gone.
+- When you change an agent's `space` to a space already available to the
+  deployment, **Import all** doesn't move the agent.
+  [Delete the agent](#delete-an-agent), then press **Import all** to recreate
+  it in the space the configuration names. The recreated agent is a new agent,
+  so its earlier chats are gone.
