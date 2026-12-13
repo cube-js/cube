@@ -83,11 +83,8 @@ with urlopen(request) as response:
   dbt = Dbt(json.loads(response.read()))
 ```
 
-Cube runs `globals.py`, and so reads the manifest, every time it compiles the
-data model. It renders each template only once, though, and reuses the result
-while the template file stays the same, so the cubes don't change when you
-upload a new manifest. To pick it up, restart Cube, or redeploy in Cube (see
-[Limitations](#limitations)).
+After your pipeline uploads a new manifest, restart Cube, or redeploy in Cube,
+so the cubes pick it up (see [Limitations](#limitations)).
 
 ## Select dbt models
 
@@ -305,13 +302,13 @@ returns, so each value can be a column of its own:
         FROM snapshots.orders_snapshot
 ```
 
-**Give every cube a refresh key.** Once a cube sets `refresh_key`, a
-[pre-aggregation][ref-pre-aggs] of that cube without its own `refresh_key`
-follows the [refresh keys][ref-pre-aggs-refresh-keys] of all the cubes it
-references, such as `orders` and `users` for `revenue_by_user`. A referenced
-cube without a `refresh_key` would then make the pre-aggregation rebuild every
-10 seconds, or every 2 minutes on data sources such as BigQuery, Snowflake and
-Trino.
+**Give every cube a refresh key.** A [pre-aggregation][ref-pre-aggs] without
+its own `refresh_key` follows the [refresh keys][ref-pre-aggs-refresh-keys] of
+all the cubes it references, such as `orders` and `users` for
+`revenue_by_user`, once its own cube sets `refresh_key` or any cube it
+references sets `refresh_key.sql`. A referenced cube without a `refresh_key`
+would then make the pre-aggregation rebuild every 10 seconds, or every 2
+minutes on data sources such as BigQuery, Snowflake and Trino.
 
 **Refresh pre-aggregations when dbt finishes.** To rebuild pre-aggregations right
 after a dbt run, call the [Orchestration API][ref-orchestration-api] from
@@ -325,12 +322,13 @@ your orchestrator, such as [Airflow][ref-airflow], [Dagster][ref-dagster] or
   <model>.<column>: <data_type>`. Leave the column out with `skip`.
 - A `primary_key` constraint in dbt doesn't set `primary_key` on the dimension.
   Add `unique` and `not_null` tests to the column instead.
-- When Cube recompiles the data model, for example after
-  [`schema_version`][ref-config-schema-version] returns a new value, it doesn't
-  render unchanged templates again, so the cubes keep the old manifest
+- Cube reuses a rendered template while its file and the macro files stay the
+  same, so the cubes keep the old manifest after you upload a new one or
+  [`schema_version`][ref-config-schema-version] returns a new value
   ([#10383](https://github.com/cube-js/cube/issues/10383)). A template file you
   edit renders from the new manifest while the others keep the old one, so one
-  data model can mix both.
+  data model can mix both. Restart Cube, or redeploy in Cube, to render every
+  template from the new manifest.
 
 [ref-cube-dbt]: /reference/data-modeling/cube_dbt
 [ref-cube-dbt-as-cube]: /reference/data-modeling/cube_dbt#modelas_cube

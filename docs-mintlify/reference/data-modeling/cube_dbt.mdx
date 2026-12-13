@@ -28,7 +28,7 @@ directory of your Cube project. Cube installs it when it deploys.
 
 ### `Dbt` class
 
-Encapsulates tools for working with the metadata of a dbt project.
+Loads the manifest of a dbt project and returns its models.
 
 #### `Dbt.__init__`
 
@@ -133,7 +133,7 @@ materialized as [ephemeral][link-dbt-materializations] will be returned.
 
 ### `Model` class
 
-Encapsulates tools for working with the metadata of a dbt model.
+Returned by `Dbt.models` and `Dbt.model`. Renders a dbt model as a cube.
 
 #### `Model.name`
 
@@ -319,8 +319,8 @@ cubes:
 
 ### `Column` class
 
-Encapsulates tools for working with the metadata of a column that belongs
-to a dbt model.
+Returned by `Model.columns` and `Model.column`. Renders a column of a dbt
+model as a dimension.
 
 #### `Column.name`
 
