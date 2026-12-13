@@ -112,13 +112,6 @@ window.addEventListener("message", (event) => {
 | [`cube:event:session-expired`](#cube-event-session-expired) | A signed session has expired | all |
 | [`cube:event:error`](#cube-event-error) | The embed surfaces an error | all |
 
-<Note>
-  Every event payload is also delivered with the envelope's `surface` field, so
-  you can always tell which surface (`dashboard`, `app`, or `chat`) it came from
-  — including AI queries, which report `app` when run inside Creator Mode and
-  `chat` on the standalone chat surface.
-</Note>
-
 #### `cube:event:ready` {#cube-event-ready}
 
 Emitted once per session, as soon as the embed authenticates and mounts. The
