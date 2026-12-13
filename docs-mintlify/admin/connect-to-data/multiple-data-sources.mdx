@@ -17,9 +17,10 @@ where the default data source has a **default** tag.
 
 In a deployment created from the Cube demo project, the default data source has
 a **demo** tag: it's the sample DuckDB database. The demo project's `cube.py`
-connects to it with [`driver_factory`](/reference/configuration/config#driver_factory),
-which takes precedence over the connection set on this page. To query your own
-database instead, remove `driver_factory` from `cube.py`.
+connects to it with [`driver_factory`](/reference/configuration/config#driver_factory).
+To query your own database instead, remove `driver_factory` from `cube.py`,
+then delete the default data source and add your database with **Use as
+default (no prefix)**.
 
 If your database accepts connections only from allowed IP addresses, expand
 **Allow queries from these IPs** at the top of the page, and add the addresses
@@ -99,8 +100,8 @@ serves:
 
 1. Click **Cancel**. The page saves nothing.
 2. In [**Settings → Environment variables**][ref-env-vars], add
-   `CUBEJS_DATASOURCES` with the names of all your data sources, `default`
-   included.
+   `CUBEJS_DATASOURCES` with the names of all your data sources, separated by
+   commas and with `default` included, such as `default,analytics,clickhouse`.
 3. Add the data source again. The page keeps every name the variable lists.
 
 If the page can't read which data sources your data model uses, for example
