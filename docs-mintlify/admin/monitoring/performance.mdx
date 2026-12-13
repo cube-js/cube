@@ -88,12 +88,8 @@ auto-scaling to 3 API instances covers them:
 
 In the next deployment, the load seldom drops below 4 API instances and stays at 6 or
 more for much of the day. So, raise the minimum auto-scaling limit to 6 API instances.
-The load also often reaches
-the maximum of 10, where auto-scaling can't add instances. 10 is the highest
-maximum you can set. On the Enterprise plan, [contact us][cube-contact-us] to
-raise it, or move the deployment to the Performance M [deployment
-tier][ref-scalability-tier], which gives each API instance twice the
-throughput. On other plans, 10 API instances is the limit:
+The load also often reaches the maximum of 10, where auto-scaling can't add
+instances:
 
 <Frame>
   <img
@@ -101,6 +97,11 @@ throughput. On other plans, 10 API instances is the limit:
     alt="API instances chart that stays at 4 instances or more most of the day, at 6 or more for much of it, often reaches the maximum auto-scaling limit of 10, and seldom drops to the minimum of 2"
   />
 </Frame>
+
+10 is the highest maximum you can set. On the Enterprise plan, you can [contact
+us][cube-contact-us] to raise it, or move the deployment to the Performance M
+[deployment tier][ref-scalability-tier], which gives each API instance twice
+the throughput.
 
 When in doubt, set a higher minimum. Unless [data model warm-up][ref-warm-up] is on,
 a new API instance compiles the data model when the first requests reach it, so those
