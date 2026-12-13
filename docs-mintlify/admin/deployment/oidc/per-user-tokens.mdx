@@ -230,6 +230,11 @@ pre-aggregation's builder could see, whoever runs it. Protect that data with
 
 - [Embedded users][ref-embedding] get no per-user tokens. The examples refuse
   their queries.
+- With BigQuery, users can't build pre-aggregations through a GCS export
+  bucket. Cube Store downloads it through signed URLs, and only a service
+  account can sign them. Where users build pre-aggregations (see
+  [Work without a user](#work-without-a-user)), leave
+  `CUBEJS_DB_EXPORT_BUCKET` unset.
 
 [ref-support]: /admin/account-billing/support
 [ref-oidc]: /admin/deployment/oidc

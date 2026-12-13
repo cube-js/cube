@@ -129,7 +129,7 @@ An enabled `GCP` config sets `GOOGLE_APPLICATION_CREDENTIALS` in every
 deployment and replaces a value that a deployment sets itself. Before you
 create it, move each deployment that points that variable to a service
 account file to `CUBEJS_DB_BQ_KEY_FILE` or `CUBEJS_DB_BQ_CREDENTIALS`. Once
-the config exists, you can switch it to OIDC as [BigQuery](#bigquery) shows.
+the config exists, switch each such deployment to OIDC as [BigQuery](#bigquery) shows.
 
 </Warning>
 
