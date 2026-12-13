@@ -67,7 +67,7 @@ Keep a copy of the key in your key management system.
 
 <Warning>
 
-After you add the first key, wait for it to take effect, then
+After you add the first key, wait a few minutes for it to take effect, then
 [rebuild all partitions](#rebuild-partitions). Until then, queries that need
 existing partitions fail.
 
@@ -106,9 +106,9 @@ pre-aggregations for several security contexts or time zones, click
 
 ## Rotate a key
 
-To rotate a key, [add a new key](#add-a-key), then
-[rebuild the partitions](#rebuild-partitions) so Cube Store encrypts them with
-it. Keep the old key until no partition uses it.
+To rotate a key, [add a new key](#add-a-key), wait a few minutes for it to take
+effect, then [rebuild the partitions](#rebuild-partitions) so Cube Store
+encrypts them with it. Keep the old key until no partition uses it.
 
 ### Check which key a partition uses
 
