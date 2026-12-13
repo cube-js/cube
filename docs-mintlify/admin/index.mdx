@@ -204,8 +204,6 @@ Development mode does the following:
 - Uses `dev_pre_aggregations` instead of `prod_pre_aggregations` as the default
   [pre-aggregations schema](/reference/configuration/config#pre_aggregations_schema), so turning
   development mode on or off makes Cube build pre-aggregations again in the other schema.
-- Logs incorrect/invalid configuration for `externalRefresh` /`waitForRenew`
-  instead of throwing errors.
 
 Two other behaviors depend on `NODE_ENV`, not on development mode. When
 `NODE_ENV` isn't `production`, Cube refreshes [scheduled

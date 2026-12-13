@@ -1483,7 +1483,7 @@ Cube calls it on each new SQL API connection, when the user changes through `SET
 
 Always return `password`: Cube compares it with the password the client sent.
 If you can't get the clear-text password, return the `password` argument once you have validated it.
-Cube passes `password` only for a new connection. On a user change or re-authentication it calls the function without one, uses only the returned security context, and doesn't check the returned `password`, so handle a missing `password`.
+Cube passes `password` only for a new connection, so handle a missing `password`. On a user change or re-authentication, Cube uses only the returned security context and doesn't check the returned `password`.
 `check_sql_auth` can also return `superuser: true` to let the user switch to any other user and see details of all sessions in system views such as `pg_stat_activity`.
 
 <CodeGroup>
@@ -1719,13 +1719,12 @@ See also the [`CUBEJS_LOG_LEVEL`](/reference/configuration/environment-variables
 
 Cube sends anonymous high-level usage statistics in both development and production
 mode. They contain no credentials, data model contents or query results, and are used to
-improve the product. When a SQL API query fails, they include the error message and the
-statement, with string literals redacted in the statement. While
+improve the product. When a SQL API query fails, Cube sends the error message and the
+statement, with string literals redacted. While
 [`CUBEJS_LOG_REDACTION`](/reference/configuration/environment-variables#cubejs_log_redaction)
-is on, Cube also redacts the statement where the error message quotes it. The variable is
-off by default in development mode. In development mode, errors from the
-REST (JSON) and GraphQL APIs are sent too, unredacted, with the stack trace for internal
-errors.
+is on, it also redacts the statement where the error message quotes it. In development
+mode, Cube also sends errors from the REST (JSON) and GraphQL APIs, unredacted, with the
+stack trace for internal errors.
 
 To opt out, set `telemetry` to `False` in `cube.py` or `false` in `cube.js`, or set
 [`CUBEJS_TELEMETRY=false`](/reference/configuration/environment-variables#cubejs_telemetry).
