@@ -181,8 +181,9 @@ The server accepts TLS 1.2 and 1.3 only and uses the NGINX default ciphers. The
 when you turn on [`CUBEJS_WEB_SOCKETS`][ref-env-web-sockets].
 
 NGINX looks up the `cube_api` containers only when it starts, and sends
-requests to each in turn. After you change the number of replicas or [update
-Cube](#update-to-the-latest-version), restart NGINX. Until you do, it sends no
+requests to each in turn. Restart NGINX whenever Docker Compose recreates the
+`cube_api` containers: when you change their replicas, environment or image, or
+[update Cube](#update-to-the-latest-version). Until you do, it sends no
 requests to new containers, and it returns `502` once none of the old ones
 answer:
 
@@ -268,6 +269,9 @@ services:
       - CUBEJS_JWT_ISSUER=https://cognito-idp.<AWS_REGION>.amazonaws.com/<USER_POOL_ID>
       - CUBEJS_JWT_ALGS=RS256
 ```
+
+Apply the change with `docker compose up -d`, then [restart
+NGINX](#set-up-reverse-proxy).
 
 Cube verifies each token against the key set and puts its claims into the
 [security context][ref-sec-ctx], where your data model and access policies can
@@ -380,6 +384,9 @@ services:
       # Other files your project needs
 ```
 
+Apply the change with `docker compose up -d`, then [restart
+NGINX](#set-up-reverse-proxy).
+
 Mounting the whole folder (`.:/cube/conf`) hides the `node_modules` folder that
 `npm install` created in the image, so Cube fails with errors like `Error:
 Cannot find module 'my_dependency'`. If your project has no `package.json`, you
@@ -408,8 +415,8 @@ worker:
 CUBEJS_REFRESH_WORKER=true
 ```
 
-Set it on the refresh worker only, as the stack above does. Outside the official
-Docker image, also set `CUBEJS_REFRESH_WORKER=false` on the API instances: when
+Set it to `true` on the refresh worker only, as the stack above does. Outside
+the official Docker image, also set it to `false` on the API instances: when
 `NODE_ENV` isn't `production`, every Cube instance is a refresh worker by
 default. Don't put the variable in a `.env` file in the project folder: the API
 instances read that file too.
