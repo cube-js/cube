@@ -47,8 +47,7 @@ account.
 
 Data model templates propose their changes in a
 [change request](/docs/explore-analyze/automations/review-changes), so nothing
-reaches production until someone merges it. Each template comes with a
-schedule in your browser's time zone, which you can change.
+reaches production until someone merges it.
 
 **Refresh a dashboard**, **Deliver a dashboard** and **Deliver a report to
 Google Sheets** run without AI, so they don't count toward AI usage. The other
@@ -77,7 +76,8 @@ edit an automation, so you can ask about it or change it.
 ## Choose when it runs {#choose-a-trigger}
 
 Pick a trigger under **When it runs**. An automation you create manually starts
-as **Manual only**, and a template starts with its own schedule.
+as **Manual only**, and a template starts with its own schedule in your
+browser's time zone, which you can change.
 
 | Trigger | When to use it |
 | --- | --- |
@@ -173,6 +173,8 @@ save it in your sender's secret store: Cube shows it only once. When you
 switch an automation you already created to a webhook, the URL and secret
 appear in **Webhook ready** after you save it.
 
+{/* TODO: screenshot — Webhook ready dialog with the secret hidden */}
+
 Send a `POST` to the URL with `Content-Type: application/json` and
 `Authorization: Bearer <secret>`. The run gets the JSON body as its input.
 **Show example** shows a complete request, and **Send test request** sends one
@@ -201,13 +203,13 @@ defaults.
 
 | Setting | What it limits | Default |
 | --- | --- | --- |
-| **Run time** | How long one run can take, in minutes. | The most your account allows: 30 minutes. |
-| **AI usage per run** | How much AI usage one run can spend, in dollars. | The most your account allows: $10. |
-| **Open change requests** | How many of its change requests can wait for review at once. Past it, a run updates one of them instead of opening another. | The most your account allows: 5. |
+| **Run time** | How long one run can take, in minutes. | Your account's limit: 30 minutes, or less if an administrator lowered it. |
+| **AI usage per run** | How much AI usage one run can spend, in dollars. | Your account's limit: $10, or less if an administrator lowered it. |
+| **Open change requests** | How many of its change requests can wait for review at once. Past it, a run updates one of them instead of opening another. | Your account's limit: 5, unless an administrator set it between 1 and 20. |
 | **Fix merge conflicts** | When a change to the production branch conflicts with one of its open change requests, a run merges the production branch into that change request and resolves the conflict. Each fix counts as a run. | On |
 | **Runs per day** | How many runs its event or webhook trigger can start in 24 hours, up to 50. Events and webhook calls past it start no run. | 50 |
 
-Administrators change what your account allows with the
+Administrators change your account's limits with the
 [automation settings API](/api-reference/automation-settings/update-automation-settings).
 Automations that run without AI have no AI usage or change request limits.
 

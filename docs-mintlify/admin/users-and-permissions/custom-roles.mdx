@@ -92,12 +92,6 @@ The tier is hierarchical, so a higher one satisfies a requirement for a lower:
   />
 </Frame>
 
-<Note>
-
-The Base Role is required. Save is disabled until one is selected.
-
-</Note>
-
 #### Auto-bump to Developer
 
 Eleven deployment-scoped actions can be checked at every tier: **Access deployment** (`DeploymentRead`), **Access AI agents** (`DeploymentAgentRead`), **Create scheduled tasks** (`ScheduledTasksCreate`), **Download data** (`DownloadData`), **Access chat history** (`ChatHistoryRead`), **View pre-aggregations** (`PreAggregationRead`), **View all scheduled tasks** (`ScheduledTasksRead`), **Manage all scheduled tasks** (`ScheduledTasksManage`), **Create automations** (`AutomationsCreate`), **View all automations** (`AutomationsRead`) and **Manage all automations** (`AutomationsManage`). Check any other action — for example **Edit deployment** or **Edit data model** — and the Base Role is automatically forced to **Developer**, with the Viewer and Explorer options disabled.
@@ -333,7 +327,7 @@ To assign a custom role to a user:
 
 1. Navigate to **Admin → Users**.
 2. Either change the role from the dropdown in the users table, or click into the user's profile page.
-3. Add one or more custom roles. Multiple roles stack — the user holds the union of permissions.
+3. Add one or more custom roles.
 
 See [Manage users][ref-manage-users] for more.
 
@@ -345,7 +339,7 @@ These are the **role builder's** rules, enforced client-side before it submits; 
 
 - **Name** is required and must be unique. Reserved names (`Admin`, `Guest`, `Developer`, `None`, `All`) are rejected. The API reserves a different set — every built-in role name, which includes `AIBIDeveloper`, `AIBIUser`, `AIBIViewer`, `D3User` and `EmbedUser`, but not `None` or `All`; see [`POST /api/v1/roles`][ref-api-create-role].
 - **Base role** is required — Save is disabled until one is picked, and an inline error appears if you try to submit without one.
-- A deployment policy with **no actions selected** is silently dropped on save (treated as a no-op).
+- A deployment policy with **no actions selected** is silently dropped on save.
 - A deployment policy with **Specific deployments** scope but no deployments selected is also dropped on save.
 
 ## Managing roles through the API
