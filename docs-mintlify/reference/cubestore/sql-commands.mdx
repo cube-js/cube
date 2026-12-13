@@ -131,7 +131,9 @@ FROM dev_pre_aggregations.orders_main_o32v4dvq_vbyemtl2_1h5hs8r
 GROUP BY orders__platform\G
 ```
 
-The `\G` at the end prints each node's plan as a block:
+`\G` is a command of the MySQL client, not SQL, so drop it in a Source SQL tab
+or in source SQL in Explore. In a MySQL client, it prints each node's plan as
+a block:
 
 ```text
 *************************** 1. row ***************************
