@@ -7021,6 +7021,45 @@ LIMIT 10000"#,
                      Column::new("c".to_string(), ColumnType::Int, 2),
                 ])
             );
+
+            // Cube names the source table after the Kafka topic, which can contain `-` and `--`.
+            for (table_name, source_table) in [
+                ("events_2", "CREATE TABLE pksqlc-abc123EVENTS_BY_TYPE (a int, b int, c int)"),
+                ("events_3", "CREATE TABLE `pksqlc-abc123EVENTS_BY_TYPE` (a int, b int, c int)"),
+                ("events_4", "CREATE TABLE events--by--type (a int, b int, c int);"),
+            ] {
+                let _ = service
+                    .exec_query(&format!("CREATE TABLE test.{table_name} (a int, b int) WITH (\
+                    select_statement = 'SELECT a as a, b + c as b FROM `EVENTS_BY_TYPE` WHERE c > 10',\
+                    source_table = '{source_table}'
+                                ) unique key (`a`) location 'stream://kafka/pksqlc-abc123EVENTS_BY_TYPE/0'"))
+                    .await?.collect().await?;
+                let table = metastore.get_table("test".to_string(), table_name.to_string()).await?;
+                assert_eq!(
+                    table.get_row().source_columns(),
+                    &Some(vec![
+                         Column::new("a".to_string(), ColumnType::Int, 0),
+                         Column::new("b".to_string(), ColumnType::Int, 1),
+                         Column::new("c".to_string(), ColumnType::Int, 2),
+                    ]),
+                    "{}", source_table
+                );
+            }
+
+            for source_table in ["CREATE TABLE events1", "CREATE TABLE events1 ()"] {
+                let error = service
+                    .exec_query(&format!("CREATE TABLE test.events_5 (a int, b int) WITH (\
+                    select_statement = 'SELECT a as a, b + c as b FROM EVENTS_BY_TYPE WHERE c > 10',\
+                    source_table = '{source_table}'
+                                ) unique key (`a`) location 'stream://kafka/EVENTS_BY_TYPE/0'"))
+                    .await
+                    .expect_err(source_table);
+                assert!(
+                    error.to_string().contains("source_table param should define columns"),
+                    "{}: {}", source_table, error
+                );
+            }
+
             let _ = service
                 .exec_query("CREATE TABLE test.events_1 (a int, b int) WITH (\
                 select_statement = 'SELECT a as a, b + c  as b FROM EVENTS_BY_TYPE WHERE c > 10',\

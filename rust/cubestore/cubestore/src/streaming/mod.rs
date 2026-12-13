@@ -1748,15 +1748,19 @@ mod tests {
 
             let listener = services.cluster.job_result_listener();
 
+            // The location and the source table name the Kafka topic, while the select statement
+            // names the ksqlDB stream that reads it, as on Confluent Cloud, where topics get a prefix.
             let _ = service
                 .exec_query("CREATE TABLE test.events_by_type_1 (`ANONYMOUSID` text, `MESSAGEID` text, `FILTER_ID` int) \
-                            WITH (stream_offset = 'earliest', select_statement = 'SELECT * FROM `EVENTS_BY_TYPE` WHERE `FILTER_ID` >= 1000 and `FILTER_ID` < 1400') \
-                            unique key (`ANONYMOUSID`, `MESSAGEID`, `FILTER_ID`) INDEX by_anonymous(`ANONYMOUSID`, `FILTER_ID`) location 'stream://kafka/EVENTS_BY_TYPE/0', 'stream://kafka/EVENTS_BY_TYPE/1'")
+                            WITH (stream_offset = 'earliest', \
+                                  select_statement = 'SELECT `events`.`ANONYMOUSID` `ANONYMOUSID`, `events`.`MESSAGEID` `MESSAGEID`, `events`.`FILTER_ID` `FILTER_ID` FROM EVENTS_BY_TYPE AS `events` WHERE `events`.`FILTER_ID` >= 1000 and `events`.`FILTER_ID` < 1400', \
+                                  source_table = 'CREATE TABLE pksqlc-abc123EVENTS_BY_TYPE (`ANONYMOUSID` text, `MESSAGEID` text, `FILTER_ID` int)') \
+                            unique key (`ANONYMOUSID`, `MESSAGEID`, `FILTER_ID`) INDEX by_anonymous(`ANONYMOUSID`, `FILTER_ID`) location 'stream://kafka/pksqlc-abc123EVENTS_BY_TYPE/0', 'stream://kafka/pksqlc-abc123EVENTS_BY_TYPE/1'")
                 .await?.collect().await?;
 
             let wait = listener.wait_for_job_results(vec![
-                (RowKey::Table(TableId::Tables, 1), JobType::TableImportCSV("stream://kafka/EVENTS_BY_TYPE/0".to_string())),
-                (RowKey::Table(TableId::Tables, 1), JobType::TableImportCSV("stream://kafka/EVENTS_BY_TYPE/1".to_string())),
+                (RowKey::Table(TableId::Tables, 1), JobType::TableImportCSV("stream://kafka/pksqlc-abc123EVENTS_BY_TYPE/0".to_string())),
+                (RowKey::Table(TableId::Tables, 1), JobType::TableImportCSV("stream://kafka/pksqlc-abc123EVENTS_BY_TYPE/1".to_string())),
             ]);
             let _ = timeout(Duration::from_secs(15), wait).await;
 
