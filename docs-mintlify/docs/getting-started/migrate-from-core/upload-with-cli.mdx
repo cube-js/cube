@@ -6,8 +6,8 @@ description: "Move a Cube Core project from your machine to a Cube deployment wi
 Use this path when your Cube Core project isn't in a repository that Cube can
 pull from, or when you want to decide when production changes. You upload the
 project from your machine with the [Cube CLI][ref-cli], and Cube builds the
-deployment from the upload. The deployment changes only when you run
-`cube deploy` again, by hand or from a CI/CD pipeline. For a project in a
+deployment from the upload. Cube builds from your project again only when you
+run `cube deploy`, by hand or from a CI/CD pipeline. For a project in a
 repository, see [Import a GitHub repository][ref-import-github], [Import a
 GitLab repository][ref-import-gitlab], [Import a Bitbucket
 repository][ref-import-bitbucket] or [Import a Git repository][ref-import-git].
@@ -176,6 +176,8 @@ If your database firewall blocks Cube, open **Settings → Data sources** in
 the Cube UI, expand **Allow queries from these IPs**, and add the IPs listed
 there to the firewall's allowlist (see [Egress IP
 addresses][ref-egress-ips]).
+
+{/* TODO: screenshot — Settings → Data sources with Allow queries from these IPs expanded */}
 
 Switch the deployment to the **Deploy with CLI** mode. From now on, only
 `cube deploy` changes production (see [Deploy with CLI][ref-deploy-with-cli]).
