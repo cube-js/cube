@@ -322,13 +322,14 @@ for each time zone your queries use, picking it with **Timezone** in the header.
 ## Limitations
 
 - Without a refresh worker, a build you start with **Build all** or **Build N
-  selected** checks the group only if it ends within an hour and the deployment
-  keeps running until then. Otherwise, once its partitions no longer show
-  **Queued...** or **Processing...** on the **Partitions** tab, [trigger a build
+  selected** switches queries only if it ends within an hour of starting. If it
+  takes longer, or the deployment stops before it ends, check the group with a
+  build job. Once the build's partitions no longer show **Queued...** or
+  **Processing...** on the **Partitions** tab, [trigger a build
   job](/reference/core-data-apis/rest-api/reference#triggering-jobs) with
   `"force": false` for the same pre-aggregations, security context and time
-  zone, and request its status until it's `done`: the first request that finds it
-  `done` checks the group.
+  zone. Then request its status until it's `done`: the first request that finds
+  it `done` checks the group.
 - Queries served through a
   [`rollup_lambda`](/reference/data-modeling/pre-aggregations#rollup_lambda) read
   the latest tables of the rollups it references, even when those rollups are in
