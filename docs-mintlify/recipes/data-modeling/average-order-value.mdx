@@ -84,12 +84,11 @@ gives the same value in a query, but it isn't additive.
 ### Revenue and orders in two fact tables {#across-two-fact-tables}
 
 When revenue and orders are in two fact tables that don't join to each other,
-define each part as a measure of its own cube. Then define AOV on one of the
-fact cubes or, when the two cubes must not reference each other, as a [measure
-of the view][ref-view-measures] that includes both (see [where to put the
-measure](#where-to-put-the-measure)). The example below uses a view measure.
-Cube aggregates each fact on its own, joins the results on the query's
-dimensions, and then divides.
+define each part as a measure of its own cube. Then define AOV as a measure
+that divides them, on one of the fact cubes or on the view that includes both
+(see [where to put the measure](#where-to-put-the-measure)). Cube aggregates
+each fact on its own, joins the results on the query's dimensions, and then
+divides.
 
 Put a rule about which orders to count, such as only completed ones, into the
 order count's [`filters`][ref-measure-filters]. Then every view that includes
@@ -107,7 +106,9 @@ an `id` primary key and a `category` dimension. `stores` has an `id` primary
 key and a `region` dimension. `dates` is a table of days, as in [multi-fact
 views][ref-multi-fact-views].
 
-`order_count` counts distinct completed orders, to match the revenue:
+`order_count` counts distinct completed orders, to match the revenue.
+`order_lines` owns AOV, which divides the revenue of `daily_sales` by
+`order_count`:
 
 <CodeGroup>
 
@@ -139,6 +140,12 @@ cubes:
         type: count_distinct
         filters:
           - sql: "{CUBE}.status = 'completed'"
+
+      - name: average_order_value
+        type: number
+        format: currency
+        multi_stage: true
+        sql: "1.0 * {daily_sales.revenue} / NULLIF({order_count}, 0)"
 
   - name: daily_sales
     sql_table: daily_sales
@@ -195,6 +202,13 @@ cube(`order_lines`, {
       sql: `order_id`,
       type: `count_distinct`,
       filters: [{ sql: `${CUBE}.status = 'completed'` }]
+    },
+
+    average_order_value: {
+      type: `number`,
+      format: `currency`,
+      multi_stage: true,
+      sql: `1.0 * ${daily_sales.revenue} / NULLIF(${order_count}, 0)`
     }
   }
 })
@@ -229,6 +243,11 @@ cube(`daily_sales`, {
 
 </CodeGroup>
 
+A cube measure that references another fact's measure must be
+[`multi_stage`][ref-multi-stage]. Without it, a query of `average_order_value`
+fails with `Can't find join path to join …`, because the two facts don't join
+to each other.
+
 Both facts group by time through the `dates` cube. A time dimension defined on
 one fact, such as an `ordered_at` dimension of `order_lines`, belongs to that
 fact only, so a query with both facts can't group by it.
@@ -236,7 +255,7 @@ fact only, so a query with both facts can't group by it.
 The view includes both facts, and the `dates`, `products` and `stores` cubes
 at root-level join paths (`stores`, not `order_lines.stores`). So `date`,
 `category` and `region` are shared by both facts, and a query can group by
-them. The view measure divides the two included measures:
+them. The view includes `average_order_value` with `order_count`:
 
 <CodeGroup>
 
@@ -250,6 +269,7 @@ views:
       - join_path: order_lines
         includes:
           - order_count
+          - average_order_value
       - join_path: dates
         includes:
           - date
@@ -259,6 +279,65 @@ views:
       - join_path: stores
         includes:
           - region
+```
+
+```javascript title="JavaScript"
+view(`store_sales`, {
+  cubes: [
+    {
+      join_path: daily_sales,
+      includes: [`revenue`]
+    },
+    {
+      join_path: order_lines,
+      includes: [`order_count`, `average_order_value`]
+    },
+    {
+      join_path: dates,
+      includes: [`date`]
+    },
+    {
+      join_path: products,
+      includes: [`category`]
+    },
+    {
+      join_path: stores,
+      includes: [`region`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+### Where to put the measure
+
+Put AOV on one of the fact cubes, as above, so that every view that includes
+it computes it the same way. This keeps [shared logic in
+cubes][ref-views-shared-logic]. You can also query it as
+`order_lines.average_order_value`, and a view can include it without including
+`daily_sales`: Cube still reaches `daily_sales` to compute it.
+
+Put it on the view when the two cubes must not reference each other, for
+example when different teams own them. A [view measure][ref-view-measures]
+can reference only the measures the view includes, so it divides `revenue` by
+`order_count` without `multi_stage` (see [combining facts in one
+measure][ref-multi-fact-measure]). Here `order_lines` keeps only `order_count`,
+and `store_sales` owns AOV:
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: store_sales
+    cubes:
+      - join_path: daily_sales
+        includes:
+          - revenue
+      - join_path: order_lines
+        includes:
+          - order_count
+      # ...
 
     measures:
       - name: average_order_value
@@ -277,19 +356,8 @@ view(`store_sales`, {
     {
       join_path: order_lines,
       includes: [`order_count`]
-    },
-    {
-      join_path: dates,
-      includes: [`date`]
-    },
-    {
-      join_path: products,
-      includes: [`category`]
-    },
-    {
-      join_path: stores,
-      includes: [`region`]
     }
+    // ...
   ],
 
   measures: {
@@ -304,70 +372,9 @@ view(`store_sales`, {
 
 </CodeGroup>
 
-### Where to put the measure
-
-Put AOV on one of the fact cubes, so that every view that includes it computes
-it the same way. This keeps [shared logic in cubes][ref-views-shared-logic].
-Put it on the view when the two cubes must not reference each other, for
-example when different teams own them. A cube measure that references the
-other fact's measure must be [`multi_stage`][ref-multi-stage]. A view measure
-doesn't need it (see [combining facts in one measure][ref-multi-fact-measure]).
-
-Here `order_lines` owns AOV:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: order_lines
-    # ...
-
-    measures:
-      - name: order_count
-        sql: order_id
-        type: count_distinct
-        filters:
-          - sql: "{CUBE}.status = 'completed'"
-
-      - name: average_order_value
-        type: number
-        format: currency
-        multi_stage: true
-        sql: "1.0 * {daily_sales.revenue} / NULLIF({order_count}, 0)"
-```
-
-```javascript title="JavaScript"
-cube(`order_lines`, {
-  // ...
-
-  measures: {
-    order_count: {
-      sql: `order_id`,
-      type: `count_distinct`,
-      filters: [{ sql: `${CUBE}.status = 'completed'` }]
-    },
-
-    average_order_value: {
-      type: `number`,
-      format: `currency`,
-      multi_stage: true,
-      sql: `1.0 * ${daily_sales.revenue} / NULLIF(${order_count}, 0)`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Without `multi_stage`, a query of this measure fails with `Can't find join
-path to join …`, because the two facts don't join to each other. With it, Cube
-runs the same per-fact subqueries as for the view measure and returns the same
-values. A view can include `average_order_value` from `order_lines` without
-including `daily_sales`: Cube still reaches `daily_sales` to compute it.
-
-A cube measure can also be queried as `order_lines.average_order_value`. A view
-measure is queried only through its view. To reuse a view measure, define it
-on a base view that other views [extend][ref-recipe-reuse-view-measures].
+Both placements return the same values, so the query below works with
+either. A view measure is queried only through its view. To reuse it, define
+it on a base view that other views [extend][ref-recipe-reuse-view-measures].
 
 ## Query
 
@@ -419,7 +426,7 @@ the filter, so the filter doesn't affect revenue:
 ```sql
 WITH
 -- ...
-cte_1 AS (
+cte_4 AS (
   SELECT
     "stores".region "store_sales__region",
     COUNT(DISTINCT CASE WHEN ("order_lines".status = 'completed')
@@ -427,7 +434,7 @@ cte_1 AS (
   FROM order_lines AS "order_lines"
   LEFT JOIN stores AS "stores" ON "order_lines".store_id = "stores".id
   GROUP BY 1
-),
+)
 -- ...
 ```
 
