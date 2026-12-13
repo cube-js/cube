@@ -76,14 +76,14 @@ view(`extended_orders`, {
 
 </CodeGroup>
 
-The child view also gets the parent's [`cubes`](#cubes) includes,
+The child view also gets the parent's [`cubes`](#cubes) entries,
 [measures](#measures), [dimensions](#dimensions), [segments](#segments),
-[folders](#folders) and [access policies](#access_policy), with its own added to
-them. So you can define a view measure once and reuse it in other views; see
-[Reusing a view measure across views][ref-recipe-reuse-view-measures]. It also
-gets each other parameter that it doesn't set, such as
-[`default_filters`](#default_filters): a child view that sets its own
-`default_filters` replaces the parent's.
+[member sets](#member_sets), [folders](#folders) and [access
+policies](#access_policy), with its own added to them. So you can define a view
+measure once and reuse it in other views; see [Reusing a view measure across
+views][ref-recipe-reuse-view-measures]. It also gets each other parameter that
+it doesn't set, such as [`default_filters`](#default_filters): a child view that
+sets its own `default_filters` replaces the parent's.
 
 ### `title`
 
