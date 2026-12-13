@@ -574,6 +574,79 @@ To [rename][ref-dim-name] an included member, set `alias` on its entry in
 `includes`. (`alias` on the `cubes` entry replaces the cube name in the prefix;
 see [`prefix`](#prefix).)
 
+#### `dimension_remap`
+
+The `dimension_remap` parameter maps each [shared dimension](#shared) of the
+view to the dimension it stands for in this include. The key is the name of a
+shared dimension. The value is a path that starts at the include's `join_path`,
+follows joins by their name or [alias][ref-join-alias], and ends at a dimension.
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: support
+    dimensions:
+      - name: date
+        shared: true
+
+    cubes:
+      - join_path: tickets
+        alias: opened
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          date: tickets.opened_on.date
+      - join_path: tickets
+        alias: resolved
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          date: tickets.resolved_on.date
+```
+
+```javascript title="JavaScript"
+view(`support`, {
+  dimensions: {
+    date: { shared: true }
+  },
+
+  cubes: [
+    {
+      join_path: tickets,
+      alias: `opened`,
+      prefix: true,
+      includes: [`count`],
+      dimension_remap: {
+        date: `tickets.opened_on.date`
+      }
+    },
+    {
+      join_path: tickets,
+      alias: `resolved`,
+      prefix: true,
+      includes: [`count`],
+      dimension_remap: {
+        date: `tickets.resolved_on.date`
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+Members of the include read each shared dimension through this remap. Above,
+`opened_count` is grouped and filtered by `tickets.opened_on.date`, and
+`resolved_count` by `tickets.resolved_on.date`.
+
+Every include must remap every shared dimension of the view. Remapping a name
+that isn't a shared dimension of the view is an error, so a regular view
+dimension can't be remapped. See [one fact in several
+roles][ref-multi-fact-roles] for a full example.
+
 #### `title`
 
 Overrides the [title][ref-dim-title] of the member.
@@ -747,6 +820,10 @@ expression, so a view measure needs no [`multi_stage`][ref-ref-multi-stage].
 This also holds for cubes that don't join to each other at all; see
 [multi-fact views][ref-multi-fact-views].
 
+A `multi_stage` view measure built on measures that a [shared
+dimension](#shared) remaps fails in a query that uses that shared dimension.
+Define it without `multi_stage`.
+
 ### `dimensions`
 
 The `dimensions` parameter defines dimensions on the view itself, under the same
@@ -789,6 +866,63 @@ view(`orders_overview`, {
 ```
 
 </CodeGroup>
+
+#### `shared`
+
+A dimension with `shared: true` has no `sql` of its own. It stands for a
+different dimension in each include of the view, which the include sets in its
+[`dimension_remap`](#dimension_remap). Use it when one fact plays several roles
+in a view, such as tickets opened and tickets resolved per day, or when facts
+with their own date or branch columns are put side by side. See [one fact in
+several roles][ref-multi-fact-roles] and [facts without a common dimension
+cube][ref-multi-fact-own-dims].
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: support
+    dimensions:
+      - name: date
+        title: Date
+        shared: true
+```
+
+```javascript title="JavaScript"
+view(`support`, {
+  dimensions: {
+    date: {
+      title: `Date`,
+      shared: true
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A shared dimension takes its type from the dimensions it's remapped to, which
+must all be of the same type: `string`, `number`, `boolean` or `time`. A `time`
+shared dimension has the custom granularities that every remap target defines
+with the same `interval`, `offset` and `origin`. Granularities defined with
+`sql`, such as those of a [calendar cube][ref-calendar-cubes], don't carry over.
+A declared `type` only checks that every remap target has that type;
+nothing is cast. Display parameters, such as `title`, `description` and
+`format`, apply as for any view dimension.
+
+Only a view can declare a shared dimension. A query that uses one needs a
+measure, or other dimensions of the view's includes that all remap it to the
+same member: that picks the remap. A view measure can't reference a shared
+dimension, directly or through a view dimension or segment built on one: only
+included members have a remap for it.
+
+<Warning>
+
+Shared dimensions are powered by Tesseract, the [next-generation data modeling
+engine][link-tesseract], and are available since v1.8.39. The legacy SQL
+planner rejects any query that uses a shared dimension.
+
+</Warning>
 
 ### `folders`
 
@@ -1282,3 +1416,8 @@ The `access_policy` parameter is used to configure [access policies][ref-ref-dap
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
 [ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-sql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
+[ref-multi-fact-roles]: /docs/data-modeling/multi-fact-views#one-fact-in-several-roles
+[ref-join-alias]: /reference/data-modeling/joins#alias
+[link-tesseract]: https://cube.dev/blog/introducing-tesseract
+[ref-multi-fact-own-dims]: /docs/data-modeling/multi-fact-views#facts-with-dimensions-of-their-own
+[ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
