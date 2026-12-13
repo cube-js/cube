@@ -466,6 +466,7 @@
               },
               "admin/time-zones",
               "admin/account-billing/pricing",
+              "admin/account-billing/billing",
               "admin/account-billing/ai-tokens",
               "admin/account-billing/budgets",
               "admin/account-billing/api-keys",
