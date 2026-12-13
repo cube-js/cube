@@ -26,8 +26,9 @@ Cube builds the project from the repository as it is: the data model and the
 in `requirements.txt` and `package.json`, so you don't need a custom Docker
 image for them (see [Runtimes and dependencies][ref-dependencies]).
 
-The deployment runs the Cube version that its update channel selects, not the
-image version you pinned. See [Cube version][ref-cube-version].
+The deployment doesn't use the image version you pinned. It runs the latest
+version of its update channel, and you can pin a specific version in
+**Settings → General**. See [Cube version][ref-cube-version].
 
 Environment variables don't come from the repository. Cube takes them from the
 deployment's settings, not from a `.env` file or your Docker settings:
@@ -61,16 +62,16 @@ that opens to authorize Cube.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-dark.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
 </Frame>
 
-Select the account that owns the repository, the repository, and the branch to
-deploy from in **Default branch**.
+Select the account that owns the repository in **Select an organization**, then
+the repository, and the branch to deploy from in **Default branch**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/github-repository-light.png" alt="Select a GitHub organization and repository step with the organization, repository, default branch and project directory fields" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/github-repository-dark.png" alt="Select a GitHub organization and repository step with the organization, repository, default branch and project directory fields" />
 </Frame>
 
-If the account that owns the repository isn't listed, choose **Add
-organization**. Signing in to GitHub doesn't give Cube access to an
+If the account isn't listed, choose **Add organization** at the bottom of
+**Select an organization**. Signing in to GitHub doesn't give Cube access to an
 organization's repositories: in the window that opens, install Cube's GitHub
 app on that account and give it access to the repository. An organization
 owner may need to approve the installation. See [GitHub App
@@ -124,10 +125,8 @@ Once the build succeeds, you can:
 - run queries against the data model in [Playground][ref-playground];
 - connect your application to the [Core Data APIs][ref-core-data-apis].
 
-From now on, Cube rebuilds the deployment when you push changes to the Cube
-project on the branch you selected. See [Continuous
-deployment][ref-continuous-deployment] for how Cube keeps the repository and
-the deployment in sync.
+See [Continuous deployment][ref-continuous-deployment] for how later pushes
+reach the deployment.
 
 [link-sign-up]: https://cubecloud.dev/auth/signup
 [ref-import-gitlab]: /docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh
