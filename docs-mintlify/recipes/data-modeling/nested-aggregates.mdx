@@ -131,13 +131,9 @@ Cube computes `median_product_sales` in two stages:
   built-in type computes a median, so `sql` calls `PERCENTILE_CONT`, as in the
   [percentiles recipe][ref-percentiles].
 
-So the median follows the query's dimensions. By `store_id`, it's the median of
-each store's per-product sales. With no dimensions, it's the median of each
-product's sales across all stores.
-
 ## Query
 
-Query the median by store:
+Query the median by store with the [REST (JSON) API][ref-rest-query]:
 
 ```json
 {
@@ -145,9 +141,6 @@ Query the median by store:
   "measures": ["line_items.median_product_sales"]
 }
 ```
-
-Cube computes each stage in its own CTE, like the two aggregations in the SQL
-above.
 
 ## Result
 
@@ -177,3 +170,4 @@ for product 1 and 220 for product 2, their sales across all stores.
 [ref-grain]: /reference/data-modeling/measures#grain
 [ref-type]: /reference/data-modeling/measures#type
 [ref-percentiles]: /recipes/data-modeling/percentiles
+[ref-rest-query]: /reference/core-data-apis/rest-api/query-format

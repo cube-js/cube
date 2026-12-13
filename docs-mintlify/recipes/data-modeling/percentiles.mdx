@@ -114,11 +114,19 @@ To get a value that is in the data instead, use `PERCENTILE_DISC`: here, it
 returns a median age of 36. [Postgres][link-postgres-percentile] and
 [Snowflake][link-snowflake-percentile] have both functions. In BigQuery, they
 are window functions only, so use [`APPROX_QUANTILES`][link-bigquery-quantiles]
-instead, which returns approximate values. `{CUBE}.age` qualifies the column
-with the cube's alias, so the measure still works when a query joins another
-cube that has an `age` column.
+instead. It takes a number of quantiles, not a fraction, returns an array of
+approximate values, and you pick one by its offset:
+`APPROX_QUANTILES({CUBE}.age, 100)[OFFSET(95)]` for the 95th percentile and
+`[OFFSET(50)]` for the median.
+
+Cube qualifies a bare column name in `sql`, such as `age` in `avg_age`, with the
+cube's alias, but not a column inside an expression. So the percentile measures
+use `{CUBE}.age`, and they still work when a query joins another cube that has
+an `age` column.
 
 ## Query
+
+Query all three measures with the [REST (JSON) API][ref-rest-query]:
 
 ```json
 {
@@ -142,6 +150,7 @@ queries by exactly its dimensions. See
 [accelerating non-additive measures][ref-non-additive].
 
 [ref-type]: /reference/data-modeling/measures#type
+[ref-rest-query]: /reference/core-data-apis/rest-api/query-format
 [ref-non-additive]: /recipes/pre-aggregations/non-additivity
 [link-skewness]: https://en.wikipedia.org/wiki/Skewness
 [link-percentile]: https://en.wikipedia.org/wiki/Percentile
