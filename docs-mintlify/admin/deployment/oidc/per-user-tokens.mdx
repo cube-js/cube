@@ -127,10 +127,9 @@ module.exports = {
 };
 ```
 
-The per-user branch sets `role` to `undefined`, so the connection doesn't ask
-for the deployment's role in `CUBEJS_DB_SNOWFLAKE_ROLE`. Snowflake then uses
-the role that the token's `scp` claim allows: the user's default role with
-`session:role-any`, or the role in their user attribute.
+Without a `role`, Snowflake uses the role that the token's `scp` claim allows:
+the user's default role with `session:role-any`, or the role in their user
+attribute.
 
 Each new token, about every 30 minutes, starts the user on a new orchestrator
 with an empty cache and new connections. The old orchestrator keeps its
