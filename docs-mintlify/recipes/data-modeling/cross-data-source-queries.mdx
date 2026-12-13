@@ -11,8 +11,9 @@ orders placed before the store went online at the start of 2024, live in an ERP
 system. Reports need both: revenue by customer, revenue by country, and all
 orders, old and new, in one result set.
 
-A Cube query runs against one data source, so a regular join of cubes from two
-databases fails. A query can still span data sources in one of three ways:
+Unless Cube Store serves it from pre-aggregations, a Cube query runs against one
+data source, so a regular join of cubes from two databases fails. A query can
+still span data sources in one of three ways:
 
 - **Post-processing in the SQL API.** The [SQL API][ref-sql-api] splits the query
   into several Cube queries, one per `SELECT` or subquery, and combines their results in
@@ -574,7 +575,7 @@ __cubeJoinField to join Cubes`.
 ### Joining cubes in one query
 
 A join of two cubes through `CROSS JOIN` or `__cubeJoinField` is one Cube query,
-so it can read only one data source:
+so unless a `rollup_join` covers it, it can read only one data source:
 
 ```sql
 SELECT customers.name, MEASURE(orders.revenue) AS revenue
@@ -676,8 +677,8 @@ GROUP BY 1
  international |    1260
 ```
 
-Without a `rollup_join`, the SQL API sends an expression in a query with a measure
-to the data source together with the query, through SQL pushdown. Pushdown targets
+When no `rollup_join` covers the members, the SQL API pushes the expression down
+to the data source with the rest of the query (SQL pushdown). Pushdown targets
 one data source, so with `customers_name` in place of `customers_country`, the
 query fails with `Can't detect Cube query and it may be not supported yet`
 instead of the `rollupJoin` error. Fix it the same way, by [joining grouped
@@ -753,7 +754,7 @@ permission.
 In the `EXPLAIN` output:
 
 - A `Union` or `Join` over several `CubeScan` nodes means post-processing. Each
-  `CubeScan` is one Cube query against one data source.
+  `CubeScan` is a separate Cube query.
 - `CubeScanWrappedSql` means SQL pushdown. The plan shows the SQL sent to the data
   source, or to Cube Store when a pre-aggregation serves the query.
 
