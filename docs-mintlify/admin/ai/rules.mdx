@@ -65,9 +65,9 @@ Each rule has a `type` that decides when the agent gets it:
 For `agent_requested` rules, Cube compares the user's latest message with each
 rule's `description` and text, and gives the agent the five closest rules.
 There's no minimum similarity, so with five or fewer `agent_requested` rules, the
-agent gets all of them with every message. Rules that the user's
-[conditions](#limiting-a-rule-to-some-users) exclude are left out before the
-comparison, and `always` rules don't count toward the five.
+agent gets all of them with every message. Rules whose
+[conditions](#limiting-a-rule-to-some-users) the user doesn't meet are left out
+before the comparison, and `always` rules don't count toward the five.
 
 Write the `description` as the situation the rule covers, with the words your
 users use:
@@ -118,10 +118,9 @@ Acme users in the `analysts` group.
   attribute or group doesn't get the rule.
 - `values` are strings. Quote numbers and booleans, such as `"00123"` or
   `"true"`: an unquoted one fails validation.
-- Only `conditions` limits a rule. On a rule without `conditions`, a key such as
-  `marketplace_id: acme` is ignored, and the rule applies to everyone. A key that
-  looks like a misplaced condition, such as `groups` or `user_attribute`, fails
-  validation.
+- Only `conditions` limits a rule. A key such as `marketplace_id: acme` outside
+  `conditions` is ignored. A key that looks like a misplaced condition, such as
+  `groups` or `user_attribute`, fails validation.
 
 <Warning>
 
@@ -214,13 +213,16 @@ such as `agents/rules/sales-analytics/`.
 
 Cube validates the files under `agents/` together with the data model, so one
 invalid rule file is a data model error. Until you fix it, the data model on
-that branch doesn't compile, and the agent can't load the new rules. The error
+that branch doesn't compile, and the agent there can't load any of the files
+under `agents/`, so it gets none of your rules. The error
 names the file, and you see it where you see other data model errors, such as
 in the IDE. Check the file you changed:
 
 - The frontmatter starts with `---` on the first line and ends with `---`.
 - `type` is `always` or `agent_requested`.
 - No other rule of the same agent has the same name.
+- Numbers and booleans in `values` are quoted.
+- `group`, `groups` and `user_attribute` appear only inside `conditions`.
 - A `space` value names a space that exists.
 
 ### A changed rule doesn't apply yet

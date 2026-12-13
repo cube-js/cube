@@ -37,7 +37,6 @@ and the body is the instructions:
 ---
 title: "Weekly revenue report"
 description: "Use when the user asks for a weekly revenue summary, a weekly revenue report, or week-over-week revenue trends."
-input: "Which week, and for which region? Leave blank for last week, all regions."
 ---
 Produce a weekly revenue report from `orders_view`:
 
@@ -105,9 +104,9 @@ check their commands there.
 Skills also run in the [Microsoft Excel](/docs/integrations/microsoft-excel) and
 [Google Sheets](/docs/integrations/google-sheets) add-ins, whose chat offers
 them the same ways as Analytics Chat, and in the [Cube connector](/docs/integrations/mcp-server)
-for MCP clients, where users run a skill by asking for it. There, the agent
-can't build workbooks or dashboards or change the data model. It does the steps
-it can and tells the user which steps need Cube.
+for MCP clients, where users run a skill by asking for it. In the add-ins and
+the connector, the agent can't build workbooks or dashboards or change the data
+model. It does the steps it can and tells the user which steps need Cube.
 
 ## Inlining skills in YAML
 
@@ -151,9 +150,10 @@ the **Explorer** and **Viewer** roles.
   Name views and members exactly, state the time window relative to the run
   ("the last full week"), and say what the answer looks like.
 - **Leave what varies out of the steps.** Tell the agent to honor a region or a
-  time range that the user adds after the command. Add an `input` question
-  only when a run can't start without the answer, and say what happens when the
-  user leaves it blank.
+  time range that the user adds after the command, and give it a default, as
+  the example does. Add an `input` question only for a value with no sensible
+  default, such as the customer to review: the agent asks it whenever the
+  request leaves it out.
 - **Keep each skill to one workflow.** Write separate skills for distinct
   tasks.
 
@@ -176,11 +176,13 @@ such as `agents/skills/sales-analytics/`.
 
 - **The file is invalid.** Cube validates the files under `agents/` together
   with the data model, so an invalid skill file is a data model error: the data
-  model on that branch doesn't compile until you fix it, and chat may offer only
-  built-in skills. The error names the file, and you see it where you see other
-  data model errors, such as in the IDE. Check that the frontmatter starts with `---` on the first line and
-  ends with `---`, that `title` and `description` are set, and that it has no
-  other keys than the ones above.
+  model on that branch doesn't compile until you fix it, and the agent there
+  can't load any of the files under `agents/`, so chat offers only built-in
+  skills. The error names the file, and you see it
+  where you see other data model errors, such as in the IDE. Check that the
+  frontmatter starts with `---` on the first line and ends with `---`, that
+  `title` and `description` are set, that no other skill of the same agent has
+  the same name, and that it has no other keys than the ones above.
 - **The skill belongs to another agent.** A file in a folder whose name matches
   no space belongs to the [**Auto**](/admin/ai/multi-agent#default-agent-and-auto)
   agent. Set `space` in the
