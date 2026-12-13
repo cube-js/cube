@@ -1,6 +1,6 @@
-import { PrestoDriver } from './PrestoDriver';
+import { PrestoDriver, mergeHeaders } from './PrestoDriver';
 
 export default PrestoDriver;
-export { PrestoDriver };
+export { PrestoDriver, mergeHeaders };
 
 export type { PrestoDriverConfiguration, PrestoDriverInternalConfiguration, PrestoDriverExportBucket } from './PrestoDriver';
