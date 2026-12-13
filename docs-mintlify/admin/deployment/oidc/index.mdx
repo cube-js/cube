@@ -299,8 +299,9 @@ A system behind a `Custom` deployment config, such as the Snowflake driver, read
 token from a file. Its path differs between deployments, development mode
 and **Test connection**, so don't write it by hand. Set **Target env var** to
 the environment variable that the system reads, and Cube sets it to the right
-path everywhere. For Snowflake, that's `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`;
-leave the password unset.
+path everywhere. For Snowflake, that's `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`,
+with the `OAUTH` authenticator and no password (see
+[OIDC workload identity][ref-oidc-snowflake]).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/snowflake-token-config-dialog-light.png" alt="Create OIDC token config dialog for Snowflake: Custom audience type, the Snowflake account URL as the custom audience, a Target env var of CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH, and a custom claim scp set to session:role-any." />

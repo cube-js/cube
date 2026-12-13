@@ -31,8 +31,10 @@ Cube.
   BigQuery, add a second provider to the pool from [GCP Step 1][ref-gcp-pool]
   with `--attribute-mapping='google.subject=assertion.sub'`. The Step 1
   provider maps `cube:component`, which per-user tokens don't have. Set the
-  config's **Custom audience** to the new provider's full audience, and grant
-  dataset access to each user's `principal://…/subject/<sub>` member.
+  config's **Custom audience** to the new provider's full audience. Grant each
+  user's `principal://…/subject/<sub>` member `roles/bigquery.jobUser` on the
+  project that runs the queries, and `roles/bigquery.dataViewer` on each
+  dataset your data model reads.
 - A deployment token config for the work that runs without a user, such as
   pre-aggregation builds (see [Work without a user](#work-without-a-user)).
 
