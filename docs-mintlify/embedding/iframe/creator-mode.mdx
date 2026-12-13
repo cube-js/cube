@@ -17,9 +17,12 @@ To enable it, pass `creatorMode: true` to the [Generate Session API][ref-generat
 
 ## Embed the app {#example}
 
-On your backend, generate a session with your API key:
+On your backend, generate a session with an admin user's [API key][ref-api-keys] and the ID of the deployment to embed:
 
 ```javascript
+const API_KEY = "YOUR_API_KEY";
+const DEPLOYMENT_ID = 32;
+
 const session = await fetch(
   "https://your-account.cubecloud.dev/api/v1/embed/generate-session",
   {
@@ -29,7 +32,7 @@ const session = await fetch(
       Authorization: `Api-Key ${API_KEY}`,
     },
     body: JSON.stringify({
-      deploymentId: 32,
+      deploymentId: DEPLOYMENT_ID,
       externalId: "user@example.com",
       embedTenantName: "acme-corp",
       creatorMode: true,
@@ -104,7 +107,7 @@ To turn AI off for one customer only, pass `allowAi: false` in `settings` when y
 
 The agent creates and modifies workbooks, explorations, and dashboards only in Creator Mode sessions. In a session for an `externalId` user minted without `creatorMode: true` — an embedded dashboard, an [embedded chat](/embedding/iframe/analytics-chat), or a [Chat API](/reference/embed-apis/chat-api) session — it can answer questions with queries, tables, and charts, but it does not save them.
 
-See [Session settings][ref-session-settings] for the full list of AI-related keys, including `allowChatWorkspaceAuthoring` for headless chat integrations that shouldn't let the agent create or modify workbooks, explorations, or dashboards.
+See [AI session settings][ref-ai-session-settings] for the full list of AI-related keys, including `allowChatWorkspaceAuthoring` for headless chat integrations that shouldn't let the agent create or modify workbooks, explorations, or dashboards.
 
 To let users [dictate messages](/docs/explore-analyze/analytics-chat#voice-input) in the chat side panel, include `microphone` in the iframe's `allow` attribute, as in the [example above](#example). Without it, the chat shows no dictation control. The [Analytics Chat embed](/embedding/iframe/analytics-chat#voice-input) page lists the other requirements.
 
@@ -196,13 +199,15 @@ To set up default dashboards:
   **All embed users** can't be renamed or deleted. You can find it in **Admin → User Groups**.
 </Note>
 
-- **Sharing a folder** shares everything inside it — all nested folders, workbooks, and explorations become available to embed users.
+What embed users see:
+
+- **Sharing a folder** shares everything inside it.
 - **Sharing a single workbook or exploration** exposes that item plus the folders above it (so users can navigate to it), but not the other contents of those folders.
 - All embed users see the **same** default dashboards, regardless of their [groups](/admin/users-and-permissions/user-groups) or user attributes. The shared set applies across every embed tenant that belongs to your account.
 - Opening a shared workbook shows its published dashboard, so a workbook must have a published dashboard for users to open it.
 - Removing the share from the **All embed users** group removes those items from embed users' workspaces immediately.
 
-## Sharing workbooks, explorations, dashboards, and folders
+## Share content with other embed users {#sharing-workbooks-explorations-dashboards-and-folders}
 
 Embed users in Creator Mode can share the workbooks, explorations, dashboards, and folders they build with other users, with the same access levels as in the full Cube app: **Full access**, **Can edit** and **Can view**.
 
@@ -255,12 +260,12 @@ on your page, must include these permissions for Creator Mode to work:
 App builders that render your embed in their own iframe component may sandbox
 it for you. In Retool, for example, the IFrame component's permissions decide
 whether form submissions and downloads are allowed. Allow form submissions, and
-also downloads if you pass `allowExport=true`. Otherwise saving or export fails
-as described above.
+also downloads if you pass `allowExport=true`.
 
 [ref-generate-session-api]: /api-reference/embed/generate-an-embed-session
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-data-access-policies]: /docs/data-modeling/data-access-policies
-[ref-session-settings]: /reference/embed-apis/generate-session#session-settings
+[ref-ai-session-settings]: /embedding/iframe/feature-visibility#ai
+[ref-api-keys]: /admin/account-billing/api-keys
 [ref-localization]: /embedding/iframe/localization
 [ref-localization-supported-languages]: /embedding/iframe/localization#supported-languages
