@@ -70,7 +70,7 @@ When using signed embedding, you can pass [user attributes](/embedding/iframe/au
 By default, the chat header has a **Chat history** button and a **New chat**
 button. **Chat history** lists the user's past conversations, so they can go
 back to one instead of starting over. Under signed embedding, the list holds
-the conversations of the session's `externalId`, across sessions.
+the conversations of the session's user, across sessions.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/analytics-chat/embedded-chat-light.png" alt="Embedded Analytics Chat with the Chat history and New chat buttons in the header and the message input below the conversation" />
@@ -96,8 +96,9 @@ features in embeds** in [**Embed → Settings**](/embedding/iframe/feature-visib
 
 ## Open a past conversation
 
-The embed reports each conversation's ID as `chatId` in the
-[`cube:event:ai-query`](/embedding/iframe/events#cube-event-ai-query) event.
+The embed reports a new conversation's ID as `chatId` in the
+[`cube:event:ai-query`](/embedding/iframe/events#cube-event-ai-query) event
+with `status: "completed"`.
 Store it to open the chat on that conversation later, for example from a link
 in your application. Store only the ID, not the URL: a session is single-use and
 expires 5 minutes after you generate it. When the link is followed, generate a

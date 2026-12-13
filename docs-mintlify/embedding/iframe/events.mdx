@@ -291,13 +291,14 @@ surface, the dashboard agent, and the embedded app.
 | --- | --- | --- |
 | `query` | `string` | The natural-language query the viewer submitted. |
 | `status` | `"submitted" \| "completed" \| "error"` | Lifecycle stage of the query. |
-| `chatId` | `string` _(optional)_ | The conversation's ID, once the conversation exists. On the `chat` surface, pass it as `chatId` to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
+| `chatId` | `string` _(optional)_ | The conversation's ID. Present on `completed`, and on `submitted` for every message after the first; absent on the first message's `submitted` and on `error`. On the `chat` surface, pass it as `chatId` to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
 | `agentId` | `string` _(optional)_ | The agent that answered, when applicable. |
 
 ```json
 {
   "query": "top 10 customers by revenue this quarter",
-  "status": "submitted",
+  "status": "completed",
+  "chatId": "8f3c2a1e-5b7d-4e9a-9c6f-2d1b0a4e7c35",
   "agentId": "1"
 }
 ```
@@ -404,7 +405,7 @@ sendAction("cube:action:refresh");
 | [`cube:action:set-theme`](#cube-action-set-theme) | Apply a brand theme (colors, fonts) | `embedTheme` object |
 | [`cube:action:set-locale`](#cube-action-set-locale) | Switch the UI language | `{ locale }` |
 | [`cube:action:set-timezone`](#cube-action-set-timezone) | Switch the query time zone | `{ timezone }` |
-| [`cube:action:set-filter`](#cube-action-set-filter) | Push a filter into a dashboard or an app | `{ filterUrlParameter }` |
+| [`cube:action:set-filter`](#cube-action-set-filter) | Push a filter into a dashboard or an [app][ref-apps] | `{ filterUrlParameter }` |
 | [`cube:action:navigate`](#cube-action-navigate) | Navigate the embed to a path | `{ path }` |
 | [`cube:action:refresh`](#cube-action-refresh) | Re-run the embed's queries | _none_ |
 | [`cube:action:set-session`](#cube-action-set-session) | Swap in a fresh signed session, in place (no iframe reload) | `{ sessionId }` |
@@ -610,8 +611,8 @@ Events come from one of three customer-facing surfaces, reported in the envelope
 `surface` field:
 
 - `dashboard` — a [published dashboard](/embedding/iframe/dashboards).
-- `app` — the [Creator Mode app](/embedding/iframe/creator-mode) (workbooks,
-  folders, in-app dashboards). AI chat run _inside_ the app reports `app`.
+- `app` — [Creator Mode](/embedding/iframe/creator-mode) (workbooks, folders,
+  in-app dashboards). AI chat run _inside_ Creator Mode reports `app`.
 - `chat` — the standalone [Analytics Chat](/embedding/iframe/analytics-chat).
 
 ## Security
