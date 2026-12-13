@@ -23,7 +23,7 @@ This works with any data source that supports OAuth, such as
 
 When a user has no valid token, for example because they haven't authorized
 the app yet, Cube connects as a service account instead. The service account
-also runs background work, such as pre-aggregation builds.
+also runs background work, such as scheduled pre-aggregation refreshes.
 
 ## Prerequisites
 
@@ -46,9 +46,12 @@ so an exception fails queries for every user. Don't return an empty token
 either: the Databricks and Snowflake drivers then read a credential from the
 environment instead.
 
-The service account also builds pre-aggregations. So a query that a
-pre-aggregation answers returns the data the service account can see, whoever
-runs it.
+All users share pre-aggregations, whoever built them. The refresh worker
+builds them as the service account. In [staging and development
+environments][ref-environments], which have no scheduled refresh, a user's
+query builds a missing pre-aggregation with that user's token. So a query that a
+pre-aggregation answers returns the data its builder could see, whoever runs
+it.
 
 Anyone who can sign tokens with the deployment's API secret can set
 `cubeCloud.username` and query as that user, with that user's OAuth token.
@@ -472,7 +475,7 @@ the data source in the window that opens.
 
 You have to authorize again when your refresh token expires or is revoked,
 when the access token expires and the provider issues no refresh token, or
-when an admin changes the app's URLs or client ID (see
+when an admin changes the app's URLs, client ID or Snowflake **Role** (see
 [Edit or delete an OAuth app](#edit-or-delete-an-oauth-app)).
 **Connected accounts** shows whether each app is **Active**,
 **Expired**, in **Error**, or **Not authorized**. To get a new token, click
@@ -567,3 +570,4 @@ accounts**.
 [ref-snowflake]: /admin/connect-to-data/data-sources/snowflake
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-environments]: /admin/deployment/environments#pre-aggregations
