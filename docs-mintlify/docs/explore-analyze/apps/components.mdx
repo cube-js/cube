@@ -1,0 +1,308 @@
+---
+title: App components
+description: Reference for what an app's code can use, the app/_cube.js module and the component library, and how the agent picks and draws charts.
+---
+
+An [app][ref-apps] reads data and talks to Cube through `app/_cube.js`, a module
+that Cube provides to every app. The agent copies the components the app uses,
+such as charts, KPI cards and maps, from a library into `app/components/`, where
+you can change them for this app. This page lists both, for when you
+[edit an app's code][ref-code] or ask the agent for a specific change.
+
+## The `app/_cube.js` module
+
+| Export | What it is |
+| --- | --- |
+| `React`, `createRoot` | React, and the function that renders the app into the page. The entry file calls `createRoot`, so an error that the app throws while rendering shows as **This app hit an error** and in [Problems][ref-problems]. |
+| `useReports()` | The workbook's reports that the app can read, as `{ status, reports, error }`. |
+| `useReportData(reportId, options)` | One report's result. See [Read report data](#read-report-data). |
+| `useDimensionValues(dimension, options)` | Values of a dimension for a searchable control, with `search` and `limit` options. Returns `{ status, values, error }`. |
+| `declarePageFilters(filters)` | Declares the page's filter controls as `[{ member, label }]`, once before the first render, so each report knows the filters it doesn't get. Its card then shows the filter icon with _Not filtered by_. |
+| `useFilterHighlight(member)`, `useHighlightedFilter()` | Props for the element around a filter control, and the member of the filter a viewer is hovering over or focused in. Cards use them to outline the charts a filter changes. |
+| `useHostFilters()` | The filters from the embedding page. See [Filters from the embedding page](#filters-from-the-embedding-page). |
+| `useCapture()` | `true` while Cube renders the app for a file. See [Downloads and deliveries](#downloads-and-deliveries). |
+| `useCertification()` | The workbook's certification. See [Certification marker](#certification-marker). |
+| `useLogo()` | The logo from the [app theme][ref-app-theme], as a data URL for an `img`, or `null` when none is set. |
+| `format` | Value formatters, such as `format.number`, `format.currency`, `format.percent`, `format.date` and `format.change`. |
+| `d3` | The D3 library that the charts are drawn with. |
+| `cube` | The same data as promises: `cube.getReports()`, `cube.getReportData()` and `cube.getDimensionValues()`. |
+| `BaseCombobox`, `BaseTabs`, `atlas`, `topojson` | What the library's `Combobox`, `Tabs` and maps are built on. |
+
+The entry file renders the app with `createRoot`:
+
+```js
+import { React, createRoot } from 'app/_cube.js';
+
+function App() {
+  return React.createElement('h1', null, 'Orders');
+}
+
+createRoot(document.getElementById('root')).render(React.createElement(App));
+```
+
+## Read report data
+
+`useReportData(reportId, options)` returns one report of the app's workbook:
+
+- `status`: `IDLE` without a report ID, then `RUNNING`, `COMPLETED` or
+  `ERRORED`;
+- `rows` and `columns`. Pass both to a chart: with `columns`, field titles and
+  value formats come from the report;
+- `dateRange`: the window the report's date filter covers, as
+  `{ dimension, from, to }`, or `null`;
+- `error` when the report fails, and `refetch()` to run it again, for example
+  from a **Try again** button.
+
+The options are `filters`, Cube filters added to the report, and
+`timeDimensions`, `[{ dimension, granularity }]` to regroup a time dimension
+that the report already selects. An app that reads its reports from
+`useReports()`, instead of naming them, can show any of them, so the app editor
+shows no **reports not used** count for it.
+
+```js
+import { useReportData } from 'app/_cube.js';
+
+const report = useReportData('REPORT_ID', {
+  timeDimensions: [{ dimension: 'orders.created_at', granularity: 'week' }],
+});
+```
+
+## Components
+
+| Component | What it shows |
+| --- | --- |
+| `KpiCard` | One headline metric: its label, the value, how it changed and, with `spark`, a trend. |
+| `LineChart`, `AreaChart` | One or more series over an ordered axis. `AreaChart` also stacks. |
+| `BarChart` | Horizontal or vertical bars, grouped, stacked or 100% stacked, with optional `highlight`. |
+| `DonutChart` | Shares of a total as a ring, or a pie with `innerRadius: 0`. |
+| `ComboChart` | Bars for one measure and a line for another, each on its own axis. |
+| `ScatterChart` | One point per row on two numeric axes. |
+| `Heatmap` | A grid of two categories, each cell shaded by a value. |
+| `FunnelChart` | Steps of a process, with the share of each step. |
+| `RegionMap`, `PointMap` | Regions shaded by a value, or points at their coordinates. See [Maps](#maps). |
+| `Sparkline` | A small trend for table cells, list rows and text. |
+| `DataTable` | A report's rows as a sortable, formatted table. |
+| `Card` | A titled surface for one report, chart or table, with the filter icon. |
+| `Text` | Copy with its key facts in `**bold**`. |
+| `Combobox`, `DateRangePicker`, `SegmentedControl`, `Switch`, `Button` | Controls: searchable selection, a date range, one of two to five values, an on/off setting, an action. |
+| `Tabs`, `StoryNav`, `SlideDeck` | Tabs, a story's section menu, and a slide deck with **Full screen**. |
+| `Tooltip`, `EmptyState`, `ErrorState`, `Skeleton` | A note on hover, the no-data and error messages, and a placeholder while loading. |
+| `CertifiedMarker` | The certification marker. See [Certification marker](#certification-marker). |
+
+## How the agent picks charts
+
+The agent picks each chart from the question it answers and the shape of the
+report's data:
+
+- **Change over time:** a line or an area chart. Bars over time stay in date
+  order.
+- **A ranking or a comparison:** bars sorted by value, horizontal for long
+  labels or more than 12 categories. Past 30, the top ones or a table.
+- **Part of a whole:** a donut only for one count or sum in 2 to 6 parts, none
+  negative. Shares across a second category or over time: a 100% stacked bar.
+- **One number:** a KPI card. **Two measures:** a scatter chart, or a combo
+  chart when their units differ.
+
+It doesn't show the same report twice, and prefers a chart type the page
+doesn't use yet. When it sets a relative date range on a report, such as the
+last 30 days, it ends the range at today. It shows rows dated after today only
+when they belong in the app, such as a forecast. Ask for a chart type to
+override its choice.
+
+## Current period
+
+Line, area and bar charts mark the period that holds today, such as the current
+month, because its numbers aren't final:
+
+- a line or an area chart draws the last segment dashed, into a hollow point;
+- a bar chart draws the bar hatched;
+- the tooltip adds **(to date)** to the period, for example **Dec 2026 (to
+  date)**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/apps/current-period-v2-light.png"
+    alt="App with KPI cards for the last complete month, Nov 2026, and a line chart of orders by month whose last segment, the current month, is dashed into a hollow point"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/apps/current-period-v2-dark.png"
+    alt="App with KPI cards for the last complete month, Nov 2026, and a line chart of orders by month whose last segment, the current month, is dashed into a hollow point"
+  />
+</Frame>
+
+Charts leave out empty periods after today, and a bar chart labels dates by
+their period, for example **Dec 2026**. The center of a donut chart names the
+report's date range, for example **Nov 14 – Dec 13, 2026**.
+
+KPI cards show the last complete period, such as **Nov 2026** in the screenshot,
+so a number for a month that just started doesn't read as a drop. A card shows
+the current period only when it is the only one, and labels it, for example
+**Dec 2026 to date**. Each card names the window its number covers. When every card in a row
+covers the same window, the row shows it once, as a heading. In a story, the
+window is next to each number.
+
+An app keeps the components it was built with. If an app doesn't mark the
+current period, ask the agent to update its chart and KPI components.
+
+## Maps
+
+`RegionMap` shades countries or US states by a value, for example revenue by
+country. `PointMap` draws one point per row at its latitude and longitude, for
+example stores sized by their orders. Ask the agent for a map or a globe, for
+example "show revenue by country on a globe", or use the components in code:
+
+```js
+import React from 'react';
+import { useReportData } from 'app/_cube.js';
+import { RegionMap } from 'app/components/RegionMap.js';
+
+const h = React.createElement;
+
+function RevenueMap() {
+  // Use the ID of a report in the app's workbook
+  const report = useReportData('REPORT_ID');
+
+  return h(RegionMap, {
+    data: report.rows,
+    columns: report.columns,
+    regionField: 'orders.country',
+    valueField: 'orders.revenue',
+    projection: 'globe',
+  });
+}
+```
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/apps/region-map-light.png"
+    alt="App card with a RegionMap of US states shaded by orders, states with no orders hatched, and a legend from 0 to 1.6K"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/apps/region-map-dark.png"
+    alt="App card with a RegionMap of US states shaded by orders, states with no orders hatched, and a legend from 0 to 1.6K"
+  />
+</Frame>
+
+Both maps are drawn from shapes that ship with Cube, so they make no network
+requests, and they follow the viewer's light or dark theme. They don't zoom,
+pan or react to clicks, and they can't draw custom GeoJSON shapes or map tiles.
+
+### Regions and projections
+
+- `regions: 'world'` (the default) draws the countries of the world at a 1:110m
+  scale. Small countries, such as Singapore and Malta, aren't on it.
+- `regions: 'us-states'` draws the 50 US states and the District of Columbia,
+  with Alaska and Hawaii in insets. US territories, such as Puerto Rico and
+  Guam, aren't on it, and it ignores `projection`.
+- `projection: 'flat'` (the default) draws a flat map without Antarctica.
+- `projection: 'globe'` draws a globe that viewers turn by dragging it. It
+  opens on the center of the data, weighted by value, and never turns by
+  itself, so a download shows that view. To open it elsewhere, pass `center`.
+
+### Matching regions and points
+
+`RegionMap` matches a country by its English name, its ISO 3166 alpha-2,
+alpha-3 or numeric code, or a common name, such as `USA`, `UK` or `South
+Korea`. It matches a US state by its name or its postal code, such as `CA`.
+Case, accents and punctuation don't matter. Rows for the same region are added
+up. Shades run from a faint to a full tint of one color, and a region without a
+row is hatched, so it doesn't read as a small value.
+
+A value that matches no region isn't drawn, and the app logs it once in the
+**Console** tab of the [Problems panel][ref-problems], for example:
+
+```text
+RegionMap "Revenue": 1 value of "orders.country" matches no country and is not drawn: "Atlantis". …
+```
+
+`PointMap` leaves out, and logs once, rows with a latitude outside -90 to 90 or
+a longitude outside -180 to 180, and rows outside the states on a map of US
+states. On a globe, points on the far side show when a viewer turns it.
+
+### Props
+
+| Prop | Component | Description |
+| --- | --- | --- |
+| `data`, `columns` | Both | The report's rows and columns, as for other charts. |
+| `regionField` | `RegionMap` | Field that names the country or the state. |
+| `valueField` | `RegionMap` | Numeric field that shades the region. |
+| `includeZero` | `RegionMap` | Shade from zero rather than from the smallest value. Default: `true`. |
+| `latitudeField`, `longitudeField` | `PointMap` | Numeric fields with the point's coordinates. |
+| `sizeField` | `PointMap` | Numeric field that sizes the points. Without it, points have the size of `pointRadius`. |
+| `pointRadius` | `PointMap` | Point radius in pixels when there is no `sizeField`. Default: `4`. |
+| `colorField` | `PointMap` | Field that splits the points into series, each in its own color. |
+| `colorOverrides`, `mutedSeries`, `legendTitle` | `PointMap` | Series colors, series drawn in a muted color, and the legend heading. |
+| `labelField` | Both | Field that names the region or the point in its tooltip. |
+| `regions` | Both | `world` or `us-states`. Default: `world`. |
+| `projection` | Both | `flat` or `globe`. Default: `flat`. |
+| `center` | Both | `[longitude, latitude]` that the globe opens on. |
+| `color` | Both | Color of the darkest region, or of the points without `colorField`. Default: the first color of the [chart palette][ref-default-palette]. |
+| `title`, `valueTitle`, `valueFormat` | Both | The chart title, and the name and format of the value in tooltips. |
+| `height` | Both | Height in pixels. Default: `300`. |
+| `showLegend` | Both | Show the legend. Default: `true`. `PointMap` shows it only with two or more series. |
+| `ariaLabel`, `emptyMessage` | Both | The accessible label and the text shown when there is no data. |
+
+## Downloads and deliveries
+
+Nobody can click a downloaded or delivered file, so an app can show more in it,
+such as every tab's content or every collapsed section. `useCapture()` returns
+`true` while Cube renders the app for a PNG or PDF file, and `false` otherwise.
+In a PDF, each element with the `data-app-page` attribute starts a new page, as
+each slide of a slide deck does. If a slide deck's PDF shows only its first
+slide, ask the agent to update the app's slide deck component.
+
+```js
+import { useCapture } from 'app/_cube.js';
+```
+
+## Certification marker
+
+The `CertifiedMarker` component in `app/components/CertifiedMarker.js` shows
+the marker of a [certified workbook][ref-certified]. It renders nothing outside
+presentation mode and files, in files for embed users, and when the workbook
+isn't certified. If the app has no `CertifiedMarker.js`, ask the agent to add
+the certification marker.
+
+To draw your own marker, call `useCertification()`. It returns
+`{ label, description }`, such as
+`{ label: 'Certified', description: 'Certified by Jane Doe on Nov 12, 2026' }`,
+or `null` in the same cases. While `useCapture()` returns `true`, show
+`description` as text, because a file has no tooltip.
+
+```js
+import { useCertification } from 'app/_cube.js';
+import { CertifiedMarker } from 'app/components/CertifiedMarker.js';
+```
+
+## Filters from the embedding page
+
+In an [embed][ref-embedded], Cube applies the page's filters to every report
+the app reads, so the app needs no code to follow them. To show the active
+filters in the app, call `useHostFilters()`. It returns one object per filter:
+the JSON from the filter parameter, with the member added and the filter type
+filled in. For example, `f_orders.status={"value":"completed"}` becomes
+`{ member: "orders.status", type: "equals", value: "completed" }`. The array is
+empty when the page sets no filters, and a component that calls it re-renders
+when the page sends new filters.
+
+```js
+import { useHostFilters } from 'app/_cube.js';
+```
+
+A report that can't take a filter, such as one on a view without the filter's
+dimension, fails to load instead of showing unfiltered numbers. A filter that
+Cube can't read makes every report fail to load: its value isn't
+valid JSON, its name isn't in the `view.dimension` form, its `type` is unknown,
+or it has no `value` where its `type` needs one.
+
+[ref-apps]: /docs/explore-analyze/apps
+[ref-code]: /docs/explore-analyze/apps/code
+[ref-problems]: /docs/explore-analyze/apps/code#find-and-fix-problems
+[ref-certified]: /docs/explore-analyze/apps#certified-workbooks
+[ref-embedded]: /docs/explore-analyze/apps#apps-in-embedded-analytics
+[ref-default-palette]: /admin/customization/chart-palettes#set-a-default-palette
+[ref-app-theme]: /admin/customization/app-theme#apps
