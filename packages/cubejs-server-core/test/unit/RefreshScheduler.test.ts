@@ -665,6 +665,14 @@ class TestRefreshScheduler extends RefreshScheduler {
     return super.updateRefreshGroupSnapshots(...args);
   }
 
+  public refreshPreAggregations(...args: Parameters<RefreshScheduler['refreshPreAggregations']>) {
+    return super.refreshPreAggregations(...args);
+  }
+
+  public refreshPreAggregationsWithWorkers(...args: Parameters<RefreshScheduler['refreshPreAggregationsWithWorkers']>) {
+    return super.refreshPreAggregationsWithWorkers(...args);
+  }
+
   public updateRefreshGroupsAfterQueue(...args: Parameters<RefreshScheduler['updateRefreshGroupsAfterQueue']>) {
     return super.updateRefreshGroupsAfterQueue(...args);
   }
@@ -1813,6 +1821,22 @@ cubes:
     )));
     expect(update).toHaveBeenCalledTimes(2);
     expect(update.mock.calls.map(args => args[1])).toEqual(expect.arrayContaining([compilerApi, otherCompilerApi]));
+  });
+
+  test('A waiting pass of one app doesn\'t delay the snapshot update of another app with the same security context', async () => {
+    const { refreshScheduler, compilerApi } = setupScheduler({ repository: repositoryWithRefreshGroup, skipAssertSecurityContext: true });
+    const otherCompilerApi = new CompilerApi(repositoryWithRefreshGroup, async () => 'postgres', { logger: testLogger });
+    const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-interval-apps' };
+    // Each pass stops before its end, as one that waits for a build does
+    jest.spyOn(refreshScheduler, 'refreshPreAggregationsWithWorkers').mockRejectedValue({ error: 'Continue wait' });
+    const update = jest.spyOn(refreshScheduler, 'updateRefreshGroupSnapshots').mockResolvedValue(true);
+
+    for (const api of [compilerApi, otherCompilerApi]) {
+      await refreshScheduler.refreshPreAggregations(ctx, api, {
+        concurrency: 1, workerIndices: [0], timezones: ['UTC'], contextSymbols: { securityContext: {} },
+      }).catch((): undefined => undefined);
+    }
+    expect(update.mock.calls.map(args => args[1])).toEqual([compilerApi, otherCompilerApi]);
   });
 
   test('A queue watch whose compiler lookup fails logs the error instead of rejecting', async () => {
