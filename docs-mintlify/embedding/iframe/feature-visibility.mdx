@@ -60,11 +60,13 @@ Two consequences worth internalising:
 ## Session settings
 
 Pass `settings` to the [Generate Session API][ref-generate-session]. Every key
-inherits the layer below it when you omit it — the account setting where one
-exists, otherwise the built-in default. The switches are **tri-state**: `true` /
-`false` pins the behavior for every embed opened with that session. Two keys
-(`locale`, `timezone`) carry a value instead, and an unusable one falls through
-to the layer below rather than failing the session.
+inherits the layer below it when you omit it: the account setting for `locale`
+and the AI keys that have one, the next step in
+[How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved)
+for `timezone`, and the built-in default for the rest. The switches are
+**tri-state**: `true` / `false` pins the behavior for every embed opened with that
+session. Two keys (`locale`, `timezone`) carry a value instead, and an unusable
+one is ignored as if you had omitted it, rather than failing the session.
 
 ```javascript
 body: JSON.stringify({
@@ -97,14 +99,15 @@ These two carry a value rather than a switch, and they are the answer for a
 viewer rather than for a placement: set them once when you mint the session and
 every iframe that session opens uses them. A runtime [host
 message](/embedding/iframe/events) and the per-iframe `?locale=` / `?timezone=`
-parameters both still win where a host sends one, and the account-wide default
-applies where none does. Neither setting grants anything, which is why a
+parameters both still win where a host sends one. Where none is set, the next
+source applies: for `locale` the account default, for `timezone` the next step in
+[How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved). Neither setting grants anything, which is why a
 viewer-editable URL parameter is allowed to override them.
 
 | Setting | Governs |
 | --- | --- |
 | `locale` | The embed's UI language, as a BCP-47 code. A full code (`es-ES`), a short code (`es`), and an unshipped regional variant all resolve to a shipped language; one Cube does not ship falls through to the account default rather than failing the session. See [Localization](/embedding/iframe/localization). |
-| `timezone` | The IANA zone the agent runs its queries in (`America/New_York`). It outranks a zone the dashboard's author pinned, so every dashboard this session opens is bucketed in it — set it when the viewer's zone should win, not to nudge a default. Still subject to the account's user-time-zone policy, and a bare UTC offset or unknown name falls through. See [Time zones](/embedding/iframe/time-zones). |
+| `timezone` | The IANA zone every embed opened with this session runs its queries in (`America/New_York`). It outranks a zone the dashboard's author pinned, so every dashboard this session opens is bucketed in it — set it when the viewer's zone should win, not to nudge a default. Applies only while [user time zones](/admin/time-zones) are turned on, and a bare UTC offset or unknown name falls through. See [Time zones](/embedding/iframe/time-zones). |
 
 ### Creator Mode controls
 
@@ -119,11 +122,11 @@ question, so the session is the only place to answer it. All default to shown.
 | `showGroupByCube` | The **Group by Cube** / **Group by folder** item in the data pane's more-actions menu. `false` hides the item **and** pins the pane to the grouping it would have defaulted to — by folder when the view defines folders, by cube otherwise. No content is withdrawn either way. |
 
 <Note>
-The [Chat API](/reference/embed-apis/chat-api)'s own session exchange accepts
-`allowChatWorkspaceAuthoring` as a **top-level** field of the request body rather
-than inside a `settings` object. It means exactly the same thing. A Chat API
-session for an `externalId` user is never in Creator Mode, so its agent does
-not author workspace content.
+The [Chat API](/reference/embed-apis/chat-api) has no `settings` object. Its
+`sessionSettings` object accepts `allowChatWorkspaceAuthoring` and `timezone`,
+which mean the same as here, except that `sessionSettings.timezone` applies
+whether user time zones are on or off. A Chat API session for an `externalId`
+user is never in Creator Mode, so its agent does not author workspace content.
 </Note>
 
 ## URL parameters
@@ -144,7 +147,7 @@ they are ignored outside `/embed/*`.
 | `showDashboardDuplicateButton=false` | Hides the **Duplicate** action. | Creator Mode |
 | `showWorkbookBackButton=false` | Hides the back button in the Creator Mode **workbook** header. The rest of that header is the authoring flow (name, tabs, Publish, Share), so there is no master switch for it. The workbook actions menu keeps its **View all** item, which reaches the same place. | Creator Mode |
 | `locale=es-MX` | Sets the embed's UI language, overriding `settings.locale`. See [Localization](/embedding/iframe/localization). | All |
-| `timezone=America/New_York` | Sets the time zone agent queries run in, overriding `settings.timezone`. See [Time zones](/embedding/iframe/time-zones). | All |
+| `timezone=America/New_York` | Sets the time zone the embed's queries run in, overriding `settings.timezone`. See [Time zones](/embedding/iframe/time-zones). | All |
 
 The dashboard header switches govern the header of a dashboard opened in Creator
 Mode, with its back button, title, Edit, Duplicate, and download-menu controls. A
@@ -170,9 +173,9 @@ what the parameter does:
   `false`. `=0`, `=False`, `=FALSE`, and a bare `?showDashboardTitle` all leave
   the control visible.
 - **A parameter that selects a value** (`locale`, `timezone`) falls through to
-  the next source in the ladder when the value is one Cube cannot use — the
-  session setting first, then (for `timezone`) a zone the dashboard's author
-  pinned, then the account default.
+  the next source when the value is one Cube cannot use: for `locale` the
+  session setting, then the account default; for `timezone` the next step in
+  [How the zone is resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved).
 
 Note that the two boolean conventions are inverses of each other: `allowExport`
 must be turned *on*, `show…` must be turned *off*.
@@ -196,7 +199,7 @@ and the AI ones are what a session's own AI keys override.
 | **Allow AI summary widgets in embeds** | `showAiWidgets`. | On |
 | **Allow comments on embedded dashboards** | The comment panel on embedded published dashboards — off hides the panel, but the comment API still answers. Separate from commenting in the Cube app, which has its own setting. See [Dashboard Comments](/reference/embed-apis/dashboard-comments). | Off |
 | **Language** | Default UI language for embedded surfaces, below a host message, `?locale=`, and `settings.locale`. | English |
-| **Time zone** | Time zone agent queries run in, below a host message, `?timezone=`, `settings.timezone`, and a dashboard's own pinned zone. | Account-wide zone |
+| **Time zone** | The time zone the embed's queries run in, below a host message, `?timezone=`, `settings.timezone` and the dashboard's own time zone. See [Embed default](/embedding/iframe/time-zones#account-wide-default). | Account-wide time zone |
 
 The same page carries the account-wide [Creator
 Mode](/embedding/iframe/creator-mode) settings: the workspace header title (with
