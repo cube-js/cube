@@ -58,6 +58,8 @@ file: it stores the secret as an encrypted environment variable of your
 deployment, such as `CUBE_SLS_TABLEAU_CLOUD_PERSONAL_ACCESS_TOKEN_SECRET`, and
 the configuration reads it from there.
 
+{/* TODO: screenshot — Create sync wizard, review step with the generated configuration */}
+
 Then commit the sync and [merge or publish it][ref-dev-mode-publish] to the
 production branch to make the sync [run on each build][ref-sls-running].
 
@@ -68,8 +70,8 @@ Enter the **Region** and **Site** from the URL of your Tableau Cloud site. For
 the site is `acme`.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/tableau/tableau-cloud-sync-settings-light.png" alt="Create sync wizard on the Configuration step for Tableau Cloud with the Region, Site, Personal access token name and Personal access token secret fields" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/tableau/tableau-cloud-sync-settings-dark.png" alt="Create sync wizard on the Configuration step for Tableau Cloud with the Region, Site, Personal access token name and Personal access token secret fields" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/tableau/tableau-cloud-sync-settings-light.png" alt="Create sync wizard on the Configuration step for Tableau Cloud with the Name, Top-level project, Region, Site, Personal access token name and Personal access token secret fields and the Least-privilege mode checkbox" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/tableau/tableau-cloud-sync-settings-dark.png" alt="Create sync wizard on the Configuration step for Tableau Cloud with the Name, Top-level project, Region, Site, Personal access token name and Personal access token secret fields and the Least-privilege mode checkbox" />
 </Frame>
 
 The wizard adds a configuration like this one:
@@ -127,7 +129,7 @@ value after `/site/` in the URL. If the URL has no `/site/` segment, you use the
 default site: leave **Site** empty. **API version** is the version of the
 Tableau REST API to use, `3.20` if you leave it empty.
 
-{/* TODO: screenshot — Create sync wizard, Configuration step for Tableau Server with the Hostname, Site, API version, Personal access token name and Personal access token secret fields */}
+{/* TODO: screenshot — Create sync wizard, Configuration step for Tableau Server with the Name, Top-level project, Hostname, Site, API version, Personal access token name and Personal access token secret fields and the Least-privilege mode checkbox */}
 
 The wizard adds a configuration like this one:
 
@@ -211,7 +213,8 @@ config: {
 ## What gets synced
 
 Each sync to Tableau Cloud or Tableau Server publishes one data source for each
-cube and view to the top-level project. A data source that a sync published
+cube and view that it can see under your
+[data access policies][ref-sls-dap] to the top-level project. A data source that a sync published
 before is overwritten, so workbooks built on it get the change. A sync from a
 branch other than the production branch publishes to a separate project, with
 the branch name added to the project name.
@@ -242,14 +245,15 @@ To get data source files instead, create a **Tableau Desktop** sync and click
 
 Select the cubes and views you need, and click **Download all selected**. You
 get a ZIP archive with one [Tableau data source file][tds] per cube or view.
-Sign in to your Tableau Cloud or Tableau Server site in Tableau Desktop, then
-open a file to create a data source. A downloaded file doesn't change with your
-data model: download it again after a change.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/tableau/download-tds-dialog-light.png" alt="Tableau sync download dialog with the Orders and Sales views selected and the Download all selected button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/tableau/download-tds-dialog-dark.png" alt="Tableau sync download dialog with the Orders and Sales views selected and the Download all selected button" />
 </Frame>
+
+Sign in to your Tableau Cloud or Tableau Server site in Tableau Desktop, then
+open a file to create a data source. A downloaded file doesn't change with your
+data model: download it again after a change.
 
 Tableau Desktop asks for the password of the SQL API user when you open the
 file. To find it, go to **Settings → API credentials** in Cube and open the
@@ -277,7 +281,8 @@ in Cube with SCIM from [Microsoft Entra ID][ref-entra-scim] or
 [user attributes][ref-user-attributes] and [user groups][ref-user-groups] with
 [data access policies][ref-dap] to decide which data each user gets.
 
-Data access policies also decide which members a sync publishes. See
+Data access policies also decide which cubes, views and members a sync
+publishes. See
 [Data access policies][ref-sls-dap] for the details.
 
 **Who can open the data sources.** Each sync gives the users in
@@ -312,11 +317,11 @@ config: {
 These are the options of a Tableau sync's `config` object. Set `type` to
 `tableau-cloud` for Tableau Cloud, to `tableau` for Tableau Server, and to
 `tableau-desktop` for Tableau Desktop. A Tableau Desktop sync doesn't sign in to
-Tableau, so it needs none of the connection options.
+Tableau or publish to it, so it uses none of these options.
 
 | Option | Description |
 | --- | --- |
-| `database` | Name of the top-level project that the sync publishes the data sources to. Required. |
+| `database` | Name of the top-level project that the sync publishes the data sources to. Required for Tableau Cloud and Tableau Server. |
 | `region` | Region of your Tableau Cloud site. Required for Tableau Cloud, not used by Tableau Server. |
 | `hostname` | Host name of your Tableau Server. Required for Tableau Server, not used by Tableau Cloud. |
 | `site` | The value after `/site/` in the site's URL. Empty for the default site of Tableau Server. |
@@ -358,7 +363,8 @@ trusted certificate, so this doesn't happen there.
 ## Limitations
 
 - When you remove or rename a cube or view, the sync doesn't delete the data
-  source it published for it. Delete the data source in Tableau.
+  source it published for it, and **Delete synced assets** isn't available for
+  Tableau syncs. Delete the data source in Tableau.
 
 [ref-sls]: /docs/integrations/semantic-layer-sync
 [ref-sls-running]: /docs/integrations/semantic-layer-sync#running-syncs
