@@ -21,8 +21,10 @@ Authenticate with an [API key][ref-api-keys] that belongs to an admin. The endpo
 creates a session for somebody else and chooses their identity and data access, so a key
 held by a [non-admin user][ref-personal-api-keys] is rejected with `403 Forbidden`.
 
-If the key is [scoped to specific deployments][ref-api-keys], the request's `deploymentId`
-must be one of them; otherwise the request is rejected with `403 Forbidden`.
+If the key is [scoped to specific deployments][ref-api-keys-deployment-scope], the
+request's `deploymentId` must be one of them. If it is [limited to specific
+endpoints][ref-api-keys-endpoint-scope], Generate Session must be one of them. Otherwise
+the request is rejected with `403 Forbidden`.
 
 ## Endpoint
 
@@ -84,8 +86,9 @@ The iframe exchanges it for an embed token, which is usable for about 23 hours u
 [revoke the session](#revoke-a-session). A session ID works once, and only within 5
 minutes.
 
-To use a session outside an iframe, exchange it for the embed token yourself. The request
-needs no API key: the session ID is the credential.
+To use a session outside an iframe, exchange it for the embed token yourself. The API
+request needs no API key: the session ID is the credential. The CLI still needs to be
+signed in, for example with `cube login --api-key` (see [Cube CLI][ref-cli-auth]).
 
 <CodeGroup>
 
@@ -112,7 +115,7 @@ token][ref-api-session-token] for the full reference.
 | `400` | A name in `groups`, `tenantGroups` or `userAttributes` doesn't exist, or a value doesn't match its attribute's type. |
 | `400` | `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`, a name is passed twice in `userAttributes` or `tenantGroupDefinitions`, a group definition's name starts with `system:`, or `embedTenantName` doesn't match its pattern. |
 | `401` | The API key is missing or invalid. |
-| `403` | Embedding isn't enabled for your account, the API key doesn't belong to an admin or is scoped to deployments that don't include `deploymentId`, or `creatorMode` is `true` and Creator Mode isn't activated for your account. |
+| `403` | Embedding isn't enabled for your account, the API key doesn't belong to an admin, is scoped to deployments that don't include `deploymentId` or is limited to endpoints that don't include Generate Session, or `creatorMode` is `true` and Creator Mode isn't activated for your account. |
 | `404` | `branchName` isn't a branch of the deployment, or no Cube user has the `internalId` username. |
 | `429` | The embed tenant reached its [limit of external users](#limitations). |
 
@@ -214,9 +217,7 @@ for one of them. Omit a key to inherit its default:
 - The other keys, including `allowChatWorkspaceAuthoring`, inherit the built-in default.
 
 The switches are signed into the session token, so a viewer can't turn one back on.
-`true` or `false` pins the behavior for this session over the layer below. `locale` and
-`timezone` carry a value instead, and a URL parameter on the iframe overrides them. A
-value Cube can't use falls through to the layer below instead of failing the session.
+`true` or `false` pins the behavior for this session over the layer below.
 
 ```json
 {
@@ -404,6 +405,9 @@ cube embed generate-session --data '{
 ```
 
 ```javascript title="JavaScript" JavaScript
+const API_KEY = "YOUR_API_KEY";
+const ACCOUNT_NAME = "your-account";
+
 const response = await fetch(
   `https://${ACCOUNT_NAME}.cubecloud.dev/api/v1/embed/generate-session`,
   {
@@ -508,6 +512,8 @@ enabled for the account.
   support team][ref-support].
 
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-api-keys-deployment-scope]: /admin/account-billing/api-keys#deployment-scope
+[ref-api-keys-endpoint-scope]: /admin/account-billing/api-keys#endpoint-scope
 [ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys
 [ref-api-generate-session]: /api-reference/embed/generate-an-embed-session
 [ref-api-session-token]: /api-reference/embed/exchange-a-session-for-an-embed-token
