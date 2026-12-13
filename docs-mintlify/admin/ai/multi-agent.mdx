@@ -8,8 +8,9 @@ Every Cube deployment ships with one agent, configured as the
 same deployment instead, each with its own model and accessible views, and
 with the rules, certified queries and memories of its space.
 
-Spaces and agents are declared in `agents/config.yml`. Cube creates a record for
-each when you [reconcile](#reconciliation), and the **Agents** and **Spaces**
+Spaces and agents are declared in `agents/config.yml`, or in any other YAML file
+under `agents/`. Cube creates a record for each when you
+[reconcile](#reconciliation), and the **Agents** and **Spaces**
 pages in Admin show them. Their properties there are read-only: you change them
 in the configuration. Admin sets only what the configuration doesn't hold, such
 as a space's [scope](#space-scope).
@@ -20,9 +21,10 @@ as a space's [scope](#space-scope).
 questions about the same data for audiences that need a different model,
 runtime or memory. For example, an agent for store managers answers sales
 questions in plain business terms, and an agent for the analytics team, on a
-different model, names measures and shows SQL. Give each of these agents its
-own space for its tone rules, and attach the rules and certified queries they
-both need to each space. When audiences differ only in tone, one agent can do
+different model, names measures and shows SQL. Give each agent its own space
+when their memories, rules or certified queries must stay apart, and attach the
+rules and certified queries both need to each space. When audiences differ only
+in tone, one agent can do
 it: [limit a rule to some users](/admin/ai/rules#limiting-a-rule-to-some-users).
 
 **Don't split one data model into subject-area agents,** such as a finance agent
@@ -144,9 +146,7 @@ agents:
     llm: gpt_5
 ```
 
-Each agent takes the [properties of the single-agent setup](/admin/ai#properties),
-except `rules`, `certified_queries` and `skills`, which go under its
-[space](#spaces), plus these:
+Each agent also takes these properties:
 
 | Property | Type | Required | Description |
 | --- | --- | :---: | --- |
@@ -273,16 +273,14 @@ records from your configuration is **reconciliation**:
   />
 </Frame>
 
-Cube matches entries to records by `name`, and reconciliation only creates
-what's missing. So you reconcile after you add a `name`, and the first time on
+Reconciliation only creates what's missing. So you reconcile after you add a `name`, and the first time on
 each deployment. An agent belongs to one deployment. A global space is
 available to every deployment, and a space created per deployment only to its
 own. Everything else, such as `llm`, rules and certified queries, is read
 from the configuration and takes effect without reconciling.
 
-An agent's `space` must name a space declared in the configuration. Otherwise
-the configuration fails to load, with an error that names the agent and the
-missing space.
+An agent's `space` must name a declared space. Otherwise the data model on that
+branch doesn't compile, and the error names the agent and the missing space.
 
 An agent's `space` is linked when the agent is created, so changing it in YAML
 doesn't move an existing agent, and the agent's page flags the mismatch. If the
@@ -354,7 +352,7 @@ its own `agents/` configuration.
 Attach each [rule](/admin/ai/rules),
 [certified query](/admin/ai/certified-queries) and [skill](/admin/ai/skills) to
 a space with the `space` property in its frontmatter. The space must be
-declared in `agents/config.yml`:
+declared in a YAML file under `agents/`, such as `agents/config.yml`:
 
 ```markdown agents/rules/fiscal-year.md
 ---
@@ -426,8 +424,8 @@ marked **(misconfigured)**. Restore the entry, or delete the agent.
 
 ### Link an existing agent to the configuration
 
-An agent created before its deployment had an `agents` entry, such as one
-created in the UI, isn't linked to any entry. To configure it as code and keep
+An agent whose page shows **None** under **Agent config** isn't linked to any
+entry, such as an agent created before its deployment had an `agents` entry. To configure it as code and keep
 its chats, add an entry for it, then pick that entry under **Agent config** on
 the agent's page. The agent then reads its settings from the entry. You can
 link an agent once: after that, the picker is locked.

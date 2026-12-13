@@ -70,8 +70,10 @@ suggestions:
   - Show revenue by region
 ```
 
-Cube rejects a file with a key it doesn't know or a value a key doesn't take,
-so check the spelling against the table below.
+Cube validates `agents/config.yml` with the data model. A key it doesn't know,
+or a value a key doesn't take, is a data model error: the data model on that
+branch doesn't compile until you fix it, and the IDE shows the error. Check the
+spelling against the table below.
 
 ### Properties
 
@@ -143,7 +145,8 @@ To run the agent on a model from your own provider account, see
 ### Embedding models
 
 The agent uses its embedding model to search memories and other context. With
-`auto`, the default, Cube picks the model. To pin one, set `embedding_llm` to
+`auto`, the default, Cube uses its built-in model, `text-embedding-3-large`. To
+pin one, set `embedding_llm` to
 `text-embedding-3-large`, `text-embedding-3-small`, or a
 [BYOM](/admin/ai/bring-your-own-model) reference.
 
@@ -253,4 +256,6 @@ suggestions:
   doesn't use queries certified this way. To certify into the data model, set
   the variable to `true`.
 - The agent configured at the root of `agents/config.yml` has no space page in
-  **Admin → Spaces**, so you can't delete its memories in Cube.
+  **Admin → Spaces**, so you can't delete its memories in Cube. To keep the
+  agent from using them, set `memory_mode: disabled` at the root of
+  `agents/config.yml` in its deployment.
