@@ -49,7 +49,8 @@ projections.
 ## Point map
 
 A point map needs two numeric fields in the **Geography** section of the **Fields** tab:
-**Latitude** and **Longitude**, in decimal degrees. In the **Points** section, you can also set:
+**Latitude** and **Longitude**, in decimal degrees. A row with an empty latitude or longitude
+isn't drawn. In the **Points** section, you can also set:
 
 - **Size by:** a measure that scales each point by its value.
 - **Color by:** a dimension that gives each value its own color, or a measure that colors points
@@ -230,8 +231,3 @@ of data or projection keeps the saved view.
 
 The saved zoom is a zoom level, not an area. A chart on a dashboard can be smaller or larger than
 in the workbook, so it shows a smaller or larger area at the same zoom.
-
-## Limitations
-
-- On a point map, a row with an empty latitude or longitude is drawn at latitude 0, longitude 0,
-  off the coast of Africa. Filter out rows with empty coordinates in the query.
