@@ -31,9 +31,9 @@ The `timestamp` dimension below has three custom granularities:
   quarter starts on October 1.
 
 Define a [proxy dimension][ref-proxy-granularity] for each granularity, e.g.,
-`fiscal_year` with `sql: "{timestamp.fiscal_year}"`. The [GraphQL
-API][ref-graphql-api] and BI tools group a time dimension only by the default
-granularities, so they query these proxy dimensions instead.
+`fiscal_year` with `sql: "{timestamp.fiscal_year}"`. The [SQL API][ref-sql-api],
+the [GraphQL API][ref-graphql-api] and BI tools group a time dimension only by the
+default granularities, so they query these proxy dimensions instead.
 
 The `fiscal_quarter_label` dimension uses the same references to build a label
 such as `FY2024-Q2`. It adds 1 to the start year to get the fiscal year's name.
