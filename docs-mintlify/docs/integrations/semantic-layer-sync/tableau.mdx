@@ -275,11 +275,11 @@ Tableau user's queries as the Cube user whose email address matches their
 Tableau user name. Otherwise, all queries run as the SQL API user. Contact the
 [Cube support team][ref-support] to find out which applies to your account.
 
-So that each Tableau user has a matching Cube user, provision your Tableau users
-in Cube with SCIM from [Microsoft Entra ID][ref-entra-scim] or
-[Okta][ref-okta-scim]. Then use
-[user attributes][ref-user-attributes] and [user groups][ref-user-groups] with
-[data access policies][ref-dap] to decide which data each user gets.
+If your account authenticates SQL API connections with Cube users, give each
+Tableau user a matching Cube user: provision your Tableau users in Cube with
+SCIM from [Microsoft Entra ID][ref-entra-scim] or [Okta][ref-okta-scim]. Then
+use [user attributes][ref-user-attributes] and [user groups][ref-user-groups]
+with [data access policies][ref-dap] to decide which data each user gets.
 
 **Who can open the data sources.** Unless you use
 [least-privilege mode](#least-privilege-mode), each sync gives the users in
