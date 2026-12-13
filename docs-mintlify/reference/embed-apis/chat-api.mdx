@@ -14,7 +14,7 @@ streams back its answer, tool calls and charts. Use it to build your own chat UI
 for [headless embedding][ref-headless-embedding]. To embed Cube's own chat UI
 instead, use [Analytics Chat][ref-analytics-chat].
 
-The agent answers with text, tables and charts. In a Chat API session, it never
+In a Chat API session, the agent never
 creates or changes workspace content, such as explorations, workbooks or
 dashboards, whatever the user's role allows.
 
@@ -329,7 +329,7 @@ All fields are optional, except `sessionSettings` with
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `input` | string | The user's message. Omit it to read the thread given in `chatId`: the response streams the thread's messages and sends no new one. |
+| `input` | string | The user's message. Omit it and `messageId` to read the thread given in `chatId`: the response streams the thread's messages and sends no new one. |
 | `chatId` | string | The thread to send the message to: `state.chatId` from the `__cutoff__` frame of an earlier response. Omit it to start a new thread. |
 | `messageId` | string | Your ID for the message, in the format `<timestamp>-message`, where `<timestamp>` is a Unix time in milliseconds with 13 or more digits, e.g. `1717500000000-message`. Makes the request [idempotent](#idempotency). |
 | `images` | array | Images to send with the message, each `{ mimeType, data, name }`: the MIME type, such as `image/png`, the base64-encoded image without a `data:` prefix, and an optional file name. |
@@ -666,9 +666,6 @@ if (result.error) {
 }
 ```
 
-A tool call can stream several frames before its result arrives. Read the
-result from the frame with `isInProcess: false`.
-
 ### cubeMeta
 
 `cubeMeta` searches the data model for the cubes and views that match the
@@ -833,7 +830,6 @@ const answers = results.some((r) => r.purpose)
 #### Loading all results
 
 `data` holds at most 100 rows: the rows the agent reads to write its answer.
-When `truncated` is `true`, the query returned `totalRows` rows in total.
 
 To get every row, run the result's `sqlQuery` through the
 [`/v1/cubesql`][ref-cubesql] endpoint as the same user. The SQL API returns
@@ -846,10 +842,11 @@ can differ from the agent's.
 never exceeds it. To fetch more rows, raise the `LIMIT` before you run the
 query. The deployment's [row limit][ref-row-limit] still applies. Period
 comparison columns aren't part of `sqlQuery`, so the SQL API returns the rows
-without them. Pass the `sessionSettings.timezone` you sent to the Chat API as
-`timezone` to `/v1/cubesql`. Send only IANA time zone names: the Chat API
-ignores a bare offset such as `+05:30` or an unknown name, but `/v1/cubesql`
-rejects it with a `400` error. Without `sessionSettings.timezone`,
+without them. Pass the time zone the agent's queries ran in as `timezone` to
+`/v1/cubesql`: the `sessionSettings.timezone` you sent to the Chat API, or
+`sessionSettings.settings.timezone` if you sent only that. Send only IANA time
+zone names: the Chat API ignores a bare offset such as `+05:30` or an unknown
+name, but `/v1/cubesql` rejects it with a `400` error. If you sent neither,
 `/v1/cubesql` runs in the deployment's default time zone. While user time zones
 are on, the agent's queries run in the account-wide one, so the two results can
 bucket time differently.
@@ -869,7 +866,7 @@ const result = JSON.parse(message.toolCall.result);
 const response = await fetch(`${DEPLOYMENT_URL}/cubejs-api/v1/cubesql`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', Authorization: cubeToken },
-  // `timezone`: the `sessionSettings.timezone` you sent to the Chat API, or undefined
+  // `timezone`: sessionSettings.timezone ?? sessionSettings.settings?.timezone
   body: JSON.stringify({ query: result.sqlQuery, timezone }),
 });
 ```
@@ -986,7 +983,7 @@ if (result.truncated) {
   const { schema, data } = await loadAllRows(
     result.sqlQuery,
     cubeApiToken,
-    sessionSettings.timezone
+    sessionSettings.timezone ?? sessionSettings.settings?.timezone
   );
 }
 ```
@@ -1163,8 +1160,10 @@ Errors arrive in three forms.
 **Authentication and session errors** arrive as a JSON-RPC error object, with
 HTTP status `200`, as the only line of the response. They cover a missing or
 invalid credential, a missing `sessionSettings`, an unknown agent, a `chatId`
-that doesn't exist or belongs to another user, and a rejected
-`sessionSettings` field:
+that doesn't exist or belongs to another user, a rejected `sessionSettings`
+field, and AI turned off for the user: `allowAi: false` in
+`sessionSettings.settings`, or, without `allowAi`, **Allow AI features in
+embeds** turned off for the account:
 
 ```json
 {"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"sessionSettings are required when using Api-Key authentication"}}
@@ -1180,7 +1179,8 @@ that doesn't belong to an admin, a Cube token without the `chat` scope, or a
 
 - `400 Bad Request`: an invalid request body, such as a `messageId` in the
   wrong format, or a thread with 50 [queued messages](#queued-messages).
-- `403 Forbidden`: AI features are turned off for the account.
+- `403 Forbidden`: AI features aren't enabled for the account's plan. The
+  **Allow AI features in embeds** setting doesn't cause it.
 - `429 Too Many Requests`: the account has reached its AI usage limit.
 - `503 Service Unavailable`: the server is shutting down. Retry the request
   after the number of seconds in the `Retry-After` header.

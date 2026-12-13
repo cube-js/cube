@@ -75,7 +75,8 @@ body: JSON.stringify({
 
 <Note>
 The [Chat API](/reference/embed-apis/chat-api) takes this object as
-`sessionSettings.settings` and acts on `allowAi` and `timezone` in it. Its own
+`sessionSettings.settings`. With an API key it acts on `allowAi` and `timezone`
+in it, and with a Cube token only on `timezone`. Its own
 `sessionSettings.timezone` wins when both are sent. There, a time zone applies
 whether user time zones are on or off.
 </Note>
@@ -107,14 +108,13 @@ source applies: for `locale` the account default, for `timezone` the next step i
 
 ### Creator Mode controls
 
-These have no account-wide counterpart: what they answer is a per-customer
-question, so the session is the only place to answer it. All default to shown.
+These have no account-wide counterpart. All default to shown.
 
 | Setting | Governs |
 | --- | --- |
 | `showWorkbookShare` | Sharing in the Creator Mode workspace: the workbook header's **Share** button and the **Share** action on a workbook, dashboard, exploration, or folder row. Set `false` for a deployment where each embed user should only ever see their own content. Hides the entry points — it does not revoke access already granted. |
 | `showDashboardSettings` | The dashboard editor's settings panel — the gear button and the sidebar behind it. That panel is the only place an embed user can reach the dashboard slug, the per-dashboard time zone, the per-dashboard agent, the grid behavior switches, and the dashboard theme, so `false` withdraws all of them together. |
-| `showMemberNames` | The **Show member names** item in the data pane's more-actions menu. Member names are your data model's own identifiers, so this belongs to the same schema-protection family as **Show generated SQL**. `false` hides the item and pins the pane to titles, so a user who had already switched to names is returned to them. It also hides the **Headers** choice of the [CSV download dialog](/docs/explore-analyze/workbooks/downloading-results#download-as-csv), so the file always has column titles. |
+| `showMemberNames` | The **Show member names** item in the data pane's more-actions menu. `false` hides the item and pins the pane to titles, so a user who had already switched to names is returned to them. It also hides the **Headers** choice of the [CSV download dialog](/docs/explore-analyze/workbooks/downloading-results#download-as-csv), so the file always has column titles. |
 | `showGroupByCube` | The **Group by Cube** / **Group by folder** item in the data pane's more-actions menu. `false` hides the item and pins the pane to the grouping it would have defaulted to — by folder when the view defines folders, by cube otherwise. No content is withdrawn either way. |
 
 ## URL parameters
@@ -143,8 +143,7 @@ published dashboard embedded on its own shows no header, so they don't apply
 there. `showDashboardExportMenu` is the exception: it also hides the **Download**
 row above a published-dashboard embed. The header switches exist because a host that already frames Creator Mode in its own
 chrome otherwise ends up with two of everything — most visibly two back buttons
-that navigate to different places. Each control is its own switch because which
-of them duplicate yours is your decision; `showDashboardHeader=false` is the
+that navigate to different places. `showDashboardHeader=false` is the
 shortcut for all of them, and hiding the last remaining control collapses the bar
 for you. The workbook-editing header is a different one, which
 `showWorkbookBackButton` controls.
@@ -233,9 +232,8 @@ shape the product your users see; they are not a replacement for permissions.
 - **Two more reset state as well as hiding a control**, in the browser rather
   than on the server: `showMemberNames: false` and `showGroupByCube: false` pin
   the data pane so a user who had already switched cannot stay switched.
-- **URL parameters are visible to the viewer.** They are chrome and layout
-  decisions, made per placement. Anything a viewer must not be able to turn back
-  on belongs in the session settings.
+- **URL parameters are visible to the viewer.** Anything a viewer must not be
+  able to turn back on belongs in the session settings.
 - **Chart-widget export is client-side.** A widget's CSV is serialized in the browser from
   data the widget has already loaded, so `allowExport` decides whether the action
   is offered, not whether the viewer's browser holds the rows.

@@ -417,7 +417,9 @@ paths:
             The request body is invalid, such as a `messageId` in the wrong format, or the thread
             already holds 50 queued messages.
         '403':
-          description: AI features are turned off for the account.
+          description: >-
+            AI features aren't enabled for the account's plan. The Allow AI features in embeds
+            setting doesn't cause it: it refuses with an authentication and session error.
         '429':
           description: The account has reached its AI usage limit.
         '503':

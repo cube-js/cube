@@ -223,8 +223,9 @@ If [the security context in the request body][ref-body-security-context] is
 enabled for your account, you can send the security context in
 `sessionSettings.securityContext` instead. The token then needs
 `chat-security-context` in its `scope` as well as `chat`. Of the other
-`sessionSettings` fields, the Chat API reads only `timezone`, and ignores the
-rest, such as `externalId` and `userAttributes`.
+`sessionSettings` fields, the Chat API reads only `timezone` and
+`settings.timezone`, and ignores the rest, such as `externalId` and
+`userAttributes`.
 
 ### Ask follow-up questions
 
