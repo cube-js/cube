@@ -20,7 +20,7 @@ Every endpoint except the health checks takes these headers:
 | Header | Description | Required |
 | --- | --- | --- |
 | `Authorization` | API token, a [JSON Web Token][ref-auth]. A `Bearer ` prefix is optional | Yes |
-| `x-request-id` | Your own ID for the request, so that you can [cancel the query](#base_path/v1/running-query/requestid) or find it in logs. Make it a random UUID: anyone with a valid token who knows the ID can cancel the query. Without it, Cube uses the `traceparent` header, or else generates a random ID. See the [request ID rules][ref-request-id] | No |
+| `x-request-id` | Your own ID for the request, `<span ID>-span-<n>`, so that you can [cancel the query](#base_path/v1/running-query/requestid) or find it in logs. Make the span ID a random UUID, and keep it for every retry of a query after `Continue wait`: anyone with a valid token who knows it can cancel the query. Without it, Cube uses the `traceparent` header, or else generates a random ID. See the [request ID rules][ref-request-id] | No |
 
 ## `{base_path}/v1/load`
 
@@ -42,8 +42,8 @@ In an array of queries, it's ignored, and every result has the default layout:
 - `columnar` returns `{ members, columns }`, with one array per member.
 
 If the query takes too long, the response is `{"error": "Continue wait"}`. Send
-the same request again until you get the result (see
-[`Continue wait`][ref-continue-wait]).
+the same request again, with the same span ID in `x-request-id`, until you get
+the result (see [`Continue wait`][ref-continue-wait]).
 
 `{base_path}/v1/subscribe` takes `GET` and `POST` with the same parameters, needs
 the same scope, and returns the same response. The [JavaScript SDK][ref-js-sdk]
@@ -860,8 +860,8 @@ that a user no longer waits for.
 
 It matches on the span ID, the part of the request ID before the last `-span-`.
 Cancelling `…-span-1` also cancels the queries sent as `…-span-2` or as a plain
-`…`. With a new random UUID and no `-span-` part for each request, it cancels
-only the queries of that request.
+`…`. Use a new span ID for each query, and keep it across that query's
+retries: a retried query keeps the request ID it was first queued with.
 
 The request ID is the [`x-request-id`](#request-headers) header of the request
 that started the query, such as a [`/v1/load`](#base_path/v1/load) or
