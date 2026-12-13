@@ -204,17 +204,21 @@ want to keep to the repository first.
 Click **Connect to other GIT repo** in the **Git repository** card and enter
 the repository's URL. For Bitbucket Cloud, use the `git@ssh.bitbucket.org:`
 form of the SSH URL, not the `git@bitbucket.org:` one its **Clone** dialog
-shows. In **Default branch**, enter the production branch, or
-leave it empty to use the repository's default branch. For a monorepo, set
-**Project directory** as described in [Project directory](#project-directory).
-For SSH, click **Generate SSH key** if the form doesn't show a key yet, and add
-the key to the Git host with write access before you click **Connect**. On
-GitLab, also let the key push to the branch if it's protected. For HTTP, enter
-the username and a token that can push to the branch, such as a GitLab project
-access token with the Maintainer role. **Connect** checks only read access, so
-missing write access shows up later, when Cube pushes. The import guides show where to add the key on
-[GitLab][ref-import-gitlab-step], [Bitbucket][ref-import-bitbucket-step] and
-[other hosts][ref-import-ssh-step].
+shows. In **Default branch**, enter the production branch, or leave it empty to
+use the repository's default branch. For a monorepo, set **Project directory**
+as described in [Project directory](#project-directory). Then give Cube write
+access:
+
+- **SSH:** click **Generate SSH key** if the form doesn't show a key yet, and
+  add the key to the Git host with write access. On GitLab, also let the key
+  push to the branch if it's protected. The import guides show where to add the
+  key on [GitLab][ref-import-gitlab-step],
+  [Bitbucket][ref-import-bitbucket-step] and [other hosts][ref-import-ssh-step].
+- **HTTP:** enter the username and a token that can push to the branch, such as
+  a GitLab project access token with the Maintainer role.
+
+Click **Connect**. It checks only read access, so missing write access shows up
+later, when Cube pushes.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/git-ssh-key-light.png" alt="SSH tab of the Git connection form with the generated SSH key, the Git repo URL and the Connect button" />

@@ -143,8 +143,8 @@ webhook**. Paste the webhook URL into **URL**, select **Push events** under
 already carries Cube's token. Then click **Connect** in Cube to go on to the
 next step.
 
-For the status codes Cube returns to a push, or to trigger a build without a
-push, see [Webhook format][ref-webhook-format].
+For the status codes Cube returns to a push, or to sync a branch from a CI/CD
+pipeline, see [Webhook format][ref-webhook-format].
 
 ## Connect your database
 
@@ -180,9 +180,10 @@ the **Status** page, check that the build succeeded:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
 
-If your data model is in `schema`, or your configuration file or data model
-reads other variables, add them on the deployment's **Settings → Environment
-variables** page (see [Environment variables][ref-env-vars]):
+On the deployment's **Settings → Environment variables** page, add the
+variables your configuration file or data model reads (see [Environment
+variables][ref-env-vars]). If your data model is in `schema`, also add
+`CUBEJS_SCHEMA_PATH` with the value `schema`:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
