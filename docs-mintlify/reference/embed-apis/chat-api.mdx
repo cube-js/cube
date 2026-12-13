@@ -64,8 +64,9 @@ reference has the endpoint's schema: [Stream chat state][ref-api-stream].
 
 Each request sends one message and streams the response as newline-delimited
 JSON (NDJSON): one JSON object per line. The examples use an
-[API key](#api-key-authentication). Set `CHAT_API_URL` to the agent's Chat API
-URL and `API_KEY` to an admin's API key:
+[API key](#api-key-authentication). Set the environment variables `CHAT_API_URL`
+to the agent's Chat API URL and `API_KEY` to an admin's API key. The later
+samples on this page use the same two names:
 
 <CodeGroup>
 
@@ -83,7 +84,12 @@ curl -N -X POST "$CHAT_API_URL" \
 
 ```python title="Python"
 import json
+import os
+
 import requests
+
+CHAT_API_URL = os.environ["CHAT_API_URL"]
+API_KEY = os.environ["API_KEY"]
 
 response = requests.post(
     CHAT_API_URL,
@@ -118,6 +124,8 @@ async function* readLines(body) {
   }
   if (buffer) yield buffer;
 }
+
+const { CHAT_API_URL, API_KEY } = process.env;
 
 const response = await fetch(CHAT_API_URL, {
   method: 'POST',
@@ -242,8 +250,6 @@ With a Cube token:
   security and other access rules apply exactly as they do to your own Core
   Data API queries. The exception is a
   [security context in the request body](#security-context-in-the-request-body).
-- Cube rejects a token that is invalid for the deployment, has neither
-  `externalId` nor `sub`, or lacks the `chat` scope.
 
 #### Security context in the request body
 
@@ -383,8 +389,8 @@ the stream. Leave those out of anything you render as a chat message.
 An assistant message arrives in several frames with the same `id`. While
 `isDelta` is `true`, each frame's `content` and `thinking` hold the next chunk
 of text, so append them. The message's last frame has `isDelta: false` and
-`isInProcess: false`, and holds the whole message. So keep the latest frame for
-each `id`, and append the chunks only while `isDelta` is `true`.
+`isInProcess: false`, and holds the whole message, so keep the latest frame for
+each `id`.
 
 ### Response fields
 
@@ -846,10 +852,11 @@ without them. Pass the time zone the agent's queries ran in as `timezone` to
 `/v1/cubesql`: the `sessionSettings.timezone` you sent to the Chat API, or
 `sessionSettings.settings.timezone` if you sent only that. Send only IANA time
 zone names: the Chat API ignores a bare offset such as `+05:30` or an unknown
-name, but `/v1/cubesql` rejects it with a `400` error. If you sent neither,
-`/v1/cubesql` runs in the deployment's default time zone. While user time zones
-are on, the agent's queries run in the account-wide one, so the two results can
-bucket time differently.
+name, but `/v1/cubesql` rejects it with a `400` error. If you sent neither and
+[user time zones](/admin/time-zones#turn-it-on) are on, pass the zone picked
+under **Tenant time zone** in **Admin → Settings**, so both queries bucket time
+the same way. Otherwise, omit `timezone`: `/v1/cubesql` then runs in the
+deployment's default time zone, as the agent's queries did.
 
 `DEPLOYMENT_URL` is in the deployment's **Settings → API credentials**, e.g.
 `https://{deployment}.{region}.cubecloudapp.dev`.
@@ -867,6 +874,8 @@ const response = await fetch(`${DEPLOYMENT_URL}/cubejs-api/v1/cubesql`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', Authorization: cubeToken },
   // `timezone`: sessionSettings.timezone ?? sessionSettings.settings?.timezone
+  // ?? TENANT_TIME_ZONE, the Tenant time zone while user time zones are on and
+  // undefined otherwise
   body: JSON.stringify({ query: result.sqlQuery, timezone }),
 });
 ```
@@ -975,7 +984,8 @@ async function loadAllRows(sqlQuery, cubeApiToken, timezone) {
   return { schema: header.schema, data: chunks.flatMap((chunk) => chunk.data) };
 }
 
-// `sessionSettings` is the object you sent to the Chat API.
+// `sessionSettings` is the object you sent to the Chat API. TENANT_TIME_ZONE is
+// the Tenant time zone while user time zones are on, and undefined otherwise.
 const result = JSON.parse(message.toolCall.result);
 if (result.truncated) {
   // Cache the token per user for its lifetime rather than minting one per result.
@@ -983,7 +993,7 @@ if (result.truncated) {
   const { schema, data } = await loadAllRows(
     result.sqlQuery,
     cubeApiToken,
-    sessionSettings.timezone ?? sessionSettings.settings?.timezone
+    sessionSettings.timezone ?? sessionSettings.settings?.timezone ?? TENANT_TIME_ZONE
   );
 }
 ```
@@ -1158,13 +1168,17 @@ const response = await fetch(ABORT_URL, {
 Errors arrive in three forms.
 
 **Authentication and session errors** arrive as a JSON-RPC error object, with
-HTTP status `200`, as the only line of the response. They cover a missing or
-invalid credential, a missing `sessionSettings`, an unknown agent, a `chatId`
-that doesn't exist or belongs to another user, a rejected `sessionSettings`
-field, and AI turned off for the user: `allowAi: false` in
-`sessionSettings.settings`, or **Allow AI features in embeds** turned off for
-the account, when a request with an API key sends no `allowAi` and on every
-request with a Cube token:
+HTTP status `200`, as the only line of the response. They cover:
+
+- a missing or invalid credential, or a missing `sessionSettings`;
+- an unknown agent, or a `chatId` that doesn't exist or belongs to another user;
+- a rejected `sessionSettings` field;
+- AI turned off for the user. With an API key, that is `allowAi: false` in
+  `sessionSettings.settings`, or no `allowAi` while **Allow AI features in
+  embeds** is off for the account. With a Cube token, it is **Allow AI features
+  in embeds** turned off.
+
+For example:
 
 ```json
 {"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"sessionSettings are required when using Api-Key authentication"}}
