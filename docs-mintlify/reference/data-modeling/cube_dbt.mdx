@@ -239,8 +239,10 @@ model = dbt.model('orders')
 print(model.primary_key)
 ```
 
-See [`Column.primary_key`][self-column-pk] for details on the detection of
-primary key columns.
+When the model lists a `primary_key` constraint under its own `constraints`,
+the list holds the columns of that constraint. A `primary_key` constraint set on
+a column isn't read. Otherwise, the list holds the columns that
+[`Column.primary_key`][self-column-pk] detects.
 
 #### `Model.as_cube`
 
@@ -438,8 +440,9 @@ print(column.primary_key)
 # For example, 'False'
 ```
 
-By convention, the column is considered a primary key if it has the
-`primary_key` tag in the metadata of a dbt project.
+The column is a primary key if it has both `unique` and `not_null` tests in the
+dbt project. A `primary_key` constraint, on the model or on the column, doesn't
+make it one; see [`Model.primary_key`][self-model-pk].
 
 #### `Column.as_dimension`
 
@@ -509,4 +512,5 @@ cubes:
 [ref-dimension-meta]: /reference/data-modeling/dimensions#meta
 [ref-dimension-types]: /reference/data-modeling/dimensions#type
 [self-column-pk]: #columnprimary_key
+[self-model-pk]: #modelprimary_key
 [self-column-as-dimension]: #columnas_dimension

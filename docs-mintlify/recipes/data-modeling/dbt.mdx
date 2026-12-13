@@ -295,20 +295,22 @@ a dbt run has changed the tables.
 **Add an `updated_at` column to every dbt model.** Then the cube's
 [`refresh_key`][ref-refresh-keys] can check `MAX(updated_at)`, as `orders` and
 `users` do above. For a model built from a dbt [snapshot][link-dbt-snapshots], check the
-snapshot's validity columns instead:
+snapshot's validity columns instead. Cube compares the whole row the query
+returns, so each value can be a column of its own:
 
 ```yaml
     refresh_key:
       sql: >
-        SELECT CONCAT(COUNT(*), MAX(dbt_valid_from), MAX(dbt_valid_to))
+        SELECT COUNT(*), MAX(dbt_valid_from), MAX(dbt_valid_to)
         FROM snapshots.orders_snapshot
 ```
 
-**Give every cube a refresh key.** A [pre-aggregation][ref-pre-aggs] without its
-own `refresh_key` follows the [refresh keys][ref-pre-aggs-refresh-keys] of the
-cubes it references, such as `orders` and `users` for `revenue_by_user`. A cube
-without a `refresh_key` would make the pre-aggregation rebuild every few seconds
-or minutes, depending on the data source.
+**Give every cube a refresh key.** Once a cube sets `refresh_key`, a
+[pre-aggregation][ref-pre-aggs] of that cube without its own `refresh_key`
+follows the [refresh keys][ref-pre-aggs-refresh-keys] of all the cubes it
+references, such as `orders` and `users` for `revenue_by_user`. A referenced
+cube without a `refresh_key` would then make the pre-aggregation rebuild every
+10 seconds, or every 2 minutes on some data sources.
 
 **Refresh pre-aggregations when dbt finishes.** To rebuild pre-aggregations right
 after a dbt run, call the [Orchestration API][ref-orchestration-api] from
