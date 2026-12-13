@@ -94,6 +94,16 @@ describe('DuckDBDriver with the schema setting', () => {
 
       expect(fromTablesSchema).toEqual(expected);
 
+      // Table names are unique across both databases, so a listed name that resolves
+      // to the other database fails here.
+      if (schema) {
+        for (const [schemaName, tables] of Object.entries(expected)) {
+          for (const table of tables) {
+            await expect(driver.query(`SELECT count(*) FROM ${schemaName}.${table}`)).resolves.toHaveLength(1);
+          }
+        }
+      }
+
       // The incremental path: schemas, then their tables, then the columns of those tables.
       const schemas = await driver.getSchemas();
       expect(schemas.map(s => s.schema_name).sort()).toEqual(Object.keys(expected).sort());
@@ -115,11 +125,13 @@ describe('DuckDBDriver with the schema setting', () => {
   });
 
   test('reads the value from CUBEJS_DB_DUCKDB_SCHEMA', async () => {
-    process.env.CUBEJS_DB_DUCKDB_SCHEMA = 'analytics';
+    process.env.CUBEJS_DB_DUCKDB_SCHEMA = 'other';
 
     try {
-      const tables = await withDriver(undefined, driver => driver.getTablesForSpecificSchemas([{ schema_name: 'analytics' }]));
-      expect(byTableSchema(tables)).toEqual({ analytics: ['events'] });
+      await withDriver(undefined, async (driver) => {
+        expect((await driver.getSchemas()).map(s => s.schema_name).sort()).toEqual(['analytics', 'main']);
+        expect(await driver.query('SELECT count(*) AS count FROM customers')).toEqual([{ count: '0' }]);
+      });
     } finally {
       delete process.env.CUBEJS_DB_DUCKDB_SCHEMA;
     }

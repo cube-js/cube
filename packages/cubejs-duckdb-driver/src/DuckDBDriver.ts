@@ -50,7 +50,7 @@ const DuckDBToGenericType: Record<string, GenericDataBaseType> = {
 export class DuckDBDriver extends BaseDriver implements DriverInterface {
   protected initPromise: Promise<InitPromise> | null = null;
 
-  private readonly schema: string;
+  protected readonly schema: string;
 
   public constructor(
     protected readonly config: DuckDBDriverConfiguration = {},
@@ -160,10 +160,6 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
         value: getEnv('duckdbMemoryLimit', this.config),
       },
       {
-        key: 'schema',
-        value: this.schema,
-      },
-      {
         key: 's3_use_ssl',
         value: getEnv('duckdbS3UseSsl', this.config),
       },
@@ -222,15 +218,21 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
         }
       }
     }
+
+    // After initSql, so the value can name a database that initSql attaches
+    if (this.schema) {
+      try {
+        await execAsync(`SET schema=${escapeStringLiteral(this.schema)}`);
+      } catch (e) {
+        if (this.logger) {
+          console.error('DuckDB - error on configuration, key: schema', { e });
+        }
+      }
+    }
   }
 
-  /**
-   * Limits metadata queries to the tables that `schema` names. Like DuckDB's `schema`
-   * setting, it takes a schema of the current database (`main`), a database (`my_db`,
-   * every schema in it) or both (`my_db.main`), matched case-insensitively. It reads the
-   * value rather than the connection's state, because `SET schema` runs before `initSql`
-   * attaches databases and a failed `SET` is only logged.
-   */
+  // Matches `schema`, `database` (all its schemas) or `database.schema` by value, ignoring case,
+  // so a failed `SET schema` doesn't widen the list to the default schema.
   protected schemaCondition(): string | null {
     if (!this.schema) {
       return null;
