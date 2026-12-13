@@ -655,6 +655,10 @@ class TestRefreshScheduler extends RefreshScheduler {
 
   public declare manualBuildQueuePollInterval: number;
 
+  public declare manualBuildQueueTimeout: number;
+
+  public declare readonly manualBuildQueueWatches: RefreshScheduler['manualBuildQueueWatches'];
+
   public static readonly chainsOf: typeof RefreshScheduler.partitionChains = RefreshScheduler.partitionChains;
 
   public updateRefreshGroupSnapshots(...args: Parameters<RefreshScheduler['updateRefreshGroupSnapshots']>) {
@@ -1740,6 +1744,34 @@ cubes:
 
     await waitForChecks(2);
     expect(checks()).toEqual([[['UTC'], ['Orders.etl']], [['UTC'], ['Refunds.nightly']]]);
+  });
+
+  test('A queue watch checks its build an hour after it started when the queue never clears', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    const scheduler = setupScheduler({ repository: repositoryWithRefreshGroup, skipAssertSecurityContext: true });
+    const { refreshScheduler, mockDriver, serverCore } = scheduler;
+    refreshScheduler.manualBuildQueuePollInterval = 100;
+    // The hour, shortened: past continueWaitTimeout (1s), well before the slow build ends
+    refreshScheduler.manualBuildQueueTimeout = 300;
+    const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-watch-deadline' };
+    mockDriver.refreshKeyValues = { group_version: 1, daily_version: 1, total_version: 1 };
+    mockDriver.slowQueryPattern = /CREATE TABLE stb_pre_aggregations\.returns_total/;
+    mockDriver.slowQueryDelay = 1500;
+    const { checks, waitForChecks } = trackRefreshGroupChecks(scheduler, ctx);
+
+    // Every read fails, so only the deadline ends the watch
+    const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
+    jest.spyOn(orchestratorApi, 'getPreAggregationQueueQueryDefs').mockRejectedValue(new Error('Queue is unavailable'));
+
+    expect(await refreshScheduler.buildPreAggregations(ctx, {
+      timezones: ['UTC'],
+      preAggregations: [{ id: 'Orders.daily' }, { id: 'Returns.total' }],
+      forceBuildPreAggregations: false,
+    })).toBe(true);
+    await waitForChecks();
+
+    expect(checks()).toEqual([[['UTC'], ['Orders.etl']]]);
+    expect(refreshScheduler.manualBuildQueueWatches.size).toBe(0);
   });
 
   test('A manual build of pre-aggregations in no refresh group checks no group', async () => {
