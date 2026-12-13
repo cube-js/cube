@@ -30,8 +30,11 @@ one. Then create `docker-compose.yml` in it. The stack runs these services:
 - `cubestore_router`, `cubestore_worker_1` and `cubestore_worker_2`, the Cube
   Store cluster that holds pre-aggregations and Cube's cache and queue.
 
-This example connects to BigQuery. Replace the `CUBEJS_DB_*` variables with the
-ones for your data source, and set `CUBEJS_API_SECRET` to a long random string.
+This example connects to BigQuery. Set `CUBEJS_DB_BQ_PROJECT_ID`,
+`CUBEJS_DB_BQ_CREDENTIALS` (the service account key, encoded in Base64) and
+`CUBEJS_DB_EXPORT_BUCKET` as described in [Google BigQuery][ref-bigquery]. For
+another data source, replace the `CUBEJS_DB_*` variables with the ones on [your
+data source's page][ref-config-connect-db]. Set `CUBEJS_API_SECRET` to a long random string.
 Your application signs [API tokens][ref-api-auth] with it, and Cube verifies
 them.
 
@@ -55,9 +58,9 @@ services:
       replicas: 2
     environment:
       - CUBEJS_DB_TYPE=bigquery
-      - CUBEJS_DB_BQ_PROJECT_ID=cube-bq-cluster
+      - CUBEJS_DB_BQ_PROJECT_ID=<GCP-PROJECT-ID>
       - CUBEJS_DB_BQ_CREDENTIALS=<BQ-KEY>
-      - CUBEJS_DB_EXPORT_BUCKET=cubestore
+      - CUBEJS_DB_EXPORT_BUCKET=<GCS-BUCKET>
       - CUBEJS_CUBESTORE_HOST=cubestore_router
       - CUBEJS_API_SECRET=<API-SECRET>
       - CUBEJS_DEV_MODE=false
@@ -74,9 +77,9 @@ services:
     image: cubejs/cube:v1.8.40
     environment:
       - CUBEJS_DB_TYPE=bigquery
-      - CUBEJS_DB_BQ_PROJECT_ID=cube-bq-cluster
+      - CUBEJS_DB_BQ_PROJECT_ID=<GCP-PROJECT-ID>
       - CUBEJS_DB_BQ_CREDENTIALS=<BQ-KEY>
-      - CUBEJS_DB_EXPORT_BUCKET=cubestore
+      - CUBEJS_DB_EXPORT_BUCKET=<GCS-BUCKET>
       - CUBEJS_CUBESTORE_HOST=cubestore_router
       - CUBEJS_API_SECRET=<API-SECRET>
       - CUBEJS_DEV_MODE=false
@@ -283,8 +286,9 @@ The stack above keeps it private: the `cubestore_*` services have no `ports`
 section.
 
 Cube Store runs as the non-root `cubestore` user. On start, it makes that user
-the owner of its data directories, including `.cubestore` on the host, so you
-don't need to run it as root. See [running as a non-root
+(UID 10001) the owner of its data directories, including `.cubestore` on the
+host, so you need `sudo` to change or delete that folder afterwards. See
+[running as a non-root
 user](/cube-core/running-in-production#running-as-a-non-root-user).
 
 ## Update to the latest version
@@ -402,6 +406,10 @@ worker:
 CUBEJS_REFRESH_WORKER=true
 ```
 
+Set it on the refresh worker only, as the stack above does. Don't put it in a
+`.env` file in the project folder: the API instances read that file too, and
+would then refresh pre-aggregations as well.
+
 If you use [`context_to_app_id`][ref-config-ctx-to-app-id] for multitenancy,
 also configure [`scheduled_refresh_contexts`][ref-config-sched-ref-ctx].
 Without it, the refresh worker builds pre-aggregations with an `undefined`
@@ -409,15 +417,19 @@ security context.
 
 ### Set up Cube Store
 
-Run Cube Store in production: it holds pre-aggregations, and it holds Cube's
-cache and queue when `NODE_ENV` is `production`, as in the official Docker
-image. Set [`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on every Cube
-instance to point it at the router. Outside that image, Cube keeps the cache
-and queue in memory unless you set `NODE_ENV` to `production` or
-[`CUBEJS_CACHE_AND_QUEUE_DRIVER`][ref-env-cache-queue-driver] to `cubestore`. Keep
-them in Cube Store: in memory, each instance keeps its own, so several instances
-load your data source more, cause race conditions and serve inconsistent cached
-data. To scale and secure a Cube Store cluster, see [Running in production][ref-caching-cubestore].
+Run Cube Store in production. It holds pre-aggregations and, with the settings
+below, Cube's cache and queue. Set [`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on every Cube
+instance to the router's host name.
+
+The official Docker image sets `NODE_ENV` to `production`, so Cube keeps the
+cache and queue in Cube Store. Outside that image, set `NODE_ENV` to
+`production` or [`CUBEJS_CACHE_AND_QUEUE_DRIVER`][ref-env-cache-queue-driver] to
+`cubestore`. Otherwise each instance keeps its own cache and queue in memory,
+which loads your data source more, causes race conditions and serves
+inconsistent cached data.
+
+To scale and secure a Cube Store cluster, see [Running in
+production][ref-caching-cubestore].
 
 Some data sources stage a pre-aggregation in the database before Cube Store
 ingests it. For them, Cube needs write access to a dedicated schema in the
@@ -448,11 +460,15 @@ cores. The stack above runs two.
 
 Give the refresh worker at least 6 GB of RAM: it uses more CPU and memory than
 an API instance. To let Node.js use that memory, raise its heap size with the
-[`--max-old-space-size` option][node-heap-size]:
+[`--max-old-space-size` option][node-heap-size]. Add this variable to the
+`environment` of `cube_refresh_worker`:
 
 ```dotenv
 NODE_OPTIONS=--max-old-space-size=6144
 ```
+
+Node.js reads `NODE_OPTIONS` only when it starts. In another setup, set it in
+the refresh worker's process environment: in a `.env` file, it has no effect.
 
 Give the Cube Store router at least 6 GB of RAM and 4 CPU cores, and each Cube
 Store worker at least 8 GB of RAM and 4 CPU cores. Run at least two Cube Store
@@ -492,6 +508,7 @@ self-hosted to Cube][blog-migrate-to-cube-cloud].
 [link-letsencrypt]: https://letsencrypt.org/
 [ref-api-auth]: /reference/core-data-apis/rest-api#authentication
 [ref-config-connect-db]: /admin/connect-to-data/data-sources
+[ref-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
 [ref-cubestore-connect]: /reference/cubestore/sql-commands#connecting
 [ref-cubestore-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze
 [ref-env-cache-queue-driver]: /reference/configuration/environment-variables#cubejs_cache_and_queue_driver
