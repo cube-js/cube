@@ -98,9 +98,9 @@ flowchart LR
 
 Every deployment also has the **Auto** agent, in a space named `auto`. In the
 [single-agent setup](/admin/ai), the root of `agents/config.yml` configures
-Auto, and every rule and certified query belongs to the `auto` space. In a
-multi-agent setup, Auto keeps the `auto` space, and a rule or certified query
-that names no space belongs to it.
+Auto, and every rule, certified query and skill belongs to the `auto` space.
+In a multi-agent setup, Auto keeps the `auto` space, and a rule, certified query
+or skill that names no space belongs to it.
 
 ## What changes from the single-agent setup
 
@@ -383,7 +383,7 @@ You can also put the files in a folder named after the space:
 `agents/skills/<space-name>/`. A file there belongs to that space without a
 `space` property. The folder name must match a declared space, in any letter
 case. A file with no `space` property and no matching folder belongs to the
-`auto` space, which only Auto uses, with no warning.
+`auto` space, which only Auto uses. Cube doesn't warn you when this happens.
 
 To list rules, certified queries or skills in `agents/config.yml` instead, put
 them under the space's `rules`, `certified_queries` or `skills` key.
@@ -415,10 +415,11 @@ data model, where you change them.
 - **Analytics Chat suggestions:** the `suggestions`.
 - **Enable Chat API** and **Chat API URL:** whether the
   [Chat API](/reference/embed-apis/chat-api) can reach the agent, and the URL
-  to copy for it. No property sets it.
+  to copy for it. You turn **Enable Chat API** on or off here, because no
+  property in `agents/config.yml` sets it.
 
-An agent whose entry is gone from the configuration is marked misconfigured.
-Restore the entry, or delete the agent.
+In the **Agents** list, an agent whose entry is gone from the configuration is
+marked **(misconfigured)**. Restore the entry, or delete the agent.
 
 {/* TODO: screenshot — An agent's page in Admin with the General, Configuration, Semantic model, Analytics Chat suggestions, Chat API and Danger zone sections */}
 
@@ -465,16 +466,19 @@ and pick its **Scope**: **Global (all deployments)**, the default, or one
 deployment.
 
 A space created this way has no entry in the configuration and no agents.
-Create a space by hand when you want to pick its name and scope yourself. Then
-[link it](#link-an-existing-space-to-the-configuration) to a `spaces` entry
-before you reconcile, so reconciliation uses it instead of creating a space.
+Create a space by hand when you want to pick its scope before you reconcile.
+Then [link it](#link-an-existing-space-to-the-configuration) to a `spaces`
+entry, so reconciliation uses it instead of creating a space. Once linked, the
+**Spaces** list keeps the name you typed, and the **Name** field on the space's
+page shows the entry's `title`.
 
 {/* TODO: screenshot — Create space dialog with the Name field and the Scope picker set to Global (all deployments) */}
 
 ### Check a space's settings {#check-a-spaces-settings}
 
-Select a space to open its page. It shows the space's **Name** (its `title`)
-and its **Scope**, which you can change. **Certified queries** lists the
+Select a space to open its page. It shows the space's **Name**, which is the
+`title` of its entry once the space is linked, and its **Scope**, which you can
+change. **Certified queries** lists the
 space's certified queries; see [Certified queries](/admin/ai/certified-queries).
 
 ### Link an existing space to the configuration
