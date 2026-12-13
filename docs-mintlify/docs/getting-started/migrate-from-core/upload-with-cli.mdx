@@ -34,8 +34,10 @@ with a dot, such as `.env`, except `.gitignore`. Cube installs the packages list
 `package.json`, so you don't need a custom Docker image for them (see
 [Runtimes and dependencies][ref-dependencies]).
 
-The deployment runs the Cube version that its update channel selects, not the
-image version you pinned. See [Cube version][ref-cube-version].
+The deployment doesn't run the image version you pinned in Docker. It runs
+the version that its update channel selects. To keep a specific version,
+select it in **Settings → General** and turn off **Auto-upgrade** (see [Cube
+version][ref-cube-version]).
 
 Environment variables don't come from the upload. Cube takes them from the
 deployment's settings, not from a `.env` file or your Docker settings:
@@ -111,8 +113,7 @@ sources][ref-data-sources] for the fields of each database.
 
 If the test fails because your database firewall blocks Cube, add the IPs
 listed under **Allow connections to database from Cube IPs** to the
-firewall's allowlist. See [Egress IP addresses][ref-egress-ips] for the IPs of
-each region.
+firewall's allowlist (see [Egress IP addresses][ref-egress-ips]).
 
 Your upload brings its own data model, so on the next step click **Skip &
 deploy** instead of selecting tables.
@@ -171,8 +172,10 @@ cube variables set DEPLOYMENT_ID \
   CUBEJS_DB_PASS=secret
 ```
 
-If your database firewall blocks Cube, add your region's [egress IP
-addresses][ref-egress-ips] to its allowlist.
+If your database firewall blocks Cube, open **Settings → Data sources** in
+the Cube UI, expand **Allow queries from these IPs**, and add the IPs listed
+there to the firewall's allowlist (see [Egress IP
+addresses][ref-egress-ips]).
 
 Switch the deployment to the **Deploy with CLI** mode. From now on, only
 `cube deploy` changes production (see [Deploy with CLI][ref-deploy-with-cli]).
