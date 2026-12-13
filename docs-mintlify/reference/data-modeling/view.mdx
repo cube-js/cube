@@ -129,9 +129,11 @@ view(`active_users`, {
 ### `public`
 
 Whether the view is listed in [`/v1/meta`][ref-meta], so that tools show it.
-Defaults to `true`. With `public: false`, the REST (JSON) and SQL APIs reject a
-query that selects members of the view, but `/v1/sql` still returns its SQL. To
-deny access to some members or rows of a view, use
+Defaults to `true`. With `public: false`, the REST (JSON) API rejects a query
+that selects members of the view, though `/v1/sql` still returns its SQL, and
+the SQL API doesn't show the view. When [`CUBEJS_DEV_MODE`][ref-core-dev-mode]
+is `true`, and in Playground, the view stays listed and queryable, so you can
+test it. To deny access to some members or rows of a view, use
 [access policies][ref-ref-dap].
 
 <CodeGroup>
@@ -1253,6 +1255,7 @@ The `access_policy` parameter is used to configure [access policies][ref-ref-dap
 [ref-ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
 [ref-multi-fact-combine]: /docs/data-modeling/multi-fact-views#combining-facts-in-one-measure
+[ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
 [ref-rest-query-ops]: /reference/core-data-apis/rest-api/query-format#filters-operators
