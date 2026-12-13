@@ -266,11 +266,12 @@ result in the [**Changes** view](#reviewing-changes):
 - The IDE accepts only branch names made of Latin letters, digits, `.`, `-`, `_` and
   `/` that end with a letter, a digit or `_`. You can't create a branch with another
   name in the IDE, or switch to one from your Git repository, e.g., `fix-orders-`.
-  Rename the branch in Git and push it under the new name:
+  Rename the branch in your Git repository. This works whether or not you have a local
+  copy of it:
 
   ```bash
-  git branch -m fix-orders- fix-orders
-  git push origin fix-orders
+  git fetch origin
+  git push origin origin/fix-orders-:refs/heads/fix-orders
   git push origin --delete fix-orders-
   ```
 
