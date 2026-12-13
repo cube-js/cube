@@ -56,9 +56,9 @@ cube evals run DEPLOYMENT_ID --branch my-branch --agent sales \
 | Option | Description |
 | --- | --- |
 | `--branch BRANCH` | Branch whose data model and agent configuration to evaluate. Required. |
-| `--agent NAME` | Agent to evaluate, by its name in `agents/config.yml` (see [Multi-agent](/admin/ai/multi-agent)). Default: the `auto` agent. |
+| `--agent NAME` | Agent to evaluate, by its name in the `agents` list of `agents/config.yml` (see [Multi-agent](/admin/ai/multi-agent#agents)). Default: the **Auto** agent. |
 | `--file PATH` | Run only the questions in this file, relative to `agents/`, such as `eval_questions/revenue.yml`. Default: all questions. |
-| `--security-context JSON` | [Security context](/docs/data-modeling/access-control/context) to evaluate under, as a JSON object inline, `@file`, or `-` for standard input. It's merged over your own. The `auto` agent runs its queries under your own context, so only the ground truth runs under this one; pass `--agent` to apply it to both. See [Running an eval under a security context](/admin/ai/evals#running-an-eval-under-a-security-context) for the access it requires. |
+| `--security-context JSON` | [Security context](/docs/data-modeling/access-control/context) to evaluate under, as a JSON object inline, `@file`, or `-` for standard input. It's merged over your own. It applies only to agents in the `agents` list: the **Auto** agent, including a single agent at the root of `agents/config.yml`, runs its queries under your own context, so only the ground truth would run under this one. Pass `--agent` with an agent from the `agents` list. See [Running an eval under a security context](/admin/ai/evals#running-an-eval-under-a-security-context) for the access it requires. |
 | `--wait` | Wait for the run, and exit non-zero unless every question passes. |
 | [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | With `--wait`: how long to wait for the run (default `30m`) and how often to check it (default `5s`). Fetching the results of a run that finishes at the deadline can take up to 5 seconds more. |
 

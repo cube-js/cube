@@ -325,7 +325,6 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
   the branch it was forked from. Pass the shared branch with `--branch`, and `commit`
   your `dev-…` branch first.
 - `data-model merge-to-default --keep-branch` still deletes the merged branch.
-- `data-model pull` without `--branch` is rejected. Pass the branch to update.
 - After `data-model rename`, `validate --dev-mode` and your development environment
   stop picking up file changes. Run `data-model dev-mode` on the same shared branch
   again: it reuses your `dev-…` branch and picks up the current files.

@@ -38,10 +38,14 @@ On Linux and macOS, it installs to `/usr/local/bin` if you can write there, and 
 `~/.local/bin` otherwise; if that directory isn't on your `PATH`, it prints the line
 to add. On Windows, it installs to `%LOCALAPPDATA%\cube\bin` and adds it to your
 `PATH`. To pin a release or pick the directory, set the installer's
-[environment variables](#environment-variables) for `sh`:
+[environment variables](#environment-variables):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/cube-js/cube/master/install-cli.sh | CUBE_VERSION=v1.8.39 sh
+```
+
+```powershell
+$env:CUBE_VERSION = "v1.8.39"; irm https://raw.githubusercontent.com/cube-js/cube/master/install-cli.ps1 | iex
 ```
 
 On shared CI runners, also set `GITHUB_TOKEN`, so that the installer isn't held
