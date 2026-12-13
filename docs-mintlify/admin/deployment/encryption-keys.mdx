@@ -112,8 +112,11 @@ encrypts them with it. Keep the old key until no partition uses it.
 
 ### Check which key a partition uses
 
-Query `system.tables` in Cube Store with [Source SQL in Explore][ref-explore-source-sql]
-on the **Cube Store** data source.
+In Explore, pick **Source SQL query** in the query type picker at the top of
+the data pane, click **Cube Store** in the list of data sources, then query
+`system.tables` (see [Querying source data][ref-explore-source-sql]).
+
+{/* TODO: screenshot — Source SQL query in Explore with Cube Store picked in the list of data sources and a system.tables query in the editor */}
 
 For a partition encrypted with a key, the `extension` column contains that
 key's **ID** and **Name**, such as
