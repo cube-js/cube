@@ -29,7 +29,7 @@ Administrators grant these permissions in
 ## Find a change request
 
 Open **Change requests** in the **Model** section of the sidebar. The list
-shows **Open** change requests first. Switch to **Merged**, **Closed** or
+starts on **Open** change requests. Switch to **Merged**, **Closed** or
 **All** to see the others. To see one automation's requests, pick it in
 place of **Any automation**.
 
@@ -51,10 +51,9 @@ proposed it.
 ## Review the changes
 
 Cube compiles the data model at each commit and checks whether the request
-conflicts with the deploy branch. You read the results and the diff, then
-decide. Under the request's title, the agent's summary describes the
-changes. Use **Copy branch name** next to the source branch to find the
-branch in the IDE or in your Git repository.
+conflicts with the deploy branch. Under the request's title, the agent's
+summary describes the changes. Use **Copy branch name** next to the source
+branch to find the branch in the IDE or in your Git repository.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/automations/change-request-light.jpg" alt="Change request showing the Files changed tab, a side-by-side model diff, and the Merge button" />
@@ -100,10 +99,10 @@ usual reasons:
 - The request conflicts with the deploy branch. See
   [Resolve conflicts](#resolve-conflicts).
 - **Files changed** shows a single commit that isn't the latest. **Merge**
-  takes the latest commit, so switch **Show changes from** to **All
-  commits** and review it first.
+  merges the branch as of its latest commit, so switch **Show changes from**
+  to **All commits** and review the full diff first.
 
-**Merge** takes the latest commit as it was when you reviewed it. If a new
+**Merge** merges the branch as it was when you reviewed it. If a new
 commit lands on the branch while you review, Cube refuses the merge. Cube also refuses it when
 the deploy branch changed after the conflict check. In both cases, review
 the request again, then merge.
@@ -116,12 +115,12 @@ the request shows as **Merged** as well.
 A request conflicts when its branch and the deploy branch changed the same
 lines. Cube checks this each time either branch changes.
 
-The automation can resolve conflicts on its own. Turn on **Fix merge
-conflicts** in the automation's **Settings**. Then, when a change to the
-deploy branch conflicts with one of its open requests, a run merges the
+By default, the automation resolves conflicts on its own: when a change to
+the deploy branch conflicts with one of its open requests, a run merges the
 deploy branch in and resolves the conflict. While that run works, the
 request shows **Fixing conflicts** instead of **Merge**. Each fix counts as
-a run of the automation.
+a run of the automation. To resolve conflicts yourself instead, turn off
+**Fix merge conflicts** in the automation's **Settings**.
 
 {/* TODO: screenshot — automation Settings with the Open change requests limit and the Fix merge conflicts switch */}
 
@@ -153,8 +152,9 @@ run finishes and leaves the request with no changes.
 
 **Open change requests** in an automation's **Settings** sets how many of its
 requests can wait for review at once. By default, it's your account's limit,
-which is 5. You can set a lower number. Admins change the account's limit
-with [Update automation settings](/api-reference/automation-settings/update-automation-settings).
+which is 5. You can set a lower number. Admins can raise or lower the
+account's limit, up to 20, with
+[Update automation settings](/api-reference/automation-settings/update-automation-settings).
 When an automation reaches its limit, Cube doesn't let its runs open new
 requests, so they can only add commits to the open ones. Close or merge
 requests to let it open new ones.
