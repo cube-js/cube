@@ -338,8 +338,7 @@ trails back from the end of the range. In the SQL API, a `WHERE` condition on
 filter instead: it only limits the rows, so each window sums only the months in
 the range.
 
-To get a row for each month, group by `month` at the `month` granularity: each
-row's window ends with that month.
+This query shows the 9-month window that ends in December 2024:
 
 <CodeGroup>
 
@@ -397,6 +396,9 @@ WHERE month >= '2024-12-01' AND month < '2025-01-01'
 GROUP BY 1
 ORDER BY 2;
 ```
+
+To get a row for each month, group by `month` at the `month` granularity: each
+row's window ends with that month.
 
 ## Result
 
