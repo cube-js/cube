@@ -356,7 +356,7 @@ instead of access keys.
 
     | Data source | What to set |
     | --- | --- |
-    | Athena | Nothing more: Athena writes with the role that runs its queries, the deployment's role or the one in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`. Of the variables in the previous step, Athena reads only `CUBEJS_DB_EXPORT_BUCKET`, and it needs the `s3://` form, such as `s3://my-export-bucket/athena`. Cube reads the bucket in the region from `CUBEJS_AWS_REGION`. |
+    | Athena | Nothing more: Athena writes with the role that runs its queries, which is the deployment's role or the one in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`. Of the variables in the previous step, Athena reads only `CUBEJS_DB_EXPORT_BUCKET`, which can also hold a path, such as `s3://my-export-bucket/athena`. Cube reads the bucket in the region from `CUBEJS_AWS_REGION`. |
     | ClickHouse | Nothing more: Cube passes ClickHouse short-lived credentials for the deployment's role. |
     | Redshift | [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-export-bucket-redshift-arn]: an IAM role that is associated with your cluster and can write to the bucket. |
     | Snowflake | [`CUBEJS_DB_EXPORT_INTEGRATION`][ref-export-integration]: a [Snowflake storage integration][snowflake-docs-aws-integration] that can write to the bucket, in place of access keys. |
