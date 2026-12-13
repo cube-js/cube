@@ -7,7 +7,8 @@ description: Define a multi-fact measure once on a base view, then give it to ot
 
 A measure that combines two fact tables, such as a refund rate over `orders` and
 `returns`, can live on a cube or on a view. If several views need a view
-measure, define it once on a base view and make the other views extend it.
+measure, define it once on a base view and make the other views
+[extend][ref-extending-views] it.
 
 **Put the measure on a cube when one cube may reference the other.** A cube
 measure is defined once, and every view that includes it gets it. This keeps [shared logic in
@@ -19,9 +20,7 @@ each view with `includes`.
 **Put the measure on a view when the cubes must not reference each other.** For
 example, `orders` and `returns` belong to different teams, and you do not want
 one cube to name the other cube's measures. Then the measure is a [measure of a
-view][ref-view-measures], which needs no `multi_stage`. If several views need
-it, such as one view per team, the other views [extend][ref-extending-views]
-the view that defines it, as below.
+view][ref-view-measures], which needs no `multi_stage`.
 
 ## Data modeling
 
@@ -34,7 +33,8 @@ needs and the dimensions that both facts share. It defines `refund_rate` as a
 view measure, as in [combining facts in one measure][ref-multi-fact-measure].
 `public: false` hides the base view from data consumers.
 
-Each team's view extends `customer_metrics` and adds its own members.
+Each team's view is a child view of `customer_metrics`: it extends it and adds
+its own members.
 `sales_overview` also adds a folder:
 
 <CodeGroup>
@@ -181,9 +181,9 @@ view(`support_overview`, {
 - From its own `cubes` items: `orders_count` and `orders_status`.
 
 `support_overview` gets the same members from `customer_metrics`, plus
-`returns_count` and `name`. The `refund_rate` definition exists only once.
+`returns_count` and `name`.
 
-A child view gets each parameter that it does not set from its parent view,
+A child view gets each parameter that it does not set from the base view,
 such as `public` and `description`. Set `public: true` on each child view, or
 the child view is hidden like the base view.
 
@@ -236,9 +236,7 @@ divides:
 
 ## Trade-off: the child view gets all members of the base view
 
-A child view can't select only some of the inherited members. It gets every
-member and folder of the base view. Inherited
-members behave as follows:
+Inherited members and folders behave as follows:
 
 - **`excludes` doesn't remove an inherited member.** [`excludes`][ref-view-excludes]
   applies only to the `cubes` item where you write it, next to `includes: "*"`.
