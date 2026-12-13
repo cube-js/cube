@@ -223,8 +223,8 @@ cube(`orders`, {
 </CodeGroup>
 
 Each measure in a query result carries its drill queries in the response
-annotation. List their titles in your UI, and pass the name in the third
-argument:
+annotation. List their titles in your UI, and pass the `name` of the one the
+user picks to `drillDown()`:
 
 ```javascript
 // [{ name: "latest_orders", title: "Latest orders", ... },
@@ -285,8 +285,8 @@ value:
 - The clicked time value replaces the chart's time dimension with the date
   range of its period, here March 2025, without a granularity. The range
   stays within the chart's date range.
-- When no time value was clicked and the chart's time dimension has a date
-  range but no granularity, the query keeps it as is.
+- If the chart's time dimension has no granularity, nothing is clicked on it,
+  so the query keeps its date range as is.
 - Each other value of the clicked point becomes an `equals` filter, or a
   `notSet` filter when the value is `null`.
 
@@ -302,9 +302,10 @@ date range is the same too.
 
 - `drillDown()` doesn't support [compare date range][ref-compare-date-range]
   queries or data blending queries, and throws an error for them.
-- `drillDown()` keeps only the chart's first time dimension and drops the date
-  ranges of the others. Put other date ranges in `filters` with the
-  `inDateRange` operator, so they carry over.
+- `drillDown()` narrows each clicked time dimension to the clicked period, and
+  keeps the chart's first time dimension as is only when it has no granularity
+  and no time value was clicked. It drops the other date ranges. Put them in
+  `filters` with the `inDateRange` operator, so they carry over.
 
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-drill-members]: /reference/data-modeling/measures#drill_members

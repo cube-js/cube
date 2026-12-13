@@ -1751,7 +1751,8 @@ ignores other member types, such as segments.
 
 A drilldown query on the cube fails if it names a member that isn't
 [`public`][ref-public], such as the primary key, so set `public: true` on those
-members. Through a view, the drilldown query uses the view's members instead.
+members. Through a view, the drilldown query uses the view's members instead,
+and leaves out the drill members that the view doesn't include.
 
 In the example below, `price` is a measure, so each order in the drilldown
 shows its price. `revenue` is not listed, so the drilldown does not show it.
