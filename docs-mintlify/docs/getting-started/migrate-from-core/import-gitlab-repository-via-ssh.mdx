@@ -66,7 +66,8 @@ Either way, Cube needs read and write access to the repository, because it
 pushes your changes back. **Connect** checks only read access, so a missing
 write permission shows up later, when Cube pushes.
 
-Before you click **Connect**, fill in two fields on either tab:
+Both tabs have two optional fields, which you fill in before you click
+**Connect**:
 
 - **Default branch**: the branch Cube builds from, such as `main`. If you leave
   it empty, Cube builds from the repository's default branch.
@@ -120,7 +121,10 @@ Before you click **Connect**, fill in two fields on either tab:
    user name, such as `https://gitlab.com/<group>/<project>.git`.
 4. Click **Connect**.
 
-{/* TODO: screenshot — HTTP tab of the Git import step with the Personal access token, Username and Git repo URL fields */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8d57ce5b-485d-4f58-906b-817e0ce31483/-/format/auto/-/quality/smart/git-http-light.png" alt="HTTP tab of the Git import step with Personal access token, Username, Git repo URL, Default branch, Project directory and the Connect button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/23779914-a78e-4b46-9ee2-183e3249fb40/-/format/auto/-/quality/smart/git-http-dark.png" alt="HTTP tab of the Git import step with Personal access token, Username, Git repo URL, Default branch, Project directory and the Connect button" />
+</Frame>
 
 </Tab>
 </Tabs>
@@ -173,8 +177,10 @@ up a connection in Cube][ref-connection-form]).
 
 ## Check the deployment
 
-Cube builds the data model from your repository and starts your deployment. On
-the **Status** page, check that the build succeeded:
+Cube builds the data model from your repository and starts your deployment. If
+your data model is in `schema`, or your configuration file reads variables from
+your `.env` file, this first build fails or has no data model until you add
+those variables below. Follow the build on the **Status** page:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
