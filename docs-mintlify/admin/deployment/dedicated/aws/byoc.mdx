@@ -35,7 +35,10 @@ When you create, change or delete a deployment in Cube, the Cube Operator
 creates or removes its resources in the clusters. Outbound traffic from the
 clusters, including queries to your data sources, leaves through the NAT
 gateways. To allow it at a data source that accepts only known IP addresses,
-allowlist the NAT gateways' Elastic IP addresses.
+allowlist the NAT gateways' Elastic IP addresses. Once Cube provisions the
+region, find them in the VPC console under **NAT gateways**, in the
+**Primary public IPv4 address** column of the gateways tagged
+`Created-By: CubeCloud`.
 
 ## Prerequisites
 
@@ -83,11 +86,10 @@ account` means the role already exists, and you can go on. If an SCP denies the
 command, ask your AWS organization administrator to allow
 `iam:CreateServiceLinkedRole` for `rds.amazonaws.com` in this account.
 
-### Create a CubeCloudBYOC policy
+### Prepare the policy documents {#create-a-cubecloudbyoc-policy}
 
-In the IAM console, go to **Policies** → **Create policy**, switch the policy
-editor to **JSON**, and paste the policy below. Replace each
-`{AWS_ACCOUNT_ID}` with your account ID. Name the policy `CubeCloudBYOC`.
+The `CubeCloudBYOC` role needs two documents. The first is its permissions
+policy. Replace each `{AWS_ACCOUNT_ID}` in it with your account ID:
 
 ```json
 {
@@ -303,12 +305,9 @@ editor to **JSON**, and paste the policy below. Replace each
 }
 ```
 
-### Create the CubeCloudBYOC role {#creating-a-role}
-
-In the IAM console, go to **Roles** → **Create role** and select
-**Custom trust policy** as the trusted entity type. Paste the trust policy
-below. It lets Cube's provisioning account, `307491255751`, assume the role,
-and only with the external ID `cube-cloud-byoc`:
+The second is its trust policy. It lets Cube's provisioning account,
+`307491255751`, assume the role, and only with the external ID
+`cube-cloud-byoc`:
 
 ```json
 {
@@ -330,12 +329,26 @@ and only with the external ID `cube-cloud-byoc`:
 }
 ```
 
-On the next page, select the `CubeCloudBYOC` policy. Name the role
-`CubeCloudBYOC` and create it.
+### Create the CubeCloudBYOC role {#creating-a-role}
 
-To create the policy and the role with the AWS CLI instead, save the two
-documents above as `cube-byoc-policy.json` and `cube-byoc-trust.json`, with
-your account ID in the policy, and run:
+Create the policy and the role in the IAM console or with the AWS CLI:
+
+<Tabs>
+<Tab title="IAM console">
+
+1. Go to **Policies** → **Create policy**, switch the policy editor to
+   **JSON**, and paste the permissions policy. Name the policy
+   `CubeCloudBYOC`.
+2. Go to **Roles** → **Create role**, select **Custom trust policy** as the
+   trusted entity type, and paste the trust policy.
+3. On the next page, select the `CubeCloudBYOC` policy. Name the role
+   `CubeCloudBYOC` and create it.
+
+</Tab>
+<Tab title="AWS CLI">
+
+Save the permissions policy as `cube-byoc-policy.json` and the trust policy as
+`cube-byoc-trust.json`, then run:
 
 ```bash
 # Replace with your AWS account ID
@@ -354,6 +367,9 @@ aws iam attach-role-policy \
   --policy-arn "arn:aws:iam::${AWS_ACCOUNT_ID}:policy/CubeCloudBYOC"
 ```
 
+</Tab>
+</Tabs>
+
 ## Send Cube the details {#deployment}
 
 Send these details to your Cube account team or to [Cube support][ref-support]:
@@ -365,7 +381,10 @@ Cube provisions the region and tells you when it's ready. Then you can:
 
 - [Create deployments][ref-create-deployment] in it: pick the region in the
   deployment wizard.
-- Let Cube reach your data sources over [AWS PrivateLink][ref-private-link].
+- Connect to your data sources over [AWS PrivateLink][ref-private-link]. In
+  a BYOC region, you set up the connection yourself, in the VPC that Cube
+  created in your account, as described in
+  [In a BYOC region][ref-private-link-byoc].
 - Reach Cube's APIs from your network over
   [Private API connectivity][ref-private-api].
 
@@ -374,5 +393,6 @@ Cube provisions the region and tells you when it's ready. Then you can:
 [ref-support]: /admin/account-billing/support
 [ref-create-deployment]: /admin/deployment#creating-a-new-deployment
 [ref-private-link]: /admin/deployment/dedicated/aws/private-link
+[ref-private-link-byoc]: /admin/deployment/dedicated/aws/private-link#in-a-byoc-region
 [ref-private-api]: /admin/deployment/dedicated/aws/private-api-connectivity
 [aws-docs-regions]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html#concepts-available-regions

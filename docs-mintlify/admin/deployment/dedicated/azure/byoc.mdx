@@ -37,7 +37,10 @@ When you create, change or delete a deployment in Cube, the Cube Operator
 creates or removes its resources in the clusters. Outbound traffic from the
 clusters, including queries to your data sources, leaves through the NAT
 gateway. To allow it at a data source that accepts only known IP addresses,
-allowlist the NAT gateway's public IP addresses.
+allowlist the NAT gateway's public IP addresses. Once Cube provisions the
+region, go to **NAT gateways** in the Azure portal, open the gateway in your
+BYOC subscription, go to its **Outbound IP** page, and open each public IP
+address listed there to see its address.
 
 <div style={{ textAlign: "center" }}>
   <img
@@ -51,9 +54,11 @@ allowlist the NAT gateway's public IP addresses.
 ## Prerequisites
 
 - An Azure subscription for BYOC, with nothing else in it, and its
-  **subscription ID**. Cube gets the Contributor and Role Based Access Control
+  **subscription ID**, shown on the subscription's **Overview** page in the
+  Azure portal. Cube gets the Contributor and Role Based Access Control
   Administrator roles on the whole subscription.
-- Your Microsoft Entra **tenant ID**.
+- Your Microsoft Entra **tenant ID**, shown on the **Overview** page of
+  **Microsoft Entra ID** in the Azure portal.
 - The Azure region to run Cube in, such as `eastus`.
 - An account in your tenant that can change the cross-tenant access settings.
 - An account in your tenant that can grant admin consent for the organization.
@@ -98,7 +103,9 @@ Consent adds the app's service principal to your tenant:
 In the [Azure portal][azure-console], go to **Subscriptions**, open your BYOC
 subscription, and go to **Access control (IAM)** → **Add** →
 **Add role assignment**. Assign these roles to the
-`cube-cloud-byoc-provisioner` service principal:
+`cube-cloud-byoc-provisioner` service principal. Both are listed on the
+**Privileged administrator roles** tab, not on the default **Job function
+roles** tab:
 
 - **Contributor**, to create and manage the resources of the region.
 - **Role Based Access Control Administrator**, to give the clusters and
@@ -126,7 +133,10 @@ Cube provisions the region and tells you when it's ready. Then you can:
 
 - [Create deployments][ref-create-deployment] in it: pick the region in the
   deployment wizard.
-- Let Cube reach your data sources over [Azure Private Link][ref-private-link].
+- Connect to your data sources over [Azure Private Link][ref-private-link].
+  In a BYOC region, you set up the connection yourself, in the VNet that Cube
+  created in your subscription, as described in
+  [In a BYOC region][ref-private-link-byoc].
 - Reach Cube's APIs from your network privately: contact
   [Cube support][ref-support] to set it up.
 
@@ -135,4 +145,5 @@ Cube provisions the region and tells you when it's ready. Then you can:
 [ref-support]: /admin/account-billing/support
 [ref-create-deployment]: /admin/deployment#creating-a-new-deployment
 [ref-private-link]: /admin/deployment/dedicated/azure/private-link
+[ref-private-link-byoc]: /admin/deployment/dedicated/azure/private-link#in-a-byoc-region
 [azure-console]: https://portal.azure.com

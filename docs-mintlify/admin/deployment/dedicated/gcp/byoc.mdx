@@ -17,9 +17,9 @@ it to keep your data, and the infrastructure that queries and caches it, in a
 project that you control. Cube provisions and operates these components
 remotely from its control plane.
 
-To set it up, you create a project for Cube, enable APIs in it, grant Cube's
-service account roles in it, and send Cube the project ID and region. Cube
-does the rest.
+To set it up, you create a project for Cube, enable APIs in it, check its
+organization policies, grant Cube's service account roles in it, and send
+Cube the project ID and region. Cube does the rest.
 
 ## What Cube creates in your project
 
@@ -37,7 +37,9 @@ When you create, change or delete a deployment in Cube, the Cube Operator
 creates or removes its resources in the clusters. Outbound traffic from the
 clusters, including queries to your data sources, leaves through Cloud NAT. To
 allow it at a data source that accepts only known IP addresses, allowlist the
-Cloud NAT IP addresses.
+Cloud NAT IP addresses. Once Cube provisions the region, find them in the GCP
+console under **VPC network** → **IP addresses**: the external addresses in
+use by the Cloud NAT gateway's router.
 
 ## Prerequisites
 
@@ -61,8 +63,8 @@ Cloud NAT IP addresses.
     `iam.managed.disableServiceAccountKeyCreation`), which blocks the key that
     Cube Store uses.
 
-  If either constraint applies to the project, ask your organization
-  administrator to override it on the project.
+  You check them on the new project in
+  [Check the organization policies](#check-the-organization-policies).
 
 ## Grant Cube access {#provisioning-access}
 
@@ -97,7 +99,7 @@ Enable these APIs in the project before you grant the roles:
   service connectivity.
 
 Cube keeps DNS records in its own project and pulls container images from its
-own Artifact Registry, so you don't enable the Cloud DNS or Artifact Registry
+own Artifact Registry, so Cube doesn't need the Cloud DNS or Artifact Registry
 API in your project.
 
 Enable the six APIs in the [API Library][gcp-api-library] of the GCP console, or with
@@ -118,6 +120,26 @@ gcloud services enable \
   --project=$PROJECT_ID
 ```
 
+### Check the organization policies {#check-the-organization-policies}
+
+Check the constraints that apply to the project before you grant the roles.
+If `iam.allowedPolicyMemberDomains` blocks Cube's service account, the role
+grants in the next step fail:
+
+```bash
+gcloud org-policies describe iam.allowedPolicyMemberDomains \
+  --effective --project=$PROJECT_ID
+gcloud org-policies describe iam.disableServiceAccountKeyCreation \
+  --effective --project=$PROJECT_ID
+gcloud org-policies describe iam.managed.disableServiceAccountKeyCreation \
+  --effective --project=$PROJECT_ID
+```
+
+`iam.allowedPolicyMemberDomains` must show `allowAll: true` or no rules, and
+both key creation constraints must show `enforce: false` or no rules. If a
+constraint shows anything else, ask your organization administrator to
+override it on the project.
+
 ### Grant roles to Cube's service account {#step-3-grant-iam-permissions}
 
 In the project, go to **IAM & Admin** → **IAM** and grant
@@ -125,8 +147,7 @@ In the project, go to **IAM & Admin** → **IAM** and grant
 roles:
 
 - **Compute Admin** (`roles/compute.admin`), for VPC networks, subnets,
-  routers, NAT gateways, firewall rules, IP addresses and Private Service
-  Connect endpoints.
+  routers, NAT gateways, firewall rules and IP addresses.
 - **Kubernetes Engine Admin** (`roles/container.admin`), for GKE clusters and
   node pools.
 - **Storage Admin** (`roles/storage.admin`), for the Cube Store bucket.
@@ -227,8 +248,10 @@ Cube provisions the region and tells you when it's ready. Then you can:
 
 - [Create deployments][ref-create-deployment] in it: pick the region in the
   deployment wizard.
-- Let Cube reach your data sources over
-  [Private Service Connect][ref-psc].
+- Connect to your data sources over [Private Service Connect][ref-psc]. In a
+  BYOC region, you set up the connection yourself, in the VPC network that
+  Cube created in your project, as described in
+  [In a BYOC region][ref-psc-byoc].
 - Reach Cube's APIs from your network privately: contact
   [Cube support][ref-support] to set it up.
 
@@ -237,6 +260,7 @@ Cube provisions the region and tells you when it's ready. Then you can:
 [ref-support]: /admin/account-billing/support
 [ref-create-deployment]: /admin/deployment#creating-a-new-deployment
 [ref-psc]: /admin/deployment/dedicated/gcp/private-service-connect
+[ref-psc-byoc]: /admin/deployment/dedicated/gcp/private-service-connect#in-a-byoc-region
 [gcp-console]: https://console.cloud.google.com/
 [gcp-docs-regions]: https://cloud.google.com/compute/docs/regions-zones
 [gcp-api-library]: https://console.cloud.google.com/apis/library
