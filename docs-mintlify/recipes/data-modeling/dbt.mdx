@@ -83,8 +83,14 @@ with urlopen(request) as response:
   dbt = Dbt(json.loads(response.read()))
 ```
 
-Cube loads the manifest when it compiles the data model on startup. After you
-upload a new manifest, the cubes change on the next deploy or restart.
+Cube runs `model/globals.py`, and so reads the manifest again, every time it
+compiles the data model: on startup, when the
+[`schema_version`][ref-config-schema-version] value changes, and the first time
+it compiles the model for an app ID from
+[`context_to_app_id`][ref-config-context-to-app-id]. After you upload a new
+manifest, the cubes change on the next compile, so tenants compiled at different
+times can see different versions of it. To pick up a new manifest without a
+restart, return a value from `schema_version` that changes with the manifest.
 
 ## Select dbt models
 
@@ -339,6 +345,8 @@ your orchestrator, such as [Airflow][ref-airflow], [Dagster][ref-dagster] or
 [ref-dimension-types]: /reference/data-modeling/dimensions#type
 [ref-views]: /docs/data-modeling/views
 [ref-refresh-keys]: /reference/data-modeling/cube#refresh_key
+[ref-config-schema-version]: /reference/configuration/config#schema_version
+[ref-config-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-pre-aggs-refresh-keys]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-orchestration-api]: /reference/orchestration-api
