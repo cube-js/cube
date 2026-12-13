@@ -58,8 +58,8 @@ Cube's IP addresses to its allowlist. The wizard lists them on the **Set up a
 database connection** step, and **Settings → Data sources** has them under
 **Allow queries from these IPs**. See [Egress IP addresses][ref-egress-ips] for
 the addresses of your infrastructure. On [BYOC][ref-byoc], connections leave
-through your own cloud network, so allowlist the egress addresses you
-configured there. In [Kafka streams
+through the NAT gateways that Cube creates in your cloud account, so allowlist
+their public IP addresses instead. In [Kafka streams
 mode](#kafka-streams-mode), Cube Store connects to your Kafka brokers directly,
 so add the same addresses to the brokers' allowlist too.
 

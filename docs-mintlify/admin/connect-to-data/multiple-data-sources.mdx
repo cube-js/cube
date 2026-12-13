@@ -25,9 +25,9 @@ default (no prefix)**.
 If your database accepts connections only from allowed IP addresses, expand
 **Allow queries from these IPs** at the top of the page, and add the addresses
 under **IP allowlist** to your database's allowlist. On
-[BYOC](/admin/deployment/infrastructure#byoc), connections leave through your
-own cloud network, so allowlist the egress addresses you configured there
-instead. See
+[BYOC](/admin/deployment/infrastructure#byoc), connections leave through the
+NAT gateways that Cube creates in your cloud account, so allowlist their public
+IP addresses instead. See
 [egress IP addresses](/admin/deployment/infrastructure#egress-ip-addresses).
 
 ## Add a data source

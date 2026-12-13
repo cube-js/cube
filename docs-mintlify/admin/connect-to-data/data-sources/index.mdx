@@ -165,9 +165,9 @@ deployment's [egress IP addresses][ref-egress-ips] to its allowlist. In
 **Settings → Data sources**, you can copy them from **Allow queries from these
 IPs**. On the wizard step, you can copy them from **Allow connections to
 database from Cube IPs** next to the connection form once you've selected your
-data source. On [BYOC][ref-byoc],
-connections leave through your own cloud network, so allowlist the egress
-addresses you configured there.
+data source. On [BYOC][ref-byoc], connections leave through the NAT gateways
+that Cube creates in your cloud account, so allowlist their public IP addresses
+instead.
 
 {/* TODO: screenshot — Settings → Data sources with the list of data sources, the Add data source button and Allow queries from these IPs expanded */}
 
