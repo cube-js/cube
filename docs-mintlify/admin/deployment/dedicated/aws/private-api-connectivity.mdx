@@ -308,12 +308,12 @@ These clients connect to your hostnames, and each must resolve and reach them:
 
 - **Your applications** in the VPC resolve the hostnames with the VPC's DNS
   resolver.
-- **Your users' browsers**, for the Cube UI and for embedded analytics. Both
-  send their queries from the user's machine, not from Cube. The hostname must
-  resolve through your corporate VPN's DNS and route over the VPN to your VPC.
-  A name that resolves only inside the VPC fails on a laptop. A name that resolves publicly bypasses PrivateLink. (Not needed for
-  the Cube UI in
-  [regions where Cube Network is required](#regions-where-cube-network-is-required).)
+- **Your users' browsers**, for embedded analytics and for the Cube UI, except
+  in [regions where Cube Network is required](#regions-where-cube-network-is-required).
+  They send their queries from the user's machine, not from Cube. The hostname
+  must resolve through your corporate VPN's DNS and route over the VPN to your
+  VPC. A name that resolves only inside the VPC fails on a laptop. A name that
+  resolves publicly bypasses PrivateLink.
 - **BI tools and SQL clients**, including those that use configs from
   [Semantic Layer Sync][ref-sls], on desktops and gateways in your network. They
   resolve the hostnames through your corporate DNS or VPN.
@@ -445,7 +445,10 @@ If a check fails:
 - **The Cube UI shows Can't reach the Cube API, or embedded analytics can't load
   charts:** see
   [The Cube UI can't reach the Cube API](#troubleshooting-network-error-in-the-cube-ui).
-- **A BI tool or SQL client can't connect:** see
+- **A BI tool or SQL client can't connect:** run `dig +short` with your SQL
+  hostname on the client's machine. If it returns nothing, check that the
+  machine is on the VPN and that the VPN uses your private DNS zone or
+  corporate resolver. If it resolves, see
   [Connections hang although the hostname resolves](#connections-hang-although-the-hostname-resolves).
   With your own SQL hostname, connect with `sslmode=require`.
 
@@ -464,9 +467,8 @@ region.
 
 If charts, the Semantic Model IDE or other views with data show **Can't reach
 the Cube API** while `curl` from your VPC works, the user's browser can't reach
-your HTTP hostname, or blocks the call to it. The problem is between the user's
-browser and the VPC endpoint. If `curl` from your VPC fails too, see
-[`curl` from your VPC fails](#curl-from-your-vpc-fails) first.
+your HTTP hostname, or blocks the call to it. If `curl` from your VPC fails
+too, see [`curl` from your VPC fails](#curl-from-your-vpc-fails) first.
 
 If charts don't load on a page that embeds Cube, follow the same steps, and
 find the failed request on the **Network** tab in DevTools.
