@@ -20,7 +20,7 @@ pause or delete them.
 
 </Note>
 
-An alert is a condition on a dashboard delivery or a scheduled task. Each run checks
+An alert is a dashboard delivery or a scheduled task with a condition. Each run checks
 a number first, and people hear about it only when that number meets the
 condition, for example when the orders count goes above 1,000, or revenue
 drops by 10% or more from the previous month. Use this page to understand what
@@ -110,8 +110,7 @@ on each check and compares the next value with those:
 The alert remembers the values of its last 30 checks. **is above or below**
 alerts, and alerts on a chart with a time dimension, remember nothing.
 
-The first check of a **changes by** alert only remembers its value, and an
-**is unusual** alert can't check until it has 8 earlier checks.
+The first check of a **changes by** alert only remembers its value.
 
 **Check condition** is a check like any other: it compares with the remembered
 values and adds its own, so the next scheduled run compares with it. **Send now** reads nothing and
@@ -143,8 +142,7 @@ count: the next run that finds the condition met tries again.
 
 Republishing a dashboard with changes to how
 [added controls][ref-added-controls] or cross-filters apply resets whether the
-condition holds, so the next check notifies if the condition holds. Pausing an
-alert resets it too.
+condition holds, so the next check notifies if the condition holds.
 
 A run whose alert doesn't fire only refreshes the dashboard: it makes no
 screenshot or [AI summary][ref-ai-summary], and sends nothing.

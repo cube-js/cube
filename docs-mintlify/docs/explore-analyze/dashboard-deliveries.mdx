@@ -148,8 +148,8 @@ names the channel.
 
 Cube expands user groups when it sends a notification, and emails a person
 once even when they are listed both individually and through a group. A
-member who [unsubscribed](#subscribing-to-notifications) gets no email through
-the group.
+member excluded from the group on this schedule, or who
+[unsubscribed](#subscribing-to-notifications), gets no email through the group.
 
 A private Slack channel gets the post only while the Cube app is a member of
 it.
@@ -218,7 +218,7 @@ notifications.
 
 Cube moves some schedules for you and leaves the rest. It doesn't move alerts,
 or schedules that set control values, add an AI summary, email embed users, or
-have group members who unsubscribed. Check **Automations** on the dashboard's
+have group members who were excluded or unsubscribed. Check **Automations** on the dashboard's
 [sidebar](#automations-on-the-dashboard) to see whether a schedule already has
 one.
 
@@ -271,10 +271,11 @@ It opens the dashboard in the builder; it doesn't edit the schedule.
 What you can do with a row depends on your permission on its workbook:
 
 - **Edit** or **Manage** lets you pause the schedule with the row's switch,
-  for good, and run, check, or delete it from the row's menu. Admins can do
+  and run, check, or delete it from the row's menu. Admins can do
   this on every row.
-- **View only** lets you stop the schedule's emails with the switch in the
-  **Subscribe** column, shown when the list has such a row.
+- **View only** lets you stop the schedule's emails with its switch in the
+  **Subscribe** column. The column appears when the list holds at least one
+  schedule you can only view.
 
 The **Report deliveries** tab lists [report deliveries][ref-report-deliveries].
 
@@ -332,9 +333,10 @@ The task's creator, admins, and users with **Manage all scheduled tasks** can:
   off.
 - Select **Delete** on the task's page or in its row menu to remove it.
 
-Cube moves a task to Automations as a blank automation with the same name,
-instructions, and schedule, and pauses the original, only when the task has no
-condition, uses the default agent, and notifies nobody but its owner in Inbox.
+Cube moves a task to Automations only when the task has no condition, uses the
+default agent, and notifies nobody but its owner in Inbox. It creates a blank
+automation with the task's name, instructions, and schedule, and pauses the
+task.
 To replace any other task, create an
 [automation](/docs/explore-analyze/automations/create) first, then pause or
 delete the task.

@@ -59,12 +59,12 @@ several rows to act on all of them:
 | Action | What it does |
 | --- | --- |
 | **Run now** | Writes the current results right away, even if the delivery is paused. |
-| **Pause** | Stops scheduled runs, for good. |
+| **Pause** | Stops scheduled runs. |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
 <Warning>
 
-Pausing can't be undone: a paused delivery can't be resumed.
+Pausing can't be undone.
 
 </Warning>
 
@@ -108,7 +108,7 @@ don't run. Scheduled runs pick up again when you restore the workbook.
 | **Running** | A run is in progress. Hover it to see when it started. A scheduled run that fires meanwhile is recorded as **Skipped**. |
 
 A **Failing**, **Reconnect Google**, or **No spreadsheet access** delivery
-keeps running on its schedule; Cube doesn't pause it. The next run that succeeds returns it to **Active**, so after you fix
+keeps running on its schedule. The next run that succeeds returns it to **Active**, so after you fix
 the cause, select **Run now** to check.
 
 ## Notifications

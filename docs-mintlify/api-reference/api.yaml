@@ -3440,8 +3440,7 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`.
+          Scheduled has moved to Automations, so this operation returns `403`.
 
 
           Creates a scheduled notification — a recurring run of a dashboard whose rendered result is
@@ -3558,8 +3557,8 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation accepts
-          only `{"isEnabled": false}` to pause the notification. Other updates return `403`.
+          Scheduled has moved to Automations, so this operation accepts only `{"isEnabled": false}`
+          to pause the notification. Other updates return `403`.
 
 
           Updates a notification’s schedule definition. Any subset of the schedule fields may be
@@ -3701,8 +3700,7 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`.
+          Scheduled has moved to Automations, so this operation returns `403`.
 
 
           Subscribes one or more recipients (1–1000 per request) to a notification. Each recipient
@@ -4132,8 +4130,8 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`. Use [Automations](/docs/explore-analyze/automations/create) to create a delivery.
+          Scheduled has moved to Automations, so this operation returns `403`. Use
+          [Automations](/docs/explore-analyze/automations/create) to create a delivery.
 
 
           In preview: ask Cube support to enable it. Writes a report’s results into a Google Sheets
@@ -4233,9 +4231,8 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a
-          replacement.
+          Scheduled has moved to Automations, so this operation returns `403`. Use
+          [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
 
 
           In preview: ask Cube support to enable it. Omitted fields stay unchanged; `destination`
@@ -4269,9 +4266,9 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          In preview: ask Cube support to enable it. Its schedule stops firing. You can resume the
-          delivery if the Scheduled page does not show **Scheduled has moved to Automations**. A run
-          can still be started by hand. Pausing a paused delivery changes nothing.
+          In preview: ask Cube support to enable it. Its schedule stops firing, and the delivery
+          can't be resumed. A run can still be started by hand. Pausing a paused delivery changes
+          nothing.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume:
     post:
       operationId: resumeReportDelivery
@@ -4300,9 +4297,8 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a
-          replacement.
+          Scheduled has moved to Automations, so this operation returns `403`. Use
+          [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
 
 
           In preview: ask Cube support to enable it. Its schedule fires again from the next due
@@ -5009,8 +5005,7 @@ paths:
         - Scheduled Tasks
       x-mint:
         content: >-
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`.
+          Scheduled has moved to Automations, so this operation returns `403`.
 
 
           Saves a prompt the agent runs as the caller on `cronExpression` in `timezone`, or on
@@ -5103,8 +5098,8 @@ paths:
         - Scheduled Tasks
       x-mint:
         content: >-
-          If the Scheduled page shows **Scheduled has moved to Automations**, only updates that
-          pause the task with `{"isEnabled": false}` are accepted. Other updates return `403`.
+          Scheduled has moved to Automations, so only updates that pause the task with
+          `{"isEnabled": false}` are accepted. Other updates return `403`.
 
 
           Changes the fields sent; `cronExpression: null` makes the task Manual. Only the creator,
