@@ -3,23 +3,20 @@ title: Introduction
 description: Cube's HTTP APIs — query your data with the Core Data API, stream agent conversations with the AI API, and manage Cube with the Platform API.
 ---
 
-Cube exposes three HTTP API families, each for a different job and with slightly
-different authentication:
+Cube exposes three HTTP API families:
 
 | API | What it's for | Authentication |
 | --- | --- | --- |
 | **Core Data API** | Query your data model over HTTP — run queries (`/v1/load`) and read metadata (`/v1/meta`) | Cube API token (a JWT) sent **directly** in the `Authorization` header — no prefix |
-| **AI API** | Stream conversations with Cube AI agents (`/chat/stream-chat-state`) | Cube API key with the **`Api-Key`** prefix |
+| **AI API** | Stream conversations with Cube AI agents (`/chat/stream-chat-state`) | Cube API key with the **`Api-Key`** prefix in `Authorization`, or a Cube token in `X-Cube-Auth-Token` |
 | **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | **`Bearer`** prefix for REST and SCIM 2.0 |
 
-The exact header for each is shown above. The Platform and SCIM schemes are
-detailed on the [Authentication](/api-reference/authentication) page; the Core
+The Platform and SCIM schemes are detailed on the [Authentication](/api-reference/authentication) page; the Core
 Data and AI headers are also documented on their own reference pages.
 
 ## Available endpoints
 
-Each API family has its own base URL — copy the exact host from the Cube
-interface where noted. Only HTTPS is accepted, and every request must be
+Copy the exact host from the Cube interface where noted. Only HTTPS is accepted, and every request must be
 authenticated (see [Authentication](/api-reference/authentication)).
 
 ### Core Data API
@@ -45,16 +42,25 @@ without the trailing `/chat/stream-chat-state`:
 https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}
 ```
 
+To talk to a deployment's Auto agent with a Cube token, use the **Endpoint** from
+the deployment's **Settings → API credentials → Chat API** tab, without the
+trailing `/chat/stream-chat-state`:
+
+```text
+https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}
+```
+
 | Endpoint | Path |
 | --- | --- |
 | [Stream chat state](/api-reference/chat/stream-chat-state) | `POST /chat/stream-chat-state` |
+| [Abort chat stream](/api-reference/chat/abort-chat-stream) | `POST /chat/abort` |
 
 ### Platform API
 
-Base URL — your tenant host:
+Base URL — your account host:
 
 ```text
-https://{tenant}.cubecloud.dev
+https://{accountName}.cubecloud.dev
 ```
 
 Endpoints live under three path prefixes on that host, all taking the same token:
@@ -143,8 +149,8 @@ npm install @cubejs-client/core
 
 ### Platform API
 
-The recommended way to call the Platform API from JavaScript or TypeScript is the
-official client, [`@cube-dev/platform-client`](https://www.npmjs.com/package/@cube-dev/platform-client).
+Call the Platform API from JavaScript or TypeScript with the official client,
+[`@cube-dev/platform-client`](https://www.npmjs.com/package/@cube-dev/platform-client).
 It wraps the OpenAPI spec on this site with end-to-end types for every endpoint,
 request, and response, plus optional [React Query](https://tanstack.com/query)
 bindings.
@@ -165,7 +171,7 @@ pnpm add @cube-dev/platform-client
 
 </CodeGroup>
 
-Create a client with your tenant's base URL and an auth header (see
+Create a client with your account's base URL and an auth header (see
 [Authentication](/api-reference/authentication)), then call any endpoint through
 the fully-typed `fetchClient`:
 
@@ -173,7 +179,7 @@ the fully-typed `fetchClient`:
 import { createCubePlatformClient } from '@cube-dev/platform-client';
 
 const client = createCubePlatformClient({
-  baseUrl: 'https://<tenant>.cubecloud.dev',
+  baseUrl: 'https://<accountName>.cubecloud.dev',
   // Returned on every request — provide the Platform API auth header.
   getHeaders: () => ({ Authorization: `Bearer ${process.env.CUBE_API_KEY}` }),
 });
