@@ -1,174 +1,151 @@
 ---
 title: Using dynamic union tables
-description: Sometimes, you may have a lot of tables in a database, which actually relate to the same entity.
+description: Combine tables that hold the same kind of data, such as one orders table per region, into one cube, with the union generated from a list of tables.
 ---
 
 ## Use case
 
-Sometimes, you may have a lot of tables in a database, which actually relate
-to the same entity.
+Orders are stored in one table per region: `orders_us`, `orders_eu` and
+`orders_apac`. The tables have the same columns, in the same order, and
+reports need all orders in one place, with the region as a dimension.
 
-For example, you can have “per client” tables with the same data, but related to
-different customers: `elon_musk_table`, `john_doe_table`, `steve_jobs_table`,
-etc. In this case, it would make sense to create a *single* [cube][ref-cubes]
-for customers, which should be backed by a union table from all customers tables.
+Define one cube over a `UNION ALL` of the tables, and generate the union from
+a list of tables and their regions. To add a region, add its table and name to
+the list.
 
 ## Data modeling
 
-You can use the [`sql` parameter][ref-cube-sql] to define a cube over an
-arbitrary SQL query, e.g., a query that includes `UNION` or `UNION ALL`
-operators:
+The cube's [`sql`][ref-cube-sql] selects every row of each table and adds a
+`region` column with the region's name. `UNION ALL` combines the results,
+matching columns by position. In YAML, a [Jinja `for`
+loop][ref-jinja-loops] generates the `SELECT` statements from the
+`region_tables` list, with the [`safe` filter][ref-jinja-safe] so that the
+strings arrive without quotes. In JavaScript, `map()` and `join()` generate
+them from the `regionTables` list:
 
 <CodeGroup>
 
 ```yaml title="YAML"
+{%- set region_tables = [
+  {"table": "orders_us", "region": "US"},
+  {"table": "orders_eu", "region": "EU"},
+  {"table": "orders_apac", "region": "APAC"}
+] -%}
+
 cubes:
-  - name: customers
+  - name: orders
     sql: |
-      SELECT *, 'Einstein' AS name FROM einstein_data UNION ALL
-      SELECT *, 'Pascal'   AS name FROM pascal_data   UNION ALL
-      SELECT *, 'Newton'   AS name FROM newton_data
-  
+      {%- for item in region_tables %}
+      SELECT *, '{{ item.region | safe }}' AS region FROM {{ item.table | safe }}
+      {%- if not loop.last %} UNION ALL{% endif %}
+      {%- endfor %}
+
+    dimensions:
+      - name: region
+        sql: region
+        type: string
+
     measures:
       - name: count
         type: count
-  
-    dimensions:
-      - name: name
-        sql: name
-        type: string
 
-
-
-
-
+      - name: total_amount
+        sql: amount
+        type: sum
 ```
 
 ```javascript title="JavaScript"
-cube(`customers`, {
-  sql: `
-    SELECT *, 'Einstein' AS name FROM einstein_data UNION ALL
-    SELECT *, 'Pascal'   AS name FROM pascal_data   UNION ALL
-    SELECT *, 'Newton'   AS name FROM newton_data
-  `,
- 
+const regionTables = [
+  { table: `orders_us`, region: `US` },
+  { table: `orders_eu`, region: `EU` },
+  { table: `orders_apac`, region: `APAC` }
+];
+
+cube(`orders`, {
+  sql: regionTables
+    .map(({ table, region }) => `SELECT *, '${region}' AS region FROM ${table}`)
+    .join(` UNION ALL `),
+
+  dimensions: {
+    region: {
+      sql: `region`,
+      type: `string`
+    }
+  },
+
   measures: {
     count: {
       type: `count`
-    }
-  },
- 
-  dimensions: {
-    name: {
-      sql: `name`,
-      type: `string`
+    },
+
+    total_amount: {
+      sql: `amount`,
+      type: `sum`
     }
   }
-})
+});
 ```
 
 </CodeGroup>
 
-However, it can be quite annoying to write the SQL to union all tables manually.
-Luckily, you can use [dynamic data modeling][ref-dynamic-data-modeling] to
-generate necessary SQL based on a list of tables:
+## Query
+
+Query the orders by region through the [SQL API][ref-sql-api] or the
+[`/v1/load` endpoint][ref-load] of the REST (JSON) API:
 
 <CodeGroup>
 
-```yaml title="YAML"
-{%- set customer_tables = {
-  "einstein_data": "Einstein",
-  "pascal_data": "Pascal",
-  "newton_data": "Newton"
-} -%}
- 
-cubes:
-  - name: customers
-    sql: |
-      {%- for table, name in customer_tables | items %}
-      SELECT *, '{{ name | safe }}' AS name FROM {{ table | safe }}
-      {% if not loop.last %}UNION ALL{% endif %}
-      {% endfor %}
-  
-    measures:
-      - name: count
-        type: count
-  
-    dimensions:
-      - name: name
-        sql: name
-        type: string
- 
- 
- 
- 
- 
+```sql title="SQL"
+SELECT
+  region,
+  MEASURE(count),
+  MEASURE(total_amount)
+FROM orders
+GROUP BY 1
+ORDER BY 1;
 ```
 
-```javascript title="JavaScript"
-const customer_tables = [
-  { table: "einstein_data", name: "Einstein" },
-  { table: "pascal_data", name: "Pascal" },
-  { table: "newton_data", name: "Newton" }
-]
-
-cube(`customers`, {
-  sql: customer_tables
-    .map(entry => `SELECT *, '${entry.name}' AS name FROM ${entry.table}`)
-    .join(` UNION ALL `),
- 
-  measures: {
-    count: {
-      type: `count`
-    }
-  },
- 
-  dimensions: {
-    name: {
-      sql: `name`,
-      type: `string`
-    }
+```json title="JSON"
+{
+  "measures": ["orders.count", "orders.total_amount"],
+  "dimensions": ["orders.region"],
+  "order": {
+    "orders.region": "asc"
   }
-})
+}
 ```
 
 </CodeGroup>
 
 ## Result
 
-Querying `count` and `name` members of the dynamically defined `customers` cube
-would result in the following generated SQL:
+The cube returns the orders of all three tables, grouped by region:
+
+| region | count | total_amount |
+| ------ | ----: | -----------: |
+| APAC   |    10 |           55 |
+| EU     |    20 |          210 |
+| US     |    30 |          465 |
+
+Cube puts the union in the `FROM` clause of the SQL it generates, which the
+[`/v1/sql` endpoint][ref-sql-endpoint] returns. For the YAML model:
 
 ```sql
-SELECT
-  "customers".name "customers__name",
-  count(*) "customers__count"
-FROM
-  (
-    SELECT
-      *,
-      'Einstein' AS name
-    FROM
-      einstein_data
-    UNION ALL
-    SELECT
-      *,
-      'Pascal' AS name
-    FROM
-      pascal_data
-    UNION ALL
-    SELECT
-      *,
-      'Newton' AS name
-    FROM
-      newton_data
-  ) AS "customers"
-GROUP BY
-  1
-ORDER BY
-  2 DESC
+SELECT "orders".region "orders__region", count(*) "orders__count", sum("orders".amount) "orders__total_amount"
+FROM  (SELECT *, 'US' AS region FROM orders_us UNION ALL
+SELECT *, 'EU' AS region FROM orders_eu UNION ALL
+SELECT *, 'APAC' AS region FROM orders_apac
+)  AS "orders"
+GROUP BY 1
+ORDER BY  1  ASC
+LIMIT 10000
 ```
 
-[ref-cubes]: /reference/data-modeling/cube
+The JavaScript model generates the same `SELECT` statements on one line.
+
 [ref-cube-sql]: /reference/data-modeling/cube#sql
-[ref-dynamic-data-modeling]: /docs/data-modeling/dynamic
+[ref-jinja-loops]: /docs/data-modeling/dynamic/jinja#loops
+[ref-jinja-safe]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-sql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
