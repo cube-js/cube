@@ -29,9 +29,10 @@ project.
   `schema`, set `CUBEJS_SCHEMA_PATH` to `schema` when you [check the
   deployment](#check-the-deployment).
 - **The database connection** doesn't: you enter its credentials when you
-  [connect your database](#connect-your-database). Add the variables your
-  configuration file or data model reads, such as API keys, when you [check
-  the deployment](#check-the-deployment).
+  [connect your database](#connect-your-database). Cube also generates a new
+  `CUBEJS_API_SECRET`. Add the other variables from your `.env` file when you
+  [check the deployment](#check-the-deployment), including the API secret if
+  your applications sign tokens with it.
 - **Self-hosting settings** don't apply. Cube runs the API instances, the
   refresh worker and Cube Store for you, so leave out the variables that set
   them up, such as `CUBEJS_DEV_MODE`, `CUBEJS_CUBESTORE_HOST` and
@@ -47,7 +48,7 @@ cloud provider and region.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-dark.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
 </Frame>
 
-## Connect the repository
+## Connect the repository {#step-3-import-git-repository}
 
 On the **Set up Cube project** step, click **Import Git repository via SSH /
 HTTP**.
@@ -127,8 +128,6 @@ Before you click **Connect**, fill in two fields on either tab:
 ## Rebuild when you push
 
 Add Cube's webhook to the project, so that GitLab tells Cube about every push.
-Cube rebuilds the deployment when a push to the branch it builds from changes
-files in the project directory.
 Copy the **Cube Git webhook URL** that Cube shows after you connect the
 repository.
 
@@ -166,9 +165,9 @@ the fields it needs.
 
 If the test can't reach the database, allow your deployment's egress IP
 addresses in the database's firewall, such as an AWS security group. Copy them
-from **Cube IPs** on this step, or later from **Allow queries from these IPs**
-on **Settings → Data sources** (see [Set up a connection in
-Cube][ref-connection-form]).
+from **Allow connections to database from Cube IPs** on this step, or later
+from **Allow queries from these IPs** on **Settings → Data sources** (see [Set
+up a connection in Cube][ref-connection-form]).
 
 ## Check the deployment
 
@@ -180,10 +179,12 @@ the **Status** page, check that the build succeeded:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
 
-On the deployment's **Settings → Environment variables** page, add the
-variables your configuration file or data model reads (see [Environment
-variables][ref-env-vars]). If your data model is in `schema`, also add
-`CUBEJS_SCHEMA_PATH` with the value `schema`:
+On the deployment's **Settings → Environment variables** page, set
+`CUBEJS_API_SECRET` to the secret of your Cube Core project if your
+applications sign tokens with it. Add the other variables from your `.env`
+file, except the [self-hosting ones](#what-carries-over-from-cube-core) (see
+[Environment variables][ref-env-vars]). If your data model is in `schema`,
+also add `CUBEJS_SCHEMA_PATH` with the value `schema`:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
