@@ -393,8 +393,8 @@ Usage is under [Databricks Metric Views](#databricks-metric-views).
 | Command | Description |
 | --- | --- |
 | `tenant settings`, `update` | Show or update tenant settings |
-| `notifications list`, `get`, `create`, `update`, `delete` | Manage scheduled notifications (admin only); deleting one removes its recipients |
-| `notifications recipients list`, `add`, `remove` | Subscribe and unsubscribe a notification's recipients |
+| `notifications list`, `get`, `create`, `update`, `delete` | Manage scheduled notifications (admin only); deleting one removes its recipients. `create` is refused, and `update` can only pause a notification |
+| `notifications recipients list`, `add`, `remove` | List and unsubscribe a notification's recipients. `add` is refused |
 | `integrations list`, `get`, `create`, `update`, `delete` | Manage OAuth integrations |
 | `integrations tokens list`, `get`, `revoke`, `initiate` | Manage the current user's OAuth tokens, or start the OAuth flow |
 | `oidc list`, `get`, `create`, `update`, `delete` | Manage OIDC token configs |

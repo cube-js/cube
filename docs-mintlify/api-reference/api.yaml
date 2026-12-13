@@ -3417,40 +3417,21 @@ paths:
           schema:
             type: integer
           description: Numeric id of the deployment that owns the notification.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateNotificationInput'
-        description: CreateNotificationInput
-        required: false
       responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Notification'
-          description: ''
+        '403':
+          description: Scheduled notifications can no longer be created.
       summary: Create a scheduled notification
       tags:
         - Notifications
+      deprecated: true
       x-mint:
         content: >-
           **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`.
-
-
-          Creates a scheduled notification — a recurring run of a dashboard whose rendered result is
-          delivered to its recipients. The cadence is set by `scheduleType` plus the relevant time
-          fields (`minute`, `hour`, `dayOfWeek`, `dayOfMonth`) or a raw `customCron` expression when
-          `scheduleType` is `CUSTOM`; `timezone` defaults to UTC. Identify the target dashboard with
-          either `dashboardId` (numeric) or `dashboardPublicId` (string) — supply exactly one; it
-          must belong to this deployment, otherwise `404` is returned. The created notification has
-          no recipients — add them via `POST /notifications/{id}/recipients`.
+          Scheduled notifications can no longer be created, so this operation returns `403`. Create
+          an [automation](/docs/explore-analyze/automations/create) instead.
   /api/v1/deployments/{deploymentId}/notifications/{id}:
     delete:
       operationId: deleteNotification
@@ -3558,16 +3539,9 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation accepts
-          only `{"isEnabled": false}` to pause the notification. Other updates return `403`.
-
-
-          Updates a notification’s schedule definition. Any subset of the schedule fields may be
-          supplied (`scheduleType` + time fields or `customCron`, `timezone`), along with
-          `isEnabled`, `notificationEnabled`, and `notificationFormat`. Omitted fields are left
-          unchanged. This endpoint never modifies recipients — manage those through the
-          `/recipients` sub-resource. Returns `404` if the notification is not part of this
-          deployment.
+          Scheduled notifications can no longer be edited. Send `{"isEnabled": false}` to pause the
+          notification; any other body returns `403`. A paused notification can't be resumed.
+          Returns `404` if the notification is not part of this deployment.
   /api/v1/deployments/{deploymentId}/notifications/{id}/recipients:
     delete:
       operationId: removeRecipients
@@ -3678,43 +3652,21 @@ paths:
           schema:
             type: integer
           description: Numeric id of the notification (scheduled run).
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddNotificationRecipientsInput'
-        description: AddNotificationRecipientsInput
-        required: false
       responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NotificationRecipientsMutationResponse'
-          description: ''
+        '403':
+          description: Recipients can no longer be added to a scheduled notification.
       summary: Add notification recipients
       tags:
         - Notifications
+      deprecated: true
       x-mint:
         content: >-
           **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
+          Recipients can no longer be added to a scheduled notification, so this operation returns
           `403`.
-
-
-          Subscribes one or more recipients (1–1000 per request) to a notification. Each recipient
-          is one of: a main console `USER` (identified by `userId` or `email`); an `EMBED_USER`
-          (identified by `embedTenantName` + `externalId`, auto-provisioned if it does not yet
-          exist, and optionally given `securityContext`, `userAttributes`, and `groups` that drive
-          per-recipient rendering); or `SLACK` — **not yet supported**, a request containing a Slack
-          recipient is rejected with `400`. Every recipient must resolve to a valid email (an embed
-          user’s `email`, or an email-shaped `externalId`); otherwise the whole request fails with
-          `400` before anything is written. The operation is idempotent: the response buckets each
-          recipient into `createdRecipients`, `updatedRecipients` (an existing recipient whose embed
-          properties changed), or `unchangedRecipients`.
   /api/v1/deployments/{deploymentId}/ossie-conversions:
     post:
       operationId: startConversion
@@ -4113,32 +4065,17 @@ paths:
           schema:
             type: integer
           description: Numeric id of the deployment that owns the delivery.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateReportDeliveryInput'
-        description: CreateReportDeliveryInput
-        required: false
       responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportDeliveryResponse'
-          description: ''
+        '403':
+          description: Report deliveries can no longer be created.
       summary: Create a report delivery
       tags:
         - Report Deliveries
+      deprecated: true
       x-mint:
         content: >-
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`. Use [Automations](/docs/explore-analyze/automations/create) to create a delivery.
-
-
-          In preview: ask Cube support to enable it. Writes a report’s results into a Google Sheets
-          tab from `destination.anchorCell`. The caller owns it: their Google account writes, with
-          their data access. Needs read access to the report.
+          Report deliveries can no longer be created, so this operation returns `403`. Use
+          [Automations](/docs/explore-analyze/automations/create) to create a delivery.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}:
     delete:
       operationId: deleteReportDelivery
@@ -4214,33 +4151,17 @@ paths:
           schema:
             type: integer
           description: Numeric id of the report delivery.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateReportDeliveryInput'
-        description: UpdateReportDeliveryInput
-        required: false
       responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportDeliveryResponse'
-          description: ''
+        '403':
+          description: Report deliveries can no longer be edited or transferred.
       summary: Update a report delivery
       tags:
         - Report Deliveries
+      deprecated: true
       x-mint:
         content: >-
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a
-          replacement.
-
-
-          In preview: ask Cube support to enable it. Omitted fields stay unchanged; `destination`
-          and `schedule` are replaced whole, and `schedule: null` removes it. A new `reportId` needs
-          read access to that report; `ownerUserId` transfers the delivery.
+          Report deliveries can no longer be edited or transferred, so this operation returns `403`.
+          Use [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/pause:
     post:
       operationId: pauseReportDelivery
@@ -4269,9 +4190,9 @@ paths:
         - Report Deliveries
       x-mint:
         content: >-
-          In preview: ask Cube support to enable it. Its schedule stops firing. You can resume the
-          delivery if the Scheduled page does not show **Scheduled has moved to Automations**. A run
-          can still be started by hand. Pausing a paused delivery changes nothing.
+          In preview: ask Cube support to enable it. Its schedule stops firing, and the delivery
+          can't be resumed. A run can still be started by hand. Pausing a paused delivery changes
+          nothing.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume:
     post:
       operationId: resumeReportDelivery
@@ -4289,24 +4210,16 @@ paths:
             type: integer
           description: Numeric id of the report delivery.
       responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReportDeliveryResponse'
-          description: ''
+        '403':
+          description: Report deliveries can no longer be resumed.
       summary: Resume a paused report delivery
       tags:
         - Report Deliveries
+      deprecated: true
       x-mint:
         content: >-
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a
-          replacement.
-
-
-          In preview: ask Cube support to enable it. Its schedule fires again from the next due
-          time; the fires missed while paused are not run.
+          Report deliveries can no longer be resumed, so this operation returns `403`. Use
+          [Automations](/docs/explore-analyze/automations/create) to configure a replacement.
   /api/v1/deployments/{deploymentId}/report-deliveries/{id}/runs:
     get:
       operationId: getReportDeliveryRuns
@@ -4990,32 +4903,17 @@ paths:
           required: true
           schema:
             type: integer
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateScheduledTaskInput'
-        description: CreateScheduledTaskInput
-        required: true
       responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ScheduledTaskResponse'
-          description: ''
+        '403':
+          description: Scheduled tasks can no longer be created.
       summary: Create a scheduled task
       tags:
         - Scheduled Tasks
+      deprecated: true
       x-mint:
         content: >-
-          If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns
-          `403`.
-
-
-          Saves a prompt the agent runs as the caller on `cronExpression` in `timezone`, or on
-          demand. Needs `ScheduledTasksCreate` (`403` otherwise). A cron fires at most hourly (`400`
-          otherwise), and a user can have 20 active tasks (`409` past that).
+          Scheduled tasks can no longer be created, so this operation returns `403`. Create an
+          [automation](/docs/explore-analyze/automations/create) instead.
   /api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}:
     delete:
       operationId: deleteScheduledTask
@@ -5103,14 +5001,10 @@ paths:
         - Scheduled Tasks
       x-mint:
         content: >-
-          If the Scheduled page shows **Scheduled has moved to Automations**, only updates that
-          pause the task with `{"isEnabled": false}` are accepted. Other updates return `403`.
-
-
-          Changes the fields sent; `cronExpression: null` makes the task Manual. Only the creator,
-          an admin or a role granting `ScheduledTasksManage` on the deployment may do this (`403`
-          otherwise). A cron fires at most hourly (`400` otherwise), and a user can have 20 active
-          tasks (`409` past that).
+          Scheduled tasks can no longer be edited. Send `{"isEnabled": false}` to pause the task;
+          any other body returns `403`. A paused task can't be resumed. Only the creator, an admin
+          or a role granting `ScheduledTasksManage` on the deployment may pause it (`403`
+          otherwise).
   /api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}/run:
     post:
       operationId: runScheduledTask
@@ -10240,18 +10134,6 @@ components:
       scheme: bearer
       description: 'Token authentication. Send `Authorization: Bearer <YOUR_TOKEN>`.'
   schemas:
-    AddNotificationRecipientsInput:
-      properties:
-        recipients:
-          description: Recipients to subscribe (1–1000 per request)
-          items:
-            $ref: '#/components/schemas/NotificationRecipientInput'
-          maxItems: 1000
-          minItems: 1
-          type: array
-      required:
-        - recipients
-      type: object
     AdvanceCreationStepInput:
       properties:
         creationStep:
@@ -11495,6 +11377,11 @@ components:
     AutomationRunResultResponse:
       description: A finished automation run's saved answer.
       properties:
+        summary:
+          description: A brief account of the automated work, when available.
+          oneOf:
+            - type: string
+            - type: 'null'
         text:
           description: The final answer, or null when no answer is available.
           oneOf:
@@ -13637,132 +13524,6 @@ components:
       required:
         - name
       type: object
-    CreateNotificationInput:
-      properties:
-        addedControls:
-          description: >-
-            Controls added through the dashboard's Dynamic controls area that the notification
-            renders with. Each needs a field the area allows; its value goes in filters, timeGrains
-            or memberSwitchers.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/DashboardAddedControlInput'
-              type: array
-              maxItems: 50
-            - type: 'null'
-        crossFilters:
-          description: >-
-            Cross-filters the notification renders with: each is one chart's selection ("Filter
-            dashboard by this"), as the dashboard's `xf_<sourceWidgetId>` link param holds it, and
-            the charts it reaches render filtered by it: every other chart for a chart on the board,
-            only the charts in its tab and the tabs nested in it for a chart inside a tab. The chart
-            must be on the published dashboard, with Cross-filtering on; one from a chart alone in
-            its tab filters no chart and is dropped.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/DashboardCrossFilterInput'
-              type: array
-            - type: 'null'
-        customCron:
-          description: Custom cron expression (required if scheduleType is CUSTOM)
-          oneOf:
-            - type: string
-            - type: 'null'
-        dashboardId:
-          description: >-
-            Numeric id of the dashboard to run on the schedule. Provide this OR dashboardPublicId
-            (exactly one).
-          oneOf:
-            - type: integer
-            - type: 'null'
-        dashboardPublicId:
-          description: >-
-            Public id of the dashboard to run on the schedule. Provide this OR dashboardId (exactly
-            one).
-          oneOf:
-            - type: string
-            - type: 'null'
-        dayOfMonth:
-          description: Day of month (1-31)
-          oneOf:
-            - type: integer
-            - type: 'null'
-        dayOfWeek:
-          description: Day of week (0-6, Sunday=0)
-          oneOf:
-            - type: integer
-            - type: 'null'
-        filters:
-          description: >-
-            Dimension filters applied to the dashboard when the notification is rendered
-            (substituted into the screenshot/PDF for every recipient).
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/DashboardFilterInput'
-              type: array
-            - type: 'null'
-        hour:
-          description: Hour of the day (0-23)
-          oneOf:
-            - type: integer
-            - type: 'null'
-        memberSwitchers:
-          description: Field-switcher selections applied to the dashboard when the notification is rendered.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/DashboardMemberSwitcherInput'
-              type: array
-            - type: 'null'
-        minute:
-          description: Minute of the hour (0-59)
-          oneOf:
-            - type: integer
-            - type: 'null'
-        notificationAiSummary:
-          description: Include an AI-generated "what changed" summary in the notification body. Off by default.
-          oneOf:
-            - type: boolean
-            - type: 'null'
-        notificationEnabled:
-          oneOf:
-            - type: boolean
-            - type: 'null'
-        notificationFormat:
-          oneOf:
-            - $ref: '#/components/schemas/CreateNotificationInputNotificationFormat'
-            - type: 'null'
-        scheduleType:
-          $ref: '#/components/schemas/CreateNotificationInputScheduleType'
-          description: Type of schedule
-        timeGrains:
-          description: Time-grain overrides applied to the dashboard when the notification is rendered.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/DashboardTimeGrainInput'
-              type: array
-            - type: 'null'
-        timezone:
-          description: Timezone for the schedule (e.g. "America/New_York")
-          oneOf:
-            - type: string
-            - type: 'null'
-      required:
-        - scheduleType
-      type: object
-    CreateNotificationInputNotificationFormat:
-      enum:
-        - png
-        - pdf
-        - pdf_print
-      type: string
-    CreateNotificationInputScheduleType:
-      enum:
-        - HOURLY
-        - DAILY
-        - WEEKLY
-        - MONTHLY
-        - CUSTOM
-      type: string
     CreateOidcTokenConfigInput:
       properties:
         audienceType:
@@ -13799,60 +13560,6 @@ components:
       required:
         - audienceType
       type: object
-    CreateReportDeliveryInput:
-      properties:
-        destination:
-          $ref: '#/components/schemas/ReportDeliveryDestinationInput'
-          not:
-            type: 'null'
-        name:
-          maxLength: 255
-          minLength: 1
-          type: string
-        notifications:
-          description: >-
-            How the owner hears that the delivery failed or recovered. A delivery that runs more
-            than once a day reports only changes in its status; a daily or rarer one reports every
-            failed run. Omit it for the inbox only.
-          oneOf:
-            - $ref: '#/components/schemas/ReportDeliveryNotificationsInput'
-            - type: 'null'
-        reportId:
-          description: >-
-            Id of the report whose results are delivered. It must belong to this deployment, and the
-            caller must be able to read it.
-          type: integer
-        schedule:
-          description: When the delivery runs. Omit it for a delivery that runs only on request.
-          oneOf:
-            - $ref: '#/components/schemas/ReportDeliveryScheduleInput'
-            - type: 'null'
-        shape:
-          description: >-
-            Which columns land in the sheet, in what order, under which headers. Omit it to deliver
-            every column the query returns, in its order, headed by its name.
-          oneOf:
-            - $ref: '#/components/schemas/ReportDeliveryShapeInput'
-            - type: 'null'
-        writeMode:
-          description: >-
-            What each run does with what the previous one wrote. `overwrite` (the default) replaces
-            the delivered block. `append` adds the whole result below it, header only on the first
-            run and no deduplication. `new_sheet` writes each run to a new tab.
-          oneOf:
-            - $ref: '#/components/schemas/CreateReportDeliveryInputWriteMode'
-            - type: 'null'
-      required:
-        - name
-        - reportId
-        - destination
-      type: object
-    CreateReportDeliveryInputWriteMode:
-      enum:
-        - overwrite
-        - append
-        - new_sheet
-      type: string
     CreateReportInput:
       properties:
         endResultCell:
@@ -13955,82 +13662,6 @@ components:
         - PLAYGROUND
         - D3
       type: string
-    CreateScheduledTaskInput:
-      properties:
-        agentId:
-          description: The agent that runs the task. Omit for the deployment default.
-          oneOf:
-            - type: integer
-            - type: 'null'
-        condition:
-          description: >-
-            Notify only when: on each fire the measure is read once, before the agent runs, and the
-            agent runs only when the condition starts to hold, with the crossing facts at the top of
-            its thread; it runs again only after the condition has stopped holding. A `change` or
-            `anomaly` rule needs `timeDimension` and `granularity`. A request that sends
-            `notification` must leave a task with a condition notifying someone (`400` otherwise);
-            one that does not, on the deprecated `notificationEnabled` shape, keeps its earlier
-            behaviour. Omit to run the agent on every fire.
-          oneOf:
-            - $ref: '#/components/schemas/ScheduledTaskCondition'
-            - type: 'null'
-        cronExpression:
-          description: >-
-            Standard 5-field cron (minute hour day-of-month month day-of-week), e.g. `0 9 * * 1-5`
-            for 9:00 on weekdays. A task runs at most once an hour, so the minute field is a single
-            number. Null or omitted makes the task Manual: it runs only when started with `POST
-            /scheduled-tasks/{taskId}/run`.
-          oneOf:
-            - maxLength: 100
-              type: string
-            - type: 'null'
-        description:
-          oneOf:
-            - type: string
-            - type: 'null'
-        isEnabled:
-          description: Create the schedule paused with `false`. Defaults to `true`.
-          oneOf:
-            - type: boolean
-            - type: 'null'
-        name:
-          maxLength: 255
-          minLength: 1
-          type: string
-        notification:
-          description: >-
-            Who a finished run notifies, and how. Replaces the stored setting. Picked users and
-            groups are shared the task, view-only, so they can open the run. An id that is not an
-            active workspace member or a group answers `400`. Wins over `notificationEnabled` when
-            both are sent. Omit it, and `notificationEnabled`, to notify nobody.
-          oneOf:
-            - $ref: '#/components/schemas/ScheduledTaskNotificationInput'
-            - type: 'null'
-        notificationEnabled:
-          deprecated: true
-          description: >-
-            Deprecated: send `notification` instead. `true` adds the creator to `notification` with
-            Inbox on; `false` takes the creator off it only when they get Inbox, so a creator who
-            gets only Email keeps it.
-          oneOf:
-            - type: boolean
-            - type: 'null'
-        prompt:
-          description: >-
-            What the agent is asked on every run, shown as the task's Instructions in Cube. Each run
-            starts a new chat thread with no memory of earlier ones, so write the whole request.
-          minLength: 1
-          type: string
-        timezone:
-          description: IANA time zone the cron is read in, e.g. `America/New_York`. Defaults to `UTC`.
-          oneOf:
-            - maxLength: 100
-              type: string
-            - type: 'null'
-      required:
-        - name
-        - prompt
-      type: object
     CreateWorkbookInput:
       properties:
         folderId:
@@ -14708,59 +14339,11 @@ components:
         - operator
         - values
       type: object
-    DashboardCrossFilterDimensionInput:
-      properties:
-        grain:
-          description: A time member's granularity, e.g. "month", for a clicked period
-          oneOf:
-            - type: string
-            - type: 'null'
-        member:
-          description: The member's bare name in the cross filter's view, e.g. "status"
-          type: string
-        operator:
-          $ref: '#/components/schemas/DashboardCrossFilterDimensionInputOperator'
-          description: '"equals" (any of `values`) or "between" (`values` is [start, end], inclusive)'
-        values:
-          description: The selected values
-          items:
-            oneOf:
-              - type: string
-              - type: number
-          type: array
-      required:
-        - member
-        - operator
-        - values
-      type: object
-    DashboardCrossFilterDimensionInputOperator:
-      enum:
-        - equals
-        - between
-      type: string
     DashboardCrossFilterDimensionOperator:
       enum:
         - equals
         - between
       type: string
-    DashboardCrossFilterInput:
-      properties:
-        dimensions:
-          description: The selected values, one entry per dimension of the chart
-          items:
-            $ref: '#/components/schemas/DashboardCrossFilterDimensionInput'
-          type: array
-        sourceWidgetId:
-          description: The id of the chart widget the cross filter comes from
-          type: string
-        view:
-          description: The view the chart queries, e.g. "orders"
-          type: string
-      required:
-        - sourceWidgetId
-        - view
-        - dimensions
-      type: object
     DashboardEmbeddingResponse:
       properties:
         allowEmbed:
@@ -18831,76 +18414,6 @@ components:
       required:
         - type
       type: object
-    NotificationRecipientInput:
-      properties:
-        channelId:
-          description: Slack channel id (for type=SLACK)
-          oneOf:
-            - type: string
-            - type: 'null'
-        channelName:
-          description: Slack channel display name (optional, for type=SLACK)
-          oneOf:
-            - type: string
-            - type: 'null'
-        email:
-          description: Main user email (for type=USER; provide this OR userId)
-          oneOf:
-            - type: string
-            - type: 'null'
-        embedTenantName:
-          description: Embed tenant name (for type=EMBED_USER)
-          oneOf:
-            - type: string
-            - type: 'null'
-        externalId:
-          description: Embed user external id (for type=EMBED_USER)
-          oneOf:
-            - type: string
-            - type: 'null'
-        groups:
-          description: >-
-            Embed user groups (type=EMBED_USER). Must reference groups that already exist; drives
-            per-recipient access when the report is rendered.
-          oneOf:
-            - items:
-                type: string
-              type: array
-            - type: 'null'
-        securityContext:
-          description: >-
-            Embed user security context (type=EMBED_USER). Applied for per-recipient row-level
-            security when the report is rendered.
-          oneOf:
-            - type: object
-              additionalProperties: true
-            - type: 'null'
-        type:
-          $ref: '#/components/schemas/NotificationRecipientInputType'
-          description: Recipient kind
-        userAttributes:
-          description: >-
-            Embed user attribute values (type=EMBED_USER). Names must reference attribute
-            definitions that already exist.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/UserAttributeInput'
-              type: array
-            - type: 'null'
-        userId:
-          description: Main user id (for type=USER; provide this OR email)
-          oneOf:
-            - type: integer
-            - type: 'null'
-      required:
-        - type
-      type: object
-    NotificationRecipientInputType:
-      enum:
-        - USER
-        - EMBED_USER
-        - SLACK
-      type: string
     NotificationRecipientType:
       enum:
         - USER
@@ -18919,30 +18432,6 @@ components:
             - type: 'null'
       required:
         - items
-      type: object
-    NotificationRecipientsMutationResponse:
-      properties:
-        createdRecipients:
-          description: Recipients newly subscribed by this request
-          items:
-            $ref: '#/components/schemas/NotificationRecipient'
-          type: array
-        unchangedRecipients:
-          description: Recipients that already existed and were left unchanged
-          items:
-            $ref: '#/components/schemas/NotificationRecipient'
-          type: array
-        updatedRecipients:
-          description: >-
-            Existing recipients whose properties (e.g. embed security context / attributes / groups,
-            or Slack channel name) were updated
-          items:
-            $ref: '#/components/schemas/NotificationRecipient'
-          type: array
-      required:
-        - createdRecipients
-        - updatedRecipients
-        - unchangedRecipients
       type: object
     NotificationsListResponse:
       properties:
@@ -20426,36 +19915,6 @@ components:
             - type: boolean
             - type: 'null'
       type: object
-    ReportDeliveryColumnInput:
-      properties:
-        column:
-          description: >-
-            Name of a column the report’s query returns: its alias in the SQL. Provide this OR
-            `placeholder` (exactly one).
-          oneOf:
-            - minLength: 1
-              type: string
-            - type: 'null'
-        header:
-          description: >-
-            Text of the header cell. Defaults to the column name; required for a placeholder, where
-            it may be empty.
-          oneOf:
-            - maxLength: 1000
-              type: string
-            - type: 'null'
-        placeholder:
-          description: >-
-            `true` for an empty column that holds only its header. Provide this OR `column` (exactly
-            one).
-          oneOf:
-            - $ref: '#/components/schemas/ReportDeliveryColumnInputPlaceholder'
-            - type: 'null'
-      type: object
-    ReportDeliveryColumnInputPlaceholder:
-      enum:
-        - true
-      type: boolean
     ReportDeliveryDestination:
       properties:
         anchorCell:
@@ -20475,37 +19934,6 @@ components:
         - spreadsheetId
         - anchorCell
       type: object
-    ReportDeliveryDestinationInput:
-      properties:
-        anchorCell:
-          description: Top-left cell of the delivered block, in A1 notation (e.g. `B3`). Defaults to `A1`.
-          oneOf:
-            - type: string
-            - type: 'null'
-        sheetId:
-          description: >-
-            Id of the tab to write into (the `gid` in the spreadsheet URL). A tab is followed by its
-            id through a rename. Provide this OR `sheetName`; neither when `writeMode` is
-            `new_sheet`.
-          oneOf:
-            - minimum: 0
-              type: integer
-            - type: 'null'
-        sheetName:
-          description: >-
-            Title of the tab to write into. Provide this OR `sheetId`; neither when `writeMode` is
-            `new_sheet`.
-          oneOf:
-            - minLength: 1
-              type: string
-            - type: 'null'
-        spreadsheet:
-          description: 'The Google Sheets spreadsheet: its URL or its id.'
-          minLength: 1
-          type: string
-      required:
-        - spreadsheet
-      type: object
     ReportDeliveryNotificationSettings:
       properties:
         email:
@@ -20520,31 +19948,6 @@ components:
         slackChannelName:
           oneOf:
             - type: string
-            - type: 'null'
-      required:
-        - inbox
-        - email
-      type: object
-    ReportDeliveryNotificationsInput:
-      properties:
-        email:
-          description: Email the owner's Cube address.
-          type: boolean
-        inbox:
-          description: Notify in the owner's Cube inbox.
-          type: boolean
-        slackChannelId:
-          description: Also post to this Slack channel, by id. Needs the Cube Slack app installed.
-          oneOf:
-            - maxLength: 255
-              type: string
-              minLength: 1
-            - type: 'null'
-        slackChannelName:
-          description: The channel's name, kept for display only.
-          oneOf:
-            - maxLength: 255
-              type: string
             - type: 'null'
       required:
         - inbox
@@ -20774,47 +20177,11 @@ components:
         - cronExpressions
         - timezone
       type: object
-    ReportDeliveryScheduleInput:
-      properties:
-        cronExpressions:
-          description: >-
-            Five-field cron expressions; the delivery runs whenever any matches. Runs of one
-            expression must be at least 15 minutes apart: `*/15 9-17 * * 1-5` is every quarter hour
-            from 09:00 to 17:45 on weekdays.
-          items:
-            type: string
-          maxItems: 24
-          minItems: 1
-          type: array
-        timezone:
-          description: >-
-            IANA timezone the cron expressions are read in, e.g. `America/New_York`. Fixed offsets
-            such as `+02:00` are rejected. Defaults to `UTC`.
-          oneOf:
-            - type: string
-            - type: 'null'
-      required:
-        - cronExpressions
-      type: object
     ReportDeliveryShape:
       properties:
         columns:
           items:
             $ref: '#/components/schemas/ReportDeliveryColumn'
-          type: array
-      required:
-        - columns
-      type: object
-    ReportDeliveryShapeInput:
-      properties:
-        columns:
-          description: >-
-            The delivered columns, left to right. A column the query stops returning fails the run
-            rather than shifting the ones after it.
-          items:
-            $ref: '#/components/schemas/ReportDeliveryColumnInput'
-          maxItems: 500
-          minItems: 1
           type: array
       required:
         - columns
@@ -21736,37 +21103,6 @@ components:
         - inbox
         - email
         - slack
-      type: object
-    ScheduledTaskNotificationInput:
-      properties:
-        channels:
-          $ref: '#/components/schemas/ScheduledTaskNotificationChannels'
-        groupIds:
-          description: >-
-            User groups whose members are notified by Inbox and Email, as they are when a run
-            finishes.
-          items:
-            type: integer
-          maxItems: 200
-          type: array
-        slackChannels:
-          items:
-            $ref: '#/components/schemas/ScheduledTaskSlackChannel'
-          maxItems: 50
-          type: array
-        userIds:
-          description: >-
-            The users notified by Inbox and Email. The creator is notified only when listed here. A
-            failed run notifies only the creator.
-          items:
-            type: integer
-          maxItems: 1000
-          type: array
-      required:
-        - channels
-        - userIds
-        - groupIds
-        - slackChannels
       type: object
     ScheduledTaskResponse:
       properties:
@@ -23070,119 +22406,16 @@ components:
       type: object
     UpdateNotificationInput:
       properties:
-        addedControls:
-          description: >-
-            Controls added through the dashboard's Dynamic controls area. Replaces the stored set
-            when provided.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/DashboardAddedControlInput'
-              type: array
-              maxItems: 50
-            - type: 'null'
-        crossFilters:
-          description: >-
-            Cross-filters the notification renders with: each is one chart's selection ("Filter
-            dashboard by this"), as the dashboard's `xf_<sourceWidgetId>` link param holds it, and
-            the charts it reaches render filtered by it: every other chart for a chart on the board,
-            only the charts in its tab and the tabs nested in it for a chart inside a tab. The chart
-            must be on the published dashboard, with Cross-filtering on; one from a chart alone in
-            its tab filters no chart and is dropped. Replaces the stored set when provided; []
-            clears it.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/DashboardCrossFilterInput'
-              type: array
-            - type: 'null'
-        customCron:
-          oneOf:
-            - type: string
-            - type: 'null'
-        dayOfMonth:
-          oneOf:
-            - type: integer
-            - type: 'null'
-        dayOfWeek:
-          oneOf:
-            - type: integer
-            - type: 'null'
-        filters:
-          description: >-
-            Dimension filters applied to the dashboard when the notification is rendered. Replaces
-            the existing set when provided.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/DashboardFilterInput'
-              type: array
-            - type: 'null'
-        hour:
-          oneOf:
-            - type: integer
-            - type: 'null'
         isEnabled:
-          description: Enable or disable the schedule
-          oneOf:
-            - type: boolean
-            - type: 'null'
-        memberSwitchers:
+          type: boolean
+          enum:
+            - false
           description: >-
-            Field-switcher selections applied to the dashboard when the notification is rendered.
-            Replaces the existing set when provided.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/DashboardMemberSwitcherInput'
-              type: array
-            - type: 'null'
-        minute:
-          oneOf:
-            - type: integer
-            - type: 'null'
-        notificationAiSummary:
-          description: Include an AI-generated "what changed" summary in the notification body. Off by default.
-          oneOf:
-            - type: boolean
-            - type: 'null'
-        notificationEnabled:
-          oneOf:
-            - type: boolean
-            - type: 'null'
-        notificationFormat:
-          oneOf:
-            - $ref: '#/components/schemas/UpdateNotificationInputNotificationFormat'
-            - type: 'null'
-        scheduleType:
-          description: Type of schedule
-          oneOf:
-            - $ref: '#/components/schemas/UpdateNotificationInputScheduleType'
-            - type: 'null'
-        timeGrains:
-          description: >-
-            Time-grain overrides applied to the dashboard when the notification is rendered.
-            Replaces the existing set when provided.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/DashboardTimeGrainInput'
-              type: array
-            - type: 'null'
-        timezone:
-          oneOf:
-            - type: string
-            - type: 'null'
+            Send `false` to pause the notification. Any other body returns `403`, and a paused
+            notification can't be resumed.
+      required:
+        - isEnabled
       type: object
-    UpdateNotificationInputNotificationFormat:
-      enum:
-        - png
-        - pdf
-        - pdf_print
-      type: string
-    UpdateNotificationInputScheduleType:
-      enum:
-        - HOURLY
-        - DAILY
-        - WEEKLY
-        - MONTHLY
-        - CUSTOM
-      type: string
     UpdateOidcTokenConfigInput:
       properties:
         customAudience:
@@ -23229,64 +22462,6 @@ components:
         - widgetId
         - threadId
       type: object
-    UpdateReportDeliveryInput:
-      properties:
-        destination:
-          description: Replaces the whole destination.
-          oneOf:
-            - $ref: '#/components/schemas/ReportDeliveryDestinationInput'
-            - type: 'null'
-        name:
-          oneOf:
-            - maxLength: 255
-              type: string
-              minLength: 1
-            - type: 'null'
-        notifications:
-          description: >-
-            Replaces the whole setting; null resets it to the inbox only. How the owner hears that
-            the delivery failed or recovered. A delivery that runs more than once a day reports only
-            changes in its status; a daily or rarer one reports every failed run.
-          oneOf:
-            - $ref: '#/components/schemas/ReportDeliveryNotificationsInput'
-            - type: 'null'
-        ownerUserId:
-          description: >-
-            Transfer the delivery to this active user, who must be able to read its report. They
-            become owner and run-as user. Admins only.
-          oneOf:
-            - type: integer
-            - type: 'null'
-        reportId:
-          description: Deliver another report. The caller must be able to read it.
-          oneOf:
-            - type: integer
-            - type: 'null'
-        schedule:
-          description: Replaces the whole schedule. `null` removes it, so the delivery runs only on request.
-          oneOf:
-            - $ref: '#/components/schemas/ReportDeliveryScheduleInput'
-            - type: 'null'
-        shape:
-          description: Replaces the whole shape. `null` removes it, delivering every column.
-          oneOf:
-            - $ref: '#/components/schemas/ReportDeliveryShapeInput'
-            - type: 'null'
-        writeMode:
-          description: >-
-            What each run does with what the previous one wrote. `overwrite` (the default) replaces
-            the delivered block. `append` adds the whole result below it, header only on the first
-            run and no deduplication. `new_sheet` writes each run to a new tab.
-          oneOf:
-            - $ref: '#/components/schemas/UpdateReportDeliveryInputWriteMode'
-            - type: 'null'
-      type: object
-    UpdateReportDeliveryInputWriteMode:
-      enum:
-        - overwrite
-        - append
-        - new_sheet
-      type: string
     UpdateReportInput:
       properties:
         endResultCell:
@@ -23391,87 +22566,15 @@ components:
       type: string
     UpdateScheduledTaskInput:
       properties:
-        agentId:
-          description: >-
-            The agent that runs the task. Omit to leave unchanged; null resets it to the deployment
-            default.
-          oneOf:
-            - type: integer
-            - type: 'null'
-        condition:
-          description: >-
-            Notify only when: on each fire the measure is read once, before the agent runs, and the
-            agent runs only when the condition starts to hold, with the crossing facts at the top of
-            its thread; it runs again only after the condition has stopped holding. A `change` or
-            `anomaly` rule needs `timeDimension` and `granularity`. A request that sends
-            `notification` must leave a task with a condition notifying someone (`400` otherwise);
-            one that does not, on the deprecated `notificationEnabled` shape, keeps its earlier
-            behaviour. Omit to leave unchanged; null removes it. A changed condition starts its
-            breach state fresh.
-          oneOf:
-            - $ref: '#/components/schemas/ScheduledTaskCondition'
-            - type: 'null'
-        cronExpression:
-          description: >-
-            New standard 5-field cron, at most hourly (the minute field is a single number). Omit it
-            to keep the current schedule; send null to make the task Manual.
-          oneOf:
-            - maxLength: 100
-              type: string
-            - type: 'null'
-        description:
-          description: Omit to leave unchanged. Send null to clear the description.
-          oneOf:
-            - type: string
-            - type: 'null'
         isEnabled:
+          type: boolean
+          enum:
+            - false
           description: >-
-            `false` pauses the schedule, `true` resumes it. Omit to leave unchanged. Explicit null
-            answers `400`.
-          oneOf:
-            - type: boolean
-            - type: 'null'
-        name:
-          description: Omit to leave unchanged. Explicit null answers `400`.
-          oneOf:
-            - maxLength: 255
-              type: string
-              minLength: 1
-            - type: 'null'
-        notification:
-          description: >-
-            Who a finished run notifies, and how. Replaces the stored setting. Picked users and
-            groups are shared the task, view-only, so they can open the run. An id that is not an
-            active workspace member or a group answers `400`. Wins over `notificationEnabled` when
-            both are sent. Omit to leave unchanged. Explicit null answers `400`.
-          oneOf:
-            - $ref: '#/components/schemas/ScheduledTaskNotificationInput'
-            - type: 'null'
-        notificationEnabled:
-          deprecated: true
-          description: >-
-            Deprecated: send `notification` instead. `true` adds the creator to `notification` with
-            Inbox on; `false` takes the creator off it only when they get Inbox, so a creator who
-            gets only Email keeps it. Omit to leave unchanged. Explicit null answers `400`.
-          oneOf:
-            - type: boolean
-            - type: 'null'
-        prompt:
-          description: >-
-            New prompt, shown as the task's Instructions in Cube. Omit to leave unchanged. Explicit
-            null answers `400`.
-          oneOf:
-            - minLength: 1
-              type: string
-            - type: 'null'
-        timezone:
-          description: >-
-            New IANA time zone for the cron, e.g. `America/New_York`. Omit it to keep the current
-            one. Explicit null answers `400`.
-          oneOf:
-            - maxLength: 100
-              type: string
-            - type: 'null'
+            Send `false` to pause the task. Any other body returns `403`, and a paused task can't be
+            resumed.
+      required:
+        - isEnabled
       type: object
     UpdateWorkbookInput:
       properties:

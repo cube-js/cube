@@ -498,24 +498,27 @@ const DROPPED_PARAMS = [
   }
   // Operation descriptions to complete with rules stated only on the docs pages.
   const OP_PROSE = [
-    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post', /^(?=Saves a prompt)/,
-      'If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns `403`.\n\n'],
-    ['/api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}', 'put', /^(?=Changes the fields sent)/,
-      'If the Scheduled page shows **Scheduled has moved to Automations**, only updates that pause the task with `{"isEnabled": false}` are accepted. Other updates return `403`.\n\n'],
-    ['/api/v1/deployments/{deploymentId}/report-deliveries', 'post', /^(?=In preview: ask Cube support to enable it. Writes a report)/,
-      'If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create) to create a delivery.\n\n'],
-    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}', 'put', /^(?=In preview: ask Cube support to enable it. Omitted fields stay)/,
-      'If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a replacement.\n\n'],
+    // Scheduled is sunset: the refused operations replace their success-path prose
+    // instead of prefixing it, so no entry describes both the refusal and the old
+    // behaviour.
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post', /^Saves a prompt[\s\S]*$/,
+      'Scheduled tasks can no longer be created, so this operation returns `403`. Create an [automation](/docs/explore-analyze/automations/create) instead.'],
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}', 'put', /^Changes the fields sent[\s\S]*$/,
+      'Scheduled tasks can no longer be edited. Send `{"isEnabled": false}` to pause the task; any other body returns `403`. A paused task can\'t be resumed. Only the creator, an admin or a role granting `ScheduledTasksManage` on the deployment may pause it (`403` otherwise).'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries', 'post', /^In preview: ask Cube support to enable it\. Writes a report[\s\S]*$/,
+      'Report deliveries can no longer be created, so this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create) to create a delivery.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}', 'put', /^In preview: ask Cube support to enable it\. Omitted fields stay[\s\S]*$/,
+      'Report deliveries can no longer be edited or transferred, so this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a replacement.'],
     ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}/pause', 'post', /Its\s+schedule stops firing until it is resumed;\s+a/,
-      'Its schedule stops firing. You can resume the delivery if the Scheduled page does not show **Scheduled has moved to Automations**. A'],
-    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume', 'post', /^(?=In preview: ask Cube support to enable it. Its schedule fires again)/,
-      'If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a replacement.\n\n'],
-    ['/api/v1/deployments/{deploymentId}/notifications', 'post', /(?=Creates a scheduled notification)/,
-      'If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns `403`.\n\n'],
-    ['/api/v1/deployments/{deploymentId}/notifications/{id}', 'put', /(?=Updates a notification’s schedule definition)/,
-      'If the Scheduled page shows **Scheduled has moved to Automations**, this operation accepts only `{"isEnabled": false}` to pause the notification. Other updates return `403`.\n\n'],
-    ['/api/v1/deployments/{deploymentId}/notifications/{id}/recipients', 'post', /(?=Subscribes one or more recipients)/,
-      'If the Scheduled page shows **Scheduled has moved to Automations**, this operation returns `403`.\n\n'],
+      'Its schedule stops firing, and the delivery can\'t be resumed. A'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume', 'post', /^In preview: ask Cube support to enable it\. Its schedule fires again[\s\S]*$/,
+      'Report deliveries can no longer be resumed, so this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a replacement.'],
+    ['/api/v1/deployments/{deploymentId}/notifications', 'post', /Creates a scheduled notification[\s\S]*$/,
+      'Scheduled notifications can no longer be created, so this operation returns `403`. Create an [automation](/docs/explore-analyze/automations/create) instead.'],
+    ['/api/v1/deployments/{deploymentId}/notifications/{id}', 'put', /Updates a notification’s schedule definition[\s\S]*?(?=Returns `404` if the notification is not part of this deployment\.$)/,
+      'Scheduled notifications can no longer be edited. Send `{"isEnabled": false}` to pause the notification; any other body returns `403`. A paused notification can\'t be resumed. '],
+    ['/api/v1/deployments/{deploymentId}/notifications/{id}/recipients', 'post', /Subscribes one or more recipients[\s\S]*$/,
+      'Recipients can no longer be added to a scheduled notification, so this operation returns `403`.'],
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/pause', 'post', /Stops its schedule, events and webhook from starting runs; Run now still\s+works\./,
       'Stops schedule, event, and webhook runs. **Run now** in Cube still works. The Platform API returns `409` if you request a run while the automation is paused.'],
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'get', / Runs of every\s+automation the caller sees\./, ''],
@@ -543,6 +546,45 @@ const DROPPED_PARAMS = [
       process.exit(1);
     }
     op.description = op.description.replace(re, repl);
+  }
+  // The same refused Scheduled operations, past their prose. Their request fields and
+  // success responses describe the old behaviour (`true` resumes, the created task...),
+  // so an operation refusing every call publishes no body and only its `403`, and a
+  // pause-only update accepts just `{"isEnabled": false}`.
+  const REFUSED_OPS = [
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post', 'Scheduled tasks can no longer be created.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries', 'post', 'Report deliveries can no longer be created.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}', 'put', 'Report deliveries can no longer be edited or transferred.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume', 'post', 'Report deliveries can no longer be resumed.'],
+    ['/api/v1/deployments/{deploymentId}/notifications', 'post', 'Scheduled notifications can no longer be created.'],
+    ['/api/v1/deployments/{deploymentId}/notifications/{id}/recipients', 'post', 'Recipients can no longer be added to a scheduled notification.'],
+  ];
+  for (const [p, m, refusal] of REFUSED_OPS) {
+    const op = src.paths[p]?.[m];
+    if (!op?.responses?.['200']) {
+      console.error(`Aborting: REFUSED_OPS ${m.toUpperCase()} ${p} has no 200 response (changed upstream?)`);
+      process.exit(1);
+    }
+    delete op.requestBody;
+    op.deprecated = true;
+    op.responses = { 403: { description: refusal } };
+  }
+  for (const [name, noun] of [['UpdateScheduledTaskInput', 'task'], ['UpdateNotificationInput', 'notification']]) {
+    if (!sch[name]?.properties?.isEnabled) {
+      console.error(`Aborting: ${name}.isEnabled not found (renamed upstream?)`);
+      process.exit(1);
+    }
+    sch[name] = {
+      properties: {
+        isEnabled: {
+          type: 'boolean',
+          enum: [false],
+          description: `Send \`false\` to pause the ${noun}. Any other body returns \`403\`, and a paused ${noun} can't be resumed.`,
+        },
+      },
+      required: ['isEnabled'],
+      type: 'object',
+    };
   }
 }
 

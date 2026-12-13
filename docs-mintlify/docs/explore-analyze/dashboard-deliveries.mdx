@@ -1,185 +1,134 @@
 ---
 title: Refreshes, deliveries and alerts
-description: Run, pause, or delete a published dashboard's existing refreshes, deliveries, and alerts, and find existing scheduled tasks.
+description: Find a dashboard's existing refreshes, deliveries, and alerts, run, pause, or delete them, and find existing scheduled tasks.
 ---
 
 <Note>
 
-Existing dashboard refreshes, deliveries, and alerts are available on
-[Premium and above plans](https://cube.dev/pricing).
+Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-Use **Refresh a dashboard**, **Deliver a dashboard**, or **Alert when a metric changes**
-in [Automations](/docs/explore-analyze/automations/create) to set up recurring work.
+<Note>
+
+Refreshes, dashboard deliveries, alerts, and scheduled tasks can no longer be
+created or edited. Create an [automation](/docs/explore-analyze/automations/create)
+instead: from the **Refresh a dashboard**, **Deliver a dashboard**, or
+[**Alert when a metric changes**](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
+template for a dashboard's schedules, or with your own instructions for a
+scheduled task. Cube is moving some refreshes, dashboard deliveries, and scheduled
+tasks to [Automations](/docs/explore-analyze/automations) account by account;
+when it moves one, it pauses the original. See which
+[schedules](#replace-a-schedule-with-an-automation) and
+[tasks](#where-to-find-existing-tasks) it moves.
+
+</Note>
+
+A dashboard's schedules run in the background whether anyone has the
+dashboard open or not. Use this page to find the ones that already exist, run
+one now, pause or delete it, and see how its last run went.
 
 | Kind | What it does |
 | --- | --- |
-| **Refresh** | Re-runs the dashboard's queries in the background and notifies nobody. This refreshes the results before people open the dashboard. |
-| **Dashboard delivery** | Refreshes the dashboard and sends it to people by email, to Slack channels, or both, on every run. |
-| **Alert** | A dashboard delivery that checks a value on the dashboard and sends only when that value meets a condition. See [Alerts][ref-alerts]. |
+| **Refresh** | Re-runs the dashboard's queries and notifies nobody, so the results are fresh when people open the dashboard. |
+| **Dashboard delivery** | Refreshes the dashboard and sends it by email, to Slack channels, or both, on every run. |
+| **Alert** | A dashboard delivery that checks a value on the dashboard and sends only when that value starts to meet a condition. See [Alerts][ref-alerts]. |
 
-A schedule runs whether anyone has the dashboard open or not. To keep a
-dashboard that is open, for example on a wall display, showing current data,
-use [live refresh][ref-auto-refresh] instead.
+To keep an open dashboard current, for example on a wall display, use
+[live refresh][ref-auto-refresh].
 
-## Opening the sidebar {#accessing-scheduled-refreshes}
+## Open a dashboard's schedules {#accessing-scheduled-refreshes}
 
-From the **Builder** tab, click the calendar icon in the toolbar to open the
-sidebar.
+Click the calendar button in the toolbar of the dashboard builder to open the
+sidebar. A published dashboard has the same button while it has schedules
+you can see. What you can do in the sidebar depends on your permission on the
+workbook:
 
-The same calendar icon is also available on a published dashboard, so you can
-reach the sidebar without opening the builder. What you can do there depends on
-your permission on the workbook:
-
-- **Edit** or **Manage** lets you run, pause, check, and delete existing schedules.
-- **View only** lets you see schedules and
-  [subscribe or unsubscribe](#subscribing-to-notifications) from their emails.
-
-This sidebar includes **Create schedule** because the account’s **Scheduled**
-page does not show **Scheduled has moved to Automations**.
+- **Edit** or **Manage** lets you run, pause, check, and delete schedules.
+- **View only** lets you see the schedules, under **Deliveries and alerts**,
+  and [stop the emails](#subscribing-to-notifications) they send you.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/sidebar-light.png"
-    alt="Published dashboard with the Refreshes, deliveries and alerts sidebar open from the calendar icon in the toolbar, listing a refresh, an alert, and a dashboard delivery above the Create schedule button"
+    src="https://lgo0ecceic.ucarecd.net/41d92719-5ba3-4565-98b6-7d97d939fe3f/-/format/auto/-/quality/smart/sidebar-light.png"
+    alt="Refreshes, deliveries and alerts sidebar open from the calendar button of a published dashboard, with the cards of a paused alert and a paused dashboard delivery, their Send now, Check condition, and Delete buttons, and the Automations list with a paused automation"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/sidebar-dark.png"
-    alt="Published dashboard with the Refreshes, deliveries and alerts sidebar open from the calendar icon in the toolbar, listing a refresh, an alert, and a dashboard delivery above the Create schedule button"
+    src="https://lgo0ecceic.ucarecd.net/4e0e429d-a80a-4cd0-9211-b64df579ad9c/-/format/auto/-/quality/smart/sidebar-dark.png"
+    alt="Refreshes, deliveries and alerts sidebar open from the calendar button of a published dashboard, with the cards of a paused alert and a paused dashboard delivery, their Send now, Check condition, and Delete buttons, and the Automations list with a paused automation"
   />
 </Frame>
 
-## Schedule controls
+### Automations on the dashboard
 
-Open **Scheduled** in the deployment sidebar. The **Scheduled has moved to
-Automations** banner reflects an account setting that applies across its
-deployments. With the banner, you can run, pause, or delete existing schedules.
-Without the banner, open the [sidebar](#accessing-scheduled-refreshes) and select
-**Create schedule**. You need the Explorer role or higher and **Edit** or
-**Manage** permission on the workbook. In the dialog, set
-the cadence and time zone, then use **Control values** to keep the dashboard
-defaults, set a value, or clear a control. For a notification, choose **Every
-time** or **Alert on condition** under **How**, then select recipients and
-an attachment format. Open a schedule’s **Edit** action to change these settings.
+Under the schedules, **Automations** lists the automations that refresh this
+dashboard, deliver it, or alert on its charts. Click one to open its page. A **Paused** or **Draft** tag marks an automation that
+doesn't run. When a published dashboard has no schedules, open the builder to
+see its automations.
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/create-schedule-dialog-light.png"
-    alt="Create refresh dialog with the Frequency, Time, and Timezone fields, the Add control values button, the Alert condition card, and the Add notification button"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/create-schedule-dialog-dark.png"
-    alt="Create refresh dialog with the Frequency, Time, and Timezone fields, the Add control values button, the Alert condition card, and the Add notification button"
-  />
-</Frame>
+## Read a schedule's card {#managing-schedules}
 
-## Existing schedule settings {#creating-a-schedule}
+Each card shows what the schedule does and how its last run went:
 
-### Schedule {#frequency}
+- **Status icon:** hover it to see whether the last run succeeded or failed,
+  with the error, or which [phase](#run-phases) a run in progress is in.
+- **Schedule:** when it runs, in its [time zone](#time-zone), for example
+  "Daily at 9:00 AM UTC".
+- **Condition:** on an [alert][ref-alerts], an **Alert** tag, a summary of
+  its rule, and the title of the chart it reads, for example "Condition: Count
+  is above 1,000 · Orders".
+- **Next run:** how long until the next run, or "Disabled" when the schedule
+  is paused.
+- **Control values:** the [control values](#control-values) the schedule
+  sets, for example "Control values: Status is completed · Region cleared".
+- **Channels:** how a [notification](#notifications) goes out, for example
+  "Email · #sales". People with **View only** see "Slack" in place of the
+  channel names.
+- **Last check:** on an alert, the outcome of its last check. See
+  [Following an alert in the sidebar][ref-following-alert].
 
-A schedule runs hourly, daily, weekly, monthly, or on a custom cron
-expression. For an hourly schedule, the minute sets when it runs each hour.
+While a dashboard or its workbook is in the [Trash][ref-trash], its schedules
+don't run. They run again when you restore it.
 
-### Timezone
+### Time zone
 
-The time zone determines when the saved cadence runs, independent of your browser's time zone.
+A schedule runs at its saved time in its own time zone, whatever your
+browser's time zone is.
 
 ### Control values
 
-A notification or alert check uses the published [dashboard controls][ref-controls]
-unless the schedule stores a different value for a filter, time granularity, or
-field switcher.
-A control with a saved value uses that value. A cleared control stays unset.
-Other controls follow their published defaults. A refresh without a notification
-refreshes the dashboard with its published defaults.
+A run renders the published dashboard with the
+[control][ref-controls] values the schedule saved. A control with a saved
+value uses it, a cleared control stays unset, and every other control uses
+its published default. The saved values apply to the dashboard link and the
+attachment of a notification, and to an alert's check. A refresh ignores the
+saved values and uses the published defaults.
 
-Notifications apply the saved values to both the dashboard link and the
-attachment. A run applies them on each tab container's default tab.
-Controls on other tabs follow their own defaults. A saved or cleared
-value overrides a parent control's default, and a member that no control
-uses has no effect on the attachment. The following dialog example applies to
-accounts without the banner.
+A run applies the saved values on each tab container's default tab. Controls
+on other tabs use their own defaults. A saved or cleared value overrides a
+parent control's default.
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/control-values-card-light.png"
-    alt="Control values card with the Status row on Set to, filtering to completed, and the State row on Use default"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/control-values-card-dark.png"
-    alt="Control values card with the Status row on Set to, filtering to completed, and the State row on Use default"
-  />
-</Frame>
+#### Added controls
 
-#### Added controls {#added-controls}
+A schedule may also hold a control added through the dashboard's
+[Dynamic controls widget][ref-dynamic-controls]. Its value applies to the
+notification's attachment and to an alert's check.
 
-A schedule can also store a control added through the dashboard’s
-[Dynamic controls widget][ref-dynamic-controls]. The saved value applies
-to notification attachments and alert checks.
+#### Cross-filters
 
-#### Cross-filters {#cross-filters}
+A saved [cross-filter][ref-cross-filtering] filters the charts it reaches on
+the published dashboard. A run skips a cross-filter that the published
+dashboard no longer supports, for example when its source chart was removed
+or cross-filtering is off.
 
-A saved [cross-filter][ref-cross-filtering] applies to the charts it reaches
-on the published dashboard. The run skips a cross-filter when the published
-dashboard no longer supports it, for example when its source chart was
-removed or cross-filtering is off.
+## Notifications
 
-### Notification {#notifications}
+A dashboard delivery or a fired alert sends a notification:
 
-In accounts without the banner, the schedule dialog shows these notification options.
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/notification-card-v2-light.png"
-    alt="Notification card with Email ticked under Send by, the Users and User groups pickers, Connect to Slack, Attach dashboard as PNG or PDF, the Snapshot and Print version layouts, and the Include AI summary switch"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/notification-card-v2-dark.png"
-    alt="Notification card with Email ticked under Send by, the Users and User groups pickers, Connect to Slack, Attach dashboard as PNG or PDF, the Snapshot and Print version layouts, and the Include AI summary switch"
-  />
-</Frame>
-
-#### Recipients {#delivery-channel}
-
-Cube expands user groups when it sends the notification. It emails a person
-once if they are listed individually and through a group.
-
-##### Excluding individual group members
-
-A saved group exception keeps that member from receiving email through the
-group. Members can also [unsubscribe](#subscribing-to-notifications).
-
-#### Slack channels {#slack-notifications}
-
-Notifications to a private Slack channel require the Cube app to be a member.
-
-#### Dashboard attachment
-
-A notification can include a PNG or PDF of the dashboard. The saved layout
-determines whether the file shows the dashboard as it opens or uses its
-print version.
-
-#### AI summary
-
-When **Include AI summary** is on, Cube adds a summary using the saved
-dashboard filters and control values. Each email recipient gets a summary
-generated with their own data access, which uses one agent run per recipient.
-Slack channels share one summary generated with the schedule owner's access.
-If the summary fails, Cube still sends the notification.
-
-## What a notification sends {#email-notifications}
-
-- **Email** — each recipient receives a message with a link to the dashboard
-  and the attached file.
+- **Email:** each recipient gets a message with a link to the dashboard and
+  an attached file made with their own data access.
 
   <Frame>
     <img
@@ -188,267 +137,259 @@ If the summary fails, Cube still sends the notification.
     />
   </Frame>
 
-- **Slack** — each picked channel gets one post with the link and the same
-  file.
+- **Slack:** each channel gets one post with the link and a file made with
+  the schedule owner's data access.
 
-If a post to one Slack channel fails, the other channels and the emails are
-still sent, and the schedule's owner gets an [Inbox][ref-inbox] notification
-naming the channel that got nothing, for example "Sales dashboard: #finance did
-not get the delivery", or "…did not get the alert" for an alert.
+The attachment is a PNG or PDF of the dashboard as it opens, or a PDF of its
+print version.
 
-## Managing schedules
+If a post to one Slack channel fails, the other channels and the emails still
+go out, and the schedule's owner gets an [Inbox][ref-inbox] notification that
+names the channel.
 
-- **Status indicator** — current state: not run yet, last run succeeded, last
-  run failed, or currently running with phase details.
-- **Schedule** — when the schedule runs, followed by its
-  [timezone](#timezone): "Hourly at :05 UTC", "Daily at 9:00 AM UTC", "Weekly
-  on Monday at 9:00 AM America/New_York", or "Monthly on day 1 at 9:00 AM UTC".
-  A custom cron expression that matches none of these is described in full,
-  for example "At 09:00 AM, Monday through Friday UTC" for `0 9 * * 1-5`, and
-  shows as written only when it can't be described. A schedule too long for the
-  card is cut with "…", and hovering it shows the whole schedule.
-- **Schedule switch** — turn it off to pause an active schedule. If **Scheduled** shows the
-  **Scheduled has moved to Automations** banner, a paused schedule cannot be
-  turned back on.
-- **Condition** — on an [alert][ref-alerts], an **Alert** badge beside the
-  schedule and a summary of its rule, for example "Condition: Count is above
-  1,000 · Orders count".
-- **Next run** — the time remaining until the next scheduled execution, or
-  "Disabled" if the schedule is off. Hover to see the date and time in your
-  time zone.
-- **Control values** — when the schedule sets [control values](#control-values),
-  a muted line names each control and what the schedule does with it, for
-  example "Control values: Status is completed · Region cleared · Date grain:
-  Month · Break down by: Status". Each control is named by its title, or by its
-  type when it has none, and an [added](#added-controls) filter without a title
-  by its field. A [cross-filter](#cross-filters) is named by its field too,
-  with a clicked month worded as its month, for example "Created at is Jun
-  2016", and a brushed range by its days, for example "Created at between
-  2016-04-01 – 2016-05-31"; one from a chart in a tab is followed by the tab,
-  for example "Status is completed (Overview)". A line too long for the card
-  or the column is cut with "…", and hovering it shows the whole line. Viewers
-  with view-only permission see it too, so they know which slice they
-  subscribe to.
-- **Notification channels** — when a [notification](#notifications) is
-  configured, every channel it uses: "Email" when **Email** is ticked, then each
-  Slack channel by name, for example "Email · #sales · #finance". People who
-  can only view the schedule see "Slack" in place of the channel names, for
-  example "Email · Slack".
-- **Last check** — on an alert, the outcome of its last check, for example
-  "Last check: 3 minutes ago, Count increased by 2.7%, notified". See
-  [Following an alert in the sidebar][ref-following-alert].
+### Recipients {#delivery-channel}
 
-While a dashboard or its workbook is in the [Trash][ref-trash], its schedules
-do not run. They run again when you restore it.
+Cube expands user groups when it sends a notification, and emails a person
+once even when they are listed both individually and through a group. A
+member excluded from the group on this schedule, or who
+[unsubscribed](#subscribing-to-notifications), gets no email through the group.
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/schedule-cards-light.png"
-    alt="Sidebar cards of an hourly refresh, a weekly alert with its condition and last check, and a daily dashboard delivery with its control values and Email channel, each with its action buttons"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/schedule-cards-dark.png"
-    alt="Sidebar cards of an hourly refresh, a weekly alert with its condition and last check, and a daily dashboard delivery with its control values and Email channel, each with its action buttons"
-  />
-</Frame>
+A private Slack channel gets the post only while the Cube app is a member of
+it.
 
-### Actions
+### AI summary
 
-A card's buttons depend on the schedule's kind.
+When a schedule has **Include AI summary** on, Cube adds a summary of the
+dashboard, with the schedule's control values, to the notification. As with
+the attachment, each email recipient gets a summary made with their own data
+access, which takes one agent run per recipient, and Slack channels share one
+made with the owner's access. If the summary fails, Cube still sends the
+notification.
 
-| Action | Shown on | Description |
+## Run, pause, or delete a schedule
+
+With **Edit** or **Manage** permission on the workbook, use the buttons on a
+schedule's card:
+
+| Action | Shown on | What it does |
 | --- | --- | --- |
-| Send now | A dashboard delivery or an alert | Sends the notification to every person and Slack channel now. On an alert, it doesn't check the condition: it sends the dashboard as a dashboard delivery would, and leaves the alert's **Last check** and what it remembers as they were. |
-| Check condition | An alert | Checks the condition now, and sends only if the condition starts to hold, exactly as a scheduled run would. |
-| Run now | A refresh | Refreshes the dashboard now. It notifies nobody. |
-| Edit | Schedules in accounts without the **Scheduled has moved to Automations** banner | Opens the schedule’s settings. |
-| Delete | Every schedule | Removes the schedule after confirmation. |
+| **Send now** | A dashboard delivery or an alert | Sends the notification to every person and Slack channel now. On an alert, it doesn't check the condition, and leaves the alert's **Last check** as it was. |
+| **Check condition** | An alert | Checks the condition now, and sends only if the condition starts to hold, as a scheduled run would. On a paused alert, it sends each time it finds the condition met (see [Limitations](/docs/explore-analyze/alerts#limitations)). |
+| **Run now** | A refresh | Refreshes the dashboard now. It notifies nobody. |
+| **Delete** | Every schedule | Removes the schedule after you confirm. |
 
-You can also use the Platform API to
-[list notifications](/api-reference/notifications/list-scheduled-notifications),
-[pause a notification](/api-reference/notifications/update-a-scheduled-notification)
+To pause a schedule, turn off its switch.
+
+<Warning>
+
+Pausing can't be undone. A paused schedule stops for everyone, and its switch
+stays off.
+
+</Warning>
+
+Admins can also list, pause, and delete schedules from the
+[Cube CLI](/reference/cli#administration-commands) or the Platform API. To
+list a dashboard's schedules, pass its public id: the part of the dashboard's
+URL after `/dashboard/`. To pause or delete a schedule, pass the `id` that the
+list returns for it.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube notifications list <deployment-id> --dashboard-public-id <public-id>
+cube notifications update <deployment-id> <schedule-id> -d '{"isEnabled": false}'
+cube notifications delete <deployment-id> <schedule-id>
+```
+
+  </Tab>
+  <Tab title="API">
+
+[List schedules](/api-reference/notifications/list-scheduled-notifications),
+[pause one](/api-reference/notifications/update-a-scheduled-notification)
 with `{"isEnabled": false}`, or
-[delete a notification](/api-reference/notifications/delete-a-scheduled-notification).
+[delete one](/api-reference/notifications/delete-a-scheduled-notification).
 
-## Viewing all schedules {#viewing-all-scheduled-refreshes}
+  </Tab>
+</Tabs>
 
-The sidebar shows the schedules of one dashboard. To see every refresh,
-dashboard delivery, and alert in the deployment, open **Scheduled** in the
-deployment sidebar and select the **Refreshes, deliveries and alerts** tab. If you can access only one list on the **Scheduled** page, Cube opens it
-directly.
+### Replace a schedule with an automation
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/all-schedules-tab-light.png"
-    alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, and the Edit button and ⋯ menu on the hovered row"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboard-deliveries/all-schedules-tab-dark.png"
-    alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, and the Edit button and ⋯ menu on the hovered row"
-  />
-</Frame>
+To change a schedule, such as its recipients, time, or control values, create
+an [automation](/docs/explore-analyze/automations/create) from the **Refresh a
+dashboard**, **Deliver a dashboard**, or
+[**Alert when a metric changes**](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
+template. Then pause or delete the old schedule, so people don't get both
+notifications.
 
-The tab is available to users with the Explorer, Developer, or Admin
-[role][ref-roles]. Users with the Viewer role don't see it; they reach a
-dashboard's schedules from the calendar icon on the published dashboard.
+Cube moves some schedules for you and leaves the rest. It doesn't move alerts,
+or schedules that set control values, add an AI summary, email embed users, or
+have group members who were excluded or unsubscribed. Check **Automations** on the dashboard's
+[sidebar](#automations-on-the-dashboard) to see whether a schedule already has
+one.
 
-The list includes a schedule only if you can open its workbook, including
-workbooks you don't own. A schedule on a workbook you have no access to is not
-listed, even when that workbook sits in a folder you can see. Admins see every
-schedule in the deployment. Each row shows:
+### Run phases
 
-- **Schedule switch** — turn it off to pause an active schedule. If the
-  **Scheduled has moved to Automations** banner is visible, the switch cannot
-  turn it back on.
-- **Dashboard** — the dashboard's title. When you have **Edit** or
-  **Manage** permission on the workbook, hovering on the row reveals an **Edit**
-  button that opens the dashboard builder. The title itself is plain text, not a link. A title too long
-  for the column is cut with "…", and hovering it shows the whole title.
-- **Schedule** — when the schedule runs, with its timezone, as on the
-  [sidebar card](#managing-schedules), for example "Daily at 9:00 AM UTC".
-- **Condition** — the summary of the [alert's][ref-alerts] rule, for example
-  "Count is above 1,000 · Orders count", or "—" when the schedule has none.
-- **Next run** — how long until the next scheduled execution, as on the
-  sidebar card, for example "in 7 hours" or "in 16 days", or "Disabled" if the
-  schedule is off. Hovering it shows the line with the date and time of the run
-  under it.
-- **Control values** — the same line as in the sidebar, naming each
-  [control value](#control-values) the schedule sets, or "—" when it sets
-  none.
-- **Notifications** — the same channels as on the sidebar card, for example
-  "Email · #sales · #finance", or "—" when the schedule notifies nobody. Rows
-  you can only view show "Slack" in place of the channel names.
-- **Last check** — the outcome of the alert's last check, for example "3
-  minutes ago, Count increased by 2.7%, notified", or "—" when the schedule is
-  not an alert. A line too long for the column is cut with "…", and hovering it
-  shows the whole line with the whole check under it, as in the
-  [sidebar][ref-following-alert].
-- **Subscribe** — the [subscribe toggle](#subscribing-to-notifications) for
-  schedules you can only view. The column appears only when the list includes
-  at least one such schedule.
-
-Use the search box above the list to find a schedule by its dashboard title or
-its schedule text, such as "Weekly" or "UTC".
-
-Click the **Dashboard** or **Schedule** column header to sort the list; click it
-again to reverse the order. **Schedule** sorts by frequency (Hourly, Daily,
-Weekly, Monthly, then custom cron expressions), then by day, then by the time of
-day as written in each schedule's own timezone, and last by timezone.
-
-What a row offers depends on your permission on its workbook:
-
-- **Edit** or **Manage** lets you pause a schedule with the row switch, or open
-  the row menu to run, check, or delete it. Admins can use these actions on
-  every row.
-- With **View only**, you can subscribe or unsubscribe from emails in the
-  **Subscribe** column.
-
-### Where to find existing tasks
-
-A task runs saved agent instructions on a schedule with its creator’s data
-access. It can notify recipients by Inbox, email, or Slack. If a task has a
-[metric condition][ref-alerts], a scheduled run notifies when that condition
-starts to hold.
-
-When **Scheduled** shows the **Scheduled has moved to Automations** banner,
-Cube has moved qualifying tasks to **Automations** under the same name. A task
-qualified if it used the **Deployment default** agent, had no metric condition,
-and notified nobody or only its owner in Inbox.
-
-Open other tasks from **Scheduled → Tasks**, a task link, or a
-[Content Validator finding](/docs/data-modeling/content-validator#fixing-broken-references).
-**Settings** shows the agent, condition, recipients, and notification channels.
-**History** shows past runs. People a task is shared with can view it.
-**View all scheduled tasks** grants access to every task in the deployment and
-its run history.
-
-{/* TODO: screenshot — Notify settings for an existing task */}
-
-The creator, admins, and users with **Manage all scheduled tasks** can:
-
-- Select **Run now** or **Send now** to start the task without checking its
-  condition. **Send now** also notifies recipients.
-- Select **Check condition** to test a saved condition and notify if it starts
-  to hold.
-- Turn off the switch on the task’s row to pause it. The banner means you
-  cannot turn it back on. Select **Delete** on the task page to remove it.
-- Edit the task in **Settings** when the banner is absent.
-
-{/* TODO: screenshot — Tasks tab with an existing task and its pause switch */}
-
-### Report deliveries
-
-The **Report deliveries** tab lists [report deliveries][ref-report-deliveries].
-
-## Subscribing to notifications
-
-If a schedule emails its recipients, anyone who can view the dashboard can
-subscribe to it themselves — an editor does not have to add them as a recipient.
-Open the sidebar from the published dashboard and use the toggle on a schedule
-to subscribe or unsubscribe. The same toggle appears in the **Subscribe** column
-of the [Refreshes, deliveries and alerts](#viewing-all-scheduled-refreshes) tab.
-
-The toggle covers **every** way that schedule could reach you, in one click. If
-you were added individually, unsubscribing removes you from its recipients. If
-you are reached through a [user group][ref-user-groups] — or several — it also
-records you as an exception to each of those groups on this schedule, so the
-group keeps notifying everyone else but stops emailing you. Subscribing reverses
-both: it clears those exceptions and adds you back as a recipient in your own
-right. The change takes effect on the next run.
-
-<Info>
-
-Unsubscribing affects only this schedule. It does not remove you from the user
-group, and it does not change any other schedule that group receives.
-
-</Info>
-
-The toggle appears only for schedules that email people — those with a
-notification and **Email** ticked, whether or not they also post to Slack. A
-schedule with **Email** unticked, or with no notification, has nothing to
-subscribe to.
-
-Every notification email also includes a one-click **Unsubscribe** link in its
-footer, so a recipient can stop receiving a schedule's emails without signing in
-to Cube. It behaves exactly like the toggle, covering both a direct recipient row
-and any [user group][ref-user-groups] delivering to you. This works for any
-recipient, including those added directly by an editor and embed users who have
-no Cube account of their own.
-
-## Find schedules from chat {#managing-schedules-from-chat}
-
-In [Analytics Chat][ref-chat], ask what is scheduled on a published dashboard
-you can open. For example, ask “What alerts are on the Sales dashboard?”
-Only the schedule’s owner can see the values read by its last alert check.
-With the Explorer role or higher and **Edit** or **Manage** permission on the
-dashboard's workbook, you can
-ask about the schedule’s recipients or ask the agent to delete it.
-
-Depending on its configuration, the agent can refresh a published dashboard
-you can open. Ask “Refresh the
-Sales dashboard now” to re-run its queries with your own data access. The chat
-on a published dashboard and embedded chat cannot manage schedules or refresh
-a dashboard.
-
-## Run phases
-
-When a schedule runs, it progresses through these phases:
+A run goes through these phases, shown on the card while it runs:
 
 1. Initializing
 2. Fetching credentials
 3. Refreshing dashboard
-4. Generating screenshot (if the schedule has a notification)
-5. Generating AI summary (if the notification has [AI summary](#ai-summary)
-   turned on)
-6. Sending notifications (if the schedule has a notification)
+4. Generating screenshot, when the schedule sends a notification
+5. Generating AI summary, when the notification has [AI summary](#ai-summary)
+   on
+6. Sending notifications, when the schedule sends a notification
 
-An [alert][ref-alerts] checks its condition during the **Refreshing dashboard**
-phase. When the alert does not fire, steps 4 to 6 are skipped. **Send now** on
-an alert skips the check and runs every step.
+Phases 2 to 6 repeat for each email recipient, because each gets the
+dashboard with their own data access. An [alert][ref-alerts] checks its
+condition only once, with its owner's data access. When the condition doesn't
+start to hold, the run skips phases 4 to 6. **Send now** on an alert skips the
+check and runs every phase.
+
+## See every schedule in the deployment {#viewing-all-scheduled-refreshes}
+
+Open **Scheduled** in the deployment sidebar and select the **Refreshes,
+deliveries and alerts** tab. It lists the refreshes, dashboard deliveries, and
+alerts of every workbook you can open, with the same details as the sidebar
+cards. Admins see every schedule in the deployment. Users with the Viewer
+[role][ref-roles] don't have the tab: they open a dashboard's schedules from
+the calendar button on the published dashboard.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/f83e4e46-1aeb-42df-a816-fda53959b080/-/format/auto/-/quality/smart/all-schedules-tab-light.png"
+    alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, with the Edit button and the row menu button on a hovered row"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/dfdb8f06-162d-400b-a546-c3d55d72ab29/-/format/auto/-/quality/smart/all-schedules-tab-dark.png"
+    alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, with the Edit button and the row menu button on a hovered row"
+  />
+</Frame>
+
+To find a schedule, search by its dashboard title or its schedule text, such
+as "Weekly" or "UTC". Click the **Dashboard** or **Schedule** header to sort
+the list. **Schedule** sorts by frequency, then by day, time of day, and time
+zone. With **Edit** or **Manage** permission, hover a row to reveal **Edit**.
+It opens the dashboard in the builder; it doesn't edit the schedule.
+
+What you can do with a row depends on your permission on its workbook:
+
+- **Edit** or **Manage** lets you pause the schedule with the row's switch,
+  and run, check, or delete it from the row's menu. Admins can do
+  this on every row.
+- **View only** lets you stop the schedule's emails with its switch in the
+  **Subscribe** column. The column appears when the list holds at least one
+  schedule you can only view.
+
+The **Report deliveries** tab lists [report deliveries][ref-report-deliveries].
+
+## Where to find existing tasks
+
+A scheduled task runs saved agent instructions with its creator's data access,
+and notifies its recipients by Inbox, email, or Slack. A task with a
+[condition][ref-alerts] notifies only when the condition starts to hold.
+
+Open **Scheduled → Tasks** to list them. You can also open a task from a link
+to it or from a
+[Content Validator finding](/docs/data-modeling/content-validator#fixing-broken-references).
+The list shows each task's schedule, condition, next run, notifications, and
+last check.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/c8ea6584-2a5b-4554-9f95-a6bf64686c17/-/format/auto/-/quality/smart/tasks-tab-light.png"
+    alt="Tasks tab of the Scheduled page listing four paused tasks with their Name, Description, Schedule, Condition, Next run, Notifications, and Last check columns and their switches"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/a62e02ce-2e4d-4478-8f13-d2efcd584a4c/-/format/auto/-/quality/smart/tasks-tab-dark.png"
+    alt="Tasks tab of the Scheduled page listing four paused tasks with their Name, Description, Schedule, Condition, Next run, Notifications, and Last check columns and their switches"
+  />
+</Frame>
+
+Click a task to open its page. **Settings** shows its instructions, schedule,
+agent, condition, recipients, and channels, read-only. **History** shows its past
+runs. People a task is shared with can view it. The **View all scheduled
+tasks** permission shows every task in the deployment and its runs.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/537a89f4-b098-464c-a30e-5183a3131e36/-/format/auto/-/quality/smart/task-page-light.png"
+    alt="Page of a paused scheduled task with the Delete, Check condition, and Send now buttons, its condition and last check, History, and read-only Settings"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/a55378e0-3863-466c-b70d-7aa33fd50ba6/-/format/auto/-/quality/smart/task-page-dark.png"
+    alt="Page of a paused scheduled task with the Delete, Check condition, and Send now buttons, its condition and last check, History, and read-only Settings"
+  />
+</Frame>
+
+The task's creator, admins, and users with **Manage all scheduled tasks** can:
+
+- Select **Run now**, or **Send now** on a task that notifies people, to run
+  it without checking its condition.
+- Select **Check condition** to check the condition now and notify if it
+  starts to hold.
+- Turn off the task's switch in the list to pause it, for good: its switch
+  stays off. A manual task has no schedule to pause, so its switch is always
+  off.
+- Select **Delete** on the task's page or in its row menu to remove it.
+
+They can also do this with the Platform API:
+[list tasks](/api-reference/scheduled-tasks/list-scheduled-tasks),
+[run one now](/api-reference/scheduled-tasks/run-a-scheduled-task-now),
+[pause one](/api-reference/scheduled-tasks/update-a-scheduled-task) with
+`{"isEnabled": false}`,
+[delete one](/api-reference/scheduled-tasks/delete-a-scheduled-task), or
+[list its runs](/api-reference/scheduled-tasks/list-a-scheduled-tasks-runs).
+
+Cube moves a task to Automations only when the task has no condition, uses the
+default agent, and notifies nobody, or only its owner in Inbox. It creates an
+automation from scratch, not from a template, with the task's name,
+instructions, and schedule, and pauses the task.
+To replace any other task, create an
+[automation](/docs/explore-analyze/automations/create) first, then pause or
+delete the task.
+
+## Stop receiving a schedule's emails {#subscribing-to-notifications}
+
+To stop a schedule's emails, use the **Unsubscribe** link at the bottom of
+one. With **Edit** or **Manage** permission on the workbook, use only the link:
+your switch on the card pauses the schedule for everyone.
+
+With **View only** permission, you can also turn off the switch on the
+schedule's card in the sidebar of the published dashboard, or in the
+**Subscribe** column of the
+[Refreshes, deliveries and alerts](#viewing-all-scheduled-refreshes) tab. The
+switch appears only on schedules that send email.
+
+{/* TODO: screenshot — viewer's Deliveries and alerts sidebar with the subscription switch on a dashboard delivery */}
+
+Unsubscribing stops every email the schedule sends you. It removes you from
+the schedule's recipients and, if a [user group][ref-user-groups] includes
+you, keeps that group's emails from this schedule from reaching you. Slack
+posts to channels you're in continue. The group and the other schedules it
+receives don't change. The change applies from the next run, and you can't
+subscribe again.
+
+The **Unsubscribe** link works without signing in to Cube, so recipients with
+no Cube account, such as embed users, can use it too.
+
+## Find schedules from chat {#managing-schedules-from-chat}
+
+With the Explorer [role][ref-roles] or higher, ask the agent in
+[Analytics Chat][ref-chat] what is scheduled on a published dashboard you can
+open, for example "What alerts are on the Sales dashboard?". Only a schedule's
+owner sees the values its last alert check read.
+
+With **Edit** or **Manage** permission on the dashboard's workbook as well,
+you can also ask who receives a schedule, or ask the agent to delete it. The
+chat on a published dashboard and embedded chat can't find or delete
+schedules.
 
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-chat]: /docs/explore-analyze/analytics-chat
