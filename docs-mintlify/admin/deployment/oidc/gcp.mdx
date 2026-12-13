@@ -123,6 +123,16 @@ The full audience is this name with `//iam.googleapis.com/` in front:
 
 ## Step 2: Create the GCP token config
 
+<Warning>
+
+An enabled `GCP` config sets `GOOGLE_APPLICATION_CREDENTIALS` in every
+deployment and replaces a value that a deployment sets itself. Before you
+create it, move each deployment that points that variable to a service
+account file over to OIDC, or to `CUBEJS_DB_BQ_KEY_FILE` or
+`CUBEJS_DB_BQ_CREDENTIALS`.
+
+</Warning>
+
 In **Admin → OIDC**, create a `GCP` token config, or edit the existing one,
 and paste the full audience from Step 1 into **WIF provider audience**. Cube puts it into the `aud` claim
 of every GCP token, and the provider rejects a token with any other
