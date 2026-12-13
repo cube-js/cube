@@ -129,8 +129,9 @@ taking requests.
 
 ### The new build doesn't take requests after pre-aggregation warm-up {#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up}
 
-The **Warming up pre-aggregations for build #N** notice stays on the **Status**
-page, and the previous build keeps serving requests. Check **Resources & logs**:
+The previous build keeps serving requests, and the **Warming up
+pre-aggregations for build #N** notice stays on the **Status** page, or went
+away without the new build taking requests. Check **Resources & logs**:
 
 - **Pre-Aggregations warm up is gone:** the warm-up failed. Find the error,
   such as a pre-aggregation that fails to build, in the `warmup-job` logs of
@@ -143,6 +144,11 @@ page, and the previous build keeps serving requests. Check **Resources & logs**:
   deploy a new build: the refresh worker then builds the pre-aggregations after
   the new build takes requests. Until it builds them, queries that new or
   changed pre-aggregations would serve fail.
+- **Pre-Aggregations warm up shows `Timeout`:** the warm-up failed, or ran out
+  of time (see [Limitations](#limitations)). If the `warmup-job` logs have an
+  error, fix it and deploy a new build, as for a failed warm-up above. If they
+  don't, the warm-up took longer than 24 hours: turn it off and deploy, as for a
+  warm-up that is still running.
 
 ### The new build doesn't take requests after data model warm-up {#the-new-build-doesnt-take-requests-after-data-model-warm-up}
 
