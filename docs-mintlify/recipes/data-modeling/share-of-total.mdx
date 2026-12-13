@@ -28,9 +28,10 @@ You can get this in two places:
 Explore or in a workbook report, without changing the data model. To add a
 share of total column:
 
-1. Query the `orders_transactions` view by a dimension, such as **Category**,
-   with the **Total Sale Price** measure.
-2. Open the menu on the **Total Sale Price** column header.
+1. Query a view by a dimension, with a measure. For example, query the
+   [`orders_transactions` view](#hide-the-total-measures-in-a-view) by
+   **Category**, with **Total Sale Price**.
+2. Open the menu on the measure's column header.
 3. Choose **Calculations → % of total**.
 
 Cube adds a calculated field that divides each row's value by the total of all
@@ -206,9 +207,7 @@ cube(`products`, {
 
 </CodeGroup>
 
-In a query by `brand`, `total_revenue_grand_total` is the revenue of all
-brands on every row, and `revenue_share` divides each brand's revenue by it.
-The same measures work by any other dimension, such as `category`.
+The measures work by any dimension, such as `brand` or `category`.
 
 ### Share of a subtotal
 
@@ -267,10 +266,9 @@ cube(`order_items`, {
 
 In a query by `category` and `brand`, the inner stage of
 `category_revenue_total` groups by `category` only, so every brand row
-gets its category's revenue. `revenue_share_of_category` divides each brand's
-revenue by it. `keep_only` drops every dimension it doesn't list, time
-dimensions included. So in a query by `brand` alone, `category_revenue_total`
-is the grand total.
+gets its category's revenue. `keep_only` drops every dimension it doesn't
+list, time dimensions included. So in a query by `brand` alone,
+`category_revenue_total` is the grand total.
 
 ### Keep the share when a query filters to one brand
 
@@ -344,10 +342,11 @@ cube(`order_items`, {
 
 </CodeGroup>
 
-With them, a query filtered to Patagonia returns 30% for `revenue_share`,
-Patagonia's share of all revenue, and `revenue_share_of_category` returns
-Patagonia's share of its category's revenue. `exclude` drops only the filters
-on the members it lists, so list the member that queries filter on.
+With `exclude` on both total measures, a query by `brand` filtered to
+Patagonia returns 30% for `revenue_share`, Patagonia's share of all revenue,
+and `revenue_share_of_category` returns Patagonia's share of its category's
+revenue. `exclude` drops only the filters on the members it lists, so list
+the member that queries filter on.
 
 ### Hide the total measures in a view
 
