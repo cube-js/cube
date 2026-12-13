@@ -83,8 +83,8 @@ with urlopen(request) as response:
   dbt = Dbt(json.loads(response.read()))
 ```
 
-After your pipeline uploads a new manifest, restart Cube, or redeploy in Cube,
-so the cubes pick it up (see [Limitations](#limitations)).
+After your pipeline uploads a new manifest, redeploy in Cube, or restart Cube
+Core, so the cubes pick it up (see [Limitations](#limitations)).
 
 ## Select dbt models
 
@@ -303,12 +303,12 @@ returns, so each value can be a column of its own:
 ```
 
 **Give every cube a refresh key.** A [pre-aggregation][ref-pre-aggs] without
-its own `refresh_key` follows the [refresh keys][ref-pre-aggs-refresh-keys] of
-all the cubes it references, such as `orders` and `users` for
-`revenue_by_user`, once its own cube sets `refresh_key` or any cube it
-references sets `refresh_key.sql`. A referenced cube without a `refresh_key`
-would then make the pre-aggregation rebuild every 10 seconds, or every 2
-minutes on data sources such as BigQuery, Snowflake and Trino.
+its own `refresh_key`, such as `revenue_by_user`, follows the [refresh
+keys][ref-pre-aggs-refresh-keys] of every cube it references in two cases: its
+own cube sets `refresh_key`, or one of those cubes sets `refresh_key.sql`. In
+both, a referenced cube without a `refresh_key` rebuilds the pre-aggregation
+every 10 seconds, or every 2 minutes on data sources such as BigQuery,
+Snowflake and Trino.
 
 **Refresh pre-aggregations when dbt finishes.** To rebuild pre-aggregations right
 after a dbt run, call the [Orchestration API][ref-orchestration-api] from
@@ -327,8 +327,8 @@ your orchestrator, such as [Airflow][ref-airflow], [Dagster][ref-dagster] or
   [`schema_version`][ref-config-schema-version] returns a new value
   ([#10383](https://github.com/cube-js/cube/issues/10383)). A template file you
   edit renders from the new manifest while the others keep the old one, so one
-  data model can mix both. Restart Cube, or redeploy in Cube, to render every
-  template from the new manifest.
+  data model can mix both. Redeploy in Cube, or restart Cube Core, to render
+  every template from the new manifest.
 
 [ref-cube-dbt]: /reference/data-modeling/cube_dbt
 [ref-cube-dbt-as-cube]: /reference/data-modeling/cube_dbt#modelas_cube
