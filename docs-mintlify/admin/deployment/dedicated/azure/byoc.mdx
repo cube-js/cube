@@ -111,6 +111,13 @@ roles** tab:
 - **Role Based Access Control Administrator**, to give the clusters and
   Cube Store access to the resources they use.
 
+For **Role Based Access Control Administrator**, the **Conditions** tab asks
+which roles the service principal may assign. Select the option that allows
+all roles except the privileged administrator roles: Owner, User Access
+Administrator and Role Based Access Control Administrator. Cube assigns only
+non-privileged roles, such as Network Contributor and Storage Blob Data
+Contributor.
+
 When you're done, the **Role assignments** tab lists both roles for
 `cube-cloud-byoc-provisioner`:
 
