@@ -25,14 +25,11 @@ project.
 ## What carries over from Cube Core
 
 - **The data model and the configuration file** (`cube.js` or `cube.py`) come
-  from the repository. Cube reads the data model from `model`. If yours is in
-  `schema`, set `CUBEJS_SCHEMA_PATH` to `schema` when you [check the
+  from the repository.
+- **Environment variables** don't. You enter the database credentials when you
+  [connect your database](#connect-your-database), Cube generates a new
+  `CUBEJS_API_SECRET`, and you add the rest when you [check the
   deployment](#check-the-deployment).
-- **The database connection** doesn't: you enter its credentials when you
-  [connect your database](#connect-your-database). Cube also generates a new
-  `CUBEJS_API_SECRET`. Add the other variables from your `.env` file when you
-  [check the deployment](#check-the-deployment), including the API secret if
-  your applications sign tokens with it.
 - **Self-hosting settings** don't apply. Cube runs the API instances, the
   refresh worker and Cube Store for you, so leave out the variables that set
   them up, such as `CUBEJS_DEV_MODE`, `CUBEJS_CUBESTORE_HOST` and
@@ -178,15 +175,17 @@ up a connection in Cube][ref-connection-form]).
 
 ## Check the deployment
 
-Cube builds the data model from your repository and starts your deployment. If
-your data model is in `schema`, or your configuration file reads variables from
-your `.env` file, this first build fails or has no data model until you add
-those variables below. Follow the build on the **Status** page:
+When you finish the wizard, Cube starts your deployment and runs its first
+build from the repository, which can take several minutes. Until you add your
+variables, this build fails if your configuration file reads variables from
+your `.env` file. If your data model is in `schema`, the build finds no data
+model, because Cube reads it from `model` by default.
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
-</Frame>
+If the first build fails, the wizard's last screen shows two buttons: **Check
+logs** shows why, and **Update environment variables** opens the deployment's
+**Settings**.
+
+{/* TODO: screenshot — the wizard's last screen after a failed first build, with the Check logs and Update environment variables buttons */}
 
 On the deployment's **Settings → Environment variables** page, set
 `CUBEJS_API_SECRET` to the secret of your Cube Core project if your
@@ -205,9 +204,16 @@ also add `CUBEJS_SCHEMA_PATH` with the value `schema`:
 Saving variables doesn't start a build. Push a commit that changes a file in
 the project directory, so that Cube builds with them.
 
-Once the build succeeds, run your first queries in the
-[Playground][ref-playground], or connect your application through the [Core
-Data APIs][ref-core-data-apis].
+Once the first build succeeds, Cube opens the deployment. Follow its later
+builds on the deployment's **Status** page:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+</Frame>
+
+Then run your first queries in the [Playground][ref-playground], or connect
+your application through the [Core Data APIs][ref-core-data-apis].
 
 [gitlab]: https://gitlab.com/
 [cube-signup]: https://cubecloud.dev/auth/signup
