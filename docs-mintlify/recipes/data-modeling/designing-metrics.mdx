@@ -1,150 +1,504 @@
 ---
 title: Designing metrics
-description: Compare entity-first and metrics-first ways to structure views and expose your semantic layer to BI tools, apps, and agents.
+description: Build views around entities or around single metrics, and see how data consumers query each shape in the SQL API.
 hidden: true
 ---
 
-Cube is a dataset-centric semantic layer, where all primary objects (cubes and views)
-are table-like datasets. When designing how your semantic layer will be exposed and
-consumed by end users, you can follow either an [entity-first](#entity-first-approach)
-or a [metrics-first](#metrics-first-approach) approach. 
+## Use case
 
-## Entity-first approach
+Data consumers query [views][ref-views], and the cubes stay hidden behind them.
+Each view is a table-like
+dataset: the [SQL API][ref-sql-api-mapping] exposes it as a table, with a
+column for each dimension and each measure. So the way you cut measures and
+dimensions into views decides what consumers see and how they query it.
 
-In entity-first approach, views are built around entities in your data model. 
-Views are built as denormalzied tables, bringing measures and dimensions from different cubes needed to fully decscribe the entity.
+There are two ways to build views:
 
-```yaml
+- **Entity-first:** a view describes one entity, such as orders, with its
+  measures and the dimensions of the cubes around it.
+- **Metrics-first:** a view holds one measure, or metric, with the dimensions
+  you can group and filter it by, and is named after it.
+
+## Data modeling
+
+The `base_orders` cube holds orders and joins the `users` cube, which holds the
+customers. Both cubes are hidden with `public: false`, as the [style
+guide][ref-style-guide] suggests, so consumers see only the views:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: base_orders
+    sql_table: public.orders
+    public: false
+
+    joins:
+      - name: users
+        sql: "{CUBE}.user_id = {users.id}"
+        relationship: many_to_one
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: status
+        sql: status
+        type: string
+
+      - name: created_at
+        sql: created_at
+        type: time
+
+      - name: shipped_at
+        sql: shipped_at
+        type: time
+
+    measures:
+      - name: count
+        type: count
+
+      - name: completed_count
+        type: count
+        filters:
+          - sql: "{CUBE}.status = 'completed'"
+
+      - name: total_amount
+        sql: amount
+        type: sum
+
+      - name: average_order_value
+        sql: "1.0 * {total_amount} / NULLIF({count}, 0)"
+        type: number
+
+  - name: users
+    sql_table: public.users
+    public: false
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: city
+        sql: city
+        type: string
+
+      - name: age
+        sql: age
+        type: number
+
+      - name: gender
+        sql: gender
+        type: string
+```
+
+```javascript title="JavaScript"
+cube(`base_orders`, {
+  sql_table: `public.orders`,
+  public: false,
+
+  joins: {
+    users: {
+      sql: `${CUBE}.user_id = ${users.id}`,
+      relationship: `many_to_one`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    status: {
+      sql: `status`,
+      type: `string`
+    },
+
+    created_at: {
+      sql: `created_at`,
+      type: `time`
+    },
+
+    shipped_at: {
+      sql: `shipped_at`,
+      type: `time`
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
+    },
+
+    completed_count: {
+      type: `count`,
+      filters: [
+        { sql: `${CUBE}.status = 'completed'` }
+      ]
+    },
+
+    total_amount: {
+      sql: `amount`,
+      type: `sum`
+    },
+
+    average_order_value: {
+      sql: `1.0 * ${total_amount} / NULLIF(${count}, 0)`,
+      type: `number`
+    }
+  }
+})
+
+cube(`users`, {
+  sql_table: `public.users`,
+  public: false,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    city: {
+      sql: `city`,
+      type: `string`
+    },
+
+    age: {
+      sql: `age`,
+      type: `number`
+    },
+
+    gender: {
+      sql: `gender`,
+      type: `string`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+## Entity-first views
+
+### Define the view
+
+The `orders` view describes orders: their measures, and the dimensions of the
+orders and of the users who placed them:
+
+<CodeGroup>
+
+```yaml title="YAML"
 views:
-  - name: orders_view
+  - name: orders
 
     cubes:
-      - join_path: orders
+      - join_path: base_orders
         includes:
           - status
           - created_at
-
-          - completed_count
           - count
+          - completed_count
           - total_amount
           - average_order_value
 
-      - join_path: orders.users
+      - join_path: base_orders.users
         prefix: true
-        includes: 
+        includes:
           - city
           - age
           - gender
 ```
 
-In our example ecom project, these would be `orders` or `line_items`. 
-In the example below we define `orders_view` view to describe `orders` entity. It has multiple measures and dimensions
+```javascript title="JavaScript"
+view(`orders`, {
+  cubes: [
+    {
+      join_path: base_orders,
+      includes: [
+        `status`,
+        `created_at`,
+        `count`,
+        `completed_count`,
+        `total_amount`,
+        `average_order_value`
+      ]
+    },
 
-You can optionally create multiple views to describe single entity. 
-It can be useful for entities with a large number of dimensions to not overwhelm the end users with all the possible dimensions in a single view, 
-but instead creating multiple slices of data with only relevant measures and dimensions.
-
-In the example below, we are breaking down `orders_view` into `orders_view` and `orders_with_users_view`. 
-Only the latter view will contain dimensions related to user who placed the order.
-
-```yaml
-views:
-  - name: orders_view
-
-    cubes:
-      - join_path: orders
-        includes:
-          - status
-          - created_at
-
-          - completed_count
-          - count
-          - total_amount
-          - average_order_value
+    {
+      join_path: base_orders.users,
+      prefix: true,
+      includes: [`city`, `age`, `gender`]
+    }
+  ]
+})
 ```
 
-```yaml
-views:
-  - name: orders_with_users_view
+</CodeGroup>
 
-    cubes:
-      - join_path: orders
-        includes:
-          - status
-          - created_at
+### Query
 
-          - completed_count
-          - count
-          - total_amount
-          - average_order_value
-
-      - join_path: orders.users
-        prefix: true
-        includes: 
-          - city
-          - age
-          - gender
-```
-Views are exposed as tables in Cube SQL API, dimensions can be queried as is 
-
-
-## Metrics-first approach
-
-In metrics-first approach, views are built around measures, or metrics, in your data model.
-Views are built as denormalzied tables, containing one measure and all the relevant dimensions from different cubes. These include all the dimensions you would group or filter by, and up to one time dimension.  
-Views are usually named after that single measure.
-
-```yaml
-views:
-  - name: average_order_value
-
-    cubes:
-      - join_path: orders
-        includes:
-          - average_order_value
-
-          - status
-          - created_at
-
-      - join_path: orders.users
-        prefix: true
-        includes: 
-          - city
-          - age
-          - gender
-```
-
+A query can take any measures of the view and group them by any of its
+dimensions. This one gets the number of orders and the average order value by
+status and city:
 
 ```sql
 SELECT
   status,
-  MEASURE(average_order_value)
-FROM average_order_value
-GROUP BY 1
+  users_city,
+  MEASURE(count) AS order_count,
+  MEASURE(average_order_value) AS average_order_value
+FROM orders
+GROUP BY 1, 2
+ORDER BY 1, 2
 ```
 
-NOTE: If a metric is interesting across more than one time dimension, create multiple views (metrics), one with each time dimension, and name the metric distinctly for each.  
-This approach improves compatibility with BI tooling and adds clarity for the consumer.
+### Result
 
-```yaml
+| status     | users_city | order_count | average_order_value |
+| ---------- | ---------- | ----------: | ------------------: |
+| completed  | Berlin     |           2 |                 110 |
+| completed  | Paris      |           1 |                  80 |
+| processing | Berlin     |           1 |                  40 |
+| shipped    | Berlin     |           1 |                  50 |
+| shipped    | Madrid     |           1 |                  60 |
+
+### Split an entity across views
+
+An entity with many dimensions makes a long view. To give consumers who don't
+need every dimension a shorter view, split the entity: `orders` replaces the
+view above and keeps only the members of `base_orders`, and `orders_with_users`
+[extends][ref-extending-views] it with the customer dimensions:
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: orders
+
+    cubes:
+      - join_path: base_orders
+        includes:
+          - status
+          - created_at
+          - count
+          - completed_count
+          - total_amount
+          - average_order_value
+
+  - name: orders_with_users
+    extends: orders
+
+    cubes:
+      - join_path: base_orders.users
+        prefix: true
+        includes:
+          - city
+          - age
+          - gender
+```
+
+```javascript title="JavaScript"
+view(`orders`, {
+  cubes: [
+    {
+      join_path: base_orders,
+      includes: [
+        `status`,
+        `created_at`,
+        `count`,
+        `completed_count`,
+        `total_amount`,
+        `average_order_value`
+      ]
+    }
+  ]
+})
+
+view(`orders_with_users`, {
+  extends: orders,
+
+  cubes: [
+    {
+      join_path: base_orders.users,
+      prefix: true,
+      includes: [`city`, `age`, `gender`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+## Metrics-first views
+
+### Define the view
+
+The `average_order_value` view holds one measure and the dimensions that
+consumers group and filter it by. A view can have the same name as its
+measure:
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: average_order_value
+
+    cubes:
+      - join_path: base_orders
+        includes:
+          - average_order_value
+          - status
+          - created_at
+
+      - join_path: base_orders.users
+        prefix: true
+        includes:
+          - city
+          - age
+          - gender
+```
+
+```javascript title="JavaScript"
+view(`average_order_value`, {
+  cubes: [
+    {
+      join_path: base_orders,
+      includes: [`average_order_value`, `status`, `created_at`]
+    },
+
+    {
+      join_path: base_orders.users,
+      prefix: true,
+      includes: [`city`, `age`, `gender`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+### Query
+
+This query gets the average order value by status:
+
+```sql
+SELECT
+  status,
+  MEASURE(average_order_value) AS average_order_value
+FROM average_order_value
+GROUP BY 1
+ORDER BY 1
+```
+
+### Result
+
+| status     | average_order_value |
+| ---------- | ------------------: |
+| completed  |                 100 |
+| processing |                  40 |
+| shipped    |                  55 |
+
+### One view per time dimension
+
+When a metric is useful by more than one date, you can create a view for each
+time dimension and name it after the metric and the date. Then the view's name
+says which date the metric is counted by. Here, the number of orders gets one
+view by order date and one by ship date:
+
+<CodeGroup>
+
+```yaml title="YAML"
 views:
   - name: order_count_by_order_date
 
     cubes:
-      - join_path: orders
+      - join_path: base_orders
         includes:
-          - order_count
-
+          - count
           - status
           - created_at
 
   - name: order_count_by_ship_date
 
     cubes:
-      - join_path: orders
+      - join_path: base_orders
         includes:
-          - order_count
-
+          - count
           - status
           - shipped_at
 ```
+
+```javascript title="JavaScript"
+view(`order_count_by_order_date`, {
+  cubes: [
+    {
+      join_path: base_orders,
+      includes: [`count`, `status`, `created_at`]
+    }
+  ]
+})
+
+view(`order_count_by_ship_date`, {
+  cubes: [
+    {
+      join_path: base_orders,
+      includes: [`count`, `status`, `shipped_at`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+### Combine metrics in one query
+
+To put metrics from several views side by side, [join the
+views][ref-sql-api-join-views] in the SQL API on a dimension that both views
+take from the same cube member, and group by it. Both views here take `status`
+from `base_orders`, so Cube aggregates each measure on its own and matches the
+results by status. The join type decides which statuses the result keeps.
+
+#### Query
+
+```sql
+SELECT
+  average_order_value.status,
+  MEASURE(average_order_value.average_order_value) AS average_order_value,
+  MEASURE(order_count_by_order_date.count) AS order_count
+FROM average_order_value
+LEFT JOIN order_count_by_order_date
+  ON order_count_by_order_date.status = average_order_value.status
+GROUP BY 1
+ORDER BY 1
+```
+
+#### Result
+
+| status     | average_order_value | order_count |
+| ---------- | ------------------: | ----------: |
+| completed  |                 100 |           3 |
+| processing |                  40 |           1 |
+| shipped    |                  55 |           2 |
+
+## Compare the approaches
+
+|  | Entity-first | Metrics-first |
+| --- | --- | --- |
+| A view holds | An entity's measures and dimensions | One measure and its dimensions |
+| Number of views | One or a few per entity | One per measure, or per measure and date |
+| Several measures in one query | Select them from one view | Join their views on a shared dimension |
+| A metric by several dates | One view with several time dimensions | Optionally, a view per date |
+
+[ref-views]: /docs/data-modeling/views
+[ref-extending-views]: /docs/data-modeling/extending-cubes#extending-views
+[ref-style-guide]: /recipes/data-modeling/style-guide
+[ref-sql-api-mapping]: /reference/core-data-apis/sql-api/query-format#data-model-mapping
+[ref-sql-api-join-views]: /reference/core-data-apis/sql-api/joins#joining-views-on-a-shared-dimension

@@ -11,9 +11,9 @@ columns, to members of the same cube or other cubes, and to other cubes' SQL.
 ## Folder structure
 
 Cube reads data model files from the `model` folder and all of its subfolders.
-It loads `.yml` and `.js` files, along with the `.jinja` and `.py` files that
-[dynamic data models][ref-dynamic-data-models] use. A file can have any name: it
-doesn't have to match the cube or view inside it.
+It loads `.yml`, `.yaml` and `.js` files, along with the `.jinja` and `.py`
+files that [dynamic data models][ref-dynamic-data-models] use. A file can have
+any name: it doesn't have to match the cube or view inside it.
 
 To read files from another folder, set the [`schema_path`][ref-config-model-path]
 option. To load different files for each tenant, or files that aren't on disk,
@@ -46,7 +46,7 @@ JavaScript file calls `cube()`, `view()` and `view_group()`:
 ```yaml title="YAML"
 cubes:
   - name: orders
-    sql: >
+    sql: |
       SELECT *
       FROM orders
       WHERE deleted_at IS NULL
@@ -711,13 +711,13 @@ cubes:
     sql_table: organisms
 
   - name: animals
-    sql: >
+    sql: |
       SELECT *
       FROM {organisms.sql()} AS organisms
       WHERE kingdom = 'animals'
 
   - name: dogs
-    sql: >
+    sql: |
       SELECT *
       FROM {animals.sql()} AS animals
       WHERE species = 'dogs'
