@@ -85,9 +85,10 @@ App registrations → Cube Deployment → Overview**. You can use an existing ap
 registration instead, if it has a service principal.
 
 Roles belong to the app registration, not to a federated credential: every
-component that signs in as it gets all of its roles. To keep Cube API out of
-the CSPS container, repeat this step for a second app registration, and use its
-client ID throughout [Azure Blob Storage CSPS
+component that signs in as it gets all of its roles. If you set up both
+targets, Cube API signs in as the same app registration and gets the CSPS
+container's role too. To keep it out, repeat this step for a second app
+registration, and use its client ID throughout [Azure Blob Storage CSPS
 container](#azure-blob-storage-csps-bucket).
 
 ## Step 2: Set the subject claim format
@@ -165,8 +166,6 @@ account, because it can't sign in with Cube's tokens.
       <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
       <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
     </Frame>
-
-    Cube provides the token itself, so the deployment needs no client secret.
   </Step>
   <Step title="Let the app registration read the container">
     Cube signs its downloads with a user delegation key, and Azure grants that
@@ -228,9 +227,7 @@ Blob Storage container that you own.
 
 <Steps>
   <Step title="Add a federated credential for Cube Store">
-    Add one credential for each deployment that uses the container. This needs
-    the subject claim format from
-    [Step 2](#step-2-set-the-subject-claim-format):
+    Add one credential for each deployment that uses the container:
 
     ```bash
     az ad app federated-credential create \
