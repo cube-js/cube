@@ -63,9 +63,12 @@ shows no **reports not used** count for it.
 ```js
 import { useReportData } from 'app/_cube.js';
 
-const report = useReportData('REPORT_ID', {
-  timeDimensions: [{ dimension: 'orders.created_at', granularity: 'week' }],
-});
+function OrdersByWeek() {
+  const report = useReportData('REPORT_ID', {
+    timeDimensions: [{ dimension: 'orders.created_at', granularity: 'week' }],
+  });
+  // render report.rows and report.columns
+}
 ```
 
 ## Components
@@ -107,7 +110,8 @@ report's data:
 It never draws a line over categories that have no order, and doesn't show
 the same report twice. When several chart types fit a question equally well,
 it picks one that the page doesn't use yet. When it sets a relative date range on a report, such as the
-last 30 days, it ends the range at today. It shows rows dated after today only
+last 30 days, it ends the range at today, unlike the date range picker's
+presets, which end yesterday. It shows rows dated after today only
 when they belong in the app, such as a forecast. Ask for a chart type to
 override its choice.
 
@@ -293,8 +297,9 @@ when the page sends new filters.
 import { useHostFilters } from 'app/_cube.js';
 ```
 
-A report that can't take a filter, such as one on a view without the filter's
-dimension, or a Python report, which the app reads from its last run, fails to load instead of showing unfiltered numbers. A filter that
+A report that can't take a filter fails to load instead of showing unfiltered
+numbers. That's a report on a view without the filter's dimension, or a Python
+report, which the app reads from its last run. A filter that
 Cube can't read makes every report fail to load: its value isn't
 valid JSON, its name isn't in the `view.dimension` form, its `type` is unknown,
 or it has no `value` where its `type` needs one.
