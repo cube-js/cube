@@ -148,7 +148,7 @@ dbt = Dbt.from_url(manifest_url)
 model = dbt.model('orders')
 
 print(model.name)
-# For example, 'orders'
+# For example, orders
 ```
 
 #### `Model.description`
@@ -164,7 +164,7 @@ dbt = Dbt.from_url(manifest_url)
 model = dbt.model('orders')
 
 print(model.description)
-# For example, 'All Jaffle Shop orders'
+# For example, All Jaffle Shop orders
 ```
 
 #### `Model.sql_table`
@@ -181,7 +181,7 @@ dbt = Dbt.from_url(manifest_url)
 model = dbt.model('orders')
 
 print(model.sql_table)
-# For example, '"db"."public"."orders"'
+# For example, "db"."public"."orders"
 ```
 
 #### `Model.columns`
@@ -336,7 +336,7 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.name)
-# For example, 'status'
+# For example, status
 ```
 
 #### `Column.description`
@@ -353,7 +353,7 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.description)
-# For example, 'Order execution status: new, in progress, delivered'
+# For example, Order execution status: new, in progress, delivered
 ```
 
 #### `Column.sql`
@@ -371,7 +371,7 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.sql)
-# For example, 'status'
+# For example, status
 ```
 
 #### `Column.type`
@@ -389,14 +389,14 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.type)
-# For example, 'string'
+# For example, string
 ```
 
 `cube_dbt` maps the column's `data_type` to a [dimension
 type][ref-dimension-types]: for example, `integer` becomes `number`, and `date`
 and `timestamp` become `time`. A column with no `data_type` becomes `string`. A
 `data_type` with no matching dimension type, such as `uuid` or `jsonb`, stops
-the model from compiling. See the [source
+the data model from compiling. See the [source
 code](https://github.com/cube-js/cube_dbt/blob/main/src/cube_dbt/column.py) for
 the full mapping.
 
@@ -415,7 +415,7 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.meta)
-# For example, '{some: "data"}'
+# For example, {'some': 'data'}
 ```
 
 #### `Column.primary_key`
@@ -433,7 +433,7 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.primary_key)
-# For example, 'False'
+# For example, False
 ```
 
 The column is a primary key if it has both `unique` and `not_null` tests in the
