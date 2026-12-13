@@ -88,13 +88,11 @@ returns, as the refresh worker does.
 If a pre-aggregation build fails, Cube retries the warm-up up to 3 times. If it
 still fails, or doesn't finish within 24 hours, the new build isn't deployed.
 
-While the warm-up runs, users with the **Edit deployment** permission see the
-**Warming up pre-aggregations for build #N** notice on the **Status** page.
-**Resources & logs** shows **Pre-Aggregations warm up**, with the logs of the
-warm-up job. The notice goes away when the new build takes requests. If the
-warm-up fails or runs out of time, the new build isn't deployed, and the notice
-stays until about 24 hours after the new build is ready (see
-[Limitations](#limitations) and [Troubleshooting](#troubleshooting)).
+While the warm-up runs, the **Status** page shows the **Warming up
+pre-aggregations for build #N** notice, and **Resources & logs** shows
+**Pre-Aggregations warm up**, with the logs of the warm-up job. The notice goes
+away when the new build takes requests. If it stays, see
+[Troubleshooting](#the-new-build-doesnt-take-requests-after-pre-aggregation-warm-up).
 
 {/* TODO: screenshot — Status page with the Warming up pre-aggregations for build #N notice and the Pre-Aggregations warm up entry in Resources & logs */}
 
@@ -146,10 +144,6 @@ page, and the previous build keeps serving requests. Check **Resources & logs**:
   the new build takes requests. Until it builds them, queries that new or
   changed pre-aggregations would serve fail.
 
-If the notice is gone and **Pre-Aggregations warm up** shows the `Timeout`
-status, the warm-up may have failed rather than run out of time (see
-[Limitations](#limitations)).
-
 ### The new build doesn't take requests after data model warm-up {#the-new-build-doesnt-take-requests-after-data-model-warm-up}
 
 The previous build keeps serving requests, and the new API instances keep
@@ -167,8 +161,7 @@ request for each app ID, as without warm-up.
 - If a pre-aggregation warm-up fails, the **Warming up pre-aggregations for
   build #N** notice stays on the **Status** page until about 24 hours after the
   new build is ready. **Pre-Aggregations warm up** then shows the `Timeout`
-  status, even though the warm-up failed. To find out why it failed, read the
-  `warmup-job` logs of your [monitoring integration][ref-monitoring-integrations].
+  status, even though the warm-up failed.
 
 
 [ref-dedicated]: /admin/deployment/deployment-types#dedicated
