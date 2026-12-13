@@ -28,8 +28,6 @@ you can change them for this app. This page lists both, for when you
 | `cube` | The same data as promises: `cube.getReports()`, `cube.getReportData()` and `cube.getDimensionValues()`. |
 | `BaseCombobox`, `BaseTabs`, `atlas`, `topojson` | What the library's `Combobox`, `Tabs` and maps are built on. |
 
-The entry file renders the app with `createRoot`:
-
 ```js
 import { React, createRoot } from 'app/_cube.js';
 
@@ -42,7 +40,10 @@ createRoot(document.getElementById('root')).render(React.createElement(App));
 
 ## Read report data
 
-`useReportData(reportId, options)` returns one report of the app's workbook:
+`useReportData(reportId, options)` returns one report of the app's workbook.
+Pass the report's `id` from `useReports()`, which lists each report as
+`{ id, name, kind }`, or an ID from the message that
+[Add in chat][ref-add-in-chat] writes. It returns:
 
 - `status`: `IDLE` without a report ID, then `RUNNING`, `COMPLETED` or
   `ERRORED`;
@@ -103,8 +104,9 @@ report's data:
 - **One number:** a KPI card. **Two measures:** a scatter chart, or a combo
   chart when their units differ.
 
-It doesn't show the same report twice, and prefers a chart type the page
-doesn't use yet. When it sets a relative date range on a report, such as the
+It never draws a line over categories that have no order, and doesn't show
+the same report twice. When several chart types fit a question equally well,
+it picks one that the page doesn't use yet. When it sets a relative date range on a report, such as the
 last 30 days, it ends the range at today. It shows rows dated after today only
 when they belong in the app, such as a forecast. Ask for a chart type to
 override its choice.
@@ -154,8 +156,7 @@ example stores sized by their orders. Ask the agent for a map or a globe, for
 example "show revenue by country on a globe", or use the components in code:
 
 ```js
-import React from 'react';
-import { useReportData } from 'app/_cube.js';
+import { React, useReportData } from 'app/_cube.js';
 import { RegionMap } from 'app/components/RegionMap.js';
 
 const h = React.createElement;
@@ -252,8 +253,7 @@ Nobody can click a downloaded or delivered file, so an app can show more in it,
 such as every tab's content or every collapsed section. `useCapture()` returns
 `true` while Cube renders the app for a PNG or PDF file, and `false` otherwise.
 In a PDF, each element with the `data-app-page` attribute starts a new page, as
-each slide of a slide deck does. If a slide deck's PDF shows only its first
-slide, ask the agent to update the app's slide deck component.
+each slide of a slide deck does.
 
 ```js
 import { useCapture } from 'app/_cube.js';
@@ -294,13 +294,14 @@ import { useHostFilters } from 'app/_cube.js';
 ```
 
 A report that can't take a filter, such as one on a view without the filter's
-dimension, fails to load instead of showing unfiltered numbers. A filter that
+dimension, or a Python report, which the app reads from its last run, fails to load instead of showing unfiltered numbers. A filter that
 Cube can't read makes every report fail to load: its value isn't
 valid JSON, its name isn't in the `view.dimension` form, its `type` is unknown,
 or it has no `value` where its `type` needs one.
 
 [ref-apps]: /docs/explore-analyze/apps
 [ref-code]: /docs/explore-analyze/apps/code
+[ref-add-in-chat]: /docs/explore-analyze/apps#add-unused-reports
 [ref-problems]: /docs/explore-analyze/apps/code#find-and-fix-problems
 [ref-certified]: /docs/explore-analyze/apps#certified-workbooks
 [ref-embedded]: /docs/explore-analyze/apps#apps-in-embedded-analytics
