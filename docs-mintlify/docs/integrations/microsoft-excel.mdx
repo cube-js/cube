@@ -166,7 +166,9 @@ it needs a measure and a dimension on **Columns**. With measures on **Columns**,
 each measure gets its own total column. With measures on **Rows**, one total
 column covers them all.
 
-Row totals follow the same rules as column totals. With both switches on, the
+Row totals are computed like column totals: each comes from a separate query
+over the full result, measure filters don't apply, and calculations based on
+window functions get no total. With both switches on, the
 cell where the **Total** row and column meet holds the grand total of the whole
 result.
 
@@ -244,22 +246,22 @@ somewhere else first to keep them.
 ### Show applied filters on the sheet
 
 To show the filters behind the data on the sheet itself, turn on **Show applied
-filters in reports**. The add-in then adds a summary of active filters above the
-table and marks each filtered column with "(filtered)" in its header.
+filters in reports** in the [add-in settings](#change-add-in-settings). The
+add-in then adds a summary of active filters above the table and marks each
+filtered column with "(filtered)" in its header.
 
-An admin sets the default for everyone under **Admin → Settings → Spreadsheet
-add-ins**. It's off by default.
+Until you change that switch, it follows the default an admin sets for everyone
+under **Admin → Settings → Spreadsheet add-ins**. It's off by default.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bef9770f-903d-4544-924b-5f80f398c6e7/-/format/auto/-/quality/smart/excel-applied-filters-setting-light.png" alt="Spreadsheet add-ins section of the admin settings with the Show applied filters in reports switch" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/46b420ae-54cc-41a0-93f0-ceac38a73a7a/-/format/auto/-/quality/smart/excel-applied-filters-setting-dark.png" alt="Spreadsheet add-ins section of the admin settings with the Show applied filters in reports switch" />
 </Frame>
 
-You can override the admin's default for yourself in the
-[add-in settings](#change-add-in-settings). To override it for one exploration,
-wherever it's placed, set **Applied filters** on its **Display** tab to **Show**
-or **Hide**. To follow the default again, pick the **Default** option. Its label
-shows what the exploration inherits: **Default (show)** or **Default (hide)**. The control is
+To override your setting for one exploration, wherever it's placed, set
+**Applied filters** on its **Display** tab to **Show** or **Hide**. To follow
+the default again, pick the **Default** option. Its label shows what the
+exploration inherits: **Default (show)** or **Default (hide)**. The control is
 available once the exploration has filters. The exploration's choice wins over
 yours, and yours wins over the admin's default.
 
@@ -301,7 +303,8 @@ save, or clear a placement. It can read cells on the sheet and create, rename,
 or delete sheets. It can also organize your saved explorations into
 [folders][ref-folders]. Deleting a folder from chat removes only the folder: its
 contents move to the workspace root, and a folder with subfolders can't be
-deleted ([details][ref-deleting-folders]).
+deleted ([details][ref-deleting-folders]). You can run your team's
+[skills][ref-skills] here the same way as in Analytics Chat.
 
 <iframe
   width="100%"
@@ -339,8 +342,8 @@ the main sidebar or in a chat panel's **Chat history**, but the
 
 - A placement is anchored to a fixed cell. When you insert rows or columns above
   or to the left of it, the data moves but the anchor doesn't, so the next
-  refresh writes to the old cell. To fix it, select the data's new top-left
-  cell, open the exploration in the pane, and click **Move to selection** in the
+  refresh writes to the old cell. To fix it, open the exploration in the pane,
+  select the data's new top-left cell, and click **Move to selection** in the
   editor's **⋮** menu.
 
 
@@ -357,6 +360,7 @@ the main sidebar or in a chat panel's **Chat history**, but the
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
 [ref-workbook-totals]: /docs/explore-analyze/workbooks/querying-data#totals
 [ref-folders]: /docs/organize-content/folders
+[ref-skills]: /docs/explore-analyze/skills
 [ref-deleting-folders]: /docs/organize-content/folders#deleting-folders
 [ref-chats-history]: /admin/monitoring/chats-history
 [ref-analytics-chat-history]: /docs/explore-analyze/analytics-chat#history
