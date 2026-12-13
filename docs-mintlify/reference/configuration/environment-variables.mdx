@@ -260,9 +260,11 @@ model in these ways:
 
 ## `CUBEJS_CONCURRENCY`
 
-How many queries run at once on each data source, for each orchestrator ID,
-across all Cube instances that use the same value. It also sets this for
-pre-aggregation builds unless `CUBEJS_REFRESH_WORKER_CONCURRENCY` is set.
+How many queries run at once on the default data source, for each
+orchestrator ID, across all Cube instances that use the same value. It also
+sets this for pre-aggregation builds unless `CUBEJS_REFRESH_WORKER_CONCURRENCY`
+is set. With multiple data sources, set `CUBEJS_DS_<NAME>_CONCURRENCY` for each
+named data source.
 See [How many queries run on a data source at
 once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once).
 
@@ -273,9 +275,6 @@ once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-
 It can be also set as `concurrency` in the [`orchestrator_options` configuration
 option](/reference/configuration/config#orchestrator_options).
 
-To set the concurrency of pre-aggregation builds separately, use
-[`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency).
-
 ## `CUBEJS_REFRESH_WORKER_CONCURRENCY`
 
 How many pre-aggregation builds run at once on each data source for each
@@ -283,9 +282,9 @@ orchestrator ID, across all Cube instances that use the same value. See [How
 many queries run on a data source at
 once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once).
 
-| Possible Values | Default in Development       | Default in Production        |
-| --------------- | ---------------------------- | ---------------------------- |
-| A valid number  | Same as [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | Same as [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) |
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| A valid number  | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) (or `CUBEJS_DS_<NAME>_CONCURRENCY`) for the data source, then the driver's default | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) (or `CUBEJS_DS_<NAME>_CONCURRENCY`) for the data source, then the driver's default |
 
 ## `CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`
 
@@ -297,9 +296,9 @@ Note that this parameter doesn't override the overall refresh worker concurrency
 configured via the [`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency) environment variable, and
 it should be adjusted accordingly.
 
-| Possible Values                      | Default in Development | Default in Production |
-| ------------------------------------ | ---------------------- | --------------------- |
-| A valid number of concurrent queries | 10                     | 10                    |
+| Possible Values                      | Default in Development                                                       | Default in Production                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| A valid number of concurrent queries | The lowest pre-aggregation build queue concurrency (1 on the first refresh run) | The lowest pre-aggregation build queue concurrency (1 on the first refresh run) |
 
 ## `CUBEJS_CUBESTORE_HOST`
 
@@ -853,7 +852,13 @@ The path to a Unix socket that is used to connect to a data source, e.g.,
 
 ## `CUBEJS_DB_MAX_POOL`
 
-The maximum number of concurrent database connections to pool.
+The maximum number of connections in the data source driver's pool. Unless
+[`driver_factory`](/reference/configuration/config#driver_factory) returns
+options other than `type`, Cube computes the pool size itself, twice the sum of
+the query and pre-aggregation build queue concurrency, and passes it to the
+driver, which then ignores this variable. The Vertica driver reads this
+variable in every case. See [Connection
+pooling](/admin/connect-to-data/concurrency#connection-pooling).
 
 | Possible Values | Default in Development                      | Default in Production                       |
 | --------------- | ------------------------------------------- | ------------------------------------------- |

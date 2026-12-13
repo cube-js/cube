@@ -87,12 +87,15 @@ instance, scaling from one API instance to ten doesn't add load on the data
 source. For example, with
 [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency)
 set to 4 and no other concurrency settings, at most 4 queries and 4
-pre-aggregation builds run on each data source at once, for each
+pre-aggregation builds run on the default data source at once, for each
 orchestrator ID. This protects a data source with a
 connection or workload limit.
 
 The query queue takes its concurrency from `CUBEJS_CONCURRENCY`, then from
-the data source driver's default, then 5. The pre-aggregation build queue
+the data source driver's default, then 5. With
+[multiple data sources](/admin/connect-to-data/multiple-data-sources),
+`CUBEJS_CONCURRENCY` applies only to the default data source: set
+`CUBEJS_DS_<NAME>_CONCURRENCY` for each named one. The pre-aggregation build queue
 takes
 [`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency)
 first, and the same sources as the query queue when it isn't set. A

@@ -57,8 +57,8 @@ the refresh worker:
 
 | Environment variable | What it controls | Default |
 | --- | --- | --- |
-| [`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency) | How many pre-aggregation build queries run against a data source at once. | Same as [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) |
-| [`CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_queries_per_app_id) | How many pre-aggregations are built at once for each app ID, in a [multitenant][ref-multitenancy] deployment. | The lowest pre-aggregation queue concurrency (`CUBEJS_REFRESH_WORKER_CONCURRENCY`) |
+| [`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency) | How many pre-aggregation build queries run against a data source at once. | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) (or `CUBEJS_DS_<NAME>_CONCURRENCY`) for the data source, then the driver's default |
+| [`CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_queries_per_app_id) | How many pre-aggregations are built at once for each app ID, in a [multitenant][ref-multitenancy] deployment. | The lowest pre-aggregation build queue concurrency (1 on the first refresh run) |
 | [`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones) | The time zones to build pre-aggregations for. A pre-aggregation serves only queries in the time zone it was built for. | `UTC` |
 | [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema) | The schema that holds pre-aggregation tables. | `dev_pre_aggregations` in development mode, `prod_pre_aggregations` otherwise |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query to the data source, including a build query, can run. | `10m` |
