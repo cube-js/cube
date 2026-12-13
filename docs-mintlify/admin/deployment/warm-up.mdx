@@ -49,12 +49,18 @@ flowchart TB
   M -.->|over 15 minutes| X
 ```
 
+## Prerequisites
+
+- The **Edit deployment**
+  [permission](/admin/users-and-permissions/custom-roles#deployment-permissions),
+  to see the **Configuration flags** card and the warm-up notice on the
+  **Status** page.
+
 ## Turn on warm-up
 
 Go to the deployment's **Settings → Configuration**. In the **Configuration
 flags** card, turn on **Warm-up pre-aggregations before deploying API**,
-**Warm-up data model before deploying API**, or both, and click **Apply**. You
-need permission to change the deployment to see this card.
+**Warm-up data model before deploying API**, or both, and click **Apply**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/warm-up/configuration-flags-light.png" alt="Configuration flags in Settings → Configuration, including the Warm-up pre-aggregations and Warm-up data model toggles" />
@@ -82,13 +88,13 @@ returns, as the refresh worker does.
 If a pre-aggregation build fails, Cube retries the warm-up up to 3 times. If it
 still fails, or doesn't finish within 24 hours, the new build isn't deployed.
 
-While the warm-up runs, users who can change the deployment see the **Warming
-up pre-aggregations for build #N** notice on the **Status** page.
+While the warm-up runs, users with the **Edit deployment** permission see the
+**Warming up pre-aggregations for build #N** notice on the **Status** page.
 **Resources & logs** shows **Pre-Aggregations warm up**, with the logs of the
-warm-up job. The notice goes away when the new build takes requests. It also
-goes away when the warm-up fails or runs out of time, and then the new build
-isn't deployed. To tell which happened, check **Pre-Aggregations warm up** in
-**Resources & logs** (see [Troubleshooting](#troubleshooting)).
+warm-up job. The notice goes away when the new build takes requests. If the
+warm-up fails or runs out of time, the new build isn't deployed, and the notice
+stays until about 24 hours after the new build is ready (see
+[Limitations](#limitations) and [Troubleshooting](#troubleshooting)).
 
 {/* TODO: screenshot — Status page with the Warming up pre-aggregations for build #N notice and the Pre-Aggregations warm up entry in Resources & logs */}
 
