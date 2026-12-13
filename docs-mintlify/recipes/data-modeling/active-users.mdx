@@ -143,9 +143,9 @@ query time, see [Configurable rolling windows][ref-dynamic-rolling-windows].
 ## Query
 
 [Query][ref-query-format] the measures by `orders.created_at` with the `day`
-granularity. Rolling window measures need a time dimension with a granularity.
-Some data sources also need a date range, as the
-[`rolling_window` reference][ref-rolling-window] lists.
+granularity, so that each row holds one day's values. Some data sources also
+need a date range, as the [`rolling_window` reference][ref-rolling-window]
+lists.
 
 ```json
 {

@@ -245,9 +245,9 @@ in March. The data ends in March, so later cohorts have fewer columns.
 - The SQL truncates dates to months in UTC, and Cube converts `signup_month` to
   the query's [time zone][ref-timezone]. In a time zone behind UTC, such as
   `America/Los_Angeles`, each cohort shows up a month early: the January cohort
-  as December. In a time zone ahead of UTC, a user who signed up near the end of
-  a month can land in the previous month's cohort. Set `timezone` to `UTC` in
-  the query.
+  as December. In a time zone ahead of UTC, a user who signed up in the first
+  hours of a month, in that time zone, lands in the previous month's cohort.
+  Set `timezone` to `UTC` in the query.
 - The list of months comes from `page_views`, so a month in which no user
   viewed a page is missing from the grid. Users who signed up after the last
   month with page views have no rows and are left out of every cohort.
