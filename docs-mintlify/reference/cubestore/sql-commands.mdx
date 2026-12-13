@@ -25,8 +25,9 @@ mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
 The router listens on port `3306`, or the port set with `CUBESTORE_PORT`.
 `CUBESTORE_BIND_ADDR`, when set, replaces both the address and the port. Add
 `-P 13306` to reach the Cube Store that Cube Core starts in development mode.
-Cube Store doesn't check the user name or the password, so keep its port
-reachable only from your Cube deployment, as in
+Cube Store checks no user name or password on any of its ports, including the
+WebSocket port `3030` that Cube Core connects to. Let only your Cube deployment, and
+the hosts you run a MySQL client from, reach them, as in
 [Running in production][ref-cube-store-auth].
 
 Cube doesn't expose Cube Store's port, so a MySQL client can't reach it. In
@@ -45,7 +46,7 @@ When a query against a pre-aggregation is slow, run it with
 [`EXPLAIN ANALYZE`](#explain-analyze) and read its aggregate nodes, as
 [Reading a query plan](#reading-a-query-plan) describes. The other commands
 here show what Cube Store holds and what it is working on. They don't change
-its state; `DUMP` is the one that writes, to the router's local disk.
+its state, except `DUMP`.
 
 ### `information_schema.tables`
 
@@ -396,7 +397,9 @@ Cube sends the second group to run the queue:
 | `QUEUE RESULT_BLOCKING` | Waits up to `timeout` milliseconds for the result of the item with this queue id |
 
 In `QUEUE GET`, `CANCEL`, `HEARTBEAT`, `MERGE_EXTRA`, `ACK` and `RESULT`, `key`
-is the item's path, such as `'queries:7d01be'`, or its numeric queue id.
+is the item's path, such as `'queries:7d01be'`, or its queue id as a bare
+number, such as `QUEUE CANCEL 4`. A quoted id, such as `'4'`, is read as a path
+and matches nothing.
 `QUEUE ADD`, `ADD_AND_RETRIEVE` and `RETRIEVE` take the path only.
 
 ## Store maintenance and recovery
@@ -428,7 +431,7 @@ SYS METASTORE TRUNCATE;
 | --- | --- |
 | `HEALTHCHECK` | Returns an empty result when the metastore can be read, and an error otherwise |
 | `COMPACTION` | Runs a RocksDB compaction of the metastore now |
-| `SET_CURRENT` | Rolls the metastore back to a snapshot from [`system.snapshots`](#system-tables). Run it with the snapshot's id, then restart the router with its local metastore removed. A router that keeps its local metastore ignores the snapshot. The router also stops uploading newer snapshots |
+| `SET_CURRENT` | Rolls the metastore back to a snapshot from [`system.snapshots`](#system-tables). Run it with the snapshot's `id`, then stop the router, delete the `metastore` directory in its data directory (`CUBESTORE_DATA_DIR`, `.cubestore/data` in its working directory by default), and start it again. A router that keeps that directory ignores the snapshot. Until the restart, the router uploads no newer snapshots |
 | `TRUNCATE` | Erases the whole metastore, so Cube Store no longer knows any pre-aggregation table, and queries to them fail until they're built again |
 
 `SYS METASTORE TRUNCATE` deletes the keys of the store as one range, without
