@@ -312,8 +312,10 @@ example uses. For Snowflake, set the config's **Target env var** to
 config and set up the deployment as the [GCP guide][ref-gcp-bigquery] shows.
 [Shared deployments][ref-deployment-types] and
 [staging and development environments][ref-environments] have no refresh
-worker, so there a user's query builds a missing pre-aggregation with that
-user's token.
+worker, so there a user's query builds a missing or stale pre-aggregation with
+that user's token. All environments of a deployment share pre-aggregation
+tables, so the production environment can serve a table that a user's query
+built in another environment.
 
 Queries served from pre-aggregations don't reach the data source, so its
 per-user policies don't apply to them. Such a query returns the data the
