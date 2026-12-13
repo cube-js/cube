@@ -394,6 +394,16 @@ The **Agents** page in Admin lists the agents of the deployment you pick, with
 each one's space. Use it to check what an agent runs with, to link an agent
 created before its configuration, and to delete an agent.
 
+The [Cube CLI](/reference/cli) lists the same agents. Pass the deployment ID:
+
+```bash
+cube agents list 42
+```
+
+It prints each agent's ID, name, entry and space. An agent with an empty
+**CONFIG** column isn't linked to an entry (see
+[Link an existing agent to the configuration](#link-an-existing-agent-to-the-configuration)).
+
 {/* TODO: screenshot — Agents page in Admin with the deployment picker, the Import from YAML status line, and the agents table with Name, Deployment and Agent space columns */}
 
 ### Check an agent's settings {#check-an-agents-settings}
@@ -421,15 +431,16 @@ data model, where you change them.
 In the **Agents** list, an agent whose entry is gone from the configuration is
 marked **(misconfigured)**. Restore the entry, or delete the agent.
 
-{/* TODO: screenshot — An agent's page in Admin with the General, Configuration, Semantic model, Analytics Chat suggestions, Chat API and Danger zone sections */}
+{/* TODO: screenshot — An agent's page in Admin with the General section (Agent config picker), Configuration, Semantic model, Analytics Chat suggestions, Chat API and Danger zone sections */}
 
 ### Link an existing agent to the configuration
 
-An agent whose page shows **None** under **Agent config** isn't linked to any
-entry, such as an agent created before its deployment had an `agents` entry. To configure it as code and keep
-its chats, add an entry for it, then pick that entry under **Agent config** on
-the agent's page. The agent then reads its settings from the entry. You can
-link an agent once: after that, the picker is locked.
+On the agent's page, **Agent config** in the **General** section shows **None**
+when the agent isn't linked to any entry, such as an agent created before its
+deployment had an `agents` entry. To configure it as code and keep its chats,
+add an entry for it, then pick that entry under **Agent config**. The agent
+then reads its settings from the entry. You can link an agent once: after
+that, the picker is locked.
 
 ### Delete an agent
 
