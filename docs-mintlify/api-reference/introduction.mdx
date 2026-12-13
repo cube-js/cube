@@ -1,28 +1,33 @@
 ---
 title: Introduction
-description: Cube's HTTP APIs — query your data with the Core Data API, stream agent conversations with the Chat API, and manage Cube with the Platform API.
+description: Cube's HTTP APIs — query your data with the REST (JSON) API, stream agent conversations with the Chat API, and manage Cube with the Platform API.
 ---
 
-Cube exposes three HTTP API families:
+This reference covers three HTTP APIs:
 
 | API | What it's for | Authentication |
 | --- | --- | --- |
-| **Core Data API** | Query your data model over HTTP — run queries (`/v1/load`) and read metadata (`/v1/meta`) | Cube API token (a JWT) sent **directly** in the `Authorization` header — no prefix |
-| **Chat API** | Stream conversations with Cube AI agents (`/chat/stream-chat-state`) | Cube API key with the **`Api-Key`** prefix in `Authorization`, or a [Cube token](/reference/embed-apis/chat-api#cube-token-authentication) (a JWT with the `chat` scope) in `X-Cube-Auth-Token` |
-| **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | **`Bearer`** prefix for REST and SCIM 2.0 |
+| **REST (JSON) API** | Query your data model over HTTP — run queries (`/v1/load`, `/v1/cubesql`) and read metadata (`/v1/meta`). It's one of the [Core Data APIs](/reference/core-data-apis). | Cube API token (a JWT) in the `Authorization` header, alone or with a `Bearer` prefix |
+| **Chat API** | Stream conversations with agents (`/chat/stream-chat-state`) | Cube API key with the `Api-Key` prefix in `Authorization`, or a [Cube token](/reference/embed-apis/chat-api#cube-token-authentication) (a JWT with the `chat` scope) in `X-Cube-Auth-Token` |
+| **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | API key or OAuth access token with the `Bearer` prefix in `Authorization`; SCIM 2.0 endpoints take a SCIM token the same way |
 
-The [Authentication](/api-reference/authentication) page details the Platform and SCIM schemes. The Core Data
-API and the Chat API document their headers on their own reference pages, such as
+The [Authentication](/api-reference/authentication) page details the Platform and SCIM schemes. The REST
+(JSON) API and the Chat API document their headers on their own reference pages:
+[REST (JSON) API authentication](/reference/core-data-apis/rest-api#authentication) and
 [Chat API authentication](/reference/embed-apis/chat-api#authentication).
 
 ## Available endpoints
 
-Copy the exact host from the Cube interface where noted. Only HTTPS is accepted. Each endpoint's API
-reference entry shows the header it takes.
+Each API below starts with its base URL and where to copy it from. Only HTTPS is accepted. Each
+endpoint's API reference entry shows the header it takes.
 
-### Core Data API
+### REST (JSON) API
 
-Base URL — your deployment's data API host (the `/cubejs-api` base path is configurable):
+Base URL — your deployment's REST (JSON) API endpoint without the trailing `/v1`. Copy the
+**Endpoint** from the **REST API** tab of **Settings → API credentials**: it belongs to the
+[environment you're in](/admin/deployment/environments#find-an-environments-endpoints). The
+`/cubejs-api` base path is [configurable](/reference/core-data-apis/rest-api#base-path).
+Send a Cube API token in the `Authorization` header.
 
 ```text
 https://{deployment}.{region}.cubecloudapp.dev/cubejs-api
@@ -36,7 +41,8 @@ https://{deployment}.{region}.cubecloudapp.dev/cubejs-api
 
 ### Chat API
 
-The [Chat API reference](/reference/embed-apis/chat-api) explains how to use it.
+Use the Chat API to put Cube's agents in your own app. The
+[Chat API reference](/reference/embed-apis/chat-api) explains how to use it.
 
 Base URL — your agent's Chat API URL (copy it from **Admin → Agents → Chat API URL**)
 without the trailing `/chat/stream-chat-state`:
@@ -45,10 +51,10 @@ without the trailing `/chat/stream-chat-state`:
 https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}
 ```
 
-To talk to a deployment's Auto agent, or to its default agent when an admin has
-turned Auto off, use the **Endpoint** from the deployment's **Settings → API
-credentials → Chat API** tab with a Cube token, without the trailing
-`/chat/stream-chat-state`:
+The deployment's URL reaches its Auto agent, or its default agent when an admin
+has turned Auto off. Copy the **Endpoint** from the deployment's **Settings → API
+credentials → Chat API** tab, without the trailing `/chat/stream-chat-state`. It
+accepts only a Cube token:
 
 ```text
 https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}
@@ -67,15 +73,25 @@ Base URL — your account host:
 https://{accountName}.cubecloud.dev
 ```
 
-Endpoints live under three path prefixes on that host, all taking the same token:
+Endpoints live under three path prefixes on that host, all authenticated with the `Bearer` prefix
+([Authentication](/api-reference/authentication)):
 
 | Prefix | What it covers |
 | --- | --- |
 | `/api/v1/…` | Management of deployments, workspace content, users, policies, and embedding |
-| `/build/api/v1/…` | Data model authoring — files, uploads, dev mode, and branches. Routed to the build workers that own a deployment's data model. |
+| `/build/api/v1/…` | Data model authoring — files, uploads, dev mode, and branches |
 | `/api/scim/v2/…` | SCIM 2.0 user and group provisioning |
 
 Resources by entity:
+
+<Note>
+
+Automations replace notifications, report deliveries, and scheduled tasks. Creating one of those,
+or changing it in any way except pausing it, returns `403`. Each endpoint's entry says what still
+works on existing items. To schedule new work, create an
+[automation](/docs/explore-analyze/automations/create).
+
+</Note>
 
 {/* AUTOGEN:platform-endpoints START — generated by scripts/extract-api.mjs; do not edit by hand */}
 
@@ -102,7 +118,7 @@ Resources by entity:
 | [Dashboard Exports](/api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf) | `/api/v1/deployments/{deploymentId}/dashboard-exports` | v1 |
 | [Notifications](/api-reference/notifications/list-scheduled-notifications) | `/api/v1/deployments/{deploymentId}/notifications` | v1 |
 | [Email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups) | `/api/v1/email` | v1 |
-| [Automations](/api-reference/automations/list-automation-runs) | `/api/v1/deployments/{deploymentId}/*` | v1 |
+| [Automations](/api-reference/automations/list-automations) | `/api/v1/deployments/{deploymentId}/*` | v1 |
 | [Automation Capabilities](/api-reference/automation-capabilities/get-automation-run-capabilities) | `/api/v1/deployments/{deploymentId}/automation-capabilities` | v1 |
 | [Automation Run Files](/api-reference/automation-run-files/list-an-automation-runs-files) | `/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files` | v1 |
 | [Automation Settings](/api-reference/automation-settings/get-automation-settings) | `/api/v1/automation-settings` | v1 |
@@ -139,13 +155,13 @@ Resources by entity:
 
 ## Client libraries
 
-### Core Data API
+### REST (JSON) API
 
-Query the Core Data API from JavaScript or TypeScript with Cube's JS client,
-[`@cubejs-client/core`](https://www.npmjs.com/package/@cubejs-client/core), which
-also ships React, Vue, and Angular bindings and a WebSocket transport for
-real-time updates. See the [JavaScript SDK](/reference/javascript-sdk) reference
-for full usage.
+Query the REST (JSON) API from JavaScript or TypeScript with Cube's JS client,
+[`@cubejs-client/core`](https://www.npmjs.com/package/@cubejs-client/core).
+React, Vue, and Angular bindings and a WebSocket transport for real-time updates
+are separate packages. See the [JavaScript SDK](/reference/javascript-sdk)
+reference for full usage.
 
 ```bash
 npm install @cubejs-client/core

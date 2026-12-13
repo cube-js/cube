@@ -153,6 +153,12 @@ const RESOURCE_PATH_OVERRIDES = {
   },
 };
 
+// The intro table links each tag to its first operation. These tags link to the
+// operation their guides link to instead, by summary.
+const LINK_SUMMARY_OVERRIDES = {
+  Automations: 'List automations',
+};
+
 // The v1 REST API, on both path families it is served under: /api/v1/… on the
 // main console-server pods, and /build/api/v1/… routed to the build pods (which
 // own the data-model / dev-mode / upload surface). Same host, same Bearer token.
@@ -1011,6 +1017,14 @@ if (previewExcludedCount) {
 // better in the table. Both resolve; this just avoids `%2F` in the docs source.
 function linkSummaryForTag(tag) {
   const summaries = summariesForTag[tag] || [''];
+  const preferred = LINK_SUMMARY_OVERRIDES[tag];
+  if (preferred) {
+    if (!summaries.includes(preferred)) {
+      console.error(`Aborting: LINK_SUMMARY_OVERRIDES entry for ${tag} names no operation ("${preferred}").`);
+      process.exit(1);
+    }
+    return preferred;
+  }
   return summaries.find((s) => !kebab(s).includes('%')) ?? summaries[0];
 }
 
