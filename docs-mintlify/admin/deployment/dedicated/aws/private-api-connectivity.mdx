@@ -164,10 +164,9 @@ alongside path-based routing.
 
 Put a TLS-terminating proxy in front of the HTTP VPC endpoint: it presents your
 certificate for your hostname, such as `cube.example.com`, and opens a new TLS
-connection to the endpoint on port 443. Cube's ingress has no certificate for
-your hostname, so the proxy can't pass your clients' TLS through. Point your
-SQL hostname straight at the SQL VPC endpoint: a TLS-terminating proxy in front
-of the SQL API breaks the connection.
+connection to the endpoint on port 443, because Cube's certificates don't cover
+your hostname. Point your SQL hostname straight at the SQL VPC endpoint: a
+TLS-terminating proxy in front of the SQL API breaks the connection.
 
 The steps below use an internal Network Load Balancer (NLB), with the AWS
 console and the AWS CLI v2. Run the CLI with credentials for the account that
@@ -363,8 +362,7 @@ API calls: the browser sends them to Cube, and Cube forwards them to your
 region. There, your users need neither the VPN nor the Chrome permission to use
 the Cube UI at your account's URL. Everything else still connects to your
 hostnames over your VPC endpoints: your applications, BI tools, SQL clients and
-embedded analytics. So you still set the hostnames in Cube, for Semantic Layer
-Sync and the API credentials.
+embedded analytics.
 
 You can tell such a region by the deployment's **Settings → General** page: the
 **Cube Network** switch is on and locked, with the note **Cube Network is
@@ -430,13 +428,17 @@ curl -v https://cube.example.com/deployment/<deployment-slug>/livez
 psql "host=sql.cube.example.com port=5432 user=<user> dbname=<database> sslmode=require" -c "select 1;"
 ```
 
-Then open a dashboard in the Cube UI from a laptop on the VPN.
+Then, from a laptop on the VPN, open a dashboard in the Cube UI and a page of
+your application with embedded analytics.
 
 ## Turn off the public endpoints
 
-Once your applications, BI tools and the Cube UI work over PrivateLink, you can
-ask [Cube support][ref-support] to turn off the public HTTP and SQL API
-endpoints of your region.
+Once every client that connects to your hostnames works over PrivateLink, you
+can ask [Cube support][ref-support] to turn off the public HTTP and SQL API
+endpoints of your region. These clients are your applications, BI tools and SQL
+clients, embedded analytics, and the Cube UI unless
+[Cube Network is required](#regions-where-cube-network-is-required) in your
+region.
 
 ## Troubleshooting
 
@@ -445,13 +447,8 @@ endpoints of your region.
 If charts, the Semantic Model IDE or other views with data show **Can't reach
 the Cube API** while `curl` from your VPC works, the user's browser can't reach
 your HTTP hostname. The problem is on the path from the user's machine to the
-VPC endpoint. If `curl` from your VPC fails too, the problem is between the VPC
-and the endpoint. If `curl` can't resolve the host, check that your DNS record
-resolves in that VPC: with a Route 53 private hosted zone, that the zone is
-associated with the VPC. If it times out, see
-[Connections hang although the hostname resolves](#connections-hang-although-the-hostname-resolves).
-If it reports a certificate error, check the certificate as described under
-*Open that URL in a new browser tab* below.
+VPC endpoint. If `curl` from your VPC fails too, see
+[`curl` from your VPC fails](#curl-from-your-vpc-fails) first.
 
 In a region where [Cube Network is required](#regions-where-cube-network-is-required),
 the Cube UI doesn't connect to your hostnames, so these steps don't apply to it.
@@ -516,6 +513,19 @@ subnet in at least one of them. If none of your subnets is in one, ask
 `use1-az2`. Zone names, such as `us-east-1a`, map to different zones in each
 AWS account, so use the IDs. Then add a subnet in one of these zones to your
 VPC, attach the endpoint to it, and route traffic from your other zones to it.
+
+### `curl` from your VPC fails {#curl-from-your-vpc-fails}
+
+The problem is between your VPC and the VPC endpoint:
+
+- **`curl` can't resolve the host:** check that the record is in a zone that
+  your VPC uses. With a Route 53 private hosted zone, check that the zone is
+  associated with the VPC.
+- **`curl` times out:** see
+  [Connections hang although the hostname resolves](#connections-hang-although-the-hostname-resolves).
+- **`curl` reports a certificate error:** with option A, check that the private
+  zone is for `<cube-region>.cubecloudapp.dev`. With option B, check that your
+  proxy presents a certificate for your HTTP hostname.
 
 ### Connections hang although the hostname resolves
 
