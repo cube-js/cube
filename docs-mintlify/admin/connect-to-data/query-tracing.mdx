@@ -17,7 +17,8 @@ to `true`:
 CUBEJS_SQL_INCLUDE_TRACE_ID=true
 ```
 
-Cube then appends the comment to each query it sends to your data source:
+Cube then appends the comment to each query that fetches the result of an API
+request (see [Which queries are tagged](#which-queries-are-tagged)):
 
 ```sql
 SELECT ...
@@ -60,14 +61,15 @@ To trace a query back to a request in your own application, send your own
 identifier in the `x-request-id` or `traceparent` header of a
 [REST (JSON) API](/reference/core-data-apis/rest-api) or
 [GraphQL API](/reference/core-data-apis/graphql-api) request, or as the
-`requestId` of a WebSocket message. Without one, Cube generates a random
-identifier.
+`requestId` of a [WebSocket](/reference/core-data-apis/rest-api#websocket-transport)
+message. Without one, Cube generates a random identifier.
 
-From a header, Cube uses the identifier without its `-span-<n>` suffix as the
-`trace_id`. So all requests of one interaction, such as the retries of a query
-that returns `Continue wait`, share one `trace_id`. If you send both headers,
-Cube uses `x-request-id`. Cube uses a WebSocket `requestId` as the `trace_id`
-unchanged.
+If an identifier from a header ends in `-span-<n>`, as in the
+[request ID format][ref-request-id-rules], Cube drops that suffix and uses the
+rest as the `trace_id`. So all requests of one interaction, such as the retries
+of a query that returns `Continue wait`, share one `trace_id`. If you send both
+headers, Cube uses `x-request-id`. Cube uses a WebSocket `requestId` as the
+`trace_id` unchanged.
 
 The identifier must follow the
 [request ID rules][ref-request-id-rules], or Cube rejects the request. For

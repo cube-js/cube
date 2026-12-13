@@ -36,9 +36,6 @@ Cube sets the concurrency of a data source from its kind:
 
 Each [data source's page][ref-data-sources] lists its default.
 
-Keep the default unless you know that your data source can run more queries at
-once, or you need to keep its load down.
-
 ## Change the concurrency {#data-source-concurrency}
 
 Set [`CUBEJS_CONCURRENCY`][ref-env-concurrency] to the number of queries the
@@ -83,6 +80,11 @@ than `type` changes this. The driver then takes `maxPoolSize`, then
 [`CUBEJS_DB_MAX_POOL`][ref-env-max-pool], then its own default (8 for Postgres
 and MySQL, 10 for ClickHouse), whatever the concurrency. With such a
 `driver_factory`, return `maxPoolSize` whenever you raise the concurrency.
+
+[Vertica][ref-vertica] is the exception: when
+[`CUBEJS_DB_MAX_POOL`][ref-env-max-pool] is set, it sets the pool size of
+every Vertica data source, ahead of `maxPoolSize` and the concurrency. The
+Vertica driver ignores the variable with a data source prefix.
 
 To set the pool size yourself, return `maxPoolSize` from
 [`driver_factory`][ref-driver-factory]:
@@ -150,9 +152,9 @@ on another tenant's database.
 
 ## Limitations
 
-- [`CUBEJS_DB_MAX_POOL`][ref-env-max-pool] has no effect unless
-  `driver_factory` returns options other than `type`. Return `maxPoolSize`
-  from `driver_factory` instead.
+- Except on Vertica, [`CUBEJS_DB_MAX_POOL`][ref-env-max-pool] has no effect
+  unless `driver_factory` returns options other than `type`. Return
+  `maxPoolSize` from `driver_factory` instead.
 - With a separate pre-aggregation connection, you can change the pool size
   only through the concurrency, because a custom `driver_factory` replaces
   that connection.
