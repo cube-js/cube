@@ -18,6 +18,7 @@ import {
 
 import { CubejsServerCore } from './server';
 import { CompilerApi } from './CompilerApi';
+import type { OrchestratorApi } from './OrchestratorApi';
 import { RequestContext } from './types';
 
 export interface ScheduledRefreshOptions {
@@ -81,6 +82,11 @@ type RefreshQueryBody = {
 type PartitionsWithDependencies = {
   dependencies: PreAggregationDescription[],
   partitions: PreAggregationDescription[],
+};
+
+type ManualBuildPreAggregation = {
+  preAggregation: { preAggregation?: { refreshGroup?: string | string[] } },
+  partitionsWithDependencies: PartitionsWithDependencies[],
 };
 
 type JobedPreAggregation = {
@@ -1081,7 +1087,10 @@ export class RefreshScheduler {
       // Not awaited, as after build jobs: checking a whole group takes a while
       this.updateRefreshGroupsOfBuild(context, queryingOptions.timezones, preAggregations);
     }).catch(e => {
-      if (e.error !== 'Continue wait') {
+      if (e.error === 'Continue wait') {
+        // The builds go on in the queue, and nobody asks again: check the group once they leave it
+        this.updateRefreshGroupsAfterQueue(context, orchestratorApi, queryingOptions.timezones, preAggregations);
+      } else {
         this.serverCore.logger('Manual Build Pre-aggregations Error', {
           error: e.error || e.stack || e.toString(),
           securityContext: context.securityContext,
@@ -1100,6 +1109,17 @@ export class RefreshScheduler {
     return true;
   }
 
+  // How often, and for how long, a manual build that outlasts the wait is watched in the queue
+  protected buildQueuePollInterval = 5000;
+
+  protected buildQueueTimeout = 60 * 60 * 1000;
+
+  protected refreshGroupsOfBuild(preAggregations: ManualBuildPreAggregation[]): string[] {
+    return R.uniq(preAggregations.flatMap(
+      ({ preAggregation }) => ([] as string[]).concat(preAggregation.preAggregation?.refreshGroup || [])
+    ));
+  }
+
   /**
    * Records the tables of the refresh groups of manually built pre-aggregations, as finished build
    * jobs do: a deployment without a refresh worker builds them this way alone. Logs errors.
@@ -1107,11 +1127,9 @@ export class RefreshScheduler {
   protected async updateRefreshGroupsOfBuild(
     context: RequestContext,
     timezones: string[],
-    preAggregations: { preAggregation: { preAggregation?: { refreshGroup?: string | string[] } } }[],
+    preAggregations: ManualBuildPreAggregation[],
   ): Promise<void> {
-    const refreshGroups = R.uniq(preAggregations.flatMap(
-      ({ preAggregation }) => ([] as string[]).concat(preAggregation.preAggregation?.refreshGroup || [])
-    ));
+    const refreshGroups = this.refreshGroupsOfBuild(preAggregations);
     if (!refreshGroups.length) {
       return;
     }
@@ -1125,6 +1143,45 @@ export class RefreshScheduler {
         requestId: context.requestId,
       });
     }
+  }
+
+  /**
+   * Checks the refresh groups of a manual build that outlasted the wait once its queries, which
+   * carry its request ID, leave the queue of every data source it builds in.
+   */
+  protected async updateRefreshGroupsAfterQueue(
+    context: RequestContext,
+    orchestratorApi: OrchestratorApi,
+    timezones: string[],
+    preAggregations: ManualBuildPreAggregation[],
+  ): Promise<void> {
+    if (!this.refreshGroupsOfBuild(preAggregations).length) {
+      return;
+    }
+
+    const dataSources = R.uniq(preAggregations.flatMap(({ partitionsWithDependencies }) => (
+      partitionsWithDependencies.flatMap(({ partitions, dependencies }) => (
+        dependencies.concat(partitions).map(({ dataSource }) => dataSource || 'default')
+      ))
+    )));
+
+    try {
+      for (const deadline = Date.now() + this.buildQueueTimeout; Date.now() < deadline;) {
+        await pausePromise(this.buildQueuePollInterval);
+        const queues = await Promise.all(dataSources.map(dataSource => orchestratorApi.getPreAggregationQueueStates(dataSource)));
+        if (!queues.flat().some(({ query }) => query?.requestId === context.requestId)) {
+          break;
+        }
+      }
+    } catch (e: any) {
+      this.serverCore.logger('Refresh Group Snapshot Error', {
+        error: e.stack || e.toString(),
+        securityContext: context.securityContext,
+        requestId: context.requestId,
+      });
+    }
+
+    await this.updateRefreshGroupsOfBuild(context, timezones, preAggregations);
   }
 
   /**

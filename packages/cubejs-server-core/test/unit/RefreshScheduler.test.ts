@@ -626,6 +626,8 @@ const assertSecurityContext = (securityContext: unknown, skipAssertSecurityConte
 class TestRefreshScheduler extends RefreshScheduler {
   public declare readonly refreshGroupSnapshotUpdatedAt: LRUCache<string, number>;
 
+  public declare buildQueuePollInterval: number;
+
   public static readonly chainsOf: typeof RefreshScheduler.partitionChains = RefreshScheduler.partitionChains;
 
   public updateRefreshGroupSnapshots(...args: Parameters<RefreshScheduler['updateRefreshGroupSnapshots']>) {
@@ -1473,14 +1475,19 @@ cubes:
     });
   });
 
-  test('A manual build records the tables of its refresh group', async () => {
+  test('A manual build that outlasts the wait records the tables of its refresh group once it ends', async () => {
     process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
     const { refreshScheduler, mockDriver, serverCore, compilerApi } = setupScheduler({
       repository: repositoryWithRefreshGroup,
       skipAssertSecurityContext: true,
     });
+    refreshScheduler.buildQueuePollInterval = 100;
     const ctx = { authInfo: {}, securityContext: {}, requestId: 'refresh-group-manual-build' };
     mockDriver.refreshKeyValues = { group_version: 1, daily_version: 1, total_version: 1 };
+    // Longer than continueWaitTimeout (1s), so the request returns while the table builds, and
+    // shorter than the queue's executionTimeout (2s)
+    mockDriver.slowQueryPattern = /CREATE TABLE stb_pre_aggregations\.returns_total/;
+    mockDriver.slowQueryDelay = 1500;
 
     const preAggregations = (await serverCore.getOrchestratorApi(ctx)).getQueryOrchestrator().getPreAggregations();
     const snapshot = async () => {
@@ -1497,24 +1504,19 @@ cubes:
         return done;
       });
 
-    for (let i = 0; ; i++) {
-      try {
-        await refreshScheduler.buildPreAggregations(ctx, {
-          timezones: ['UTC'],
-          preAggregations: [{ id: 'Orders.daily' }, { id: 'Returns.total' }],
-          forceBuildPreAggregations: false,
-          throwErrors: true,
-        });
-        break;
-      } catch (e) {
-        if ((<{ error: string }>e).error !== 'Continue wait' || i === 100) {
-          throw e;
-        }
-      }
+    // As the Build button calls it: once, without waiting for the build
+    expect(await refreshScheduler.buildPreAggregations(ctx, {
+      timezones: ['UTC'],
+      preAggregations: [{ id: 'Orders.daily' }, { id: 'Returns.total' }],
+      forceBuildPreAggregations: false,
+    })).toBe(true);
+    for (let i = 0; !updates.length && i < 100; i++) {
+      await mockDriver.delay(100);
     }
     await Promise.all(updates);
 
-    // One check for the group, as the build ends, not one per partition
+    // One check for the group, once the build ends
+    expect(mockDriver.tables.some(t => t.includes('returns_total'))).toBe(true);
     expect(update.mock.calls.map(args => args.slice(1))).toEqual([[['UTC'], ['Orders.etl']]]);
     const recorded = (await snapshot())!;
     expect(recorded.refreshKeyValues).toEqual([[{ refresh_key: 1 }]]);
