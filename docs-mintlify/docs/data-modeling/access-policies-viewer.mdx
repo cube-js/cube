@@ -57,7 +57,7 @@ The list has one row per group that an access policy names:
 | --- | --- |
 | **Group** | The group a policy names. A policy for `group: "*"`, which applies to every user, shows as **All groups**. |
 | **Policies** | How many cubes and views have a policy for this group. Hover the number to see their names. |
-| **Default policy** | How many cubes and views this group gets with no policy of its own: the ones with an **All groups** policy but none for this group, and the ones with no access policy at all. Every user can query a cube with no access policy in full. A view with none is still limited by the access policies of the cubes it reads from. Hover the number to see their names. |
+| **Default policy** | How many cubes and views this group gets with no policy of its own: the ones with an **All groups** policy but none for this group, and the ones with no access policy at all. Every user can query a cube with no access policy in full. A view with none exposes all its members, but the row filters and masking of the cubes behind it still apply, and a cube that has policies but none for the user denies the query. Hover the number to see their names. |
 
 To find the cubes and views that nobody wrote a policy for, hover **Default
 policy** on the **All groups** row. If there's no **All groups** row, any row's
@@ -65,8 +65,10 @@ policy** on the **All groups** row. If there's no **All groups** row, any row's
 group, groups with no matching policy can't query it.
 
 A group that no policy names has no row. Its members get the **All groups**
-policies and the cubes and views with no access policy, and through such a
-view only what the policies of the cubes behind it allow.
+policies and the cubes and views with no access policy. Through a view with no
+access policy, they can query every member of the view. The **All groups** row
+filters and masking of the cubes behind it still apply, and a cube that has
+policies but no **All groups** one denies the query.
 
 If no cube or view in the data model has an access policy, the list is empty.
 
