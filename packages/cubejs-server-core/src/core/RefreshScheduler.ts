@@ -1198,6 +1198,7 @@ export class RefreshScheduler {
         await pausePromise(this.manualBuildQueuePollInterval);
 
         let queuedTableNames: Set<string> | null = null;
+
         try {
           const queues = await Promise.all(dataSources.map(dataSource => orchestratorApi.getPreAggregationQueueQueryDefs(dataSource)));
           queuedTableNames = new Set(queues.flat().map(({ query }) => query?.newVersionEntry?.table_name));
@@ -1217,7 +1218,8 @@ export class RefreshScheduler {
         ended.forEach(endedBuild => builds.splice(builds.indexOf(endedBuild), 1));
 
         if (ended.length) {
-          await this.updateRefreshGroupsOfBuild(context, timezones, ended.flatMap(endedBuild => endedBuild.preAggregations));
+          // Not awaited, so a check waiting for a group's lock doesn't hold up the other builds
+          this.updateRefreshGroupsOfBuild(context, timezones, ended.flatMap(endedBuild => endedBuild.preAggregations));
         }
       }
     } finally {

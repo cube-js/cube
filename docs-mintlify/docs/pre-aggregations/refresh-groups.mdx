@@ -241,9 +241,10 @@ current for the group's recorded `watermark`.
 ## Keep the group's record without a refresh worker
 
 Without a refresh worker, as on a Shared deployment, only builds you start
-check the group. **Build all** and **Build N selected** build one
-pre-aggregation, so when a new `watermark` value rebuilds several
-pre-aggregations of the group, click **Build all** on each of them.
+check the group. After each load that changes the group's `watermark` value,
+click **Build all** on each pre-aggregation of the group that the new value
+rebuilds (see [When partitions are rebuilt](#when-partitions-are-rebuilt)).
+**Build all** and **Build N selected** build one pre-aggregation at a time.
 
 Pick each time zone and each security context your queries use, as their
 records can differ (see [Which tables queries read](#which-tables-queries-read)).
@@ -306,8 +307,9 @@ check it again.
 ## Limitations
 
 - A build that you start with **Build all** or **Build N selected** checks the
-  group within an hour of starting, even when it's still running. If it takes
-  longer, [trigger a build
+  group within an hour of starting, while the deployment keeps running. If the
+  build takes longer, or the deployment suspends or restarts before it finishes,
+  [trigger a build
   job](/reference/core-data-apis/rest-api/reference#triggering-jobs) with
   `"force": false` once it finishes, and request its status, so that Cube checks
   the group.
