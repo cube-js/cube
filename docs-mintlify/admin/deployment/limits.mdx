@@ -42,8 +42,9 @@ deployment][ref-multi-cluster].
 ### Cube Store workers {#number-of-cube-store-workers}
 
 This is the highest number of [Cube Store workers][ref-scalability-cube-store]
-you can choose for a deployment. A Shared deployment always runs 2 workers. On
-the Enterprise plan, 32 workers are available in select regions: [contact
+you can choose for a deployment. A Shared deployment always runs 2 workers.
+On the Free plan, upgrade to [another plan][ref-pricing] for more. On the
+Enterprise plan, 32 workers are available in select regions: [contact
 us][cube-contact-us] for details.
 
 ### Clusters per Multi-cluster deployment
@@ -167,13 +168,9 @@ You exceeded your Cube Store cluster queries rate limit. Please consider using m
 You exceeded your Cube Store cluster cache & queue rate limit. Please consider using multi-cluster deployment.
 ```
 
-As with data processing, all clusters of a [Multi-cluster
-deployment][ref-multi-cluster] share these quotas, even though the errors
-suggest adding clusters. To get more headroom, turn on [Multi-router Cube
-Store][ref-multi-router], which gives each router id its own quotas. It needs a
-Multi-cluster deployment, available on the Premium plan and above: on another
-deployment type, [switch][ref-switch-type] to Multi-cluster first, and upgrade
-your [plan][ref-pricing] if you need to.
+As with [data processing](#cube-store-data-processing), all clusters of a
+[Multi-cluster deployment][ref-multi-cluster] share these quotas, and
+[Multi-router Cube Store][ref-multi-router] gives each router id its own.
 
 ## Pre-aggregation storage per Cube Store worker {#pre-aggregation-storage}
 
@@ -201,8 +198,9 @@ To store less on each worker:
 - Remove pre-aggregations that you no longer need from the data model. The
   refresh worker drops their tables once it hasn't touched them for a day.
 - Add [Cube Store workers][ref-scalability-cube-store], so that partitions are
-  spread over more workers. A Shared deployment always runs 2 workers, so
-  [switch][ref-switch-type] it to a Dedicated deployment first.
+  spread over more workers. A Shared deployment always runs 2 workers: on a
+  paid plan, [switch][ref-switch-type] it to a Dedicated deployment first; on
+  the Free plan, upgrade to [another plan][ref-pricing].
 
 The space comes free a few minutes after Cube drops the old versions.
 [Exceeded available storage space][ref-troubleshooting-storage] explains the
