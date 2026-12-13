@@ -267,8 +267,9 @@ cube(`orders`, {
 them to dates in the join, as in [joining cubes to the calendar][ref-calendar-cubes-joins].
 
 A query by `orders.created_calendar.date` groups orders by their creation date,
-and a query by `orders.completed_calendar.date` by their completion date. To
-expose both to end users, include each alias in a [view][ref-join-alias-views].
+and a query by `orders.completed_calendar.date` by their completion date. The
+SQL API and Playground don't list members reached through an alias. To query
+them there, include each alias in a [view][ref-join-alias-views].
 
 The two measures follow the retail calendar when you query them by either alias:
 
