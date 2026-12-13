@@ -287,15 +287,19 @@ gcloud projects add-iam-policy-binding <project-id> \
 ```
 
 Then grant the same member `roles/bigquery.dataViewer` on each dataset that
-your data model reads. To grant a dataset role to a `principalSet` member,
-add the member to the dataset's access list. Export the dataset's metadata:
+your data model reads. If the pre-aggregations dataset already exists, also
+grant the member `roles/bigquery.dataEditor` on it, so Cube can write
+pre-aggregation tables there. To grant a dataset role to a `principalSet`
+member, add the member to the dataset's access list. Export the dataset's
+metadata:
 
 ```bash
 bq show --format=prettyjson <project-id>:<dataset> > dataset.json
 ```
 
 Add this entry to the `access` array in `dataset.json`, and keep the existing
-entries, because the update replaces the whole list:
+entries, because the update replaces the whole list. For the
+pre-aggregations dataset, use `roles/bigquery.dataEditor` as the role:
 
 ```json
 {
@@ -314,12 +318,13 @@ bq update --source dataset.json <project-id>:<dataset>
 
 With customer-supplied pre-aggregation storage (CSPS), Cube Store keeps
 pre-aggregations in your own GCS bucket. Cube Store requests its own tokens,
-with `cube:component` set to `cube_store`, so you can give it the bucket
-without giving it to the rest of the deployment.
+with `cube:component` set to `cube_store`.
 
-To share one bucket across the tenant, bind the Cube Store member from
-[Step 3](#step-3-choose-who-gets-access). To give one deployment a bucket
-that no other deployment can reach, bind the one-deployment member instead.
+To share one bucket across the tenant with Cube Store only, bind the Cube
+Store member from [Step 3](#step-3-choose-who-gets-access). To give one
+deployment a bucket that no other deployment can reach, bind the
+one-deployment member instead. That member also matches the deployment
+itself, so the rest of that deployment can reach the bucket too.
 
 <Steps>
   <Step title="Grant access to the bucket">
