@@ -13,7 +13,7 @@ repository stays the source of your project.
 
 - A Cube account. If you don't have one, [sign up][cube-signup].
 - A Cube Core project in a Bitbucket repository, with the data model in the
-  `model` folder.
+  `model` or `schema` folder.
 - Permission to change the repository's settings in Bitbucket, to add the
   webhook.
 - The credentials of the database your data model queries.
@@ -54,12 +54,13 @@ repository. You can connect over SSH instead, but the SSH key reaches every
 repository of the Bitbucket account you add it to.
 
 Either way, Cube needs read and write access to the repository, because it
-pushes your changes back. The last step of each tab has two optional fields:
+pushes your changes back. Both tabs have two optional fields, which you fill in
+before you click **Connect**:
 
 - **Default branch** is the branch Cube builds production from. Leave it empty
   to use the repository's default branch.
-- **Project directory (for monorepos)** is the folder that holds `model`, such
-  as `analytics`. Leave it empty when the project is at the root of the
+- **Project directory (for monorepos)** is the folder that holds the data model
+  folder, such as `analytics`. Leave it empty when the project is at the root of the
   repository.
 
 <Tabs>
