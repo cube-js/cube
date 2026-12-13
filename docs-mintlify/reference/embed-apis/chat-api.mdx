@@ -27,7 +27,8 @@ POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployme
 
 The first URL talks to one agent. Copy it from the agent's **Chat API URL**
 field in **Admin → Agents**. The agent's **Enable Chat API** switch above it is
-on for every agent, so there's nothing to turn on:
+read-only and on by default. If it's off, requests to this URL fail with an
+[authentication and session error](#errors):
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2c1c65d1-4a76-4356-bc7f-a4dcf8558806/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-light.png" alt="Agent settings, Chat API section with the Chat API URL field" />
