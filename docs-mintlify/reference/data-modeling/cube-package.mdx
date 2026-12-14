@@ -3,10 +3,10 @@ title: "`cube` package"
 description: Reference for the cube Python package, which sets configuration options in cube.py and gives Jinja templates in YAML data models your Python variables, functions and filters.
 ---
 
-The `cube` package is how your Python code talks to Cube. In `cube.py`, you use
-it to set [configuration options][ref-config]. In `model/globals.py`, you use it
-to give the Jinja templates of a [YAML data model][ref-jinja] your own
-variables, functions and filters, for example to generate cubes from an API.
+In `cube.py`, you use the `cube` package to set [configuration
+options][ref-config]. In `model/globals.py`, you use it to give the Jinja
+templates of a [YAML data model][ref-jinja] your own variables, functions and
+filters, for example to generate cubes from an API.
 
 Cube provides the package to `cube.py`, `model/globals.py` and the modules they
 import, so don't install it or list it in `requirements.txt`. Submit issues to
@@ -82,9 +82,13 @@ template = TemplateContext()
 ```
 
 Cube reads only the instance named `template`, and only from `globals.py` at the
-root of the `model` folder. It ignores an instance with another name: templates
-then fail with `unknown function` when they call its functions. See [Call Python
-from templates][ref-jinja-python] for how templates use them.
+root of the `model` folder. With [`repository_factory`][ref-repository-factory],
+it reads the `globals.py` among the files the factory returns instead. For the
+[`file_repository`](#file_repository-function) example, that's
+`model/<tenant_id>/globals.py`, one for each tenant. Cube ignores an instance
+with another name or in another file: templates then fail with `unknown
+function` when they call its functions. See [Call Python from
+templates][ref-jinja-python] for how templates use them.
 
 #### `add_variable`
 
@@ -136,9 +140,10 @@ def table_prefix() -> str:
   return 'raw_'
 ```
 
-Templates can pass positional and keyword arguments. It can be `async`: Cube
-waits for its result. A value that isn't callable fails with `TemplateException:
-function registration must be used with functions`.
+Templates can pass positional and keyword arguments to the function. The
+function can be `async`: Cube waits for its result. A value that isn't callable
+fails with `TemplateException: function registration must be used with
+functions`.
 
 #### `add_filter` and `filter`
 
@@ -174,7 +179,6 @@ from cube import TemplateContext, memo
 
 template = TemplateContext()
 
-# Fetched once per compilation, however many templates call it
 @template.function('load_tables')
 @memo
 def load_tables(schema: str) -> list:

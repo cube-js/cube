@@ -85,9 +85,10 @@ view. The view's name is the explore's `label` in snake case, such as
 you convert have no explore, the command fails with `LookML explores are needed
 to generate Cube Views`.
 
-Before you query the generated views, fix their joins and member names as
-[Limitations](#limitations) describes. Otherwise queries fail with [`Can't find
-join path`][ref-cant-find-join-path].
+Before you query the generated views, fix their joins, join conditions and
+member names as [Limitations](#limitations) describes. Otherwise the data model
+fails to compile, or queries fail with [`Can't find join
+path`][ref-cant-find-join-path].
 
 ### Options
 
@@ -131,7 +132,7 @@ A LookML view becomes a cube with the same name:
 | --- | --- |
 | `sql_table_name` | `sql_table` |
 | `derived_table` with `sql` | `sql` |
-| View `label` | Cube `description` |
+| View `label`, or the view's name if it has none | Cube `description` |
 | `extends` | The parent views' members, copied into the cube |
 | `dimension`, `dimension_group`, `filter` | A dimension. A `dimension_group` becomes one `time` dimension, without its `timeframes`. A `filter` becomes a `boolean` dimension |
 | `measure` | A measure with the same `sql` and `hidden` setting. Its `label` and `description` aren't copied |
