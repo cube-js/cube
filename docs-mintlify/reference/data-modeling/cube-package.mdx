@@ -89,9 +89,9 @@ root of the `model` folder. With [`repository_factory`][ref-repository-factory],
 it reads the first file named `globals.py` among the files the factory returns
 instead. For the [`file_repository`](#file_repository-function) example, that's
 `model/<tenant_id>/globals.py`, one for each tenant. If a tenant's folder has no
-`globals.py` at its root, Cube reads one from a subfolder instead. Cube ignores
-an instance with another name or in any other file: templates then fail with
-`unknown function` when they call its functions. See [Call Python from
+`globals.py` at its root, Cube reads one from a subfolder instead. With any
+other name or file, templates fail with `unknown function` when they call its
+functions. See [Call Python from
 templates][ref-jinja-python] for how templates use them.
 
 #### `add_variable`
@@ -129,7 +129,7 @@ from cube import TemplateContext
 
 template = TemplateContext()
 
-# Use as {{ get_schema() }} in a template
+# Use as {{ get_schema() | safe }} in a template
 template.add_function('get_schema', lambda: 'public')
 
 # Use as {{ load_cubes(source='crm') }} in a template
@@ -138,7 +138,7 @@ def load_cubes(source: str) -> list:
   # MyApiClient stands for your own API client
   return MyApiClient().cubes(source)
 
-# Use as {{ table_prefix() }} in a template
+# Use as {{ table_prefix() | safe }} in a template
 @template.function
 def table_prefix() -> str:
   return 'raw_'
