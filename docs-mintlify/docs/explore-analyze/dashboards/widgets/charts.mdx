@@ -30,7 +30,7 @@ Build the chart's query on that tab. Then return to the builder with the **Build
 
 ## Filter charts with dashboard controls {#interaction-with-controls}
 
-Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, map the control in the chart's [Controls mapping][ref-controls-mapping], in the chart's gear menu (`⚙`) in the builder. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever its view. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
+Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, open [**Controls mapping**][ref-controls-mapping] in the chart's gear menu (`⚙`) in the builder, and map the control there. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever view the chart is built on. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
 
 When a chart's query can't take a control, the chart skips every control of that type and shows a warning icon. A `top` or `bottom` filter that can't run beside the chart's Top N field is the exception: the chart skips only that filter. When the chart can't take a field switcher, it shows a notice instead of the icon. See [Incompatible controls][ref-incompatible-controls].
 
@@ -91,8 +91,6 @@ The carried filters sit in the tab's filter bar, tinted violet, with a **From da
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/carried-filter-dark.png" alt="Workbook tab opened from a dashboard chart, with the violet Status is completed filter from the dashboard and its From dashboard tooltip" />
 </Frame>
 
-To change what viewers of the dashboard can filter by, edit the [filter control][ref-controls] on the dashboard, not the tab.
-
 When the tab already filters the same field, both filters apply, as they do on the dashboard. A carried filter that repeats one of the tab's filters exactly isn't shown.
 
 Only filters are carried. A tab opened this way keeps its own time granularity and fields, whatever the dashboard's [time granularity switchers and field switchers][ref-controls] are set to.
@@ -103,7 +101,7 @@ Use **Inspect** to see the query behind a chart, for example to check which filt
 
 In the [dashboard builder][ref-workbooks], **Inspect** is in the chart's gear menu (`⚙`). It shows the query with the values of the controls that apply to the chart.
 
-**Inspect** is for Explorers, Developers and Admins, including custom roles whose [base role][ref-base-role] is Explorer or Developer. Users with the Viewer role don't get it.
+**Inspect** is for Explorers, Developers and Admins, including users with a custom role whose [Base role][ref-base-role] is Explorer or Developer.
 
 <iframe
   width="100%"
@@ -136,6 +134,8 @@ Under its title, the dialog lists the filters that reach the chart. The **Query*
 </Frame>
 
 When a chart's query fails on a published dashboard, **Inspect** also appears as a button next to the error, so you can read the query that failed.
+
+{/* TODO: screenshot — chart on a published dashboard with a failed query, its error and the Inspect button next to it */}
 
 For a chart built on [source SQL][ref-source-sql], the dialog shows the SQL as written, and only to roles with **Access SQL Runner**. Other roles get no **Inspect** on such a chart. Dashboard filters don't apply to source SQL, so the dialog lists none, and it has no **Lineage** tab.
 
