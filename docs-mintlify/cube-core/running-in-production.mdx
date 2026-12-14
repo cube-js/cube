@@ -222,12 +222,14 @@ storage on each node.
 
 ### Choose persistent storage {#persistent-storage}
 
-Cube Store keeps its metadata and pre-aggregations, as Parquet files, in
-persistent storage. Use one of these:
+Cube Store keeps pre-aggregations as Parquet files, and snapshots of its
+metadata, in persistent storage. Use one of these:
 
 - **AWS S3**, with [`CUBESTORE_S3_BUCKET`][ref-env-s3-bucket] and
   [`CUBESTORE_S3_REGION`][ref-env-s3-region].
-- **Google Cloud Storage (GCS)**, with [`CUBESTORE_GCS_BUCKET`][ref-env-gcs-bucket].
+- **Google Cloud Storage (GCS)**, with [`CUBESTORE_GCS_BUCKET`][ref-env-gcs-bucket]
+  and [`CUBESTORE_GCP_CREDENTIALS`][ref-env-gcp-credentials] or
+  [`CUBESTORE_GCP_KEY_FILE`][ref-env-gcp-key-file].
 - **MinIO**, with [`CUBESTORE_MINIO_BUCKET`][ref-env-minio-bucket],
   [`CUBESTORE_MINIO_SERVER_ENDPOINT`][ref-env-minio-endpoint],
   [`CUBESTORE_MINIO_ACCESS_KEY_ID`][ref-env-minio-access-key] and
@@ -380,9 +382,8 @@ The image also runs under an arbitrary UID with GID `0`, as OpenShift assigns.
 Cube Store relies on the encryption of your storage bucket. AWS S3 and GCS
 encrypt objects at rest by default. To use your own KMS key, set it as the
 bucket's default encryption. If an AWS policy denies uploads without an
-encryption header, set [`CUBESTORE_S3_SSE`][ref-env-s3-sse]. Cube Store
-doesn't send a key ID, so with `aws:kms`, S3 encrypts with the AWS managed key
-(`aws/s3`), not the bucket's default key.
+encryption header, set [`CUBESTORE_S3_SSE`][ref-env-s3-sse]. See
+[Limitations](#limitations).
 
 Encrypting Parquet files with your own keys is a feature of the Cube cloud
 platform. See [Encryption keys][ref-cmk].
@@ -442,6 +443,10 @@ Configure MinIO for strong consistency, or switch to AWS S3 or GCS.
   It refreshes them every
   [`CUBESTORE_AWS_CREDS_REFRESH_EVERY_MINS`][ref-env-creds-refresh] minutes,
   180 by default. If your credentials expire sooner, lower this value.
+- Cube Store doesn't send a KMS key ID. With `CUBESTORE_S3_SSE` set to
+  `aws:kms`, S3 encrypts with the AWS managed key (`aws/s3`), not your bucket's
+  default key. So you can't use your own KMS key with a policy that requires
+  the encryption header.
 
 
 [link-wsl2]: https://learn.microsoft.com/en-us/windows/wsl/install
@@ -464,6 +469,7 @@ Configure MinIO for strong consistency, or switch to AWS S3 or GCS.
 [ref-env-gcs-bucket]: /reference/configuration/environment-variables#cubestore_gcs_bucket
 [ref-env-gcs-sub-path]: /reference/configuration/environment-variables#cubestore_gcs_sub_path
 [ref-env-gcp-credentials]: /reference/configuration/environment-variables#cubestore_gcp_credentials
+[ref-env-gcp-key-file]: /reference/configuration/environment-variables#cubestore_gcp_key_file
 [ref-env-web-identity]: /reference/configuration/environment-variables#cubestore_aws_web_identity_token_file
 [ref-env-role-arn]: /reference/configuration/environment-variables#cubestore_aws_role_arn
 [ref-env-creds-refresh]: /reference/configuration/environment-variables#cubestore_aws_creds_refresh_every_mins
