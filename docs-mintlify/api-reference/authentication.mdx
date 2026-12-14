@@ -1,14 +1,14 @@
 ---
 title: Authentication
-description: Authenticate REST and SCIM requests with a token sent using the Bearer prefix.
+description: Authenticate Platform API and SCIM requests with a token sent using the Bearer prefix.
 ---
 
-How you authenticate depends on which API you call. The REST management API
+How you authenticate depends on which API you call. The Platform API
 (`/api/v1/…` and `/build/api/v1/…`) and the SCIM API (`/api/scim/v2/…`) all take
 a token in the `Authorization` header with the `Bearer` prefix, and only HTTPS is
 accepted.
 
-## REST API (`/api/v1`)
+## Platform API (`/api/v1`) {#rest-api-apiv1}
 
 Authenticate deployment, report, and workbook requests with a token sent using
 the `Bearer` prefix:
