@@ -1006,7 +1006,7 @@ The `status` of each job is one of these:
 | Status | Description |
 | --- | --- |
 | `scheduled` | The job hasn't run yet |
-| `processing` | The job is running |
+| `processing` | The job is running. A job whose build stopped can report `processing` for a while too, see [Triggering jobs](#triggering-jobs) |
 | `stalled` | The instance running the build stopped. The job reports another status once Cube removes the build from its queue |
 | `orphaned` | The job was queued, but its instance stopped before the build started. The job reports another status once Cube removes the build from its queue |
 | `done` | The build finished and its data is in the pre-aggregation storage. A partition with no matching source data is built with zero rows and reported as `done` too |
