@@ -1,102 +1,116 @@
 ---
 title: Jupyter
-description: Jupyter Notebook is a web application for creating and sharing computational documents.
+description: Query Cube from a Jupyter notebook with SQL through the SQL API, and analyze the results with pandas.
+hidden: true
 ---
 
-Here's a short video guide on how to connect Jupyter to Cube.
+You can query your cubes and views from a [Jupyter][link-jupyter] notebook with
+SQL, then analyze and chart the results with pandas. The notebook connects to
+Cube's [SQL API][ref-sql-api] as it would to a Postgres database.
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.loom.com/embed/bdb42d1c9e5a4bb8991d11e1ecab8324"
-  title="Loom video"
-  frameBorder="0"
-  allowFullScreen
-/>
+## Get the credentials in Cube
 
-## Connect from Cube Cloud
+In Cube, go to **Settings → API credentials** and choose the **SQL API** tab.
+It shows the host, port, database, user and password that your notebook
+connects with. Each environment has its own database name, so copy the
+credentials of the environment you want to query (see [Find an environment's
+endpoints][ref-env-endpoints]). Only users who can [manage the deployment's
+secrets][ref-custom-roles] see the password; others ask an admin for it. If
+the tab shows no credentials, see [Troubleshooting][ref-sql-api-tab-empty].
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Jupyter** to get
-detailed instructions.
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
 
-## Connect from Cube Core
+## Get the credentials in Cube Core
 
-You can connect a Cube deployment to Jupyter using the [SQL API][ref-sql-api].
+In Cube Core, the SQL API is disabled by default. Enable it and set its user
+and password as described in [SQL API configuration][ref-sql-api-config]. Your
+notebook connects to the host you run Cube on, at the port set in
+`CUBEJS_PG_SQL_PORT`, with any string as the database name.
 
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to Jupyter.
+## Create the connection in Jupyter
 
-## Connecting from Jupyter
-
-Jupyter connects to Cube as to a Postgres database.
-
-### Creating a connection
-
-Make sure to install the `sqlalchemy` and `pandas` modules.
+Set the credentials as environment variables in the terminal where you start
+Jupyter, so they stay out of the notebook:
 
 ```bash
-pip install sqlalchemy
-pip install pandas
+export CUBE_SQL_HOST="<host>"
+export CUBE_SQL_PORT="<port>"
+export CUBE_SQL_DATABASE="<database>"
+export CUBE_SQL_USER="<user>"
+export CUBE_SQL_PASSWORD="<password>"
+jupyter lab
 ```
 
-Then you can use `sqlalchemy.create_engine` to connect to Cube's SQL API.
+If you don't start Jupyter from a terminal, as in JupyterHub or an IDE, set
+these variables wherever your Jupyter server reads its environment.
+
+In a notebook cell, install pandas, SQLAlchemy, the `psycopg` Postgres driver
+and Matplotlib for charts. The example needs SQLAlchemy 2 and a pandas that
+works with it, so the minimum versions upgrade any older copies your
+environment already has:
 
 ```python
-import sqlalchemy
-import pandas
+%pip install "pandas>=2.2" "sqlalchemy>=2" "psycopg[binary]" matplotlib
+```
 
-engine = sqlalchemy.create_engine(
-    sqlalchemy.engine.url.URL(
-        drivername="postgresql",
-        username="cube",
-        password="9943f670fd019692f58d66b64e375213",
-        host="thirsty-raccoon.sql.aws-eu-central-1.cubecloudapp.dev",
-        port="5432",
-        database="db@thirsty-raccoon",
-    ),
-    echo_pool=True,
+Then create a SQLAlchemy engine from the environment variables. The
+`postgresql+psycopg` driver name tells SQLAlchemy to use `psycopg`.
+
+```python
+import os
+
+import pandas as pd
+from sqlalchemy import URL, create_engine
+
+engine = create_engine(
+    URL.create(
+        drivername="postgresql+psycopg",
+        host=os.environ["CUBE_SQL_HOST"],
+        port=int(os.environ["CUBE_SQL_PORT"]),
+        database=os.environ["CUBE_SQL_DATABASE"],
+        username=os.environ["CUBE_SQL_USER"],
+        password=os.environ["CUBE_SQL_PASSWORD"],
+    )
 )
-print("connecting with engine " + str(engine))
-connection = engine.connect()
-
-# ...
 ```
 
-### Querying data
+## Query data
 
-Your cubes will be exposed as tables, where both your measures and dimensions
-are columns.
+Each cube and view is a table, and its measures, dimensions and segments are
+columns. Wrap a measure in `MEASURE()` to aggregate it; see [query
+format][ref-sql-query-format] for the SQL that Cube accepts.
 
-You can write SQL in Jupyter that will be executed in Cube. Learn more about
-Cube SQL syntax on the [reference page][ref-sql-api].
+This cell queries the `count` measure of an `orders` cube by `status` into a
+pandas DataFrame. Replace `orders`, `count` and `status` with your own cube and
+members.
 
 ```python
-# ...
-
-query = "SELECT SUM(count), status FROM orders GROUP BY status;"
-df = pandas.read_sql_query(query, connection)
+df = pd.read_sql(
+    """
+    SELECT status, MEASURE(count) AS orders_count
+    FROM orders
+    GROUP BY status
+    ORDER BY orders_count DESC
+    """,
+    engine,
+)
+df
 ```
 
-In your Jupyter notebook it'll look like this.
+To chart the result, plot the DataFrame:
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/jupyter/616046d9.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+```python
+df.plot.bar(x="status", y="orders_count", rot=0, legend=False)
+```
 
-You can also create a visualization of the executed SQL query.
+<Frame>
+  <img src="https://lgo0ecceic.ucarecd.net/47b3507a-6e04-4668-bac6-3dfe8ec9ae2f/-/format/auto/-/quality/smart/jupyter-notebook-orders-by-status.png" alt="Jupyter notebook with the orders query, its result as a table, and a bar chart of orders_count by status" />
+</Frame>
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/jupyter/91f558c2.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
+[link-jupyter]: https://jupyter.org
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#cube-core
+[ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
+[ref-env-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-sql-api-tab-empty]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials

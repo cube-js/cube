@@ -1,61 +1,137 @@
 ---
 title: Development mode
-description: Outlines development mode in Cube Cloud—branch-scoped APIs, save and commit flows, and safe iteration before promoting changes to production.
+description: Change and test the data model on a branch of your own without affecting production, then commit, merge or publish the changes.
 ---
 
-Development mode allows to test and debug the data model in an isolated
-[development environment][ref-environments-dev] before releasing any changes to production.
+Development mode lets you change the data model on a Git branch without
+affecting production. The changes you save run in your own [development
+environment][ref-environments-dev], with its own API endpoints, so you can test
+them in Playground, from the APIs or from your app. When they work, you commit
+them to the branch, merge the branch, or publish it to production.
 
 <Warning>
 
-This page describes development mode in the Cube cloud platform. It is unrelated to
-Cube Core's development mode — which is on when
-[`CUBEJS_DEV_MODE=true`](/reference/configuration/environment-variables#cubejs_dev_mode)
-— and which is an **authentication bypass**. It switches off JWT verification on the
-data APIs, and Playground's endpoints are served with no authentication at all, so
-anyone who can reach the instance can mint an API token carrying any security context
-(signed with the API secret), read the data model, and overwrite it and `.env`. With
-`CUBEJS_DEV_MODE=true` and no
-[`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password)
-set, the SQL API accepts any credentials as well. That is intentional — it is designed
-to run on a developer's local machine for ease of use and debugging. Never use it in
-production, and using it in the Cube cloud platform is highly discouraged because it
-bypasses the platform's security model.
+Don't confuse this with Cube Core's development mode, which
+[`CUBEJS_DEV_MODE`][ref-core-dev-mode] turns on. That mode switches off API
+authentication, so never set `CUBEJS_DEV_MODE=true` on a deployment: it bypasses
+Cube's security model.
 
 </Warning>
 
-When you enter the development mode, you'll have access to your personal API endpoints
-that will track the branch you're on and will be updated automatically when you make
-changes to the data model.
+## Enter and exit development mode
 
-## Development flow
-
-### Save changes
-
-When you make changes to the data model, you can save them by clicking the **Save all** button above the editor.
+To enter development mode, your role needs the **Edit data model** or **Edit
+data model on dev branches** [permission][ref-custom-roles-actions]. Go to
+**Model › IDE** and click **Dev mode** in the top bar.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/dev-mode/save-all.png" alt="Data model editor in dev mode with an unsaved file and the Save all and Commit buttons above it" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-light.png" alt="IDE top bar with the branch picker and the Dev mode button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-dark.png" alt="IDE top bar with the branch picker and the Dev mode button" />
 </Frame>
 
-### Commit, merge or publish changes {#merge-or-create-a-pull-request}
+On a [shared branch][ref-environments-staging], development mode starts on
+that branch. On the deploy
+branch, Cube asks which branch to work on: pick an existing branch, or type a
+new name to create a branch from the deploy branch, and click **Start dev
+mode**.
 
-After saving changes, click the button in the actions bar or in the **Changes**
-view. Its label says what it does by default:
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/enter-dev-mode-dialog-light.png" alt="Enter development mode dialog with the Main branch is protected from direct changes note, a branch picker and the Start dev mode button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/enter-dev-mode-dialog-dark.png" alt="Enter development mode dialog with the Main branch is protected from direct changes note, a branch picker and the Start dev mode button" />
+</Frame>
 
-- **Commit** commits the changes to the branch you're working on. It's the
-  default unless one of the cases below applies. The menu next to the button
-  shows that branch's name under **Commit**.
+You can work on the deploy branch itself only when **Allow direct commits to
+this branch** is on in the deployment's [production branch
+settings][ref-production-branch-settings], and your role has **Edit data
+model**. The setting is off by default.
+
+In development mode, the top bar changes color and Cube starts your development
+environment. Cube keeps the changes you save on a personal development branch,
+made from the branch you're working on. Other users don't see them until you
+commit. Each change you save reloads the data model in your development
+environment, so its API serves the new version right away.
+
+To exit, click **×** on **Dev mode** and confirm with **Continue**. Your
+development environment stops. The changes you saved but didn't commit stay on
+your personal development branch: you get them back when you enter development
+mode on the same branch again.
+
+{/* TODO: screenshot — Exiting Development Mode confirmation with the Don't show this message again checkbox and the Continue button */}
+
+To switch branches, use the branch picker in the top bar (see [Git
+integration][ref-ide-git]).
+
+## Save changes
+
+To save your edits, click **Save all** above the editor. Cube compiles the
+data model and reloads your development environment.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/save-all-light.png" alt="Data model editor in dev mode with an unsaved file and the Save all and Commit buttons above it" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/save-all-dark.png" alt="Data model editor in dev mode with an unsaved file and the Save all and Commit buttons above it" />
+</Frame>
+
+If you leave the IDE with unsaved edits, Cube asks what to do with them: **Save
+changes**, **Discard changes**, or **Go back** to the editor.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-light.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-dark.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
+</Frame>
+
+## Test your changes {#finding-endpoints}
+
+Your development environment has its own endpoints, which follow the branch
+you're working on. To see them, open the **Status** page and click **API
+credentials**. The [Environments][ref-environments-endpoints] page lists the
+endpoints each environment has.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/api-credentials-dev-mode-light.png" alt="API credentials page in development mode on the add-order-metrics branch, with the REST API endpoint for the branch and the masked token" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/api-credentials-dev-mode-dark.png" alt="API credentials page in development mode on the add-order-metrics branch, with the REST API endpoint for the branch and the masked token" />
+</Frame>
+
+To test embedded content against your saved changes, pass the name of your
+personal development branch as `branchName` when you [generate an embed
+session][ref-generate-session]. It's the path segment right after `/dev-mode/`
+in your endpoints, up to the next `/`. The session's queries work only while
+you're in development mode.
+
+To test a branch's committed changes from an embedded app at any time, pass
+the branch's name and enable its [staging environment][ref-environments-staging].
+
+### What differs from production {#scheduled-refresh}
+
+- Your development environment doesn't autoscale.
+- It has no scheduled refresh. Pre-aggregations are built when a query first
+  needs them, or when you build them on the [Pre-Aggregations
+  page][ref-preaggs-page].
+- [Rollup-only mode][ref-rollup-only] is off, so a query that no
+  pre-aggregation matches still reaches the data source.
+- It runs the newest Cube version in the deployment's update channel, which can
+  differ from a version pinned for production.
+- It shares Cube Store and the pre-aggregations schema with production. Building
+  large pre-aggregations from it can remove older production tables (see
+  [Pre-aggregations][ref-environments-preaggs]).
+
+To test autoscaling, scheduled refresh or large pre-aggregation builds, create a
+separate deployment from another branch of the same repository.
+
+## Commit, merge or publish changes {#merge-or-create-a-pull-request}
+
+To send your changes on, use the button above the editor, at the right. On
+other pages, click **Changes** in the top bar: it shows your changes with the
+same button. The button's label says what it does by default:
+
+- **Commit** sends your saved changes to the branch you're working on. This is
+  the default in development mode on a shared branch.
+- **Publish to …** sends them to the deploy branch, which puts them in
+  production. This is the default in development mode on the deploy branch
+  itself.
 - **Merge into …** merges a shared branch into the branch it was created from.
-  It's the default on a shared branch, unless that branch was created from the
-  deploy branch.
-- **Publish to …** sends the changes to the deploy branch, putting them in
-  production. It's the default when you're working on the deploy branch itself
-  or on a shared branch created from it. Otherwise, it's in the menu next to the
-  button.
-
-To pick another target, use the arrow next to the button. The button then shows
-the target you picked.
+  You don't need development mode for it: open the shared branch in the branch
+  picker, and the button merges it. It reads **Publish to …** when the branch was
+  created from the deploy branch.
 
 ```mermaid actions={false}
 flowchart BT
@@ -71,141 +147,171 @@ flowchart BT
   S -.->|Pull from …| W
 ```
 
-<Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
-</Frame>
-
-If the deploy branch takes changes only through a pull request, the Changes
-view shows a disabled **Pull request required** button instead of
-**Publish to …**. Open a pull request from your branch in your Git repository
-to get the changes into production. This happens when:
-
-- A GitHub branch protection rule or ruleset on the deploy branch requires a pull
-  request, reviews, or status checks, and Cube's GitHub access can't bypass it.
-- **Allow merging to this branch** is turned off on the **Build & deploy** tab of
-  the **Settings** screen.
-
-Cube checks GitHub branch protection about once a minute, so a rule you have just
-changed can take that long to show in the Changes view.
-
-Before the changes are sent, you can enter a **Message** for the commit. The
-message is optional:
-
-- Leave it empty, and the agent writes the message from the changes when they're
-  sent.
-- Click **Write the message with AI** to get the agent's message in the field, so
-  you can read and edit it first.
-- If AI is not available, or the agent cannot write the message, the commit gets
-  Git's default merge message, such as `Merge branch 'my-branch' into master`.
-  This applies to **Commit** too: Cube keeps your changes on a personal
-  development branch and merges it into the branch you're working on. The
-  changes are sent either way.
-
-To write the message, Cube sends the diff of the changes against the target branch
-to the AI model of the agent. For **Commit**, that diff holds the changes you
-saved since your last commit.
+To send the changes further up, for example straight to production with
+**Publish to …**, pick another target with the arrow next to the button. In the IDE, the same menu holds **Discard all changes**. It resets your
+personal development branch to the branch you're working on, dropping every
+change you haven't committed, saved or not.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-message.png" alt="Commit popover in the Changes view with a commit message written by AI in the Message field" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu-light.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu-dark.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
 </Frame>
 
-### Updating the branch
+Clicking the button opens a popover where you confirm. Unsaved edits are saved
+first. In the popover:
 
-When there are changes in the parent branch, you can update your active branch by pulling changes from the parent branch.
-If your active branch got updated in the connected repository, you can update it by pulling changes from the remote.
-In both cases, click **Pull from \<branch\>** above the editor.
+- **Message** is optional. Leave it empty, and the agent writes the commit
+  message from the changes when they're sent. Click **Write the message with
+  AI** to get that message in the field first, so you can edit it.
+
+  To write it, Cube sends the diff against the target branch to the agent's AI
+  model. For **Commit**, that diff holds the changes you saved since your last
+  commit. If AI isn't available, or the agent can't write the message, the
+  commit gets Git's default merge message, such as
+  `Merge branch 'my-branch' into master`. **Commit** gets one too, because it
+  merges your personal development branch.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent.png" alt="IDE in dev mode with the Pull from button above the editor" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-message-light.png" alt="Commit popover in the Changes view with a commit message written by AI in the Message field" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-message-dark.png" alt="Commit popover in the Changes view with a commit message written by AI in the Message field" />
 </Frame>
 
-### Resolving conflicts
+- **Delete … after merging** appears when you merge a shared branch into the
+  branch it was created from. It's selected by default; clear it to keep the
+  branch.
+- If you haven't marked every changed file as **Viewed** in the [**Changes**
+  view][ref-ide-reviewing], you see how many are left. Click **View files** to
+  review them first.
+- When you publish past the parent branch, for example straight to the deploy
+  branch from a branch created from another shared branch, the parent branch's
+  changes go along with yours.
 
-In some cases, you may encounter conflicts when merging or pulling changes from the parent branch or remote.
-If this happens, you'll see **Merge conflict** above the editor, and each conflicting file will
-show conflict markers. Edit the files and click **Commit & resolve**, or click **Don't resolve**
-to discard the merge.
+{/* TODO: screenshot — Merge popover on a shared branch with the Delete … after merging checkbox and the "2 files haven't been viewed yet" note with View files */}
+
+When you publish, production switches to the new data model once its build
+finishes.
+
+Changes that an automation makes to the data model don't go through this
+button: they arrive as [change requests][ref-change-requests], which you review
+and merge on the **Change requests** screen in the **Model** menu.
+
+Once your changes are committed to a branch on GitHub, **Create pull request**
+above the editor opens a pull request from that branch to its parent. When the
+pull request exists, the link reads **View pull request**.
+
+{/* TODO: screenshot — Data model editor on a committed GitHub branch with the Create pull request link above it */}
+
+### When the button doesn't send changes
+
+| Button | Why | What to do |
+| --- | --- | --- |
+| **Resolve N conflicts** | The branch conflicts with the target. | Click it to open the conflicting files, then [resolve the conflicts](#resolve-conflicts). |
+| **Pull request required** | The deploy branch takes changes only through a pull request. | Commit your changes to the branch, then open a pull request to the deploy branch: with **Create pull request** above the editor when the repository is on GitHub and the branch was created from the deploy branch, otherwise in your Git repository. |
+| **Agent is editing…** | The agent in the chat is writing to the branch. | Wait: the button turns on when the agent's turn ends, so you never send half a change. |
+| Disabled, with its usual label | There's nothing to send, or your role can't write to the target. | Hover over the button for the reason. To publish, your role needs **Edit data model**. |
+
+The deploy branch requires a pull request when:
+
+- a GitHub branch protection rule or ruleset on it requires a pull request,
+  reviews, or status checks, and Cube's GitHub access can't bypass it;
+- **Allow merging to this branch** is off in the deployment's [production
+  branch settings][ref-production-branch-settings].
+
+Cube reads GitHub branch protection at most once a minute, so a rule you've
+just changed can take up to a minute to show.
+
+On a GitHub repository, you can also open the pull request from [Visual
+Model][ref-visual-model]: with a shared branch open outside development mode,
+pick **Open pull request to …** in the ⋮ menu. It reads **View pull request to
+…** once the pull request exists.
+
+{/* TODO: screenshot — Visual Model on a shared branch with the ⋮ menu open and Open pull request to … */}
+
+## Update the branch {#updating-the-branch}
+
+When the branch you're working on gets new commits, from the Git repository or
+from other users, **Pull from …** appears above the editor. It also appears when
+the branch your branch was created from has changes yours doesn't have. Click it
+to bring the changes into your branch.
+
+Commit or discard your changes first: **Pull from …** doesn't appear while you
+have saved changes that aren't committed, and it's disabled while you have
+unsaved edits.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/dev-mode/merge-conflict.png" alt="IDE with a merge conflict, conflict markers in the file, and the Don't resolve and Commit & resolve buttons" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-light.png" alt="IDE in dev mode with the Pull from button above the editor" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-dark.png" alt="IDE in dev mode with the Pull from button above the editor" />
 </Frame>
 
-## Deep-link into development mode
+## Resolve conflicts
 
-You can link directly into development mode on the Semantic Model IDE by
-adding query parameters to the page URL:
+Committing, merging, publishing or pulling can conflict when the same lines
+changed on both sides. Then **Merge conflict** shows above the editor, each
+conflicting file has conflict markers, and the commit button reads **Resolve N
+conflicts**.
 
-- `?branch=<name>` switches to the given branch, entering development mode
-  if you're already in it (or staying read-only otherwise).
-- `?devmode=true` enters development mode on the current branch. Combine it
-  with `?branch=` to enter development mode on a specific branch in one step:
+To resolve the conflicts:
+
+1. Edit each file to keep the lines you want, removing the markers.
+2. Click **Save all**.
+3. Click **Commit & resolve**, check the prefilled commit message, and
+   confirm.
+
+To give up the merge instead, click **Don't resolve** and confirm with
+**Revert**. Your branch returns to where it was before the merge, and unsaved
+edits are lost.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/merge-conflict-light.png" alt="IDE with a merge conflict, conflict markers in the file, and the Don't resolve, Commit & resolve and Resolve 1 conflict buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/merge-conflict-dark.png" alt="IDE with a merge conflict, conflict markers in the file, and the Don't resolve, Commit & resolve and Resolve 1 conflict buttons" />
+</Frame>
+
+## Link to a branch in development mode
+
+To send someone straight to a branch in the IDE, add query parameters to an IDE
+URL:
+
+- `?branch=<name>` switches to the branch and keeps the mode you're in.
+- `?devmode=true` enters development mode. With `?branch=`, it enters
+  development mode on that branch.
 
 ```text
-https://your-tenant.cubecloud.dev/d/DEPLOYMENT_ID/schema?branch=my-branch&devmode=true
+https://TENANT.cubecloud.dev/d/DEPLOYMENT_ID/model?branch=my-branch&devmode=true
 ```
 
-Both parameters are stripped from the URL once applied. They're a no-op for
-users without permission to use development mode.
+Use a branch that exists: a link never creates one. Cube removes both
+parameters from the URL once applied. For users who can't use development mode,
+`?devmode=true` does nothing.
 
-## Finding endpoints
+To copy a link with `?branch=` for the branch you're on, click the link icon
+next to the branch picker. Add `&devmode=true` to it to open the branch in
+development mode.
 
-In Development Mode, you'll have dedicated endpoints that will track the branch you're on.
-To see them, open the **Status** page and click **API credentials**.
+## CLI deployments {#cli-deployments}
 
-Read more about the available endpoints on the [Environments][ref-environments-endpoints] page.
+On deployments that [deploy with CLI][ref-deploy-with-cli], development mode
+works the same way, but nothing you do in it builds or redeploys production:
+production changes only when someone runs `cube deploy`. To ship changes made in
+Cube, pull them into your local project first. See [Development mode with CLI
+deployments][ref-deploy-with-cli-dev-mode].
 
-An [embed session][ref-generate-session] can point at your branch as well: pass its
-name as `branchName` and the embedded content queries your development environment
-instead of production. That only holds while you're in development mode on the
-branch — for a branch an embedded app should reach at any time, enable its [staging
-environment][ref-environments-staging] instead.
-
-## Behavior with CLI deployments
-
-Development mode is fully available on deployments that are configured to
-[deploy with CLI][ref-deploy-with-cli]: you can enter dev mode, switch
-branches, save and commit changes, and merge into the production branch from
-the Cube Cloud UI.
-
-However, on CLI deployments, **none of these actions trigger a production
-build or redeploy** — production only changes when somebody explicitly runs
-`cube deploy` against the deployment. CLI builds use the uploaded project;
-include UI changes in your local project if you want them in production. See
-[Deploy with CLI → Development mode][ref-deploy-with-cli-dev-mode] for the full
-behavior.
-
-## Limitations
-
-The Development API has some limitations compared to Production, and it is
-important to be aware of these as they may affect your development process.
-
-### Autoscaling
-
-The Development API **does not** support autoscaling. If you need to test
-autoscaling, we recommend creating a separate deployment using a different Git
-branch of the same repository.
-
-### Scheduled refresh
-
-Scheduled refresh is also disabled in the Development API. If you need to test
-scheduled refreshes, we recommend creating a separate deployment using a
-different Git branch of the same repository.
-
-### Pre-aggregations
-
-Development environments share the production environment's Cube Store and
-pre-aggregations schema. Pre-aggregations you haven't changed are served from
-the production tables. Pre-aggregations you have changed are built separately
-when queried, and production never serves those tables. Building large
-pre-aggregations from development mode can remove older unused production
-tables, so test builds on a separate deployment instead. See [Deployment
-environments → Pre-aggregations][ref-environments-preaggs] for details.
+While the branch picker shows **Last CLI deploy**, **Dev mode** is unavailable.
+Pick a branch to edit.
 
 
+[ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-production-branch-settings]: /admin/deployment/continuous-deployment#production-branch-settings
+[ref-ide-git]: /docs/data-modeling/data-model-ide#git-integration
+[ref-ide-reviewing]: /docs/data-modeling/data-model-ide#reviewing-changes
+[ref-visual-model]: /docs/data-modeling/visual-modeler
+[ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-environments-dev]: /admin/deployment/environments#development-environments
 [ref-environments-endpoints]: /admin/deployment/environments#api-endpoints
 [ref-environments-staging]: /admin/deployment/environments#staging-environments
 [ref-environments-preaggs]: /admin/deployment/environments#pre-aggregations
+[ref-preaggs-page]: /admin/monitoring/pre-aggregations#rebuild-partitions
+[ref-change-requests]: /docs/explore-analyze/automations/review-changes
 [ref-generate-session]: /reference/embed-apis/generate-session
 [ref-deploy-with-cli]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-deploy-with-cli-dev-mode]: /admin/deployment/continuous-deployment#development-mode-with-cli-deployments

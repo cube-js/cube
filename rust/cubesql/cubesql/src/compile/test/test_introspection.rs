@@ -3769,3 +3769,25 @@ mod pg_stat_activity {
         Ok(())
     }
 }
+
+#[tokio::test]
+async fn test_pg_like_operator() -> Result<(), CubeError> {
+    let query = |op: &str| {
+        format!(
+            "SELECT c.relname FROM pg_catalog.pg_class c WHERE c.relname {} 'Kibana%' ORDER BY 1",
+            op
+        )
+    };
+    let expected = execute_query(query("LIKE"), DatabaseProtocol::PostgreSQL).await?;
+    assert!(expected.contains("KibanaSampleDataEcommerce"));
+    assert_eq!(
+        execute_query(
+            query("OPERATOR(pg_catalog.~~)"),
+            DatabaseProtocol::PostgreSQL
+        )
+        .await?,
+        expected
+    );
+
+    Ok(())
+}

@@ -1,7 +1,10 @@
 use crate::{
     compile::{
         engine::{
-            df::scan::{CubeScanNode, DataType, MemberField, RegularMember},
+            df::{
+                optimizers::utils::split_predicates,
+                scan::{CubeScanNode, DataType, MemberField, RegularMember},
+            },
             udf::{MEASURE_UDAF_NAME, PATCH_MEASURE_UDAF_NAME},
         },
         rewrite::{
@@ -102,6 +105,8 @@ pub struct PushToCubeContext<'l> {
     known_join_subqueries: HashSet<String>,
 }
 
+/// Matches `WATERMARK_PARAM_PREFIX` in `@cubejs-backend/shared`
+const WATERMARK_PARAM_PREFIX: &str = "__cube_watermark__:";
 #[derive(Debug, Clone, Deserialize)]
 pub struct SqlQuery {
     pub sql: String,
@@ -214,6 +219,23 @@ fn extract_group_type_from_groupping_set(
 }
 
 impl SqlQuery {
+    /// `$N$` placeholders are resolved over the whole SQL, so a `$` in a
+    /// caller-named identifier could complete one. The native SQL planner
+    /// protects its annotated SQL with the same stand-in: the two must stay equal.
+    ///
+    /// Three Private Use Area code points: Unicode assigns them no character, so
+    /// they show as empty boxes or as whatever icons the font puts there. They
+    /// never reach the database, [`Self::finalize_query`] swaps them back.
+    pub const PLACEHOLDER_DOLLAR: &'static str = "\u{E000}\u{E001}\u{E002}";
+
+    pub fn protect_dollars(text: String) -> String {
+        if text.contains('$') {
+            text.replace('$', Self::PLACEHOLDER_DOLLAR)
+        } else {
+            text
+        }
+    }
+
     pub fn new(sql: String, values: Vec<Option<String>>) -> Self {
         Self {
             sql,
@@ -316,7 +338,14 @@ impl SqlQuery {
             match self.render_param(sql_templates.clone(), param, &rendered_params, params.len()) {
                 Ok((param_index, param, push_param)) => {
                     if push_param {
-                        params.push(self.values[param_index].clone());
+                        let Some(value) = self.values.get(param_index) else {
+                            res = Err(DataFusionError::Internal(format!(
+                                "Param index {param_index} out of range for {} values",
+                                self.values.len()
+                            )));
+                            return "".to_string();
+                        };
+                        params.push(value.clone());
                         rendered_params.insert(param_index, param.clone());
                     }
                     param
@@ -330,7 +359,7 @@ impl SqlQuery {
 
         match res {
             Ok(()) => {
-                self.sql = replaced_sql.to_string();
+                self.sql = replaced_sql.replace(Self::PLACEHOLDER_DOLLAR, "$");
                 self.values = params;
                 Ok(())
             }
@@ -2386,7 +2415,15 @@ impl WrappedSelectNode {
 
         let (filter, sql) = Self::generate_column_expr(
             schema.clone(),
-            Self::rewrite_int_divisions(self.filter_expr.clone(), &input_schema),
+            Self::rewrite_int_divisions(
+                // One segment per conjunct lets the planner match each one to its members
+                if push_to_cube_context.is_some() {
+                    self.filter_expr.iter().flat_map(split_predicates).collect()
+                } else {
+                    self.filter_expr.clone()
+                },
+                &input_schema,
+            ),
             sql,
             generator.clone(),
             column_remapping,
@@ -3805,6 +3842,14 @@ impl WrappedSelectNode {
                 sql_query,
             ),
             ScalarValue::Utf8(x) => {
+                // Cube replaces a param with this prefix by a refresh group's watermark
+                if x.as_deref()
+                    .is_some_and(|x| x.starts_with(WATERMARK_PARAM_PREFIX))
+                {
+                    return Err(DataFusionError::Execution(format!(
+                        "A query value can't start with '{WATERMARK_PARAM_PREFIX}'"
+                    )));
+                }
                 if x.is_some() {
                     let param_index = sql_query.add_value(x);
                     (format!("${}$", param_index), sql_query)
@@ -5617,6 +5662,67 @@ mod tests {
             HashMap::new(),
             uuid::Uuid::new_v4(),
         )
+    }
+
+    fn positional_templates() -> Arc<SqlTemplates> {
+        let templates = [
+            ("params/param", "?"),
+            ("quotes/identifiers", "\""),
+            ("quotes/escape", "\"\""),
+        ]
+        .iter()
+        .map(|(name, template)| (name.to_string(), template.to_string()))
+        .collect();
+        Arc::new(SqlTemplates::new(templates, false).unwrap())
+    }
+
+    #[test]
+    fn finalize_query_does_not_read_a_quoted_identifier_as_a_param() {
+        let templates = positional_templates();
+
+        for alias in ["$0$", "cap$1$", "$9$", "$_0_$", "$"] {
+            let mut query = SqlQuery::new(
+                format!(
+                    "SELECT $1$ {} FROM t WHERE a = $0$",
+                    templates.quote_identifier(alias).unwrap()
+                ),
+                vec![Some("a".to_string()), Some("b".to_string())],
+            );
+
+            query.finalize_query(templates.clone()).unwrap();
+
+            assert_eq!(
+                query.sql,
+                format!("SELECT ? \"{alias}\" FROM t WHERE a = ?")
+            );
+            assert_eq!(
+                query.values,
+                vec![Some("b".to_string()), Some("a".to_string())]
+            );
+        }
+    }
+
+    #[test]
+    fn finalize_query_gives_protected_text_its_dollars_back() {
+        let d = SqlQuery::PLACEHOLDER_DOLLAR;
+        // What the native SQL planner returns for an alias `$0$` and a `'$0$ off'`
+        // literal of the data model
+        let mut query = SqlQuery::new(
+            format!("SELECT $0$ \"{d}0{d}\", '{d}0{d} off'"),
+            vec![Some("a".to_string())],
+        );
+
+        query.finalize_query(positional_templates()).unwrap();
+
+        assert_eq!(query.sql, "SELECT ? \"$0$\", '$0$ off'");
+        assert_eq!(query.values, vec![Some("a".to_string())]);
+    }
+
+    #[test]
+    fn finalize_query_rejects_a_param_that_has_no_value() {
+        let mut query = SqlQuery::new("SELECT $3$".to_string(), vec![Some("a".to_string())]);
+
+        assert!(query.finalize_query(positional_templates()).is_err());
     }
 
     fn cube_scan_node(member_fields: Vec<MemberField>, used_cubes: Vec<String>) -> CubeScanNode {

@@ -1,72 +1,57 @@
 ---
 title: Share content
-description: Share workbooks, dashboards, and explorations with specific users, groups, or your entire organization.
+description: Share workbooks, dashboards, explorations, folders, and chats with users, groups, or your whole organization, and request access to content you can't open or edit.
 ---
 
-Sharing content with your team keeps everyone aligned on key metrics,
-reduces duplicated work, and ensures stakeholders have access to the
-insights they need. Cube lets you control exactly who can see and edit
-each piece of content — from individual users to your entire organization.
+Share content so that other people can view or edit it. You choose who gets
+access and at which [access level](#access-levels). If your account has
+[access requests](#requesting-access) turned on, people can also ask for access
+to content they can't open or edit.
 
 ## What can be shared
 
-You can share the following content types:
-
-- **Workbooks** — share the full workbook including all tabs and reports
-- **Dashboards** — share published dashboard views with stakeholders
-- **Explorations** — share saved explorations from Analytics Chat, the
-  Explore page, or dashboards
-
-<Info>
-
-Shared explorations are also available to users through the
-[Google Sheets][ref-google-sheets] and [Microsoft Excel][ref-excel]
-integrations, allowing them to pull exploration results directly into
-their spreadsheets.
-
-</Info>
+- **Workbooks**, with all their tabs and reports.
+- **Dashboards.** Sharing a published dashboard shares its workbook, at the
+  same access level.
+- **Explorations** saved from Analytics Chat, the Explore page, or a
+  dashboard. The [Google Sheets][ref-google-sheets] and
+  [Microsoft Excel][ref-excel] add-ins list every exploration you can access,
+  so sharing one also lets people pull its results into a spreadsheet.
+- **Folders**, with everything inside them. See
+  [Permission inheritance](#permission-inheritance).
+- **Chats**, for reading only. See [Sharing a chat][ref-chat-sharing].
 
 ## Access levels
-
-Sharing permissions are organized into three levels:
 
 | Level | Description |
 | --- | --- |
 | **Can view** | View the content and its data |
 | **Can edit** | View and modify the content |
-| **Full access** | Full control including managing who the content is shared with |
+| **Full access** | Full control, including who the content is shared with |
 
-The creator of a piece of content automatically receives **Full access**.
+The owner of an item, the person who created it, always has **Full access**.
 
-<Info>
-
-When sharing is set at the [folder level][ref-folders], content inside
-the folder inherits those permissions. See
-[Permission inheritance](#permission-inheritance) for details.
-
-</Info>
+An access level on a workbook or an exploration never grants more than the
+user's [role][ref-roles] allows. A Viewer given **Can edit** on a workbook
+still can't edit it or its dashboard.
 
 ### Workbooks and dashboards
 
-On a workbook, **Can edit** lets a user edit its dashboard in the
-dashboard builder and publish it. Deleting or moving the workbook and
-changing who it is shared with require **Full access**.
+On a workbook, **Can edit** lets a user rename it, edit its dashboard in the
+dashboard builder, and publish it. **Full access** is needed to delete or move
+the workbook, to change who it's shared with, and to
+[unpublish its dashboard][ref-workbook-menu], whoever published it.
 
-On a dashboard that requires [review][ref-reviews], **Can edit** lets a
-user request a review, comment on it and publish it once a reviewer has
-approved it. Turning review on or off, choosing default reviewers and
-sharing with a reviewer who has no access require **Full access**.
+On a dashboard that requires [review][ref-reviews], **Can edit** lets a user
+request a review, comment on it, and publish it once a reviewer approves it.
+**Full access** is needed to turn review on or off, to choose default
+reviewers, and to share the dashboard with a reviewer who has no access.
 Reviewers need **Can view**.
-
-An access level never grants more than the user's [role][ref-roles]
-allows. A Viewer given **Can edit** on a workbook still can't edit it or
-its dashboard.
 
 ### Dashboard comments
 
 [Comments][ref-comments] on a dashboard use the access level of the
-dashboard's workbook. Sharing a dashboard shares its workbook.
-Comments have no separate permissions.
+dashboard's workbook.
 
 | Action | Can view | Can edit | Full access |
 | --- | :---: | :---: | :---: |
@@ -78,163 +63,268 @@ Comments have no separate permissions.
 | Resolve or re-open any thread | ❌ | ✅ | ✅ |
 | Edit or delete another person's comment | ❌ | ❌ | ❌ |
 
-A **Can view** user can have a thread of their own only if they started it
-with edit access that was later lowered. They can still resolve it.
+With **Can view**, the only threads you can resolve are ones you started
+before your access was lowered.
+
 Deleting a thread also deletes its replies, including other people's. See
 [Editing and deleting][ref-comments-delete].
 
-The account-wide [**Allow comments on dashboards**][ref-comments-toggle]
-setting always wins. When it is off, comments are hidden, and nobody can
-add, edit, or delete comments, react, or resolve threads, at any access level.
+When the account-wide [**Allow comments on dashboards**][ref-comments-toggle]
+setting is off, nobody can comment or react, whatever their access level.
 
 ## Sharing with users and groups
 
-To share content with specific people or groups:
+To share an item with specific people or [user groups][ref-groups]:
 
-1. Open the workbook, dashboard, or exploration you want to share.
-2. Click the **Share** button.
-3. In the **Share** dialog, type a name or email in the search field to
-   find users or [user groups][ref-groups].
-4. Select the desired [access level](#access-levels) from the dropdown
+1. Open the item's **Share** dialog:
+   - For a workbook, a dashboard, or a folder, click **Share** in its header.
+   - For an exploration or a folder, choose **Share** in its row's menu on the
+     **Workspace** page.
+   - For a chat, click **Share** in the chat header.
+
+   <Frame>
+     <img
+       className="block dark:hidden"
+       src="https://static.cube.dev/docs/organize-content/sharing/folder-menu-share-v2-light.png"
+       alt="Workspace page with the action menu of the Marketing folder open and Share highlighted, above Move, Rename, and Delete"
+     />
+     <img
+       className="hidden dark:block"
+       src="https://static.cube.dev/docs/organize-content/sharing/folder-menu-share-v2-dark.png"
+       alt="Workspace page with the action menu of the Marketing folder open and Share highlighted, above Move, Rename, and Delete"
+     />
+   </Frame>
+
+2. Type a name or an email in the search field.
+3. Pick the user or group. It's added under **Additional access**, above the
+   search field, with **Can view**.
+4. To give another [access level](#access-levels), pick it in the dropdown
    next to the user or group.
-5. Click **Invite**.
 
-{/* Screenshot: Share dialog showing the user/group search input, access level
-dropdown, and Invite button. A user and a group should be visible in the
-"People with access" list with different access levels. */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-search-v2-light.png"
+    alt="Share dialog with General access at the top and market typed in the search field, with the Marketing group in the results opening over Additional access"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-search-v2-dark.png"
+    alt="Share dialog with General access at the top and market typed in the search field, with the Marketing group in the results opening over Additional access"
+  />
+</Frame>
 
-Invited users and groups appear in the **People with access** list. You
-can change their access level or remove their access at any time from the
-same dialog.
+When you share a workbook, a dashboard, a folder, or a chat, each person you
+share with, including each member of a group, gets an [inbox][ref-inbox]
+notification and an email with a link to it. Sharing an exploration sends
+neither. Recipients can turn these emails off with the **Shared with you**
+switch in their [notification settings][ref-preferences-notifications].
 
-Each person you share with, including each member of a group, gets an
-[inbox][ref-inbox] notification and an email that links to the item, unless
-they turned off **Shared with you** under
-[Notifications][ref-preferences-notifications] on the **Preferences** page.
-Unless they turned off [Skip email if already read][ref-skip-email], the email
-waits 5 minutes and isn't sent if they read or delete the notification in their
-inbox by then.
+To send someone the item's address, click **Copy link** in the dialog. To
+embed a published dashboard in another app, use the dialog's **Embed**
+section, as [Embedded dashboards][ref-embed-dashboards] describes.
 
 ### Changing access for existing collaborators
 
-To update a collaborator's access level:
+To change someone's access, open the **Share** dialog, find them under
+**Additional access**, and pick another level in the dropdown next to their
+name. To take their access away, pick **Remove access**.
 
-1. Open the **Share** dialog for the content.
-2. Find the user or group in the **People with access** list.
-3. Select a new access level from the dropdown next to their name.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/change-access-level-v2-light.png"
+    alt="Share dialog with the access level dropdown of a group under Additional access open, showing Full access, Can edit (selected), Can view, and Remove access"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/change-access-level-v2-dark.png"
+    alt="Share dialog with the access level dropdown of a group under Additional access open, showing Full access, Can edit (selected), Can view, and Remove access"
+  />
+</Frame>
 
-To remove access entirely, select **Remove** from the dropdown.
-
-{/* Screenshot: Share dialog "People with access" list showing the access level
-dropdown open for one user, with "Can view", "Can edit", "Full access", and
-"Remove" options visible. */}
+You can raise access that comes from a folder here, but you can't lower or
+remove it. [Permission inheritance](#permission-inheritance) explains how to
+reduce it.
 
 ## Sharing with your organization
 
-You can make content available to everyone in your Cube Cloud account:
+To give everyone in your Cube account access to an item:
 
-1. Open the **Share** dialog for the content.
-2. In the **General access** section, change the setting from **Only
-   people invited** to **Organization**.
-3. Select the access level that all organization members should receive.
+1. Open the item's **Share** dialog.
+2. Under **General access**, at the top of the dialog, change **Only people
+   invited** to **Organization**.
+3. Pick the access level that everyone gets.
 
-{/* Screenshot: Share dialog with the "General access" section expanded, showing
-the dropdown changed from "Only people invited" to "Organization" with a
-"Can view" access level selected. */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/organization-access-v2-light.png"
+    alt="Share dialog with General access set to Organization and Can view at the top, while a group under Additional access has Can edit"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/organization-access-v2-dark.png"
+    alt="Share dialog with General access set to Organization and Can view at the top, while a group under Additional access has Can edit"
+  />
+</Frame>
 
-When organization-wide access is set, individual users and groups can
-still be granted higher access levels. For example, the organization
-might have **Can view** access while a specific team has **Can edit**.
+Users and groups can still get a higher level than the organization. For
+example, the organization can have **Can view** while one team has **Can
+edit**.
+
+## Sharing several items at once
+
+To share several workbooks, explorations, or folders in one go (a workbook's
+dashboard is shared with it):
+
+1. On the **Workspace** page, [select the items][ref-folders-several].
+2. Click **Share** in the bar at the bottom of the page. You need **Full
+   access** to every selected item.
+3. In the dialog, add users or groups with the search field, and pick an
+   [access level](#access-levels) for each.
+4. To give everyone in your organization access too, set **General access**
+   to **Organization** and pick a level. Leave it at **No change** to keep
+   each item's organization access as it is.
+5. Click **Share**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9cd58c1b-f55c-4d15-9361-637c3e0a9704/-/format/auto/-/quality/smart/share-several-items-light.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the search field below" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3770f1fb-acac-4184-92b7-cd616c4e3892/-/format/auto/-/quality/smart/share-several-items-dark.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the search field below" />
+</Frame>
+
+You can also share several items with the
+[API][ref-api-bulk-share].
+
+Sharing several items only adds access, and it sends no notifications or
+emails. If someone already has the same or a higher level on an item, that
+level stays. This holds whether the level was set on the item or comes from a
+folder. To lower access, use the
+[Share dialog](#changing-access-for-existing-collaborators) of each item. For
+access that comes from a folder, see [How inheritance works](#how-inheritance-works).
+
+If some items can't be shared, Cube tells you, and they stay selected, so you
+can click **Share** again to retry just those.
 
 ## Permission inheritance
 
-Permissions flow down through the [folder hierarchy][ref-folders]. When
-you share a folder, all content inside it — including workbooks,
-dashboards, explorations, and subfolders — inherits the folder's
-permissions.
+Sharing a [folder][ref-folders] gives access to everything inside it: its
+workbooks, dashboards, explorations, and subfolders, including content added
+later.
 
 ```text
-Marketing (Full access for Marketing team)
-├── Q1 Campaign Dashboard    ← inherits Full access
-├── Revenue Workbook         ← inherits Full access
-└── Weekly Reports           ← inherits Full access
-    └── Week 1 Exploration   ← inherits Full access
+Marketing                    ← shared with the Marketing group: Full access
+├── Q1 Campaign Dashboard    ← Marketing group: Full access
+├── Revenue Workbook         ← Marketing group: Full access
+└── Weekly Reports           ← also shared with the organization: Can view
+    └── Week 1 Exploration   ← Marketing group: Full access, organization: Can view
 ```
 
 ### How inheritance works
 
-- **Direct permissions override inherited ones.** If a workbook has an
-  explicit permission set, that takes priority over the folder permission.
-- **Closest folder wins.** When multiple ancestor folders have
-  permissions for the same user, the nearest folder in the hierarchy
-  determines the effective access level.
-- **Inherited permissions are visible in the Share dialog.** Users and
-  groups with inherited access appear in the collaborator list with an
-  indication of which folder the permission comes from.
+- **The highest level applies.** Access to an item can be granted on the item
+  itself and on every folder above it. Each grant goes to the user, to a group
+  they belong to, or to the organization, and the user gets the highest level
+  among them. In the example, the Marketing group keeps **Full access** in
+  **Weekly Reports**, even though that folder gives the organization only
+  **Can view**.
+- **Folder owners keep Full access.** The owner of a folder has **Full
+  access** to everything inside it, including its subfolders and the content
+  other people add to it.
+- **Reduce access on the folders that grant it.** The **Share** dialog of an
+  item doesn't let you pick a level below the one it inherits. To reduce or
+  remove inherited access, change it in the **Share** dialog of every folder
+  above the item that grants it.
+- **Move an item out to give less access to it alone.** To give someone less
+  access to one item than its folders give them, including a folder owner's
+  **Full access**, move the item out of every folder that grants that access,
+  for example to the workspace root, and share it with them at the lower
+  level there.
+- **Inherited access shows in the Share dialog**, with the folder it comes
+  from: under **General access** for the organization, and under **Additional
+  access** for users and groups.
 
-{/* Screenshot: Share dialog for a workbook inside a folder, showing the "People
-with access" list where some users have a "via Marketing folder" inherited
-access badge next to their access level, distinguished from users with direct
-access. */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/inherited-access-v2-light.png"
+    alt="Share dialog of a workbook in the Marketing folder, with the tooltip of a group's info icon under Additional access saying its Can view access is inherited from Marketing"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/inherited-access-v2-dark.png"
+    alt="Share dialog of a workbook in the Marketing folder, with the tooltip of a group's info icon under Additional access saying its Can view access is inherited from Marketing"
+  />
+</Frame>
 
 ### Folder visibility
 
-Users can see a folder if any of the following apply:
+You see a folder on the **Workspace** page when any of these apply:
 
-- They have been granted direct access to the folder
-- They have access to a parent or child folder (ancestor folders are
-  visible for navigation)
-- They have access to content inside the folder
+- You have access to the folder, set on it or on a folder above it.
+- You own the folder, a folder above it, or a subfolder inside it.
+- A subfolder, or content anywhere inside the folder, is shared with you, so
+  you can navigate down to it.
 
-This ensures users can always navigate to content they have permission to
-view, even if they don't have explicit access to every folder along the
-path.
+Inside a folder, you see only the content you have access to and the
+subfolders these rules make visible. Owning a workbook, an exploration, or a
+dashboard doesn't count: it makes the folders above it visible only if it's
+also shared with you. See [Opening an item's folder][ref-folders-path].
 
-### Duplicates
+### Duplicating shared content {#duplicates}
 
-Duplicating a workbook or dashboard does not carry its sharing over by
-default — the copy starts visible only to you, plus anyone with access to
-the folder it is created in.
+A duplicate of a workbook or a dashboard doesn't get the original's sharing.
+Only you and the people with access to its folder can see it at first.
 
-When the original is shared, the duplicate dialog offers **Copy sharing
-and embedding settings**. Selecting it re-grants the original's users,
-groups, and organization-wide access on the copy, and carries over
-[signed embedding][ref-signed-embedding] if it was enabled. Access that
-the original inherits from a folder is not copied — the duplicate derives
-it from the folder it is created in, like any other new content there.
+To give the copy the same sharing, select **Copy sharing and embedding
+settings** in the duplicate dialog. The copy then gets the original's users,
+groups, and organization access. If the original allows
+[signed embedding][ref-signed-embedding], so does the copy. Access that the
+original inherits from a folder isn't copied: the copy inherits from the
+folder you create it in.
 
-The option requires **Full access** to the original, since copying its
-sharing means granting that access again. With **Can edit**, or with
-**Can view** and the Explorer [role][ref-roles] or higher, duplicating
-still works and the copy starts unshared, with signed embedding off. A
-Viewer with **Can view** can't duplicate.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/organize-content/sharing/duplicate-copy-sharing-light.png"
+    alt="Duplicate workbook dialog with the Copy sharing and embedding settings checkbox"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/organize-content/sharing/duplicate-copy-sharing-dark.png"
+    alt="Duplicate workbook dialog with the Copy sharing and embedding settings checkbox"
+  />
+</Frame>
 
-On a published dashboard where you added controls, the duplicate dialog
-asks whether the copy places them, above the sharing option when that
-shows too; see [Keeping the controls you added][ref-duplicate-added-controls].
+The option shows when the original is shared or allows signed embedding, and
+you have **Full access** to it, since copying its sharing grants that access
+again. To duplicate at all, you need **Can view** and the Explorer
+[role][ref-roles] or higher.
 
-## Sharing folders
-
-Sharing a folder is the most efficient way to manage access for a
-collection of related content:
-
-1. Navigate to the folder in the **Workspace** page.
-2. Open the folder's action menu and select **Share** (or open the folder
-   and click the **Share** button).
-3. Add users, groups, or set organization-wide access as described above.
-
-{/* Screenshot: Workspace page showing a folder's action menu with the "Share"
-option highlighted. */}
-
-All current and future content added to the folder will inherit its
-permissions. This makes folders ideal for organizing content by team or
-project, where everyone on the team needs the same level of access.
+On a published dashboard where you added controls, the duplicate dialog also
+asks whether the copy keeps them. See
+[Keeping the controls you added][ref-duplicate-added-controls].
 
 ## Requesting access
 
-When you open a link to a workbook, a dashboard, a folder, or a chat that
-you can't access, Cube shows **Request access** instead of the content. A
-deleted item shows that it was not found.
+<Warning>
+
+Access requests are currently in preview. Reach out to the
+[Cube support team](/admin/account-billing/support) to activate them for your
+account. Until then, a link to content you can't access shows that the item
+was not found.
+
+</Warning>
+
+When you need content that you can't open or can't edit, request access to
+it. The item's owner and the people given **Full access** on it directly get
+your request, and they can approve or decline it. See
+[Who gets the request](#who-gets-the-request).
+
+### Requesting access to an item you can't open
+
+When you open a link to a workbook, a dashboard, a folder, or a chat that you
+can't access, Cube shows **Request access** instead of the content.
 
 <iframe
   width="100%"
@@ -246,79 +336,124 @@ deleted item shows that it was not found.
   allowFullScreen
 />
 
-1. Choose an **Access level**: **Can view** or **Can edit**. A chat
-   offers only **Can view**, and so does any item when your
-   [role][ref-roles] can't edit.
+1. Choose an access level: **Can view** or **Can edit**. On a chat, or when
+   your [role][ref-roles] can't edit, you can request only **Can view**.
 2. Optionally, add a message of up to 500 characters.
 3. Click **Send**.
 
-The screen then shows **Request sent** with the date. Sending again
-doesn't create a second request. A dashboard's access comes from its
-workbook, so a request for a dashboard asks for access to the workbook.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/sharing/request-access-light.png" alt="No-access screen of a workbook with the Request access card: the Message field, the access level select, and the Send and Go back buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/sharing/request-access-dark.png" alt="No-access screen of a workbook with the Request access card: the Message field, the access level select, and the Send and Go back buttons" />
+</Frame>
 
-{/* Screenshot: the no-access screen of a workbook with the Request access card:
-the Access level select, the Message field, and the Send and Go back buttons. */}
+A dashboard gets its access from its workbook, so a request for a dashboard
+asks for access to the workbook. When you open the item again, you see when
+you sent your request, and you can't send a second one.
+
+### Requesting edit access
+
+When you can view a dashboard but not edit it, click **Request access** in its
+header. Add a message if you like, and click **Send**. The request is for
+**Can edit** on the dashboard's workbook. The button shows only when your
+[role][ref-roles] can edit.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2da9f9ba-a6a5-4d6f-96de-78ddc7cb6945/-/format/auto/-/quality/smart/sharing-dashboard-request-dialog-light.png" alt="Published dashboard header with Request access pressed and its form open: the description, a message, and the Cancel and Send buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1052d8ed-a20b-46b8-ac6a-6f9cf3695852/-/format/auto/-/quality/smart/sharing-dashboard-request-dialog-dark.png" alt="Published dashboard header with Request access pressed and its form open: the description, a message, and the Cancel and Send buttons" />
+</Frame>
+
+With **Can view**, you can also request edit access from the bottom of the
+dashboard's **Comments** panel. This button also shows only when your role can
+edit.
+
+{/* TODO: screenshot — Comments panel of a dashboard with Can view, with Request access at the bottom */}
+
+A folder you can view but not edit has **Request access** in its header. The
+request is for **Can edit** on the folder, so that you can add workbooks and
+folders to it and edit everything inside.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5a823cc0-4690-4233-b178-61ab704994fc/-/format/auto/-/quality/smart/sharing-folder-request-dialog-light.png" alt="Folder page header with Request access pressed and its form open: the description, a message, and the Cancel and Send buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7e0e7fd2-6ece-4c69-b8c5-fbd79790f0f5/-/format/auto/-/quality/smart/sharing-folder-request-dialog-dark.png" alt="Folder page header with Request access pressed and its form open: the description, a message, and the Cancel and Send buttons" />
+</Frame>
+
+While your request is pending, the button reads **Access requested**. Click
+it to see when you sent the request.
 
 ### Who gets the request
 
-The owner and up to 9 other users with direct **Full access** get an
-[inbox][ref-inbox] notification, 10 users at most. For a chat, only its
-owner gets one. Click **Open** in the notification to open the item with
-its **Share** dialog open. They also get an email with the same link,
-unless they turned off **Access requests** under
-[Notifications][ref-preferences-notifications] on the **Preferences** page.
-Unless they turned off [Skip email if already read][ref-skip-email], the email
-waits 5 minutes and isn't sent if they read or delete the notification in their
-inbox by then.
+The request goes to the item's owner and to the users given **Full access**
+directly on the item, 10 people at most, starting with the owner. **Full access** through a group or a
+folder doesn't count. For a chat, only its owner gets the request. Each of
+them gets an [inbox][ref-inbox] notification. They also get an email, unless
+they turned off the **Access requests** switch in their
+[notification settings][ref-preferences-notifications].
 
 ### Approving or declining
 
-Pending requests appear under **Requests** at the top of the **Share**
-dialog, and a badge on the **Share** button shows how many are pending.
-Only users who can change who the item is shared with see them.
+You can approve or decline a request in the inbox or in the item's **Share**
+dialog.
 
-- To grant access, choose the access level, then click **Approve**. The
-  level starts at the requested one. The requester gets a "shared with
-  you" notification and can open the item at once.
-- To refuse, click **Decline**. The requester gets a notification and can
-  request access again.
+In the [inbox][ref-inbox], select the request's notification:
 
-The requester also gets an email about the approval or the decline, unless
-they turned off **Shared with you** (approval) or **Access requests** (decline)
-under [Notifications][ref-preferences-notifications]. Like the other emails,
-unless they turned off [Skip email if already read][ref-skip-email], it waits
-5 minutes and isn't sent if they read or delete the notification in their inbox
-by then.
+- To grant the requested access level, click **Approve**.
+- To refuse, click **Decline**.
+- To grant a different level, click **Go to sharing**. It opens the item with
+  its **Share** dialog open on the request.
 
-Sharing the item with the requester in any other way, for example from
-the **Share** dialog or through a group or a folder, also resolves the
-request.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e3fbd2b1-3a0c-4e3a-a29f-010ee729f559/-/format/auto/-/quality/smart/sharing-inbox-request-light.png" alt="Inbox with an access request selected: the requester's message and the Approve, Decline, and Go to sharing buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ea963884-79e3-44cb-91be-5c3636d81c8c/-/format/auto/-/quality/smart/sharing-inbox-request-dark.png" alt="Inbox with an access request selected: the requester's message and the Approve, Decline, and Go to sharing buttons" />
+</Frame>
 
-Requests are not available to embedded users.
+Once anyone decides the request, everyone who got the notification sees who
+decided and how.
 
-## Sharing explorations for spreadsheet integrations
+In the **Share** dialog, pending requests appear under **Requests**, below the
+search field, and a badge on the **Share** button shows how many are pending.
+Only people who can change who the item is shared with see them.
 
-When you share an exploration with a user, that exploration becomes
-available in the [Google Sheets][ref-google-sheets] and
-[Microsoft Excel][ref-excel] add-ins. Users can browse their shared
-explorations directly from the add-in and pull the results into their
-spreadsheets.
+- To grant access, pick the level next to the request, then click **Approve**.
+  The level starts at the requested one.
+- To refuse, click **Decline**.
 
-This lets analysts share governed, pre-built queries with spreadsheet
-users who can refresh the data on demand without needing to use the Cube
-interface.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-requests-v2-light.png" alt="Share dialog with one pending request under Requests, between the search field and the Embed and Copy link buttons: the requester, their message, the Can edit level, and the Decline and Approve buttons, below the Share button with its badge" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/sharing/share-dialog-requests-v2-dark.png" alt="Share dialog with one pending request under Requests, between the search field and the Embed and Copy link buttons: the requester, their message, the Can edit level, and the Decline and Approve buttons, below the Share button with its badge" />
+</Frame>
+
+When you approve, the requester gets an inbox notification and an email that
+the item was shared with them, and they can open it right away. When you
+decline, they get a notification and an email, and can request access again.
+Requesters can turn off the approval email with the **Shared with you** switch,
+and the decline email with **Access requests**, in their
+[notification settings][ref-preferences-notifications]. Sharing the item with the
+requester in any other way, for example through a group or a folder, also
+resolves the request.
+
+Requests aren't available to embedded users.
+
+## Limitations
+
+- After your request for edit access is approved, an open dashboard or folder
+  doesn't pick up your new access. Reload the page to start editing.
 
 [ref-folders]: /docs/organize-content/folders
+[ref-folders-path]: /docs/organize-content/folders#opening-an-items-folder
+[ref-folders-several]: /docs/organize-content/folders#working-with-several-items
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-google-sheets]: /docs/integrations/google-sheets
 [ref-excel]: /docs/integrations/microsoft-excel
 [ref-signed-embedding]: /embedding/iframe/auth/signed
+[ref-embed-dashboards]: /embedding/iframe/dashboards
+[ref-api-bulk-share]: /api-reference/workspace/share-workspace-items-in-bulk
+[ref-chat-sharing]: /docs/explore-analyze/analytics-chat#sharing
 [ref-comments]: /docs/explore-analyze/dashboards/comments
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
-[ref-comments-delete]: /docs/explore-analyze/dashboards/comments#editing-and-deleting
 [ref-comments-toggle]: /docs/explore-analyze/dashboards/comments#turn-it-on
+[ref-comments-delete]: /docs/explore-analyze/dashboards/comments#editing-and-deleting
 [ref-inbox]: /docs/inbox
 [ref-preferences-notifications]: /docs/preferences#notifications
-[ref-skip-email]: /docs/preferences#skip-email-if-already-read
+[ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu

@@ -952,3 +952,94 @@ async fn select_star_with_sql_filter_is_wrapped() {
         .request;
     assert_eq!(request.limit, Some(10));
 }
+
+/// Regrouping a grouped CubeScan by its measure should keep the inner grouping dimensions;
+/// regrouping it by dimensions only or by every grouping member should still be pushed down
+#[tokio::test]
+async fn cubescan_regroup_by_measure_keeps_grouping_dimensions() {
+    if !Rewriter::sql_push_down_enabled() {
+        return;
+    }
+    init_testing_logger();
+
+    let query_plan = convert_select_to_query_plan(
+        // language=PostgreSQL
+        r#"
+        SELECT m
+        FROM (
+            SELECT dim_str0, SUM(measure_num0) m
+            FROM MultiTypeCube
+            GROUP BY 1
+        ) t
+        GROUP BY m
+        "#
+        .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+
+    assert_eq!(
+        query_plan.as_logical_plan().find_cube_scan().request,
+        V1LoadRequestQuery {
+            measures: Some(vec!["MultiTypeCube.measure_num0".to_string()]),
+            dimensions: Some(vec!["MultiTypeCube.dim_str0".to_string()]),
+            segments: Some(vec![]),
+            order: Some(vec![]),
+            ..Default::default()
+        }
+    );
+
+    let query_plan = convert_select_to_query_plan(
+        // language=PostgreSQL
+        r#"
+        SELECT dim_str0
+        FROM (
+            SELECT dim_str0, dim_str1, SUM(measure_num0) m
+            FROM MultiTypeCube
+            GROUP BY 1, 2
+        ) t
+        GROUP BY 1
+        "#
+        .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+
+    assert_eq!(
+        query_plan.as_logical_plan().find_cube_scan().request,
+        V1LoadRequestQuery {
+            measures: Some(vec![]),
+            dimensions: Some(vec!["MultiTypeCube.dim_str0".to_string()]),
+            segments: Some(vec![]),
+            order: Some(vec![]),
+            ..Default::default()
+        }
+    );
+
+    let query_plan = convert_select_to_query_plan(
+        // language=PostgreSQL
+        r#"
+        SELECT dim_str0, m
+        FROM (
+            SELECT dim_str0, SUM(measure_num0) m
+            FROM MultiTypeCube
+            GROUP BY 1
+        ) t
+        GROUP BY 1, 2
+        "#
+        .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+
+    assert_eq!(
+        query_plan.as_logical_plan().expect_root_cube_scan().request,
+        V1LoadRequestQuery {
+            measures: Some(vec!["MultiTypeCube.measure_num0".to_string()]),
+            dimensions: Some(vec!["MultiTypeCube.dim_str0".to_string()]),
+            segments: Some(vec![]),
+            order: Some(vec![]),
+            ..Default::default()
+        }
+    );
+}

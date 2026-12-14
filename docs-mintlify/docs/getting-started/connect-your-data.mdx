@@ -1,26 +1,298 @@
 ---
 title: Connect your data
-description: If you don't have a data source to connect to, you can create a demo deployment to test all Cube features with demo data.
+description: Create your first deployment, connect it to your database, and let AI build a first data model that you can query.
 ---
 
-<Info>
+Follow this guide to go from a new Cube account to a deployment that queries
+your own database. You create a deployment, connect it to your data warehouse
+or database, pick the tables to start from, and an AI agent builds the first
+data model, a few reports and a dashboard from them.
 
-If you don't have a data source to connect to, you can create a demo deployment to test all Cube features with demo data.
+Other ways to start:
 
-</Info>
+- **No database at hand?** [Create a demo deployment][ref-demo-deployment] with
+  sample data instead.
+- **Already have a Cube Core project?** Import it [from GitHub][ref-import-github]
+  or [from any Git repository][ref-import-git], or [upload it with the
+  CLI][ref-upload-cli].
+- **Prefer a coding agent?** The **Get started with Cube** page has a prompt
+  for an agent such as Claude Code, which sets up Cube with the CLI (see [Create
+  a deployment][ref-create-deployment]).
 
-Cube supports multiple warehouses and databases.
+## Prerequisites
+
+- A Cube account. If you don't have one, [sign up][link-sign-up].
+- A role that can manage deployments, such as Admin or Developer (see [Roles
+  and permissions][ref-roles]).
+- A database that Cube supports (see [Data sources][ref-data-sources]), and its
+  connection details: its host, the database name and the credentials of a user
+  that can read the tables you want to model.
+- A database that accepts connections from the internet, or a firewall you can
+  add [Cube's IP addresses][ref-egress-ips] to.
+
+## Start a deployment
+
+A deployment runs one data model in Cube on top of your data. In the wizard,
+you connect it to your first database; you can add more later. While your
+account has no finished deployment, Cube opens the **Get started with Cube**
+page when you sign in. Click **Create deployment** to open the setup wizard.
+Once the account has a finished deployment, click **Create new** in the
+deployment switcher at the top of the sidebar instead. Admins also find
+**Create deployment** on the [**Deployments** page][ref-deployments-page].
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-v2.png" alt="Set up a database connection step of the deployment wizard with the grid of data sources" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0d5ba57d-bce8-4517-bfc7-1ac485028ca5/-/format/auto/-/quality/smart/get-started-light.png" alt="Get started with Cube page with the Create deployment button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc3e95cc-9366-4502-91e7-40d0f2221fb3/-/format/auto/-/quality/smart/get-started-dark.png" alt="Get started with Cube page with the Create deployment button" />
 </Frame>
 
-Once you select your data source, follow the instructions on the connection page.
+{/* TODO: screenshot — deployment switcher open at the top of the sidebar, with the Create new item */}
+
+Cube saves your progress after each step of the wizard. If you close it, the
+deployment stays a draft, and you can click it later to pick up where you left
+off:
+
+- While the account has no finished deployment, drafts are under **Draft
+  deployments** on the **Get started with Cube** page. To remove one, hover
+  over it, click **Delete draft**, and confirm.
+- Once the account has a finished deployment, the deployment switcher doesn't
+  list drafts. Admins find them on the [**Deployments**
+  page][ref-deployments-page], with a **DRAFT** tag. Other roles ask an admin to
+  open the draft from there.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/snowflake-connection-v2.png" alt="Set up a database connection step of the deployment wizard with the Snowflake form: account URL, database, authentication method, role and warehouse" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6945073f-2c12-481b-aaaf-3a5aa998d61c/-/format/auto/-/quality/smart/get-started-drafts-light.png" alt="Draft deployments list on the Get started with Cube page, with the Delete draft button on a draft" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/56ceed02-292b-44f9-a2d4-ac4bc637a6d8/-/format/auto/-/quality/smart/get-started-drafts-dark.png" alt="Draft deployments list on the Get started with Cube page, with the Delete draft button on a draft" />
 </Frame>
 
-## AI builds initial semantic model
+## Name the deployment and pick a region
 
-Select what tables you'd like to use in your initial semantic model and let AI build it.
+Enter a name in **Name your deployment**, and pick the cloud platform and the
+region to run it in. Pick the region closest to your database, so that queries
+travel less. You can't change the region later. See [Create a
+deployment][ref-create-deployment] for the naming rules and the regions. Click
+**Next**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-light.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-dark.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
+</Frame>
+
+On the **Set up Cube project** step, click **Create**. Cube creates an empty
+starter project, so that the deployment can start before you have a data model.
+You replace it with your own model in the next steps.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-light.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-dark.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
+</Frame>
+
+## Connect your database
+
+On the **Set up a database connection** step, select your database. If it isn't
+in the list, see [Data sources][ref-data-sources] for how to connect it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-light.png" alt="Set up a database connection step of the deployment wizard with the Create demo deployment button and the grid of data sources" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step of the deployment wizard with the Create demo deployment button and the grid of data sources" />
+</Frame>
+
+If your database only accepts connections from known addresses, copy the list
+under **Allow connections to database from Cube IPs** first, and add it to the
+database's firewall or allowlist. The list depends on the region you picked
+(see [Egress IP addresses][ref-egress-ips]).
+
+Enter the connection details, and click **Apply**. The fields depend on the
+database; its page under [Data sources][ref-data-sources] explains each one.
+Cube tests the connection before it saves it. If the test succeeds, the wizard
+moves on to the next step.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1f28bb3d-69b6-4c0b-8365-5647b85a95c7/-/format/auto/-/quality/smart/connection-form-light.png" alt="PostgreSQL connection form with the Hostname, Port, Database, Username and Password fields, the Apply button, and the list of Cube IPs to allow" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/16efa198-3eb8-4dce-91c7-7288bad124b9/-/format/auto/-/quality/smart/connection-form-dark.png" alt="PostgreSQL connection form with the Hostname, Port, Database, Username and Password fields, the Apply button, and the list of Cube IPs to allow" />
+</Frame>
+
+If the test fails, you see the error that the database returned under
+**Runtime error**. Fix the details in the form and click **Apply** again (see
+[The connection test fails](#the-connection-test-fails) for common errors). To
+get help with the error, click **Fix in chat**: the [setup
+assistant](#ask-the-setup-assistant) opens with the error and suggests what to
+check.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e08cfc78-80f7-4837-9bc5-45b12fc965c7/-/format/auto/-/quality/smart/connection-failed-light.png" alt="Failed connection test with the error returned by the database and the Fix in chat button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/780d007e-5c62-47b7-847a-f00bdcec2175/-/format/auto/-/quality/smart/connection-failed-dark.png" alt="Failed connection test with the error returned by the database and the Fix in chat button" />
+</Frame>
+
+When you import a project instead, this step also has **Set up later**, which
+skips the connection. You then connect the database later in **Settings → Data
+sources**.
+
+### Ask the setup assistant
+
+The setup assistant is a chat beside the wizard that answers questions about
+the setup, such as which credentials a database needs or why a connection
+fails. Click
+**Show chat** in the top-right corner of the wizard, and type your question in
+**Ask about deployment setup...**. Click **Hide chat** to close it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62d25032-1d22-4e53-8c1e-5f823d13f354/-/format/auto/-/quality/smart/wizard-chat-light.png" alt="Deployment wizard with the setup assistant open beside it, answering which IP addresses to allow in a database firewall" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c94b6001-744c-4653-868a-505628e200c4/-/format/auto/-/quality/smart/wizard-chat-dark.png" alt="Deployment wizard with the setup assistant open beside it, answering which IP addresses to allow in a database firewall" />
+</Frame>
+
+The setup assistant is an AI feature and uses [AI tokens][ref-ai-tokens]. If
+AI features aren't turned on for your account, the wizard has no **Show chat**
+and no **Fix in chat**. They're on for accounts on the Free plan. On a paid
+plan, an admin turns them on with **Enable AI features** on the **AI features
+are not enabled** notice, such as the one in Analytics Chat; contract customers
+ask their Cube account team.
+
+## Pick the tables for the data model
+
+On the **Generate data model** step, under **Select tables for AI generation**,
+expand a schema and check the tables your first [data model][ref-data-model]
+should cover, up to 100. Type in the search field
+to find a table by name. Start with the few tables that answer your first
+questions, such as orders and customers: you can add more later. Click
+**Generate**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/88755ef3-8cf2-4b27-ac72-85946938ae80/-/format/auto/-/quality/smart/select-tables-ai-light.png" alt="Select tables for AI generation step with three tables checked, the Skip & deploy button and the Generate button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/85b7755c-83f9-477a-9d87-b2bf22fb0e4c/-/format/auto/-/quality/smart/select-tables-ai-dark.png" alt="Select tables for AI generation step with three tables checked, the Skip & deploy button and the Generate button" />
+</Frame>
+
+**Skip & deploy** deploys the starter project without picking tables, for
+example to write the model yourself. The [onboarding
+chat](#watch-the-agent-build-the-model) still opens; click **Skip** in it to
+keep the deployment as it is.
+
+### Build the first model without AI
+
+If AI features aren't turned on for your account (see [Ask the setup
+assistant](#ask-the-setup-assistant)), the **Generate data model** step lets you
+build the first model yourself, in five steps:
+
+1. **Cubes:** check the tables to generate cubes from, up to 100.
+2. **Dimensions:** for each table, choose the columns to include, and set their
+   titles and types.
+3. **Primary keys:** pick the primary key of each cube.
+4. **Joins:** click **Add join** to join two cubes, and pick the columns and
+   the **Join relationship**.
+5. **Review:** check the members and joins of each cube, pick YAML or
+   JavaScript under **Data model format**, and click **Confirm & generate**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ca0a6e99-898f-4812-92a6-b4fd7316dc0a/-/format/auto/-/quality/smart/generate-data-model-light.png" alt="Generate data model step on Review, with the Cubes, Dimensions, Primary keys, Joins and Review steps, the Data model format choice and the Confirm & generate button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ccfc4ffc-eacc-4fcf-a286-792e9445fa3e/-/format/auto/-/quality/smart/generate-data-model-dark.png" alt="Generate data model step on Review, with the Cubes, Dimensions, Primary keys, Joins and Review steps, the Data model format choice and the Confirm & generate button" />
+</Frame>
+
+After **Confirm & generate**, Cube deploys the generated model and opens the
+deployment when it's ready. To start over before that, click **Reset**. On
+Premium and above plans, you can generate cubes for more tables later in Visual
+Model (see [Generate data model files][ref-generate-files]).
+
+## Watch the agent build the model
+
+After **Generate**, Cube deploys the starter project. Once the deployment is
+up, an AI agent builds the data model from the tables you picked. The first
+build can take several minutes.
+
+{/* TODO: screenshot — spinning-up screen with the loading animation and the While you wait, learn what you can do with Cube video */}
+
+First, Cube asks what brings you to Cube: **Embedded analytics**, to add
+analytics to your own product, or **Business intelligence**, to analyze data for
+your team. Pick the closer one, or click **Skip and proceed to onboarding**:
+either way, the agent goes on to build the model.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/919b5b81-c539-40e8-9bc0-867cb4293d49/-/format/auto/-/quality/smart/onboarding-use-case-light.png" alt="What brings you to Cube? question with the Embedded analytics and Business intelligence cards and the Skip and proceed to onboarding button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/77dca1cd-6408-488a-b467-21fe6ca5d8c4/-/format/auto/-/quality/smart/onboarding-use-case-dark.png" alt="What brings you to Cube? question with the Embedded analytics and Business intelligence cards and the Skip and proceed to onboarding button" />
+</Frame>
+
+In the onboarding chat, the agent reads the tables, writes cubes and views for
+them, checks the model with test queries, and builds a few reports and a
+dashboard from it. If a step fails and the agent stops, click **Retry** to
+have it finish.
+
+The agent starts only while this page is open, after you answer or skip the
+question above. Keep the page open until the agent is at work in the onboarding
+chat; then you can leave, and it keeps working. Admins can leave with
+**Deployments** at the bottom of the page. Until the onboarding ends, opening
+the deployment brings you back to it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/24128448-60c9-45f6-99af-232046701929/-/format/auto/-/quality/smart/onboarding-chat-light.png" alt="Onboarding chat with the agent building the model, and the Deployments and Skip buttons at the bottom" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/56e17296-4511-412a-ad10-456cd0d6efe4/-/format/auto/-/quality/smart/onboarding-chat-dark.png" alt="Onboarding chat with the agent building the model, and the Deployments and Skip buttons at the bottom" />
+</Frame>
+
+When the agent is done, Cube deploys the new model and opens the onboarding
+conversation in Analytics Chat. The reports and the dashboard that the agent
+built are in the conversation, and you can go on asking questions there.
+
+To stop the onboarding, click **Skip** and confirm. The agent stops, and you
+can build the model later in the [IDE][ref-develop-in-ide].
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Use Analytics Chat" icon="message-chatbot" href="/docs/getting-started/use-analytics-chat">
+    Ask questions about your data in plain language.
+  </Card>
+  <Card title="Create workbooks and dashboards" icon="layout-dashboard" href="/docs/getting-started/create-workbooks-and-dashboards">
+    Explore the data and share what you find.
+  </Card>
+  <Card title="Develop in IDE" icon="code" href="/docs/getting-started/develop-in-ide">
+    Review and extend the data model that the agent built.
+  </Card>
+  <Card title="Embed analytics" icon="app-window" href="/docs/getting-started/embed-analytics">
+    Add dashboards and chat to your own product.
+  </Card>
+</CardGroup>
+
+## Troubleshooting
+
+### The connection test fails
+
+Read the error that the database returned under **Runtime error**:
+
+- An authentication error, such as `password authentication failed`, means that
+  Cube reached the database and the database refused the credentials. Check the
+  user name and the password.
+- A timeout or a refused connection usually means that a firewall blocks Cube.
+  Add the IPs under **Allow connections to database from Cube IPs** to the
+  firewall, and check that the host and port are reachable from the internet.
+
+### The deployment doesn't spin up
+
+If the first build or the deployment fails, you see an error on the onboarding
+page instead of the chat. Click **Check logs** to see what failed. Cube stores
+the database connection in environment variables: click **Update environment
+variables** to fix a wrong host or credentials. You can also [delete the
+deployment][ref-delete-deployment] and start over.
+
+{/* TODO: screenshot — onboarding page with the spinning-up error and the Check logs and Update environment variables buttons */}
+
+### The onboarding build fails
+
+If the build of the model that the agent made fails, you see a build error on
+the onboarding page. Click **Continue** to open the deployment's **Status**
+page, and fix the model in the [IDE][ref-develop-in-ide]. Merging the fix into
+production starts a new build.
+
+{/* TODO: screenshot — onboarding page with the build error and the Continue button */}
+
+[link-sign-up]: https://cubecloud.dev/auth/signup
+[ref-demo-deployment]: /admin/deployment#demo-deployments
+[ref-import-github]: /docs/getting-started/migrate-from-core/import-github-repository
+[ref-import-git]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh
+[ref-upload-cli]: /docs/getting-started/migrate-from-core/upload-with-cli
+[ref-create-deployment]: /admin/deployment#creating-a-new-deployment
+[ref-delete-deployment]: /admin/deployment#delete-a-deployment
+[ref-deployments-page]: /admin/deployment#list-of-deployments
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-data-sources]: /admin/connect-to-data/data-sources
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-data-model]: /docs/data-modeling/overview
+[ref-ai-tokens]: /admin/account-billing/ai-tokens
+[ref-generate-files]: /docs/data-modeling/data-model-ide#generating-data-model-files
+[ref-develop-in-ide]: /docs/getting-started/develop-in-ide

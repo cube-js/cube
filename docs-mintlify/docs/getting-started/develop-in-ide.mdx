@@ -1,24 +1,191 @@
 ---
 title: Develop in IDE
-description: Use Cube Cloud IDE branch environments, commits, merges, and AI assistance to iterate on your data model without destabilizing production.
+description: Change your data model in the IDE on a branch of your own, by hand or with the agent, check the change, and publish it to production.
 ---
 
-The IDE is a place to develop your data model. Cube supports multiple environments based on Git branches, helping you follow software engineering best practices while developing your data model.
+Follow this guide to make your first change to a deployment's data model, such
+as a new measure or a better description, without affecting production. You
+make the change on a branch in development mode, by hand or with the agent,
+check it in Explore, and publish it.
 
-## Branch-based development
+The [Semantic Model IDE][ref-ide] is where you edit the model's YAML and
+JavaScript files.
 
-Cube uses Git branches to create separate environments for development and production. This allows you to safely make changes to your data model without affecting your production environment. When you need to make a change, you can enter development mode or work on a separate branch to test and refine your changes. This isolation ensures that your production data model remains stable while you experiment and iterate.
+## Prerequisites
+
+- A deployment with a data model. If you don't have one yet, [connect your
+  data][ref-connect-your-data].
+- A role with the **Edit data model** or **Edit data model on dev branches**
+  permission (see [Deployment permissions][ref-custom-roles]). To publish to production,
+  your role needs **Edit data model**.
+
+## Open the IDE
+
+Go to **Model › IDE** in the sidebar. The file list on the left holds the
+model's files, the editor shows the file you open, and the chat with the agent
+is on the right. Outside development mode, the files are read-only: start
+development mode to edit them, or ask the agent.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/getting-started/develop-in-ide/dev-mode-ide.png" alt="IDE in development mode on a branch, with the branch picker, the file tree with new files marked, and the Commit button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/91459629-c49b-424b-a612-bfa857dfadc2/-/format/auto/-/quality/smart/ide-overview-light.png" alt="IDE on the master branch with the file list, a view open in the editor, the Dev mode button in the top bar and the chat panel on the right" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bd62dc88-1cb1-4b84-a869-a85b401cb8a5/-/format/auto/-/quality/smart/ide-overview-dark.png" alt="IDE on the master branch with the file list, a view open in the editor, the Dev mode button in the top bar and the chat panel on the right" />
 </Frame>
 
-## Commit and push to production
+To hide or show the chat, use the chat button at the right of the IDE header.
 
-When your changes are ready, you can commit and push them to your production branch. The IDE helps manage this entire process without requiring you to know how Git and version control work in detail. You can save changes, commit them, and merge into production—all from within the IDE interface.
+On a deployment that [deploys with the CLI][ref-dev-mode-cli], the IDE opens on
+the files of the last CLI deploy, and the branch picker shows **Last CLI
+deploy**. **Dev mode** is unavailable there: first click the deploy branch's
+name at the top of the branch picker.
 
-## AI-assisted development
+## Start a branch in development mode
 
-The IDE includes an AI agent that helps you create data models from scratch and make changes to existing data models. Simply describe what you want to build or modify, and the AI agent will assist you in implementing the changes.
+On the deploy branch, click **Dev mode** in the top bar. Production runs the
+deploy branch, so by default you can't change it directly. Cube asks which
+branch to work on: pick an existing branch, or type a name for a new one, and
+click **Start dev mode**. On another branch, development mode starts on that
+branch.
 
-To add a workbook calculated field to the data model, [promote it from the workbook](/docs/explore-analyze/workbooks/calculated-fields#promoting-to-the-data-model): Cube opens the IDE with a prompt for the agent that describes the field.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/enter-dev-mode-dialog-light.png" alt="Enter development mode dialog with the Main branch is protected from direct changes note, a branch picker and the Start dev mode button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/enter-dev-mode-dialog-dark.png" alt="Enter development mode dialog with the Main branch is protected from direct changes note, a branch picker and the Start dev mode button" />
+</Frame>
+
+The top bar changes color, and Cube starts your development environment. Only
+you see the changes you save until you commit them to the branch. See
+[Development mode][ref-dev-mode] for what differs from production there.
+
+To leave development mode, click **×** on **Dev mode** and confirm. The changes
+you saved but didn't commit come back when you start development mode on the
+same branch again.
+
+## Change the model by hand
+
+Click a file in the file list to open it, edit it, and click **Save all** above
+the editor. Cube compiles the model and reloads your development environment.
+The file list marks the files you added (**A**) and changed (**M**).
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/dev-mode-ide-light.png" alt="IDE in development mode on a branch, with the branch picker, the file tree with new files marked, and the Commit button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/dev-mode-ide-dark.png" alt="IDE in development mode on a branch, with the branch picker, the file tree with new files marked, and the Commit button" />
+</Frame>
+
+If the model doesn't compile, the **Compile errors** tab under the editor lists
+the errors. For the editor's other tools, such as file search, Jinja preview
+and the **Logs** tab, see [Semantic Model IDE][ref-ide].
+
+## Ask the agent to change the model {#ai-assisted-development}
+
+The Semantic Model Agent writes and changes the model for you. Describe the
+change in the chat, for example "Add a measure for the number of unique
+customers to the orders view", and send it. You don't need to start
+development mode first: on the deploy branch, the agent starts development mode
+on a new branch for the change.
+
+- The file you have open goes with your message, shown as a chip above the
+  input. Click the chip to leave the file out.
+- To add a file or an image, such as a screenshot of a report, click **+** and
+  **Add files or images**. To use one of the agent's [skills][ref-skills], type
+  `/` or pick it under **Skills**. To speak instead of typing, click the
+  microphone.
+- To come back to an earlier chat, click the history button in the chat
+  header. To start over, click the new chat button next to it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1b8221c2-5d17-4a87-99e9-9ef4a8abfb25/-/format/auto/-/quality/smart/chat-plus-menu-light.png" alt="Chat input in the IDE with the + menu open, showing Add files or images and Skills, and the microphone and send buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7cf655d1-1b71-471c-a22e-b09686b8c92f/-/format/auto/-/quality/smart/chat-plus-menu-dark.png" alt="Chat input in the IDE with the + menu open, showing Add files or images and Skills, and the microphone and send buttons" />
+</Frame>
+
+The agent edits the files on your branch, checks that the model compiles, and
+runs test queries. Sometimes it also reviews the data model in the background
+and posts the findings in the chat, so you can fix them before you publish.
+When the agent is done, the edited file shows **View changes**, **Reject** and
+**Accept**:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-light.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+</Frame>
+
+**View changes** shows the file's diff in the **Changes** view. **Accept**
+keeps the edit, and **Reject** restores the file as it was before. **Edited
+files (N)** lists every file the agent changed, to review them one by one or
+all at once (see [Semantic Model IDE][ref-ide]).
+
+To add a workbook calculated field to the data model, [promote it from the
+workbook][ref-promote]: Cube opens the IDE with a prompt for the agent that
+describes the field.
+
+## Check the change
+
+Click **Explore** in the IDE header to query the model you're working on
+without leaving the IDE. In development mode, Explore uses your development
+environment, so it shows your saved changes. For example, hover over a cube to
+see the description you've just changed:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/95dd7a96-fe39-4a2d-965e-137b5baf520d/-/format/auto/-/quality/smart/explore-dev-light.png" alt="Explore dialog opened from the IDE in development mode, with the Customers view and the tooltip of the Users cube showing its new description" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2c897ac2-39f6-4049-af28-4c2c204f519f/-/format/auto/-/quality/smart/explore-dev-dark.png" alt="Explore dialog opened from the IDE in development mode, with the Customers view and the tooltip of the Users cube showing its new description" />
+</Frame>
+
+Pick measures and dimensions on the left to run a query. See [The Explore
+dialog][ref-explore-dialog] for what you can do there. To test from your
+application or a BI tool, use your development environment's own API
+endpoints: see [Test your changes][ref-dev-mode-test].
+
+## Publish or discard the change {#commit-and-push-to-production}
+
+When the change works, publish it to production. First, switch the editor from
+**Files** to **Changes** to see every changed file with its diff (see [Review
+changes][ref-ide-review]). Then use the button above the editor, at the right:
+
+- **Commit** sends your saved changes to the branch you're working on, so other
+  users can see them on that branch.
+- **Publish to …**, in the menu next to the button, sends the branch's changes
+  to the deploy branch, committed or not, which puts them in production. You
+  don't need to commit first. The menu shows the deploy branch's name, such as
+  **Publish to master**.
+- **Discard all changes**, in the same menu, drops every change you haven't
+  committed.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/commit-menu-light.png" alt="IDE Changes view with the list of changed files and the Commit menu open with the Commit, Publish to master and Discard all changes options" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/commit-menu-dark.png" alt="IDE Changes view with the list of changed files and the Commit menu open with the Commit, Publish to master and Discard all changes options" />
+</Frame>
+
+When you publish, production switches to the new model once its build
+finishes. On a deployment that deploys with the CLI, publishing doesn't change
+production: see [CLI deployments][ref-dev-mode-cli]. If your role can't
+publish, commit to your branch: a user whose role has **Edit data model** can
+publish it. If the button reads **Pull request required** or **Resolve N
+conflicts**, or to merge a branch into another one, see [Commit, merge or
+publish changes][ref-dev-mode-publish].
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Semantic Model IDE" icon="code" href="/docs/data-modeling/data-model-ide">
+    Every tool of the IDE: search, branches, reviews and file generation.
+  </Card>
+  <Card title="Development mode" icon="git-branch" href="/docs/data-modeling/dev-mode">
+    Commit, merge, publish and keep your branch up to date.
+  </Card>
+  <Card title="Data modeling" icon="cube" href="/docs/data-modeling/overview">
+    Learn how cubes, views, measures and dimensions fit together.
+  </Card>
+  <Card title="Embed analytics" icon="app-window" href="/docs/getting-started/embed-analytics">
+    Add dashboards and chat built on your model to your own product.
+  </Card>
+</CardGroup>
+
+[ref-ide]: /docs/data-modeling/data-model-ide
+[ref-connect-your-data]: /docs/getting-started/connect-your-data
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-skills]: /admin/ai/skills
+[ref-promote]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-the-data-model
+[ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
+[ref-dev-mode-test]: /docs/data-modeling/dev-mode#finding-endpoints
+[ref-ide-review]: /docs/data-modeling/data-model-ide#reviewing-changes
+[ref-dev-mode-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-dev-mode-cli]: /docs/data-modeling/dev-mode#cli-deployments

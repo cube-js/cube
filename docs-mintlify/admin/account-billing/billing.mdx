@@ -1,0 +1,156 @@
+---
+title: Billing
+description: Upgrade or cancel your plan, keep a payment method on file, pay invoices, and see what each deployment and service costs.
+---
+
+The **Billing** pages are where admins manage the account's subscription,
+payment method and invoices, and see what the account costs. Use them to move to
+a paid plan, settle an unpaid invoice, or find which deployment drove up this
+month's bill.
+
+To open them, click **Admin** in the sidebar, then **Billing**. **Overview**
+holds your plan, AI token balance and payments. **Cost and usage** breaks down what
+you spend.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3463bfa1-f3ff-450f-ba41-d5d57b34cc81/-/format/auto/-/quality/smart/billing-overview-light.png" alt="Billing overview with the Current plan section and its Upgrade button, and the Credits and limits section" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/017cf0a3-485e-4c51-9efa-103b056af591/-/format/auto/-/quality/smart/billing-overview-dark.png" alt="Billing overview with the Current plan section and its Upgrade button, and the Credits and limits section" />
+</Frame>
+
+Users with the **View billing** [permission][ref-custom-roles] can see both
+pages. Only admins can change the plan, the payment method, or anything else on
+them.
+
+## Upgrade to a paid plan {#upgrade}
+
+On the Free plan, click **Upgrade** under **Current plan**, or an **Upgrade**
+button on any feature your plan doesn't include. Then:
+
+1. Pick a plan and click **Upgrade** on its card.
+2. Under **Payment details**, enter a card, or keep the card already on file.
+3. Click **Upgrade to &lt;plan&gt;**. The subscription starts right away.
+
+{/* TODO: screenshot — plan picker with the plan cards and their Upgrade buttons */}
+
+On the on-demand payment plan, **Upgrade to &lt;plan&gt;** under **Current
+plan** moves you to the next plan up. Cube invoices your current plan up to
+that moment, and the new plan starts right away. [Plans][ref-pricing-plans] lists the plans and what each
+includes. For the Enterprise plan, click the **Contact us about
+Enterprise pricing** link at the bottom of **Current plan**.
+
+## See what your subscription includes {#subscription}
+
+<Warning>
+
+The subscription breakdown is currently in preview. Reach out to the [Cube
+support team][ref-support] to activate it for your account.
+
+</Warning>
+
+**Subscription** lists each item you pay for, such as each seat type, with its
+price and what it includes, for example the AI token allowance per user
+per month.
+
+{/* TODO: screenshot — Subscription section with the subscription items, their inclusions and prices */}
+
+## Cancel your subscription {#cancel}
+
+On the on-demand payment plan, click **Cancel subscription** under **Current
+plan** and confirm. The cancellation takes effect immediately, and the usage up
+to that moment is invoiced right away. Seats already billed for the current
+period aren't refunded. See [Cancellation][ref-cancellation] for
+subscriptions created before December 2024 and for what happens to your
+deployments.
+
+{/* TODO: screenshot — Current plan section of a paid plan with the Upgrade to <plan> and Cancel subscription buttons */}
+
+## Keep a payment method on file {#payment-method}
+
+Your subscription, AI token purchases and unpaid invoices are charged to the
+payment method on file: a card, or [Stripe Link][link-stripe-link], which can
+also pay from a bank account. To add or replace it, click **Add payment method**
+or **Edit payment method** under **Payment method**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9f587664-57e3-4f9f-8915-2b12c2d7bcc2/-/format/auto/-/quality/smart/billing-payment-method-light.png" alt="Payment method section with the Add payment method button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/da3f6373-a849-47c0-bfb1-fdba55bfdc8b/-/format/auto/-/quality/smart/billing-payment-method-dark.png" alt="Payment method section with the Add payment method button" />
+</Frame>
+
+Contract customers don't have this section: they change the card they pay
+invoices with through their account team or the [support team][ref-support].
+
+## Pay invoices {#invoices}
+
+**Invoices** lists every invoice with its date, amount, status and due date.
+Click the download icon on a row to get the invoice as a PDF, or search by date,
+status or amount.
+
+To pay an unpaid invoice now instead of waiting for the next automatic retry,
+click **Pay all unpaid invoices**. If a card was declined, [replace
+it](#payment-method) first. Cube charges the open invoices to the payment method
+on file, oldest first, and stops at the first one that is declined. If there is
+no payment method on file, you add one first.
+
+{/* TODO: screenshot — Invoices section with an unpaid invoice and the Pay all unpaid invoices button */}
+
+## Control AI spend {#credits-and-limits}
+
+**Credits and limits** shows what pays for AI features and how far it can go:
+your plan's AI token allowance; on the on-demand payment plan, the AI token
+balance with **Buy more** and **Automatic top-up**; on a contract, your token
+packages; and the AI token budgets that pause AI usage. See [AI
+tokens][ref-ai-tokens] for each of them.
+
+## See what you spend {#cost-and-usage}
+
+**Cost and usage** has a tab for each way to look at your spend:
+
+- **Cost explorer** charts spend over time by deployment or service.
+- **Statements** itemizes one month.
+- **AI usage** and **AI requests** show what AI features cost. See [Track AI
+  usage][ref-ai-tracking].
+- **Budgets** emails you when spend passes the amounts you set, without
+  stopping usage. See [Budgets][ref-budgets].
+
+On a paid plan, a chip above the tabs shows each credit package the account
+holds, such as committed CCUs or AI tokens, with its expiry and how much is
+left.
+
+### Explore spend over time {#cost-explorer}
+
+Use **Cost explorer** to find what drives your spend. Choose a **Period** and a
+**Granularity** (**Daily** or **Monthly**), then **Group by** **Deployments**
+or **Services** to split the chart and the table. Narrow it down to some deployments or services
+under **Filters**. If your invoices show usage in CCUs, switch between **USD**
+and **CCU**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/50552f42-64ac-4d76-9ec8-eae8933e2a09/-/format/auto/-/quality/smart/billing-cost-explorer-light.png" alt="Cost explorer tab with spend by service over time and the Period, Granularity and Group by controls" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c1413a90-1f3a-4cb4-985d-d83056c9c200/-/format/auto/-/quality/smart/billing-cost-explorer-dark.png" alt="Cost explorer tab with spend by service over time and the Period, Granularity and Group by controls" />
+</Frame>
+
+For example, to find a deployment that never suspends, group by deployments
+with a daily granularity: its spend stays the same every day, weekends
+included.
+
+### Read a monthly statement {#statements}
+
+**Statements** itemizes one month, which you choose under **Select period**.
+Each row is a resource, such as a deployment or a Cube Store worker, with its
+usage, rate and amount, grouped by deployment and by account-wide resources.
+Click **Expand all** to open every group, or **Export CSV** to work with the
+statement in a spreadsheet.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bec2855e-d2c9-43da-8491-1eb2d1955cdf/-/format/auto/-/quality/smart/billing-statements-light.png" alt="Statements tab with the month picker, Expand all and Export CSV, and rows for deployments and account-wide resources" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d28924f1-375c-4e4b-9c21-8f07f7542cfd/-/format/auto/-/quality/smart/billing-statements-dark.png" alt="Statements tab with the month picker, Expand all and Export CSV, and rows for deployments and account-wide resources" />
+</Frame>
+
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-pricing-plans]: /admin/account-billing/pricing#product-tiers
+[ref-cancellation]: /admin/account-billing/pricing#cancellation
+[ref-support]: /admin/account-billing/support
+[ref-ai-tokens]: /admin/account-billing/ai-tokens
+[ref-ai-tracking]: /admin/account-billing/ai-tokens#tracking-usage
+[ref-budgets]: /admin/account-billing/budgets
+[link-stripe-link]: https://link.com

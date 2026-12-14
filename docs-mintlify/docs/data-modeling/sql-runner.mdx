@@ -1,42 +1,36 @@
 ---
 title: SQL Runner
-description: Describes running arbitrary SQL against connected warehouses or Cube Store from Cube Cloud to explore data and inspect Cube-generated SQL.
+description: Describes running SQL against your data sources or Cube Store in Cube, to check the data behind a data model and debug the SQL that Cube generates.
+hidden: true
 ---
 
 <Info>
 
-**SQL Runner is a legacy tool.** To query your data sources directly, use
+**SQL Runner is a legacy tool**, and accounts created after September 1, 2026
+don't have it. To query your data sources directly, use
 [source SQL in Explore](/docs/explore-analyze/explore#querying-source-data)
 or [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs) in
-workbooks. They support the AI agent, and Source SQL tabs can be saved.
+workbooks.
 
 </Info>
 
-The SQL Runner is a tool that allows you to execute SQL queries from Cube Cloud
-on your data source or Cube Store. It can be used to inform the development of
-the data model, for ad-hoc querying as well as debugging SQL queries generated
-by Cube to execute against the data source.
+SQL Runner runs SQL queries against your data sources or Cube Store. Use it to
+check the tables and columns a data model is built on, to query data ad hoc,
+and to debug the SQL that Cube generates for a query.
 
 To open it, go to **SQL Runner** in the **Model** section of the sidebar. It
 requires the **View data model** and **Access SQL Runner** (`SqlRunnerRead`)
 [permissions][ref-custom-roles].
 
-<video width="100%" controls>
-  <source
-    src="https://static.cube.dev/docs/data-modeling/sql-runner/8cbdd639.mp4"
-    type="video/mp4"
-  />
-</video>
+## Run a query
 
-## Executing queries
-
-To execute a query, enter the SQL query in the text area under **SQL editor**
-and click **Run**, or press **Cmd+Enter** (macOS) or **Ctrl+Enter**
-(Windows/Linux). The query results will be displayed under **Results**, along
-with the row count and query execution time:
+To run a query, enter it under **SQL editor** and click **Run**, or press
+**Cmd+Enter** (macOS) or **Ctrl+Enter** (Windows/Linux). The results appear
+under **Results**, with the execution time:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/sql-runner/sql-runner-results.png" alt="SQL Runner with a query in the SQL editor and its results" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/sql-runner/sql-runner-results-light.png" alt="SQL Runner with a query in the SQL editor, its results, and the Schema explorer before it loads" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/sql-runner/sql-runner-results-dark.png" alt="SQL Runner with a query in the SQL editor, its results, and the Schema explorer before it loads" />
 </Frame>
 
 Use **Limit** to set the maximum number of rows to return: 100 (default),
@@ -44,57 +38,64 @@ Use **Limit** to set the maximum number of rows to return: 100 (default),
 
 To work on several queries at once, click **+** to add a query tab.
 
-## Querying data sources
+## Query a data source or Cube Store
 
-SQL Runner can run queries against configured data sources, which is
-helpful for diagnosing database-specific issues.
-
-<Info>
-
-In order for an additional data source to show up in SQL Runner, it needs to be
-the [data source][ref-cube-datasource] in at least one cube definition.
-
-</Info>
-
-It can also run queries against Cube Store, listed as `cache`, which is
-useful for testing pre-aggregations directly to see if they return expected
-results.
-
-You can switch data source(s) by clicking the dropdown under **Data source**:
+Pick where a query runs under **Data source**. Query a data source to
+diagnose a database-specific issue. Query Cube Store, listed as `cache`, to
+check that a pre-aggregation returns the results you expect:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/data-modeling/sql-runner/data-source-dropdown.png" alt="Data source dropdown in SQL Runner with the default and cache data sources" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/sql-runner/data-source-dropdown-light.png" alt="Data source dropdown in SQL Runner with the default and cache data sources" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/sql-runner/data-source-dropdown-dark.png" alt="Data source dropdown in SQL Runner with the default and cache data sources" />
 </Frame>
 
-DDL statements, such as `CREATE` or `DROP`, run only when **Enable DDL
-operations in SQL** is turned on in the deployment's **Settings →
-Configuration**.
+An additional data source appears in the list only when at least one cube
+uses it as its [data source][ref-cube-datasource].
 
-## Using a Security Context
+By default, SQL Runner runs only `SELECT`, `WITH`, `EXPLAIN`, `SHOW` and
+`DESCRIBE` statements. To run any other statement, such as `CREATE` or `DROP`,
+turn on **Enable DDL operations in SQL** in the deployment's **Settings →
+Configuration**. Read [the risks of this setting][ref-source-sql-ddl] first.
 
-The SQL Runner also allows executing queries against [configured data
-sources][ref-conf-ref-driverfactory] using a specific security context, which is
-particularly convenient for debugging [queries in a multi-tenant
-configuration][ref-recipe-multi-src-same-model].
+## Run a query with a security context
 
-To set a security context, use the **Security context** control in the header.
-You can pick a saved context under **Lookup**, enter one as **JSON**, or paste
-a **Token**, then click **Apply**. The same security context applies across
-the workspace. Setting it requires the **Edit deployment** permission.
+SQL Runner uses the security context you pick on Playground, in Explore, or
+in a workbook or a dashboard. Use a tenant's security context to debug a setup
+where [`driver_factory`][ref-conf-ref-driverfactory] connects each tenant to
+its own database: queries and the **Schema explorer** then use that tenant's
+database. See [Providing a custom data source for each
+tenant][ref-recipe-multi-src-same-model] for such a setup.
 
-Specifying a security context is optional, and if none is provided, the query
-will be executed with the default security context. If one is provided, then the
-**Schema explorer** will reload to reflect the data source available to the
-security context.
+SQL Runner has no security context control of its own. Pick the context on
+one of those pages, for example with the padlock in a workbook's header (see
+[Testing a security context][ref-workbooks-security-context]). Picking a
+security context requires the **Edit deployment** or **Manage deployments
+(account-wide)** permission.
 
-## Viewing schema details
+Until you pick a security context, queries run with the first one that
+[`scheduled_refresh_contexts`][ref-scheduled-refresh-contexts] returns, or
+with an empty one if it returns none. With the [authentication
+integration][ref-auth-integration] on, they run with an empty security context
+until you pick one.
 
-The Schema Explorer allows you to view details of the data source's schema,
-including tables and their columns and types. This is useful for ensuring that
-properties of data models match the underlying schema (i.e. a `number` property
-in a data model should be a `numeric`).
+## View a data source's schema
+
+Use the **Schema explorer** to see the tables in a data source and their
+columns and types, for example to check that a dimension of `type: number`
+maps to a numeric column.
+
+To load the schema of the selected data source, click **Load**. Click
+**Reload** to fetch it again after tables or columns in the data source
+change. Search for schemas, tables and columns in the search box, and click
+the copy button next to an item to copy its name for a query. After you pick a
+different security context, click **Load** again to see that context's
+database.
 
 [ref-conf-ref-driverfactory]: /reference/configuration/config#driver_factory
 [ref-recipe-multi-src-same-model]: /recipes/configuration/multiple-sources-same-schema
 [ref-cube-datasource]: /reference/data-modeling/cube#data_source
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-workbooks-security-context]: /docs/explore-analyze/workbooks/security-context#applying-a-security-context
+[ref-scheduled-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
+[ref-source-sql-ddl]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration

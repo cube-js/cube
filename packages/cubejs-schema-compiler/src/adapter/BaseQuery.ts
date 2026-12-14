@@ -6,6 +6,7 @@
  * @license Apache-2.0
  */
 
+import crypto from 'crypto';
 import cronParser from 'cron-parser';
 import inflection from 'inflection';
 import moment from 'moment-timezone';
@@ -24,9 +25,15 @@ import {
   localTimestampToUtc,
   timeSeries as timeSeriesBase,
   timeSeriesFromCustomInterval,
-  findMinGranularityDimension
+  findMinGranularityDimension,
+  watermarkParam,
+  watermarkParamGroup,
+  WatermarkScope,
+  WATERMARK_PARAM_PREFIX,
 } from '@cubejs-backend/shared';
 
+import type { LRUCache } from 'lru-cache';
+import { ContextReads, ContextRead } from './ContextReads';
 import type { CompilerCache } from '../compiler/CompilerCache';
 import type {
   CaseLabel,
@@ -115,6 +122,9 @@ export type QueryFrom = {
   alias: string;
 };
 
+// Marks a subquery's options, which come from a query that checked them. A symbol, so no request sets it
+const SUB_QUERY_OPTIONS = Symbol('subQueryOptions');
+
 export type BaseQueryOptions = {
   measures?: any[];
   dimensions?: any[];
@@ -151,6 +161,8 @@ export type BaseQueryOptions = {
   preAggregationQuery?: boolean;
   preAggregationId?: string | null;
   preAggregationsSchema?: string;
+  /** Schema of the tables of external pre-aggregations; unset means `preAggregationsSchema` */
+  cubeStorePreAggregationsSchema?: string;
   disableExternalPreAggregations?: boolean;
   useOriginalSqlPreAggregationsInPreAggregation?: boolean;
   historyQueries?: any[];
@@ -159,6 +171,7 @@ export type BaseQueryOptions = {
   queryFactory?: Pick<QueryFactory, 'createQuery'>;
   useNativeSqlPlanner?: boolean;
   localRefreshKey?: boolean;
+  [SUB_QUERY_OPTIONS]?: true;
   convertTzForRawTimeDimension?: boolean;
   multiStageLeafMerge?: boolean;
   multiStageScanSharing?: boolean;
@@ -299,6 +312,8 @@ export class BaseQuery {
 
   public preAggregationsSchemaOption!: any;
 
+  public cubeStorePreAggregationsSchemaOption: string | undefined;
+
   public externalQueryClass!: any;
 
   public order!: any;
@@ -306,6 +321,12 @@ export class BaseQuery {
   public joinGraphPaths: Record<string, string[]> | null = null;
 
   public collectedCubeNames: string[] | null = null;
+
+  protected expandingViewMeasures = false;
+
+  protected sharedDimensionsCacheKeys = new Map<string, string[]>();
+
+  protected sharedDimensionSqls = new Map<string, Function>();
 
   public collectedJoinHints: (string | string[])[] | null = null;
 
@@ -327,8 +348,27 @@ export class BaseQuery {
 
     this.orderHashToString = this.orderHashToString.bind(this);
     this.defaultOrder = this.defaultOrder.bind(this);
+    // A subquery's options come from the checked parent
+    if (!this.options.paramAllocator && !this.options[SUB_QUERY_OPTIONS]) {
+      BaseQuery.assertNoWatermarkParams([this.options.filters, this.options.timeDimensions, this.options.expressionParams, this.options.contextSymbols]);
+    }
     this.paramAllocator = this.options.paramAllocator || this.newParamAllocator(this.options.expressionParams);
     this.initFromOptions();
+  }
+
+  /**
+   * Only `WATERMARKS` renders a watermark param. A caller's value that looks like one would make
+   * the orchestrator replace it with a refresh group's watermark, of any group the caller names.
+   */
+  protected static assertNoWatermarkParams(value: unknown): void {
+    if (watermarkParamGroup(value)) {
+      throw new UserError(`A query value can't start with '${WATERMARK_PARAM_PREFIX}'`);
+    }
+    if (Array.isArray(value)) {
+      value.forEach(item => BaseQuery.assertNoWatermarkParams(item));
+    } else if (value && typeof value === 'object') {
+      Object.values(value).forEach(item => BaseQuery.assertNoWatermarkParams(item));
+    }
   }
 
   public extractDimensionsAndMeasures(filters: any[] = []) {
@@ -454,6 +494,7 @@ export class BaseQuery {
       offset: this.options.offset,
       rowLimit: this.options.rowLimit,
       preAggregationsSchema: this.options.preAggregationsSchema,
+      cubeStorePreAggregationsSchema: this.options.cubeStorePreAggregationsSchema,
       className: this.constructor.name,
       externalClassName: this.options.externalQueryClass?.name,
       preAggregationQuery: this.options.preAggregationQuery,
@@ -519,6 +560,9 @@ export class BaseQuery {
       }
       return dimension;
     }).filter(R.identity).map(this.newTimeDimension.bind(this));
+    // Resolving a time dimension's member above read remaps without the time dimensions
+    this.sharedDimensionsCacheKeys.clear();
+    this.sharedDimensionSqls.clear();
     this.allFilters = (this.timeDimensions as any[]).concat(this.segments).concat(this.filters);
     this.customSubQueryJoins = this.options.subqueryJoins ?? [];
     this.useNativeSqlPlanner = this.options.useNativeSqlPlanner ?? getEnv('nativeSqlPlanner');
@@ -541,6 +585,7 @@ export class BaseQuery {
 
     this.cubeAliasPrefix = this.options.cubeAliasPrefix;
     this.preAggregationsSchemaOption = this.options.preAggregationsSchema ?? DEFAULT_PREAGGREGATIONS_SCHEMA;
+    this.cubeStorePreAggregationsSchemaOption = this.options.cubeStorePreAggregationsSchema || undefined;
     this.externalQueryClass = this.options.externalQueryClass;
 
     // Set the default order only when options.order is not provided at all
@@ -1350,6 +1395,13 @@ export class BaseQuery {
         }
       );
       const sqlAndParams = lambdaQuery.buildSqlAndParams();
+      // The live tail reads the newest source data, so it has no refresh group state to read as of
+      if (sqlAndParams[1].some(param => watermarkParamGroup(param))) {
+        throw new UserError(
+          `Rollup lambda '${this.preAggregations.preAggregationId(preAggForQuery)}' unions source data ` +
+          'of a cube that uses WATERMARKS, which the live source query can\'t read: remove union_with_source_data'
+        );
+      }
       const cacheKeyQueries = this.evaluateSymbolSqlWithContext(
         () => this.cacheKeyQueries(),
         { preAggregationQuery: true }
@@ -2399,7 +2451,10 @@ export class BaseQuery {
   }
 
   public dateSeriesSql(timeDimension: BaseTimeDimension): string {
-    return `(${this.seriesSql(timeDimension)}) ${this.asSyntaxTable} ${timeDimension.dateSeriesAliasName()}`;
+    const seriesSql = timeDimension.isEmptyTimeSeries() ?
+      `SELECT * FROM (${this.seriesSql(timeDimension)}) ${this.asSyntaxTable} empty_series WHERE 1 = 0` :
+      this.seriesSql(timeDimension);
+    return `(${seriesSql}) ${this.asSyntaxTable} ${timeDimension.dateSeriesAliasName()}`;
   }
 
   /**
@@ -2961,6 +3016,88 @@ export class BaseQuery {
     }
   }
 
+  /**
+   * The SQL of a shared view dimension: the dimensions the query's remaps stand it for,
+   * so that walks over the query's members reach the cubes the planner reads.
+   */
+  protected sharedDimensionSql(viewName: string, name: string): Function {
+    const path = `${viewName}.${name}`;
+    const cached = this.sharedDimensionSqls.get(path);
+    if (cached) {
+      return cached;
+    }
+    const targets = this.sharedDimensionTargets(viewName, name);
+    const roots = R.uniq(targets.map(target => target.split('.')[0]));
+    // eslint-disable-next-line no-new-func
+    const sql = new Function(...roots, `return \`${targets.map(target => `\${${target}}`).join(', ')}\`;`);
+    // While a view measure is expanded, the targets don't account for it yet
+    if (!this.expandingViewMeasures) {
+      this.sharedDimensionSqls.set(path, sql);
+    }
+    return sql;
+  }
+
+  // Like the planner: the remaps of the query's view measures, a view's own measure over
+  // view measures standing for them, else of its view dimensions. A query whose members
+  // remap nothing fails in the planner; until then it reads every remap.
+  protected sharedDimensionTargets(viewName: string, name: string): string[] {
+    const view = this.cubeEvaluator.cubeFromPath(viewName);
+    const remapOf = (member: any) => member?.dimensionRemap?.[name];
+    const queryMembers = R.uniq(R.flatten(this.allMembersConcat(!this.timeDimensions).map(m => m.getMembers()))
+      .map(m => m.path?.())
+      .filter((path): path is string[] => !!path && path.length === 2 && path[0] === viewName)
+      .map(([, member]) => member));
+    const measures = queryMembers.filter(m => view.measures?.[m]);
+    const targets = measures.length ?
+      measures.flatMap(m => this.remappedViewMeasures(viewName, m)).map(m => remapOf(view.measures[m])) :
+      queryMembers.map(m => remapOf(view.dimensions?.[m]));
+    if (targets.some(Boolean)) {
+      return R.uniq(targets.filter(Boolean));
+    }
+    return R.uniq([...Object.values(view.measures || {}), ...Object.values(view.dimensions || {})]
+      .map(remapOf)
+      .filter(Boolean));
+  }
+
+  // A view member's walk can pass through the view's shared dimensions, whose SQL depends
+  // on the query's remaps: they key what the walk collects.
+  protected sharedDimensionsCacheKey(cubeName: string): string[] {
+    if (!this.cubeEvaluator.hasSharedDimensions()) {
+      return [];
+    }
+    if (!this.sharedDimensionsCacheKeys.has(cubeName)) {
+      const cube = this.cubeEvaluator.cubeFromPath(cubeName);
+      const shared = Object.keys(cube.dimensions || {}).filter(name => cube.dimensions[name].shared);
+      this.sharedDimensionsCacheKeys.set(cubeName, shared.length ?
+        [JSON.stringify(shared.map(name => [name, this.sharedDimensionTargets(cubeName, name)]))] :
+        []);
+    }
+    return this.sharedDimensionsCacheKeys.get(cubeName)!;
+  }
+
+  // A measure with a remap is itself; one without stands for the remapped view measures it is built on.
+  protected remappedViewMeasures(viewName: string, name: string): string[] {
+    const { measures } = this.cubeEvaluator.cubeFromPath(viewName);
+    if (measures[name].dimensionRemap || this.expandingViewMeasures) {
+      return [name];
+    }
+    this.expandingViewMeasures = true;
+    try {
+      const memberNames: string[] = this.collectFrom(
+        [this.newMeasure(`${viewName}.${name}`)],
+        this.collectMemberNamesFor.bind(this),
+        'collectMemberNamesFor',
+        this.queryCache
+      );
+      return R.uniq(memberNames
+        .map(path => path.split('.'))
+        .filter(([cube, member, ...rest]) => cube === viewName && !rest.length && measures[member]?.dimensionRemap)
+        .map(([, member]) => member));
+    } finally {
+      this.expandingViewMeasures = false;
+    }
+  }
+
   public collectCubeNames(): Array<string> {
     return this.collectFromMembers(
       false,
@@ -3096,13 +3233,14 @@ export class BaseQuery {
     excludeTimeDimensions: boolean,
     fn: (t: () => void) => T,
     methodName: string | Array<string>,
-    memberFilter?: (member: any) => boolean
+    memberFilter?: (member: any) => boolean,
+    includeJoins = true
   ): T {
     const members = this.allMembersConcat(excludeTimeDimensions) as any[];
     const membersToCollectFrom = (memberFilter ?
       [{ getMembers: () => R.flatten(members.map(m => m.getMembers())).filter(memberFilter) }] :
       members)
-      .concat(this.join ? this.join.joins.map(j => ({
+      .concat(includeJoins && this.join ? this.join.joins.map(j => ({
         getMembers: () => [{
           path: () => null,
           cube: () => this.cubeEvaluator.cubeFromPath(j.originalFrom),
@@ -3135,7 +3273,7 @@ export class BaseQuery {
         return (cache || (hasSqlMask ? this.queryCache : this.compilerCache)).cache(
           ['collectFrom'].concat(methodCacheKey).concat(
             memberPath ? [memberPath] : [s.cube().name, s.expression?.toString() || s.expressionName || s.definition().sql]
-          ),
+          ).concat(cache ? [] : this.sharedDimensionsCacheKey(memberPath ? memberPath.split('.')[0] : s.cube().name)),
           () => fn(() => this.traverseSymbol(s))
         );
       }),
@@ -3505,12 +3643,20 @@ export class BaseQuery {
   }
 
   public pushMemberNameForCollectionIfNecessary(cubeName: string, name: string) {
+    const context = this.safeEvaluateSymbolContext();
+    if (context.memberAccesses && name) {
+      context.memberAccesses.push({
+        name: context.memberInstance ?
+          this.instanceMemberName(context.memberInstance, cubeName, name) :
+          this.cubeEvaluator.pathFromArray([cubeName, name]),
+        viaView: !!context.memberAccessViaView,
+      });
+    }
     // A member of a cube instance: the planner joins the instance itself, so
     // only the cube it instantiates is collected, and the member under its path
-    const instance = this.safeEvaluateSymbolContext().memberInstance;
+    const instance = context.memberInstance;
     if (instance) {
       this.pushCubeNameForCollectionIfNecessary(cubeName);
-      const context = this.safeEvaluateSymbolContext();
       if (context.memberNames && name) {
         context.memberNames.push(context.instanceMemberNames ?
           this.instanceMemberName(instance, cubeName, name) :
@@ -3529,7 +3675,6 @@ export class BaseQuery {
         this.pushJoinHints(cubeName);
       }
     }
-    const context = this.safeEvaluateSymbolContext();
     if (context.memberNames && name) {
       context.memberNames.push(pathFromArray);
     }
@@ -3599,6 +3744,16 @@ export class BaseQuery {
     }
 
     this.safeEvaluateSymbolContext().currentMember = memberPath;
+    const parentAccessViaView = this.safeEvaluateSymbolContext().memberAccessViaView;
+    if (this.safeEvaluateSymbolContext().memberAccesses) {
+      // A member expression is the query's own SQL, whatever cube it is attributed to:
+      // what it references is read directly unless it goes through a member of a view
+      if (memberExpressionType) {
+        this.safeEvaluateSymbolContext().memberAccessViaView = false;
+      } else if (this.cubeEvaluator.getCubeDefinition(cubeName).isView) {
+        this.safeEvaluateSymbolContext().memberAccessViaView = true;
+      }
+    }
 
     try {
       if (this.maskedMembers && this.maskedMembers.has(memberPath) && !memberExpressionType &&
@@ -3628,6 +3783,10 @@ export class BaseQuery {
           }
           return this.memberMaskSql(cubeName, name, symbol);
         }
+      }
+
+      if (type === 'dimension' && !this.useNativeSqlPlanner && symbol.shared) {
+        throw new UserError(`Dimension '${cubeName}.${name}' is shared, which requires the Tesseract SQL planner`);
       }
 
       if (type === 'measure') {
@@ -3756,7 +3915,8 @@ export class BaseQuery {
             { ignoreConvertTzForTimeDimension: true },
           );
         } else {
-          let res = this.autoPrefixAndEvaluateSql(cubeName, symbol.sql, isMemberExpr);
+          const sql = symbol.shared ? this.sharedDimensionSql(cubeName, name) : symbol.sql;
+          let res = this.autoPrefixAndEvaluateSql(cubeName, sql, isMemberExpr);
           const memPath = this.cubeEvaluator.pathFromArray([cubeName, name]);
 
           // Skip view's member evaluation as there will be underlying cube's same member evaluation
@@ -3793,6 +3953,7 @@ export class BaseQuery {
       return this.evaluateSql(cubeName, symbol.sql);
     } finally {
       this.safeEvaluateSymbolContext().currentMember = parentMember;
+      this.safeEvaluateSymbolContext().memberAccessViaView = parentAccessViaView;
     }
   }
 
@@ -4039,18 +4200,50 @@ export class BaseQuery {
   }
 
   public collectAllMemberNamesInContext() {
+    return this.collectAllMemberValues(this.collectMemberNamesFor.bind(this), 'collectAllMemberNames');
+  }
+
+  /**
+   * Keep direct and view-mediated reads separate, even when they reach the same
+   * member. Only the latter may bypass the underlying cube's member restrictions.
+   */
+  public collectAllMemberAccesses(): { name: string; viaView: boolean }[] {
+    const collect = (fn: () => void) => {
+      const context = { memberAccesses: [] as { name: string; viaView: boolean }[], memberAccessViaView: false };
+      this.evaluateSymbolSqlWithContext(fn, context);
+      return context.memberAccesses;
+    };
+    const accesses = this.collectAllMemberValues(collect, 'collectAllMemberAccesses', false);
+    const instanceOf = (name: string) => this.cubeEvaluator.resolveMemberPath(name)?.instancePath || name.split('.')[0];
+    const viewOnlyInstances = new Map<string, boolean>();
+
+    for (const access of accesses) {
+      const instance = instanceOf(access.name);
+      viewOnlyInstances.set(instance, (viewOnlyInstances.get(instance) ?? true) && access.viaView);
+    }
+
+    // Join keys inherit view access only for instances read solely through views.
+    // Derive this after cache lookup so view-only queries cannot change later mixed queries' grants.
+    const joinAccesses = this.collectFromMembers(false, collect, 'collectAllMemberAccesses', () => false);
+    return R.uniq(accesses.concat(joinAccesses.map(access => ({
+      ...access,
+      viaView: access.viaView || viewOnlyInstances.get(instanceOf(access.name)) === true,
+    }))));
+  }
+
+  protected collectAllMemberValues<T>(collect: (fn: () => void) => T[], cacheKey: string, includeJoins = true): T[] {
     const leaves: any[] = R.flatten(this.allMembersConcat(false).map(m => m.getMembers()));
     const aliased = leaves.filter(m => m.aliasPath);
     const names = aliased.length ?
-      R.flatten(this.collectFromMembers(false, this.collectMemberNamesFor.bind(this), 'collectAllMemberNames', m => !m.aliasPath)) :
-      R.flatten(this.collectFromMembers(false, this.collectMemberNamesFor.bind(this), 'collectAllMemberNames'));
+      R.flatten(this.collectFromMembers(false, collect, cacheKey, m => !m.aliasPath, includeJoins)) :
+      R.flatten(this.collectFromMembers(false, collect, cacheKey, undefined, includeJoins));
     return R.uniq(names.concat(aliased.flatMap(member => {
       const resolved = this.cubeEvaluator.resolveMemberPath(member.aliasPath);
       return this.evaluateSymbolSqlWithContext(
         () => R.flatten(this.collectFrom(
           [member],
-          this.collectMemberNamesFor.bind(this),
-          ['collectAllMemberNames', member.aliasPath]
+          collect,
+          [cacheKey, member.aliasPath]
         )),
         { memberInstance: { path: resolved!.instancePath, cube: resolved!.targetCube } }
       );
@@ -4070,6 +4263,7 @@ export class BaseQuery {
     const hints = this.cubeEvaluator.joinHints() || [];
     const steps = hints[hints.length - 1] === cubeName ? hints : [cubeName];
     let current = instance;
+
     for (const step of steps) {
       if (step !== current.cube) {
         if (!this.cubeEvaluator.joinsWithoutAlias(current.cube, step)) {
@@ -4555,14 +4749,17 @@ export class BaseQuery {
       timezone: this.timezone,
       preAggregationQuery: this.options.preAggregationQuery,
       useOriginalSqlPreAggregationsInPreAggregation: this.options.useOriginalSqlPreAggregationsInPreAggregation,
-      contextSymbols: this.contextSymbols,
+      // The caller's object, not a copy: a recording one keeps its cache key apart
+      contextSymbols: this.options.contextSymbols || this.contextSymbols,
       preAggregationsSchema: this.preAggregationsSchemaOption,
+      cubeStorePreAggregationsSchema: this.cubeStorePreAggregationsSchemaOption,
       cubeLatticeCache: this.options.cubeLatticeCache,
       historyQueries: this.options.historyQueries,
       externalQueryClass: this.options.externalQueryClass,
       queryFactory: this.options.queryFactory,
       useNativeSqlPlanner: this.options.useNativeSqlPlanner,
       localRefreshKey: this.options.localRefreshKey,
+      [SUB_QUERY_OPTIONS]: true,
       ...options,
     };
   }
@@ -4584,7 +4781,10 @@ export class BaseQuery {
       if (cubeFromPath.refreshKey) {
         if (cubeFromPath.refreshKey.sql) {
           return [
-            this.evaluateSql(cube, cubeFromPath.refreshKey.sql),
+            this.withoutWatermark(
+              `the refresh_key of cube '${cube}'`,
+              () => this.evaluateSql(cube, cubeFromPath.refreshKey.sql),
+            ),
             {
               external: false,
               renewalThreshold: cubeFromPath.refreshKey.every
@@ -4675,11 +4875,59 @@ export class BaseQuery {
 
   public preAggregationTableName(cube: string, preAggregationName: string, skipSchema?: boolean) {
     const tblName = this.aliasName(`${cube}.${preAggregationName}`, true);
-    return `${skipSchema ? '' : this.preAggregationSchema() && `${this.preAggregationSchema()}.`}${tblName}`;
+    if (skipSchema) {
+      return tblName;
+    }
+    const schema = this.preAggregationSchemaFor(cube, preAggregationName);
+    return `${schema ? `${schema}.` : ''}${tblName}`;
   }
 
+  /**
+   * The name a pre-aggregation's tables have in the data source. It differs from
+   * `preAggregationTableName` only for an external one with `cubeStorePreAggregationsSchema`
+   * set: its temp tables are built in the pre-aggregations schema, not the Cube Store one.
+   */
+  protected sourcePreAggregationTableName(cube: string, preAggregationName: string, skipSchema?: boolean): string {
+    const tblName = this.aliasName(`${cube}.${preAggregationName}`, true);
+    if (skipSchema) {
+      return tblName;
+    }
+    const schema = this.preAggregationSchema();
+    return `${schema ? `${schema}.` : ''}${tblName}`;
+  }
+
+  /**
+   * Schema of the tables built in the data source. External pre-aggregations land in
+   * `preAggregationSchemaFor()`, which differs when `cubeStorePreAggregationsSchema` is set.
+   */
   public preAggregationSchema() {
     return this.preAggregationsSchemaOption;
+  }
+
+  public cubeStorePreAggregationSchema(): string | undefined {
+    return this.cubeStorePreAggregationsSchemaOption;
+  }
+
+  /**
+   * Schema the table of `cube`'s pre-aggregation lives in. `preAggregationName` is its
+   * name or its `sqlAlias`, as table names are built from either.
+   */
+  public preAggregationSchemaFor(cube: string, preAggregationName: string): string {
+    const cubeStoreSchema = this.cubeStorePreAggregationSchema();
+    if (cubeStoreSchema && this.isExternalPreAggregation(cube, preAggregationName)) {
+      return cubeStoreSchema;
+    }
+    return this.preAggregationSchema();
+  }
+
+  protected isExternalPreAggregation(cube: string, preAggregationName: string): boolean {
+    if (!this.cubeEvaluator.cubeExists(cube)) {
+      return false;
+    }
+    const preAggregations = this.cubeEvaluator.preAggregationsForCube(cube);
+    const preAggregation = preAggregations[preAggregationName] ||
+      Object.values(preAggregations).find(p => p.sqlAlias === preAggregationName);
+    return !!preAggregation?.external;
   }
 
   public preAggregationLoadSql(cube: string, preAggregation: EvaluatedPreAggregationDefinition, tableName: string) {
@@ -5393,16 +5641,11 @@ export class BaseQuery {
       () => {
         if (preAggregation.refreshKey) {
           if (preAggregation.refreshKey.sql) {
-            return [
-              (queryForSqlEvaluation.paramAllocator.buildSqlAndParams(
-                queryForSqlEvaluation.evaluateSql(cube, preAggregation.refreshKey.sql)
-              ) as any[]).concat({
-                external: false,
-                renewalThreshold: preAggregation.refreshKey.every
-                  ? this.refreshKeyRenewalThresholdForInterval(preAggregation.refreshKey, false)
-                  : this.defaultRefreshKeyRenewalThreshold(),
-              })
-            ];
+            return [this.sqlRefreshKeyQuery(
+              queryForSqlEvaluation,
+              queryForSqlEvaluation.evaluateSql(cube, preAggregation.refreshKey.sql),
+              preAggregation.refreshKey,
+            )];
           }
 
           // eslint-disable-next-line prefer-const
@@ -5434,18 +5677,14 @@ export class BaseQuery {
               ? {}
               : this.localRefreshKeyOptions(preAggregation.refreshKey, refreshKeyQuery);
 
-            return [
-              (refreshKeyQuery.paramAllocator.buildSqlAndParams(this.refreshKeySelect(refreshKey)) as any[]).concat({
-                external: refreshKeyExternal,
-                renewalThreshold,
-                incremental: preAggregation.refreshKey.incremental,
-                updateWindowSeconds: preAggregation.refreshKey.updateWindow &&
-                  this.parseSecondDuration(preAggregation.refreshKey.updateWindow),
-                renewalThresholdOutsideUpdateWindow: preAggregation.refreshKey.incremental &&
-                  24 * 60 * 60,
-                ...localRefreshKeyOptions
-              })
-            ];
+            return [this.everyRefreshKeyQuery(refreshKeyQuery, refreshKey, refreshKeyExternal, renewalThreshold, {
+              incremental: preAggregation.refreshKey.incremental,
+              updateWindowSeconds: preAggregation.refreshKey.updateWindow &&
+                this.parseSecondDuration(preAggregation.refreshKey.updateWindow),
+              renewalThresholdOutsideUpdateWindow: preAggregation.refreshKey.incremental &&
+                24 * 60 * 60,
+              ...localRefreshKeyOptions
+            })];
           }
         }
 
@@ -5495,6 +5734,221 @@ export class BaseQuery {
       },
       { inputProps: { collectOriginalSqlPreAggregations: [] }, cache: this.queryCache }
     );
+  }
+
+  /**
+   * The watermark query of a refresh group, rendered in the dialect of the cube that defines it.
+   * It is the group's refresh key, and one of a pre-aggregation's own when its SQL reads it.
+   */
+  public refreshGroupInvalidateKeyQueries(groupPath: string): unknown[][] {
+    return this.cacheValue(
+      ['refreshGroupInvalidateKeyQueries', groupPath],
+      () => this.compiledRefreshGroupValue(
+        this.compilerCache.getRefreshGroupQueriesCacheInstance(),
+        groupPath,
+        (contextSymbols) => this.renderRefreshGroupInvalidateKeyQueries(groupPath, contextSymbols),
+      ),
+      { cache: this.queryCache }
+    );
+  }
+
+  /**
+   * The version a refresh group's snapshot is kept by: a hash of its watermark query and of what
+   * each of its pre-aggregations is built as. A security context the SQL renders differently in
+   * has a version of its own.
+   */
+  public refreshGroupVersion(groupPath: string): string {
+    return this.cacheValue(
+      ['refreshGroupVersion', groupPath],
+      () => this.compiledRefreshGroupValue(
+        this.compilerCache.getRefreshGroupVersionsCacheInstance(),
+        groupPath,
+        (contextSymbols) => this.renderRefreshGroupVersion(groupPath, contextSymbols),
+      ),
+      { cache: this.queryCache }
+    );
+  }
+
+  /**
+   * Rendering takes queries of the group's cubes, so a value is kept for the compiled model, keyed
+   * by every option the group's SQL renders differently with. Of the context, only the values the
+   * rendering read are part of the key, so contexts that differ elsewhere share the value.
+   */
+  protected compiledRefreshGroupValue<T extends {}>(
+    cache: LRUCache<string, T>,
+    groupPath: string,
+    render: (contextSymbols: Record<string, unknown>) => T,
+  ): T {
+    const { contextSymbols } = this.options;
+    const baseKey = JSON.stringify([
+      groupPath,
+      this.options.queryFactory ? null : this.constructor.name,
+      this.timezone,
+      ContextReads.topLevelKeys(contextSymbols),
+      this.preAggregationsSchemaOption,
+      this.cubeStorePreAggregationsSchemaOption,
+      this.options.useOriginalSqlPreAggregationsInPreAggregation,
+      this.options.localRefreshKey,
+    ]);
+    const readsCache = this.compilerCache.getRefreshGroupContextReadsCacheInstance();
+    const readSets = readsCache.get(baseKey) || [];
+    const keyFor = (paths: ContextRead[]) => {
+      const valuesKey = ContextReads.valuesKey(contextSymbols, paths);
+      return valuesKey === undefined ? undefined : JSON.stringify([baseKey, paths, valuesKey]);
+    };
+
+    for (const paths of readSets) {
+      const key = keyFor(paths);
+      const cached = key === undefined ? undefined : cache.get(key);
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+    const reads = new ContextReads(contextSymbols || {});
+    const value = render(reads.recordingContextSymbols());
+    const paths = reads.readPaths();
+    if (!readSets.some(known => JSON.stringify(known) === JSON.stringify(paths))) {
+      // A few sets at most: what a group's SQL reads changes only with the values it branches on
+      readsCache.set(baseKey, [...readSets, paths].slice(-16));
+    }
+    const key = keyFor(paths);
+    if (key !== undefined) {
+      cache.set(key, value);
+    }
+    return value;
+  }
+
+  protected renderRefreshGroupVersion(groupPath: string, contextSymbols: Record<string, unknown>): string {
+    const group = this.cubeEvaluator.refreshGroupByPath(groupPath);
+    if (!group) {
+      throw new UserError(`Refresh group '${groupPath}' is not defined`);
+    }
+    const query = this.newSubQueryForCube(group.cube, { rowLimit: null, offset: null, preAggregationQuery: true, contextSymbols });
+    const members = this.cubeEvaluator.refreshGroupMembers(groupPath)
+      .map(({ cube, preAggregationName }) => query.preAggregations.refreshGroupMemberStructure(cube, preAggregationName));
+    return crypto.createHash('md5')
+      .update(JSON.stringify([query.refreshGroupInvalidateKeyQueries(groupPath), members]))
+      .digest('hex');
+  }
+
+  protected renderRefreshGroupInvalidateKeyQueries(groupPath: string, contextSymbols: Record<string, unknown>): unknown[][] {
+    const group = this.cubeEvaluator.refreshGroupByPath(groupPath);
+    if (!group) {
+      throw new UserError(`Refresh group '${groupPath}' is not defined`);
+    }
+    const query = this.newSubQueryForCube(group.cube, { rowLimit: null, offset: null, preAggregationQuery: true, contextSymbols });
+    const { watermark } = group;
+    const watermarkQuery = query.sqlRefreshKeyQuery(
+      query,
+      query.evaluateSymbolSqlWithContext(() => query.evaluateSql(group.cube, watermark.sql), { preAggregationQuery: true }),
+      watermark,
+    );
+    if ((watermarkQuery[1] as unknown[]).some(param => watermarkParamGroup(param))) {
+      throw new UserError(`The watermark of refresh group '${groupPath}' can't use WATERMARKS`);
+    }
+    return [watermarkQuery];
+  }
+
+  /**
+   * Where `WATERMARKS` is being evaluated and can't be used: the queries of a cube's refresh key
+   * run on their own, with no refresh group state to read the watermark from.
+   */
+  protected watermarkRefusedIn: string | undefined;
+
+  protected withoutWatermark<T>(where: string, fn: () => T): T {
+    const previous = this.watermarkRefusedIn;
+    this.watermarkRefusedIn = where;
+
+    try {
+      return fn();
+    } finally {
+      this.watermarkRefusedIn = previous;
+    }
+  }
+
+  /**
+   * The param `WATERMARKS.<group>` renders as in the SQL of `cubeName`: the orchestrator
+   * replaces it with the watermark of that refresh group of the cube.
+   */
+  public watermarkParam(cubeName: string, group: string): string {
+    if (this.watermarkRefusedIn) {
+      throw new UserError(`WATERMARKS.${group} can't be used in ${this.watermarkRefusedIn}`);
+    }
+    return this.paramAllocator.allocateParam(watermarkParam(BaseQuery.cubeRefreshGroupId(this.cubeEvaluator, cubeName, group)));
+  }
+
+  /**
+   * The group `WATERMARKS.<group>` names: one of the cube's groups, by name alone or by
+   * `cube.group` path.
+   */
+  protected static cubeRefreshGroupId(cubeEvaluator: CubeEvaluator, cubeName: string, group: string): string {
+    const groupIds = cubeEvaluator.cubeRefreshGroupIds(cubeName);
+    const matches = groupIds.filter(id => id === group || id.substring(id.lastIndexOf('.') + 1) === group);
+    if (matches.length > 1) {
+      throw new UserError(
+        `WATERMARKS.${group} in cube '${cubeName}' could be any of refresh groups ${matches.join(', ')}: ` +
+        'name one as WATERMARKS.<cube>.<group>'
+      );
+    }
+    if (!matches.length) {
+      throw new UserError(`WATERMARKS.${group} is used in cube '${cubeName}', which isn't in refresh group '${group}'`);
+    }
+    return matches[0];
+  }
+
+  /**
+   * The watermark query and version of each refresh group a `WATERMARKS` param of `paramLists`
+   * stands for: the version names the snapshot the watermark is read from.
+   */
+  public watermarkQueries(...paramLists: (unknown[] | undefined)[]): Record<string, { query: unknown[], version: string }> | undefined {
+    const groupIds = new Set(paramLists.flatMap(params => (params || []).map(watermarkParamGroup).filter(Boolean) as string[]));
+    if (!groupIds.size) {
+      return undefined;
+    }
+    return Object.fromEntries([...groupIds].map(groupId => [
+      groupId,
+      { query: this.refreshGroupInvalidateKeyQueries(groupId)[0], version: this.refreshGroupVersion(groupId) },
+    ]));
+  }
+
+  /**
+   * What, along with the group, names the record a query that reads none of its group's
+   * pre-aggregations reads WATERMARKS from: the one its pre-aggregations would be served from.
+   */
+  public watermarkScope(): WatermarkScope {
+    return {
+      timezone: this.options.timezone,
+      preAggregationsSchema: this.preAggregationSchema(),
+    };
+  }
+
+  /**
+   * A refresh key's `sql`, evaluated in `query`, with its options. Shared by pre-aggregations and
+   * refresh groups, so the same key renews the same way in both.
+   */
+  // `any`: callers pass a pre-aggregation's or a refresh group's refresh key
+  protected sqlRefreshKeyQuery(query: BaseQuery, sql: string, refreshKey: any): unknown[] {
+    return (query.paramAllocator.buildSqlAndParams(sql) as any[]).concat({
+      external: false,
+      renewalThreshold: refreshKey.every
+        ? this.refreshKeyRenewalThresholdForInterval(refreshKey, false)
+        : this.defaultRefreshKeyRenewalThreshold(),
+    });
+  }
+
+  /** The query of an `every` refresh key, from `everyRefreshKeySql`, with its options. */
+  protected everyRefreshKeyQuery(
+    refreshKeyQuery: BaseQuery,
+    refreshKeySql: string,
+    external: boolean,
+    renewalThreshold: number,
+    options: Record<string, unknown>,
+  ): unknown[] {
+    return (refreshKeyQuery.paramAllocator.buildSqlAndParams(this.refreshKeySelect(refreshKeySql)) as any[]).concat({
+      external,
+      renewalThreshold,
+      ...options,
+    });
   }
 
   // `any`: preAggregationInvalidateKeyQueries() passes a refresh key whose `every` is optional, tested as a string here
@@ -5547,6 +6001,7 @@ export class BaseQuery {
           urlEncode: this.urlEncode.bind(this)
         },
         queryContext: CubeSymbols.queryContextUnavailable(),
+        watermark: (cubeName: string, group: string) => this.watermarkParam(cubeName, group),
       }, R.map(
         (symbols) => this.contextSymbolsProxy(symbols),
         this.contextSymbols
@@ -5565,6 +6020,7 @@ export class BaseQuery {
       },
       securityContext: CubeSymbols.contextSymbolsProxyFrom({}, allocateParam),
       queryContext: CubeSymbols.queryContextUnavailable(),
+      watermark: (cubeName: string, group: string) => allocateParam(watermarkParam(BaseQuery.cubeRefreshGroupId(cubeEvaluator, cubeName, group))),
     };
   }
 
@@ -5583,8 +6039,19 @@ export class BaseQuery {
   // it under recording proxies and returns the produced template plus the
   // dependencies it touched. The recording logic is a standalone, stateless
   // module so it can be unit-tested in isolation.
-  public compileMemberSql(sqlFn: Parameters<typeof compileMemberSql>[0], securityContext: unknown, argNames: string[]) {
-    return compileMemberSql(sqlFn, argNames, securityContext, this.sqlUtilsForRust());
+  public compileMemberSql(sqlFn: Parameters<typeof compileMemberSql>[0], securityContext: unknown, argNames: string[], cubeName?: string) {
+    return compileMemberSql(
+      sqlFn,
+      argNames,
+      securityContext,
+      this.sqlUtilsForRust(),
+      (group: string) => {
+        if (!cubeName) {
+          throw new UserError('WATERMARKS needs a newer version of the native SQL planner');
+        }
+        return watermarkParam(BaseQuery.cubeRefreshGroupId(this.cubeEvaluator, cubeName, group));
+      },
+    );
   }
 
   public evaluateQueryContextCondition(conditionFn: QueryContextConditionFn, cubeName: string, queryContext: QueryContextData): boolean {
@@ -5933,6 +6400,8 @@ export class BaseQuery {
             cubeNames: undefined,
             joinHints: undefined,
             memberNames: undefined,
+            memberAccesses: undefined,
+            memberAccessViaView: undefined,
             subQueryDimensions: undefined,
             leafMeasures: undefined,
             compositeCubeMeasures: undefined,

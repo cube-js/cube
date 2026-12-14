@@ -1,47 +1,38 @@
 ---
 title: Semantic Layer Sync
-description: Automatically synchronize your Cube data model into BI tools like Superset, Preset, and Tableau.
+description: Publish your Cube data model to Superset, Preset, Tableau or ThoughtSpot, and keep it up to date as the model changes.
 hidden: true
 ---
 
- Semantic Layer Sync
+Semantic Layer Sync publishes the [data model][ref-data-model] from Cube to BI
+tools. You can use it to give people who work in a BI tool the cubes, views and
+members of your data model, ready to query, without modeling them again in that
+tool.
 
-Semantic Layer Sync synchronizes the [data model][ref-data-model] of a semantic
-layer from Cube to BI tools. It's the easiest way to connect a BI tool to Cube.
+<Note>
 
-<Info>
+Superset and Preset are available on [all plans](https://cube.dev/pricing).
+Tableau is available on the [Enterprise plan](https://cube.dev/pricing).
+ThoughtSpot is available on request.
 
-Support for Preset and Superset is available on [all plans](https://cube.dev/pricing).
-Support for Tableau is available on [Enterprise plan](https://cube.dev/pricing).
+</Note>
 
-</Info>
+A sync connects the BI tool to Cube through the [SQL API][ref-sql-api]. Then
+it creates or updates the BI tool's entities to match the data model. The
+entities depend on the tool:
 
-<Warning>
+| Cube                        | BI tool                            |
+| --------------------------- | ---------------------------------- |
+| Deployment, branch          | Database, connection, project      |
+| Cube, view                  | Dataset, table, data source, model |
+| Measure, dimension          | Column, dimension, metric          |
 
-Semantic Layer Sync with Metabase is deprecated. Consider moving to Cube's
-built-in [workbooks][ref-workbooks], [dashboards][ref-dashboards], and
-[Analytics Chat][ref-analytics-chat] instead. You can still
-[connect Metabase][ref-metabase] to Cube via the SQL API.
-
-</Warning>
-
-Semantic Layer Sync programmatically connects a BI tool to Cube via the [SQL
-API][ref-sql-api] and creates or updates BI-specific entities that correspond to
-entities within the data model in Cube, e.g., cubes, views, measures,
-dimensions.
-
-In general, here's how Cube entities match BI-specific ones:
-
-| Cube                        | BI tool                     |
-| --------------------------- | --------------------------- |
-| Deployment, branch          | Database                    |
-| Cube, view                  | Dataset, table, data source |
-| Measure, dimension, segment | Column, dimension, metric   |
+Queries from the BI tool go through the SQL API, so they use the same
+definitions, caching and access control as every other query to Cube.
 
 ## Supported tools
 
-Semantic Layer Sync supports the following BI tools. Check relevant pages for details
-on configuration and features for specific tools:
+Each tool's page lists the credentials a sync needs and its options:
 
 <CardGroup cols={2}>
   <Card title="Apache Superset" img="https://static.cube.dev/icons/superset.svg" href="/docs/integrations/semantic-layer-sync/superset">
@@ -50,38 +41,63 @@ on configuration and features for specific tools:
   </Card>
   <Card title="Tableau" img="https://static.cube.dev/icons/tableau.svg" href="/docs/integrations/semantic-layer-sync/tableau">
   </Card>
+  <Card title="ThoughtSpot" img="https://static.cube.dev/icons/thoughtspot.svg" href="/docs/integrations/semantic-layer-sync/thoughtspot">
+  </Card>
 </CardGroup>
 
 ## Creating syncs
 
-You can create a new sync by navigating to **IDE → Integrations**
-and clicking **+ Create sync**.
+To create a sync, open the IDE, choose **Semantic Layer Sync** in the
+**Integrations** menu and click **Create sync**. A sync lives in the
+configuration file, which is versioned with the data model, so you create it in
+[development mode][ref-dev-mode]. If you aren't in development mode yet, Cube
+asks you to pick a branch first.
 
-Follow the steps in the wizard to create a sync with any of supported BI tools.
+In the wizard, choose the BI tool and enter its credentials:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/index/create-sync-wizard-light.png" alt="Create sync wizard on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/index/create-sync-wizard-dark.png" alt="Create sync wizard on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
+</Frame>
+
+Cube checks the connection, then shows the configuration it will add. When you
+click **Create sync**, Cube adds the sync to the `semantic_layer_sync`
+option of your configuration file. It stores each password or secret as an
+encrypted environment variable of the deployment, such as
+`CUBE_SLS_SUPERSET_PASSWORD`, and the configuration reads it from there.
+
+To run the sync automatically in production, commit the change and
+[merge or publish it][ref-dev-mode-publish] to the deploy branch.
 
 ### Configuration
 
-Under the hood, Semantic Layer Sync is configured using the `semantic_layer_sync`
-option in the [configuration file][ref-config-file].
+You can also write syncs in the [configuration file][ref-config-file]
+yourself, for example, to [sync each tenant separately](#multitenancy) or to
+load the list of syncs from an API. Store each password or secret as an
+[environment variable][ref-env-vars] of the deployment, and read it in the
+configuration, as the samples below do with `CUBE_SLS_SUPERSET_PASSWORD`.
 
-This function accepts a security context and returns an array of configured
-syncs. It can also be asynchronous, allowing for dynamic definition of syncs,
-e.g., loading the configuration from a remote API endpoint.
+`semantic_layer_sync` is a function that receives a context with the
+`securityContext` and returns a list of syncs. It can be asynchronous. Each sync takes these keys:
 
-Each sync is configured with a mandatory `name` and a `type` as well as the
-`config` object with BI-specific credentials, e.g., a workspace URL and an API
-key. `config` also includes the `database` name that will be created and updated
-in the corresponding BI tool.
+| Key | Description |
+| --- | --- |
+| `type` | The BI tool, such as `superset`. Each tool's page lists its value. |
+| `name` | The name of the sync in the list of syncs. Give each sync its own name. If you leave it out, the name is `Unnamed <type> sync`. |
+| `active` | Set to `false` to pause the sync: it doesn't run, and its **Start sync** button is disabled. Defaults to `true`. |
+| `config` | The BI tool's credentials and options, listed on each tool's page. |
+| `config.database` | The name of the database, connection or project that the sync creates and updates in the BI tool. |
+| `config.scheduleInterval` | How often the sync runs [on schedule](#on-schedule), in addition to every build. |
 
-A sync can be disabled by setting `active` to `false`; such syncs will not run
-automatically. If `active` is undefined, a sync is considered enabled.
+Some tools take more keys next to `type` and `name`. Their pages list them.
 
-Example configuration with a single disabled sync:
+For example, this configuration syncs the data model to a Superset database:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
+import os
 
 @config('semantic_layer_sync')
 def semantic_layer_sync(ctx: dict) -> list[dict]:
@@ -89,12 +105,11 @@ def semantic_layer_sync(ctx: dict) -> list[dict]:
     {
       'type': 'superset',
       'name': 'Superset Sync',
-      'active': False,
       'config': {
         'user': 'mail@example.com',
-        'password': '4dceae-606a03-93ae6dc7',
+        'password': os.environ['CUBE_SLS_SUPERSET_PASSWORD'],
         'url': 'superset.example.com',
-        'database': 'Cube: staging-deployment'
+        'database': 'Cube: production-deployment'
       }
     }
   ]
@@ -107,12 +122,11 @@ module.exports = {
       {
         type: "superset",
         name: "Superset Sync",
-        active: false,
         config: {
           user: "mail@example.com",
-          password: "4dceae-606a03-93ae6dc7",
+          password: process.env.CUBE_SLS_SUPERSET_PASSWORD,
           url: "superset.example.com",
-          database: "Cube: staging-deployment"
+          database: "Cube: production-deployment"
         }
       }
     ]
@@ -124,43 +138,48 @@ module.exports = {
 
 ### Multitenancy
 
-If multiple security contexts are defined via the
-[`scheduledRefreshContexts`][ref-config-contexts] configuration option,
-`semanticLayerSync` can provide custom configuration for each of them.
+<Note>
 
-<Warning>
+Syncing each tenant separately is available on request. Reach out to the
+[Cube support team][ref-support] to enable it for your account.
 
-By default, multitenancy support in `semanticLayerSync` is disabled. Please
-contact support to enable multitenancy support in `semanticLayerSync` for your
-Cube account.
+</Note>
 
-</Warning>
+With multitenancy, each security context from
+[`scheduled_refresh_contexts`][ref-config-contexts] gets its own syncs. You can
+use it to publish each tenant's data model to its own database in a BI tool,
+or to a different BI tool.
 
-You can synchronize the data model of each tenant to a different BI tool or a
-different database in a single BI tool, or implement another scenario that makes
-sense in your use case.
+Each security context must return syncs of its own, such as syncs with a
+different `database`. If two contexts return a sync with the same `type`,
+`name` and `config`, none of the syncs run.
+Return an empty list for a context you don't want to sync.
 
-Example configuration for the case when each department wants have their data
-model synchronized to a dedicated database in a BI tool:
+For example, this configuration syncs each department's data model to its own
+Superset database:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
+import os
 
 @config('semantic_layer_sync')
 def semantic_layer_sync(ctx: dict) -> list[dict]:
-  department = ctx['securityContext']['department']
+  department = ctx['securityContext'].get('department')
+
+  if not department:
+    return []
 
   return [
     {
       'type': 'superset',
-      'name': f"Superset Sync for {department}",
+      'name': f'Superset Sync for {department}',
       'config': {
         'user': 'mail@example.com',
-        'password': '4dceae-606a03-93ae6dc7',
+        'password': os.environ['CUBE_SLS_SUPERSET_PASSWORD'],
         'url': 'superset.example.com',
-        'database': f"Cube: {department}",
+        'database': f'Cube: {department}'
       }
     }
   ]
@@ -171,13 +190,17 @@ module.exports = {
   semanticLayerSync: ({ securityContext }) => {
     const department = securityContext.department
 
+    if (!department) {
+      return []
+    }
+
     return [
       {
         type: "superset",
         name: `Superset Sync for ${department}`,
         config: {
           user: "mail@example.com",
-          password: "4dceae-606a03-93ae6dc7",
+          password: process.env.CUBE_SLS_SUPERSET_PASSWORD,
           url: "superset.example.com",
           database: `Cube: ${department}`
         }
@@ -189,117 +212,44 @@ module.exports = {
 
 </CodeGroup>
 
-Example confguration for the case when only `admin` data model should be
-synchronized with a couple of BI tools:
-
-<CodeGroup>
-
-```python title="Python"
-from cube import config
-
-@config('semantic_layer_sync')
-def semantic_layer_sync(ctx: dict) -> list[dict]:
-  if ctx['securityContext']['role'] == 'admin':
-    return [
-      {
-        'type': 'superset',
-        'name': 'Superset Sync',
-        'config': {
-          'user': 'mail@example.com',
-          'password': '4dceae-606a03-93ae6dc7',
-          'url': 'superset.example.com',
-          'database': 'Cube: sls-test (admin)'
-        }
-      },
-      {
-        'type': 'preset',
-        'name': 'Preset Sync',
-        'config': {
-          'api_token': '07988f63-c200-499e-97c9-ba137d8918aa',
-          'api_secret': 'c19fbab4fd4945899795d32898f2e1165bef8e5ee653',
-          'workspace_url': '12345678.us1a.app.preset.io',
-          'database': 'Cube: sls-test (admin)'
-        }
-      }
-    ]
-  } else {
-    # Only sync the 'admin' data model
-    return []
-  }
-```
-
-```javascript title="JavaScript"
-module.exports = {
-  semanticLayerSync: ({ securityContext }) => {
-    if (securityContext.role === "admin") {
-      return [
-        {
-          type: "superset",
-          name: "Superset Sync",
-          config: {
-            user: "mail@example.com",
-            password: "4dceae-606a03-93ae6dc7",
-            url: "superset.example.com",
-            database: "Cube: sls-test (admin)"
-          }
-        },
-        {
-          type: "preset",
-          name: "Preset Sync",
-          config: {
-            api_token: "07988f63-c200-499e-97c9-ba137d8918aa",
-            api_secret: "c19fbab4fd4945899795d32898f2e1165bef8e5ee653",
-            workspace_url: "12345678.us1a.app.preset.io",
-            database: "Cube: sls-test (admin)"
-          }
-        }
-            ]
-    } else {
-      // Only sync the 'admin' data model
-            return []
-    }
-  }
-}
-```
-
-</CodeGroup>
-
 ## Running syncs
 
-Cube automatically runs configured syncs every time a [new build is deployed](#on-build).
-Additionally, you can configure syncs to run [on schedule](#on-schedule).
-Finally, you can [manually](#manually) trigger any sync to run.
+Syncs run [on every build](#on-build), and can also run
+[on schedule](#on-schedule) or [manually](#manually). A sync that fails, for
+example because the BI tool rejects its credentials, retries up to three times,
+a minute apart.
 
-During the sync, Cube will either create from scratch or update a database in
-the corresponding BI tool and the data model associated with it. Syncing a
-branch in [development mode][ref-dev-mode] will create a separate database,
-leaving the one associated with the production branch intact.
+A sync in [development mode][ref-dev-mode] publishes to a database, connection
+or project of its own, so what the deploy branch published stays as it is.
 
 ### On build
 
-When the data model is updated, all configured syncs will automatically run.
+Every sync that isn't paused runs when a new build of the data model is
+deployed.
 
-<Warning>
+<Note>
 
-If data model is updated dynamically and the
-[`schema_version`][ref-config-schemaversion] configuration option is used to
-track data model changes, syncs will not automatically run. This behavior is
-disabled by default. Please contact support to enable running syncs when the
-data model is updated dynamically for your Cube account.
+When the data model is updated dynamically and tracked with
+[`schema_version`][ref-config-schemaversion], syncs don't run on build. Reach
+out to the [Cube support team][ref-support] to have them run.
 
-</Warning>
+</Note>
 
 ### On schedule
 
-You can use the `scheduleInterval` option to specify the interval for running
-a particular sync on schedule. This is useful for cases when you expect that
-a BI tool might be temporarily unavailable via its API; the next scheduled sync
-will likely succeed anyway.
+Set `scheduleInterval` in a sync's `config` to run it on schedule as well. A
+schedule helps when a BI tool's API is sometimes unavailable during a build:
+the next scheduled run updates the BI tool.
+
+`scheduleInterval` takes `every <number> <unit>`, where `<number>` is a
+positive whole number and `<unit>` is `minute`, `hour` or `day`, singular or
+plural: for example, `every 10 minutes`, `every 6 hours` or `every 1 day`.
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
+import os
 
 @config('semantic_layer_sync')
 def semantic_layer_sync(ctx: dict) -> list[dict]:
@@ -307,13 +257,12 @@ def semantic_layer_sync(ctx: dict) -> list[dict]:
     {
       'type': 'superset',
       'name': 'Superset Sync',
-      'active': False,
       'config': {
         'user': 'mail@example.com',
-        'password': '4dceae-606a03-93ae6dc7',
+        'password': os.environ['CUBE_SLS_SUPERSET_PASSWORD'],
         'url': 'superset.example.com',
-        'database': 'Cube: staging-deployment',
-        'scheduleInterval': 'every 10 minutes'
+        'database': 'Cube: production-deployment',
+        'scheduleInterval': 'every 6 hours'
       }
     }
   ]
@@ -326,13 +275,12 @@ module.exports = {
       {
         type: "superset",
         name: "Superset Sync",
-        active: false,
         config: {
           user: "mail@example.com",
-          password: "4dceae-606a03-93ae6dc7",
+          password: process.env.CUBE_SLS_SUPERSET_PASSWORD,
           url: "superset.example.com",
-          database: "Cube: staging-deployment",
-          scheduleInterval: "every 10 minutes"
+          database: "Cube: production-deployment",
+          scheduleInterval: "every 6 hours"
         }
       }
     ]
@@ -342,71 +290,78 @@ module.exports = {
 
 </CodeGroup>
 
-The `scheduleInterval` option accepts values in the `every [number] [period]`
-format, where `[number]` can be any positive integer, and `[period]` can be
-any value from the following list: `day`, `hour`, `minute`, or `days`, `hours`,
-`minutes`.
-
 <Info>
 
-Shared deployments and [auto-suspended][ref-auto-sus] Dedicated deployments
-can't run syncs on schedule.
+[Shared][ref-shared] deployments and [auto-suspended][ref-auto-sus] Dedicated
+deployments can't run syncs on schedule.
 
 </Info>
 
 ### Manually
 
-You can also run a sync manually by navigating to **IDE → Integrations**
-and clicking **Start sync** next to a relevant sync. This is convenient for working in the
-[development mode][ref-dev-mode].
+To run a sync right away, choose **Semantic Layer Sync** in the IDE's
+**Integrations** menu and click **Start sync** next to the sync. Use it in development mode to check a
+sync before you commit it.
+
+{/* TODO: screenshot — the list of syncs with Start sync, Show history and the More actions menu */}
 
 ## Data access policies
 
-Syncs that run on build or on schedule don't run as any user, unless
-[multitenancy](#multitenancy) is enabled. With multitenancy, each of these syncs
-publishes what its security context can see. Otherwise, when a cube or view is
-available only to specific groups through [data access policies][ref-dap],
-these syncs publish the members that any of those groups can see. They leave out
-members granted only by policies whose conditions depend on the user, and skip
-such cubes and views altogether when groups come from a
-[custom mapping][ref-dap-mapping].
+What a sync publishes under [data access policies][ref-dap] depends on who it
+runs as:
 
-A manual sync publishes what the user who starts it can see. Outside
-[development mode][ref-dev-mode], it updates the same database as the syncs on
-build and on schedule, so it replaces what they published.
+- **A manual sync** publishes what the user who starts it can see. Outside
+  development mode, it updates the same database, connection or project as the
+  syncs on build and on schedule, so it replaces what they published.
+- **With [multitenancy](#multitenancy),** a sync on build or on schedule
+  publishes what its security context can see.
+- **Without multitenancy,** a sync on build or on schedule runs as no user.
+  For a cube or view that policies show only to some groups, it publishes the
+  members that any of these groups can see, with two exceptions:
+  - It leaves out members granted only by policies whose conditions depend on
+    the user, such as on user attributes.
+  - With a [custom mapping][ref-dap-mapping] of groups, it leaves out such
+    cubes and views entirely.
 
-Everyone who can open the synced dataset or data source in the BI tool sees the
-names and descriptions of the published members. Queries still go through the
-SQL API, which applies data access policies to the user the BI tool queries as.
+Everyone who can open the synced dataset, data source or model in the BI tool
+sees the names and descriptions of the published members. Queries still go
+through the SQL API, which applies data access policies to the user that the BI
+tool queries as.
 
-To hide such members from some users of the BI tool, restrict their access to
-the synced database, or move these members to a separate view and restrict
-access to its synced dataset or data source in the BI tool.
+To hide these members from some users of the BI tool, restrict their access to
+the synced database, connection or project in the BI tool. Or move these members to a
+separate view and restrict access to its synced dataset, data source or model.
 
 ## Viewing history
 
-You can view the history of runs for a particular sync by navigating to
-**IDE → Integrations** and clicking **Show history** next to a
-relevant sync.
+To see past runs of a sync, choose **Semantic Layer Sync** in the IDE's
+**Integrations** menu and click **Show history** next to the sync. You can see
+how long each run took and when it completed. Click a run to read its logs,
+for example, to find out why it failed.
+
+{/* TODO: screenshot — the history of a sync's runs */}
 
 ## Cleaning up
 
-You can delete the synced assets (e.g., data sources and datasets) from BI tools
-by clicking on **...** of a respective tool and choosing **Delete synced
-assets**. It deletes the assets synced from the branch you're currently
-on, i.e., your development mode branch, shared branch, or main branch.
+To delete what a Superset or Preset sync created in the BI tool, open the
+**More actions** menu of the sync and choose **Delete synced assets**. It
+deletes the sync's database for the branch you're on: your development mode
+branch, a shared branch or the deploy branch. All of the database's datasets go
+with it, including datasets you built on it yourself.
+
+For other tools, delete the synced connection or project in the BI tool.
 
 
 [ref-data-model]: /docs/data-modeling/overview
 [ref-sql-api]: /reference/core-data-apis/sql-api
-[ref-config-file]: /admin/connect-to-data#configuration-options
-[ref-config-contexts]: /reference/configuration/config#scheduledrefreshcontexts
+[ref-config-file]: /reference/configuration/config
+[ref-env-vars]: /admin#cube-cloud
+[ref-config-contexts]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-config-schemaversion]: /reference/configuration/config#schema_version
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-dev-mode-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-support]: /admin/account-billing/support
+[ref-shared]: /admin/deployment/deployment-types#shared
 [ref-auto-sus]: /admin/deployment/auto-suspension
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-dap-mapping]: /docs/data-modeling/data-access-policies#custom-mapping
-[ref-workbooks]: /docs/explore-analyze/workbooks
-[ref-dashboards]: /docs/explore-analyze/dashboards
-[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
-[ref-metabase]: /admin/connect-to-data/visualization-tools/metabase

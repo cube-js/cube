@@ -24,6 +24,7 @@ import {
   memoizeByObject,
   pinPreAggregationsSchema,
   releasePreAggregationsSchemaPin,
+  resolveDevMode,
   track,
   FileRepository,
   SchemaFileRepository,
@@ -63,6 +64,7 @@ import type {
   OrchestratorOptionsFn,
   OrchestratorInitedOptions,
   PreAggregationsSchemaFn,
+  CubeStorePreAggregationsSchemaFn,
   RequestContext,
   DriverContext,
   LoggerFn,
@@ -162,6 +164,8 @@ export class CubejsServerCore {
 
   protected readonly preAggregationsSchema: PreAggregationsSchemaFn;
 
+  protected readonly cubeStorePreAggregationsSchema: CubeStorePreAggregationsSchemaFn;
+
   /**
    * This instance's share of the process-wide pre-aggregation schema pin, when it took
    * one. Undefined when it did not, or once shutdown has released it.
@@ -207,10 +211,7 @@ export class CubejsServerCore {
   ) {
     this.coreServerVersion = version;
 
-    // Same resolution the gateway and OptsHandler do, so a `devServer: true` embedder
-    // gets the dev logger and unredacted SQL, and a `devServer: false` one gets neither
-    // from the env var alone
-    const devMode = opts.devServer ?? getEnv('devMode');
+    const devMode = resolveDevMode(opts.devServer);
 
     const logger = opts.logger || createLogger(
       !devMode,
@@ -229,6 +230,7 @@ export class CubejsServerCore {
     this.contextToDbType = this.options.dbType;
     this.contextToExternalDbType = wrapToFnIfNeeded(this.options.externalDbType);
     this.preAggregationsSchema = wrapToFnIfNeeded(this.options.preAggregationsSchema);
+    this.cubeStorePreAggregationsSchema = wrapToFnIfNeeded(this.options.cubeStorePreAggregationsSchema);
     this.orchestratorOptions = wrapToFnIfNeeded(this.options.orchestratorOptions);
     this.scheduledRefreshTimeZones = wrapToFnIfNeeded(this.options.scheduledRefreshTimeZones || []);
 
@@ -590,6 +592,7 @@ export class CubejsServerCore {
           schemaVersion: currentSchemaVersion,
           contextToGroups: this.options.contextToGroups,
           preAggregationsSchema: await this.preAggregationsSchema(context),
+          cubeStorePreAggregationsSchema: await this.cubeStorePreAggregationsSchema(context),
           context,
           allowJsDuplicatePropsInSchema: this.options.allowJsDuplicatePropsInSchema,
           allowNodeRequire: this.options.allowNodeRequire,
@@ -905,6 +908,7 @@ export class CubejsServerCore {
       logger: this.logger,
       externalDbType: options.externalDbType,
       preAggregationsSchema: options.preAggregationsSchema,
+      cubeStorePreAggregationsSchema: options.cubeStorePreAggregationsSchema,
       allowUngroupedWithoutPrimaryKey:
           this.options.allowUngroupedWithoutPrimaryKey ||
           getEnv('allowUngroupedWithoutPrimaryKey'),
@@ -979,8 +983,14 @@ export class CubejsServerCore {
     );
   };
 
+  protected refreshScheduler: RefreshScheduler | undefined;
+
+  // One per server: the scheduler keeps refresh group throttles and caches across passes
   protected getRefreshScheduler() {
-    return new RefreshScheduler(this);
+    if (!this.refreshScheduler) {
+      this.refreshScheduler = new RefreshScheduler(this);
+    }
+    return this.refreshScheduler;
   }
 
   /**

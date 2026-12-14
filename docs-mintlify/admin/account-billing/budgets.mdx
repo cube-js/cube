@@ -1,17 +1,19 @@
 ---
 title: Budgets
-description: Learn how usage thresholds trigger budget notifications and where to manage them in Cube Cloud billing.
+description: Get an email when your account's spend passes amounts you set, so you notice unexpected usage before the invoice arrives.
 ---
-
-As an account administrator, you can define rules which trigger notifications
-when your account's usage exceeds a certain threshold. These rules are called
-"budgets".
 
 <Note>
 
 Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
+
+Budgets email you when your account's spend passes amounts you set in a day
+or a month. Use them to notice a deployment that keeps running or a spike in
+AI usage before it shows up on your invoice. Budgets only notify and never stop
+usage: to cap what AI features can cost, use the [AI token
+budgets][ref-ai-spend-budget] instead.
 
 <video
   autoPlay
@@ -26,67 +28,113 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 ## How budgets work
 
-Budgets are configured on a per-account basis. When a budget is triggered, its
-[recipients](#managing-notifications) receive an email notification. Budget notifications are sent
-immediately after being triggered. Recipients who are Cube users also get the notification in their
-[inbox](/docs/inbox). Each of them can turn off the email, and keep the inbox notification, with the
-**Alerts** switch under [Preferences → Notifications](/docs/preferences#notifications) or the
-unsubscribe link in the email. Email addresses that don't belong to a Cube user always get the email.
+A budget counts usage that has a price: usage paid from prepaid credit, such
+as committed CCUs, the AI token allowance in your order form or the AI token
+balance, and usage billed on an invoice.
+Usage that your seat price already pays for, such as the AI token allowance of
+your seats, doesn't count.
+
+Each budget has a target amount and threshold rules, each a percentage of the
+target. Cube checks your spend every 5 minutes, and when it passes a rule's
+amount, the budget's [recipients](#managing-notifications) get a notification.
+Each rule notifies once per day or month. If spend passes several rules at
+once, only the highest one notifies. Reaching the target amount itself notifies
+nobody unless a rule is set to 100%.
+
+Recipients who are Cube users get the notification by email and in their
+[inbox](/docs/inbox). Each of them can turn off the email, and keep the inbox
+notification, with the **Alerts** switch under [Preferences →
+Notifications](/docs/preferences#notifications) or the unsubscribe link in the
+email. Email addresses that don't belong to a Cube user always get the email.
 
 ## List all budgets
 
-To see all configured budgets in your account, click **Admin** in the sidebar, then go to
-**Billing** → **Cost and usage** and click the **Budgets** tab:
+To see the budgets in your account, click **Admin** in the sidebar, go to
+**Billing → Cost and usage**, and click the **Budgets** tab. Each budget shows
+its period, its target amount and how much of it is spent.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/account-billing/budgets/budgets-list-v2.png" alt="Budgets tab of the Billing page with the Create budget button and a monthly and a daily budget with their amounts and spend" />
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/account-billing/budgets/budgets-list-light.png"
+    alt="Budgets tab of the Billing page with the Create budget button and a monthly and a daily budget with their amounts and spend"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/account-billing/budgets/budgets-list-dark.png"
+    alt="Budgets tab of the Billing page with the Create budget button and a monthly and a daily budget with their amounts and spend"
+  />
 </Frame>
 
 ## Create a budget
 
-To create a new budget, click the **Create budget** button. Enter a name for the budget,
-then select a time period (either 'Daily' or 'Monthly') and a corresponding target amount, which
-is the amount of usage that will trigger a notification.
+Admins can create, edit and delete budgets. Click **Create budget**. Enter a
+**Name**, choose a **Time range** (**Daily**,
+for a UTC day, or **Monthly**, for a calendar month), and enter the **Target
+amount** in whole US dollars.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/account-billing/budgets/create-budget-v2.png" alt="Create budget dialog with the Name, Time range and Target amount fields" />
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/account-billing/budgets/create-budget-light.png"
+    alt="Create budget dialog with the Name, Time range and Target amount fields"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/account-billing/budgets/create-budget-dark.png"
+    alt="Create budget dialog with the Name, Time range and Target amount fields"
+  />
 </Frame>
 
-### Threshold Rules
+If your account pays annually, a monthly target of 1/12 of your annual commit is
+a good first budget.
 
-You can also configure threshold rules, which allow you to trigger notifications when usage
-exceeds a certain percentage of the target amount. For example, if you set a target amount of
-\$1,000 and a threshold of 80%, you will also receive a notification when your usage exceeds \$800.
+### Threshold rules
+
+Threshold rules decide when the budget notifies: each rule is a percentage of
+the target amount, and a budget needs at least one. A new budget starts with one
+rule at 70%. Click **Add rule** for more. For example, with a target amount of
+\$1,000 and rules at 80% and 90%, recipients get a notification when spend
+passes \$800, and another one when it passes \$900.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/account-billing/budgets/threshold-rules-v2.png" alt="Threshold rules section of the Create budget dialog with rules at 80% and 90% of the budget and the Add rule button" />
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/account-billing/budgets/threshold-rules-light.png"
+    alt="Threshold rules section of the Create budget dialog with rules at 80% and 90% of the budget and the Add rule button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/account-billing/budgets/threshold-rules-dark.png"
+    alt="Threshold rules section of the Create budget dialog with rules at 80% and 90% of the budget and the Add rule button"
+  />
 </Frame>
 
-<Info>
+### Choose who gets notified {#managing-notifications}
 
-A good rule-of-thumb for accounts that pay annually is to set a monthly budget of 1/12 (~8.3%) for your first budget.
+Under **Send notifications to**, pick who receives the budget's notifications:
 
-</Info>
-
-If you have multiple thresholds defined, some thresholds __may not be triggered__ if a higher threshold
-is triggered first. For example, if you have a target amount of \$1,000 and thresholds of 80% and 90%,
-and your usage hits 95%, you will only receive a notification when your usage exceeds \$900.
-
-### Managing Notifications
-
-Under **Send notifications to**, pick who receives the budget notifications:
-
-- **All users on this account** — the default. Every user receives them. Use the
+- **All users on this account** — the default. Every user who has signed in at
+  least once receives them. Use the
   **Also send to** field to add email addresses of people outside the account.
-- **Specific users** — use the **Recipients** field to search for users on the account,
-  or type any email address. Add at least one recipient, a user or an address.
+- **Specific users** — use the **Recipients** field to search for users on the
+  account, or type any email address. Add at least one recipient, a user or an
+  address.
 
-If you type the email address of a user on the account, Cube adds that user instead, so
-nobody receives the same notification twice.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5d663f5a-49b5-4248-95fe-eca313f74797/-/format/auto/-/quality/smart/billing-budget-notifications-light.png" alt="Manage notifications section of the Create budget dialog with the Send notifications to options and the Also send to field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/aa97bf39-d8f0-43c8-a631-fd93137abf8f/-/format/auto/-/quality/smart/billing-budget-notifications-dark.png" alt="Manage notifications section of the Create budget dialog with the Send notifications to options and the Also send to field" />
+</Frame>
 
-<Note>
+If you type the email address of a user on the account, Cube adds that user
+instead, so nobody receives the same notification twice.
 
-**All users on this account** only reaches users who have signed in at least once. Users
-who were invited but never signed in do not receive budget notifications.
+## Edit or delete a budget
 
-</Note>
+To change a budget's amount, rules or recipients, click **Edit budget** on its
+row. To remove it, click **Delete budget** and confirm. Deleting a budget can't
+be undone.
+
+{/* TODO: screenshot — Budgets tab with the Edit budget and Delete budget icons on a budget's row */}
+
+[ref-ai-spend-budget]: /admin/account-billing/ai-tokens#cap-ai-spend

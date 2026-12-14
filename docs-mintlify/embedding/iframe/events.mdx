@@ -1,6 +1,6 @@
 ---
 title: Events & actions
-description: Listen to user-interaction events from an embedded Cube iframe and send actions back into it, over the browser postMessage API.
+description: Track what viewers do in an embedded Cube iframe and control it from your page, over the browser postMessage API.
 ---
 
 <Note>
@@ -9,17 +9,17 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-Embedded Cube surfaces communicate with your host page over the browser
+An embedded Cube iframe and your page exchange messages over the browser
 [`postMessage`](https://developer.mozilla.org/docs/Web/API/Window/postMessage)
 API, in both directions:
 
-- **Events** (`cube:event:*`) travel **embed → host**. Subscribe to them to learn
-  how a viewer interacts with the embed — when it loads, what they view,
-  download, drill into, search for with AI, and any errors they hit. Feed them
-  into your own analytics / event bus.
-- **Actions** (`cube:action:*`) travel **host → embed**. Send them to drive the
-  embed from your app — switch the color scheme, set a filter, navigate, or
-  refresh the data.
+- **Events** (`cube:event:*`) go from the embed to your page. Listen to them to
+  record what viewers do (open a dashboard, download data, drill down, ask the
+  agent) in your own analytics, and to react to errors and expiring sessions.
+- **Actions** (`cube:action:*`) go from your page to the embed. Send them to
+  match the embed to your app at runtime: switch light and dark mode, the
+  language or the time zone, set filters, navigate, refresh the data, or renew
+  a signed session without reloading the iframe.
 
 <iframe
   width="100%"
@@ -31,66 +31,68 @@ API, in both directions:
   allowFullScreen
 />
 
-No SDK is required — it's plain `window.postMessage` and a `message` listener.
+The messages need no SDK: a `message` listener and `postMessage` are enough. To
+build your own UI from Cube components instead of an iframe, see the [React
+Embed SDK](/embedding/react-embed-sdk).
 
 ## Message envelope
 
-Every message — in either direction — is a single object with the same shape:
+Every message, in either direction, is an object of this shape:
 
 ```ts
 {
-  source: "cube-embed",              // discriminator — always this string
-  direction: "event" | "action",     // "event" = embed→host, "action" = host→embed
-  type: string,                      // e.g. "cube:event:download" / "cube:action:set-filter"
-  payload: object,                   // shape depends on `type` (see catalogs below)
-  timestamp: number,                 // epoch milliseconds
-  surface?: "dashboard" | "app" | "chat" // always on events; never on actions
+  source: "cube-embed",
+  direction: "event" | "action",
+  type: string,                          // e.g. "cube:event:download"
+  payload: object,
+  timestamp: number,
+  surface?: "dashboard" | "app" | "chat"
 }
 ```
 
 | Field | Description |
 | --- | --- |
-| `source` | Always `"cube-embed"`. Check this first to tell Cube messages apart from other `postMessage` traffic on the page (browser extensions, other libraries, your own app). |
-| `direction` | `"event"` for messages emitted by the embed, `"action"` for messages you send into it. |
-| `type` | The event or action name (see the catalogs below). |
-| `payload` | Event/action-specific data. |
+| `source` | Always `"cube-embed"`. Check it to tell Cube messages apart from other `postMessage` traffic on your page, such as browser extensions or other libraries. |
+| `direction` | `"event"` for messages from the embed, `"action"` for messages you send to it. |
+| `type` | The event or action name. |
+| `payload` | Data that depends on `type`. See the event and action entries below. |
 | `timestamp` | When the message was created, in epoch milliseconds. |
-| `surface` | Which embedded surface the message relates to. **Always present on events**; never sent on actions — so event listeners never need to handle a missing `surface`. |
+| `surface` | The [surface](#surfaces) the event comes from. Every event has it. Actions don't take it. |
+
+## Surfaces
+
+Each event reports one of three surfaces in its `surface` field:
+
+- `dashboard`: a [published dashboard](/embedding/iframe/dashboards).
+- `app`: [Creator Mode](/embedding/iframe/creator-mode), with its workspace,
+  folders, workbooks and the dashboards opened in it. AI chat in Creator Mode
+  reports `app`. Downloads and drilldowns are the exception: see
+  [Limitations](#limitations).
+- `chat`: the standalone [Analytics Chat](/embedding/iframe/analytics-chat).
 
 ## Listening to events
 
-Attach a single `message` listener to `window`. Always validate `event.origin`
-against your tenant's origin and check `data.source === "cube-embed"` before
-trusting a message.
+The embed posts each event to the window that directly contains the iframe.
+Before you act on a message, check that `event.origin` is the origin of your
+iframe's `src` and that `data.source` is `"cube-embed"`.
 
 ```js
-const CUBE_ORIGIN = "https://your-tenant.cubecloud.dev";
+const CUBE_ORIGIN = "https://your-account.cubecloud.dev";
 
 window.addEventListener("message", (event) => {
-  // 1. Only trust messages from your Cube tenant.
   if (event.origin !== CUBE_ORIGIN) return;
 
   const data = event.data;
-
-  // 2. Only handle Cube embed events.
   if (!data || data.source !== "cube-embed" || data.direction !== "event") return;
 
-  // 3. Dispatch on the event type.
   switch (data.type) {
-    case "cube:event:ready":
-      console.log("Embed ready", data.payload.embedTenant, data.payload.deploymentId);
-      break;
     case "cube:event:download":
       myAnalytics.track("embed_download", data.payload);
-      break;
-    case "cube:event:ai-query":
-      myAnalytics.track("embed_ai_query", { query: data.payload.query });
       break;
     case "cube:event:error":
       console.error("Embed error", data.payload.message);
       break;
     default:
-      // ready, view, navigate, dashboard-loaded, app-loaded, drilldown, …
       myAnalytics.track(data.type, { surface: data.surface, ...data.payload });
   }
 });
@@ -100,42 +102,38 @@ window.addEventListener("message", (event) => {
 
 | Event | Fires when | Surfaces |
 | --- | --- | --- |
-| [`cube:event:ready`](#cube-event-ready) | The embed has authenticated and mounted (the handshake) | all |
-| [`cube:event:view`](#cube-event-view) | A surface is viewed, on load and on each in-embed navigation | all |
-| [`cube:event:navigate`](#cube-event-navigate) | The viewer navigates within the embed | all |
-| [`cube:event:dashboard-loaded`](#cube-event-dashboard-loaded) | All widgets on a dashboard have rendered | dashboard |
-| [`cube:event:app-loaded`](#cube-event-app-loaded) | A Creator Mode workspace or folder page has rendered its header | app |
-| [`cube:event:download`](#cube-event-download) | The viewer exports data or an image | dashboard |
-| [`cube:event:drilldown`](#cube-event-drilldown) | The viewer drills into a measure | dashboard |
-| [`cube:event:ai-query`](#cube-event-ai-query) | The viewer runs an AI / natural-language query | all |
-| [`cube:event:session-expiring`](#cube-event-session-expiring) | A signed session is close to expiring (~30 min out) | all |
-| [`cube:event:session-expired`](#cube-event-session-expired) | A signed session has expired | all |
-| [`cube:event:error`](#cube-event-error) | The embed surfaces an error | all |
-
-<Note>
-  Every event payload is also delivered with the envelope's `surface` field, so
-  you can always tell which surface (`dashboard`, `app`, or `chat`) it came from
-  — including AI queries, which report `app` when run inside the embedded app and
-  `chat` on the standalone chat surface.
-</Note>
+| [`cube:event:ready`](#cube-event-ready) | The embed has authenticated the viewer and mounted | all |
+| [`cube:event:view`](#cube-event-view) | The embed shows a page: on load and on each navigation | all |
+| [`cube:event:navigate`](#cube-event-navigate) | The viewer moves to another page in the embed | all |
+| [`cube:event:dashboard-loaded`](#cube-event-dashboard-loaded) | Every widget on a published dashboard has loaded | `dashboard` |
+| [`cube:event:app-loaded`](#cube-event-app-loaded) | A Creator Mode workspace or folder page has loaded | `app` |
+| [`cube:event:download`](#cube-event-download) | The viewer downloads a widget or the dashboard | `dashboard` |
+| [`cube:event:drilldown`](#cube-event-drilldown) | The viewer drills down into a value | `dashboard` |
+| [`cube:event:ai-query`](#cube-event-ai-query) | The viewer sends a message to the agent | all |
+| [`cube:event:session-expiring`](#cube-event-session-expiring) | A signed session stops working in about 30 minutes | all |
+| [`cube:event:session-expired`](#cube-event-session-expired) | A signed session has stopped working | all |
+| [`cube:event:error`](#cube-event-error) | The embed crashed, or Cube rejected a session ID | all |
 
 #### `cube:event:ready` {#cube-event-ready}
 
-Emitted once per session, as soon as the embed authenticates and mounts. The
-handshake — the first event you receive, and the moment to record an
-"embed opened".
+Emitted when the embed has authenticated the viewer and mounted: after the
+session exchange with [signed embedding](/embedding/iframe/auth/signed), after
+sign-in with [private embedding](/embedding/iframe/auth/private). It's the
+first event you receive, and the moment to record "embed opened". It fires
+again when the embed recovers after its session expired, because the surface
+mounts again.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `embedTenant` | `string \| null` | The embed tenant the iframe resolved to, when known. |
-| `deploymentId` | `number \| null` | The deployment the embed is bound to, when known. |
+| `embedTenant` | `string` | The first part of the host name the embed is served from, such as `your-account` for `your-account.cubecloud.dev`. It isn't the embed tenant you set with `embedTenantName`. |
+| `deploymentId` | `number \| null` | The deployment of the signed session. `null` with private embedding. |
 | `mode` | `"signed" \| "private"` | How the viewer was authenticated. |
 | `surface` | `"dashboard" \| "app" \| "chat"` | The surface that mounted. |
-| `publicId` | `string` _(optional)_ | The dashboard's public id, for the dashboard surface. |
+| `publicId` | `string` _(optional)_ | The dashboard's public ID, on the `dashboard` surface. |
 
 ```json
 {
-  "embedTenant": "acme",
+  "embedTenant": "your-account",
   "deploymentId": 42,
   "mode": "signed",
   "surface": "dashboard",
@@ -145,15 +143,15 @@ handshake — the first event you receive, and the moment to record an
 
 #### `cube:event:view` {#cube-event-view}
 
-Emitted when a surface is viewed — on the initial load and again whenever the
-viewer navigates within the embed.
+Emitted when the embed shows a page: on the first load and after each
+navigation inside the embed. Use it to count views of dashboards, chats and
+Creator Mode pages.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `surface` | `"dashboard" \| "app" \| "chat"` | The surface viewed. |
-| `path` | `string` | The in-embed route path that was viewed. |
-| `publicId` | `string` _(optional)_ | The dashboard's public id, when applicable. |
-| `title` | `string` _(optional)_ | Human-readable title of the surface, when available. |
+| `surface` | `"dashboard" \| "app" \| "chat"` | The surface of the page. |
+| `path` | `string` | The page's path in the embed, without the query string. |
+| `publicId` | `string` _(optional)_ | The dashboard's public ID, on the `dashboard` surface. |
 
 ```json
 {
@@ -164,13 +162,13 @@ viewer navigates within the embed.
 
 #### `cube:event:navigate` {#cube-event-navigate}
 
-Emitted when the viewer navigates within the embed (a route change). Use it to
-mirror the embed's location in your own router or analytics.
+Emitted when the viewer moves to another page in the embed, right after its
+`cube:event:view`. Use it to mirror the embed's location in your own router.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `path` | `string` | The new path. |
-| `previousPath` | `string` _(optional)_ | The path navigated away from. |
+| `previousPath` | `string` | The path the viewer left. |
 
 ```json
 {
@@ -181,18 +179,19 @@ mirror the embed's location in your own router or analytics.
 
 #### `cube:event:dashboard-loaded` {#cube-event-dashboard-loaded}
 
-Emitted when a dashboard has finished rendering all of its widgets — the "fully
-painted" signal (distinct from `ready`, which fires at mount, before data loads).
-For an [app][ref-apps] embedded as a dashboard, it is emitted once the app has
-loaded, or once it shows an error. The payload does not say whether the app
-loaded or failed. For an app, the payload carries `publicId`, and `widgetCount`
-is `0` because an app has no widgets.
+Emitted once per page load, when every widget on a published dashboard has
+finished loading, a failed widget included. `cube:event:ready` comes earlier,
+before any data loads, so wait for this event to hide your own loader around
+the iframe.
+
+For an [app][ref-apps] embedded as a dashboard, it's emitted once the app is
+ready or shows an error. The payload doesn't say which, and `widgetCount` is
+`0` because an app has no widgets.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `publicId` | `string` _(optional)_ | The dashboard's public id. |
-| `widgetCount` | `number` _(optional)_ | Number of widgets on the dashboard. |
-| `loadDurationMs` | `number` _(optional)_ | Milliseconds from mount to all widgets loaded, when measurable. |
+| `publicId` | `string` | The dashboard's public ID. |
+| `widgetCount` | `number` | The number of widgets on the dashboard. |
 
 ```json
 {
@@ -203,22 +202,20 @@ is `0` because an app has no widgets.
 
 #### `cube:event:app-loaded` {#cube-event-app-loaded}
 
-Emitted when a [Creator Mode](/embedding/iframe/creator-mode) workspace page
-(the workspace root or a folder) has rendered its header and finished its first
-load, or shows a load error. It is the "painted" signal for these pages, as
-`dashboard-loaded` is for dashboards. An [app][ref-apps] embedded as a dashboard
-emits `dashboard-loaded`, not `app-loaded`. On the first load, it arrives after
-`ready` and the first `view`, which fire before the page renders. Wait for it
-before you hide your own heading or loader around the iframe.
+Emitted when a [Creator Mode](/embedding/iframe/creator-mode) workspace,
+folder or shared folder page finishes its first load, or fails to load.
+`cube:event:ready` and `cube:event:view` fire before the page renders, so wait
+for this event before you hide your own heading or loader around the iframe.
 
 The embed emits it once each time the viewer opens a workspace or folder page.
-A background refresh of the same page does not emit it again. Workbook and
-dashboard pages inside the app do not emit it.
+A background refresh of the same page doesn't emit it again. Workbook and
+dashboard pages in Creator Mode don't emit it, and neither does an
+[app][ref-apps] embedded as a dashboard.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `path` | `string` | The in-embed route path of the page that loaded. |
-| `title` | `string` _(optional)_ | The heading the page shows. Present only when the page shows one: it is absent at the workspace root when [**Show workspace title**](/embedding/iframe/creator-mode#workspace-appearance-and-sql-visibility) is off. |
+| `path` | `string` | The path of the page that loaded. |
+| `title` | `string` _(optional)_ | The heading the page shows. Absent at the workspace root when [**Show workspace title**](/embedding/iframe/creator-mode#workspace-appearance-and-sql-visibility) is off. |
 
 ```json
 {
@@ -229,90 +226,101 @@ dashboard pages inside the app do not emit it.
 
 #### `cube:event:download` {#cube-event-download}
 
-Emitted when a viewer exports something — a widget's data as CSV, or a widget
-as a PNG or PDF image. Reports _that_ an export happened and its shape — never
-the exported rows themselves.
+Emitted when a viewer downloads a widget's data as CSV, or a widget or the whole
+dashboard as PNG or PDF. It reports what was downloaded, never the data itself.
+A PNG or PDF download reports when the viewer starts it, before the file is
+ready. A CSV download reports when the viewer confirms the CSV dialog.
+
+On a published dashboard, viewers can download only when the iframe URL has
+`allowExport=true` (see [Allow chart and dashboard
+export](/embedding/iframe/dashboards#allow-csv-export)). The event reports that
+the viewer asked for a file, not that the browser saved it: a [sandboxed
+iframe](/embedding/iframe/dashboards#sandboxed-iframe-downloads) without
+`allow-downloads` drops the file, and the event still fires.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `format` | `"csv" \| "xlsx" \| "png" \| "pdf"` | The file format produced. A print version reports `"pdf"`, from the **Download settings** of the dashboard and of a table chart. |
-| `target` | `"widget" \| "dashboard"` | Whether a single widget or the whole dashboard was exported. |
-| `widgetId` | `string` _(optional)_ | Id of the source widget, when `target` is `"widget"`. |
-| `title` | `string` _(optional)_ | Title of the exported widget / dashboard. |
-| `rowCount` | `number` _(optional)_ | Rows exported, for data exports (`csv` / `xlsx`). |
+| `format` | `"csv" \| "png" \| "pdf"` | The file format. A print version reports `"pdf"`. |
+| `target` | `"widget" \| "dashboard"` | Whether the viewer downloaded one widget or the whole dashboard. |
+| `widgetId` | `string` _(optional)_ | The widget's ID on the dashboard, such as `report_37`, when `target` is `"widget"`. |
+| `title` | `string` _(optional)_ | The title of the widget or dashboard. |
+| `rowCount` | `number` _(optional)_ | The number of rows in the result, for a CSV download. |
 
 ```json
 {
   "format": "csv",
   "target": "widget",
-  "widgetId": "37",
+  "widgetId": "report_37",
   "title": "Revenue by month",
   "rowCount": 128
 }
 ```
 
-<Note>
-  A dashboard's download actions — per-widget (CSV, PNG, PDF, and a table's
-  print version) and whole-dashboard (PNG, PDF, print version) — only appear
-  when the embed URL includes `allowExport=true` (see [Dashboards → Allow
-  chart and dashboard export](/embedding/iframe/dashboards#allow-csv-export)).
-  The event fires when a viewer uses one of them. It reports that the viewer
-  asked for a file, not that the browser saved it: a [sandboxed
-  iframe](/embedding/iframe/dashboards#sandboxed-iframe-downloads) without
-  `allow-downloads` drops the file, and the event still fires.
-</Note>
-
 #### `cube:event:drilldown` {#cube-event-drilldown}
 
-Emitted when a viewer drills into a measure: they click a chart value or a table
-cell and choose **Drill down** in the menu to see its detail rows.
+Emitted when a viewer opens the menu of a chart value or a table cell and
+chooses **Drill down** to see the rows behind a measure. It fires only for a
+measure with [drill members](/reference/data-modeling/measures#drill_members).
+Drilling into a finer time granularity doesn't emit it.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `member` | `string` | The fully-qualified measure that was drilled into. |
-| `value` | `unknown` _(optional)_ | The clicked value, when the click carried one. |
-| `widgetId` | `string` _(optional)_ | Id of the originating widget. |
+| `member` | `string` | The full name of the measure, such as `orders.count`. |
+| `value` | `unknown` _(optional)_ | The value the viewer clicked, when the click carried one. |
+| `widgetId` | `string` | The ID of the chart the widget shows, such as `37`. |
 
 ```json
 {
   "member": "orders.count",
-  "value": "completed",
+  "value": 1520,
   "widgetId": "37"
 }
 ```
 
 #### `cube:event:ai-query` {#cube-event-ai-query}
 
-Emitted around an AI / natural-language query — capturing _what_ the viewer asked
-and the lifecycle stage. Fires wherever AI chat is used: the standalone chat
-surface, the dashboard agent, and the embedded app.
+Emitted when a viewer sends a message to the agent, wherever they chat with
+it: the standalone [Analytics Chat](/embedding/iframe/analytics-chat), the
+agent on a dashboard, and Creator Mode. Use it to record what viewers ask.
+
+The first message of a conversation emits `submitted`, then `completed` or
+`error`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `query` | `string` | The natural-language query the viewer submitted. |
-| `status` | `"submitted" \| "completed" \| "error"` | Lifecycle stage of the query. |
-| `chatId` | `string` _(optional)_ | The chat/session id, when applicable. |
-| `agentId` | `string` _(optional)_ | The agent that answered, when applicable. |
+| `query` | `string` | The message the viewer sent. |
+| `status` | `"submitted" \| "completed" \| "error"` | `submitted` when the viewer sends a message. `completed` when Cube has created the conversation for the first message: it doesn't wait for the agent's answer. `error` when Cube couldn't create it. |
+| `chatId` | `string` _(optional)_ | The conversation's ID. Present on `completed` and on each later message's `submitted`. On the `chat` surface, use it to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
+| `agentId` | `string` _(optional)_ | The agent the first message went to: the one selected in the chat's agent picker. For the agent a new chat starts on, see [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto) for Analytics Chat and [Which agent answers](/docs/explore-analyze/dashboards/dashboard-agent#which-agent-answers) for the agent on a dashboard. Present on the first message's events. |
 
 ```json
 {
   "query": "top 10 customers by revenue this quarter",
-  "status": "submitted",
+  "status": "completed",
+  "chatId": "8f3c2a1e-5b7d-4e9a-9c6f-2d1b0a4e7c35",
   "agentId": "1"
 }
 ```
 
 #### `cube:event:session-expiring` {#cube-event-session-expiring}
 
-Emitted once per [signed embedding](/embedding/iframe/auth/signed) session, ~30
-minutes before it stops working. This is the moment to mint a replacement
-session and push it in with `cube:action:set-session` — see [Keeping a signed
-session alive](#keeping-a-signed-session-alive) below.
+Emitted about 30 minutes before a [signed
+embedding](/embedding/iframe/auth/signed) session stops working, once per
+access token. It's the moment to send a new session with
+[`cube:action:set-session`](#cube-action-set-session): see [Keeping a signed
+session alive](#keeping-a-signed-session-alive). After a renewal, it fires
+again for the new token.
+
+The embed checks the time once a minute and when its tab returns to the
+foreground, so a hidden tab can delay this event. A tab that wakes after the
+deadline gets it with `expiresInMs` of `0`, right before
+`cube:event:session-expired`. Private embedding has no session to renew and
+never emits it.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `expiresAt` | `number` | Epoch ms when the session actually stops working — earlier than the token's nominal 24-hour expiry, see [Session lifecycle](/embedding/iframe/auth/signed#how-it-works). |
-| `expiresInMs` | `number` | Milliseconds from this event to `expiresAt`. `0` if already past it. |
+| `expiresAt` | `number` | When the session stops working, in epoch milliseconds. It's an hour before the access token's 24-hour expiry: see [How it works](/embedding/iframe/auth/signed#how-it-works). |
+| `expiresInMs` | `number` | Milliseconds from this event to `expiresAt`, or `0` if it has passed. |
 
 ```json
 {
@@ -321,22 +329,18 @@ session alive](#keeping-a-signed-session-alive) below.
 }
 ```
 
-<Note>
-  Only fires for signed embedding sessions — a private-embedding iframe has no
-  expiring session to renew. It's a best-effort timer inside the iframe: a
-  hidden or suspended tab can throttle it, so it may arrive late (immediately
-  on wake) or after `cube:event:session-expired`.
-</Note>
-
 #### `cube:event:session-expired` {#cube-event-session-expired}
 
-Emitted when a signed session has actually lapsed. The embed can't recover on
-its own — there's no refresh token or re-exchange endpoint — so nothing happens
-until you push a fresh session in with `cube:action:set-session`.
+Emitted when a signed session has stopped working. The embed can't renew it
+on its own. It shows a loader for 5 seconds, then a message that the session
+has expired. Send a new session with
+[`cube:action:set-session`](#cube-action-set-session) to bring the embed back
+without reloading the iframe. Sent within those 5 seconds, the viewer never
+sees the message.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `expiredAt` | `number` | Epoch ms when the session was observed to have lapsed. |
+| `expiredAt` | `number` | When the embed noticed the session had stopped working, in epoch milliseconds. |
 
 ```json
 {
@@ -346,76 +350,72 @@ until you push a fresh session in with `cube:action:set-session`.
 
 #### `cube:event:error` {#cube-event-error}
 
-Emitted when the embed surfaces an error (a render error, a query failure, an
-auth/session problem). `fatal` distinguishes an error that took the whole surface
-down from a recoverable one.
+Emitted when the embed crashes, or when Cube rejects a session ID. `context`
+says which.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `message` | `string` | Human-readable message. |
-| `name` | `string` _(optional)_ | Error name/class, e.g. `"TypeError"`. |
-| `context` | `string` _(optional)_ | Where it originated, e.g. `"embed-render"`, `"session-renewal"`. |
-| `fatal` | `boolean` _(optional)_ | `true` when the error took down the whole surface. |
+| `message` | `string` | A human-readable message. |
+| `name` | `string` _(optional)_ | The error's name, such as `TypeError`. |
+| `context` | `"embed-render" \| "session-renewal"` | `embed-render`: the surface crashed while rendering. `session-renewal`: Cube rejected a session ID from the iframe URL or from `cube:action:set-session`. In this context, `name` is `EmbedSessionExchangeError`. |
+| `fatal` | `boolean` | `true` when the embed can't show its surface anymore. A crash is always fatal. A rejected session ID is fatal only when the embed has no working session left. |
 
 ```json
 {
-  "message": "Failed to load data",
-  "context": "embed-render",
-  "fatal": true
+  "message": "Embed session exchange failed — the session id was rejected.",
+  "name": "EmbedSessionExchangeError",
+  "context": "session-renewal",
+  "fatal": false
 }
 ```
 
-## Sending actions
+## Sending actions {#sending-actions}
 
-Send actions into the embed by posting a message to the iframe's
-`contentWindow`. Always target your tenant's origin (not `"*"`) so the message
-can't leak to another document if the iframe navigates away.
+Post an action to the iframe's `contentWindow`. Target the origin of your
+iframe's `src`, not `"*"`, so the message can't reach another document if the
+iframe navigates away.
 
 ```js
 const iframe = document.querySelector("iframe#cube");
-const CUBE_ORIGIN = "https://your-tenant.cubecloud.dev";
+const CUBE_ORIGIN = "https://your-account.cubecloud.dev";
 
 function sendAction(type, payload = {}) {
   iframe.contentWindow.postMessage(
-    {
-      source: "cube-embed",
-      direction: "action",
-      type,
-      payload,
-      timestamp: Date.now(),
-    },
+    { source: "cube-embed", direction: "action", type, payload, timestamp: Date.now() },
     CUBE_ORIGIN
   );
 }
 
-// Examples
 sendAction("cube:action:set-color-scheme", { scheme: "dark" });
-sendAction("cube:action:set-filter", {
-  filterUrlParameter: 'f_orders.status={"value":"completed"}',
-});
 sendAction("cube:action:refresh");
 ```
 
+The embed ignores an action whose payload it can't use, such as an unknown
+color scheme, language or time zone.
+
 ### Action catalog
 
-| Action | Effect | Payload |
-| --- | --- | --- |
-| [`cube:action:set-color-scheme`](#cube-action-set-color-scheme) | Switch light / dark / auto | `{ scheme }` |
-| [`cube:action:set-theme`](#cube-action-set-theme) | Apply a brand theme (colors, fonts) | `embedTheme` object |
-| [`cube:action:set-locale`](#cube-action-set-locale) | Switch the UI language | `{ locale }` |
-| [`cube:action:set-timezone`](#cube-action-set-timezone) | Switch the query time zone | `{ timezone }` |
-| [`cube:action:set-filter`](#cube-action-set-filter) | Push a filter into a dashboard or an app | `{ filterUrlParameter }` |
-| [`cube:action:navigate`](#cube-action-navigate) | Navigate the embed to a path | `{ path }` |
-| [`cube:action:refresh`](#cube-action-refresh) | Re-run the embed's queries | _none_ |
-| [`cube:action:set-session`](#cube-action-set-session) | Swap in a fresh signed session, in place (no iframe reload) | `{ sessionId }` |
+| Action | Effect | Surfaces | Payload |
+| --- | --- | --- | --- |
+| [`cube:action:set-color-scheme`](#cube-action-set-color-scheme) | Switch light, dark or automatic mode | all | `{ scheme }` |
+| [`cube:action:set-theme`](#cube-action-set-theme) | Replace the Analytics Chat colors | all | `embedTheme` object |
+| [`cube:action:set-locale`](#cube-action-set-locale) | Switch the language | all | `{ locale }` |
+| [`cube:action:set-timezone`](#cube-action-set-timezone) | Switch the time zone of queries | all | `{ timezone }` |
+| [`cube:action:set-filter`](#cube-action-set-filter) | Set dashboard filters | `dashboard` | `{ filterUrlParameter }` |
+| [`cube:action:navigate`](#cube-action-navigate) | Open a page in the embed | all | `{ path }` |
+| [`cube:action:refresh`](#cube-action-refresh) | Re-run the dashboard's queries | `dashboard` | none |
+| [`cube:action:set-session`](#cube-action-set-session) | Swap in a new signed session without reloading | all | `{ sessionId }` |
 
 #### `cube:action:set-color-scheme` {#cube-action-set-color-scheme}
 
-Switch the embed's color scheme at runtime.
+Switch the embed between light and dark mode, for example when the viewer
+switches your app's mode. Takes precedence over the `theme` parameter in the
+iframe URL. See [Customization](/embedding/iframe/customization#color-scheme)
+for the other ways to set it.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `scheme` | `"light" \| "dark" \| "auto"` | `"auto"` follows the viewer's OS preference. |
+| `scheme` | `"light" \| "dark" \| "auto"` | `"auto"` follows the viewer's operating system. |
 
 ```js
 sendAction("cube:action:set-color-scheme", { scheme: "dark" });
@@ -423,28 +423,34 @@ sendAction("cube:action:set-color-scheme", { scheme: "dark" });
 
 #### `cube:action:set-theme` {#cube-action-set-theme}
 
-Apply a brand theme (colors, fonts) to the embed at runtime. The payload is an
-`embedTheme` object — the same shape the [Generate Session API](/reference/embed-apis/generate-session)
-accepts. Common fields are `primaryColor`, `borderRadius`, and `font`; see
-[App customization](/embedding/iframe/customization#app-customization) for the
-full list.
+Replace the embed's `embedTheme` at runtime. The payload is an `embedTheme`
+object, the same one the [Generate Session
+API](/reference/embed-apis/generate-session) takes. It styles Analytics Chat and
+the chat input on every surface: see [App
+customization](/embedding/iframe/customization#app-customization) for its
+fields. The action replaces the whole theme the embed started with, so send
+every field you want to keep.
 
 ```js
 sendAction("cube:action:set-theme", {
-  primaryColor: "#7c5cff",
-  borderRadius: 8,
+  analyticsChat: {
+    backgroundColor: "#f4f4f5",
+    chatInput: { backgroundColor: "#ffffff", borderColor: "#7c5cff" },
+  },
 });
 ```
 
 #### `cube:action:set-locale` {#cube-action-set-locale}
 
-Switch the embed's UI language. Accepts a full code (`es-ES`), a short code
-(`es`), or a regional variant. See [Localization](/embedding/iframe/localization)
-for the list of supported languages and the other ways to set the language.
+Switch the embed's language, for example when the viewer switches your app's
+language. Takes precedence over the `locale` parameter in the iframe URL, the
+session's language and the account default. See
+[Localization](/embedding/iframe/localization) for the supported languages and
+the other ways to set it.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `locale` | `string` | The locale to switch to. |
+| `locale` | `string` | A full code (`es-ES`), a short code (`es`), or a regional variant. |
 
 ```js
 sendAction("cube:action:set-locale", { locale: "es" });
@@ -452,13 +458,17 @@ sendAction("cube:action:set-locale", { locale: "es" });
 
 #### `cube:action:set-timezone` {#cube-action-set-timezone}
 
-Switch the time zone the embed's queries run in — which day a row falls into, and what
-`today` means. Takes precedence over the `?timezone=` URL parameter and the account
-default. See [Time zones](/embedding/iframe/time-zones) for the other ways to set it.
+Switch the time zone the embed's queries run in: which day a row falls into, and
+what `today` means. It takes effect only while [user time
+zones](/admin/time-zones#turn-it-on) are turned on for the account. It takes precedence over every other source: the `timezone`
+parameter in the iframe URL, the session's time zone, a zone the dashboard's
+author pinned, and the [embed
+default](/embedding/iframe/time-zones#account-wide-default). See [Time
+zones](/embedding/iframe/time-zones) for the other ways to set it.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `timezone` | `string` | An [IANA time zone name](/admin/time-zones#valid-time-zone-values), e.g. `Asia/Tokyo`. Bare UTC offsets are ignored. |
+| `timezone` | `string` | An [IANA time zone name](/admin/time-zones#valid-time-zone-values), such as `Asia/Tokyo`. UTC offsets and unknown names are ignored. |
 
 ```js
 sendAction("cube:action:set-timezone", { timezone: "Asia/Tokyo" });
@@ -466,24 +476,26 @@ sendAction("cube:action:set-timezone", { timezone: "Asia/Tokyo" });
 
 #### `cube:action:set-filter` {#cube-action-set-filter}
 
-Push a filter into a dashboard or an app. The `filterUrlParameter` is the same
-`f_<semantic_view>.<dimension>=<JSON>` form used to
+Push a filter into a published dashboard. Dashboards in Creator Mode ignore it.
+The `filterUrlParameter` is the same `f_<semantic_view>.<dimension>=<JSON>` form
+used to
 [pre-set filters via URL](/embedding/iframe/dashboards#pre-set-dashboard-filters-via-url),
-so you can capture a viewer's filters and restore them later.
+so you can apply filters from your own app's controls, or restore filters your
+app saved.
 
 Each action replaces all filter parameters in the embed URL with the ones it
 sends. On a dashboard, a control whose filter a later action leaves out keeps
 its current value; to clear a control, send its filter with `{"value":[]}`.
 
-The same action filters an [app][ref-apps]. Cube applies the filters to every
-report that the app reads, and a report that cannot take a filter fails to
-load. Unlike a dashboard, an app keeps only the filters from the latest action,
-so a filter that the action leaves out is removed. Send an empty
-`filterUrlParameter` to remove them all.
+The same action filters an [app][ref-apps] embedded as a dashboard. Cube applies
+the filters to every report that the app reads, and a report that cannot take a
+filter fails to load. Unlike other dashboards, an app keeps only the filters
+from the latest action, so a filter that the action leaves out is removed. Send
+an empty `filterUrlParameter` to remove them all.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `filterUrlParameter` | `string` | Filter(s) in URL-query form, e.g. `f_orders.status={"value":"completed"}`. |
+| `filterUrlParameter` | `string` | Filters in URL query form, such as `f_orders.status={"value":"completed"}`. Join several with `&`. |
 
 ```js
 sendAction("cube:action:set-filter", {
@@ -493,11 +505,12 @@ sendAction("cube:action:set-filter", {
 
 #### `cube:action:navigate` {#cube-action-navigate}
 
-Navigate the embed to an in-embed path.
+Open a page in the embed, for example a Creator Mode workbook your app links
+to. A path that doesn't start with `/` is relative to `/embed/`: `d/42/app/workbook/130` opens `/embed/d/42/app/workbook/130`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `path` | `string` | The in-embed path to navigate to. |
+| `path` | `string` | The path to open, such as `/embed/d/42/app/workbook/130`. |
 
 ```js
 sendAction("cube:action:navigate", { path: "/embed/d/42/app/workbook/130" });
@@ -505,8 +518,10 @@ sendAction("cube:action:navigate", { path: "/embed/d/42/app/workbook/130" });
 
 #### `cube:action:refresh` {#cube-action-refresh}
 
-Re-run the embed's queries and refresh its data. An [app][ref-apps] reads its
-reports again. No payload.
+Re-run the queries of every chart on a published dashboard, for example after
+your app has changed the underlying data. Dashboards in Creator Mode ignore it.
+As with a viewer's own refresh, an Analysis widget keeps its result. An [app][ref-apps] embedded as a dashboard
+reads its reports again. No payload.
 
 ```js
 sendAction("cube:action:refresh");
@@ -514,62 +529,44 @@ sendAction("cube:action:refresh");
 
 #### `cube:action:set-session` {#cube-action-set-session}
 
-Hand the embed a fresh [signed embedding](/embedding/iframe/auth/signed)
-session id, replacing the one it's running on **without reloading the
-iframe**. Sent before the current session lapses, the swap is invisible —
-nothing unmounts, so the viewer keeps their place, filters, and any unsaved
-editing state. Sent after it has already lapsed, it still recovers the embed
-without a reload, but the surface has been torn down by then and transient
-state is gone.
+Give the embed a new [signed embedding](/embedding/iframe/auth/signed) session
+ID, replacing the one it runs on without reloading the iframe. Sent before
+the current session stops working, the swap is invisible: nothing unmounts, so
+the viewer keeps their place, filters and any unsaved changes. Sent after the
+session has stopped working, it still recovers the embed without a reload, but
+the surface has unmounted by then and unsaved changes are gone.
+
+The embed accepts this action only from the window that directly contains the
+iframe, because the session decides which data the viewer sees.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `sessionId` | `string` | A single-use session id from the [Generate Session API](/reference/embed-apis/generate-session). Expires 5 minutes after it's minted, so mint it at the moment you send it rather than ahead of time. |
+| `sessionId` | `string` | A session ID from the [Generate Session API](/reference/embed-apis/generate-session). It works once and expires 5 minutes after you generate it, so generate it right before you send it. |
 
 ```js
 sendAction("cube:action:set-session", { sessionId: newSessionId });
 ```
 
-A rejected id (unknown, already redeemed, or expired) doesn't tear down a
-working embed. It's reported via `cube:event:error` with `context:
-"session-renewal"` and `name: "EmbedSessionExchangeError"`, so you can filter
-for it and retry.
+A rejected session ID (unknown, already used, or expired) doesn't stop a
+working embed. You get a [`cube:event:error`](#cube-event-error) with
+`context: "session-renewal"` and can retry with a new one.
 
 ## Keeping a signed session alive
 
-A signed embed's token is usable for about 23 hours (see [Session
-lifecycle](/embedding/iframe/auth/signed#how-it-works)), unless revoked
-sooner, and can't refresh itself — left alone, a tab open that long drops to
-a "Session expired" message. Renew it in place instead.
+A signed embed's access token works for about 23 hours (see [How it
+works](/embedding/iframe/auth/signed#how-it-works)) and can't renew itself. A
+tab left open that long ends on a message that the session has expired. To keep
+the viewer signed in, renew the session in place.
 
-If you're using `@cube-dev/embed-sdk`, call `autoRenewSession` on the
-connection instead of hand-rolling the listener below — it drives renewal
-from all three triggers (both events plus the tab returning to the
-foreground, which catches a renewal that timers missed while the tab was
-hidden), and collapses concurrent triggers into one in-flight renewal:
-
-```js
-import { connectCubeEmbed } from "@cube-dev/embed-sdk";
-
-const cube = connectCubeEmbed(iframe);
-
-cube.autoRenewSession({
-  // must resolve to the new session id
-  mintSession: () =>
-    fetch("/api/cube-embed-session", { method: "POST" })
-      .then((r) => r.json())
-      .then(({ sessionId }) => sessionId),
-});
-```
-
-`mintSession` is your own backend endpoint, calling [Generate
-Session](/reference/embed-apis/generate-session) — an API key that must never
-reach the browser. Each id is single-use and expires 5 minutes after minting,
-so mint a fresh one on every call rather than caching one ahead of time.
-
-Without the SDK, drive the same renewal by hand from the raw events and action:
+Listen for `cube:event:session-expiring` and `cube:event:session-expired`, get
+a new session ID from your backend, and send it with
+[`cube:action:set-session`](#cube-action-set-session). Your backend calls
+[Generate Session](/reference/embed-apis/generate-session), which needs an API
+key that must never reach the browser.
 
 ```js
+const CUBE_ORIGIN = "https://your-account.cubecloud.dev";
+const iframe = document.querySelector("iframe#cube");
 let renewing = false;
 
 window.addEventListener("message", (event) => {
@@ -578,13 +575,24 @@ window.addEventListener("message", (event) => {
   if (!data || data.source !== "cube-embed" || data.direction !== "event") return;
 
   if (data.type === "cube:event:session-expiring" || data.type === "cube:event:session-expired") {
-    // Both events can fire for one session — renew only once.
+    // Both events can fire for one session: renew only once.
     if (renewing) return;
     renewing = true;
 
     fetch("/api/cube-embed-session", { method: "POST" }) // your backend, calling Generate Session
       .then((r) => r.json())
-      .then(({ sessionId }) => sendAction("cube:action:set-session", { sessionId }))
+      .then(({ sessionId }) =>
+        iframe.contentWindow.postMessage(
+          {
+            source: "cube-embed",
+            direction: "action",
+            type: "cube:action:set-session",
+            payload: { sessionId },
+            timestamp: Date.now(),
+          },
+          CUBE_ORIGIN // never "*": the session ID grants access
+        )
+      )
       .catch((error) => console.error("Session renewal failed", error))
       .finally(() => {
         renewing = false;
@@ -595,37 +603,20 @@ window.addEventListener("message", (event) => {
 
 ### Ending a session on logout
 
-Letting the token expire isn't the same as logging the viewer out — for that,
-[revoke the embed session](/reference/embed-apis/generate-session#revoke-a-session) from
-your own logout handler. Every renewal mints a new session id, so track each
-one you've minted for that viewer and revoke all of them; an earlier one may
-still be a live, unexpired token. Revoking doesn't tear down a running
-iframe by itself — remove it as you normally would on logout.
-
-## Surfaces
-
-Events come from one of three customer-facing surfaces, reported in the envelope's
-`surface` field:
-
-- `dashboard` — a [published dashboard](/embedding/iframe/dashboards).
-- `app` — the [Creator-mode app](/embedding/iframe/creator-mode) (workbooks,
-  folders, in-app dashboards). AI chat run _inside_ the app reports `app`.
-- `chat` — the standalone [analytics chat](/embedding/iframe/analytics-chat).
-
-## Security
-
-- **Always validate `event.origin`** against your tenant's origin in your
-  `message` listener, and check `data.source === "cube-embed"`. Never act on a
-  message that fails either check.
-- **Target your tenant's origin when sending actions** (`iframe.contentWindow.postMessage(msg, CUBE_ORIGIN)`),
-  not `"*"`, so an action can't be delivered to an unexpected document.
+When a viewer logs out of your app, their embed session keeps working until it
+expires. To end it,
+[revoke the embed session](/reference/embed-apis/generate-session#revoke-a-session)
+from your logout handler. Every renewal generates a new session ID, so keep
+each ID you generated for that viewer and revoke all of them: an earlier one
+may still be in use. Revoking doesn't remove a running iframe, so remove it as
+you normally would on logout.
 
 ## Complete example
 
-A minimal host page that loads a signed dashboard embed, logs every event, and
-exposes buttons to drive it. Generate the `session` on your backend with the
-[Generate Session API](/reference/embed-apis/generate-session) — see
-[Signed embedding](/embedding/iframe/auth/signed) for the full flow.
+A host page that loads a signed dashboard embed, logs every event, and drives
+the embed with two buttons. Generate the session on your backend with the
+[Generate Session API](/reference/embed-apis/generate-session): see [Signed
+embedding](/embedding/iframe/auth/signed) for the whole flow.
 
 ```html
 <!doctype html>
@@ -637,27 +628,26 @@ exposes buttons to drive it. Generate the `session` on your backend with the
     <iframe
       id="cube"
       title="Dashboard"
-      src="https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID"
+      src="https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID"
       allow="microphone; fullscreen"
       width="100%"
       height="800"
     ></iframe>
 
     <script>
-      const CUBE_ORIGIN = "https://your-tenant.cubecloud.dev";
+      const CUBE_ORIGIN = "https://your-account.cubecloud.dev";
       const iframe = document.getElementById("cube");
 
-      // Receive events (embed → host)
+      // Events: embed to page
       window.addEventListener("message", (event) => {
         if (event.origin !== CUBE_ORIGIN) return;
         const data = event.data;
         if (!data || data.source !== "cube-embed" || data.direction !== "event") return;
 
         console.log(`[${data.surface}] ${data.type}`, data.payload);
-        // → forward to your own analytics / event bus here
       });
 
-      // Send actions (host → embed)
+      // Actions: page to embed
       function sendAction(type, payload = {}) {
         iframe.contentWindow.postMessage(
           { source: "cube-embed", direction: "action", type, payload, timestamp: Date.now() },
@@ -673,5 +663,17 @@ exposes buttons to drive it. Generate the `session` on your backend with the
   </body>
 </html>
 ```
+
+## Limitations
+
+- `cube:event:download` and `cube:event:drilldown` from a dashboard opened in
+  Creator Mode report the `dashboard` surface, not `app`. Use the `surface` of
+  the latest `cube:event:view` to tell them apart.
+- Later messages in a conversation emit only `cube:event:ai-query` with
+  `submitted`, never `completed` or `error`, and without `agentId`. To know the
+  agent, keep the `agentId` from the conversation's first message by `chatId`.
+- For the same chart, `cube:event:download` reports `widgetId` as `report_37`
+  and `cube:event:drilldown` reports it as `37`. To match them, remove the
+  `report_` prefix.
 
 [ref-apps]: /docs/explore-analyze/apps#apps-in-embedded-analytics

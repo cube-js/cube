@@ -1,3 +1,4 @@
+use crate::planner::filter::typed_filter::resolve_base_symbol;
 use crate::planner::filter::{BaseSegment, FilterGroup, FilterItem};
 use crate::planner::{MemberId, MemberSymbol};
 use std::rc::Rc;
@@ -22,7 +23,21 @@ fn chain_contains(member_ids: &[MemberId], symbol: &Rc<MemberSymbol>) -> bool {
 }
 
 fn segment_matches(member_ids: &[MemberId], seg: &Rc<BaseSegment>) -> bool {
-    chain_contains(member_ids, &seg.member_evaluator())
+    let symbol = seg.member_evaluator();
+    if chain_contains(member_ids, &symbol) {
+        return true;
+    }
+    // An ad-hoc predicate such as `LOWER(product) = 'x'` filters the dimensions it reads,
+    // so it matches when every one of them is listed and it reads no raw cube column
+    if !seg.is_member_expression() {
+        return false;
+    }
+    let deps = symbol.get_dependencies();
+    !deps.is_empty()
+        && symbol.get_cube_refs().is_empty()
+        && deps
+            .iter()
+            .all(|dep| dep.is_dimension() && chain_contains(member_ids, &resolve_base_symbol(dep)))
 }
 
 pub fn exclude_members(member_ids: &[MemberId], filters: &[FilterItem]) -> Vec<FilterItem> {

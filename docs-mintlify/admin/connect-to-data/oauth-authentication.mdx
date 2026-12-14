@@ -1,100 +1,105 @@
 ---
 title: Set up per-user OAuth
-description: Configure Cube to authenticate each user with their own OAuth token, falling back to a service account when a user has no active token.
+description: Run each user's queries under their own identity in the data source, with OAuth tokens that Cube obtains and refreshes for them.
 ---
-
-<Note>
-
-This feature is in beta. Reach out to your account manager to have it
-enabled for your Cube deployment.
-
-</Note>
-
-## Use case
-
-You want each user's queries to run under their own database identity
-using OAuth tokens managed by Cube. When a user has no active
-token, for example because they haven't authorized yet, Cube falls back
-to a service account, which also runs background operations such as
-pre-aggregation builds.
-
-This pattern applies to any data source that supports OAuth, including
-[Databricks][ref-databricks-jdbc] and [Snowflake][ref-snowflake]. The
-examples below use Databricks; for any other OAuth-capable data
-source, update the driver options.
-
-Because every user connects with different credentials, you also need
-per-user query orchestrator state. Without this, one user's cached
-connection could leak to another.
-
-## Prerequisites
-
-- A [Cube][ref-cube-cloud] deployment connected to an
-  OAuth-capable data source
-- OAuth configured in your data source so that Cube can
-  obtain per-user tokens (via the **User Credentials** feature)
-- A service account credential (token or password) stored as an
-  environment variable, used for background operations and for users
-  without an active token
 
 <Warning>
 
-The service account credential is used for background operations, such
-as pre-aggregation builds, and for queries from users without an active
-token, who see whatever the service account can access. Grant it the
-minimum permissions necessary — ideally read-only access to the required
-schemas — to limit exposure. To reject those queries instead, make
-`driver_factory` fail closed for user requests and keep the service
-account token only for the refresh worker's context, as in the
-[per-user OIDC token example][ref-oidc-per-user]. Fail closed with a
-non-empty token the warehouse rejects: an empty token makes the
-Databricks and Snowflake drivers read a credential from the environment
-instead.
-
-Anyone who can sign tokens with the deployment's API secret can set
-`cubeCloud.username` and query as that user, with that user's OAuth
-token. Protect the API secret like your users' credentials.
+Per-user OAuth is currently in preview, and its user experience may still
+change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate it for your account.
 
 </Warning>
 
-## Set up the OAuth app
+Run each user's queries under their own identity in your data source, so that
+the data source applies that user's permissions and logs their queries under
+their name. You register the data source as an OAuth app in Cube, and each user
+authorizes it once. Cube then keeps an OAuth token for each user, refreshes it,
+and passes it to [`driver_factory`][ref-driver-factory], which connects to the
+data source with it.
 
-Before configuring Cube to use per-user OAuth, register your data
-source as an OAuth app in Cube:
+This works with any data source that supports OAuth, such as
+[Databricks][ref-databricks-jdbc] and [Snowflake][ref-snowflake].
+
+When a user has no valid token, for example because they haven't authorized
+the app yet, Cube connects as a service account instead. The service account
+also runs background work, such as scheduled pre-aggregation refreshes.
+
+## Prerequisites
+
+- A Cube deployment connected to a data source that supports OAuth.
+- Permission to create an OAuth client in the data source, such as a security
+  integration in Snowflake or an app connection in Databricks.
+- A service account credential (a token or a password) for the data source,
+  for background work and for users without a valid token.
+
+<Warning>
+
+Users without a valid token see whatever the service account can access. Give
+the service account the least access it needs, such as read-only access to the
+schemas your data model uses. To reject these users' queries instead, have
+`driver_factory` return a non-empty token that the data source rejects for
+user requests, and use the service account only for the refresh worker, as in
+the [per-user OIDC token example][ref-oidc-per-user]. Don't throw from
+`driver_factory`: Cube also calls it with the context of an earlier request,
+so an exception fails queries for every user. Don't return an empty token
+either: the Databricks and Snowflake drivers then read a credential from the
+environment instead.
+
+All users share pre-aggregations, whoever built them. The refresh worker
+builds them as the service account. [Shared deployments][ref-deployment-types]
+and [staging and development environments][ref-environments] have no scheduled
+refresh, so there a user's query builds a missing or stale pre-aggregation
+with that user's token. All environments of a deployment share pre-aggregation
+tables, so the production environment can serve a table that a user's query
+built in another environment. Either way, a query that a pre-aggregation
+answers returns the data its builder could see, whoever runs it.
+
+Anyone who can sign tokens with the deployment's API secret can set
+`cubeCloud.username` and query as that user, with that user's OAuth token.
+Protect the API secret like your users' credentials.
+
+</Warning>
+
+## Create the OAuth app
 
 <Steps>
 
-<Step title="Open the OAuth apps settings">
+<Step title="Open the OAuth apps">
 
-In Cube, go to **Admin → Integrations → OAuth apps** and click
-**Create OAuth app**.
+Go to **Admin → Integrations**. Under **OAuth apps**, click **Create OAuth
+app**.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-add-app-v2.png" alt="Admin Integrations page showing the OAuth apps section with the Create OAuth app button" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-add-app-light.png" alt="Admin Integrations page showing the OAuth apps section with the Create OAuth app button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-add-app-dark.png" alt="Admin Integrations page showing the OAuth apps section with the Create OAuth app button" />
 </Frame>
 
 </Step>
 
-<Step title="Fill out the OAuth app details">
+<Step title="Fill in the OAuth app">
 
-Enter a **Name** for the OAuth app and pick a **Provider**: **Snowflake**
-or **Databricks** fill in the OAuth endpoints and scopes for you, and
-**Custom** works with any other OAuth provider. For Snowflake and
-Databricks, the derived **Auth URL**, **Token URL** and **Scopes** are
-shown as read-only fields, so you can see what Cube saves.
+Enter a **Name**. It holds letters, digits and underscores, and starts with a
+letter. `driver_factory` finds each user's token by this name, as
+`userCredentials.<name>` (see [Configure Cube](#configure-cube)).
 
-Copy the **Redirect URI** shown in the form; your data source needs it to
-send users back to Cube after they authorize.
+Pick a **Provider**. **Snowflake** and **Databricks** fill in the OAuth
+endpoints and scopes from a few fields, and show them as read-only **Auth
+URL**, **Token URL** and **Scopes** fields.
+**Custom** works with any other OAuth provider.
+
+Copy the **Redirect URI**: your data source sends users back to Cube at this
+address after they authorize.
 
 <Tabs>
 
 <Tab title="Snowflake">
 
-Enter the **Account identifier**, as `<org>-<account>`, or paste the
-account URL; Cube strips the scheme and the `.snowflakecomputing.com`
-suffix. Enter the **Role** that users connect with, exactly as it is named
-in Snowflake, case included. Snowflake doesn't accept `ACCOUNTADMIN` or
-other admin roles as the session role.
+Enter the **Account identifier** as `<org>-<account>`. You can also paste the
+account URL: Cube keeps only the account identifier from it. Enter the
+**Role** that users connect with, exactly as it's named in Snowflake, case
+included. Snowflake doesn't accept `ACCOUNTADMIN` or other admin roles as the
+session role.
 
 Cube derives:
 
@@ -104,12 +109,15 @@ Cube derives:
 | **Token URL** | `https://<org>-<account>.snowflakecomputing.com/oauth/token-request` |
 | **Scopes** | `refresh_token`, `session:role:<ROLE>` |
 
-The `refresh_token` scope lets Cube refresh the access token, so users
-don't have to authorize again each time it expires.
+For a role name with characters other than letters, digits, `_` and `$`, the
+scope is `session:role-encoded:<ROLE>`, with the role URL-encoded.
 
-The form also shows the statements to run in Snowflake as `ACCOUNTADMIN`,
-with the redirect URI filled in. Copy and run them: the first one creates
-the security integration, and the second one returns the client ID and
+The `refresh_token` scope lets Cube refresh the access token, so users don't
+have to authorize again each time it expires.
+
+Under **Snowflake setup**, the form shows the statements to run in Snowflake,
+with the redirect URI filled in. Run them as `ACCOUNTADMIN`: the first one
+creates the security integration, and the second one returns the client ID and
 client secret.
 
 ```sql
@@ -124,15 +132,15 @@ CREATE SECURITY INTEGRATION CUBE_<NAME>
 SELECT SYSTEM$SHOW_OAUTH_CLIENT_SECRETS('CUBE_<NAME>');
 ```
 
-Users have to authorize again once their refresh token expires, after 90
-days by default. To change that, add
-`OAUTH_REFRESH_TOKEN_VALIDITY = <seconds>` to the
-`CREATE SECURITY INTEGRATION` statement.
+Users have to authorize again once their refresh token expires, after 90 days
+by default. To change that, add `OAUTH_REFRESH_TOKEN_VALIDITY = <seconds>` to
+the `CREATE SECURITY INTEGRATION` statement.
 
 Enter the returned values as **Client ID** and **Client secret**.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-app-form-snowflake-v3.png" alt="Create OAuth app form with the Snowflake provider: Name, Account identifier and Role fields and the Snowflake setup statements" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-app-form-snowflake-light.png" alt="Create OAuth app form with the Snowflake provider: Name, Account identifier and Role fields and the Snowflake setup statements" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-app-form-snowflake-dark.png" alt="Create OAuth app form with the Snowflake provider: Name, Account identifier and Role fields and the Snowflake setup statements" />
 </Frame>
 
 </Tab>
@@ -140,8 +148,8 @@ Enter the returned values as **Client ID** and **Client secret**.
 <Tab title="Databricks">
 
 Enter the **Workspace URL**, for example
-`https://dbc-XXXXXXX-XXXX.cloud.databricks.com`. Cube keeps only the
-origin, so you can paste the URL from your browser as is.
+`https://dbc-XXXXXXX-XXXX.cloud.databricks.com`. Cube keeps only the scheme and
+host, so you can paste the URL from your browser as is.
 
 Cube derives:
 
@@ -152,83 +160,65 @@ Cube derives:
 | **Scopes** | `all-apis`, `offline_access` |
 
 In your Databricks account, create an OAuth app connection with the
-**Redirect URI** from the form, and enable the `all-apis` and
-`offline_access` scopes on it. `offline_access` lets Cube refresh the
-access token, so users don't have to authorize again each time it
-expires. Set `token_access_policy.refresh_token_ttl_in_minutes` on the
-app connection to how long a user can go before authorizing again.
+**Redirect URI** from the form, and enable the `all-apis` and `offline_access`
+scopes on it. `offline_access` lets Cube refresh the access token, so users
+don't have to authorize again each time it expires. Set
+`token_access_policy.refresh_token_ttl_in_minutes` on the app connection to
+how long a user can go before authorizing again.
 
-Enter the app connection's client ID and secret as **Client ID** and
-**Client secret**.
+Enter the app connection's client ID and secret as **Client ID** and **Client
+secret**.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-app-form-databricks-v3.png" alt="Create OAuth app form with the Databricks provider: Workspace URL, the derived Auth URL and Token URL, and the Client ID and Client secret fields" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-app-form-databricks-light.png" alt="Create OAuth app form with the Databricks provider: Workspace URL, the derived Auth URL and Token URL, and the Client ID and Client secret fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-app-form-databricks-dark.png" alt="Create OAuth app form with the Databricks provider: Workspace URL, the derived Auth URL and Token URL, and the Client ID and Client secret fields" />
 </Frame>
 
 </Tab>
 
 <Tab title="Custom">
 
-Enter the **Auth URL**, **Token URL**, **Client ID** and **Client
-secret** from your data source's OAuth provider, and any required
-**Scopes**, comma-separated. Register the **Redirect URI** with the
-provider.
+Enter the **Auth URL**, **Token URL**, **Client ID** and **Client secret** from
+your data source's OAuth provider, and the **Scopes** it needs,
+comma-separated. Register the **Redirect URI** with the provider.
 
-Request a refresh token, if the provider supports it, so users don't
-have to authorize again each time the access token expires.
+Request a refresh token, if the provider supports it, so that users don't have
+to authorize again each time the access token expires.
 
 </Tab>
 
 </Tabs>
 
-To keep idle users connected, turn on **Keep users signed in**. Cube
-then renews each user's access token in the background, so it doesn't
-expire while the user is away. This works only when the provider issues
-a refresh token. The setting is off by default: Cube renews a token only
-when it's used, and users who stay idle longer than the provider allows
-have to authorize again.
+To keep idle users connected, turn on **Keep users signed in**. Cube then
+renews each user's access token in the background, so it doesn't expire while
+the user is away. This works only when the provider issues a refresh token.
+The setting is off by default: Cube then renews a token only when it's used,
+and users who stay idle longer than the provider allows have to authorize
+again.
 
 Click **Create**.
 
 </Step>
 
-<Step title="Authorize the app">
-
-Each user does this for their own account. An admin's token is
-never used for other users.
-
-Open the sidebar and go to **Connected accounts**. Find your OAuth app
-and click **Authorize** to generate an access token.
-
-Cube refreshes the access token automatically as long as the provider
-issues a refresh token. A user needs to authorize again only if the
-refresh token expires or is revoked; **Connected accounts** shows the
-current status.
-
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-authorize-v2.png" alt="Connected accounts page showing the OAuth integration with an Authorize action" />
-</Frame>
-
-</Step>
-
 </Steps>
 
-## Configuration
+## Configure Cube
 
-The configuration uses two options from the
-[configuration file reference][ref-config]:
+Cube passes each user's credentials to two options in the
+[configuration file][ref-config]:
 
-- [`driver_factory`][ref-driver-factory] — dynamically selects the
-  authentication credential per request
-- [`context_to_orchestrator_id`][ref-context-to-orchestrator-id] — gives
-  each user, and each of their tokens, a separate query orchestrator
-  instance (database connections, execution queues, pre-aggregation table
-  caches)
+- [`driver_factory`][ref-driver-factory] connects to the data source with the
+  user's token, or with the service account when the user has no valid token.
+- [`context_to_orchestrator_id`][ref-context-to-orchestrator-id] gives each
+  user, and each of their tokens, a query orchestrator of their own: its own
+  database connections, query queues and pre-aggregation table cache.
+  Without it, Cube creates one connection for everyone, and one user's queries
+  run with another user's token.
 
 ### Environment variables
 
-Set the environment variables for your data source. The examples below
-show Databricks and Snowflake; adapt them to your specific setup.
+Set the service account's connection for your data source in the environment
+variables. `driver_factory` reads them as the fallback.
 
 <Tabs>
 
@@ -236,16 +226,15 @@ show Databricks and Snowflake; adapt them to your specific setup.
 
 ```dotenv
 CUBEJS_DB_TYPE=databricks-jdbc
-CUBEJS_DB_DATABRICKS_URL=jdbc:databricks://dbc-XXXXXXX-XXXX.cloud.databricks.com:443/default;transportMode=http;ssl=1;httpPath=sql/protocolv1/o/XXXXX/XXXXX;AuthMech=3;UID=token
+CUBEJS_DB_DATABRICKS_URL=jdbc:databricks://dbc-XXXXXXX-XXXX.cloud.databricks.com:443/default;transportMode=http;ssl=1;httpPath=/sql/1.0/warehouses/XXXXX
 CUBEJS_DB_DATABRICKS_TOKEN=dapi_service_account_token
-CUBEJS_DB_DATABRICKS_ACCEPT_POLICY=true
 # Optional: specify a catalog
 CUBEJS_DB_DATABRICKS_CATALOG=my_catalog
 ```
 
-Use a token for the service account. If
-`CUBEJS_DB_DATABRICKS_OAUTH_CLIENT_ID` is set, the driver authenticates as
-that service principal and ignores the per-user `token`.
+The `httpPath` must point to a SQL warehouse. Use a token for the service
+account: if `CUBEJS_DB_DATABRICKS_OAUTH_CLIENT_ID` is set, the driver connects
+as that service principal and ignores the per-user `token`.
 
 </Tab>
 
@@ -267,12 +256,10 @@ CUBEJS_DB_SNOWFLAKE_ROLE=MY_ROLE
 
 ### Configuration file
 
-The examples below use Databricks with an OAuth app named `databricks`.
-`userCredentials` is keyed by the **Name** of the OAuth app, so replace
-`databricks` with the name of your app. To target a different data
-source, also update the `driver_factory` return value with the correct
-`type` and driver-specific options. See the
-[data sources reference][ref-data-sources] for available drivers.
+This example uses Databricks with an OAuth app named `databricks`. Replace
+`databricks` in `userCredentials` with the **Name** of your app. For another
+data source, return its `type` and its driver's options from `driver_factory`:
+see the [data source pages][ref-data-sources].
 
 <Tabs>
 
@@ -285,9 +272,7 @@ import os
 
 @config("driver_factory")
 def driver_factory(ctx: dict) -> dict:
-    # Extract the Cube security context, which contains
-    # per-user OAuth credentials when available.
-    # "databricks" is the Name of the OAuth app.
+    # The user's credentials for the OAuth app named "databricks"
     databricks_creds = (
         ctx
         .get("securityContext", {})
@@ -296,9 +281,8 @@ def driver_factory(ctx: dict) -> dict:
         .get("databricks", {})
     )
 
-    # Only use the OAuth token when the credential status is "active".
-    # Otherwise ("missing", "expired", or "error"), fall back to the
-    # service account.
+    # Use the user's token only while it's active.
+    # Otherwise, fall back to the service account.
     oauth_token = (
         databricks_creds.get("accessToken")
         if databricks_creds.get("status") == "active"
@@ -308,18 +292,13 @@ def driver_factory(ctx: dict) -> dict:
     return {
         "type": "databricks-jdbc",
         "url": os.environ["CUBEJS_DB_DATABRICKS_URL"],
-        # Prefer the user's OAuth token; fall back to the service account token
         "token": oauth_token or os.environ["CUBEJS_DB_DATABRICKS_TOKEN"],
-        "acceptPolicy": True,
         "catalog": os.environ.get("CUBEJS_DB_DATABRICKS_CATALOG"),
     }
 
 
 @config("context_to_orchestrator_id")
 def context_to_orchestrator_id(ctx: dict) -> str:
-    # Give each user a separate orchestrator instance (DB connections,
-    # execution queues, pre-aggregation caches). The driver is cached per
-    # orchestrator, so the key also changes with the user's token.
     cube_cloud = ctx.get("securityContext", {}).get("cubeCloud", {})
     username = cube_cloud.get("username", "default")
     databricks_creds = cube_cloud.get("userCredentials", {}).get("databricks", {})
@@ -338,15 +317,12 @@ def context_to_orchestrator_id(ctx: dict) -> str:
 ```javascript cube.js
 module.exports = {
   driverFactory: ({ securityContext }) => {
-    // Extract the Cube security context, which contains
-    // per-user OAuth credentials when available.
-    // `databricks` is the Name of the OAuth app.
+    // The user's credentials for the OAuth app named `databricks`
     const databricksCreds =
       securityContext?.cubeCloud?.userCredentials?.databricks ?? {};
 
-    // Only use the OAuth token when the credential status is "active".
-    // Otherwise ("missing", "expired", or "error"), fall back to the
-    // service account.
+    // Use the user's token only while it's active.
+    // Otherwise, fall back to the service account.
     const oauthToken =
       databricksCreds.status === "active"
         ? databricksCreds.accessToken
@@ -355,16 +331,11 @@ module.exports = {
     return {
       type: "databricks-jdbc",
       url: process.env.CUBEJS_DB_DATABRICKS_URL,
-      // Prefer the user's OAuth token; fall back to the service account token
       token: oauthToken || process.env.CUBEJS_DB_DATABRICKS_TOKEN,
-      acceptPolicy: true,
       catalog: process.env.CUBEJS_DB_DATABRICKS_CATALOG,
     };
   },
 
-  // Give each user a separate orchestrator instance (DB connections,
-  // execution queues, pre-aggregation caches). The driver is cached per
-  // orchestrator, so the key also changes with the user's token.
   contextToOrchestratorId: ({ securityContext }) => {
     const username = securityContext?.cubeCloud?.username ?? "default";
     const databricksCreds =
@@ -383,20 +354,25 @@ module.exports = {
 </Tabs>
 
 For Snowflake, return `authenticator: "OAUTH"` with the user's token as
-`oauthToken`. The Snowflake driver ignores a `token` option, so without
-these two options it connects as the service account and reports no
-error. Options that `driver_factory` doesn't return, such as the account,
-warehouse and role, come from the environment variables. Set
-`CUBEJS_DB_SNOWFLAKE_ROLE` to the **Role** of the OAuth app: Snowflake
-rejects the connection when the role differs from the one in the token.
-In `context_to_orchestrator_id`, read `issuedAt` from the same app's
-credentials, here `userCredentials.snowflake`, so that a new token gets a
-new driver.
+`oauthToken`, and the **Role** of the OAuth app as `role`. The Snowflake driver
+ignores a `token` option, so without `authenticator` and `oauthToken` it
+connects as the service account and reports no error. Snowflake rejects the
+connection when `role` differs from the role in the token. Options that
+`driver_factory` doesn't return, such as the account and warehouse, come from
+the environment variables, and the service account keeps the role from
+`CUBEJS_DB_SNOWFLAKE_ROLE`.
+
+<Tabs>
+
+<Tab title="Python">
 
 ```python cube.py
+from cube import config
+
+
 @config("driver_factory")
 def driver_factory(ctx: dict) -> dict:
-    # "snowflake" is the Name of the OAuth app
+    # The user's credentials for the OAuth app named "snowflake"
     snowflake_creds = (
         ctx
         .get("securityContext", {})
@@ -410,62 +386,163 @@ def driver_factory(ctx: dict) -> dict:
             "type": "snowflake",
             "authenticator": "OAUTH",
             "oauthToken": snowflake_creds["accessToken"],
+            # The Role of the OAuth app
+            "role": "ANALYST",
         }
 
     # Fall back to the service account
     return {"type": "snowflake"}
+
+
+@config("context_to_orchestrator_id")
+def context_to_orchestrator_id(ctx: dict) -> str:
+    cube_cloud = ctx.get("securityContext", {}).get("cubeCloud", {})
+    username = cube_cloud.get("username", "default")
+    snowflake_creds = cube_cloud.get("userCredentials", {}).get("snowflake", {})
+    token_key = (
+        snowflake_creds.get("issuedAt")
+        if snowflake_creds.get("status") == "active"
+        else "fallback"
+    )
+    return f"CUBE_APP_{username}_{token_key}"
 ```
+
+</Tab>
+
+<Tab title="JavaScript">
+
+```javascript cube.js
+module.exports = {
+  driverFactory: ({ securityContext }) => {
+    // The user's credentials for the OAuth app named `snowflake`
+    const snowflakeCreds =
+      securityContext?.cubeCloud?.userCredentials?.snowflake ?? {};
+
+    if (snowflakeCreds.status === "active") {
+      return {
+        type: "snowflake",
+        authenticator: "OAUTH",
+        oauthToken: snowflakeCreds.accessToken,
+        // The Role of the OAuth app
+        role: "ANALYST",
+      };
+    }
+
+    // Fall back to the service account
+    return { type: "snowflake" };
+  },
+
+  contextToOrchestratorId: ({ securityContext }) => {
+    const username = securityContext?.cubeCloud?.username ?? "default";
+    const snowflakeCreds =
+      securityContext?.cubeCloud?.userCredentials?.snowflake ?? {};
+    const tokenKey =
+      snowflakeCreds.status === "active"
+        ? snowflakeCreds.issuedAt
+        : "fallback";
+    return `CUBE_APP_${username}_${tokenKey}`;
+  },
+};
+```
+
+</Tab>
+
+</Tabs>
+
+## Authorize the app
+
+Each user authorizes the app once for their own account, so that their queries
+run under their own identity. When an admin authorizes it, other users stay
+unconnected. To authorize, a user needs a role with the **Issue OAuth tokens**
+permission, such as Admin or Developer (see [custom roles][ref-custom-roles]).
+Users whose role lacks this permission don't see the app in **Connected
+accounts**, so their queries always run as the service account.
+
+Open **Connected accounts**, listed below **Preferences** in the settings
+sidebar. Under **OAuth**, find the app and click **Authorize**, then sign in to
+the data source in the window that opens.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-authorize-light.png" alt="Connected accounts page showing the OAuth integration with an Authorize action" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-authorize-dark.png" alt="Connected accounts page showing the OAuth integration with an Authorize action" />
+</Frame>
+
+You have to authorize again when your refresh token expires or is revoked,
+when the access token expires and the provider issues no refresh token, or
+when an admin changes the app's URLs, client ID or Snowflake **Role** (see
+[Edit or delete an OAuth app](#edit-or-delete-an-oauth-app)).
+**Connected accounts** shows whether each app is **Active**,
+**Expired**, in **Error**, or **Not authorized**. To get a new token, click
+**Re-authorize**. To remove your token from Cube, click **Disconnect**.
+
+## Edit or delete an OAuth app
+
+To change an OAuth app, click **Edit** on its row under **OAuth apps**, change
+the fields, and click **Save changes**. The **Client secret** field stays
+empty: enter a value only to replace the secret.
+
+{/* TODO: screenshot — OAuth app edit page with the warning about changing the Auth URL, Token URL or Client ID, and the Delete, Cancel and Save changes buttons */}
+
+- Changing the **Auth URL**, **Token URL** or **Client ID** disconnects every
+  user, so each has to authorize again. Cube then asks for the **Client
+  secret** again: enter it before you save. With the Snowflake and Databricks
+  providers, changing the **Provider**, the **Account identifier** or the
+  **Workspace URL** changes the URLs too.
+- Changing the **Scopes** keeps users connected. Their tokens keep the old
+  scopes until they click **Re-authorize**.
+- When you change the Snowflake **Role**, return the new role as `role` from
+  `driver_factory` too. Snowflake then rejects each user's connection until
+  they click **Re-authorize**, and the error carries no hint to
+  **Connected accounts**, because the credential is still `active`.
+- Renaming the app keeps users connected, but changes the key of their
+  credentials in the security context. Update `driver_factory` and
+  `context_to_orchestrator_id` to the new name.
+
+To delete an OAuth app, open it, click **Delete** and confirm. Cube deletes
+the tokens of every user for it, and the app disappears from **Connected
+accounts**.
 
 ## How it works
 
-1. **User makes a request** — Cube attaches the user's own OAuth
-   credentials to `securityContext.cubeCloud.userCredentials.<app_name>`,
-   where `<app_name>` is the **Name** of the OAuth app, as
-   `{ status, accessToken, accessTokenExpiresAt, issuedAt, connectUrl }`.
-   `issuedAt` changes whenever the token is replaced. `connectUrl` is the
-   URL of the **Connected accounts** page, where the user authorizes or
-   re-authorizes the app; use it to tell users how to fix a `missing` or
-   `expired` credential. Requests that aren't tied to a
-   Cube user carry no user credentials, so they also fall back to the
-   service account. This includes requests authenticated with your own JWT
-   or `checkAuth`, unless their security context sets
-   `cubeCloud.username`.
+1. **Cube adds the user's credentials to the request.** For each OAuth app,
+   Cube puts the user's credentials in
+   `securityContext.cubeCloud.userCredentials.<name>`, where `<name>` is the
+   **Name** of the app:
 
-2. **`driver_factory` resolves the credential** — If the credential status
-   is `active`, the user's OAuth token is used. Otherwise — the user hasn't
-   authorized (`missing`), or the token is `expired` or in `error` — Cube
-   falls back to the service account credential stored in environment
-   variables.
+   - `status`: `active`, `missing` (the user hasn't authorized the app),
+     `expired` or `error`.
+   - `error`: what went wrong, when `status` is `error`.
+   - `accessToken` and `accessTokenExpiresAt`: the token and when it expires.
+   - `issuedAt`: when the token was issued. It changes whenever Cube replaces
+     the token.
+   - `connectUrl`: the URL of the **Connected accounts** page, where the user
+     authorizes the app again. Use it to tell users how to fix a `missing` or
+     `expired` credential.
 
-3. **Per-user orchestrator** —
-   [`context_to_orchestrator_id`][ref-context-to-orchestrator-id] returns
-   a unique key per username, so each user gets their own database
-   connection pool, execution queues, and pre-aggregation table cache.
-   Without this, Cube would share a single cached connection across all
-   users, causing one user's credentials to be reused for another user's
-   queries. Cube builds the driver once per orchestrator, so the key also
-   includes the token's `issuedAt`: when a user authorizes or their token
-   is refreshed, Cube builds a new connection with the current token. The
-   trade-off: each refresh starts the user on a new orchestrator with an
-   empty cache and new connections, and superseded orchestrators keep
-   theirs, which the liveness probe keeps testing, until they are evicted
-   from the orchestrator cache.
+   Requests that no Cube user makes carry no user credentials, so they use the
+   service account. This includes requests authenticated with your own JWT or
+   `checkAuth`, unless their security context sets `cubeCloud.username`.
 
-4. **Failed queries point to Connected accounts** — When a query fails
-   with an error from the data source and any of the user's credentials
-   is `missing`, `expired` or in `error`, Cube appends a hint to the
-   error message. The hint names the OAuth app and links to
-   **Connected accounts**, so a user who gets a permission error from the
-   service account knows to connect or reconnect their account. SQL API
-   and MCP clients show the hint as part of the message. The REST (JSON)
-   API error response also includes `userCredentials`, with an entry for
-   each such credential, so API clients can handle the case without
-   parsing the message:
+2. **Each user gets their own orchestrator.**
+   [`context_to_orchestrator_id`][ref-context-to-orchestrator-id] returns a
+   key per user and per token. When a user authorizes again or
+   their token is refreshed, the key changes, and Cube connects with the new
+   token. The cost: each refresh starts the user on a new orchestrator with an
+   empty cache and new connections. The old orchestrator keeps its connections
+   until Cube evicts it from the orchestrator cache.
+
+3. **Failed queries point to Connected accounts.** When a query fails with an
+   error from the data source, and one of the user's credentials is `missing`,
+   `expired` or in `error`, Cube adds a hint to the error message. The hint
+   names the OAuth app and links to **Connected accounts**, so a user who gets
+   a permission error from the service account knows to authorize the app.
+   SQL API and MCP clients show the hint in the message. A REST (JSON) API
+   error response also has a `userCredentials` list with each such credential,
+   so that your application can handle it without parsing the message:
 
    ```json
    {
      "error": "<data source error>\n\nThis may be because you have not connected your databricks account to Cube. Connect it at https://example.cubecloud.dev/connected-accounts, then retry.",
-     "requestId": "...",
      "userCredentials": [
        {
          "integration": "databricks",
@@ -477,13 +554,15 @@ def driver_factory(ctx: dict) -> dict:
    ```
 
    Errors that Cube raises itself, such as authentication or validation
-   errors, carry no hint, and status codes don't change.
+   errors, get no hint. The hint doesn't change the status code.
 
 [ref-config]: /reference/configuration/config
 [ref-driver-factory]: /reference/configuration/config#driver_factory
 [ref-context-to-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
-[ref-oidc-per-user]: /admin/deployment/oidc#per-user-tokens
+[ref-oidc-per-user]: /admin/deployment/oidc/per-user-tokens#query-as-the-user
 [ref-databricks-jdbc]: /admin/connect-to-data/data-sources/databricks-jdbc
 [ref-snowflake]: /admin/connect-to-data/data-sources/snowflake
 [ref-data-sources]: /admin/connect-to-data/data-sources
-[ref-cube-cloud]: /docs/introduction
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-environments]: /admin/deployment/environments#pre-aggregations
+[ref-deployment-types]: /admin/deployment/deployment-types

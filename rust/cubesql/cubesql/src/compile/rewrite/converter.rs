@@ -255,6 +255,8 @@ pub struct LogicalPlanToLanguageContext {
     subquery_source_table_name: Option<String>,
     // Set once a node other than `Limit` has been passed on the way down from the root
     below_top: bool,
+    // Plan nodes on the way down from the root, the current one included
+    plan_depth: usize,
 }
 
 impl LogicalPlanToLanguageConverter {
@@ -677,16 +679,13 @@ impl LogicalPlanToLanguageConverter {
         ctx: &LogicalPlanToLanguageContext,
     ) -> Result<Id, CubeError> {
         let top = !ctx.below_top;
-        let below_top_ctx;
-        let ctx = if matches!(plan, LogicalPlan::Limit(_)) {
-            ctx
-        } else {
-            below_top_ctx = LogicalPlanToLanguageContext {
-                below_top: true,
-                ..ctx.clone()
-            };
-            &below_top_ctx
+        let ctx = &LogicalPlanToLanguageContext {
+            below_top: ctx.below_top || !matches!(plan, LogicalPlan::Limit(_)),
+            plan_depth: ctx.plan_depth + 1,
+            ..ctx.clone()
         };
+        let analysis = &mut self.graph.analysis;
+        analysis.plan_height = analysis.plan_height.max(ctx.plan_depth);
         Ok(match plan {
             LogicalPlan::Projection(node) => {
                 // `SELECT *` of the query stays a wildcard: rules pushing its columns one by one

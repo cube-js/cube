@@ -1,67 +1,94 @@
 ---
 title: Deepnote
-description: Deepnote is a data notebook that is built for collaboration and is Jupyter compatible.
+description: Query Cube from SQL blocks in Deepnote notebooks through the SQL API, and chart the results.
+hidden: true
 ---
 
-Here's a short video guide on how to connect Deepnote to Cube.
+You can query your cubes and views from SQL blocks in [Deepnote][link-deepnote]
+notebooks, then chart the results. Deepnote connects to Cube's [SQL
+API][ref-sql-api] through a PostgreSQL integration.
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.loom.com/embed/d00eed9dd37b476e8928126d010b3dfc"
-  title="Loom video"
-  frameBorder="0"
-  allowFullScreen
-/>
+## Get the credentials in Cube
 
-## Connect from Cube Cloud
+In Cube, go to **Settings → API credentials** and choose the **SQL API** tab.
+It shows the host, port, database, user and password that you enter in
+Deepnote. Each environment has its own database name, so copy the credentials
+of the environment you want to query (see [Find an environment's
+endpoints][ref-env-endpoints]). Only users who can [manage the deployment's
+secrets][ref-custom-roles] see the password; others ask an admin for it. If
+the tab shows no credentials, see [Troubleshooting][ref-sql-api-tab-empty].
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Deepnote** to get
-detailed instructions.
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
 
-## Connect from Cube Core
+## Get the credentials in Cube Core
 
-You can connect a Cube deployment to Deepnote using the [SQL API][ref-sql-api].
+In Cube Core, the SQL API is disabled by default. Enable it and set its user
+and password as described in [SQL API configuration][ref-sql-api-config].
+Deepnote connects to the host you run Cube on, at the port set in
+`CUBEJS_PG_SQL_PORT`, with any string as the database name. In Deepnote, you
+leave **Enforce SSL encryption** off for Cube Core (see step 3 below).
 
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to Deepnote.
+Deepnote connects from its own servers, so that host and port must be
+reachable from the internet. If a firewall protects them, authorize Deepnote's
+IP addresses or connect through an SSH tunnel (see [Deepnote's guide to
+securing connections][link-deepnote-secure]).
 
-## Connecting from Deepnote
+## Create the connection in Deepnote
 
-Deepnote connects to Cube as to a Postgres database.
+You need the **Admin** role in the Deepnote workspace to create an
+integration. Editors can then connect it to their projects.
 
-### Creating a connection
+1. Open **Integrations** from the workspace sidebar and choose
+   **PostgreSQL**.
+2. Enter an **Integration name**, such as `Cube`, and fill in the fields:
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/deepnote/7e11daae.png" />
-</Frame>
+   | Deepnote field | Cube | Cube Core |
+   | --- | --- | --- |
+   | **Host name** | **Host** | The host you run Cube on |
+   | **Port** | **Port** | `CUBEJS_PG_SQL_PORT` |
+   | **Database** | **Database** | Any string, such as `cube` |
+   | **Username** | **User** | `CUBEJS_SQL_USER` |
+   | **Password** | **Password** | `CUBEJS_SQL_PASSWORD` |
 
-### Querying data
+3. Set **Enforce SSL encryption**. Turn it on for Cube, so the connection
+   always uses TLS. Leave it off for Cube Core. Its SQL API doesn't accept
+   TLS, so the connection fails with this option on.
+4. Click **Create integration**, and connect the integration to your project
+   when Deepnote asks.
 
-Your cubes will be exposed as tables, where both your measures and dimensions
-are columns.
+## Query data
 
-You can write SQL in Deepnote that will be executed in Cube. Learn more about
-Cube SQL syntax on the [reference page][ref-sql-api].
+Click **SQL** in the toolbar below the notebook and choose the Cube integration.
+Deepnote adds a SQL block that queries Cube. Each cube and view is a table; its
+measures, dimensions and segments are columns. Wrap a measure in `MEASURE()` to
+aggregate it. See [query format][ref-sql-query-format] for the SQL that Cube
+accepts.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/deepnote/0d8b4090.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+This query counts orders by status in an `orders` cube. Replace `orders`,
+`count` and `status` with your own cube and members.
 
-You can also create a visualization of the executed SQL query.
+```sql
+SELECT
+  status,
+  MEASURE(count) AS orders_count
+FROM orders
+GROUP BY status
+```
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/deepnote/9267b047.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+Deepnote saves the result to a DataFrame variable, such as `df_1`, whose name
+the block's header shows. You can use it in later Python blocks.
 
+## Chart the result
+
+Click **Visualize** on the SQL block's result table. Deepnote adds a chart block
+for that DataFrame. Pick a chart type and the columns for its axes, such as
+`status` for the X axis and `orders_count` for the Y axis.
+
+[link-deepnote]: https://deepnote.com
+[link-deepnote-secure]: https://deepnote.com/docs/securing-connections
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#cube-core
+[ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
+[ref-env-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-sql-api-tab-empty]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials

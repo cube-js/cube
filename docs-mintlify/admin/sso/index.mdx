@@ -1,78 +1,294 @@
 ---
-title: "Overview"
+title: "Authentication and SSO"
 sidebarTitle: "Overview"
-description: "Configure how your team accesses Cube Cloud using passwords, social logins, or SAML-based single sign-on."
+description: "Choose how your team signs in to Cube: email and password, Google, GitHub, or single sign-on through a SAML identity provider."
 ---
 
- Authentication & SSO
+As an admin, you choose how your team signs in to Cube. Users can sign in with
+an email and password, a Google account, or a GitHub account. With
+[SAML](#saml) single sign-on, they sign in through your identity provider, such
+as Okta, Google Workspace, or Microsoft Entra ID.
 
-As an account administrator, you can manage how your team and users access Cube Cloud.
+## Choose how users sign in
 
-You can authenticate using email and password, a GitHub account, or a Google account.
-Cube Cloud also provides single sign-on (SSO) via identity providers supporting
-[SAML](#saml), e.g., Okta, Google Workspace, Azure AD, etc.
+Go to **Admin → Settings** and find the **Authentication & SSO** section. Turn
+**Password authentication**, **Google SSO**, and **GitHub SSO** on or off to
+allow or block each sign-in method. A change applies as soon as you flip the
+toggle.
 
-<Info>
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/sso/saml-sso-settings-light.png"
+    alt="Authentication & SSO section with the Password authentication, Google SSO, and GitHub SSO toggles, and the SAML section with Enable SAML turned on, the Single sign-on URL, and the Audience (SP entity ID)"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/sso/saml-sso-settings-dark.png"
+    alt="Authentication & SSO section with the Password authentication, Google SSO, and GitHub SSO toggles, and the SAML section with Enable SAML turned on, the Single sign-on URL, and the Audience (SP entity ID)"
+  />
+</Frame>
 
-[SAML](#saml) is available on [Enterprise plan](https://cube.dev/pricing).
+At least one of password authentication, Google SSO, GitHub SSO, and SAML
+must stay on, so that users can still sign in.
 
-</Info>
+## Reset a forgotten password
 
-## Configuration
+If you forget your Cube password, you can set a new one yourself:
 
-To manage authentication settings, navigate to **Admin → Settings**
-of your Cube Cloud account, and switch to the **Authentication & SSO** tab.
+1. On the Cube sign-in page, click **Forgot password?**.
+2. Enter your email and click **Send the instructions**.
+3. In the email from Cube, click the link for your account and set a new
+   password.
 
-Use the toggles in **Password**, **Google**, and **GitHub**
-sections to enable or disable these authentication options.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/b053065e-7e2f-4a84-921b-0809a3d4e467/-/format/auto/-/quality/smart/forgot-password-light.png"
+    alt="Forgot Password page with the E-mail field and the Send the instructions button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/e4964cbc-e468-4460-9465-bf843d8d1f8a/-/format/auto/-/quality/smart/forgot-password-dark.png"
+    alt="Forgot Password page with the E-mail field and the Send the instructions button"
+  />
+</Frame>
 
-### SAML
+The email has one link for each Cube account you belong to. A link sets your
+password in that account only, works once, and expires after 180 days. If no
+Cube user has your email, Cube sends nothing.
 
-Use the toggle in the **SAML** section to enable or disable the authentication
-via an identity provider supporting the [SAML protocol][wiki-saml].
-Once it's enabled, you'll see the **SAML Settings** section directly below.
+You can set a password this way even if you sign in with Google, GitHub, or
+SAML. You can then sign in with it only in accounts where **Password
+authentication** is on.
 
-Check the following guides to get tool-specific instructions on configuration:
+## Set up SAML single sign-on {#saml}
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+With SAML, users sign in to Cube through your identity provider, and you
+manage their access there. In the **SAML** section below **Authentication &
+SSO**, turn on **Enable SAML**, then follow the guide for your identity
+provider. Click **Apply** to save changes to the other SAML settings.
+
+For another identity provider, give it the **Single sign-on URL** as its ACS
+URL and as its Entity ID or Audience. Enter its issuer, sign-in URL, and
+signing certificate in **Entity ID / issuer**, **SSO (sign on) URL**, and
+**Certificate**, or import them from its metadata file with **Upload metadata
+file**. Have it send the user's email in an attribute named `email`, or as the
+SAML subject, and their name in `name`. To use other attribute names, set them
+in [Advanced settings](#advanced-settings). Then set **Audience (SP entity ID)**
+to the **Single sign-on URL** and click **Apply**. See [Match SAML service
+provider identifiers](#match-saml-service-provider-identifiers).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/sso/saml-idp-settings-light.png"
+    alt="SAML section with the Upload metadata file button, the Entity ID / issuer, SSO (sign on) URL, and Certificate fields, and the Auto-provision new users toggle"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/sso/saml-idp-settings-dark.png"
+    alt="SAML section with the Upload metadata file button, the Entity ID / issuer, SSO (sign on) URL, and Certificate fields, and the Auto-provision new users toggle"
+  />
+</Frame>
 
 <CardGroup cols={2}>
   <Card title="Google Workspace" img="https://static.cube.dev/icons/google-cloud.svg" href="/admin/sso/google-workspace">
   </Card>
   <Card title="Microsoft Entra ID" img="https://static.cube.dev/icons/azure.svg" href="/admin/sso/microsoft-entra-id">
   </Card>
-  <Card title="Okta" img="https://static.cube.dev/icons/okta.svg" href="/admin/sso/okta">
+  <Card title="Okta" img="https://static.cube.dev/icons/okta.svg" href="/admin/sso/okta/saml">
   </Card>
 </CardGroup>
 
-#### Match SAML service provider identifiers
+To create and deactivate Cube users from Okta or Microsoft Entra ID, also set
+up SCIM provisioning: see the [Okta][ref-okta-scim] and [Microsoft Entra
+ID][ref-entra-scim] guides.
 
-Cube shows two service provider values in the SAML settings:
+Once SAML works, users can sign in from the Cube sign-in page: under **For
+single sign-on**, they enter your Cube account name and click **Log in via
+SSO**. The account name is the first part of your Cube address, such as `acme`
+for `acme.cubecloud.dev`.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/720b91cc-0493-473b-90e4-11c641ce89d7/-/format/auto/-/quality/smart/sso-sign-in-light.png"
+    alt="Cube sign-in page with the account name field for single sign-on and the Log in via SSO button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/1cd2b767-9cb5-43a3-924f-667cd82a4cba/-/format/auto/-/quality/smart/sso-sign-in-dark.png"
+    alt="Cube sign-in page with the account name field for single sign-on and the Log in via SSO button"
+  />
+</Frame>
+
+### Match SAML service provider identifiers
+
+Your identity provider needs two values from the **SAML** section:
 
 | Cube setting | Identity provider setting |
 | --- | --- |
 | **Single sign-on URL** | ACS URL or Reply URL |
 | **Audience (SP entity ID)** | Audience, Entity ID, or SP Entity ID |
 
-The **Audience (SP entity ID)** value validates the audience in SAML responses.
-It must exactly match the value configured in your identity provider. Leaving
-the field blank disables audience validation and is supported only for
-compatibility with existing configurations.
+Cube checks the audience of each SAML response against **Audience (SP entity
+ID)**. It must exactly match the value configured in your identity provider.
 
-Some identity providers, including Amazon Federate, use one service provider
-identifier for both the AuthnRequest issuer and the response audience. For
-these providers, set **Audience (SP entity ID)** in Cube to the **Single
-sign-on URL**, then use that same value as the identity provider's Entity ID
-or Audience.
+Set **Audience (SP entity ID)** to the **Single sign-on URL**: Cube uses the
+**Single sign-on URL** as the issuer of its sign-in requests, and some identity
+providers expect the issuer and the audience to match.
 
-<Note>
+<Warning>
 
-Existing working SAML integrations do not need to change their Audience. When
-you change an existing configuration, keep another authentication method
-enabled until you have tested SAML sign-in in a separate browser session.
+When you change a working SAML configuration, keep another sign-in method on
+until you have tested SAML sign-in in a separate browser session.
 
-</Note>
+</Warning>
 
-[wiki-saml]: https://en.wikipedia.org/wiki/SAML_2.0
-[ref-apis]: /reference
-[ref-dap]: /docs/data-modeling/data-access-policies
-[ref-security-context]: /docs/data-modeling/access-control/context
-[ref-auth-integration]: /docs/data-modeling/access-control#authentication-integration
+### Advanced settings
+
+Expand **Advanced settings** in the **SAML** section to choose the role of new
+users, match the attribute names your identity provider sends, and see why a
+sign-in fails.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/sso/saml-map-roles-by-group-light.png"
+    alt="Advanced settings of the SAML section with the Default role, the Map roles by group toggle, and two group mappings under Group → role"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/sso/saml-map-roles-by-group-dark.png"
+    alt="Advanced settings of the SAML section with the Default role, the Map roles by group toggle, and two group mappings under Group → role"
+  />
+</Frame>
+
+| Setting | What it does |
+| --- | --- |
+| **Default role** | The role of users that Cube creates through SAML or SCIM. If you pick none, or delete or rename the one you picked, new users get Viewer. [Choose a role at sign-in](#choose-a-role-at-sign-in) changes both for SAML sign-in: it gives this role to any user offered no role, new or existing, and refuses them if it's missing. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
+| **Map roles by group** | Gives users in the identity provider groups you list the roles you map to these groups. SAML sign-in applies it only to users it creates, instead of the default role. If none of the user's groups maps to a role that still exists, Cube gives them the default role. SCIM applies it whenever it adds a user to a listed group, on top of the user's other roles. Neither removes a role when a user leaves a group. See the [Okta][ref-okta-map-roles] and [Microsoft Entra ID][ref-entra-map-roles] guides. |
+| **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. When it's missing, Cube uses Entra's default email claims, then the SAML subject. On a user's first SAML sign-in, Cube links them to the Cube user with this email. With **Auto-provision new users** on, Cube creates that user if there's none. |
+| **Display name attribute** | The SAML attribute that holds the user's name. Defaults to `name`. Cube shows the email when the attribute is missing. |
+| **Groups attribute** | The SAML attribute that lists the user's groups, which **Map roles by group** reads. Defaults to `groups`. See [Limitations](#limitations). |
+| **Signature algorithm** | Has no effect. See [Limitations](#limitations). |
+| **SAML debug mode** | Shows why SAML sign-in failed on the error page. See [Troubleshooting](#troubleshooting). |
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/9883b001-9373-4329-aa5d-e25bed2638bb/-/format/auto/-/quality/smart/saml-attribute-mapping-light.png"
+    alt="Attribute mapping in the Advanced settings of the SAML section with the Email attribute, Display name attribute, and Groups attribute fields, the Signature algorithm, and the SAML debug mode toggle"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/adc1ffee-ca89-41e6-9219-aecdd058580f/-/format/auto/-/quality/smart/saml-attribute-mapping-dark.png"
+    alt="Attribute mapping in the Advanced settings of the SAML section with the Email attribute, Display name attribute, and Groups attribute fields, the Signature algorithm, and the SAML debug mode toggle"
+  />
+</Frame>
+
+### Choose a role at sign-in
+
+<Warning>
+
+Choosing a role at sign-in is currently in preview, and how it works may still
+change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+A user who holds several [custom roles][ref-custom-roles] normally gets the
+permissions of all of them at once. With this feature, they pick one role each
+time they sign in with SAML, and work with only that role's permissions. You
+can use it to keep a person's duties apart, such as analyst work and data
+stewardship on the same data.
+
+To list the roles a user may pick, add a SAML attribute named `role` in your
+identity provider, with one value per role. Each value is a custom role's name
+or description. At each sign-in:
+
+- Cube assigns the user each custom role whose name equals one of the values.
+- Cube offers the user's custom roles whose name or description equals one of
+  the values.
+
+If your identity provider sends no `role` attribute and **Map roles by group**
+is on, Cube offers the user's roles that are mapped to their groups.
+
+After the identity provider signs them in, users pick a role on the **Choose
+your role** page. With the `role` attribute, the page appears even when only
+one role is offered. With **Map roles by group**, a user offered only one role
+skips the page and is signed in with that role. The user menu then shows the
+role in use. To switch to another role, sign out and sign in again with SAML.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/c660a255-eb9b-469e-96df-c4e7b60c68a0/-/format/auto/-/quality/smart/sso-role-selector-light.png"
+    alt="Choose your role page with two custom roles to pick from and the Log out link"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/4fc3f9e9-47df-40f8-af77-abe0cd9888cf/-/format/auto/-/quality/smart/sso-role-selector-dark.png"
+    alt="Choose your role page with two custom roles to pick from and the Log out link"
+  />
+</Frame>
+
+When no role is offered, Cube assigns the saved **Default role** to the user,
+new or existing, and signs them in with it, except in the cases under
+[Troubleshooting](#sign-in-fails-once-users-choose-a-role).
+
+Admins can't sign in with SAML when no role is offered, or when their groups
+map to a role. Keep another sign-in method, such as **Password
+authentication**, on for them.
+
+## Connect an LDAP directory
+
+With LDAP, people connect BI tools to the SQL, DAX, and MDX APIs with the
+username and password from your directory, such as Active Directory, and Cube
+takes their user attributes from it. See [LDAP][ref-ldap].
+
+## Troubleshooting
+
+### SAML sign-in fails without a reason
+
+Turn on **SAML debug mode** in **Advanced settings** and sign in again: the
+error page then shows why sign-in failed, such as an audience that doesn't
+match. Turn it off once SAML sign-in works.
+
+### Sign-in fails once users choose a role
+
+With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, Cube refuses a
+SAML sign-in when:
+
+- no role is offered, and no **Default role** is saved, or the saved one was
+  deleted or renamed. This refuses new users too. Pick a **Default role** and
+  click **Apply** in the **SAML** section;
+- the user is an admin, and either no role is offered or their groups map to a
+  role. Admins sign in with another method, such as **Password authentication**;
+- the user's groups map to roles, but none of them is assigned to the user.
+  Assign one in [Admin → Users][ref-manage-users]: at SAML sign-in, **Map roles
+  by group** gives roles only to users it creates.
+
+## Limitations
+
+- **Groups attribute** always shows empty, and clicking **Apply** in the
+  **SAML** section clears a value saved there. Name the attribute that carries
+  groups `groups` in your identity provider, or send Entra's default groups
+  claim, so that the default applies.
+- **Signature algorithm** has no effect: Cube doesn't sign its sign-in
+  requests.
+
+[ref-okta-scim]: /admin/sso/okta/scim
+[ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
+[ref-okta-map-roles]: /admin/sso/okta/saml#map-roles-by-group
+[ref-entra-map-roles]: /admin/sso/microsoft-entra-id/saml#map-roles-by-group
+[ref-manage-users]: /admin/users-and-permissions/manage-users
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-ldap]: /admin/sso/ldap

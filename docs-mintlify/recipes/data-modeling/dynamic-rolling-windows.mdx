@@ -1,55 +1,50 @@
 ---
 title: Configurable rolling windows and time shifts
-description: Let data consumers choose a measure's rolling-window and time-shift interval at query time, without defining a separate measure for every window.
+description: Let data consumers pick a measure's rolling window, and the prior period it's compared with, from a fixed list at query time.
 ---
 
 ## Use case
 
-Sometimes you want a measure to behave _dynamically_: its rolling window — and the
-prior-period shift you compare it against — should be chosen by the data consumer at
-query time rather than fixed in the data model. A common example is an embedded
-dashboard with a "window" dropdown (R3 / R6 / R9 / R12) where picking a value should
-change the query, not the data model.
+A dashboard has a **Window** dropdown with 3, 6, 9 and 12 months. Picking a
+window should change the trailing total of gross sales and compare it with the
+preceding window of the same length.
 
-The window and the shift can't be passed as query parameters. Both
-[`rolling_window`][ref-rolling-window] and [`time_shift`][ref-time-shift] are
-properties of a measure _definition_, resolved when the model compiles — and a member
-must mean the same thing in every query, otherwise caching, pre-aggregation matching,
-and governance break.
+A query can't pass a window to [`rolling_window`][ref-rolling-window] or
+[`time_shift`][ref-time-shift]: both are fixed in the measure's definition.
+Instead, a [`switch` dimension][ref-switch] lists the windows, and [`case`
+measures][ref-case] pick the measure for the window that the query selects.
+Consumers query the same four measures whatever the window, and the dropdown
+sets a filter on the `switch` dimension.
 
-The trick is to move the _choice_ into the query instead. A [`switch`
-dimension][ref-switch] holds the set of allowed windows and acts as the query-time
-parameter, and [`case` measures][ref-case] dispatch to the matching rolling logic based
-on the selected value. Consumers only ever touch a small, fixed set of members, so
-those members stay well-defined and cacheable.
+For one fixed window, see [Daily, weekly, monthly active
+users][ref-active-users] (a rolling window) and [Period-over-period
+changes][ref-period-over-period] (a time shift). To let consumers pick a data
+value, such as a city, that some measures ignore, see [Passing dynamic
+parameters in a query][ref-dynamic-params].
 
 ## Data modeling
 
-Say you have monthly `gross_sales` and want trailing 3-, 6-, 9-, and 12-month totals,
-each compared to the immediately preceding window of the same length.
+The `gross_sales` cube has one row of sales per month. Its model has four
+parts:
 
-The model has four parts:
+- The `growth_window` [`switch` dimension][ref-switch]. Its `values` are the
+  windows that consumers can pick.
+- A [`rolling_window`][ref-rolling-window] measure for each window, such as
+  `r3_gross_sales`: the trailing total for the current period.
+- A [`time_shift`][ref-time-shift] measure for each window, such as
+  `prev_r3_gross_sales`: the same total, shifted back by the window's length,
+  for the prior period.
+- The four measures that consumers query: `gross_sales_current`,
+  `gross_sales_prior`, `gross_sales_change` and
+  `gross_sales_growth_percentage`. The first two are [`case`
+  measures][ref-case] that pick the measure for the selected window, and the
+  other two are calculated from them.
 
-- A `growth_window` [`switch` dimension][ref-switch] whose `values` are the selectable
-  windows. This is the query-time parameter.
-- A [`rolling_window`][ref-rolling-window] measure per window (the _current period_).
-- A [`time_shift`][ref-time-shift] measure per window that shifts the current-period
-  measure back by the window's length (the _prior period_).
-- Four [`case` measures][ref-case] — `gross_sales_current`, `gross_sales_prior`,
-  `gross_sales_change`, and `gross_sales_growth_percentage` — that dispatch on
-  `growth_window`. Consumers query only these four, regardless of the selected window.
-
-The per-window measures are near-identical, so [Jinja][ref-jinja] generates them from a
-single list. Adding a window (say, R18) is a one-token change to `windows`, not a new
-measure by hand.
-
-<Warning>
-
-`switch` dimensions and `case` measures are powered by Tesseract, the
-[next-generation data modeling engine][link-tesseract]. In versions before v1.7.0, it
-was not enabled by default.
-
-</Warning>
+The measures for each window differ only in the number of months, so a
+[Jinja loop][ref-jinja-loops] in YAML, or `map()` and `reduce()` in JavaScript,
+generates them from the `windows` list. To add a window, such as 18 months, add
+it to the list. The `else` branch, which every `case` measure needs, falls back
+to the first window.
 
 <CodeGroup>
 
@@ -127,27 +122,27 @@ cubes:
       - name: gross_sales_current
         multi_stage: true
         case:
-          switch: "{CUBE.growth_window}"
+          switch: "{growth_window}"
           when:
           {%- for months in windows %}
             - value: {{ months }}m
-              sql: "{CUBE.r{{ months }}_gross_sales}"
+              sql: "{r{{ months }}_gross_sales}"
           {%- endfor %}
           else:
-            sql: "{CUBE.r{{ windows[0] }}_gross_sales}"
+            sql: "{r{{ windows[0] }}_gross_sales}"
         type: number
 
       - name: gross_sales_prior
         multi_stage: true
         case:
-          switch: "{CUBE.growth_window}"
+          switch: "{growth_window}"
           when:
           {%- for months in windows %}
             - value: {{ months }}m
-              sql: "{CUBE.prev_r{{ months }}_gross_sales}"
+              sql: "{prev_r{{ months }}_gross_sales}"
           {%- endfor %}
           else:
-            sql: "{CUBE.prev_r{{ windows[0] }}_gross_sales}"
+            sql: "{prev_r{{ windows[0] }}_gross_sales}"
         type: number
 
       - name: gross_sales_change
@@ -244,7 +239,7 @@ cube(`gross_sales`, {
     gross_sales_current: {
       multi_stage: true,
       case: {
-        switch: `${CUBE.growth_window}`,
+        switch: `${growth_window}`,
         when: windows.map(months => {
           const current = `r${months}_gross_sales`;
           return { value: `${months}m`, sql: `${CUBE[current]}` };
@@ -259,7 +254,7 @@ cube(`gross_sales`, {
     gross_sales_prior: {
       multi_stage: true,
       case: {
-        switch: `${CUBE.growth_window}`,
+        switch: `${growth_window}`,
         when: windows.map(months => {
           const prior = `prev_r${months}_gross_sales`;
           return { value: `${months}m`, sql: `${CUBE[prior]}` };
@@ -288,23 +283,10 @@ cube(`gross_sales`, {
 
 </CodeGroup>
 
-<Note>
-
-Two requirements make `case` measures work:
-
-- **Every `case` measure needs an `else` branch.** It provides the value when the
-  selected `switch` value matches no `when` clause.
-- **Always include the `switch` dimension (`growth_window`) in the query.** The `case`
-  measures — and the calculated measures built on top of them — need it to dispatch. To
-  pin a single window, add a filter on it (see below); don't rely on the filter alone.
-
-</Note>
-
-To give consumers a sensible default window, expose the cube through a [view][ref-view]
-with a [`default_filters`][ref-default-filters] entry on `growth_window`. The `unless`
-clause releases the default as soon as the consumer filters on `growth_window`
-explicitly, so a query with no window filter gets the default, and a query that picks a
-window gets that one:
+Consumers query the cube through a [view][ref-view]. Its
+[`default_filters`][ref-default-filters] entry selects the 3-month window when a
+query doesn't filter on `growth_window`. With `unless`, a query's own filter on
+`growth_window` replaces the default:
 
 <CodeGroup>
 
@@ -316,12 +298,12 @@ views:
         includes: "*"
 
     default_filters:
-      - member: gross_sales.growth_window
+      - member: growth_window
         operator: equals
         values:
           - 3m
         unless:
-          - gross_sales.growth_window
+          - growth_window
 ```
 
 ```javascript title="JavaScript"
@@ -332,44 +314,35 @@ view(`gross_sales_view`, {
   }],
 
   defaultFilters: [{
-    member: `gross_sales.growth_window`,
+    member: `growth_window`,
     operator: `equals`,
     values: [`3m`],
-    unless: [`gross_sales.growth_window`]
+    unless: [`growth_window`]
   }]
 });
 ```
 
 </CodeGroup>
 
-## Result
+## Query
 
-Query the view through the [SQL API][ref-sql-api], selecting `growth_window` and the four
-consumer measures. Wrap measures in `MEASURE()` and provide a date range for the rolling
-windows.
+Query the view with `growth_window` and the four measures, and filter
+`growth_window` to the window to show. Without that filter, the view's default
+selects the 3-month window.
 
-With no filter on `growth_window`, the `default_filters` entry applies the default
-window (`3m`):
+The date range sets where the windows end: without a granularity, each window
+trails back from the end of the range. In the SQL API, a `WHERE` condition on
+`month` sets the date range. In the REST (JSON) API, send the query to the
+[`/v1/load` endpoint][ref-load], and set the date range in
+[`timeDimensions`][ref-time-dimensions-format]. Don't use an `inDateRange`
+filter instead: it only limits the rows, so each window sums only the months in
+the range.
 
-```sql
-SELECT
-  growth_window,
-  MEASURE(gross_sales_current),
-  MEASURE(gross_sales_prior),
-  MEASURE(gross_sales_change),
-  MEASURE(gross_sales_growth_percentage)
-FROM gross_sales_view
-WHERE month >= '2024-12-01' AND month < '2025-01-01'
-GROUP BY 1;
-```
+This query shows the 9-month window that ends in December 2024:
 
-| growth_window | gross_sales_current | gross_sales_prior | gross_sales_change | gross_sales_growth_percentage |
-|---------------|--------------------:|------------------:|-------------------:|------------------------------:|
-| 3m            |                 960 |               870 |                 90 |                         10.34 |
+<CodeGroup>
 
-Filtering on `growth_window` — what a "window" dropdown does — selects that window:
-
-```sql
+```sql title="SQL"
 SELECT
   growth_window,
   MEASURE(gross_sales_current),
@@ -382,11 +355,35 @@ WHERE month >= '2024-12-01' AND month < '2025-01-01'
 GROUP BY 1;
 ```
 
-| growth_window | gross_sales_current | gross_sales_prior | gross_sales_change | gross_sales_growth_percentage |
-|---------------|--------------------:|------------------:|-------------------:|------------------------------:|
-| 9m            |                2610 |              1800 |                810 |                            45 |
+```json title="JSON"
+{
+  "measures": [
+    "gross_sales_view.gross_sales_current",
+    "gross_sales_view.gross_sales_prior",
+    "gross_sales_view.gross_sales_change",
+    "gross_sales_view.gross_sales_growth_percentage"
+  ],
+  "dimensions": ["gross_sales_view.growth_window"],
+  "filters": [
+    {
+      "member": "gross_sales_view.growth_window",
+      "operator": "equals",
+      "values": ["9m"]
+    }
+  ],
+  "timeDimensions": [
+    {
+      "dimension": "gross_sales_view.month",
+      "dateRange": ["2024-12-01", "2024-12-31"]
+    }
+  ]
+}
+```
 
-Filtering on all values returns every window side by side, e.g. to render a comparison:
+</CodeGroup>
+
+To show several windows side by side, filter on them and keep
+`growth_window` in the query, so each row is labeled with its window:
 
 ```sql
 SELECT
@@ -397,8 +394,22 @@ FROM gross_sales_view
 WHERE month >= '2024-12-01' AND month < '2025-01-01'
   AND growth_window IN ('3m', '6m', '9m', '12m')
 GROUP BY 1
-ORDER BY 1;
+ORDER BY 2;
 ```
+
+To get a row for each month, group by `month` at the `month` granularity: each
+row's window ends with that month.
+
+## Result
+
+The 9-month window that ends in December 2024 covers April to December 2024,
+and the prior window covers July 2023 to March 2024:
+
+| growth_window | gross_sales_current | gross_sales_prior | gross_sales_change | gross_sales_growth_percentage |
+|---------------|--------------------:|------------------:|-------------------:|------------------------------:|
+| 9m            |                2610 |              1800 |                810 |                            45 |
+
+The query for several windows returns a row for each:
 
 | growth_window | gross_sales_current | gross_sales_change |
 |---------------|--------------------:|-------------------:|
@@ -409,20 +420,16 @@ ORDER BY 1;
 
 ## Pre-aggregations
 
-Add a [`rollup`][ref-rollup] over the per-window measures to accelerate these
-queries. `growth_window` is a [`switch` dimension][ref-switch], so it does not
-have to be included: [pre-aggregation matching][ref-matching-switch-dimensions]
-applies the selected value over the rollup scan. Leaving it out also keeps the
-rollup small — including it would multiply the rows by every window in the set.
+To accelerate these queries, add a [`rollup`][ref-rollup] with the
+rolling-window measures, such as `r3_gross_sales`, by `month`. Cube computes
+the time-shift and `case` measures from them. Leave out `growth_window`: a
+rollup doesn't need a `switch` dimension to [serve a query that uses
+it][ref-matching-switch-dimensions]. Leave out the `case` measures too: Cube
+doesn't match a rollup that lists them, and sends the query to the data
+source.
 
-List the per-window measures, not the four `case` measures: the `case` measures
-are [multi-stage][ref-multi-stage] and dispatch to the per-window ones, and it's
-those that the rollup has to name to be matched.
-
-In the JavaScript model, reference them through `CUBE[...]` rather than by name
-as strings. Cube resolves member references by recording them as they're
-accessed, so a string never registers as one — the rollup compiles with an empty
-measure list and silently matches nothing.
+In JavaScript, list the generated measures as `CUBE[...]` references, not as
+strings.
 
 <CodeGroup>
 
@@ -461,41 +468,19 @@ cube(`gross_sales`, {
 
 </CodeGroup>
 
-Query the view exactly as above. When querying through the REST (JSON) API,
-provide the date range via [`timeDimensions`][ref-time-dimensions-format] rather
-than an [`inDateRange` filter][ref-in-date-range] — a filter is matched as a
-generic dimension filter, which requires the time dimension to be listed in the
-rollup's `dimensions`.
-
-## Related recipes
-
-- If you need a single fixed window rather than a consumer-selectable one, see
-  [Active users (DAU, WAU, MAU)][ref-active-users] (fixed `rolling_window` measures) and
-  [Period-over-period changes][ref-period-over-period] (a fixed `time_shift` comparison).
-  This recipe generalizes both, making the window and shift selectable at query time.
-- [Passing dynamic parameters in a query][ref-dynamic-params] also lets a consumer choose
-  something at query time, but the choice there is a **data value** (e.g. a city) injected
-  into a calculation — not a **measure behavior** (the window length) as it is here.
-- [Generating the data model dynamically][ref-dynamic-measures] generates a family of
-  members from a list at model-build time; the consumer then picks by choosing which
-  member to query, rather than passing a query-time value.
-
+The queries above don't change: Cube serves them from the rollup.
 
 [ref-switch]: /reference/data-modeling/dimensions#type
 [ref-case]: /reference/data-modeling/measures#case
 [ref-rollup]: /reference/data-modeling/pre-aggregations#rollup
-[ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-matching-switch-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-switch-dimensions
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-time-dimensions-format]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
-[ref-in-date-range]: /reference/core-data-apis/rest-api/query-format#indaterange
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-time-shift]: /reference/data-modeling/measures#time_shift
-[ref-view]: /reference/data-modeling/view
+[ref-view]: /docs/data-modeling/views
 [ref-default-filters]: /reference/data-modeling/view#default_filters
-[ref-jinja]: /docs/data-modeling/dynamic/jinja
-[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-jinja-loops]: /docs/data-modeling/dynamic/jinja#loops
 [ref-active-users]: /recipes/data-modeling/active-users
 [ref-period-over-period]: /recipes/data-modeling/period-over-period
 [ref-dynamic-params]: /recipes/data-modeling/passing-dynamic-parameters-in-a-query
-[ref-dynamic-measures]: /recipes/data-modeling/using-dynamic-measures
-[link-tesseract]: https://cube.dev/blog/introducing-next-generation-data-modeling-engine

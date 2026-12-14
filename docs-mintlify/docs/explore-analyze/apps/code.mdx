@@ -1,0 +1,166 @@
+---
+title: Edit an app's code
+description: Edit an app's files in the app editor, run them, undo changes, and find and fix the problems the app reports.
+---
+
+An [app][ref-apps] is made of JavaScript, CSS and JSON files. Switch the app
+editor from **Preview** to **Code** to change them yourself, for example to fix
+an error, tune a component's styling or adjust what the agent wrote. Only people
+who can edit the workbook see the code and its problems; viewers of the
+published app don't.
+
+## Edit and run the code
+
+**Code** shows the app's **Files** and a code editor. Select a file to edit it.
+The app starts from its entry file, which **Files** marks as **Entry**. The
+agent copies components into the app's files, so you can change their code and
+styling for this app. See [App components][ref-components] for what they do.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/apps/code-mode-light.png"
+    alt="App editor in Code mode with Files listing App.js marked Entry and config.js with unsaved changes, the code editor, and 1 unsaved file, Discard, and Run in the toolbar"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/apps/code-mode-dark.png"
+    alt="App editor in Code mode with Files listing App.js marked Entry and config.js with unsaved changes, the code editor, and 1 unsaved file, Discard, and Run in the toolbar"
+  />
+</Frame>
+
+Your edits aren't saved as you type. The toolbar shows how many files have
+unsaved changes:
+
+- Click **Run** to save all changed files and reload the app with them. Until
+  the new version is ready, the preview shows the previous one, dimmed.
+- Click **Discard** to drop your unsaved changes.
+
+If a **Run** breaks the app, click **Undo** to go back to the version before
+it.
+
+Run or discard your edits before you publish, request a review, download the
+draft, undo, change the type or the format, or edit text in the preview: these work on the
+saved app, so they're unavailable until the code editor has no unsaved changes. If you leave
+the workbook, switch to the **Workbook** tab or reload the page, Cube asks you
+to confirm first, because unsaved changes are lost.
+
+## Undo and redo changes
+
+Click **Undo** and **Redo** in the header to step back and forward through the
+app's changes, or press ⌘Z and ⇧⌘Z in **Preview** (Ctrl+Z and Ctrl+Shift+Z on
+Windows and Linux). Each **Run** is one step, and so is each agent turn, however
+many files the agent changed. Inside the code editor, or while you type in a
+title in the preview, ⌘Z or Ctrl+Z undoes your typing instead.
+
+**Undo** and **Redo** are unavailable while the agent is writing to the app.
+The history stays when you switch to the
+**Workbook** tab and back, and starts over when you reload the page.
+
+## Find and fix problems
+
+Problems come from the running app, so they change when you click **Run**.
+When the app has problems, the app editor's toolbar shows their count, such as
+**1 error**. Click it to open the code with the **Problems** panel under the
+code editor. The panel also opens by itself when the first problem appears. Its two
+tabs are:
+
+- **Problems**: errors the app throws and doesn't catch, resources that the
+  sandbox blocked, [blocked navigations](#blocked-navigations), and an app that
+  rendered nothing. When Cube can find the file and line of a problem, the row
+  shows them: click the row to open the file at that line. In **Files**, each
+  file with a problem has an error mark. A blocked resource has a hint: apps
+  can't load files from the internet, so [add the file to the
+  app][ref-governed] or use a component.
+- **Console**: what the app writes to the browser console. Messages the app
+  logs itself, such as with `console.warn` or `console.error`, show only here.
+
+The copy button copies the contents of the open tab. To have the agent fix the
+problems, click **Fix in chat** in the panel. The chat opens with the problems,
+their files and lines in the message box. Review the message, then send it.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/apps/problems-panel-light.png"
+    alt="App editor in Code mode with 1 error in the toolbar, an error mark on config.js in Files, and the Problems tab listing a ReferenceError at config.js:32 next to the Fix in chat and copy buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/apps/problems-panel-dark.png"
+    alt="App editor in Code mode with 1 error in the toolbar, an error mark on config.js in Files, and the Problems tab listing a ReferenceError at config.js:32 next to the Fix in chat and copy buttons"
+  />
+</Frame>
+
+### Blocked navigations
+
+An app can't navigate to another site, for example with a link or by setting
+`window.location`. When it tries, the browser blocks the navigation, and Cube
+flags the app with the site's origin, such as `https://example.com`. The flag is
+saved on the app, so **Problems** shows a **Blocked navigation to** row even
+when the navigation happened while someone viewed the published app. The row
+shows how long ago the app last tried, or, when the code names the origin, the
+file and line. Admins also get an [inbox notification][ref-inbox-types], for up
+to 3 flagged sites per app at a time.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/apps/problems-blocked-navigation.png"
+    alt="Problems panel with a blocked image row and a Blocked navigation to https://example.com row that shows its file and line and the Clear flag button"
+  />
+</Frame>
+
+{/* TODO: screenshot — replace the image above with a light and dark pair of the Problems panel with a Blocked navigation to row and Clear flag */}
+
+To fix it, remove the navigation from the code and click **Run**. The row is an
+error while the code still names the origin, or when the app tried to open the
+site during the current run. After the fix it turns into a warning, and it
+stays until an admin points at the row and clicks **Clear flag**. If the app
+tries again later, Cube flags it again.
+
+## Troubleshooting
+
+For the states that viewers also see, such as **The app didn't load**, see
+[Troubleshooting][ref-apps-troubleshooting] on the Apps page.
+
+### This app hit an error
+
+The app's code threw an error while it ran, and the message shows it. Click
+**Fix in chat** in the **Problems** panel to have the agent fix it, or fix the
+code and click **Run**. To get back to the version that worked, click **Undo**.
+
+### The app rendered nothing
+
+The app started without errors but put nothing on the page. Click **Open
+code** to see the code and the **Problems** panel, and make sure the entry file
+renders the app into the page with `createRoot`:
+
+```js
+import { React, createRoot } from 'app/_cube.js';
+
+function App() {
+  return React.createElement('h1', null, 'Orders');
+}
+
+createRoot(document.getElementById('root')).render(React.createElement(App));
+```
+
+### Publish is unavailable after you empty the entry file
+
+**Publish** shows _Run or discard your edits first_ while the entry file is
+empty in **Code**. **Run** saves your other files but keeps the entry file's
+last saved version, and the app editor shows _The entry file can't be empty, so
+it's held back until you fill it in_. The emptied entry file still counts as an
+unsaved change. Fill it in and click **Run**, or click **Discard** to drop your
+unsaved changes, then click **Publish**.
+
+### Couldn't load the app's source
+
+Cube couldn't fetch the app's files, so the app editor didn't open. Click
+**Reload** to try again.
+
+[ref-apps]: /docs/explore-analyze/apps
+[ref-components]: /docs/explore-analyze/apps/components
+[ref-governed]: /docs/explore-analyze/apps#governed-data-access
+[ref-inbox-types]: /docs/inbox#notification-types
+[ref-apps-troubleshooting]: /docs/explore-analyze/apps#troubleshooting

@@ -1,106 +1,160 @@
 ---
 title: Import a GitHub repository
-description: "This guide walks you through setting up Cube Cloud, importing a GitHub repository with an existing Cube project, and connecting to your database."
+description: "Move a Cube Core project from a GitHub repository to a Cube deployment that rebuilds when you push changes to its branch."
 ---
 
-## Step 1: Create an account
+Use this path when your Cube Core project is in a GitHub repository. Cube
+builds the deployment from a branch of the repository and rebuilds it when you
+push changes to that branch. For GitLab or Bitbucket, see [Import a GitLab
+repository][ref-import-gitlab] or [Import a Bitbucket
+repository][ref-import-bitbucket]. For another Git host, see [Import a Git
+repository][ref-import-git]. For a project that isn't in a repository, see
+[Import a local project with CLI][ref-upload-cli].
 
-Navigate to [cubecloud.dev](https://cubecloud.dev/), and create a new Cube Cloud
-account.
+## Prerequisites
 
-## Step 2: Create a new Deployment
+- A Cube account. [Sign up][link-sign-up] if you don't have one.
+- A Cube Core project in a GitHub repository, with its data model committed to
+  the `model` folder.
+- The right to install a GitHub app on the account that owns the repository, or
+  an owner who can approve the installation.
 
-Click **Create deployment**. This is the first step in the deployment
-creation. Give it a name and select the cloud provider and region of your
-choice.
+## What carries over from Cube Core
 
-<Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-v2.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
-</Frame>
+Cube builds the project from the repository as it is: the data model and the
+`cube.js` or `cube.py` configuration file. It also installs the packages listed
+in `requirements.txt` and `package.json`, so you don't need a custom Docker
+image for them (see [Runtimes and dependencies][ref-dependencies]).
 
-<Info>
+The deployment doesn't use the image version you pinned. It runs the latest
+version of its update channel. To keep a specific version, select it in
+**Settings → General** and turn off **Auto-upgrade** (see [Cube
+version][ref-cube-version]). You can't when the [version controls are
+disabled][ref-cube-managed-version].
 
-Microsoft Azure is available on [Enterprise plan](https://cube.dev/pricing).
-[Contact us](https://cube.dev/contact) for details.
+Cube takes environment variables from the deployment's settings, not from a
+`.env` file or your Docker settings:
 
-</Info>
+- The database step below sets the `CUBEJS_DB_*` variables.
+- Cube generates a new `CUBEJS_API_SECRET`.
+- Other variables your project uses aren't set.
 
-## Step 3: Import repository from GitHub
+You set the API secret and the other variables in [Step
+4](#step-4-check-the-build-and-set-environment-variables), once the deployment
+is created (see [Environment variables][ref-env-vars]).
 
-Click **Import from a GitHub repository** and complete any requested GitHub
-authorization. After authorization, you should see this screen:
+## Step 1: Create a deployment
 
-<Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/github-repository-v2.png" alt="Select a GitHub organization and repository step with the organization, repository, default branch and project directory fields" />
-</Frame>
-
-Select the **account that owns the repository** (your personal account or
-organization). If it is missing, choose **Add organization** in the account
-selector to open GitHub's app installation dialog. Install the Cube Cloud GitHub
-app on that account and grant it access to the repository. Complete any required
-organization-owner approval before selecting the repository. See
-[GitHub App permissions][ref-continuous-deployment] for access requirements and
-[creating a repository][ref-create-repository] for the new-repository flow.
-
-Select your repository and the desired branch to use as the default. If the
-repository is a monorepo, you should also provide the path to the Cube project
-within it. Deployments connected to a Git monorepo will trigger a rebuild
-**only** when committed files begin with the provided path.
-
-## Step 4: Connect your Database
-
-Enter your credentials to connect to your database. Check the [connecting to
-databases][link-connecting-to-databases] guide for more details.
-
-<Info>
-
-Want to use a sample database instead? We also have a sample database where you
-can try out Cube Cloud:
-
-<br />
-
-| Field    | Value              |
-| -------- | ------------------ |
-| Host     | `demo-db.cube.dev` |
-| Port     | `5432`             |
-| Database | `ecom`             |
-| Username | `cube`             |
-| Password | `12345`            |
-
-</Info>
+Click **Create deployment** in the top-right corner of your list of
+deployments. Give the deployment a name, and select the cloud
+provider and region to run it in.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-v2.png" alt="Set up a database connection step with the grid of data sources" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-light.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-dark.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
 </Frame>
 
-In the UI it'll look exactly like the image below.
+## Step 2: Connect the GitHub repository
+
+Click **Import from a GitHub repository**, and sign in to GitHub in the window
+that opens to authorize Cube.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-v2.png" alt="PostgreSQL connection form filled in with the sample database credentials" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-light.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-dark.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
 </Frame>
 
-If you run into issues here, make sure to allow the Cube Cloud IPs to access
-your database. This means you need to enable these IPs in your firewall. If you
-are using AWS, this would mean adding a security group with allowed IPs.
+Select the account that owns the repository in **Select an organization**, then
+the repository, and the branch to deploy from in **Default branch**.
 
-## Step 5: Check the deployment
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/github-repository-light.png" alt="Select a GitHub organization and repository step with the organization, repository, default branch and project directory fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/github-repository-dark.png" alt="Select a GitHub organization and repository step with the organization, repository, default branch and project directory fields" />
+</Frame>
+
+If the account isn't listed, choose **Add organization** at the bottom of
+**Select an organization**. Signing in to GitHub doesn't give Cube access to an
+organization's repositories: in the window that opens, install Cube's GitHub
+app on that account and give it access to the repository. An organization
+owner may need to approve the installation. See [GitHub App
+permissions][ref-github-app-permissions] for the access the app needs.
+
+If the Cube project is in a subfolder of a monorepo, enter its path in
+**Project directory (for monorepos)**. Cube then rebuilds only when a push
+changes files under that path.
+
+Click **Next**. Cube checks that the branch has a `model` folder in the project
+directory. If it doesn't, see [Project directory][ref-project-directory].
+
+## Step 3: Connect your database
+
+Select your database:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-light.png" alt="Set up a database connection step with the grid of data sources" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step with the grid of data sources" />
+</Frame>
+
+Enter the credentials, and click **Apply** to test the connection. See [Data
+sources][ref-data-sources] for the fields of each database.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form with the host, port, database, username and password fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form with the host, port, database, username and password fields" />
+</Frame>
+
+If the test fails because your database firewall blocks Cube, add the IPs
+listed under **Allow connections to database from Cube IPs** to the firewall's
+allowlist. On AWS, add them to a security group. See [Egress IP
+addresses][ref-egress-ips].
+
+To connect the database later, click **Set up later**. You can then enter the
+credentials in **Settings → Data sources**, and copy the same IPs from **Allow
+queries from these IPs** there.
+
+{/* TODO: screenshot — Settings → Data sources editor for the default data source, with Allow queries from these IPs expanded */}
+
+## Step 4: Check the build and set environment variables
 
 Cube builds the data model from your repository and spins up your
-deployment. The **Status** page shows the build, the deployment's resources,
-and the activity log:
+deployment. To follow the build, open **Monitoring → Status** and check the
+**Activity log**:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-v2.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
 
-You're ready for the last step, running queries in the Playground.
+In **Settings → Environment variables**, set `CUBEJS_API_SECRET` to the secret
+of your Cube Core project if your applications sign tokens with it, and add any
+other variables your project uses.
 
-## Step 6: Try out Cube Cloud
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
-Now you can navigate to Playground to try out your queries or connect your
-application to Cube Cloud API.
+Once the build succeeds, you can:
 
-[github]: https://github.com
-[link-connecting-to-databases]: /admin/connect-to-data/data-sources
-[ref-continuous-deployment]: /admin/deployment/continuous-deployment#github-app-permissions
-[ref-create-repository]: /admin/deployment/continuous-deployment#creating-a-new-repository
+- run queries against the data model in [Playground][ref-playground];
+- connect your application to the [Core Data APIs][ref-core-data-apis].
+
+See [Continuous deployment][ref-continuous-deployment] for how later pushes
+reach the deployment.
+
+[link-sign-up]: https://cubecloud.dev/auth/signup
+[ref-import-gitlab]: /docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh
+[ref-import-bitbucket]: /docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh
+[ref-import-git]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh
+[ref-upload-cli]: /docs/getting-started/migrate-from-core/upload-with-cli
+[ref-dependencies]: /admin#runtimes-and-dependencies
+[ref-cube-version]: /admin/deployment#cube-version
+[ref-cube-managed-version]: /admin/deployment#versions-that-cube-manages
+[ref-env-vars]: /admin/deployment#environment-variables
+[ref-project-directory]: /admin/deployment/continuous-deployment#project-directory
+[ref-github-app-permissions]: /admin/deployment/continuous-deployment#github-app-permissions
+[ref-data-sources]: /admin/connect-to-data/data-sources
+[ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-playground]: /docs/explore-analyze/playground
+[ref-core-data-apis]: /reference/core-data-apis
+[ref-continuous-deployment]: /admin/deployment/continuous-deployment#deploy-with-git

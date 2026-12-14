@@ -1,33 +1,153 @@
 ---
 title: Klipfolio PowerMetrics
-description: Klipfolio PowerMetrics is a complementary analytics solution that gives business users self-serve data access.
+description: Connect Klipfolio PowerMetrics to Cube to define metrics on your views and chart them through the REST (JSON) API.
+hidden: true
 ---
 
-[Klipfolio PowerMetrics](https://www.klipfolio.com/powermetrics) is a complementary
-analytics solution that gives business users self-serve data access.
+[Klipfolio PowerMetrics](https://www.powermetrics.app) is a metrics platform
+with a shared metric catalog and dashboards. Connect it to Cube to define
+PowerMetrics metrics on the measures and dimensions of your views, so business
+users chart numbers that come from your data model. The [Get Metrics-Ready with
+Your Existing Data Stack](https://www.powermetrics.app/webinars/metrics-ready)
+webinar recording shows the two working together.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/klipfolio/65eb75cb.png" />
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/klipfolio/65eb75cb.png" alt="PowerMetrics metric catalog listing metrics with their value, change and trend, with the overview chart of an Average Order Value metric" />
 </Frame>
 
-<Info>
+PowerMetrics queries Cube through the [REST (JSON) API][ref-rest-api] and needs
+two values from Cube: the endpoint and the API secret.
 
-Watch how Cube and Klipfolio PowerMetrics work together in this webinar recording:
-[Get Metrics-Ready with Your Existing Data Stack](https://www.klipfolio.com/resources/webinars/metrics-ready).
+<Warning>
 
-</Info>
+PowerMetrics signs its own tokens with the value you enter as its **API key**.
+Cube trusts any token signed with that value, whatever security context the
+token carries, so PowerMetrics can query everything in your data model. Share
+that value only with a PowerMetrics account you trust as much as your backend.
 
-## Connect from Cube Cloud
+</Warning>
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Klipfolio PowerMetrics** to get
-detailed instructions.
+## Get the endpoint and API secret in Cube
 
-## Connect from Cube Core
+Click **API credentials** on the deployment's **Status** page, or go to
+**Settings → API credentials**. On the **REST API** tab, copy the
+**Endpoint**. Copy it on the deploy branch, outside development mode, so
+PowerMetrics queries the production environment. See [Find an environment's
+endpoints][ref-endpoints].
 
-You can connect a Cube deployment to Klipfolio PowerMetrics using the [REST (JSON) API](/reference/core-data-apis/rest-api).
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
 
-## Connecting in Klipfolio
+Then go to **Settings → Environment variables**. Under **General variables**,
+click **Show variables**, then **Reveal all values**, and copy the value of
+[`CUBEJS_API_SECRET`][ref-api-secret]. If the list also has
+[`CUBEJS_API_SECRETS`][ref-api-secrets], Cube ignores `CUBEJS_API_SECRET`:
+copy the secret your backend signs new tokens with instead, usually the last
+one in `CUBEJS_API_SECRETS`. Only users who can [manage the deployment's
+secrets][ref-custom-roles] see these values; others ask an admin for them.
 
-Please see the [following instructions](https://support.klipfolio.com/hc/en-us/articles/23966341315095-PowerMetrics-Connecting-to-Cube-and-creating-metrics)
-in the Klipfolio PowerMetrics Help Center.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page; the General variables list has the Show variables and Reveal all values buttons and CUBEJS_API_SECRET with a masked value" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page; the General variables list has the Show variables and Reveal all values buttons and CUBEJS_API_SECRET with a masked value" />
+</Frame>
+
+## Get the endpoint and API secret in Cube Core
+
+The endpoint is your Cube Core URL, followed by the REST (JSON) API [base
+path][ref-base-path] and `/v1`, e.g., `https://cube.example.com/cubejs-api/v1`.
+PowerMetrics must be able to reach it over the internet. The API secret is the
+value of [`CUBEJS_API_SECRET`][ref-api-secret]. If you set
+[`CUBEJS_API_SECRETS`][ref-api-secrets], use the secret your backend signs new
+tokens with instead, usually the last one in the list.
+
+## Create the connection in PowerMetrics
+
+In PowerMetrics, click **+** next to **Metrics** in the sidebar, choose **See
+all services**, and pick **Cube**. Click **Connect account**, then **Add a new
+account**, and fill in the account settings:
+
+- **Cube host URL:** the endpoint.
+- **API key:** the API secret.
+- **Display name:** a name that tells other PowerMetrics users which Cube
+  deployment the connection queries.
+
+Turn on **Share account connection with editor users** to let other editors
+create metrics on this connection, and click **Save**. PowerMetrics then shows
+a webhook URL for clearing its cache and a **Cache expiry** setting: copy the
+URL for [Keep PowerMetrics up to date](#keep-powermetrics-up-to-date), and click
+**Continue**.
+
+## Define metrics on your views
+
+Each PowerMetrics metric takes one measure, one time dimension and the
+dimensions to filter and segment it by, all from the same cube or view. Use a
+view when a metric needs members from several cubes: create a [view][ref-views]
+that joins them, and define the metric on the view.
+
+In the metric editor, pick the view under **Cube/View**, the measure under
+**Measure**, and the time dimension under **Date and Time**. Under
+**Dimensions**, PowerMetrics selects every `string` dimension of the view: clear
+the ones business users shouldn't filter or segment by. Then save the metric to add
+it to the metric catalog. See [PowerMetrics' Cube
+guide](https://support.powermetrics.app/hc/en-us/articles/37726243790231-How-do-I-create-Cube-metrics)
+for the formatting and certification options.
+
+## Keep PowerMetrics up to date
+
+PowerMetrics caches query results and the list of cubes and views for 24
+hours, so new data and data model changes don't show up until the cache
+clears. To clear it sooner, have your data pipeline send a `POST` request with
+no body to the webhook URL once Cube serves the new data. If you call it before
+then, PowerMetrics caches Cube's old result for another 24 hours. After a data
+model deploy, call it once the deploy finishes. After a data load, rebuild the
+affected [pre-aggregations][ref-pre-aggs-refresh] with the [Orchestration
+API][ref-orchestration-api] and call the webhook once the build jobs finish.
+For cubes without pre-aggregations, wait one [`refresh_key`][ref-refresh-key]
+interval first. If you can't call the webhook, pick a shorter **Cache expiry**
+for the account connection, or choose **Clear cache** in its menu when you need
+fresh data.
+
+## Limitations
+
+- A deployment with a [custom `check_auth`][ref-check-auth] verifies tokens with
+  that function only, so it accepts PowerMetrics' tokens only if the function
+  accepts tokens signed with the API secret.
+- A deployment that [accepts tokens from an identity provider][ref-jwks], or
+  sets [`CUBEJS_JWT_KEY`][ref-jwt-key] (or `key` in the [`jwt`][ref-jwt]
+  option) to a public key, rejects tokens signed with the API secret. To accept
+  PowerMetrics' tokens as well, verify tokens in a [custom
+  `check_auth`][ref-check-auth]. If `CUBEJS_JWT_KEY` or `key` holds a shared
+  secret, Cube verifies tokens with it instead of the API secret: enter that
+  value as the **API key**.
+- Cube checks [`CUBEJS_JWT_AUDIENCE`][ref-jwt-audience],
+  [`CUBEJS_JWT_ISSUER`][ref-jwt-issuer], [`CUBEJS_JWT_SUBJECT`][ref-jwt-subject]
+  and [`CUBEJS_JWT_ALGS`][ref-jwt-algs], or the matching keys of the
+  [`jwt`][ref-jwt] option, on tokens signed with the API secret too.
+  PowerMetrics has no settings for claims or the signing algorithm, so a
+  deployment that sets any of them can reject PowerMetrics' tokens with a `403`.
+  Unset them, or verify tokens in a custom `check_auth`.
+- Weeks in Cube [start on Monday][ref-time-dimensions]. If the first day of the
+  week in PowerMetrics' account settings is another day, weekly metrics fail
+  with an error. Set it to Monday.
+
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-api-secret]: /reference/configuration/environment-variables#cubejs_api_secret
+[ref-api-secrets]: /reference/configuration/environment-variables#cubejs_api_secrets
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-base-path]: /reference/configuration/config#base_path
+[ref-views]: /docs/data-modeling/views
+[ref-refresh-key]: /reference/data-modeling/cube#refresh_key
+[ref-pre-aggs-refresh]: /docs/pre-aggregations/refreshing-pre-aggregations
+[ref-orchestration-api]: /reference/orchestration-api
+[ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
+[ref-check-auth]: /embedding/authentication/jwt#verify-tokens-your-own-way
+[ref-jwt]: /reference/configuration/config#jwt
+[ref-jwt-key]: /reference/configuration/environment-variables#cubejs_jwt_key
+[ref-jwt-audience]: /reference/configuration/environment-variables#cubejs_jwt_audience
+[ref-jwt-issuer]: /reference/configuration/environment-variables#cubejs_jwt_issuer
+[ref-jwt-subject]: /reference/configuration/environment-variables#cubejs_jwt_subject
+[ref-jwt-algs]: /reference/configuration/environment-variables#cubejs_jwt_algs
+[ref-time-dimensions]: /docs/data-modeling/dimensions#time-dimensions
