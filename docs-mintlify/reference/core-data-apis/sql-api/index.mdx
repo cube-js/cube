@@ -106,13 +106,13 @@ query plan out of a wide variety of possible plans to execute.
 ```mermaid actions={false}
 flowchart TB
   accTitle: How the SQL API runs a query
-  accDescr: The SQL API turns a query into a query plan and rewrites the plan with e-graph term rewriting. The rewritten plan runs as a regular query, a query with post-processing, or a query with pushdown. Each of them reads a matching pre-aggregation from Cube Store, and otherwise runs in the upstream data source.
+  accDescr: The SQL API turns a query into a query plan and rewrites the plan with e-graph term rewriting. The rewritten plan runs as a regular query, a query with post-processing, or a query with pushdown. Each of them can read a matching pre-aggregation from Cube Store when Cube Store can serve the query, and otherwise runs in the upstream data source.
   Q(["<b>A query to the SQL API</b>"]):::start
   P["<b>Query plan</b><br/>rewritten with e-graph term rewriting"]:::tile
   R["<b>Regular query</b>"]:::tile
   PP["<b>Query with post-processing</b><br/>a regular query, with the rest<br/>of the query run by the SQL API"]:::tile
   PD["<b>Query with pushdown</b><br/>Cube generates the SQL<br/>for the whole query"]:::tile
-  A{{"Does a pre-aggregation<br/>match the query?"}}:::ask
+  A{{"Can a pre-aggregation in<br/>Cube Store serve the query?"}}:::ask
   CS["<b>Cube Store</b>"]:::out
   DS["<b>Upstream data source</b>"]:::out
   Q -.-> P
