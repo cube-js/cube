@@ -10,10 +10,10 @@ as it would a Postgres database. A JavaScript cell can also send queries to the
 [REST (JSON) API][ref-rest-api] with `fetch`.
 
 This page covers notebooks on observablehq.com, and notebooks you run on your
-computer with [Observable Desktop or Notebook Kit][link-notebook-kit]. Its cells
-use plain JavaScript, so they don't run in classic notebooks, Observable's
-original format. On observablehq.com, create a notebook that isn't a classic
-one.
+computer with [Observable Desktop or Notebook Kit][link-notebook-kit]. Its
+JavaScript cells use plain JavaScript, which classic notebooks, Observable's
+original format, don't run. On observablehq.com, create a notebook that isn't a
+classic one.
 
 ## Get the credentials in Cube
 
@@ -42,16 +42,24 @@ yourself: your [groups][ref-groups] and user attributes, and the [data access
 policies][ref-dap] that use them, apply to your queries. Go to **Preferences →
 Personal Core Data API token** and click **Generate token**. Copy the token
 right away: the page shows it only once. In the database connection, use your
-Cube email as the user and the token as the password. Your JavaScript cells
-send the same token in the `Authorization` header. The token works even when
-the deployment verifies tokens with a [JSON Web Key Set][ref-jwks].
+Cube email as the user and the token as the password. On observablehq.com,
+your JavaScript cells send the same token in the `Authorization` header, from a
+secret (see [Query data with the REST (JSON)
+API](#query-data-with-the-rest-json-api)). The token works even when the
+deployment verifies tokens with a [JSON Web Key Set][ref-jwks].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
 </Frame>
 
-### Query with the deployment's credentials
+On observablehq.com, the database connection and the secret belong to your
+workspace, so everyone in the workspace queries Cube as you from their private
+notebooks. In a workspace you share with others, use the deployment's
+credentials instead (see
+[Query with the deployment's credentials](#query-with-the-deployments-credentials)).
+
+### Query with the deployment's credentials {#query-with-the-deployments-credentials}
 
 The **SQL API** tab also shows a user and password for the deployment. Queries
 made with them run with an empty [security context][ref-security-context], with
@@ -206,7 +214,15 @@ cell instead: `const cubeApiToken = "<token>";`. The token is then part of the
 notebook file and of any site you build from it. Use a JSON Web Token that
 expires soon, not your personal Core Data API token, which lasts 365 days. On a
 deployment that verifies tokens with a JSON Web Key Set, use a short-lived token
-from your identity provider.
+from your identity provider. If you can't see the API secret, create a token
+that lasts up to an hour with the Cube CLI, using the deployment and environment
+IDs (see [Query an environment from a script][ref-env-token]):
+
+```bash
+cube environments create-token <deployment-id> <environment-id> --expires-in 3600
+```
+
+Unless you can edit the deployment, that token has no security context.
 
 Add a function that sends a query and returns its rows. When a query takes
 long, `/v1/load` holds the request for a while and then responds with
@@ -267,6 +283,7 @@ Plot.lineY(ordersByMonth, {
 [ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
 [ref-env-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-env-token]: /admin/deployment/environments#query-an-environment-from-a-script
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-env-vars]: /admin/deployment#environment-variables
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
