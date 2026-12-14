@@ -103,9 +103,24 @@ its query engine. As part of query planning, the SQL API also uses [egg][link-eg
 rewriting][link-egraphs] library) to analyze incoming SQL queries and find the best
 query plan out of a wide variety of possible plans to execute.
 
-<Frame>
-  <img src="https://static.cube.dev/docs/reference/core-data-apis/sql-api/index/70646e5a.png" alt="A query to the SQL API becomes a query plan, e-graph term rewriting turns it into a rewritten plan, and that runs as a query with post-processing against Cube Store or the upstream data source, or as a query with pushdown against the upstream data source" />
-</Frame>
+```mermaid actions={false}
+flowchart TB
+  accTitle: How the SQL API runs a query
+  accDescr: The SQL API turns a query into a query plan and rewrites the plan with e-graph term rewriting. The rewritten plan runs as a regular query, a query with post-processing, or a query with pushdown. Each of them reads a matching pre-aggregation from Cube Store, and otherwise runs in the upstream data source.
+  Q(["<b>A query to the SQL API</b>"]):::start
+  P["<b>Query plan</b><br/>rewritten with e-graph term rewriting"]:::tile
+  R["<b>Regular query</b>"]:::tile
+  PP["<b>Query with post-processing</b><br/>a regular query, with the rest<br/>of the query run by the SQL API"]:::tile
+  PD["<b>Query with pushdown</b><br/>Cube generates the SQL<br/>for the whole query"]:::tile
+  A{{"Does a pre-aggregation<br/>match the query?"}}:::ask
+  CS["<b>Cube Store</b>"]:::out
+  DS["<b>Upstream data source</b>"]:::out
+  Q -.-> P
+  P -.-> R & PP & PD
+  R & PP & PD -.-> A
+  A -.->|<b class=yes>Yes</b>| CS
+  A -.->|<b class=no>No</b>| DS
+```
 
 The SQL API runs a query as a [regular query][ref-regular-queries] or a [query
 with post-processing][ref-queries-wpp] when it can, and as a [query with
@@ -188,12 +203,20 @@ an [example request](#transport).
 in Cube, go to the **Status** page, click **API credentials**,
 and choose the **SQL API** tab.
 
-{/* TODO: screenshot — API credentials dialog, SQL API tab */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6003ce07-3045-4791-b797-efeb4eac1c4d/-/format/auto/-/quality/smart/sql-api-credentials-light.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3beb006d-b9c8-4497-a5a3-8f72c48a6d4a/-/format/auto/-/quality/smart/sql-api-credentials-dark.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+</Frame>
 
 By default, the SQL API is enabled on port 5432, the user name is `cube`, and
 a random string is generated for the password. You can customize these with
 [`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port), [`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user), and [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password) environment
 variables in **Settings → Environment variables**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
 ### Streaming
 
@@ -272,7 +295,6 @@ SET cube_cache = 'must-revalidate';
 error: `Error during rewrite: Can't find rewrite due to 100002 AST node limit reached.`
 Use the following environment variables to allocate more resources for query planning:
 `CUBESQL_REWRITE_MAX_NODES`, `CUBESQL_REWRITE_MAX_ITERATIONS`, `CUBESQL_REWRITE_TIMEOUT`.
-
 
 [link-postgres]: https://www.postgresql.org
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
