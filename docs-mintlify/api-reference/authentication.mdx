@@ -22,7 +22,9 @@ access token from Cube's OAuth flow.
 
 If the API key is [limited to specific deployments](/admin/account-billing/api-keys#deployment-scope),
 a request for another deployment returns `403 Forbidden`. A key with **All
-deployments** works with every deployment its owner can access.
+deployments** works with every deployment its owner can access. Endpoints that
+act on the whole account, such as managing users or exporting the audit log,
+need a key with **All deployments**.
 
 ```bash
 curl --request GET \
@@ -38,9 +40,9 @@ Authenticate user and group provisioning requests with a SCIM token:
 Authorization: Bearer <YOUR_SCIM_TOKEN>
 ```
 
-Create an [API key](/admin/account-billing/api-keys) for the SCIM integration,
-then enter it in your identity provider as the SCIM token, along with the
-[base URL](/api-reference/introduction#platform-api). See
+Create an [API key](/admin/account-billing/api-keys) for the SCIM integration.
+In your identity provider, enter it as the SCIM token and
+`https://<accountName>.cubecloud.dev/api/scim/v2` as the SCIM base URL. See
 [Okta](/admin/sso/okta/scim) or [Microsoft Entra ID](/admin/sso/microsoft-entra-id/scim).
 
 ```bash

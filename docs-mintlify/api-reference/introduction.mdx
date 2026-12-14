@@ -63,13 +63,15 @@ A second base URL, the deployment's, reaches its Auto agent, or its default agen
 when an admin has turned Auto off. It accepts only a
 [Cube token](/reference/embed-apis/chat-api#cube-token-authentication). Turn on
 **Use Cube authentication for Chat and embedding APIs** under **Settings →
-Configuration**, then copy the **Endpoint** from the **Chat API** tab of **Settings
-→ API credentials**, without the trailing `/chat/stream-chat-state`:
+Configuration**:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c21d1e07-207f-48f3-9f95-b8239dd2baf0/-/format/auto/-/quality/smart/chat-api-cube-auth-toggle-light.png" alt="Deployment configuration with the Use Cube authentication for Chat and embedding APIs toggle" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dd61a4bd-d135-4540-996b-d790f7a4682b/-/format/auto/-/quality/smart/chat-api-cube-auth-toggle-dark.png" alt="Deployment configuration with the Use Cube authentication for Chat and embedding APIs toggle" />
 </Frame>
+
+Then copy the **Endpoint** from the **Chat API** tab of **Settings → API
+credentials**, without the trailing `/chat/stream-chat-state`:
 
 {/* TODO: screenshot — Settings → API credentials, Chat API tab with the Endpoint field, with Cube token authentication turned on */}
 
@@ -105,8 +107,9 @@ Automations replace notifications, report deliveries and scheduled tasks. These 
 - creating, editing or resuming a notification, report delivery or scheduled task
 - adding a notification's recipients
 
-To pause a notification or scheduled task, update it with `{"isEnabled": false}`. To pause a
-report delivery, use [Pause a report delivery](/api-reference/report-deliveries/pause-a-report-delivery).
+Pausing is the exception: to pause a notification or scheduled task, update it with
+`{"isEnabled": false}`. To pause a report delivery, use
+[Pause a report delivery](/api-reference/report-deliveries/pause-a-report-delivery).
 Other calls on existing items still work. To schedule new work, create an
 [automation](/docs/explore-analyze/automations/create).
 
