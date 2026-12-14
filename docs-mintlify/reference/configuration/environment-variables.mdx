@@ -1962,10 +1962,12 @@ How Cube authenticates to Snowflake:
 - `OAUTH`: with an OAuth token, from
   [`CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN`](#cubejs_db_snowflake_oauth_token) or
   [`CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`](#cubejs_db_snowflake_oauth_token_path).
+- `WORKLOAD_IDENTITY`: with [AWS workload identity](/admin/connect-to-data/data-sources/snowflake#aws-workload-identity)
+  and [`CUBEJS_DB_USER`](#cubejs_db_user) set to the Snowflake service login.
 
-| Possible values                       | Default     |
-| ------------------------------------- | ----------- |
-| `SNOWFLAKE`, `SNOWFLAKE_JWT`, `OAUTH` | `SNOWFLAKE` |
+| Possible values                                          | Default     |
+| -------------------------------------------------------- | ----------- |
+| `SNOWFLAKE`, `SNOWFLAKE_JWT`, `OAUTH`, `WORKLOAD_IDENTITY` | `SNOWFLAKE` |
 
 ### `CUBEJS_DB_SNOWFLAKE_CLIENT_SESSION_KEEP_ALIVE`
 

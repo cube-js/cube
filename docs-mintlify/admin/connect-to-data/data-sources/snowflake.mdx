@@ -1,6 +1,6 @@
 ---
 title: Snowflake
-description: Connect Cube to Snowflake with key-pair, password or OIDC authentication, and build pre-aggregations from your Snowflake data.
+description: Connect Cube to Snowflake with key-pair, password, OIDC or AWS workload identity authentication, and build pre-aggregations from your Snowflake data.
 ---
 
 [Snowflake][snowflake] is a cloud data platform. Connect it to Cube to query
@@ -31,8 +31,8 @@ it.
   the pre-aggregations schema and its tables there.
 - A way for the user to sign in: an RSA key pair whose public key is assigned
   to the user ([key-pair authentication][snowflake-docs-key-pair]), or a
-  password. In Cube, you can use [OIDC workload
-  identity](#oidc-workload-identity) instead.
+  password. You can also use [AWS workload identity](#aws-workload-identity)
+  in Cube Core or [OIDC workload identity](#oidc-workload-identity) in Cube.
 - The warehouse and the database to use, unless the user's
   `DEFAULT_WAREHOUSE` and `DEFAULT_NAMESPACE` already name them. Cube needs a
   current database to list your tables through `INFORMATION_SCHEMA`.
@@ -130,6 +130,16 @@ For user/password authentication, replace the last two lines with
 You can set the same variables on a Cube deployment's **Environment
 variables** page.
 
+#### AWS workload identity
+
+On Amazon EKS, use IAM Roles for Service Accounts (IRSA) to connect Cube Core
+without a Snowflake password or key pair. Associate the pod's service account
+with an IAM role and [configure a Snowflake service user to trust that role][snowflake-docs-wif].
+In the example above, set `CUBEJS_DB_USER` to the service user's Snowflake
+login, set `CUBEJS_DB_SNOWFLAKE_AUTHENTICATOR=WORKLOAD_IDENTITY`, and omit
+`CUBEJS_DB_SNOWFLAKE_PRIVATE_KEY_PATH`. Ensure `AWS_REGION` is set in the pod.
+The Snowflake SDK obtains credentials through the AWS SDK's default credential chain.
+
 ## Environment variables
 
 | Environment variable | Description | Possible values | Required |
@@ -138,7 +148,7 @@ variables** page.
 | [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`](/reference/configuration/environment-variables#cubejs_db_snowflake_warehouse) | The warehouse that runs Cube's queries. Default: the user's default warehouse | [A warehouse][snowflake-docs-warehouse] in the account | ❌ |
 | [`CUBEJS_DB_SNOWFLAKE_ROLE`](/reference/configuration/environment-variables#cubejs_db_snowflake_role) | The role Cube uses. Default: the user's default role | [A role][snowflake-docs-roles] granted to the user | ❌ |
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The database Cube queries. If not set, the user's `DEFAULT_NAMESPACE` must name a database, or Cube can't list your tables | A database name | ❌ |
-| [`CUBEJS_DB_SNOWFLAKE_AUTHENTICATOR`](/reference/configuration/environment-variables#cubejs_db_snowflake_authenticator) | How Cube signs in: `SNOWFLAKE` with a password, `SNOWFLAKE_JWT` with a key pair, `OAUTH` with an OAuth token. Default: `SNOWFLAKE` | `SNOWFLAKE`, `SNOWFLAKE_JWT`, `OAUTH` | ❌ |
+| [`CUBEJS_DB_SNOWFLAKE_AUTHENTICATOR`](/reference/configuration/environment-variables#cubejs_db_snowflake_authenticator) | How Cube signs in: `SNOWFLAKE` with a password, `SNOWFLAKE_JWT` with a key pair, `OAUTH` with an OAuth token, or `WORKLOAD_IDENTITY` with AWS credentials. Default: `SNOWFLAKE` | `SNOWFLAKE`, `SNOWFLAKE_JWT`, `OAUTH`, `WORKLOAD_IDENTITY` | ❌ |
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user's login name. Not used with `OAUTH` | A Snowflake user name | ✅<sup>1</sup> |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The user's password. Used only with `SNOWFLAKE` | A password | ✅<sup>2</sup> |
 | [`CUBEJS_DB_SNOWFLAKE_PRIVATE_KEY`](/reference/configuration/environment-variables#cubejs_db_snowflake_private_key) | The private RSA key, in PEM format. Used with `SNOWFLAKE_JWT` | An unencrypted or encrypted private key | ❌<sup>3</sup> |
@@ -152,7 +162,7 @@ variables** page.
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query can run before Snowflake cancels it. Default: `10m` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `8` | A valid number | ❌ |
 
-<sup>1</sup> Required with `SNOWFLAKE` and `SNOWFLAKE_JWT`.
+<sup>1</sup> Set for `SNOWFLAKE`, `SNOWFLAKE_JWT`, and `WORKLOAD_IDENTITY`.
 
 <sup>2</sup> Required with `SNOWFLAKE`.
 
@@ -525,4 +535,5 @@ make the database the user's `DEFAULT_NAMESPACE`.
 [snowflake-docs-query-tag]: https://docs.snowflake.com/en/sql-reference/parameters#query-tag
 [snowflake-docs-roles]: https://docs.snowflake.com/en/user-guide/security-access-control-overview#roles
 [snowflake-docs-warehouse]: https://docs.snowflake.com/en/user-guide/warehouses
+[snowflake-docs-wif]: https://docs.snowflake.com/en/user-guide/workload-identity-federation
 [snowflake-format-2]: https://docs.snowflake.com/en/user-guide/admin-account-identifier#format-2-account-locator-in-a-region

@@ -446,6 +446,9 @@ export class SnowflakeDriver extends BaseDriver implements DriverInterface {
       config.privateKey = this.config.privateKey;
       config.privateKeyPath = this.config.privateKeyPath;
       config.privateKeyPass = this.config.privateKeyPass;
+    } else if (this.config.authenticator?.toUpperCase() === 'WORKLOAD_IDENTITY') {
+      config.username = this.config.username;
+      config.workloadIdentityProvider = 'AWS';
     } else {
       config.username = this.config.username;
       config.password = this.config.password;
