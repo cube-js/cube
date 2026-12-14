@@ -6,13 +6,15 @@ description: Ask questions about your data in plain language, take an answer fur
 Analytics Chat answers questions about your data in plain language. The agent
 turns each question into queries against your [data model][ref-data-model], runs
 them with your data access, and replies with text, tables and charts. Follow
-this guide once your first data model is deployed (see [Connect your
-data][ref-connect-your-data]): ask a first question, take an answer further in
-Explore, and save a metric the agent calculated as a measure that everyone can
-use.
+this guide to ask a first question, take an answer further in Explore, and save
+a metric the agent calculated as a measure that everyone can use.
 
 For the rest of what the chat can do, such as attaching files, sharing a chat or
 picking an agent, see [Analytics Chat][ref-analytics-chat].
+
+## Prerequisites
+
+- A deployed data model (see [Connect your data][ref-connect-your-data]).
 
 ## Start from Home
 
@@ -91,8 +93,8 @@ it to the data model, for example: "Save average order value as a measure in the
 data model." This needs a role that can edit the data model, such as Developer or
 Admin.
 
-The agent doesn't change the data model in production. It edits the model on a
-new branch and commits the change there, so everyone else keeps using the
+The agent doesn't change the data model in production: it edits the model on a
+new branch and commits the change there, and everyone else keeps using the
 current model until you publish the branch. The chat shows the branch above the
 message input, with the number of lines added and removed.
 
@@ -106,15 +108,15 @@ message input, with the number of lines added and removed.
 To try the new measure in Explore and in workbooks, switch to the agent's
 branch. Expand **Ran … tools** above the agent's reply to find the **Committed
 to** card, then click **Switch to branch**, the branch icon at the right of the
-card. Explore, workbooks and the IDE then use the branch's model for you, while
-everyone else keeps the current one. To go back, pick the default branch in the
-branch picker at the top of the page.
+card. Explore, workbooks and the IDE then use the branch's model for you. To go
+back, pick the deploy branch, the one production runs on, in the branch picker
+at the top of the page.
 
 ### Review and publish the change
 
 To review the change, click **View changes** on the branch bar above the
 message input. The **Changes** tab opens beside the chat with the diff of each
-file against the default branch.
+file against the deploy branch.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7a396347-f6fa-4e20-abeb-ac14401130d7/-/format/auto/-/quality/smart/chat-view-changes-light.png" alt="Changes tab beside the chat, comparing the branch to master, with the diff that adds the average_order_value measure and the Publish to master button" />
