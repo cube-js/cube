@@ -376,7 +376,7 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Note that access policies also respect [member-level security][ref-mls] restrictions
+Access policies also respect [member-level security][ref-mls] restrictions
 configured via `public` parameters. See [member-level access][ref-dap-mls] to
 learn more about policy evaluation.
 
@@ -533,23 +533,22 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Row filters are configured using the same format as [filters in
-REST (JSON) API][ref-rest-query-filters] queries, allowing to use the same set of
-[filter operators][ref-rest-query-ops], e.g., `equals`, `contains`, `gte`, etc.
-You can also use `and` and `or` parameters to combine multiple filters into
-[boolean logical operators][ref-rest-boolean-ops].
+Row filters use the format of [REST (JSON) API query filters][ref-rest-query-filters],
+with the same [filter operators][ref-rest-query-ops], such as `equals`, `contains`
+and `gte`, and the same `and` and `or` [boolean operators][ref-rest-boolean-ops].
 
-A filter can reference members that read other cubes, such as a dimension
-defined over a joined cube or, in a view, a member of another cube of the view.
-A cube filtered by such a filter is narrowed by its
-[primary key][ref-primary-key], so it needs one; otherwise its queries fail.
+A filter can read other cubes: a view policy that filters on a member of
+another cube of the view, or a cube policy on a dimension whose `sql` references
+a joined cube. Each cube the filter applies to, unless the filter reads only
+that cube, is narrowed by its [primary key][ref-primary-key], so it needs one;
+otherwise its queries fail.
 
 Values are checked the same way as in queries: a value compared with a `number`
 member, including one that comes from `userAttributes` or `securityContext`,
 must be a [decimal number][ref-rest-number-values]. For example, `"007"` is
 rejected.
 
-Note that access policies also respect [row-level security][ref-rls] restrictions
+Access policies also respect [row-level security][ref-rls] restrictions
 configured via the `query_rewrite` configuration option. See [row-level access][ref-dap-rls] to
 learn more about policy evaluation.
 
