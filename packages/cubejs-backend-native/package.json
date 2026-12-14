@@ -78,7 +78,15 @@
       {
         "host": "https://github.com/cube-js/cube/releases/download/v${version}/",
         "path": "native-${platform}-${arch}-${libc}-${libpython_or_fallback}.tar.gz",
-        "not_found": "Your system is not supported by @cubejs-backend/native, some feature will be unavailable."
+        "not_found": "Your system is not supported by @cubejs-backend/native, some feature will be unavailable.",
+        "constraints": {
+          "platform-arch": [
+            "linux-x64",
+            "linux-arm64",
+            "darwin-arm64",
+            "win32-x64"
+          ]
+        }
       }
     ]
   },
