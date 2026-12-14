@@ -12,18 +12,18 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-12-12" description="v0.36.0" tags={["Added","Changed"]}>
   ### Added
 
-  - `POST /api/v1/deployments/{deploymentId}/workspace/bulk-share` shares up to 100 workbooks, reports and folders with the same users, groups and organization-wide level in one request. New schemas: `BulkShareWorkspaceObjectsInput`, `BulkShareWorkspaceObjectsInputOrganizationLevel`, `BulkShareWorkspaceObjectsPayload`, `WorkspaceShareGrantInput`, `WorkspaceShareGrantInputLevel`. The endpoint only adds access: nobody's access is lowered or removed. It answers `200` with each item's outcome in `shared` and `failed`, and answers `400` and shares nothing when:
+  - [`POST /api/v1/deployments/{deploymentId}/workspace/bulk-share`](/api-reference/workspace/share-workspace-items-in-bulk) shares up to 100 workbooks, reports and folders with the same users, groups and organization-wide level in one request. New schemas: `BulkShareWorkspaceObjectsInput`, `BulkShareWorkspaceObjectsInputOrganizationLevel`, `BulkShareWorkspaceObjectsPayload`, `WorkspaceShareGrantInput`, `WorkspaceShareGrantInputLevel`. The endpoint only adds access: nobody's access is lowered or removed. It answers `200` with each item's outcome in `shared` and `failed`, and answers `400` and shares nothing when:
     - the request has no grants and no `organizationLevel`;
     - a grant names neither or both of `userId` and `groupId`, or a grantee that doesn't exist;
     - a grant gives a system group more than `VIEW`;
     - the request would write more than 500 grants: items × grants, plus one per item for `organizationLevel`.
-  - `ownerIds` on `GET /api/v1/deployments/{deploymentId}/workspace`: lists only the items these users own (folders they created, workbooks and reports they own), up to 100 ids. Repeat the parameter to pass several. `GET …/shared-workspace` accepts it, with the same cap, and ignores it.
+  - `ownerIds` on [`GET /api/v1/deployments/{deploymentId}/workspace`](/api-reference/workspace/list-workspace-items): lists only the items these users own (folders they created, workbooks and reports they own), up to 100 ids. Repeat the parameter to pass several. `GET …/shared-workspace` accepts it, with the same cap, and ignores it.
   - The Automations API is out of preview: 37 operations to create, run and monitor automations and to review the change requests they open. They live under `/api/v1/deployments/{deploymentId}/automations`, `…/automation-runs`, `…/automation-templates`, `…/automation-triggers`, `…/automation-capabilities` and `…/change-requests`, plus `/api/v1/automation-settings` and `/build/api/v1/deployments/{deploymentId}/change-requests`. See [List automations](/api-reference/automations/list-automations) to start. Automations is on for every account unless it has been turned off for that account, where these operations answer `404`.
 
   ### Changed
 
-  - Cube is moving accounts from scheduled items to automations one at a time. On an account it has moved, scheduled tasks, scheduled notifications and report deliveries can no longer be created or edited: create an [automation](/docs/explore-analyze/automations/create) instead. These operations answer `403` with the code `scheduled_sunset`: `POST /api/v1/deployments/{deploymentId}/scheduled-tasks`, `POST …/notifications`, `POST …/notifications/{id}/recipients`, `POST …/report-deliveries`, `PUT …/report-deliveries/{id}` and `POST …/report-deliveries/{id}/resume`.
-  - On those accounts, `PUT /api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}` and `PUT …/notifications/{id}` accept only `{"isEnabled": false}`, which pauses the item. Any other body answers `403`. A paused item can't be resumed. Running, pausing and deleting existing items still work.
+  - Cube is moving accounts from scheduled items to automations one at a time. On an account it has moved, scheduled tasks, scheduled notifications and report deliveries can no longer be created or edited: create an [automation](/docs/explore-analyze/automations/create) instead. These operations answer `403` with the code `scheduled_sunset`: [`POST /api/v1/deployments/{deploymentId}/scheduled-tasks`](/api-reference/scheduled-tasks/create-a-scheduled-task), [`POST …/notifications`](/api-reference/notifications/create-a-scheduled-notification), `POST …/notifications/{id}/recipients`, [`POST …/report-deliveries`](/api-reference/report-deliveries/create-a-report-delivery), `PUT …/report-deliveries/{id}` and `POST …/report-deliveries/{id}/resume`.
+  - On those accounts, [`PUT /api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}`](/api-reference/scheduled-tasks/update-a-scheduled-task) and [`PUT …/notifications/{id}`](/api-reference/notifications/update-a-scheduled-notification) accept only `{"isEnabled": false}`, which pauses the item. Any other body answers `403`. A paused item can't be resumed. Running, pausing and deleting existing items still work.
 </Update>
 
 <Update label="2026-12-11" description="v0.35.0" tags={["Added","Changed"]}>
@@ -34,7 +34,11 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   ### Changed
 
   - The client sends `x-cube-nullable-report-owner: 1` on every request, so report reads include a report whose author was deleted, with `userId` and `user` set to `null`. If you call the API directly, send the header to receive these reports. Without the header, `GET /api/v1/deployments/{deploymentId}/reports` and `GET /api/v1/deployments/{deploymentId}/workspace` leave such a report out of the list, its `count` and its pages, and `GET /api/v1/deployments/{deploymentId}/reports/{reportId}` answers `404` for it. A client on an older release keeps receiving reports that have an author.
-  - Workspace and report listings omit an empty workbook created with `nameSource: "default"` and never edited, and its blank tabs. A workbook stops being empty once it has a tab with a query, a new name, a dashboard, a favorite or a share. `GET /api/v1/deployments/{deploymentId}/workbooks` still lists it, and loading it by id still works. Once nobody has opened it for 24 hours, it is deleted permanently, without the Trash. Workbooks created without `nameSource` stay listed, except an empty, never-edited one with a default name such as `Untitled` created before November 10, 2026, which is deleted the same way.
+  - Empty workbooks are now left out of listings or deleted, as below. A workbook stops being empty once it has a tab with a query, a new name, a dashboard, a favorite or a share.
+    - Workspace and report listings leave out an empty workbook created with `nameSource: "default"` and never edited, and its blank tabs. `GET /api/v1/deployments/{deploymentId}/workbooks` still lists it, and loading it by id still works.
+    - Once nobody has opened such a workbook for 24 hours, it is deleted permanently, without the Trash.
+    - An empty, never-edited workbook created before November 10, 2026 without `nameSource`, with a default name such as `Untitled`, stays listed. It is also deleted permanently once nobody has opened it for 24 hours.
+    - Other workbooks created without `nameSource` stay listed and are kept.
 </Update>
 
 <Update label="2026-12-05" description="v0.34.0" tags={["Added"]}>
@@ -180,7 +184,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-10-20" description="v0.22.0" tags={["Added"]}>
   ### Added
 
-  - `template` on `CreateDeploymentInput` (`POST /build/api/v1/deployments`) sets the deployment type at creation: `single` (Shared, the default), `simpleCluster` (Dedicated) or `multiCluster`, so a Dedicated deployment is created in one call. `simpleCluster` needs a paid plan. New schema: `CreateDeploymentInputTemplate`.
+  - `template` on `CreateDeploymentInput` (`POST /build/api/v1/deployments`) sets the deployment type at creation: `single` (Shared, the default), `simpleCluster` (Dedicated) or `multiCluster` (Multi-cluster), so a Dedicated deployment is created in one call. `simpleCluster` needs the Starter plan or above, and `multiCluster` the Premium plan or above. New schema: `CreateDeploymentInputTemplate`.
 </Update>
 
 <Update label="2026-10-17" description="v0.21.0" tags={["Added"]}>
@@ -237,7 +241,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-10-05" description="v0.18.0" tags={["Changed"]}>
   ### Changed
 
-  - The report deliveries operations under `/api/v1/deployments/{deploymentId}/report-deliveries` (list, create, get, update, delete, pause, resume, run now and run history) are now documented in the API reference. They have been in the client since 0.17.0 and are unchanged.
+  - The report deliveries operations under `/api/v1/deployments/{deploymentId}/report-deliveries` (list, create, get, update, delete, pause, resume, run now and run history) are now documented in the API reference. They shipped in the client in 0.17.0 without release notes and are unchanged.
 </Update>
 
 <Update label="2026-10-04" description="v0.17.0" tags={["Added","Changed"]}>
@@ -265,7 +269,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-09-25" description="v0.15.0" tags={["Added"]}>
   ### Added
 
-  - `GET /api/v1/app-config` returns `aiPaywalled`: `true` when the account is on a paid plan that includes no AI. An embed then offers no AI, whatever the session's `allowAi` says, because the server refuses its AI credentials.
+  - `GET /api/v1/app-config` returns `aiPaywalled`: `true` when the account is on a paid plan that includes no AI. An embed then offers no AI, whatever the session's `allowAi` says.
   - Agent scheduled tasks over the Platform API: `GET` and `POST /api/v1/deployments/{deploymentId}/scheduled-tasks`, `GET`, `PUT` and `DELETE …/scheduled-tasks/{taskId}`, `POST …/scheduled-tasks/{taskId}/run` and `GET …/scheduled-tasks/{taskId}/runs`. New schemas: `ScheduledTaskResponse`, `ScheduledTaskListResponse`, `CreateScheduledTaskInput`, `UpdateScheduledTaskInput`, `RunScheduledTaskResponse`, `ScheduledTaskRunResponse`, `ScheduledTaskRunsListResponse`.
     - A scheduled task is a saved prompt that the deployment's agent runs on a cron in an IANA time zone, or only on demand. Each run writes a new chat thread. Each task carries `userId` (its creator) and `nextRunAt`.
     - The endpoints answer `403` unless scheduled tasks are enabled for the account and the caller has read access to the deployment. Embed sessions get `403`. Anyone with that access can list and read the deployment's tasks. Only the task's creator, whom every run acts as, or an admin can update, delete or run it.
@@ -333,7 +337,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-09-14" description="v0.10.0" tags={["Added"]}>
   ### Added
 
-  - `GET /api/v1/deployments/{deploymentId}/dbt-sync/{syncJobId}/generated-files` returns the cube files a dbt sync generated when it did not commit them, with cursor pagination. The files are held for one hour after the sync completes and then dropped, so collect them promptly; a sync that committed to a branch instead, or a stale/unknown job, gets a 404. Requires deployment read access. New schemas: `DbtSyncGeneratedFilesListResponse`, `DbtGeneratedFileContent`.
+  - `GET /api/v1/deployments/{deploymentId}/dbt-sync/{syncJobId}/generated-files` returns the cube files a dbt sync generated when it did not commit them, with cursor pagination. The files are held for one hour after the sync completes and then dropped; a sync that committed to a branch instead, or a stale/unknown job, gets a 404. Requires deployment read access. New schemas: `DbtSyncGeneratedFilesListResponse`, `DbtGeneratedFileContent`.
   - `StartDbtSyncInput` gained `output`: `'branch'` (the default, unchanged) commits the generated cubes to a new Cube branch for review; `'files'` commits nothing and creates no branch, so the files can be read back from the new `generated-files` endpoint and committed through your own CI's review instead.
   - New RBAC action `ChatHistoryRead` for scoping read access to chat history independently of `ChatThreadRead`. Assignable wherever a policy action is: `Policy.actions`, `RoleWithAccess.actions`, and the resource and inherited user and group policy schemas.
   - `PivotItems` / `PivotItemsInput` gained `showAppliedFilters`: a per-exploration override for whether a report written to a worksheet carries the applied-filter summary, above the existing account- and user-level settings of the same name. Omitting it means the exploration has no opinion — the user's (or account's) setting stands — rather than turning the annotation off.
@@ -342,7 +346,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-09-12" description="v0.9.0" tags={["Added"]}>
   ### Added
 
-  - New Platform API for managing Databricks Metric View publication settings: `GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}` reads the current configuration and requires `SchemaRead` or `SchemaUpdate` access; `PUT` creates or updates it using optimistic `configurationVersion`-based concurrency (pass `expectedConfigurationVersion: 0` to create) and requires `SchemaUpdate` access. Both require a Databricks datasource; this is currently in preview — reach out to the Cube support team to activate it for your account. New schemas: `DatabricksMetricViewIntegrationResponse`, `DatabricksMetricViewIntegrationConfigurationResponse`, `SaveDatabricksMetricViewIntegrationInput`.
+  - New Platform API for managing Databricks Metric View publication settings: `GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}` reads the current configuration and requires `SchemaRead` or `SchemaUpdate` access; `PUT` creates or updates it using optimistic `configurationVersion`-based concurrency (pass `expectedConfigurationVersion: 0` to create) and requires `SchemaUpdate` access. Both require a Databricks data source; this is currently in preview — reach out to the Cube support team to activate it for your account. New schemas: `DatabricksMetricViewIntegrationResponse`, `DatabricksMetricViewIntegrationConfigurationResponse`, `SaveDatabricksMetricViewIntegrationInput`.
   - New Platform API for listing the workbooks an embed tenant can access: `GET /api/v1/deployments/{deploymentId}/embed-tenants/{embedTenantName}/workbooks` returns the tenant's effective access — direct tenant shares, all-embed-user shares, and access inherited from shared folders — with optional `accessSource` (`tenant` | `allEmbedUsers` | `folder`) filtering and cursor pagination. Requires administrator privileges. New schema: `EmbedTenantWorkbooksListResponse`.
   - New Platform API for commenting on embeddable dashboards: `GET /api/v1/embed/dashboard/{publicId}/comments` lists comment threads; `POST` starts a thread or replies to one; `PATCH .../comments/{commentId}` and `DELETE .../comments/{commentId}` edit or soft-delete a comment (author only); `POST .../comments/{commentId}/resolve` resolves or re-opens a thread (author only); `GET .../comments/mentionable-users` lists the caller's fellow embed users for a mention autocomplete. Requires a signed embed session scoped to an embed tenant. New schemas: `EmbedDashboardCommentDto`, `EmbedDashboardCommentThreadDto`, `EmbedDashboardCommentThreadsListResponse`, `CreateEmbedDashboardCommentBody`, `UpdateEmbedDashboardCommentBody`, `SetEmbedDashboardCommentResolvedBody`, `EmbedMentionableUserDto`, `EmbedMentionableUsersListResponse`.
   - `EmbedSessionSettings` gained `locale` and `timezone` — a session's own language and time zone, resolved host message → launch param → session → account → built-in default; and four per-session Creator Mode opt-outs: `showWorkbookShare`, `showDashboardSettings`, `showMemberNames`, `showGroupByCube`.
@@ -435,11 +439,11 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   #### Cursor pagination on previously offset-only or unpaginated lists
 
   - `first`/`after` → `items` + `pageInfo` cursor pagination added to: deployment env variables (`GET .../env-vars`), GitHub branches/installations/repositories, user attributes (previously `offset`/`limit`), `GET /api/v1/regions/`, report folders, data-model branches and files (`GET /build/api/v1/deployments/{deploymentId}/branches` and `GET …/data-model/files`, `BranchesListResponse`/`SourceTreeResponse`), and deployment logs/pods (`DeploymentLogsResponse`/`DeploymentPodsResponse` gain `pageInfo`). Newly-paginated responses keep the legacy `data`/`count`/`pagination` fields, marked `@deprecated`.
-  - `GET /api/v1/users/` gained a `search` query parameter: a case-insensitive substring match on first name, username or email.
-  - `DashboardFilterOperator` / `DashboardFilterInputOperator` gained `is_empty` / `is_not_empty`.
 
   #### Other new fields
 
+  - `GET /api/v1/users/` gained a `search` query parameter: a case-insensitive substring match on first name, username or email.
+  - `DashboardFilterOperator` / `DashboardFilterInputOperator` gained `is_empty` / `is_not_empty`.
   - New `TimezoneSettings` schema, plus `timezoneSettings` on `AppConfigResponse` and `resolvedTimezone` / `deployBranchName` / `timezoneSettings` on `AIEngineerSettings`.
   - New `CspsConfig` schema (customer-storage-provider config, mirrored on the existing `CspsConfigInput`).
   - `scopeDeploymentId` added to the agent-space config schemas.
@@ -544,7 +548,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   ### Changed
 
   - **BREAKING:** deleting an embed tenant moved from `DELETE /api/v1/embed-tenants/{embedTenantName}/` to `DELETE /api/v1/embed-tenants/{embedTenantName}` — the trailing slash is gone, so the typed path key changed.
-  - `DELETE /api/v1/embed-tenants/{embedTenantName}` and `DELETE /api/v1/embed-tenants/{embedTenantName}/groups/{id}` now document their `204` responses, and the embed-tenant path parameters carry descriptions.
+  - `DELETE /api/v1/embed-tenants/{embedTenantName}` and `DELETE /api/v1/embed-tenants/{embedTenantName}/groups/{id}` now document their `204` responses.
   - `DashboardConfigInput.widgets` is now optional. (from the unpublished `0.2.1`)
 
   ### Removed
