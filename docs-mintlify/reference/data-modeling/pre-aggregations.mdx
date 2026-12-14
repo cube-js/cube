@@ -9,11 +9,12 @@ pre-aggregations in a cube's `pre_aggregations`, and this page lists their
 parameters. To choose what to pre-aggregate, see [Using
 pre-aggregations][ref-pre-aggs].
 
-A pre-aggregation serves a query only when it includes every member the query
-uses (see [how Cube matches queries with
-pre-aggregations][ref-caching-preaggs-target]). Define it in the cube whose
-members it uses most: Cube ignores a pre-aggregation that includes no member of
-the cube it's defined in.
+A rollup serves a query only when it includes every member the query uses (see
+[how Cube matches queries with pre-aggregations][ref-caching-preaggs-target]).
+Define a rollup in the cube whose members it uses most: Cube ignores a rollup
+that includes no member of the cube it's defined in. An
+[`original_sql`][self-originalsql] pre-aggregation isn't matched on members: it
+stands in for the cube's `sql`.
 
 ## Parameters
 
@@ -1186,11 +1187,10 @@ it to the period in which your data can still change. Without it, an
 incremental refresh rebuilds only the last partition.
 
 In this example, Cube rebuilds the partitions of the last 7 days and today once
-a day. It doesn't rebuild an older partition after building it, unless the
-pre-aggregation's SQL changes, or its SQL, or the `original_sql`
-pre-aggregation it's built from, reads [`WATERMARKS`][ref-watermarks] and a
-refresh group gets a new `watermark` value (see
-[`refresh_group`](#refresh_group)).
+a day. It doesn't rebuild an older partition after building it unless the
+pre-aggregation's SQL changes. The exception is a pre-aggregation that reads
+[`WATERMARKS`][ref-watermarks]: a new `watermark` value rebuilds all of its
+partitions (see [`refresh_group`](#refresh_group)).
 
 <CodeGroup>
 
