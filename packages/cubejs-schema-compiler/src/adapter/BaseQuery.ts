@@ -347,14 +347,20 @@ export class BaseQuery {
 
   public parametrizedContextSymbolsValue!: any;
 
+  /** The row filter added to `options.filters`, which Tesseract applies on its own. */
+  protected foldedRowLevelFilter: any;
+
   public constructor(compilers: Compilers, options: BaseQueryOptions) {
     this.compilers = compilers;
     this.cubeEvaluator = compilers.cubeEvaluator;
     this.joinGraph = compilers.joinGraph;
     this.options = options || {};
-    if (this.options.rowLevelFilter && !(this.options.useNativeSqlPlanner ?? getEnv('nativeSqlPlanner'))) {
+    // Where JS plans or matches pre-aggregations, the row filter is one of the query filters
+    if (this.options.rowLevelFilter &&
+      (!(this.options.useNativeSqlPlanner ?? getEnv('nativeSqlPlanner')) || this.neverUseSqlPlannerPreaggregation())) {
       const { rowLevelFilter, ...rest } = this.options;
       this.options = { ...rest, filters: [...(rest.filters || []), rowLevelFilter] };
+      this.foldedRowLevelFilter = rowLevelFilter;
     }
 
     this.orderHashToString = this.orderHashToString.bind(this);
@@ -1140,6 +1146,12 @@ export class BaseQuery {
     return false;
   }
 
+  protected nativeFilters() {
+    return this.foldedRowLevelFilter ?
+      this.options.filters?.filter(filter => filter !== this.foldedRowLevelFilter) :
+      this.options.filters;
+  }
+
   public newQueryWithoutNative() {
     // A Tesseract plan may have no join (prebuildJoin() swallows the error for it),
     // and the legacy planner needs one, so it builds its own
@@ -1220,7 +1232,7 @@ export class BaseQuery {
       cubeEvaluator: this.cubeEvaluator,
       securityContext: this.contextSymbols.securityContext,
       order,
-      filters: this.options.filters,
+      filters: this.nativeFilters(),
       limit: this.options.limit != null ? this.options.limit.toString() : null,
       // `rowLimit: 0` is a valid limit (BI tools use `LIMIT 0` as a schema probe),
       // so it must not be collapsed into `null` (no limit) here
@@ -1292,7 +1304,7 @@ export class BaseQuery {
       joinGraph: this.joinGraph,
       cubeEvaluator: this.cubeEvaluator,
       order,
-      filters: this.options.filters,
+      filters: this.nativeFilters(),
       limit: this.options.limit != null ? this.options.limit.toString() : null,
       // `rowLimit: 0` is a valid limit (BI tools use `LIMIT 0` as a schema probe),
       // so it must not be collapsed into `null` (no limit) here
@@ -1409,6 +1421,10 @@ export class BaseQuery {
           offset: undefined,
           rowLimit: MAX_SOURCE_ROW_LIMIT,
           preAggregationQuery: true,
+          // The source rows join the rollup's rows of the same user
+          userGroups: this.options.userGroups,
+          accessPolicySecurityContext: this.options.accessPolicySecurityContext,
+          rowLevelFilter: this.options.rowLevelFilter,
         }
       );
       const sqlAndParams = lambdaQuery.buildSqlAndParams();
