@@ -1,0 +1,366 @@
+---
+title: Keep Cube in sync with dbt
+description: Pull dbt models into Cube from your CI pipeline, on every push to your dbt repository, or from Analytics Chat, and get told when the changes are ready to review.
+---
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+Run [dbt pull](/docs/integrations/dbt) without opening the IDE, so the cubes
+follow your dbt project as it changes. Choose by who commits the generated cubes:
+
+- **Cube commits them** to a new review branch in your Cube data model, and a
+  person merges it. Syncs from CI, from a webhook on your dbt repository and from
+  Analytics Chat work this way.
+- **Your CI commits them.** [`cube dbt generate`](#generate-into-your-own-repository)
+  writes the cubes into your own working copy, so they go through your
+  repository's review and branch protection. Use it when your data model lives in
+  your own Git repository and you want Cube to stay out of it.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/se4cvB6s2ds"
+  title="Automate dbt Pull Synchronization in Cube with Webhooks and API Triggers"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+Every sync uses the deployment's [pull
+settings](/docs/integrations/dbt/pull-settings) and appears in its [sync
+history](/docs/integrations/dbt#review-sync-history).
+
+## Prerequisites
+
+- An [API key](/admin/account-billing/api-keys) for syncs from CI.
+- The [Cube CLI](/reference/cli#installation) in your CI job, or a way to send
+  HTTP requests. The CLI reads your Cube URL and API key from `CUBE_API_URL` and
+  `CUBE_API_KEY`.
+- For syncs from the Git source, including webhook syncs: a [connected dbt
+  repository](/docs/integrations/dbt#connect-your-dbt-repository).
+
+## Sync from your CI/CD pipeline {#trigger-from-your-cicd-pipeline}
+
+Start a sync at the end of your dbt deployment pipeline, right after `dbt run` or
+`dbt build`, so the cubes change as soon as the tables do. Upload the
+`target/manifest.json` that command wrote: Cube converts that exact file, even if
+the branch moves on before the sync starts. It doesn't need access to your dbt
+repository and runs no dbt, so the sync is fast.
+
+<Tabs>
+
+<Tab title="CLI">
+
+```bash
+cube dbt sync DEPLOYMENT_ID --manifest target/manifest.json --wait
+```
+
+`--wait` follows the sync and exits non-zero if it fails, so the job fails with
+it. Use `--manifest -` to read the manifest from standard input.
+
+</Tab>
+
+<Tab title="API">
+
+```bash
+jq -n --arg source manifest --slurpfile manifest target/manifest.json \
+  '{source: $source, manifest: $manifest[0]}' | \
+  curl -X POST "https://your-tenant.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/dbt-sync" \
+    -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+    --data-binary @-
+```
+
+Build the body with `jq` or another JSON tool: a manifest is often tens of
+megabytes, more than a shell accepts as one argument. The request body can be up
+to 50 MiB. Without `source`, the sync clones your repository instead. See
+[Start a dbt sync](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment)
+for every field.
+
+</Tab>
+
+</Tabs>
+
+The **Trigger via API** section of the dbt project card shows the endpoint for
+your deployment.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/trigger-via-api-light.png" alt="Trigger via API section of the dbt project card with the Endpoint (POST) URL and its copy button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/trigger-via-api-dark.png" alt="Trigger via API section of the dbt project card with the Endpoint (POST) URL and its copy button" />
+</Frame>
+
+If your job has no manifest and Cube has access to your repository, sync the
+branch under review instead. `--ref` (`ref` in the API) can't be combined with a
+manifest:
+
+```bash
+cube dbt sync DEPLOYMENT_ID --ref "$GITHUB_HEAD_REF" --wait
+```
+
+Each sync creates a new review branch, `dbt-sync/…`, off your Cube data model's
+default branch. To
+name it yourself, pass `--branch NAME` (`branchName` in the API). The name must
+be free: if the branch exists, the sync doesn't start.
+
+For a complete pipeline that compiles the synced cubes and queries them before a
+pull request merges, see [Test dbt changes in CI before they
+merge](/reference/cli/dbt#dbt-sync-as-a-ci-test-gate). For every option, see the
+[`dbt` commands](/reference/cli/dbt).
+
+## Generate into your own repository
+
+`cube dbt generate` converts your manifest in Cube and writes the cubes into your
+working copy. It creates no branch in Cube, writes nothing to the Cube data model
+and sends no review email, so you can run it on every pull request:
+
+```bash
+dbt parse
+cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out .
+```
+
+`--out` is the root of your data model project. The files land under it at the
+deployment's **Path**, such as `model/cubes/dbt/…`. To put them elsewhere for one
+run, pass `--output-path` and usually `--name-prefix` (see [Multiple dbt
+projects](#multiple-dbt-projects)).
+
+The conversion still runs in Cube with the deployment's pull settings, so
+`generate` needs the deployment ID and an API key, but no access to your dbt
+repository. Here is a complete GitHub Actions job that gets the manifest from the
+dbt pipeline as an artifact:
+
+```yaml
+name: Sync dbt models into the data model
+on: [push]
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    # The job commits, so the default read-only GITHUB_TOKEN is not enough.
+    permissions:
+      contents: write
+    env:
+      CUBE_API_URL: https://your-tenant.cubecloud.dev
+      CUBE_API_KEY: ${{ secrets.CUBE_API_KEY }}
+      DEPLOYMENT_ID: ${{ vars.CUBE_DEPLOYMENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Cube CLI
+        run: curl -fsSL https://raw.githubusercontent.com/cube-js/cube/master/install-cli.sh | sh
+
+      # The dbt project does not need to be here. Only its manifest does.
+      - uses: actions/download-artifact@v4
+        with:
+          name: dbt-manifest
+          path: /tmp
+
+      - run: cube dbt generate "$DEPLOYMENT_ID" --manifest /tmp/manifest.json --out .
+
+      - name: Commit the regenerated cubes
+        run: |
+          # The CLI writes only under the Path setting (or --output-path), so `-A`
+          # avoids hard-coding it here.
+          git add -A
+          git diff --cached --quiet && echo "no changes" && exit 0
+          git -c user.name=ci -c user.email=ci@example.com \
+            commit -m "chore: regenerate dbt cubes"
+          git push
+```
+
+To check a pull request instead of committing to it, add `--check`. It compares
+the generated cubes with the files under `--out` and exits non-zero if any is
+missing or different, without writing:
+
+<Tabs>
+
+<Tab title="CLI">
+
+```bash
+cube dbt generate "$DEPLOYMENT_ID" --manifest /tmp/manifest.json --out . --check
+```
+
+</Tab>
+
+<Tab title="API">
+
+Send `"output": "files"` in the [`dbt-sync`
+request](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment), [poll the
+sync](/api-reference/dbt-sync/get-the-status-of-a-dbt-sync) until its status is
+`COMPLETED`, then [read the
+files](/api-reference/dbt-sync/get-the-files-generated-by-a-dbt-sync-that-did-not-commit-them).
+Each item has a project-relative `path` and its `content`; compare them with
+your files. Cube keeps them for an hour after the sync finishes.
+
+</Tab>
+
+</Tabs>
+
+Neither `--check` nor a write removes the cube of a dbt model you deleted. Delete
+that file yourself.
+
+## Sync on every push {#trigger-on-every-push}
+
+Add a webhook to your dbt repository so that every push to the tracked branch
+starts a sync. Cube accepts push webhooks from GitHub and GitLab.
+
+<Steps>
+
+<Step title="Generate a signing secret">
+
+In the dbt project card, expand **Automated sync webhook** and click **Generate
+webhook secret**. Copy the **Signing secret** now: it isn't shown again.
+**Regenerate secret** replaces it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/automated-sync-webhook-light.png" alt="Automated sync webhook section of the dbt project card with the Callback URL and the Regenerate secret button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/automated-sync-webhook-dark.png" alt="Automated sync webhook section of the dbt project card with the Callback URL and the Regenerate secret button" />
+</Frame>
+
+</Step>
+
+<Step title="Add the webhook on your Git host">
+
+In your repository's webhook settings, add a webhook with the **Callback URL**
+from the card and the signing secret. Set the content type to
+`application/json`, and send push events.
+
+</Step>
+
+</Steps>
+
+Only pushes to the tracked branch start a sync: **Branch (optional)** in the card,
+or the repository's default branch. Cube ignores branch deletions and repeated
+deliveries of the same push. Each sync clones the branch as it is when the sync
+runs.
+
+### Skip unchanged webhook syncs
+
+Pushes that change no cubes, such as edits to a README or to an unselected
+model, don't create a review branch or send an email. Cube still parses the
+project and converts the models, then compares the generated files in the output
+folder with your Cube data model's default branch. Any added, changed or deleted
+file creates a review branch and sends the review email. If nothing changed, the
+sync shows as **Completed** in the sync history, without a branch.
+
+Until you merge a review branch, its changes aren't on the default branch, so
+each later webhook sync creates another branch and email.
+
+To get a review branch for every push, expand **Review notifications** in the
+dbt project card, clear **Skip unchanged webhook syncs**, and click **Save dbt
+settings**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/skip-unchanged-webhook-syncs-light.png" alt="Review notifications section of the dbt project card with the Notification emails field and Skip unchanged webhook syncs checked" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/skip-unchanged-webhook-syncs-dark.png" alt="Review notifications section of the dbt project card with the Notification emails field and Skip unchanged webhook syncs checked" />
+</Frame>
+
+The option applies only to webhook syncs. Syncs from `cube dbt sync`, the API or
+Analytics Chat always create a review branch.
+
+## Ask the agent to sync {#trigger-from-analytics-chat}
+
+In [Analytics Chat](/docs/explore-analyze/analytics-chat), ask the agent to
+"check for dbt updates and pull them". It starts a sync, follows it, and
+summarizes the cubes on the review branch it creates. Ask "what happened with my
+recent dbt syncs?" to get an answer from the sync history.
+
+{/* TODO: screenshot — Analytics Chat answering "check for dbt updates and pull them" with the sync's progress and a link to the review branch */}
+
+## Review notifications
+
+Review emails tell your team when a webhook sync has changes ready, so nobody
+has to check the IDE for them. Enter the recipients in **Review notifications →
+Notification emails** in the dbt project card, separated by commas, and click
+**Save dbt settings**. Each email links to the changes on the review branch.
+Syncs you start yourself, from the CLI, the API or Analytics Chat, notify you in
+your [inbox](/docs/inbox) instead.
+
+With no recipients, Cube notifies the deployment's admins in their
+[inbox](/docs/inbox) and by email. An admin can stop the email but keep the inbox
+notification by turning off **Model syncs** in [Preferences →
+Notifications](/docs/preferences#notifications), or with the unsubscribe link in
+the email.
+
+When webhook syncs start failing, Cube emails about the first failure, with the
+error and an **Open dbt settings** button. Later failures in a row send no email,
+so a broken integration doesn't flood anyone's mailbox; the next failure after
+any successful sync emails again. The email goes to the recipients who are Cube
+users, or to the admins if none of them are. Syncs started from the IDE, the CLI,
+the API or Analytics Chat never send a failure email, because someone is already
+watching them.
+
+## Multiple dbt projects
+
+One deployment can hold cubes from several dbt projects. The dbt project card
+connects one of them, for the Git source, webhooks and the IDE. Bring
+in each other project by uploading its manifest from that project's CI, with
+its own folder and name prefix:
+
+```bash
+cube dbt sync DEPLOYMENT_ID --manifest sales/target/manifest.json \
+  --output-path model/cubes/dbt/sales --name-prefix sales_ --wait
+
+cube dbt sync DEPLOYMENT_ID --manifest finance/target/manifest.json \
+  --output-path model/cubes/dbt/finance --name-prefix finance_ --wait
+```
+
+You need both:
+
+- **A folder per project,** because a pull deletes the files in its folder that
+  aren't models of its manifest. Two projects in one folder delete each other's
+  cubes on every run.
+- **A prefix per project,** because projects often share model names such as
+  `stg_customers`, and two cubes can't have one name. Use letters, digits and
+  underscores.
+
+The folders can sit inside the saved **Path**, because a pull never touches
+subfolders of its own folder. Use the same folder and prefix on every run of a
+project: changing them leaves or renames files (see [Re-run a
+pull](/docs/integrations/dbt/generated-cubes#re-running-a-pull)).
+
+Each sync creates its own review branch, and the branches change different
+folders, so they merge in any order. The same flags work with `cube dbt
+generate` and with syncs from the Git source; in the API, they're `outputPath`
+and `namePrefix`. All projects use the deployment's default data source, so their
+tables must be reachable through it.
+
+For a complete CI job, see [dbt pull with the Cube
+CLI](/recipes/data-modeling/dbt-cli#multiple-dbt-projects).
+
+## Troubleshooting
+
+### A push to the dbt repository doesn't start a sync {#a-push-doesnt-start-a-sync}
+
+Check that:
+
+- The webhook is on the dbt repository, with the callback URL and signing secret
+  from the card, and content type `application/json`.
+- The push is to the tracked branch.
+- The Git host is GitHub or GitLab.
+
+### A webhook sync completed, but there's no review branch or email
+
+[Skip unchanged webhook syncs](#skip-unchanged-webhook-syncs) found no changes.
+Check the [sync history](/docs/integrations/dbt#review-sync-history), or run:
+
+```bash
+cube dbt history DEPLOYMENT_ID --trigger webhook
+```
+
+An unchanged sync is **Completed** with no branch. If no sync is listed, see
+[A push to the dbt repository doesn't start a sync](#a-push-doesnt-start-a-sync).
+
+If there's a branch but an admin got no email, they may have turned off **Model
+syncs** in Preferences or unsubscribed. The notification is still in their
+[inbox](/docs/inbox).
+
+### A webhook sync failed, but nobody got an email
+
+Only the first failure in a row sends an email. Check the [sync
+history](/docs/integrations/dbt#review-sync-history): if the sync before it also
+failed, no email is expected. An admin may also have turned off **Model syncs**
+in Preferences, or a recipient may have unsubscribed; the failure is still in
+their [inbox](/docs/inbox).

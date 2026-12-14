@@ -41,7 +41,7 @@ Give every dbt project its own output folder and name prefix, and pull each one 
 the manifest its own pipeline produced. A pull deletes the files directly in its output folder
 that aren't models of its manifest, so projects that share a folder delete each
 other's cubes. Cube names must be unique, so the prefix keeps models with the same name
-apart. See [Multiple dbt projects](/docs/integrations/dbt#multiple-dbt-projects) for
+apart. See [Multiple dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects) for
 details.
 
 When each project has its own repository and pipeline, add a job like this to each

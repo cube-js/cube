@@ -35,7 +35,7 @@ Cube then converts that exact manifest. It doesn't clone the dbt repository, nee
 repository credential and runs no dbt command, so the sync is faster and works with no
 dbt Git integration. `dbt parse`, `dbt compile`, `dbt run` and `dbt build` all write
 `target/manifest.json`. The deployment's saved
-[pull settings](/docs/integrations/dbt#configure-pull-settings) still apply, except
+[pull settings](/docs/integrations/dbt/pull-settings) still apply, except
 those marked **Git source only**.
 
 Each sync commits the generated cubes to a new branch, named `dbt-sync/…` unless you
@@ -66,7 +66,7 @@ cube dbt sync DEPLOYMENT_ID --manifest finance/target/manifest.json \
 ```
 
 Both flags work the same way with `dbt generate`. See
-[Multiple dbt projects](/docs/integrations/dbt#multiple-dbt-projects) for why each
+[Multiple dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects) for why each
 project needs both.
 
 ### Generate cubes without committing them
@@ -124,7 +124,7 @@ cube dbt logs DEPLOYMENT_ID SYNC_JOB_ID
 phase that failed, per-phase timings, and the manifest's counts. For an uploaded
 manifest, `stats.dbtVersion` and `stats.manifestGeneratedAt` say which dbt version
 produced it and when. With
-[Skip unchanged webhook syncs](/docs/integrations/dbt#skip-unchanged-webhook-syncs) on,
+[Skip unchanged webhook syncs](/docs/integrations/dbt/sync#skip-unchanged-webhook-syncs) on,
 a webhook sync that changes no cubes is listed as `COMPLETED` with an empty branch.
 
 To put the timeline in the CI log of a failed job, print it when the sync fails. A

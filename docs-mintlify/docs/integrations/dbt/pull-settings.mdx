@@ -1,0 +1,325 @@
+---
+title: Pull settings
+description: Choose where dbt pull writes cubes, how it names them, and how it finds primary keys, column types, metrics and visibility in your dbt project.
+---
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+Pull settings decide what every [dbt pull](/docs/integrations/dbt) generates: the
+folder and names of the cube files, which models are pulled, and how the pull
+finds primary keys, column types, measures and visibility. They also hold what a
+pull from your dbt repository needs to run dbt: environment variables and the
+dbt Core version.
+
+The settings apply to pulls from both [sources](/docs/integrations/dbt#how-it-works),
+the Git source and manifest uploads, except the ones marked **Git source only**.
+A manifest upload on a deployment with no dbt project connection uses the
+defaults below.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/mPshbCILKpw"
+  title="dbt Pull Demo: Environment Variables, Type Inference, Primary Keys, and Reverse Joins"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+## Change pull options
+
+Go to **Settings → Data sources**, click **Edit** on the default data source, and
+expand **dbt project (optional) → Pull options**. Change the options, then click
+**Save dbt settings**. The next pull uses them.
+
+{/* TODO: screenshot — Pull options section of the dbt project card, with Path, Name prefix, Title prefix, Model selector and the option checkboxes */}
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| **Path** | `/model/cubes/dbt` | The folder the cube files are written to. Each pull replaces the files directly in it, never in its subfolders. The default follows your data model folder, if you changed it. |
+| **Name prefix** | `dbt_` | Added to each cube's name and file name. |
+| **Title prefix** | `(dbt) ` | Added to each cube's title. |
+| **Model selector** | Empty | **Git source only.** A dbt selector, in `dbt ls --select` syntax, that limits which models are pulled, such as `tag:cube` or `marts.*`. Empty pulls all models. |
+| **Only pull marts** | Off | Pulls only the models whose path starts with **Marts folder**. |
+| **Marts folder** | `marts` | The path prefix that **Only pull marts** keeps. Shown when that option is on. |
+| **Add default count measures** | On | Adds a `count` measure to every cube, and a sum measure for numeric columns whose names suggest an amount (see [Measures](/docs/integrations/dbt/generated-cubes#measures)). |
+| **Import dbt semantic metrics** | Off | Turns supported dbt metrics into measures. See [Import dbt semantic metrics](#import-dbt-semantic-metrics). |
+| **Auto-detect primary keys from column names** | On | Marks a key column by its name when dbt declares no key. See [Primary keys](#primary-key-detection). |
+| **Primary key column suffixes** | `_id` | The name suffixes that mark a key column, comma-separated, such as `_sk, _key`. Your list replaces `_id`, so include it if you still need it. `_id` also matches a column named `id`. Shown when the option above is on. |
+| **Detect primary keys from unique + not_null tests** | On | Marks a column that has both tests as the key. |
+| **Generate joins from dbt relationships** | On | Joins cubes along dbt `relationships` tests and foreign key constraints. See [Joins](/docs/integrations/dbt/generated-cubes#joins). |
+| **Also generate reverse joins** | Off | Adds the matching `one_to_many` join to the referenced cube, so a query can start from either side. Shown when the option above is on. |
+| **Mark pulled cubes as public** | On | Turn it off to make generated cubes private unless their dbt model says otherwise. See [Cube visibility](#cube-visibility). |
+| **Infer column types from dbt catalog** | Off | **Git source only.** Reads column types from your warehouse. See [Column types](#infer-column-types-from-dbt-catalog). |
+
+The CLI and API can override **Path** and **Name prefix** for one run, to keep
+[several dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects) apart.
+
+## Primary keys {#primary-key-detection}
+
+A cube's primary key states the grain of its table, and Cube needs it to
+aggregate correctly across joins. The pull takes the key from the first of these
+that yields one:
+
+1. **dbt `primary_key` constraints**, on a column or on the model, including
+   composite keys. The pull always uses them, whatever the options say.
+2. **A `unique` and a `not_null` test on the same column**, with
+   **Detect primary keys from unique + not_null tests** on. A test with `where`,
+   `severity: warn` or a relaxed `error_if` doesn't count, because it doesn't
+   guarantee uniqueness.
+3. **The column name**, with **Auto-detect primary keys from column names** on: a
+   column that ends with one of the **Primary key column suffixes**.
+
+Only constraints can make a composite key. The other two mark one column, because
+two unique columns are two candidate keys, not one composite key. When several
+columns qualify, the pull picks the first of:
+
+1. A column named like a bare suffix, such as `id` for `_id`.
+2. The column named after the model, such as `customer_id` for `stg_customers`.
+   Layer prefixes such as `stg_`, `dim_` and `fct_` and plurals don't count.
+3. The first other candidate.
+
+When the pull goes by name, it passes over columns that dbt declares as foreign
+keys. On a one-to-one table, where the foreign key is the table's own key, it
+uses the foreign key because no other column qualifies.
+
+Separately, a column that another cube joins to becomes a key on the cube it's
+in, because Cube can't resolve the join otherwise. The cube that holds the
+foreign key gets no key from the join.
+
+To key a cube on something the pull wouldn't guess, declare it in dbt. A
+constraint needs an [enforced model
+contract](https://docs.getdbt.com/reference/resource-configs/contract), which
+needs a `data_type` on every column. Your warehouse doesn't have to enforce the
+key:
+
+```yaml
+models:
+  - name: dim_accounts
+    config:
+      contract:
+        enforced: true
+    constraints:
+      - type: primary_key
+        columns: [account_sk, valid_from]
+    columns:
+      - name: account_sk
+        data_type: varchar
+      - name: valid_from
+        data_type: timestamp
+      # …every other column of the model needs a data_type too
+```
+
+Without contracts, add `unique` and `not_null` tests to the key column.
+
+The pull uses a constraint whole or not at all. If it names a column that the
+model's `columns:` block doesn't list, the pull ignores the constraint and falls
+back to tests and names, rather than generate a narrower grain.
+
+A cube in a join that ends up with no key still gets a file, but it doesn't work:
+
+- If the cube has a `count`, `sum`, `avg` or `number` measure, including the
+  default `count`, the data model fails to compile with `primary key for '<cube>'
+  is required when join is defined in order to make aggregates work properly`.
+- Otherwise, the join is dropped, and a query across both cubes fails with
+  `Can't find join path to join '<cube>', '<cube>'`.
+
+To see what the pull chose, open the generated file: each key is a dimension with
+`primary_key: true`.
+
+## Column types {#infer-column-types-from-dbt-catalog}
+
+<Warning>
+
+**Infer column types from dbt catalog** is in preview, and its behavior may
+still change. If you run into issues, reach out to the
+[Cube support team](/admin/account-billing/support).
+
+</Warning>
+
+Each dimension's type comes from the first of these that gives one:
+
+1. The column's `data_type` in your dbt YAML.
+2. The warehouse type from dbt's `catalog.json`, with
+   **Infer column types from dbt catalog** on.
+3. A `time` dimension that a dbt semantic model declares on the column.
+4. The column name, such as `created_at` for `time` or `*_id` for `number`.
+
+Without declared types, names are a guess. Declare a `data_type`, or turn on
+**Infer column types from dbt catalog** to get the real types without declaring
+them.
+
+With the option on, a pull from the Git source also runs `dbt docs generate`,
+which reads column types from the warehouse:
+
+- **It connects to your warehouse,** unlike the rest of the pull, so the models
+  must be built.
+- **It works on Snowflake, Amazon Redshift, PostgreSQL and ClickHouse.** On other
+  warehouses, the pull skips it.
+- **It never fails the pull.** If the catalog can't be generated or read, the
+  pull continues with declared and name-based types.
+
+A manifest upload runs no dbt, so it can't read the catalog. Declare
+`data_type` in dbt for those pulls.
+
+## Import dbt semantic metrics
+
+Turn on **Import dbt semantic metrics** to bring metrics you defined in dbt into
+Cube as measures, so you don't define them twice. Each metric becomes a measure
+on the cube of its semantic model's dbt model, with the metric's name and
+description:
+
+```yaml
+cubes:
+  - name: dbt_orders
+    measures:
+      - name: revenue
+        type: sum
+        sql: "{CUBE}.amount"
+        description: Total order amount
+```
+
+The pull imports a metric only if Cube can reproduce it exactly:
+
+- It's a `simple` metric over one semantic model.
+- Its aggregation is `sum`, `average`, `min`, `max` or `count_distinct` over one
+  column of the model, or `count` with `expr: 1`. The column must be listed in
+  the model's `columns:`.
+- It has no `filter`, time granularity, null filling, time spine join or
+  aggregation modifiers such as `non_additive_dimension`.
+- Its name is a valid Cube member name, and no column or other metric of the
+  model has it.
+
+The pull skips any other metric. A metric that dbt marks private,
+or that is built on a hidden column, gets `public: false`. A metric replaces a
+default measure with the same name.
+
+If a metric that an earlier pull imported can no longer be imported, the pull
+stops before writing any files, so a measure that dashboards use doesn't
+disappear. Its error lists the metrics. Make them importable in dbt, or delete
+their measures from the generated files, then pull again.
+
+## Cube visibility
+
+Generated cubes are [public](/reference/data-modeling/cube#public) by default.
+Hide the ones consumers shouldn't query, such as raw or staging models, in dbt or
+for the whole pull. Both survive every pull.
+
+**In dbt,** set `public` under `meta.cube` on a model or a column:
+
+```yaml
+models:
+  - name: raw_orders
+    config:
+      meta:
+        cube:
+          public: false
+
+  - name: dim_customers
+    columns:
+      - name: customer_email
+        config:
+          meta:
+            cube:
+              public: false
+```
+
+- On a model, it sets the cube's `public`.
+- On a column, it hides the column's dimension and its sum measure. The cube's
+  `count` measure stays visible.
+- A top-level `meta:` works too. If both are set, `config.meta` wins. A column's
+  `config:` block needs dbt Core 1.10 or later.
+- Use a boolean. The strings `"true"` and `"false"`, in any case, work too; the
+  pull ignores any other value.
+
+**For the whole pull,** turn off **Mark pulled cubes as public**. Every generated
+cube is then private unless its dbt model sets `meta.cube.public`, including
+models added to dbt later. Expose selected models with `public: true`. The option
+sets only the cube's `public`, not its members'.
+
+A common pattern is to keep the generated cubes private and expose them through
+[views](/reference/data-modeling/view), which can include members of private
+cubes. A cube that [`extends`](/reference/data-modeling/cube#extends) a private
+generated cube is private too, so set `public: true` on it to expose it.
+
+<Warning>
+
+A view doesn't inherit member visibility. A column hidden with
+`meta.cube.public: false` is queryable again through a view that includes it, for
+example with `includes: "*"`. Use
+[`excludes`](/reference/data-modeling/view#includes-and-excludes) to keep it out
+of the view.
+
+</Warning>
+
+## Pass environment variables to dbt
+
+This section applies only to the Git source: Cube runs dbt there. For a
+manifest upload, give the variables to the pipeline command that builds the
+manifest.
+
+Pass a deployment environment variable to dbt when your project reads it with
+`env_var()`, most often a token to install a private dbt package:
+
+```yaml
+packages:
+  - git: "https://x-access-token:{{ env_var('DBT_PACKAGES_TOKEN') }}@github.com/your-org/private-package.git"
+    revision: v1.0.1
+```
+
+Without the variable, `dbt deps` fails in the pull.
+
+<Steps>
+
+<Step title="Define the variable on the deployment">
+
+In **Settings → Environment variables**, add the variable, such as
+`DBT_PACKAGES_TOKEN`, if it isn't there yet.
+
+</Step>
+
+<Step title="Select it in the dbt settings">
+
+In the dbt project card, expand **Environment variables**, select the variable
+in **Variables**, and click **Save dbt settings**.
+
+{/* TODO: screenshot — Environment variables section of the dbt project card with a variable selected in the Variables picker */}
+
+</Step>
+
+</Steps>
+
+You select variables by name: their values stay on the server. The data source's
+connection variables (`CUBEJS_DB_*`) reach dbt without selecting them. Cube
+reserves a few names for the pull itself, so you can't select them:
+`DBT_SANDBOX_VERSION`, `CUBEJS_SCHEMA_PATH`, `DBT_DEFAULT_SCHEMA`,
+`DBT_PROFILES_DIR`, `DBT_PROJECT_DIR`, `DBT_TARGET_PATH`, `GIT_ASKPASS`,
+`GIT_TERMINAL_PROMPT`, `GIT_SSH_COMMAND`, `HOME` and `PATH`.
+
+If a selected variable is removed from the deployment, the pull skips it and the
+card marks it as no longer defined.
+
+## Set the dbt Core version
+
+This section applies only to the Git source. For a manifest upload,
+your pipeline's dbt version produces the manifest.
+
+A pull runs dbt Core 1.12.3 with the adapter for your warehouse. To run the
+version your dbt project is built with, set `DBT_SANDBOX_VERSION` in **Settings →
+Environment variables**:
+
+```text
+DBT_SANDBOX_VERSION=1.9.2
+```
+
+- Use an exact, stable version, such as `1.9.2`. `latest`, `1.9`, `^1.9` and
+  prereleases such as `1.9.2rc1` fail the pull at once, with an error that names
+  the variable.
+- Cube doesn't check the version against your warehouse's adapter. A version the
+  adapter doesn't support fails while dbt installs.
+- Any version other than the default is installed on every pull, which adds a
+  few minutes to each one.
