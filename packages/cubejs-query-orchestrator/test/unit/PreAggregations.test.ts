@@ -2479,6 +2479,33 @@ describe('PreAggregations', () => {
           ]);
         });
 
+        test('reads the newest tables\' records in batches', async () => {
+          let inFlight = 0;
+          let maxInFlight = 0;
+          const read = jest.spyOn(preAggregations, 'getRefreshGroupTableKeyValues').mockImplementation(async () => {
+            inFlight++;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            await new Promise(resolve => setTimeout(resolve, 1));
+            inFlight--;
+            return null;
+          });
+
+          try {
+            await preAggregations.refreshGroupPartitionStatuses(Array.from({ length: 120 }, (_, i) => ({
+              refreshGroups: inTwoGroups().refreshGroups!,
+              partitionTableName: `${partition('2024-02')}_${i}`,
+              structureVersion: 's',
+              versionEntries: [{ table_name: `${partition('2024-02')}_${i}`, content_version: 'c', structure_version: 's', last_updated_at: 1 }],
+              timezone: 'UTC',
+              preAggregationsSchema: 'stb_pre_aggregations',
+            })));
+            expect(read).toHaveBeenCalledTimes(240);
+            expect(maxInFlight).toBe(50);
+          } finally {
+            read.mockRestore();
+          }
+        });
+
         test('names no newest table for a partition with no table of its current structure', async () => {
           expect((await status()).refreshGroups.every(group => !('newestTable' in group))).toBe(true);
         });

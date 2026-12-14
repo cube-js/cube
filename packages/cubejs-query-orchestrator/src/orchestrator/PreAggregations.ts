@@ -919,20 +919,40 @@ export class PreAggregations {
       return snapshots.get(key)!;
     };
 
-    return Promise.all(partitions.map(async ({ refreshGroups, partitionTableName, structureVersion, timezone, preAggregationsSchema, versionEntries }) => {
+    const newestTables = partitions.map(({ structureVersion, versionEntries }) => {
       const [newestEntry] = R.sortBy(
         entry => -entry.last_updated_at,
         (versionEntries || []).filter(entry => entry.structure_version === structureVersion),
       );
-      const newestTable = newestEntry && PreAggregations.targetTableName(newestEntry);
+      return newestEntry ? PreAggregations.targetTableName(newestEntry) : null;
+    });
+    // One cache read per table and group: read in batches, as a request can cover thousands of them
+    const recordedKeyValues = new Map<string, unknown[] | null>();
+    const reads = R.uniq(partitions.flatMap(({ refreshGroups }, i) => {
+      const table = newestTables[i];
+      return table ? refreshGroups.map(({ id }) => JSON.stringify([table, id])) : [];
+    }));
+
+    for (const batch of R.splitEvery(PreAggregations.refreshGroupTableReadBatch, reads)) {
+      await Promise.all(batch.map(async key => {
+        const [table, id] = JSON.parse(key);
+        recordedKeyValues.set(key, await this.getRefreshGroupTableKeyValues(table, id));
+      }));
+    }
+
+    return Promise.all(partitions.map(async ({ refreshGroups, partitionTableName, structureVersion, timezone, preAggregationsSchema }, i) => {
+      const newestTable = newestTables[i];
       const groups = await Promise.all(refreshGroups.map(async refreshGroup => {
         const { id } = refreshGroup;
-        const [indexed, newestKeyValues] = await Promise.all([
-          snapshotOf({ refreshGroup, timezone, preAggregationsSchema }),
-          newestTable ? this.getRefreshGroupTableKeyValues(newestTable, id) : null,
-        ]);
+        const indexed = await snapshotOf({ refreshGroup, timezone, preAggregationsSchema });
         const entry = indexed?.byPartition.get(partitionTableName);
-        return { id, snapshot: indexed?.snapshot || null, entry, table: entry?.table || null, newestKeyValues };
+        return {
+          id,
+          snapshot: indexed?.snapshot || null,
+          entry,
+          table: entry?.table || null,
+          newestKeyValues: newestTable ? recordedKeyValues.get(JSON.stringify([newestTable, id])) : null,
+        };
       }));
 
       const [first] = groups;
@@ -1738,6 +1758,9 @@ export class PreAggregations {
   public static preAggregationQueryCacheKey(preAggregation: PreAggregationDescription) {
     return preAggregation.tableName;
   }
+
+  /** How many records of tables' refresh group values a status request reads at once */
+  protected static refreshGroupTableReadBatch = 50;
 
   public static targetTableName(versionEntry: VersionEntry | VersionEntryPattern): string {
     if (versionEntry.naming_version === 2) {
