@@ -8,8 +8,8 @@ Admins can certify a workbook to show that the company trusts it. Everyone
 sees a marker on certified content, with who certified it and when, and finds
 it first in search. Certification doesn't change who can open or edit the
 workbook. To keep certifications current, admins can
-[review every certified dashboard][self-reviewing] of a deployment in one
-place, with their viewers and whether a data model change broke them.
+[review the certified dashboards][self-reviewing] of a deployment in one place,
+with their viewers and whether a data model change broke them.
 
 A dashboard is the published version of a [workbook][ref-workbooks], so
 certifying a workbook also certifies its dashboard.
@@ -161,8 +161,8 @@ deprecate a certified item".
 
 ## Reviewing certified dashboards and workbooks
 
-To see everything your company vouches for in a deployment, go to **Admin →
-Certified content**, pick the deployment at the top, and open the **Dashboards
+To see the certified content of a deployment, go to **Admin → Certified
+content**, pick the deployment at the top, and open the **Dashboards
 and workbooks** tab. Use it to find certified dashboards that nobody opens
 anymore or that a data model change broke, and to remove certifications that
 no longer hold. Only admins can open this page. Its other tab, **Queries**,
@@ -200,8 +200,8 @@ Search by name, or narrow the list with the **Location** filter and the
 **Status** filter, which offers **Valid** and **Broken**.
 
 To take a certification back, select **Remove certification** in the row's ⋯
-menu. The row leaves the list. **Undo** in the notification certifies the
-workbook again, in your name and with today's date.
+menu. **Undo** in the notification certifies the workbook again, in your name
+and with today's date.
 
 ### Broken dashboards and workbooks
 
@@ -216,8 +216,8 @@ branch (see [Comparing a branch with production][ref-content-validator-branch]).
 A workbook is **Broken** when one of its reports uses a member or a view that
 the data model no longer has. Cube checks both the draft reports in the
 workbook and the charts on its published dashboard, which keep their own copy
-until the dashboard is published again. Hover **Broken** to see the missing
-member. A member hidden with [`public: false`][ref-cube-public] still exists,
+until the dashboard is published again. Hover **Broken** to see what's
+missing. A member hidden with [`public: false`][ref-cube-public] still exists,
 so it doesn't make a workbook broken.
 
 To fix a broken workbook, select **Open Content Validator** in the row's ⋯
@@ -229,13 +229,15 @@ there only if you can open the
 
 **Not checked** means Cube couldn't check the workbook. Hover it to see why:
 
-- A chart's query can't be read, such as an
-  [advanced semantic query][ref-advanced-queries]. Open the dashboard and check
-  that chart yourself. If something else in the workbook is broken, the row
-  shows **Broken** instead.
+- A report's query can't be read, such as an
+  [advanced semantic query][ref-advanced-queries]. Open that report in the
+  workbook, or its chart on the dashboard, and check it yourself. If something
+  else in the workbook is broken, the row shows **Broken** instead.
 - The data model on the production branch doesn't compile or can't be loaded.
   Then every row is **Not checked**, and an alert above the table says why.
   Click **Open the data model** in the alert to fix the model.
+
+{/* TODO: screenshot — Certified content, Dashboards and workbooks tab with every row Not checked and the data model alert with Open the data model */}
 
 The **Queries** tab finds broken certified queries too (see
 [Finding broken and unused certified queries][ref-broken-queries]).
