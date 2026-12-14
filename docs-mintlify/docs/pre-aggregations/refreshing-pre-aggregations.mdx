@@ -171,11 +171,14 @@ with the segment added, such as `_DB_PORT` and `_DB_SSL`, and driver-specific
 ones such as `CUBEJS_PRE_AGGREGATIONS_JDBC_URL`,
 `CUBEJS_PRE_AGGREGATIONS_AWS_REGION` or the export bucket variables. It always
 uses the data source's driver, so `CUBEJS_PRE_AGGREGATIONS_DB_TYPE` doesn't
-change the driver, though it still turns on the dedicated connection. A build is still cancelled at `CUBEJS_DB_QUERY_TIMEOUT`. With the
-Athena, BigQuery, ClickHouse, Dremio, Pinot, Postgres, Presto, Redshift,
-Snowflake and Trino drivers, it's cancelled sooner if
-`CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` is lower. Both default to `10m`, so
-to let builds run longer, raise both.
+change the driver.
+
+Over the dedicated connection, a build is still cancelled at
+`CUBEJS_DB_QUERY_TIMEOUT`. With the Athena, BigQuery, ClickHouse, Dremio, Pinot,
+Postgres, Presto, Redshift, Snowflake and Trino drivers, it's cancelled sooner
+if `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`
+(`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` for a named data source)
+is lower. Both default to `10m`, so to let builds run longer, raise both.
 
 Cube runs the build queries over the dedicated connection. It still runs
 [`refresh_key`][ref-refresh-strategy] and build range queries over the data

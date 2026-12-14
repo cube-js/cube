@@ -142,7 +142,8 @@ environment][ref-environments-dev] of the branch you have open.
   variables][ref-env-vars-page] page.
 - If pre-aggregations are built with [separate
   credentials][ref-pre-aggregations-credentials], a build is cancelled at the
-  query timeout. With the same drivers, a lower
+  query timeout. With the Athena, BigQuery, ClickHouse, Dremio, Pinot,
+  Postgres, Presto, Redshift, Snowflake and Trino drivers, a lower
   `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` cancels it sooner. For a named data
   source, that variable is `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`.
   It defaults to `10m`, and this section doesn't manage it. To let such a build run longer, raise
