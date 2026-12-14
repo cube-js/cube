@@ -355,7 +355,20 @@ A primary key dimension isn't [public][ref-dimension-public] unless you set
   read it through one of the paths, and some values are wrong. This also
   applies when the paths are spelled out in member `sql` or in the `join_path`
   of a [view][ref-views]. To join the cube once per path, give the joins an
-  [`alias`](#alias), and reference the cube's members through it.
+  [`alias`](#alias), and reference the cube's members through it, or set
+  [`CUBEJS_TESSERACT_JOIN_PATH_INSTANCES`][ref-env-join-path-instances] to
+  `true`. Then a reference in member `sql` or a view's `join_path` that names
+  two or more cubes, such as `{a.b.c.name}` or `{b.c.name}` inside `a`, joins a
+  copy of the cube for that path, as if each join along it had an alias. A
+  reference that names a single cube, such as `{c.name}`, still means the cube
+  itself, and so does a reference in which a cube is not joined directly to the
+  one before it. A copy and the cube itself are joined separately, so a member a
+  view defines itself should be built from the view's own members. A
+  pre-aggregation of `a` that lists `b.name` also serves the copy of `b` on the
+  path `a.b`, unless the query reads `b` itself too. Access policies don't reach
+  such copies yet: a query that reads a cube with an
+  [access policy][ref-access-policies] through a view's join path of two or more
+  cubes, or through another cube's member, is denied.
 - [Pre-aggregations][ref-pre-aggregations] defined in a joined cube don't
   serve queries that reach it through an alias, and a `rollup_join` can't
   reference a member through an alias.
@@ -374,6 +387,7 @@ A primary key dimension isn't [public][ref-dimension-public] unless you set
 [ref-dimension-primary-key]: /reference/data-modeling/dimensions#primary_key
 [ref-access-policies]: /docs/data-modeling/data-access-policies
 [ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
+[ref-env-join-path-instances]: /reference/configuration/environment-variables#cubejs_tesseract_join_path_instances
 [ref-calendar-cubes-several-dates]: /docs/data-modeling/concepts/calendar-cubes#joining-on-several-date-columns
 [ref-views]: /reference/data-modeling/view
 [ref-sql-api]: /reference/core-data-apis/sql-api

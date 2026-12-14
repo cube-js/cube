@@ -620,6 +620,21 @@ instead.
 | --------------- | ------- |
 | `true`, `false` | `true`  |
 
+### `CUBEJS_TESSERACT_JOIN_PATH_INSTANCES`
+
+If `true`, a reference in member `sql` or a view's `join_path` that names two or
+more cubes, such as `{a.b.c.name}`, joins its own copy of each cube after the
+first along that path, as if each join along it had an [`alias`][ref-join-alias].
+A query that reaches one cube through two paths then joins it twice. A reference
+that names a single cube is not affected. Turning it on changes the SQL of such
+queries and of pre-aggregations that use such references, so they are rebuilt. A
+query that reads a cube with an access policy through a view's join path of two
+or more cubes, or through another cube's member, is denied.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `false` |
+
 ### `CUBEJS_TESSERACT_MULTI_STAGE_LEAF_MERGE`
 
 If `true`, Tesseract reads a rollup once for the [multi-stage
@@ -4542,6 +4557,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-model-config-query-timeout]: /docs/data-modeling/configuration#query-timeout
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
 [ref-multi-stage-calculations]: /docs/data-modeling/measures#multi-stage-measures
+[ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-pre-aggs]: /reference/data-modeling/pre-aggregations
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
