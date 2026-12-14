@@ -233,12 +233,14 @@ cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID --value APAC
 ```
 
 For a boolean attribute, pass `true` or `false`. For a `string_array` or
-`number_array` attribute, separate the items with commas, and write a comma
-inside an item as `\,`:
+`number_array` attribute, separate the items with commas:
 
 ```bash
 cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID --value 'EMEA,APAC'
 ```
+
+To put a comma inside an item, write it as `\,`. Quote the value so that the
+shell keeps the backslash: `--value 'Paris\, France,Berlin'`.
 
 | Option | Description |
 | --- | --- |
