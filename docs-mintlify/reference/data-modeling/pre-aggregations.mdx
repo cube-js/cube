@@ -1273,8 +1273,8 @@ and time zones it refreshes (see
 and
 [`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones)).
 
-To find the partitions of a partitioned pre-aggregation, the refresh worker
-runs its build range queries against your data source. It runs them again when
+To find the partitions of a partitioned `scheduled_refresh: false`
+pre-aggregation, the refresh worker runs its build range queries against your data source. It runs them again when
 the `refresh_key` of the first or last partition in the build range changes. It
 checks those keys at most once per quarter of
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
