@@ -637,9 +637,11 @@ what it's for.
 
 ## Verifying the setup
 
-Save the data source's connection form, or click **Test connection** in
-**Settings → Pre-aggregation storage**. Cube tests the connection first: it
-assumes the role and shows any AWS error.
+Click **Test & create** on the data source's connection form (**Test & save**
+when you edit a data source, **Apply** in the deployment wizard), or
+**Test connection** in **Settings → Pre-aggregation storage**. Cube assumes
+the role and shows any AWS error. If the test fails, the data source form
+saves nothing.
 
 Monitoring integrations, Bedrock and the S3 export bucket have no such check.
 The connection test doesn't use the export bucket, so a role that can't read
