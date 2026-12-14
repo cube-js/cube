@@ -15,6 +15,12 @@ Authorization: Bearer <YOUR_TOKEN>
 The token can be an [API key](/admin/account-billing/api-keys) or an OAuth
 access token from Cube's OAuth flow.
 
+An API key can also be sent as `Api-Key <YOUR_API_KEY>`, as the [Generate
+Session](/reference/embed-apis/generate-session) examples do. The [dashboard
+comment endpoints](/reference/embed-apis/dashboard-comments#authentication) are
+the exception: they take an embed token instead, sent as `Embed-Token
+<YOUR_EMBED_TOKEN>`, and answer an API key with `403`.
+
 If the API key is [limited to specific deployments](/admin/account-billing/api-keys#deployment-scope),
 a request for another deployment returns `403 Forbidden`. A key with **All
 deployments** works with every deployment its owner can access. Endpoints that

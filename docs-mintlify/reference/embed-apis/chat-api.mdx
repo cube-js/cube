@@ -208,8 +208,8 @@ The token's payload carries these claims:
 - `email` (optional): the email address to store on the user.
 - `tenantId` or `tenant_id` (optional): the
   [embed tenant](/reference/embed-apis/generate-session#embed-tenant-admin-api)
-  the user belongs to, at the top level of the payload or under `u`. Without
-  it, the user belongs to the default embed tenant.
+  the user belongs to. Without it, the user belongs to the default embed
+  tenant.
 
 ```javascript
 import jwt from 'jsonwebtoken';

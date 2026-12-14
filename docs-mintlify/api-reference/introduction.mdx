@@ -191,9 +191,10 @@ Resources by entity:
 
 ## Pagination
 
-Platform API list endpoints return one page at a time: the page's `items` and a
-`pageInfo` object. To get the next page, pass the previous page's `endCursor` as
-`after`, and keep going while `hasNextPage` is `true`:
+Platform API list endpoints that take `first` and `after` return one page at a
+time: the page's `items` and a `pageInfo` object. To get the next page, pass the
+previous page's `endCursor` as `after`, and keep going while `hasNextPage` is
+`true`:
 
 ```bash
 curl \
@@ -214,9 +215,14 @@ curl \
 ```
 
 `first` sets the page size. It defaults to 100, and a value over 200 returns 200
-items. Short lists, such as a deployment's environments or the Cube versions it
-can run, return every item when you omit `first`. On an empty page, both cursors
-are `null`.
+items. Some lists, such as a deployment's environments or the Cube versions it
+can run, return every item as one page when you omit `first`, but a client that
+loops on `hasNextPage` works on every list. On an empty page, both cursors are
+`null`.
+
+A list whose reference entry has no `first` parameter, such as [List OIDC token
+configs](/api-reference/oidc-token-configs/list-oidc-token-configs), returns
+every item at once, often as a plain JSON array.
 
 The SCIM API pages with `startIndex` and `count` instead.
 
