@@ -1185,6 +1185,13 @@ describe('API Gateway', () => {
       expect(await postError('/cubejs-api/v1/load', { measures: ['Foo.bar'], dimensions: [sqlFunction] })).toStrictEqual(notAllowed('dimensions[0]'));
     });
 
+    test('rejects sub-query filters, which only access policies set', async () => {
+      expect(await postError('/cubejs-api/v1/load', {
+        measures: ['Foo.bar'],
+        subQueryFilters: [{ dimension: 'Foo.id', filter: { member: 'Foo.id', operator: 'equals', values: ['1'] } }],
+      })).toStrictEqual('subQueryFilters cannot be provided in the query');
+    });
+
     test('rejects an object-form member expression in /load segments', async () => {
       expect(await postError('/cubejs-api/v1/load', { measures: ['Foo.bar'], segments: [sqlFunction] })).toStrictEqual(notAllowed('segments[0]'));
     });

@@ -212,6 +212,25 @@ filtered by the row-level security rules of both views.
 
 </Info>
 
+### Subquery dimensions
+
+A [subquery dimension][ref-subquery-dimensions] reads a measure of another cube
+in a subquery of its own. Access policies of that cube apply inside the
+subquery, whichever cube or view the dimension is queried through:
+
+- Row-level filters restrict the rows the measure aggregates. A user who can
+  only see the orders of their tenant gets `products.total_sales` computed over
+  those orders, and `NULL` for a product with no such orders.
+- A measure the user has no member-level access to leaves the query with no
+  rows. A view that includes the dimension grants access to it, as with any
+  other member.
+- A masked measure masks the whole dimension, even when the measure is masked
+  only for some rows.
+
+A rollup pre-aggregation stores a subquery dimension computed over all rows, so
+it doesn't serve a query whose user has row-level filters on the cube the
+subquery reads.
+
 ### Data masking
 
 With data masking, you can return masked values for restricted members instead
@@ -833,6 +852,7 @@ cube(`orders`, {
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
 [ref-ref-dap-masking]: /reference/data-modeling/data-access-policies#member_masking
 [ref-ref-mask-dim]: /reference/data-modeling/dimensions#mask
+[ref-subquery-dimensions]: /docs/data-modeling/dimensions#subquery-dimensions
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-context-to-groups]: /reference/configuration/config#context_to_groups

@@ -27,6 +27,7 @@ mod pre_aggregations;
 mod propagate_subquery;
 mod rolling_window;
 mod single_cube;
+mod sub_query_filters;
 mod subquery_dimensions;
 mod subquery_in_join;
 mod subquery_join_filter;

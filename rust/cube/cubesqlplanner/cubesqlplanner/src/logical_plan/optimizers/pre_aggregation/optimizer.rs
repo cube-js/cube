@@ -2,7 +2,9 @@ use super::PreAggregationsCompiler;
 use super::*;
 use crate::logical_plan::visitor::{LogicalPlanRewriter, NodeRewriteResult};
 use crate::logical_plan::*;
-use crate::planner::collectors::{collect_cube_names_from_symbols, has_multi_stage_members};
+use crate::planner::collectors::{
+    collect_cube_names_from_symbols, collect_sub_query_dimensions, has_multi_stage_members,
+};
 use crate::planner::dimension_remap::{are_remaps_applied, has_remaps, has_remaps_for};
 use crate::planner::filter::operators::date_range::DateRangeKind;
 use crate::planner::filter::typed_filter::resolve_base_symbol;
@@ -940,6 +942,10 @@ impl PreAggregationOptimizer {
             return Ok(None);
         }
 
+        if self.reads_filtered_sub_query_dimension(schema, filters, &all_measures)? {
+            return Ok(None);
+        }
+
         if let RowGrain::RawRows(node_join) = &row_grain {
             if !self.is_raw_rows_match(node_join.as_ref(), pre_aggregation)? {
                 return Ok(None);
@@ -1347,6 +1353,44 @@ impl PreAggregationOptimizer {
                 .chain(all_measures.iter())
                 .chain(filter_members.iter()),
         )
+    }
+
+    // A rollup stores a sub-query dimension computed over all rows, so it can't
+    // serve one whose sub-query has to apply a filter of its own.
+    fn reads_filtered_sub_query_dimension(
+        &self,
+        schema: &Rc<LogicalSchema>,
+        filters: &Rc<LogicalFilter>,
+        all_measures: &Vec<Rc<MemberSymbol>>,
+    ) -> Result<bool, CubeError> {
+        let query_tools = self.query_tools.query_tools();
+        if !query_tools.has_sub_query_filters() {
+            return Ok(false);
+        }
+        let filter_members = filters
+            .dimensions_filters
+            .iter()
+            .chain(filters.time_dimensions_filters.iter())
+            .chain(filters.segments.iter())
+            .flat_map(|item| item.all_member_evaluators())
+            .collect::<Vec<_>>();
+        for member in schema
+            .dimensions
+            .iter()
+            .chain(schema.time_dimensions.iter())
+            .chain(all_measures.iter())
+            .chain(filter_members.iter())
+        {
+            for dimension in collect_sub_query_dimensions(member)? {
+                if query_tools
+                    .sub_query_filter(&dimension.full_name())
+                    .is_some()
+                {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     fn match_dimensions(

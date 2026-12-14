@@ -719,6 +719,144 @@ export class CompilerApi {
       await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
     }
 
+    const denyAccess = (cubeName: string) => {
+      query.segments = query.segments || [];
+      query.segments.push({
+        expression: () => '1 = 0',
+        cubeName,
+        name: 'rlsAccessDenied',
+      } as unknown as MemberExpression);
+      return { query, denied: true };
+    };
+
+    const evaluated = await this.evaluateMemberAccesses(memberAccesses, context, compilers);
+    if (!('rlsConstraints' in evaluated)) {
+      return denyAccess(evaluated.deniedCube);
+    }
+    const { rlsConstraints, maskedMembersSet, memberMaskFiltersMap } = evaluated;
+
+    // The sub-query of a `sub_query` dimension reads its members apart from the
+    // query: the policies of the cubes it reads apply inside it.
+    const subQueryFilters: { dimension: string; filter: any }[] = [];
+    const subQueryAccesses = await this.getQueryMembers(
+      evaluatedQuery,
+      context?.requestId,
+      'subQueryMemberAccesses',
+      sqlGenerator => sqlGenerator.collectSubQueryMemberAccesses()
+    );
+
+    for (const { dimension, accesses } of subQueryAccesses) {
+      const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers);
+      if (!('rlsConstraints' in subQuery)) {
+        return denyAccess(dimension.split('.')[0]);
+      }
+      const filter = subQuery.rlsConstraints.length > 0 ?
+        this.removeEmptyFilters({ and: subQuery.rlsConstraints }) : null;
+      if (filter) {
+        subQueryFilters.push({ dimension, filter });
+      }
+      // The sub-query aggregates the masked member, so the mask can't be
+      // rendered per row: the dimension is masked as a whole
+      if (subQuery.maskedMembersSet.size > 0) {
+        maskedMembersSet.add(dimension);
+        delete memberMaskFiltersMap[dimension];
+      }
+    }
+    // The planners key these filters and masks by the dimension's own path, so
+    // they can't tell apart the cube instances a join alias reaches
+    const restrictedSubQueryDimensions = new Set(
+      subQueryFilters.map(({ dimension }) => dimension)
+        .concat(subQueryAccesses.map(({ dimension }) => dimension).filter(d => maskedMembersSet.has(d)))
+    );
+    if (restrictedSubQueryDimensions.size > 0) {
+      const allAccesses = memberAccesses.concat(...subQueryAccesses.map(({ accesses }) => accesses));
+
+      for (const { name } of allAccesses) {
+        const resolved = cubeEvaluator.resolveMemberPath(name);
+        if (resolved?.aliased && restrictedSubQueryDimensions.has(resolved.targetPath)) {
+          throw new UserError(
+            `'${name}' reads a sub-query dimension through a join alias, which access policies of the cubes it reads don't support yet`
+          );
+        }
+      }
+    }
+
+    // If the query already constrains rows to a subset of a conditionally-masked
+    // member's row filter, every returned row would satisfy that filter anyway —
+    // so the conditional `CASE WHEN {rowFilter} THEN value ELSE mask END` is
+    // redundant and the member can be unmasked. This is evaluated against the
+    // user-supplied query filters (before the RLS filter is appended below). It
+    // also lets a conditionally-masked aggregate measure render its real value
+    // (instead of being fully masked) when the query is already scoped to the
+    // filter's rows.
+    const targetPath = (member: string) => cubeEvaluator.resolveMemberPath(member)?.targetPath || member;
+    const isNumberDimension = (member: string) => {
+      const path = targetPath(member);
+      return cubeEvaluator.isDimension(path) && cubeEvaluator.dimensionByPath(path).type === 'number';
+    };
+    // Query filters prove nothing about rows read outside them: time shifts move them,
+    // and any exclude / keepOnly directive drops them — whatever it lists, since filters
+    // on members that only reference a listed member are dropped too.
+    const memberNames = Array.from(new Set(memberAccesses.map(({ name }) => name)));
+    const readsRowsOutsideFilters = memberNames.some((member) => {
+      const path = targetPath(member);
+      if (cubeEvaluator.isMeasure(path)) {
+        const measure = cubeEvaluator.measureByPath(path);
+        return !!measure.timeShift?.length || !!measure.filter?.exclude || !!measure.filter?.keepOnly;
+      }
+      if (cubeEvaluator.isDimension(path)) {
+        const dimension = cubeEvaluator.dimensionByPath(path);
+        return !!dimension.filter?.exclude || !!dimension.filter?.keepOnly;
+      }
+      return false;
+    });
+
+    if (!readsRowsOutsideFilters) {
+      for (const member of Array.from(maskedMembersSet)) {
+        const maskFilter = memberMaskFiltersMap[member];
+        if (maskFilter && this.queryFiltersImplyFilter(query.filters || [], maskFilter, isNumberDimension)) {
+          maskedMembersSet.delete(member);
+          delete memberMaskFiltersMap[member];
+        }
+      }
+    }
+
+    const rlsFilter = rlsConstraints.length > 0
+      ? this.removeEmptyFilters({ and: rlsConstraints })
+      : null;
+    if (rlsFilter) {
+      query.filters = query.filters || [];
+      query.filters.push(rlsFilter);
+    }
+    if (maskedMembersSet.size > 0) {
+      query.maskedMembers = Array.from(maskedMembersSet).map(member => ({
+        member,
+        filter: memberMaskFiltersMap[member],
+      }));
+    }
+    if (subQueryFilters.length > 0) {
+      query.subQueryFilters = subQueryFilters;
+    }
+    return { query, denied: false };
+  }
+
+  /**
+   * Resolves the access policies for the members a query, or the sub-query of a
+   * `sub_query` dimension, reads: `deniedCube` when some member is not granted,
+   * otherwise the row constraints and the masked members.
+   */
+  protected async evaluateMemberAccesses(
+    memberAccesses: { name: string; viaView: boolean }[],
+    context: Context,
+    compilers: Compilers,
+  ): Promise<{
+    deniedCube?: string;
+    rlsConstraints: any[];
+    maskedMembersSet: Set<string>;
+    memberMaskFiltersMap: Record<string, any>;
+  } | { deniedCube: string }> {
+    const { cubeEvaluator } = compilers;
+
     // A member reached through a join alias belongs to a cube instance: the
     // policies of the cube it instantiates apply to it, and they constrain that
     // instance alone. Every other member belongs to the cube it names.
@@ -729,13 +867,7 @@ export class CompilerApi {
       // A path through joins that resolves to no cube instance can't be held
       // to the policies of the cube it reads, so it is denied
       if (!resolved?.aliased && memberName.split('.').length > 2) {
-        query.segments = query.segments || [];
-        query.segments.push({
-          expression: () => '1 = 0',
-          cubeName: memberName.split('.')[0],
-          name: 'rlsAccessDenied',
-        } as unknown as MemberExpression);
-        return { query, denied: true };
+        return { deniedCube: memberName.split('.')[0] };
       }
       const [instancePath, cubeName, policyName] = resolved?.aliased ?
         [resolved.instancePath, resolved.targetCube, resolved.targetPath] :
@@ -977,15 +1109,9 @@ export class CompilerApi {
         }
 
         if (cubeAccessDenied) {
-          query.segments = query.segments || [];
-          query.segments.push({
-            expression: () => '1 = 0',
-            // A cube reached only through an alias isn't in the join graph
-            // itself; the cube the alias is declared on is
-            cubeName: instancePath === cubeName ? cube.name : instancePath.split('.')[0],
-            name: 'rlsAccessDenied',
-          } as unknown as MemberExpression);
-          return { query, denied: true };
+          // A cube reached only through an alias isn't in the join graph
+          // itself; the cube the alias is declared on is
+          return { deniedCube: instancePath === cubeName ? cube.name : instancePath.split('.')[0] };
         }
 
         if (memberRowConstraints.length > 0) {
@@ -998,60 +1124,7 @@ export class CompilerApi {
       }
     }
 
-    // If the query already constrains rows to a subset of a conditionally-masked
-    // member's row filter, every returned row would satisfy that filter anyway —
-    // so the conditional `CASE WHEN {rowFilter} THEN value ELSE mask END` is
-    // redundant and the member can be unmasked. This is evaluated against the
-    // user-supplied query filters (before the RLS filter is appended below). It
-    // also lets a conditionally-masked aggregate measure render its real value
-    // (instead of being fully masked) when the query is already scoped to the
-    // filter's rows.
-    const targetPath = (member: string) => cubeEvaluator.resolveMemberPath(member)?.targetPath || member;
-    const isNumberDimension = (member: string) => {
-      const path = targetPath(member);
-      return cubeEvaluator.isDimension(path) && cubeEvaluator.dimensionByPath(path).type === 'number';
-    };
-    // Query filters prove nothing about rows read outside them: time shifts move them,
-    // and any exclude / keepOnly directive drops them — whatever it lists, since filters
-    // on members that only reference a listed member are dropped too.
-    const memberNames = Array.from(new Set(memberAccesses.map(({ name }) => name)));
-    const readsRowsOutsideFilters = memberNames.some((member) => {
-      const path = targetPath(member);
-      if (cubeEvaluator.isMeasure(path)) {
-        const measure = cubeEvaluator.measureByPath(path);
-        return !!measure.timeShift?.length || !!measure.filter?.exclude || !!measure.filter?.keepOnly;
-      }
-      if (cubeEvaluator.isDimension(path)) {
-        const dimension = cubeEvaluator.dimensionByPath(path);
-        return !!dimension.filter?.exclude || !!dimension.filter?.keepOnly;
-      }
-      return false;
-    });
-
-    if (!readsRowsOutsideFilters) {
-      for (const member of Array.from(maskedMembersSet)) {
-        const maskFilter = memberMaskFiltersMap[member];
-        if (maskFilter && this.queryFiltersImplyFilter(query.filters || [], maskFilter, isNumberDimension)) {
-          maskedMembersSet.delete(member);
-          delete memberMaskFiltersMap[member];
-        }
-      }
-    }
-
-    const rlsFilter = rlsConstraints.length > 0
-      ? this.removeEmptyFilters({ and: rlsConstraints })
-      : null;
-    if (rlsFilter) {
-      query.filters = query.filters || [];
-      query.filters.push(rlsFilter);
-    }
-    if (maskedMembersSet.size > 0) {
-      query.maskedMembers = Array.from(maskedMembersSet).map(member => ({
-        member,
-        filter: memberMaskFiltersMap[member],
-      }));
-    }
-    return { query, denied: false };
+    return { rlsConstraints, maskedMembersSet, memberMaskFiltersMap };
   }
 
   /**
