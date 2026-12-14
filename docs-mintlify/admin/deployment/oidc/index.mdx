@@ -265,15 +265,12 @@ applies to the agent too: with
 `cube:deployment:{deployment_id}:component:{component}`, its `sub` is
 `cube:deployment:global:component:ai_engineer`.
 
-A config can also store `cube:deployment:{deployment_id}` as its `subFormat`.
-The agent's `sub` is then `cube:deployment:global`. If you save the token config
-dialog with the default template, the console clears that value, and the agent
-switches to its own default. The **Enabled** switch doesn't change it. So
-before you save such a config in the dialog, add
-`cube:component:ai_engineer:deployment_id:global` to the trust policy of your
-[Bedrock role][ref-oidc-aws-bedrock]. The policy in the AWS guide already
-matches both. To see the stored format, find the ID of your `AWS` config, then
-get that config. `subFormat` is `null` when the config stores none.
+A config stores `cube:deployment:{deployment_id}` as its `subFormat` if it was
+set through the CLI or API, or if the config was last saved in the token config
+dialog by an earlier version of the console. The agent's `sub` is then
+`cube:deployment:global`. To find out whether yours does, find the ID of your
+`AWS` config, then get that config. `subFormat` is `null` when the config
+stores none.
 
 <Tabs>
   <Tab title="CLI">
@@ -289,16 +286,21 @@ get that config. `subFormat` is `null` when the config stores none.
   </Tab>
 </Tabs>
 
-Through the CLI or API, setting `subFormat` to `cube:deployment:{deployment_id}`
-stores it, and the agent's `sub` is then `cube:deployment:global`. To go back to
-the default, set `subFormat` to `null`.
+Saving the token config dialog with the default template clears the stored
+`subFormat`, and the agent switches to its own default. Turning the config's
+**Enabled** switch off and on doesn't clear it. Before you save such a config in
+the dialog, update the trust policy of your [Bedrock role][ref-oidc-aws-bedrock].
+Add `cube:component:ai_engineer:deployment_id:global` to it, or use the policy
+in the AWS guide, which matches both.
 
-To change the format from the command line or the API, set `subFormat`:
+To change the format from the command line or the API, set `subFormat`. To go
+back to the default, set it to `null`:
 
 <Tabs>
   <Tab title="CLI">
     ```bash
     cube oidc update CONFIG_ID --data '{"subFormat": "cube:deployment:{deployment_id}:component:{component}"}'
+    cube oidc update CONFIG_ID --data '{"subFormat": null}'
     ```
 
     See [`oidc update`][ref-cli-oidc-update].
