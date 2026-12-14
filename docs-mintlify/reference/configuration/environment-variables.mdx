@@ -424,6 +424,10 @@ option][ref-config-jwt] takes precedence over it.
 These variables configure how Cube compiles the data model and plans the SQL
 for its queries.
 
+The `CUBEJS_ACCESS_POLICY_MASK_*` variables apply to members of type `string`,
+`number`, `boolean` and `time`. Masked members of other types, e.g., `count` or
+`sum` measures, return `NULL`.
+
 ### `CUBEJS_ACCESS_POLICY_MASK_BOOLEAN`
 
 The value a `boolean` member returns when an [access policy][ref-access-policies]
@@ -447,8 +451,7 @@ SQL as is, so it must be a valid SQL expression.
 ### `CUBEJS_ACCESS_POLICY_MASK_STRING`
 
 The value a `string` member returns when an [access policy][ref-access-policies]
-masks it and the member has no `mask` of its own. Members of types other than
-`string`, `number`, `boolean` and `time`, e.g., `count` measures, return `NULL`.
+masks it and the member has no `mask` of its own.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -805,7 +808,8 @@ doesn't know about, such as one `driver_factory` serves that no cube uses yet.
 
 If `true`, Cube orders the columns of a pre-aggregation's source table by their
 position in the table when it reads them from the data source. If `false`, the
-order is up to the data source.
+order is up to the data source. It applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
+`PRE_AGGREGATIONS_` form.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -894,7 +898,8 @@ The port of the data source.
 
 If `true`, pre-aggregations keep the precision and scale of `decimal(p, s)`
 columns in Cube Store. If `false`, Cube Store stores them as generic `decimal`
-columns.
+columns. It applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
+`PRE_AGGREGATIONS_` form.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -904,7 +909,8 @@ columns.
 
 The number of rows Cube buffers when it streams a query's result from the data
 source, e.g., for the [SQL API's streaming][ref-sql-api-streaming]. ClickHouse,
-Microsoft SQL Server and Pinot also fetch rows in pages of this size.
+Microsoft SQL Server and Pinot also fetch rows in pages of this size. It applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
+`PRE_AGGREGATIONS_` form.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -1095,7 +1101,8 @@ for how to configure it.
 
 If `true`, Cube adds a `trace_id` SQL comment, with the identifier of the API
 request, to the queries it sends to data sources. See [Query
-tracing][ref-query-tracing].
+tracing][ref-query-tracing]. It applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
+`PRE_AGGREGATIONS_` form.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -4280,10 +4287,11 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 - [`CUBEJS_DB_SSL_KEY`](#cubejs_db_ssl_key) accepts only keys that start with
   `-----BEGIN RSA PRIVATE KEY-----` or `-----BEGIN EC PRIVATE KEY-----`, inline
   or in a file. Convert a PKCS#8 key (`-----BEGIN PRIVATE KEY-----`) with
-  `openssl pkey -in key.pem -traditional`. Inline certificates in
+  `openssl pkey -in key.pem -traditional`. Certificates in
   [`CUBEJS_DB_SSL_CA`](#cubejs_db_ssl_ca) and
-  [`CUBEJS_DB_SSL_CERT`](#cubejs_db_ssl_cert) must start with
-  `-----BEGIN CERTIFICATE-----`.
+  [`CUBEJS_DB_SSL_CERT`](#cubejs_db_ssl_cert), inline or in a file, must start
+  with `-----BEGIN CERTIFICATE-----`. Remove any lines before it, such as
+  `Bag Attributes` headers.
 - Cube reads a `CUBEJS_DB_SSL_*` value as a file path only when it includes a
   directory. Write `./ca.pem`, not `ca.pem`.
 - The SQL API takes its defaults in development mode only with
