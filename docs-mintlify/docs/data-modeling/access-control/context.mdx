@@ -113,8 +113,9 @@ signed with your own JWT, put the user's groups and attributes in the token:
 
 In Cube, a policy's `group` and `groups` match `cubeCloud.groups` only when the
 authentication integration is on. A `groups` reference in `conditions` reads
-the claim either way. In Cube Core, a request has no groups until you return
-them from [`context_to_groups`][ref-config-ctx-to-groups]. [This
+the claim either way. In Cube Core, a policy's `group` and `groups` match only
+`"*"` until you return the request's groups from
+[`context_to_groups`][ref-config-ctx-to-groups]. [This
 recipe][ref-recipe-cubecloud] shows the whole setup.
 
 Cube reserves `cubeCloud` for these values, so put your own claims at the top
@@ -263,7 +264,9 @@ view(`revenue`, {
 </CodeGroup>
 
 Users whose security context has `"is_finance": true` can query the view.
-Everyone else doesn't see it in the data model, and their queries to it fail.
+Everyone else doesn't see it in the data model, and their queries to it return
+no rows. In development mode, such as in Playground, the view stays listed for
+everyone, so check the policy by running a query.
 Policies can also match [groups][ref-dap-groups] and hide single members: see
 [member-level security][ref-mls].
 
@@ -424,6 +427,8 @@ To see the security context that a real request used, open the request in
 and user attributes still apply. The claims stay on for your workbooks,
 dashboards and the agent until you change them in the **Security context**
 dialog.
+
+{/* TODO: screenshot — request page header in Query History with the Open in Explore button */}
 
 In Cube Core, set the security context in [Playground][ref-playground-sec-ctx],
 which runs in development mode:
