@@ -3903,8 +3903,12 @@ maximum number of chunks that a new table's partition reads in its first
 compaction after its imports, and in each merge of its chunks before that. While imports
 run, Cube Store merges a partition's smallest chunks once this many chunks of
 at most [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows
-pile up; after the last import, a partition with more than this many chunks
-first has its smallest ones merged until it has at most this many. Larger
+pile up. After the last import, a partition with more than this many chunks
+first has its smallest ones merged, up to
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
+rows per merge, until it has at most this many. If its two smallest chunks
+together hold more rows than that, Cube Store doesn't merge them: the first
+compaction reads only the smallest chunk. Larger
 values use more memory per compaction; values below `2` are raised to `2`. Set
 it on every worker. See [compaction][ref-cubestore-compaction].
 
@@ -3921,10 +3925,10 @@ compactions have no limit on bytes. Chunks that the first compaction leaves out
 because of this cap are moved into the new partitions afterwards and compacted the
 regular way, which can split those partitions again. Lower it if these compactions
 time out: each one is cancelled after
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout). Each compaction
-still takes at least one chunk, so a value below
-[`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) doesn't make it
-smaller than one imported chunk.
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout). Keep it at least
+twice [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold). Below
+that, two imported chunks are over the cap, so Cube Store merges no chunks, and
+the first compaction reads one chunk and leaves the rest to regular compaction.
 Set it on every worker. See [partition splits][ref-cubestore-partition-splits].
 
 | Possible values                                                         | Default     |
