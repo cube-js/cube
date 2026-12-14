@@ -2312,8 +2312,8 @@ takes precedence over this variable.
 How long, in seconds, an instance waits before it touches the same
 pre-aggregation table again. It must not be greater than
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](#cubejs_touch_pre_agg_timeout), so tables in
-use are touched again before they expire. The refresh worker's renewal of
-touches doesn't wait.
+use are touched again before they expire. A refresh worker's
+[touch pass](#cubejs_drop_pre_agg_without_touch) doesn't wait.
 
 | Possible values     | Default                                                            |
 | ------------------- | ------------------------------------------------------------------ |
@@ -2338,7 +2338,8 @@ also sets how long a [refresh group][ref-refresh-groups-latest]'s record of its
 tables lasts after it was last written.
 
 Keep [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer] well below
-this timeout, so that the refresh worker renews touches before they expire.
+this timeout, so that the refresh worker's touch pass reaches tables before
+their touches expire.
 
 | Possible values     | Default |
 | ------------------- | ------- |

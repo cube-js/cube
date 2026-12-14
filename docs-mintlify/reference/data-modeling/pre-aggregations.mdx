@@ -1268,15 +1268,17 @@ other ways:
 
 A refresh worker keeps the built partitions of `scheduled_refresh: false`
 pre-aggregations from being dropped: it touches them for the security contexts
-in [`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts)
-and the time zones in
-[`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones).
-For a partitioned pre-aggregation, the refresh worker needs the build range to
-find these partitions. At most once per quarter of
-[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout),
-it checks the `refresh_key` of the first and last partition in the build range.
-When either result changes, it runs the build range queries again. Otherwise,
-it runs them once a day, or once per
+and time zones it refreshes (see
+[`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts)
+and
+[`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones)).
+
+To find the partitions of a partitioned pre-aggregation, the refresh worker
+runs its build range queries against your data source. It runs them again when
+the `refresh_key` of the first or last partition in the build range changes. It
+checks those keys at most once per quarter of
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
+Otherwise, it runs the queries once a day, or once per
 `queryCacheOptions.refreshKeyRenewalThreshold` in
 [`orchestrator_options`](/reference/configuration/config#orchestrator_options)
 if you set it.
