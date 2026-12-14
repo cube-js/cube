@@ -2251,6 +2251,38 @@ cubes:
     );
   });
 
+  test('Touch passes skip originalSql pre-aggregations of cubes without members', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+    const { refreshScheduler, serverCore } = setupScheduler({
+      repository: {
+        localPath: () => __dirname,
+        dataSchemaFiles: () => Promise.resolve([{
+          fileName: 'main.js',
+          content: `
+cube('Empty', {
+  sql: 'select * from empty',
+
+  preAggregations: {
+    main: {
+      type: 'originalSql',
+      scheduledRefresh: false
+    }
+  }
+});
+`,
+        }]),
+      },
+    });
+    const logger = jest.spyOn(serverCore, 'logger');
+
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+    await removeTouchPasses(serverCore, ctx);
+    await refreshScheduler.runScheduledRefresh(ctx, { concurrency: 1, workerIndices: [0], timezones: ['UTC'] });
+
+    expect(logger).not.toHaveBeenCalledWith('Refresh Scheduler Touch Error', expect.anything());
+  });
+
   test('Touch passes skip warm-up runs and setups that keep untouched tables', async () => {
     process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
     process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'false';

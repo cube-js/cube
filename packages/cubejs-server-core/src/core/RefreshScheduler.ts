@@ -322,6 +322,12 @@ export class RefreshScheduler {
     return { error: null, queryBody };
   }
 
+  protected cubeHasMembers(cubeEvaluator: Awaited<ReturnType<CompilerApi['getCompilers']>>['cubeEvaluator'], cube: string): boolean {
+    const cubeFromPath = cubeEvaluator.cubeFromPath(cube);
+    return Object.keys(cubeFromPath.measures || {}).length > 0 ||
+      Object.keys(cubeFromPath.dimensions || {}).length > 0;
+  }
+
   protected async baseQueryForPreAggregation(
     compilerApi: CompilerApi,
     preAggregation: PreAggregationInfo,
@@ -548,8 +554,10 @@ export class RefreshScheduler {
       const { concurrency, workerIndices } = queryingOptions;
       // Only these have tables of their own: see `baseQueryForPreAggregation`. Workers that split
       // the refresh by `workerIndices` split the touch by pre-aggregation too.
+      const { cubeEvaluator } = await compilerApi.getCompilers();
       const preAggregations = (await compilerApi.preAggregations())
-        .filter(p => p.preAggregation?.type === 'rollup' || p.preAggregation?.type === 'originalSql')
+        .filter(p => p.preAggregation?.type === 'rollup' ||
+          p.preAggregation?.type === 'originalSql' && this.cubeHasMembers(cubeEvaluator, p.cube))
         .filter(p => workerIndices.includes(
           crypto.createHash('md5').update(p.id).digest().readUInt32BE(0) % concurrency
         ));
