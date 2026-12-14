@@ -636,7 +636,7 @@ on its [type](#type).
 | `imageUrl` | The value as an image, with the value as the image URL |
 | `link` | The value as a link, with the value as the URL |
 | `type: link` with `label` | A link with `label` as its text instead of the URL, as `crm_link` in the example below |
-| `number`, `percent`, `currency` | The value as a number, a percentage or a currency amount, without the `_N` suffix. The [`currency`](#currency) parameter, which sets the currency, works only on `number` dimensions. |
+| `number`, `percent`, `currency` | The value as a number, a percentage or a currency amount. These formats take no `_N` suffix. |
 | `id` | The value as a whole number with no separators |
 
 In [workbook][ref-workbooks] tables, a `link` value renders as a link, and an
@@ -1264,12 +1264,13 @@ orders of each tier. Defaults to `false`.
 
 The dimension's [`sql`](#sql) or [`case`](#case) references measures and other
 members, not columns. The inner stage computes those measures grouped by the
-query's dimensions and by [`add_group_by`](#add_group_by). It applies the
-query's filters, as [`filter`](#filter) changes them. Each row of the cube then
+query's dimensions and applies the query's filters. Each row of the cube then
 gets the value from the inner-stage row that matches it on those dimensions.
 
-[`add_group_by`](#add_group_by) and [`filter`](#filter) take effect only with
-`multi_stage: true`. See [multi-stage calculations][ref-multi-stage] for
+With `sql`, [`add_group_by`](#add_group_by) adds dimensions to the inner stage's
+grouping, and [`filter`](#filter) changes its filters. Both take effect only
+with `multi_stage: true`. A dimension with `case` fails validation with either
+of them. See [multi-stage calculations][ref-multi-stage] for
 multi-stage measures.
 
 <CodeGroup>
@@ -1370,12 +1371,14 @@ The dimensions that the inner stage of a [multi-stage](#multi_stage) dimension
 groups by, on top of the query's dimensions. They set what the dimension's value
 is computed for: with `customer_id`, the tier above is computed for each
 customer. Without `add_group_by`, the inner stage groups only by the query's
-dimensions.
+dimensions. It needs the dimension's [`sql`](#sql): a dimension with `case`
+can't have it.
 
 ### `filter`
 
 Changes the filters that the inner stage of a [multi-stage](#multi_stage)
 dimension gets from the query. By default, it gets every filter of the query.
+It needs the dimension's [`sql`](#sql): a dimension with `case` can't have it.
 
 | Key | Description |
 |---|---|
