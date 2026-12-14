@@ -78,8 +78,9 @@ the AI chat and the rest. You can hide most of it in three layers:
   `showWorkbookBackButton=false`.
 - **For every embed in your account**, under **Admin → Embed → Settings**.
 
-Export works the other way: it stays hidden until you pass `allowExport=true` in
-the iframe URL. [Show and hide features](/embedding/iframe/feature-visibility)
+Export works the other way: chart, dashboard, and report downloads stay hidden
+until you pass `allowExport=true` in the iframe URL. AI chat answers can be
+downloaded without it, while **Allow data downloads** is on. [Show and hide features](/embedding/iframe/feature-visibility)
 lists every switch in each layer and explains which layer to use.
 
 The workbook below shows the controls you are most likely to hide: the back
@@ -320,14 +321,15 @@ on your page, must include these permissions for Creator Mode to work:
   the user clicks **Save** or **Rename**, nothing is sent, and the dialog stays
   open with no error. The browser console logs `Blocked form submission …
   'allow-forms' permission is not set`.
-- `allow-downloads` is required only if you pass `allowExport=true`. See
+- `allow-downloads` is required for every download: chart, dashboard, and
+  report downloads with `allowExport=true`, and AI chat answers, which need no
+  `allowExport`. See
   [Downloads in a sandboxed
   iframe](/embedding/iframe/dashboards#sandboxed-iframe-downloads).
 
 App builders that render your embed in their own iframe component may sandbox
 it for you. In Retool, for example, the IFrame component's permissions decide
-whether form submissions and downloads are allowed. Allow form submissions, and
-also downloads if you pass `allowExport=true`.
+whether form submissions and downloads are allowed. Allow both.
 
 [ref-generate-session-api]: /api-reference/embed/generate-an-embed-session
 [ref-user-groups]: /admin/users-and-permissions/user-groups

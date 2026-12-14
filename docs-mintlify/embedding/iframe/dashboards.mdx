@@ -147,7 +147,7 @@ page](/docs/explore-analyze/apps/components#filters-from-the-embedding-page).
 ## Allow chart and dashboard export {#allow-csv-export}
 
 To let viewers download charts and the dashboard, add `allowExport=true` to the
-embed URL. Without it, an embedded dashboard has no download action:
+embed URL. Without it, the charts and the dashboard have no download action:
 
 ```text
 https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&allowExport=true
@@ -176,9 +176,11 @@ https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sess
 It does nothing without `allowExport=true`. On a published-dashboard embed,
 which has no header, `showDashboardHeader=false` doesn't hide this button.
 
-Inside an embed, `allowExport` decides whether download actions appear, not
-the viewer's Cube role. The account-wide **Allow data downloads** switch
-outranks it: see [Restricting data
+Inside an embed, `allowExport` decides whether chart and dashboard download
+actions appear, not the viewer's Cube role. It doesn't cover the AI chat:
+viewers can download and copy the results of a chat answer without it. The
+account-wide **Allow data downloads** switch outranks `allowExport`, and turning
+it off also removes chat answer downloads: see [Restricting data
 downloads](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
 
 A chart's CSV holds the rows the chart has already loaded, and downloading it

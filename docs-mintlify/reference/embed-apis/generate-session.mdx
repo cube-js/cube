@@ -62,7 +62,7 @@ full request and response schemas.
 | `securityContext` | object | No | Security context for the user's Cube queries. It's saved on the user: an object replaces the saved one, `{}` clears it, and omitting the field keeps it. |
 | `settings` | object | No | Overrides for what the user can see and do in every embed opened with this session. See [Session settings](#session-settings). |
 | `branchName` | string | No | Deployment branch this session queries. Omit it to query production. See [Branch selection](#branch-selection). |
-| `embedTheme` | object | No | Appearance of the embedded app for this session. Each call sets it anew, so a session without it uses the default theme. See [App customization][ref-app-customization]. |
+| `embedTheme` | object | No | Colors of the AI chat. Cube keeps them for the user until the next Generate Session call for that user. A call without `embedTheme` resets them to the defaults. See [Set AI chat colors for a user][ref-app-customization]. |
 
 <Info>
 
@@ -115,6 +115,7 @@ token][ref-api-session-token] for the full reference.
 | `400` | The body is invalid: `deploymentId` is missing, both or neither of `externalId` and `internalId` are passed, `externalId` isn't lowercase and trimmed, a field isn't allowed with `internalId`, or the branch isn't being served. |
 | `400` | A name in `groups`, `tenantGroups` or `userAttributes` doesn't exist, or a value doesn't match its attribute's type. |
 | `400` | `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`, a name is passed twice in `userAttributes` or `tenantGroupDefinitions`, a group definition's name starts with `system:`, or `embedTenantName` doesn't match its pattern. |
+| `400` | A switch in `settings` is neither `true`, `false` nor `null`. |
 | `401` | The API key is missing or invalid. |
 | `403` | Embedding isn't enabled for your account, the API key doesn't belong to an admin, is scoped to deployments that don't include `deploymentId` or is limited to endpoints that don't include Generate Session, or `creatorMode` is `true` and Creator Mode isn't activated for your account. |
 | `404` | `branchName` isn't a branch of the deployment, no Cube user has the `internalId` username, or `publicDashboardId` names no dashboard. |
@@ -212,7 +213,7 @@ with this session. Use it for anything that differs per customer, such as turnin
 for one of them. Omit a key to inherit its default.
 
 The switches are signed into the session token, so a viewer can't turn one back on.
-`true` or `false` overrides the inherited value for this session.
+`true` or `false` overrides the inherited value for this session. `null` counts as omitted.
 
 ```json
 {
