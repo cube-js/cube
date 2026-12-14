@@ -274,7 +274,16 @@
               "docs/integrations/snowflake-semantic-views",
               "docs/integrations/databricks-metric-views",
               "docs/integrations/apache-ossie",
-              "docs/integrations/dbt",
+              {
+                "group": "dbt",
+                "root": "docs/integrations/dbt",
+                "pages": [
+                  "docs/integrations/dbt/pull-settings",
+                  "docs/integrations/dbt/generated-cubes",
+                  "docs/integrations/dbt/sync",
+                  "docs/integrations/dbt/push"
+                ]
+              },
               {
                 "group": "MCP server",
                 "root": "docs/integrations/mcp-server",
