@@ -386,12 +386,12 @@ cube(`dates`, {
 
 A query with a date range on `tickets.opened_on.date` narrows the scan by
 `opened_at` only. A filter over both dates, such as an `or` of the two, narrows
-it by both columns with the same logic. A filter on a member that stands for
-`tickets.opened_on.date`, such as a member a view includes from that alias,
+it by both columns with the same logic. A filter on a view member that resolves to
+`tickets.opened_on.date`, such as a member the view includes from that alias,
 reaches the same binding.
 
-Every step after the cube must be a join or a join alias of the cube before it.
-Otherwise, the query fails with an error that names the step. Start the path at
+Each step after the cube names a join of the cube before it: by its alias when
+it has one, otherwise by the joined cube's name. Otherwise, the query fails with an error that names the step. Start the path at
 the cube that declares the join, not at the alias. `FILTER_PARAMS.opened_on.date`
 matches no filter and always renders as `1 = 1`. A longer path that starts at
 the alias, such as `FILTER_PARAMS.opened_on.<join>.date`, fails with an error
