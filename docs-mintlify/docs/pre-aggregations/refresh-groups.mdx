@@ -24,8 +24,8 @@ group is ready for the next one.
 Define the group and its `watermark` query in a cube's
 [`refresh_groups`](/reference/data-modeling/cube#refresh_groups), and put the
 cube in it with [`refresh_group`](/reference/data-modeling/cube#refresh_group).
-Another cube joins the group as `cube_name.group_name`. The pre-aggregations of
-both cubes join the group with them.
+To put another cube in the group, set its `refresh_group` to
+`cube_name.group_name`. The pre-aggregations of both cubes are in the group too.
 
 Read the load in the cube's `sql` with
 [`WATERMARKS`](/reference/data-modeling/context-variables#watermarks), so that
@@ -143,11 +143,12 @@ the first load.
 To put a single pre-aggregation in a group, rather than every pre-aggregation of
 its cube, set the pre-aggregation's own
 [`refresh_group`](/reference/data-modeling/pre-aggregations#refresh_group).
-Do this for a rollup whose cube has a [join](/reference/data-modeling/cube#joins)
-to a cube whose SQL reads `WATERMARKS`, such as `orders`. Without its own
-`refresh_group`, a new load still rebuilds that rollup, but queries read its
-latest tables instead of the ones the group recorded. In this example, the
-`customers` cube joins `orders`, and its rollup reads `orders.count`:
+Do this for a rollup that reads, through a join, a cube whose SQL reads
+`WATERMARKS`, such as `orders`. Without its own `refresh_group`, a new load
+still rebuilds that rollup, but queries read its latest tables instead of the
+ones the group recorded. In this example, the `customers` cube has a
+[join](/reference/data-modeling/cube#joins) to `orders`, and its rollup reads
+`orders.count`:
 
 <CodeGroup>
 
@@ -356,17 +357,20 @@ time zone in `timezones`.
 
 The request needs the `jobs` [API
 scope](/reference/core-data-apis/rest-api#api-scopes), which no request has by
-default. Either set
-[`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes)
-to `meta,data,graphql,sql,jobs`, or return `jobs` from
-[`context_to_api_scopes`](/reference/configuration/config#context_to_api_scopes)
-for the security context of the token below. The variable replaces the default
-scopes rather than adding to them, so leaving out the others breaks every other
-request.
+default. Grant it only to the token that runs this schedule: put a marker such
+as `"orchestrator": true` in its security context, and return `jobs` for that
+marker from
+[`context_to_api_scopes`](/reference/configuration/config#context_to_api_scopes),
+as in [the Airflow example](/reference/orchestration-api/airflow#configuration).
+Don't add `jobs` to
+[`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes):
+that grants it to every token, including the ones in browsers.
+
 Replace `TOKEN` with a [JWT](/reference/core-data-apis/rest-api#authentication)
-for the deployment, and `https://example.cubecloudapp.dev/cubejs-api/v1` with
-the deployment's REST (JSON) API endpoint from **Settings → API credentials**
-(see [Find an environment's
+whose security context has that marker, and
+`https://example.cubecloudapp.dev/cubejs-api/v1` with the deployment's REST
+(JSON) API endpoint from **Settings → API credentials** (see [Find an
+environment's
 endpoints](/admin/deployment/environments#find-an-environments-endpoints)).
 
 <Frame>
