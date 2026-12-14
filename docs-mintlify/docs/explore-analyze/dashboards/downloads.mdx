@@ -66,8 +66,8 @@ its own [**Download** button](#download-a-single-chart).
   builder. **Default**, and a **Custom** row on **Use default**, take the
   draft's defaults.
 
-Users who can only view the workbook can download the draft they see, with the
-same permission as on the published dashboard.
+Users who can only view the workbook can download the draft they see. They need
+the **Download data** permission, as on the published dashboard.
 
 ## Download a single chart {#download-a-single-chart}
 
@@ -110,7 +110,7 @@ for example while live refresh reloads them.
 ## Choose the control values in a download {#control-values-in-a-download}
 
 Use the **Control values** row of the dashboard's **Download settings** dialog
-to make a file for other values than the ones on your screen, such as a PDF for
+to make a file with values other than the ones on your screen, such as a PDF for
 each region:
 
 - **Current**, the default: the selections you applied, including the controls
@@ -152,8 +152,7 @@ values.
 ## Print a dashboard {#print-version}
 
 Pick **PDF** and **Print version** under **Layout** to download the dashboard as
-an A4 document rather than a picture of the screen. Use it to read every tab and
-every table row up to its row limit on paper. The print version lays the
+an A4 document rather than a picture of the screen. The print version lays the
 dashboard out again:
 
 - **Controls are stated, not drawn.** Page 1 opens with the dashboard's title
@@ -165,8 +164,9 @@ dashboard out again:
   reading order: top to bottom, then left to right. That includes charts,
   tables, KPIs, text and Analysis widgets, and the widgets inside a [layout
   container][ref-layout]. A tabs container prints **every** tab, in tab order.
-- **Each tab opens with a heading** that names it, and a line with the values of
-  the controls in that tab.
+- **Each tab opens with a heading** that names it, and a line with the values
+  that apply in that tab (see [How the control values
+  read](#how-the-control-values-read)).
 - **A table prints the rows its query returned,** up to its row limit. Rows you
   loaded by [paging past the limit][ref-table-pagination] aren't printed. Its
   column headers repeat on each page, and no row is split between two pages. A

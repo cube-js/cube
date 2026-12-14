@@ -55,9 +55,10 @@ header or any open panel. Controls, tabs and a chart's **Explore** keep working.
 
 Run the presentation from the panel at the bottom of the screen:
 
-- **Pause** and **Play**: **Pause** shows the whole dashboard, and presentation
-  mode opens on it. **Play** shows the charts one at a time, each filling the
-  screen, starting at the first.
+- **Pause** and **Play**: **Pause** shows the whole dashboard. Presentation
+  mode opens on it, unless you open it from a link with `autoplay`. **Play**
+  shows the charts one at a time, each filling the screen, starting at the
+  first.
 - **First chart**, **Previous chart** and **Next chart** step through the charts
   in **Play**. Stepping by hand stops at the first and the last chart.
 - The chart number, such as `1 of 5`: type a number and press **Enter** to go to
@@ -213,9 +214,8 @@ While live refresh runs:
   chart doesn't restart it. A refresh that runs past the next one's due time
   isn't doubled: the interval starts again when it ends.
 - Every refresh uses your control selections, cross-filters and open tabs.
-- An Analysis widget is re-run once it has run. The new analysis stays in your
-  browser tab and isn't published, so other viewers keep seeing the published
-  one.
+- A re-run analysis stays in your browser tab and isn't published, so other
+  viewers keep seeing the published one.
 - In a hidden browser tab, nothing refreshes. When you show the tab again, the
   dashboard refreshes at once if a refresh came due.
 - A failed refresh shows the same error as **Refresh all charts**, and the chart

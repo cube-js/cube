@@ -437,9 +437,9 @@ laid out on screen. Pass `layout: print` with `format: pdf` —
 `{"dashboardPublicId": "abc123", "format": "pdf", "layout": "print"}` — for
 the dashboard's [print version][ref-print-version] instead: the A4 document
 **Print version** produces, with every widget at full page width, one below
-another, every tab, every row of each table, and the control selections the
-file renders with stated as one summary line in place of the controls. `print`
-is available for PDF only. Without `filters`, `timeGrains` and
+another, every tab, each table's rows up to its row limit, and the control
+selections the file renders with stated as one summary line in place of the
+controls. `print` is available for PDF only. Without `filters`, `timeGrains` and
 `memberSwitchers`, the dashboard's published defaults apply, or the draft's
 defaults for a `workbookId` export.
 
