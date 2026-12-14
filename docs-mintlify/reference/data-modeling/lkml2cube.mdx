@@ -49,7 +49,11 @@ Before you query the cubes together, fix the joins and their conditions as
 [Limitations](#limitations) describes. Without explores, the cubes have no
 joins, because LookML defines joins in explores.
 
-For example, `--printonly` prints this cube for a `users` view:
+For example, this prints the cube for a `users` view instead of writing it:
+
+```bash
+lkml2cube cubes views/users.view.lkml --printonly
+```
 
 ```yaml
 cubes:
@@ -91,8 +95,9 @@ queries fail with [`Can't find join path`][ref-cant-find-join-path].
 
 ### Options
 
-Both commands take these options. Each boolean option also has a `--no-` form,
-such as `--no-printonly`.
+Both commands take these options, except `--use-explores-name`, which only
+`views` takes. Each boolean option also has a `--no-` form, such as
+`--no-printonly`.
 
 | Option | Description | Default |
 | --- | --- | --- |
@@ -120,8 +125,13 @@ lkml2cube cubes views/users.view.lkml --parseonly
             'sql_table_name': 'public.users'}]}
 ```
 
-To set up shell completion for `lkml2cube`, run `lkml2cube --install-completion`,
-or `lkml2cube --show-completion` to print the script.
+To set up shell completion for `lkml2cube`, install it, or print the script to
+set it up yourself:
+
+```bash
+lkml2cube --install-completion
+lkml2cube --show-completion
+```
 
 ## What gets converted
 

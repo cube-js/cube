@@ -168,8 +168,9 @@ def cents_to_dollars(column: str) -> str:
   return f"{column} / 100.0"
 ```
 
-Like any other string, a filter's result is inserted in quotes unless it's a
-[`SafeString`][self-safe-string].
+Like any other string, a filter's result is inserted in quotes. To insert it
+without quotes, return a [`SafeString`][self-safe-string], or apply the `safe`
+filter after it in the template.
 
 ### `memo` decorator
 
