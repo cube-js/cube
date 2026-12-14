@@ -1004,9 +1004,10 @@ The `status` of each job is one of these:
 
 #### Jobs of stopped builds
 
-When an instance restarts, the jobs of its builds report `stalled`, or
-`orphaned` for builds that hadn't started yet, within a few minutes. Most of
-them then report `missing_partition`: trigger those jobs again.
+When an instance restarts, the jobs of its running builds report `stalled`
+within a few minutes. The jobs of builds that hadn't started yet keep reporting
+`scheduled` for about an hour, then report `orphaned`. Most of them then report
+`missing_partition`: trigger those jobs again.
 
 A stopped build can leave an incomplete table behind in two cases: it builds a
 pre-aggregation with `external: false`, or it uses the
@@ -1019,7 +1020,7 @@ The build timeout is
 [`orchestratorOptions.preAggregationsOptions.queueOptions.executionTimeout`][ref-config-orchestrator-options],
 or [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout] when it isn't set, 10
 minutes by default. So by default, the job reports `failure` 20 minutes after
-the build started.
+the table build or the row insert started.
 
 For a pre-aggregation in [refresh groups][ref-cube-refresh-groups], each status
 also has a `refreshGroupSnapshots` property for the job's partition:
