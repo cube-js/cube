@@ -283,8 +283,10 @@ JavaScript, collect them with a rest parameter, such as
 The function gets the filter's values, not its operator. It renders the same
 condition for `inDateRange` and `notInDateRange`, or for `equals` and
 `notEquals`, so use a function only for a member that every query filters with
-the same operator. For any other member, pass a column to `filter()`: Cube then renders
-the condition with the query's operator and all of its values.
+the same operator and that no measure shifts by an interval (see
+[Example with a time shift](#example-with-a-time-shift)). For any other member,
+pass a column to `filter()`: Cube then renders the condition with the query's
+operator and all of its values.
 
 ### Example with a segment
 
@@ -422,6 +424,11 @@ cube(`fiscal_calendar`, {
 ```
 
 </CodeGroup>
+
+Here, `same_date_last_year` is the same calendar date a year earlier, so the
+condition subtracts one year. Write the condition so that it covers every row
+your calendar maps the reported period to: in a retail calendar, for example,
+the shifted date is often 364 days earlier.
 
 Cube can't derive the shifted range from the column, because a calendar cube
 maps each date to its shifted date in its own table. So the plain binding never
@@ -730,8 +737,8 @@ GROUP BY 1, 2
 ### `convertTz`
 
 Use `SQL_UTILS.convertTz()` to convert a timestamp column to the query's
-[time zone][ref-query-timezone] in a dimension's `sql`. Cube already converts the
-time dimensions in the query's `timeDimensions`.
+[time zone][ref-query-timezone] in the cube's `sql` or a member's `sql`. Cube
+already converts the time dimensions in the query's `timeDimensions`.
 
 Don't query a dimension that uses `convertTz()` in `timeDimensions`: Cube
 converts it a second time, and the result is wrong. To query a column both ways,
