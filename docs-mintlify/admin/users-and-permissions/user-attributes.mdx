@@ -1,20 +1,32 @@
 ---
-title: User Attributes
-description: _Secure data access with user attributes for filtering based on individual permissions._
+title: User attributes
+description: Store a value for each user, such as their city, and use it to filter the data they see and to personalize dashboards.
 ---
 
-User attributes allow you to implement row-level security by filtering data based on user-specific values. This documentation explains how to set up and use user attributes for access control.
+A user attribute holds a value for each user, such as `city`. You define the
+attribute once, then set each user's value. Use attributes to:
 
-## Creating User Attributes
+- show each user only their rows, with an [access policy](#implementing-row-level-access-policy);
+- open a dashboard [filter or control][ref-control-defaults] on the viewer's
+  own value;
+- apply [agent rules][ref-agent-rules] to users with a given value;
+- pass a value in the [OIDC tokens][ref-oidc] Cube issues for a user.
+
+Every user also has the built-in `email` attribute, which holds their email
+address.
+
+## Create an attribute
 
 1. Go to **Admin → Attributes**.
 2. Click **Create user attribute**.
-3. Configure the attribute:
-   - Set a **Name**. It can contain only letters, numbers, and underscores.
-   - Optionally, set a **Display name**.
-   - Choose the **Type**: String, Number, Boolean, String Array, or Number Array.
-   - Optionally, add a **Description** and a **Default value**.
-4. Click **Create**.
+3. Set a **Name**, such as `city`. Access policies and dashboards refer to the
+   attribute by this name. It starts with a letter or an underscore and holds
+   only letters, numbers and underscores.
+4. Choose the **Type**: String, Number, Boolean, String Array or Number Array.
+5. Optionally, set a **Display name** for the UI, a **Description**, and a
+   **Default value**, which applies to every user who has no value of their
+   own. For an array, separate the values with commas.
+6. Click **Create**.
 
 <Frame>
   <img
@@ -29,14 +41,35 @@ User attributes allow you to implement row-level security by filtering data base
   />
 </Frame>
 
-## Setting User Attribute Values
+You can't change the name or the type later. To change them, create a new
+attribute, set its values, and update what uses the old one.
 
-User attributes can be set on a per-user basis:
+You can also create an attribute with the CLI or the API:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube attributes create --name city --type string --default-value "Los Angeles"
+```
+
+See [`attributes create`][ref-cli-create].
+
+  </Tab>
+  <Tab title="API">
+
+Send `name` and `type` to [Create user attribute][ref-api-create].
+
+  </Tab>
+</Tabs>
+
+## Set a user's value
 
 1. Go to **Admin → Users** and click the user.
 2. Find the attribute in the **User attributes** section.
-3. Enter the value, for example, `Los Angeles` for `city`. The value is saved when
-   you leave the field.
+3. Enter the value, for example, `Los Angeles` for `city`. For an array,
+   separate the values with commas. Cube saves the value when you leave the
+   field.
 
 <Frame>
   <img
@@ -51,22 +84,139 @@ User attributes can be set on a per-user basis:
   />
 </Frame>
 
-## Implementing Row-Level Access Policy
+To read a user's values from a script, use the CLI or the API. To set them,
+use the API:
 
-To filter data based on user attributes, implement an access policy in your views:
+<Tabs>
+  <Tab title="CLI">
 
-```yaml
-views:
-  - name: orders_view
-    access_policy:
-      - group: "*"  # Applies to all groups
-        row_level:
-          filters:
-            - member: customers_city
-              operator: equals
-              values: ["{ userAttributes.city }"]
+```bash
+cube attributes values get USER_ID
 ```
 
-## Effect on Queries
+See [`attributes values get`][ref-cli-values-get].
 
-When the access policy is implemented, queries will automatically be filtered based on the user's attributes. This ensures users can only access data that matches their attribute values.
+  </Tab>
+  <Tab title="API">
+
+Read values with [Get user attribute values][ref-api-values], and set them with
+[Upsert user attribute value][ref-api-upsert].
+
+  </Tab>
+</Tabs>
+
+Values can also come from outside Cube:
+
+- [Microsoft Entra ID][ref-entra-scim] can sync them through SCIM.
+- With [signed embedding][ref-signed], you pass each user's values when you
+  generate their session.
+
+## Edit or delete an attribute
+
+On **Admin → Attributes**, open an attribute's row menu:
+
+- **Edit** changes its display name, description and default value.
+- **Delete** removes the attribute from every user. Before you delete it,
+  update the access policies, dashboard controls and agent rules
+  that use it.
+
+To delete several attributes at once, check them and click **Delete**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/ccd8d8d8-1837-4976-ab98-fbf0d3793ca7/-/format/auto/-/quality/smart/attributes-list-light.png"
+    alt="User attributes page with the email system attribute and three attributes, and the row menu of the city attribute open with Edit and Delete"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/3b077a3c-4a9f-46cf-94fc-a41826f3986b/-/format/auto/-/quality/smart/attributes-list-dark.png"
+    alt="User attributes page with the email system attribute and three attributes, and the row menu of the city attribute open with Edit and Delete"
+  />
+</Frame>
+
+You can't edit or delete the `email` attribute, marked **System**.
+
+To edit an attribute from a script:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube attributes update ATTRIBUTE_ID --default-value "San Diego"
+```
+
+See [`attributes update`][ref-cli-update].
+
+  </Tab>
+  <Tab title="API">
+
+Send the fields to change to [Update user attribute][ref-api-update].
+
+  </Tab>
+</Tabs>
+
+## Filter data by attribute {#implementing-row-level-access-policy}
+
+To show each user only their rows, filter by their attribute value in an
+[access policy][ref-dap]. Reference the attribute as
+`userAttributes.<name>`. This policy shows every user only the orders from
+their city:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    access_policy:
+      - group: "*"
+        row_level:
+          filters:
+            - member: city
+              operator: equals
+              values: [ "{ userAttributes.city }" ]
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  access_policy: [
+    {
+      group: `*`,
+      row_level: {
+        filters: [
+          {
+            member: `city`,
+            operator: `equals`,
+            values: [ userAttributes.city ]
+          }
+        ]
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+Cube applies the filter to every query the user runs, including the queries
+the agent runs for them. A user with `city` set to `Los Angeles` sees only Los
+Angeles orders. See [Row-level security][ref-rls] for more examples.
+
+[ref-control-defaults]: /docs/explore-analyze/dashboards/widgets/controls#default-values
+[ref-agent-rules]: /admin/ai/rules
+[ref-oidc]: /admin/deployment/oidc#per-user-tokens
+[ref-cli-create]: /reference/cli/users-and-access#attributes-create
+[ref-cli-values-get]: /reference/cli/users-and-access#attributes-values-get
+[ref-cli-update]: /reference/cli/users-and-access#attributes-update
+[ref-api-create]: /api-reference/user-attributes/create-user-attribute
+[ref-api-update]: /api-reference/user-attributes/update-user-attribute
+[ref-api-upsert]: /api-reference/user-attribute-values/upsert-user-attribute-value
+[ref-api-values]: /api-reference/user-attribute-values/get-user-attribute-values
+[ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
+[ref-signed]: /embedding/iframe/auth/signed#user-attributes
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-rls]: /docs/data-modeling/access-control/row-level-security
