@@ -57,11 +57,8 @@ SELECT MEASURE(count)
 FROM orders;
 ```
 
-The SQL API also accepts the aggregate functions that match each measure's type.
-
 #### Aggregate functions
 
-The special `MEASURE` function works with measures of any type.
 Measure columns can also be aggregated with the following aggregate functions that
 correspond to [measure types][ref-measure-types]:
 
@@ -77,14 +74,14 @@ correspond to [measure types][ref-measure-types]:
 | [`number`](/reference/data-modeling/measures#type) | `MEASURE` or any other function from this table |
 | [`string`](/reference/data-modeling/measures#type) | `MEASURE`, `MAX`, `MIN` or `STRING_AGG` |
 | [`sum`](/reference/data-modeling/measures#type) | `MEASURE` or `SUM` |
-| [`time`](/reference/data-modeling/measures#type) | `MEASURE` or `MAX` or `MIN` |
+| [`time`](/reference/data-modeling/measures#type) | `MEASURE`, `MAX` or `MIN` |
 
 A function that doesn't match the measure type is handled in one of two ways:
 
 * On a `sum`, `avg`, `min` or `max` measure, with [query
   pushdown][ref-queries-wpd] on (the default), Cube applies the query's `SUM`,
-  `AVG`, `MIN`, `MAX` or `COUNT(DISTINCT …)` to the measure's `sql` instead of
-  the measure's own aggregation. For example, `AVG(total_amount)` on a `sum`
+  `AVG`, `MIN` or `MAX` to the measure's `sql` instead of the measure's own
+  aggregation. For example, `AVG(total_amount)` on a `sum`
   measure returns the average of the column that the measure sums, not the
   measure's value.
 * Otherwise, the query fails with a `Measure aggregation type doesn't match`
@@ -104,8 +101,7 @@ WHERE is_completed IS TRUE;
 
 ### Joins
 
-Please [refer to this page](/reference/core-data-apis/sql-api/joins) for details
-on joins.
+See [Joins](/reference/core-data-apis/sql-api/joins).
 
 
 ## Post-processing and pushdown
@@ -225,8 +221,8 @@ query pushdown or define the grouping as a dimension in your data model.
 
 ### Query pushdown
 
-Query pushdown provides a safe net for queries that can't be rewritten
-into combination of a [regular query][ref-regular-queries] and post-processing.
+Query pushdown provides a safety net for queries that can't be rewritten
+into a combination of a [regular query][ref-regular-queries] and post-processing.
 Such queries' SQL would be transpiled to target database query leveraging
 all target database capabilities for data processing.
 
@@ -260,7 +256,7 @@ To balance between SQL guarantees and OLAP requirements, Cube
 
 </Warning>
 
-To drill-down on how this works, let's consider following example data model
+To drill-down on how this works, consider the following example data model
 
 ```yaml
 cubes:
@@ -360,17 +356,13 @@ With query pushdown disabled, Cube will still use `GROUP BY` to execute such a q
 Whenever query pushdown is enabled, which is the default, such query would run as ungrouped query.
 As with REST (JSON) API such queries do not use `GROUP BY` and render measures as if those would be grouped by primary key of a cube.
 
-<Warning>
-
-If query pushdown is enabled, calculated `number`, `string` or `time` measures queried by SQL API can't use aggregation function definitions with its `sql` parameter.
-Such measures can still reference other aggregate type measures though.
-
-</Warning>
+With query pushdown on, a `number`, `string` or `time` measure queried through
+the SQL API can't call an aggregate function, such as `SUM`, in its `sql`
+parameter. It can still reference other measures, such as `{CUBE.count}`.
 
 Aggregated query must aggregate all measure columns and group by
 all dimension columns. You can use the special `MEASURE` aggregate function
-for measures of [any type][ref-measure-types]. This is quite convenient, especially
-in case you're manually writing ad-hoc queries:
+for measures of [any type][ref-measure-types]:
 
 ```sql
 SELECT
@@ -425,7 +417,7 @@ FROM (
   SELECT * FROM orders
 ) AS orders
 GROUP BY status
-ORDER BY status DESC
+ORDER BY transformed_amount DESC
 LIMIT 100;
 ```
 

@@ -101,12 +101,13 @@ the measure's type:
 | `boolean`, `string`, `time` | **Minimum of** or **Maximum of**, if Metabase offers them for the column |
 | `number` | Any of these |
 
-A function that doesn't match doesn't always fail. On a `sum`, `avg`, `min` or
-`max` measure, any function in this table runs on the measure's `sql` in place
-of the measure's own aggregation, so **Average of** on a `sum` measure charts
-an average, not the measure's value. On other measures, it fails with a
-`Measure aggregation type doesn't match` error. See [Aggregate
-functions][ref-sql-api-aggregate-functions].
+A function that doesn't match doesn't always fail. With query pushdown on (the
+default), **Sum of**, **Average of**, **Minimum of** or **Maximum of** on a
+`sum`, `avg`, `min` or `max` measure runs on the measure's `sql` in place of
+its own aggregation, so **Average of** on a `sum` measure charts an average,
+not the measure's value. Any other function that doesn't match the measure's
+type fails with a `Measure aggregation type doesn't match` error. See
+[Aggregate functions][ref-sql-api-aggregate-functions].
 
 Then pick a dimension to group by, and click **Visualize**.
 
