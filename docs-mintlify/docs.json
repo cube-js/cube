@@ -1887,6 +1887,10 @@
       "destination": "/docs/integrations/semantic-layer-sync/superset"
     },
     {
+      "source": "/admin/connect-to-data/visualization-tools/rudderstack",
+      "destination": "/reference/core-data-apis/sql-api"
+    },
+    {
       "source": "/configuration/overview",
       "destination": "/admin"
     },
