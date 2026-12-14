@@ -37,9 +37,9 @@ comparison in Explore, workbooks and dashboards. It also covers
 [embedded](/embedding/iframe/time-zones) content. A dashboard's charts and its agent use
 the same zone, so their answers about "today" match.
 
-A time dimension with [`local_time`](/reference/data-modeling/dimensions#local_time)
-set holds local time already, so its values fall into the same buckets in every
-time zone.
+A time dimension with [`local_time: true`](/reference/data-modeling/dimensions#local_time)
+already holds local time, so its time buckets and date range filters give the same
+rows in every time zone. Relative dates, such as `today`, still follow the zone.
 
 A time zone changes how dates are read, never which rows a user can see. Access still
 comes from roles and the security context.
