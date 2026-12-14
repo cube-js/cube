@@ -29,36 +29,8 @@
 // `yarn generate:open-api:spec-public`.
 import fs from 'fs';
 import path from 'path';
-import { pathToFileURL } from 'url';
 import yaml from 'js-yaml';
-
-// Page slugs in the intro table must be byte-identical to the routes Mintlify
-// generates for the OpenAPI pages, so borrow Mintlify's own slugifier instead of
-// approximating it: it drops apostrophes ("dashboard's" -> "dashboards") and
-// percent-encodes non-ASCII and "/" — a hand-rolled kebab-case would silently
-// emit 404 links. The subpath is not in @mintlify/common's `exports`, so import
-// it by file URL, and fail loudly rather than fall back to a guess.
-const SLUGIFY_PATH = path.join(
-  import.meta.dirname, '..', 'node_modules', '@mintlify', 'common', 'dist', 'slugify.js'
-);
-let mintSlugify;
-try {
-  ({ slugify: mintSlugify } = await import(pathToFileURL(SLUGIFY_PATH).href));
-} catch (err) {
-  console.error(
-    `Aborting: could not load Mintlify's slugifier from\n  ${SLUGIFY_PATH}\n` +
-      `(${err.message})\n\nRun \`yarn install\` in docs-mintlify. If the Mintlify CLI moved the\n` +
-      `file, update SLUGIFY_PATH — page links are only correct when they use Mintlify's own rules.`
-  );
-  process.exit(1);
-}
-
-// Upstream summaries arrive with typographic punctuation, which Mintlify would
-// percent-encode into the page slug (`branch’s` -> `branch%E2%80%99s`). Fold it
-// to ASCII so titles read the same and slugs stay legible.
-function normalizeTypography(s) {
-  return s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
-}
+import { normalizeTypography, operationHref } from './mintlify-slug.mjs';
 
 // Load docs-mintlify/.env (SRC_SPEC etc.) if present. A real env var or CLI arg
 // still wins, since loadEnvFile does not clobber already-set process.env keys.
@@ -119,13 +91,6 @@ function writeOrCheck(file, content) {
   console.log('Wrote', path.relative(ROOT, file));
 }
 
-// Mintlify's route slug for a tag group / operation page — its own slugifier, so
-// the intro-table links resolve to the generated pages (see SLUGIFY_PATH above).
-// The slugifier percent-encodes a comma (`%2C`), but the routes Mintlify serves
-// drop it, so strip commas first.
-function kebab(s) {
-  return mintSlugify(normalizeTypography(String(s).trim()).replace(/,/g, ''));
-}
 // Longest shared path prefix (by segment) across a tag's paths — the "Resource"
 // column value. Falls back to the single path when a tag has just one. A `/*`
 // suffix marks a prefix that is not itself one of the tag's paths, so the row
@@ -1128,7 +1093,7 @@ if (leakedLegacyLinks.length) {
 }
 
 // 5. Group operations by tag (pages in source order within a tag) and capture,
-//    per tag, its paths + the first operation's summary — used to build both the
+//    per tag, its paths + its operations' summaries — used to build both the
 //    docs.json nav and the intro-table rows.
 const byTag = {};
 const pathsForTag = {};
@@ -1172,13 +1137,12 @@ if (previewExcludedCount) {
   console.log(`(${previewExcludedCount} preview operation(s) excluded via ${PREVIEW_MARKER})`);
 }
 
-// The tag's intro-table page: its LINK_SUMMARY_OVERRIDES entry, else its first
-// operation whose slug Mintlify doesn't percent-encode (e.g. "/"): the link
-// resolves either way, but `%2F` should not land in the docs source.
-function linkSummaryForTag(tag) {
-  if (LINK_SUMMARY_OVERRIDES[tag]) return LINK_SUMMARY_OVERRIDES[tag];
-  const summaries = summariesForTag[tag] || [''];
-  return summaries.find((s) => !kebab(s).includes('%')) ?? summaries[0];
+// The tag's intro-table page. Prefer a route without percent-encoding: it resolves
+// either way, but reads badly in the source.
+function linkHrefForTag(tag) {
+  if (LINK_SUMMARY_OVERRIDES[tag]) return operationHref(tag, LINK_SUMMARY_OVERRIDES[tag]);
+  const hrefs = (summariesForTag[tag] || ['']).map((s) => operationHref(tag, s));
+  return hrefs.find((h) => !h.includes('%')) ?? hrefs[0];
 }
 
 const groups = orderedTags
@@ -1207,10 +1171,9 @@ platformGroup.pages = [...groups, ...nonApi];
 writeOrCheck(DOCS_JSON, JSON.stringify(docs, null, 2) + '\n');
 
 // 7. Regenerate the introduction's endpoint table between the AUTOGEN markers.
-//    The entity link mirrors Mintlify's page slug (/api-reference/{kebab tag}/
-//    {kebab summary}); the resource is the tag's common path prefix. The table
-//    is emitted whole (header + rows + SCIM tail) because the markers have to
-//    stay outside it — see INTRO_START above.
+//    The entity link is an operation page's route; the resource is the tag's
+//    common path prefix. The table is emitted whole (header + rows + SCIM tail)
+//    because the markers have to stay outside it — see INTRO_START above.
 const intro = fs.readFileSync(INTRO_MDX, 'utf8');
 const s = intro.indexOf(INTRO_START);
 const e = intro.indexOf(INTRO_END);
@@ -1225,7 +1188,7 @@ if (s < 0 || e < 0 || e < s) {
 const rows = groups
   .map(
     (g) =>
-      `| [${g.group}](/api-reference/${kebab(g.group)}/${kebab(linkSummaryForTag(g.group))}) ` +
+      `| [${g.group}](${linkHrefForTag(g.group)}) ` +
       `| \`${RESOURCE_PATH_OVERRIDES[g.group]?.display ?? commonPathPrefix(pathsForTag[g.group])}\` | v1 |`
   )
   .join('\n');
