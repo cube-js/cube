@@ -450,6 +450,13 @@ for an `error` field:
 - When the turn fails after it has started, the stream sends a line with only
   an `error` string, and the `__usage__` frame follows it.
 
+The `__aborted__`, `__suspended__` and `__interrupted__` frames also carry an
+`error` string, but they don't mean the request failed. Tell them apart by their
+`id`, and handle them as [Stop a turn](#stop-a-turn),
+[Resume a suspended turn](#resume-a-suspended-turn) and
+[Continue after an interrupted turn](#continue-after-an-interrupted-turn)
+describe.
+
 Other errors arrive as an HTTP status before the stream starts, for example
 `429` when the account has reached its AI usage limit. On `503`, the server is
 shutting down: retry after the number of seconds in the `Retry-After` header.
