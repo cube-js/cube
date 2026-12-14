@@ -164,12 +164,13 @@ Then set **X data** to `orders.created_at.month` and **Y data** to
 
 ### A JSON query returns `Continue wait` instead of rows
 
-Cube returns `Continue wait` when a query doesn't finish within the
-[`Continue wait`][ref-continue-wait] interval, because it's slow or because
-it's waiting in the queue behind other queries. Cube keeps the query running
-only while it's requested again, so run the query again right away. To make it
-finish sooner, add a [pre-aggregation][ref-pre-aggregations]. If queries are
-waiting in the queue, increase the [concurrency][ref-concurrency].
+Cube returns [`Continue wait`][ref-continue-wait] when a query doesn't finish
+within 10 seconds, the default [`continueWaitTimeout`][ref-orchestrator-options],
+because it's slow or because it's waiting in the queue behind other queries.
+Cube keeps the query running only while it's requested again, so run the query
+again right away. To make it finish sooner, add a
+[pre-aggregation][ref-pre-aggregations]. If queries are waiting in the queue,
+increase the [concurrency][ref-concurrency].
 
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
@@ -179,6 +180,7 @@ waiting in the queue, increase the [concurrency][ref-concurrency].
 [ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
+[ref-orchestrator-options]: /reference/configuration/config#orchestrator_options
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-jwt-generate]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-groups]: /admin/users-and-permissions/user-groups
