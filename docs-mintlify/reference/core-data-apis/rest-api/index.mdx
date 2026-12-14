@@ -22,6 +22,8 @@ no entry. For query syntax, see [query format][ref-rest-query-format].
 The API reference is generated from an OpenAPI spec, [`core-data.yaml`][gh-cube-openspec],
 that you can use with tools like Swagger. Endpoint descriptions are in its `x-mint.content`
 extension, which only Mintlify renders, so other tools show the endpoints without them.
+The response schemas of `/v1/load` and `/v1/meta` don't match the responses: see each
+endpoint's entry for what it returns.
 
 </Info>
 
@@ -243,6 +245,8 @@ Send the token in the `Authorization` header, alone (`Authorization: <TOKEN>`) o
 after a `Bearer` prefix (`Authorization: Bearer <TOKEN>`). The token is a
 [JSON Web Token](https://jwt.io) (see [JWT authentication][ref-jwt] for how to
 generate it) or your [personal Core Data API token][ref-personal-token].
+The [Metadata API](#metadata-api) takes a different token: one for the deployment
+from the Platform API, with the `Bearer` prefix.
 
 In development mode (`CUBEJS_DEV_MODE=true`), Cube's own token check doesn't
 reject requests: a request without a token, or with a token that fails
