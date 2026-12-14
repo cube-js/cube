@@ -454,16 +454,9 @@ export class PreAggregationLoader {
       entry.structure_version === structureVersion &&
       this.targetTableName(entry) !== builtTableName
     ));
-    let latestBuilt: VersionEntry | undefined;
-    if (this.preAggregation.refreshGroups?.length) {
-      // Newest first; a build record means the table is being built or its build failed
-      for (const entry of sameStructure) {
-        if (!await this.preAggregations.getPreAggregationBuildStatus(this.targetTableName(entry))) {
-          latestBuilt = entry;
-          break;
-        }
-      }
-    }
+    const latestBuilt = this.preAggregation.refreshGroups?.length
+      ? await this.preAggregations.newestEntryWithoutBuildRecord(sameStructure)
+      : undefined;
 
     return {
       targetTableName: this.targetTableName(targetVersionEntry),

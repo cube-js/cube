@@ -932,23 +932,11 @@ export class PreAggregations {
 
       return results;
     };
-    // The table `PreAggregationLoader.dryRunResult` picks as `latestBuilt`: the newest of the
-    // structure with no build record. A build whose table can be listed before its rows land,
-    // and stays when the build fails, records itself (`PreAggregationLoader.reportRowsLoading`).
     const newestTables = await inBatches(partitions, async ({ structureVersion, versionEntries }) => {
-      const entries = R.sortBy(
-        entry => -entry.last_updated_at,
+      const newest = await this.newestEntryWithoutBuildRecord(
         (versionEntries || []).filter(entry => entry.structure_version === structureVersion),
       );
-
-      for (const entry of entries) {
-        const table = PreAggregations.targetTableName(entry);
-        if (!await this.getPreAggregationBuildStatus(table)) {
-          return table;
-        }
-      }
-
-      return null;
+      return newest ? PreAggregations.targetTableName(newest) : null;
     });
     const reads = R.uniq(partitions.flatMap(({ refreshGroups }, i) => {
       const table = newestTables[i];
@@ -1781,6 +1769,21 @@ export class PreAggregations {
 
   /** How many records of tables' refresh group values a status request reads at once */
   protected static refreshGroupTableReadBatch = 50;
+
+  /**
+   * The newest of these version entries whose table has no build record: the table the snapshot
+   * check reads. A build whose table can be listed before its rows land, and stays when the build
+   * fails, records itself (`PreAggregationLoader.reportRowsLoading`).
+   */
+  public async newestEntryWithoutBuildRecord(entries: VersionEntry[]): Promise<VersionEntry | undefined> {
+    for (const entry of R.sortBy(e => -e.last_updated_at, entries)) {
+      if (!await this.getPreAggregationBuildStatus(PreAggregations.targetTableName(entry))) {
+        return entry;
+      }
+    }
+
+    return undefined;
+  }
 
   public static targetTableName(versionEntry: VersionEntry | VersionEntryPattern): string {
     if (versionEntry.naming_version === 2) {
