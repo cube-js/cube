@@ -3852,11 +3852,11 @@ Store compacts the partition's chunks.
 ### `CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`
 
 The number of rows in a partition's persisted chunks past which Cube Store
-compacts them. It also caps the rows one compaction takes in, except a new
-table's first compaction after its imports and the merges before it with
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build), which
+compacts them. It also caps the rows one compaction takes in. With
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build),
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-caps instead.
+caps a new table's first compaction after its imports, and the chunk merges before
+it, instead.
 
 | Possible values        | Default   |
 | ---------------------- | --------- |
