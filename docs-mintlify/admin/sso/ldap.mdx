@@ -56,11 +56,10 @@ SSO][ref-sso].
 
 <Warning>
 
-While LDAP is on, Cube ignores the values on the user attributes page in every
-query, including queries in Cube itself. Linked users get only the attributes
-you map, and other Cube users get none, such as people who have only signed in
-to Cube with SAML or a Cube password. Map every attribute your access policies
-read before you click **Apply**.
+In every query, including queries in Cube itself, linked users get only the
+attributes you map, and other Cube users get none, such as people who have only
+signed in to Cube with SAML or a Cube password. Map every attribute your access
+policies read before you click **Apply**.
 
 </Warning>
 
@@ -100,9 +99,10 @@ read before you click **Apply**.
    Cube can't tell that it reaches your server.
 6. In **Bind DN** and **Bind credentials**, enter the distinguished name and
    password of the account that Cube uses to search the directory.
-7. Check the directory settings below. Cube fills them in with the defaults in
-   the table, which suit most Active Directory servers except for **Search
-   base**.
+7. In **Search base**, enter the distinguished name under which your users
+   are, such as `ou=people,dc=example,dc=com`. **Test connection** doesn't
+   check it. Then check the other directory settings: Cube fills them in with
+   the defaults in the table, which suit most Active Directory servers.
 8. Click **Test connection**. Cube connects to your server and signs in with
    the bind account. If the test fails, the error tells you whether the address
    isn't public, the server can't be reached, or the server refused the bind
@@ -141,18 +141,17 @@ Under **Default role**, click **Attribute mapping** to add a pair. Enter a
 directory attribute in **LDAP attribute name** and the user attribute it
 fills in **Cube context attribute name**. For example, map `department` to
 `department`, and an access policy can then read `userAttributes.department`
-to show each person only their department's rows. Click **Apply** to save the
-mapping.
+to show each person only their department's rows.
 
 ## Limitations
 
 - **Roles attribute** doesn't give anyone a Cube role, because the **LDAP**
   section has no way to map groups to roles. Assign roles to these users on the
   [Users][ref-manage-users] page, or use **Default role** for new users.
-- An empty **Certificate authority** makes a secure connection fail, even for
-  a server whose certificate comes from a public certificate authority. Paste
-  that authority's root certificate in **Certificate authority**. Only **Don't
-  verify CA** avoids the failure, and it's meant for testing, as in step 5.
+- With **Don't verify CA** off, an empty **Certificate authority** makes a
+  secure connection fail, even for a server whose certificate comes from a
+  public certificate authority. Paste that authority's root certificate in
+  **Certificate authority**.
 - **Default role** applies only to people whose first connection sends a
   password. A user that Cube creates from a [Kerberos][ref-kerberos] or
   [NTLM][ref-ntlm] connection gets no role: assign one on the

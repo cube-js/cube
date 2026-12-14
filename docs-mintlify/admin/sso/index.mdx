@@ -75,11 +75,13 @@ manage their access there. In the **SAML** section below **Authentication &
 SSO**, turn on **Enable SAML**, then follow the guide for your identity
 provider. Click **Apply** to save changes to the other SAML settings.
 
-For another identity provider, give it the values in [Match SAML service
-provider identifiers](#match-saml-service-provider-identifiers). Then enter its
-issuer, sign-in URL, and signing certificate in **Entity ID / issuer**, **SSO
-(sign on) URL**, and **Certificate**, or import them from its metadata file
-with **Upload metadata file**.
+For another identity provider, give it the **Single sign-on URL** as its ACS
+URL and as its Entity ID or Audience. Enter its issuer, sign-in URL, and
+signing certificate in **Entity ID / issuer**, **SSO (sign on) URL**, and
+**Certificate**, or import them from its metadata file with **Upload metadata
+file**. Then set **Audience (SP entity ID)** to the **Single sign-on URL** and
+click **Apply**. See [Match SAML service provider
+identifiers](#match-saml-service-provider-identifiers).
 
 <CardGroup cols={2}>
   <Card title="Google Workspace" img="https://static.cube.dev/icons/google-cloud.svg" href="/admin/sso/google-workspace">
@@ -157,7 +159,7 @@ sign-in fails.
 
 | Setting | What it does |
 | --- | --- |
-| **Default role** | The role of users that Cube creates through SAML or SCIM. Defaults to Viewer. If you delete or rename the role you pick, new users get Viewer until you pick another one. With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, SAML sign-in also gives it to existing users who are offered no role. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
+| **Default role** | The role of users that Cube creates through SAML or SCIM. Defaults to Viewer. If you delete or rename the role you pick, new users get Viewer until you pick another one. With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, SAML sign-in also gives it to existing users who are offered no role, and a default role that was deleted, or never saved with **Apply**, refuses the sign-in instead of falling back to Viewer. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
 | **Map roles by group** | Gives users in the identity provider groups you list the roles you map to these groups. SAML sign-in applies it only to users it creates, instead of the default role. SCIM applies it whenever it adds a user to a listed group, on top of the user's other roles. Neither removes a role when a user leaves a group. See the [Okta][ref-okta-map-roles] and [Microsoft Entra ID][ref-entra-map-roles] guides. |
 | **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. On a user's first SAML sign-in, Cube links them to the Cube account with this email. With **Auto-provision new users** on, Cube creates that account if it doesn't exist. |
 | **Display name attribute** | The SAML attribute that holds the user's name. Defaults to `name`. Cube shows the email when the attribute is missing. |
@@ -203,13 +205,13 @@ or description. At each sign-in:
   the values.
 
 If your identity provider sends no `role` attribute and **Map roles by group**
-is on, Cube offers the user's roles that are mapped to their groups. When only
-one such role is assigned to the user, Cube signs them in with it without
-asking.
+is on, Cube offers the user's roles that are mapped to their groups.
 
 After the identity provider signs them in, users pick a role under **Choose
-your role**. The user menu then shows the role in use. To switch to another
-role, sign out and sign in again with SAML.
+your role**. With the `role` attribute, they see it even when only one role is
+offered. With **Map roles by group**, a user offered only one role skips it
+and is signed in with that role. The user menu then shows the role in use. To
+switch to another role, sign out and sign in again with SAML.
 
 <Frame>
   <img
@@ -228,8 +230,9 @@ When no role is offered, Cube assigns the user the **Default role** and signs
 them in with it. Some cases refuse the sign-in instead: see
 [Troubleshooting](#sign-in-fails-once-users-choose-a-role).
 
-Keep another sign-in method on while you set this up, so that you can still
-sign in as an admin.
+Admins can't sign in with SAML when no role is offered, or when their groups
+map to a role. Keep another sign-in method, such as **Password
+authentication**, on for them.
 
 ## Connect an LDAP directory
 
@@ -250,10 +253,12 @@ match. Turn it off once SAML sign-in works.
 With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, Cube refuses a
 SAML sign-in when:
 
-- no role is offered and the **Default role** no longer exists;
-- no role is offered and the **SAML** settings were never saved with **Apply**;
-- the user is an admin and no role is offered;
-- the user is an admin and their groups map to a role assigned to them;
+- no role is offered and the **Default role** no longer exists, for new users
+  too. Pick another **Default role** and click **Apply**;
+- no role is offered and the **SAML** settings were never saved with **Apply**,
+  for new users too. Click **Apply** in the **SAML** section;
+- the user is an admin and no role is offered, or their groups map to a role.
+  Admins sign in with another method, such as **Password authentication**;
 - the user's groups map to roles, but none of them is assigned to the user.
   Assign one in [Admin → Users][ref-manage-users]: at SAML sign-in, **Map roles
   by group** gives roles only to users it creates.
