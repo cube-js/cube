@@ -275,7 +275,15 @@
               "docs/integrations/databricks-metric-views",
               "docs/integrations/apache-ossie",
               "docs/integrations/dbt",
-              "docs/integrations/mcp-server",
+              {
+                "group": "MCP server",
+                "root": "docs/integrations/mcp-server",
+                "pages": [
+                  "docs/integrations/mcp-server/clients",
+                  "docs/integrations/mcp-server/api-keys",
+                  "docs/integrations/mcp-server/tools"
+                ]
+              },
               "docs/integrations/agent-skills"
             ]
           }
