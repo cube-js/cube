@@ -355,7 +355,10 @@ the catalog every target publishes to, as `schema.table`.
 A Metric View has one source and joins each cube once, along one path. The view breaks this in one
 of these ways:
 
-- Two of the view's `join_path` entries reach the same cube. Keep one of the paths.
+- Two of the view's `join_path` entries reach the same cube. Cube itself rejects most such views
+  at compile time (see [`join_path`](/reference/data-modeling/view#join_path)); the rest, and
+  views compiled with `CUBEJS_VALIDATE_VIEW_JOIN_PATHS` set to `false`, reach this check. Keep
+  one of the paths.
 - A `join_path` entry Cube drops and one it keeps reach the same cube. Cube drops an entry whose
   members it [withholds](/docs/integrations/databricks-metric-views/what-can-be-published#withheld-members),
   such as one that crosses a `one_to_many` join. Keep one of the paths.

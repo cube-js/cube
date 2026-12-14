@@ -353,8 +353,9 @@ A primary key dimension isn't [public][ref-dimension-public] unless you set
 - A query joins each cube once. If it reaches the same cube through different
   join paths, e.g., `a.b.c.name` and `a.d.c.name`, all members of that cube
   read it through one of the paths, and some values are wrong. This also
-  applies when the paths are spelled out in member `sql`; a [view][ref-views]
-  whose `join_path` entries do this fails to compile. To join the cube once
+  applies when the paths are spelled out in member `sql`. A view whose
+  `join_path` entries reach one cube by two paths from the same root cube
+  fails to compile (see [`join_path`][ref-view-join-path]). To join the cube once
   per path, give the joins an [`alias`](#alias), and reference the cube's
   members through it.
 - [Pre-aggregations][ref-pre-aggregations] defined in a joined cube don't
@@ -377,6 +378,7 @@ A primary key dimension isn't [public][ref-dimension-public] unless you set
 [ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
 [ref-calendar-cubes-several-dates]: /docs/data-modeling/concepts/calendar-cubes#joining-on-several-date-columns
 [ref-views]: /reference/data-modeling/view
+[ref-view-join-path]: /reference/data-modeling/view#join_path
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-cube-extends]: /reference/data-modeling/cube#extends
 [ref-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations

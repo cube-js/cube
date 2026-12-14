@@ -559,9 +559,11 @@ The path from the view's root cube to the cube, in dot notation:
 `base_orders` above. A path follows joins by the name of the joined cube, or by
 the join's [alias][ref-join-alias].
 
-A view can't reach one cube by two paths that one query could join together,
-such as `orders.users` and `orders.products.users`: the query would join the
-cube once and read it along one path only. Such a view fails to compile. Give
+A view can't reach one cube by two paths from the same root cube, such as
+`orders.users` and `orders.products.users`: a query would join the cube once
+and read it along one path only. The same holds for paths from two root cubes
+when a root cube of the view joins both of them, directly or through other
+cubes. Such a view fails to compile. Give
 the join on one path an alias and use it in that path, such as
 `orders.products.owner`. With
 [`CUBEJS_VALIDATE_VIEW_JOIN_PATHS`][ref-env-validate-join-paths] set to
