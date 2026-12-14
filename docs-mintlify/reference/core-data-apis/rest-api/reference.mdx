@@ -928,14 +928,20 @@ both when jobs are triggered and when their statuses are retrieved.
 
 Builds run in the process that receives the request, even on an instance that
 doesn't build pre-aggregations while it serves queries. Restarting that instance
-stops its builds. Their jobs report `stalled` within a few minutes, and then
-`missing_partition`. Two kinds of builds report `processing` after `stalled`, until twice
-the pre-aggregations queue's [`executionTimeout`][ref-config-orchestrator-options] has passed since they started
-([`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout] when it isn't set, so 20
-minutes by default), and then `failure: the build has not completed`:
+stops its builds. Within a few minutes, their jobs report `stalled`, or
+`orphaned` for builds that hadn't started yet. Most of them then report
+`missing_partition`: trigger those jobs again.
+
+Some builds can leave an incomplete table behind when they stop. These are
 builds of pre-aggregations with `external: false`, and builds from data sources
-that can neither export to files nor stream results. Trigger the job again for
-those partitions.
+that can neither export to files nor stream results, once their rows start
+loading into Cube Store. Their jobs report `processing` after `stalled`. Once
+twice the build timeout has passed since the build or the load started, they
+report `failure: the build has not completed`, and you can trigger them again.
+The build timeout is
+[`orchestratorOptions.preAggregationsOptions.queueOptions.executionTimeout`][ref-config-orchestrator-options],
+or [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout] when it isn't set, so
+the limit is 20 minutes by default.
 
 With `"force": false`, only partitions that lack their current version, or whose
 last build of it failed, are built. A job for an up-to-date partition reports
@@ -1002,6 +1008,7 @@ The `status` of each job is one of these:
 | `scheduled` | The job hasn't run yet |
 | `processing` | The job is running |
 | `stalled` | The instance running the build stopped. The job reports another status once Cube removes the build from its queue |
+| `orphaned` | The job was queued, but its instance stopped before the build started. The job reports another status once Cube removes the build from its queue |
 | `done` | The build finished and its data is in the pre-aggregation storage. A partition with no matching source data is built with zero rows and reported as `done` too |
 | `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the build hasn't finished within the time given under [Triggering jobs](#triggering-jobs), for example because its instance restarted |
 | `missing_partition` | No table exists for this partition, and Cube has no error for its build: the build stopped before it published the table, or it failed and its error is no longer available. Trigger the job again |
