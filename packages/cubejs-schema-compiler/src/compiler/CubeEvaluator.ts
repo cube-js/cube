@@ -104,6 +104,7 @@ export type DimensionDefinition = {
   /** Shared dimension name -> full path of the dimension it stands for in this member's include */
   dimensionRemap?: Record<string, string>;
   fieldType?: string;
+  localTime?: boolean;
   multiStage?: boolean;
   shiftInterval?: string;
   order?: 'asc' | 'desc';

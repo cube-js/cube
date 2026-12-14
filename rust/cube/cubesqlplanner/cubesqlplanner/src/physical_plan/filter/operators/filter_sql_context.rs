@@ -26,6 +26,7 @@ pub struct FilterSqlContext<'a> {
     pub plan_templates: &'a PlanSqlTemplates,
     pub use_db_time_zone: bool,
     pub use_raw_values: bool,
+    member_is_local_time: bool,
 }
 
 impl<'a> FilterSqlContext<'a> {
@@ -42,7 +43,15 @@ impl<'a> FilterSqlContext<'a> {
             plan_templates,
             use_db_time_zone,
             use_raw_values,
+            member_is_local_time: false,
         }
+    }
+
+    /// Marks the member as holding local time: it is compared as stored, never
+    /// converted into the query's timezone.
+    pub fn with_member_local_time(mut self, member_is_local_time: bool) -> Self {
+        self.member_is_local_time = member_is_local_time;
+        self
     }
 
     /// The member's SQL as a single operand: safe to place next to an operator
@@ -200,6 +209,9 @@ impl<'a> FilterSqlContext<'a> {
     }
 
     pub fn convert_tz(&self, field: &str) -> Result<String, CubeError> {
+        if self.member_is_local_time {
+            return Ok(field.to_string());
+        }
         self.plan_templates.convert_tz(field.to_string())
     }
 

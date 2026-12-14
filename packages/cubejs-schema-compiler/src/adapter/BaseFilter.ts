@@ -104,6 +104,10 @@ export class BaseFilter extends BaseDimension {
     }
   }
 
+  public override isLocalTime(): boolean {
+    return !this.measure && super.isLocalTime();
+  }
+
   public cube() {
     return this.query.cubeEvaluator.cubeFromPath(this.measure || this.dimension);
   }
@@ -433,6 +437,9 @@ export class BaseFilter extends BaseDimension {
     if (date && (date === FROM_PARTITION_RANGE || date === TO_PARTITION_RANGE)) {
       return date;
     }
+    if (this.isLocalTime()) {
+      return this.formatFromDate(date);
+    }
 
     return this.query.inDbTimeZone(this.formatFromDate(date));
   }
@@ -472,6 +479,9 @@ export class BaseFilter extends BaseDimension {
   public inDbTimeZoneDateTo(date: string) {
     if (date && (date === FROM_PARTITION_RANGE || date === TO_PARTITION_RANGE)) {
       return date;
+    }
+    if (this.isLocalTime()) {
+      return this.formatToDate(date);
     }
     return this.query.inDbTimeZone(this.formatToDate(date));
   }

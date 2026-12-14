@@ -151,6 +151,9 @@ export class BaseTimeDimension extends BaseFilter {
   }
 
   public convertedToTz(): string {
+    if (this.isLocalTime()) {
+      return this.query.dimensionSql(this);
+    }
     return this.query.convertTz(this.query.dimensionSql(this));
   }
 

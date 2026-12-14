@@ -66,13 +66,15 @@ impl ToSql for TypedFilter {
         };
         let member_sql = visitor.apply_for_filter(&resolved, node_processor, templates)?;
 
+        let local_time = resolved.is_local_time();
         let ctx = FilterSqlContext::new(
             &member_sql,
             &query_tools,
             templates,
-            !reads_grain,
+            !reads_grain && !local_time,
             self.use_raw_values(),
-        );
+        )
+        .with_member_local_time(local_time);
 
         dispatch_to_sql(self.operation(), &ctx)
     }
@@ -126,7 +128,8 @@ impl TypedFilter {
             }
         }
 
-        let use_db_time_zone = !filters_context.use_local_tz;
+        let use_db_time_zone =
+            !filters_context.use_local_tz && !self.member_evaluator().is_local_time();
 
         match &item.column {
             FilterParamsColumn::String(column_sql) => {
