@@ -2483,7 +2483,8 @@ pass, reading up to
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
 chunks and
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-rows, into as many partitions as its rows and size need, with no 16-partition cap.
+rows, into as many partitions as those rows and the size of their files need, with no
+16-partition cap.
 This cuts the rewrites of large imported tables. Set it on the router and every worker. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
 
 | Possible Values | Default in Development | Default in Production |
@@ -3046,7 +3047,7 @@ the plan depth that
 The full name and port number of the Cube Store node (either the router
 or a worker). Must be unique for each instance in the Cube Store cluster.
 
-Should be passed to the Cube Store router and to each Cube Store worker.
+Set it on the router and every worker.
 
 | Possible Values           | Default in Development | Default in Production |
 | ------------------------- | ---------------------- | --------------------- |
@@ -3160,7 +3161,7 @@ insertion.
 ## `CUBESTORE_WORKER_PORT`
 
 The port for Cube Store workers to listen to connections on. When set, the node
-will start as a Cube Store **worker** in the cluster.
+starts as a Cube Store worker.
 
 | Possible Values     | Default in Development | Default in Production |
 | ------------------- | ---------------------- | --------------------- |
@@ -3170,7 +3171,7 @@ will start as a Cube Store **worker** in the cluster.
 
 A comma-separated list of address/port pairs of Cube Store workers.
 
-Should be passed to the Cube Store router and to each Cube Store worker.
+Set it on the router and every worker.
 
 | Possible Values                              | Default in Development | Default in Production |
 | -------------------------------------------- | ---------------------- | --------------------- |
