@@ -112,11 +112,13 @@ signed with your own JWT, put the user's groups and attributes in the token:
 ```
 
 In Cube, a policy's `group` and `groups` match `cubeCloud.groups` only when the
-authentication integration is on. A `groups` reference in `conditions` reads
-the claim either way. In Cube Core, a policy's `group` and `groups` match only
-`"*"` until you return the request's groups from
-[`context_to_groups`][ref-config-ctx-to-groups]. [This
-recipe][ref-recipe-cubecloud] shows the whole setup.
+[authentication integration](#authentication-integration) is on. In a policy's
+[`conditions`][ref-dap-conditions], the `groups` variable reads
+`cubeCloud.groups` whether the integration is on or off. In Cube Core, a
+policy's `group` and `groups` match only `"*"` until you return the request's
+groups from [`context_to_groups`][ref-config-ctx-to-groups]. [This
+recipe][ref-recipe-cubecloud] shows policies that use these claims. In Cube,
+turn the integration on before you follow it.
 
 Cube reserves `cubeCloud` for these values, so put your own claims at the top
 level of the payload.
@@ -333,11 +335,12 @@ depth, including a database connection per tenant with
 
 ### Build pre-aggregations for each tenant
 
-The refresh worker builds pre-aggregations outside any request, so it has no
-security context. Return one security context per tenant from
-[`scheduled_refresh_contexts`][ref-config-sched-refresh], so that the refresh
-worker builds each tenant's pre-aggregations. [Multitenancy][ref-multitenancy-refresh]
-shows an example.
+The refresh worker builds pre-aggregations outside any request, and
+`extend_context` doesn't run for it. Return one security context per tenant from
+[`scheduled_refresh_contexts`][ref-config-sched-refresh], with every claim your
+configuration and data model read, including the ones you derive in
+[`extend_context`](#derive-claims-in-configuration).
+[Multitenancy][ref-multitenancy-refresh] shows an example.
 
 ## Add claims to the security context {#enriching-the-security-context}
 
@@ -445,6 +448,7 @@ which runs in development mode:
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-dap-user-attributes]: /docs/data-modeling/data-access-policies#filter-by-user-attribute
 [ref-dap-groups]: /reference/data-modeling/data-access-policies#group
+[ref-dap-conditions]: /reference/data-modeling/data-access-policies#conditions
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-recipe-cubecloud]: /recipes/core-data-api/cloud-groups-and-user-attributes
