@@ -290,11 +290,13 @@ stores none.
 Clearing a stored `cube:deployment:{deployment_id}`, by saving the dialog with
 the default template or by setting `subFormat` to `null`, switches the agent to
 its own default. Deployments keep the same `sub`. Turning the config's
-**Enabled** switch off and on doesn't clear it. Before you clear it, add
+**Enabled** switch off and on doesn't clear a stored format. Before you clear
+`cube:deployment:{deployment_id}`, add
 `cube:component:ai_engineer:deployment_id:global` to the trust policy of your
 [Bedrock role][ref-oidc-aws-bedrock], or use the policy in the AWS guide, which
-matches every `sub` the agent can get. Clearing any other stored format also
-changes every deployment's `sub`, as the warning below describes.
+matches the agent's `sub` with the default format and with each of the
+**Common templates**. Clearing any other stored format also changes every
+deployment's `sub`, as the warning below describes.
 
 To change the format from the command line or the API, set `subFormat`. To go
 back to the default, set it to `null`:
