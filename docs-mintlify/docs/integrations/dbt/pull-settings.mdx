@@ -198,10 +198,12 @@ The pull skips any other metric. A metric that dbt marks private,
 or that is built on a hidden column, gets `public: false`. A metric replaces a
 default measure with the same name.
 
-If a metric that an earlier pull imported can no longer be imported, the pull
-stops before writing any files, so a measure that dashboards use doesn't
-disappear. Its error lists the metrics. Make them importable in dbt, or delete
-their measures from the generated files, then pull again.
+If a metric that the deployment's cube files import can no longer be imported,
+the pull stops before writing any files, so a measure that dashboards use
+doesn't disappear. Its error lists the metrics. Make them importable in dbt, or
+delete their measures from the generated files, then pull again.
+[`cube dbt generate`](/reference/cli/dbt#generate-cubes-without-committing-them)
+stops the same way when the files in your working copy import such a metric.
 
 ## Cube visibility
 

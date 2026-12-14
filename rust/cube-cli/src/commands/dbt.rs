@@ -1,3 +1,4 @@
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -225,6 +226,101 @@ fn generate_body(manifest: Value, overrides: &Overrides) -> Value {
     util::body(body)
 }
 
+/// The dbt metrics a manifest defines, by unique ID.
+fn defined_metric_ids(manifest: &Value) -> HashSet<String> {
+    manifest
+        .get("metrics")
+        .and_then(Value::as_object)
+        .map(|metrics| metrics.keys().cloned().collect())
+        .unwrap_or_default()
+}
+
+/// The metric IDs a cube file imports. Generated cubes put each on its own
+/// `metric_unique_id:` line, so a line scan needs no YAML parser.
+fn imported_metric_ids(content: &str) -> impl Iterator<Item = &str> {
+    content.lines().filter_map(|line| {
+        let id = line.trim().strip_prefix("metric_unique_id:")?.trim();
+        let id = id.trim_matches(|c| c == '"' || c == '\'');
+        (!id.is_empty()).then_some(id)
+    })
+}
+
+/// Metrics the files on disk import and no generated file does, though the manifest
+/// still defines them: writing the generated files would drop their measures.
+fn dropped_metric_ids(
+    on_disk: &[String],
+    generated: &[(String, String)],
+    defined: &HashSet<String>,
+) -> BTreeSet<String> {
+    let kept: HashSet<&str> = generated
+        .iter()
+        .flat_map(|(_, content)| imported_metric_ids(content))
+        .collect();
+
+    on_disk
+        .iter()
+        .flat_map(|content| imported_metric_ids(content))
+        .filter(|id| !kept.contains(id) && defined.contains(*id))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The current contents of the generated paths beneath `root`; a path not written yet
+/// has none.
+fn read_existing(root: &Path, files: &[(String, String)]) -> Result<Vec<String>> {
+    let mut contents = Vec::new();
+    for (path, _) in files {
+        let target = util::resolve_within(root, path)?;
+        match std::fs::read_to_string(&target) {
+            Ok(content) => contents.push(content),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => {
+                return Err(
+                    anyhow::Error::new(err).context(format!("could not read {}", target.display()))
+                );
+            }
+        }
+    }
+
+    Ok(contents)
+}
+
+/// Stops a run that would drop the measures of metrics it skipped as not importable
+/// exactly, the way a pull does. With metric import off nothing is skipped, and the
+/// measures go as asked.
+fn ensure_imported_metrics_kept(dropped: &BTreeSet<String>, result: &Value) -> Result<()> {
+    let stats = result.get("manifestStats").unwrap_or(&Value::Null);
+    let unsupported = stats
+        .get("unsupportedMetrics")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    if dropped.is_empty() || unsupported == 0 {
+        return Ok(());
+    }
+
+    let skipped = output::items(stats.get("skippedMetrics").unwrap_or(&Value::Null));
+    let lines: Vec<String> = dropped
+        .iter()
+        .map(|id| {
+            let reason = skipped
+                .iter()
+                .find(|metric| metric.get("uniqueId").and_then(Value::as_str) == Some(id))
+                .and_then(|metric| metric.get("reason")?.as_str());
+            match reason {
+                Some(reason) => format!("  - {id}: {reason}"),
+                None => format!("  - {id}"),
+            }
+        })
+        .collect();
+
+    bail!(
+        "your cube files import these dbt metrics, and this run could not import them \
+         exactly, so writing would drop their measures:\n{}\nMake them importable in dbt, \
+         or delete their measures from your cube files to drop them, then run again",
+        lines.join("\n")
+    )
+}
+
 /// A server that predates `output` accepts the unknown field and commits to a branch
 /// as usual — the silent downgrade `ensure_manifest_source` guards against, worse
 /// here because by the time we notice, the branch exists in the customer's
@@ -373,6 +469,33 @@ async fn fetch_generated_files(
     }
 
     Ok(files)
+}
+
+/// A completed sync's result. Polled: the run is still closing when its status says
+/// COMPLETED, so a missing result means "not yet" rather than an answer.
+async fn fetch_result(
+    api: &Client,
+    deployment: i64,
+    sync_job_id: &str,
+    poll: Duration,
+) -> Result<Value> {
+    let path = format!("{}/{sync_job_id}/result", base(deployment));
+
+    wait::poll(
+        Wait::new(
+            "dbt sync result",
+            RESULT_FETCH_TIMEOUT,
+            poll.min(RESULT_FETCH_POLL_MAX),
+        )
+        .advising_nothing(),
+        || async {
+            match available_result(api.get_optional(&path, &Vec::new()).await?) {
+                Some(result) => Ok(Progress::Done(result)),
+                _ => Ok(Progress::Waiting("result not available yet".to_string())),
+            }
+        },
+    )
+    .await
 }
 
 /// The `--json` document for a generate run.
@@ -954,7 +1077,6 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             // whose `result.generatedFiles` is missing, which is the one shape of
             // failure `--wait` exists to make loud.
             let result = {
-                let path = format!("{}/{sync_job_id}/result", base(deployment));
                 // No tail of its own. The default counsel to raise `--timeout` would be
                 // wrong twice over — this budget is a const, and the sync has already
                 // reported COMPLETED — but the recovery can't live here either: the
@@ -963,21 +1085,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
                 // context below carries it for every outcome, and this stays silent so
                 // the timeout branch doesn't print it twice (`main` renders the chain
                 // with `{err:#}`, joining links with ": ").
-                let fetched = wait::poll(
-                    Wait::new(
-                        "dbt sync result",
-                        RESULT_FETCH_TIMEOUT,
-                        poll.min(RESULT_FETCH_POLL_MAX),
-                    )
-                    .advising_nothing(),
-                    || async {
-                        match available_result(api.get_optional(&path, &Vec::new()).await?) {
-                            Some(result) => Ok(Progress::Done(result)),
-                            _ => Ok(Progress::Waiting("result not available yet".to_string())),
-                        }
-                    },
-                )
-                .await;
+                let fetched = fetch_result(&api, deployment, &sync_job_id, poll).await;
 
                 match fetched {
                     Ok(result) => result,
@@ -1044,6 +1152,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             poll,
         } => {
             let manifest = read_manifest(&manifest)?;
+            let defined_metrics = defined_metric_ids(&manifest);
             let started = api
                 .post(
                     &base(deployment),
@@ -1102,6 +1211,22 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
                 return Err(err.context("nothing was written"));
             }
             let root = Path::new(&out);
+
+            let dropped =
+                dropped_metric_ids(&read_existing(root, &files)?, &files, &defined_metrics);
+            if !dropped.is_empty() {
+                let kept = match fetch_result(&api, deployment, &sync_job_id, poll).await {
+                    Ok(result) => ensure_imported_metrics_kept(&dropped, &result),
+                    Err(err) => Err(err),
+                };
+                if let Err(err) = kept {
+                    if ctx.json {
+                        output::print_json(&failed_json());
+                    }
+
+                    return Err(err.context("nothing was written"));
+                }
+            }
 
             if check {
                 let differing = util::differing_files(root, &files)?;
@@ -1952,5 +2077,115 @@ mod tests {
             status_label(&json!({ "status": "INITIALIZING" })),
             "INITIALIZING"
         );
+    }
+
+    fn cube_importing(ids: &[&str]) -> String {
+        let measures: String = ids
+            .iter()
+            .map(|id| {
+                format!(
+                    "      - name: m\n        meta:\n          dbt:\n            metric_unique_id: {id}\n"
+                )
+            })
+            .collect();
+        format!("cubes:\n  - name: orders\n    measures:\n{measures}")
+    }
+
+    fn defined(ids: &[&str]) -> HashSet<String> {
+        ids.iter().map(|id| id.to_string()).collect()
+    }
+
+    #[test]
+    fn a_skipped_metric_the_files_on_disk_import_is_dropped() {
+        let on_disk = vec![cube_importing(&[
+            "metric.shop.revenue",
+            "metric.shop.orders",
+        ])];
+        let generated = vec![(
+            "model/cubes/dbt/orders.yml".to_string(),
+            cube_importing(&["metric.shop.orders"]),
+        )];
+        let manifest = defined(&["metric.shop.revenue", "metric.shop.orders"]);
+
+        assert_eq!(
+            dropped_metric_ids(&on_disk, &generated, &manifest),
+            BTreeSet::from(["metric.shop.revenue".to_string()])
+        );
+    }
+
+    #[test]
+    fn a_metric_removed_from_dbt_or_moved_to_another_file_is_not_dropped() {
+        let on_disk = vec![cube_importing(&["metric.shop.gone", "metric.shop.moved"])];
+        let generated = vec![
+            (
+                "model/cubes/dbt/orders.yml".to_string(),
+                cube_importing(&[]),
+            ),
+            (
+                "model/cubes/dbt/customers.yml".to_string(),
+                cube_importing(&["metric.shop.moved"]),
+            ),
+        ];
+
+        assert!(
+            dropped_metric_ids(&on_disk, &generated, &defined(&["metric.shop.moved"])).is_empty()
+        );
+    }
+
+    #[test]
+    fn a_quoted_metric_id_still_counts_as_imported() {
+        let ids: Vec<&str> = imported_metric_ids(
+            "metric_unique_id: \"metric.a.b\"\nmetric_unique_id: 'metric.a.c'\nname: x",
+        )
+        .collect();
+        assert_eq!(ids, ["metric.a.b", "metric.a.c"]);
+    }
+
+    #[test]
+    fn a_run_that_skipped_metrics_stops_and_names_them() {
+        let dropped = BTreeSet::from(["metric.shop.revenue".to_string()]);
+        let result = json!({ "manifestStats": {
+            "unsupportedMetrics": 1,
+            "skippedMetrics": [{ "name": "revenue", "uniqueId": "metric.shop.revenue", "reason": "filters are not supported" }],
+        }});
+
+        let message = ensure_imported_metrics_kept(&dropped, &result)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            message.contains("  - metric.shop.revenue: filters are not supported"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_run_with_metric_import_off_drops_the_measures_as_asked() {
+        let dropped = BTreeSet::from(["metric.shop.revenue".to_string()]);
+
+        assert!(ensure_imported_metrics_kept(&dropped, &json!({ "manifestStats": {} })).is_ok());
+        assert!(ensure_imported_metrics_kept(
+            &BTreeSet::new(),
+            &json!({ "manifestStats": { "unsupportedMetrics": 2 } })
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn the_files_on_disk_are_read_and_a_missing_one_is_skipped() {
+        let root =
+            std::env::temp_dir().join(format!("cube-cli-dbt-existing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("model/cubes/dbt")).unwrap();
+        std::fs::write(root.join("model/cubes/dbt/orders.yml"), "on disk").unwrap();
+        let files = vec![
+            ("model/cubes/dbt/orders.yml".to_string(), "new".to_string()),
+            (
+                "model/cubes/dbt/customers.yml".to_string(),
+                "new".to_string(),
+            ),
+        ];
+
+        assert_eq!(read_existing(&root, &files).unwrap(), ["on disk"]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
