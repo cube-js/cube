@@ -108,7 +108,8 @@ Read values with [Get user attribute values][ref-api-values], and set them with
 
 Values can also come from outside Cube:
 
-- [Microsoft Entra ID][ref-entra-scim] can sync them through SCIM.
+- [Okta][ref-okta-scim] and [Microsoft Entra ID][ref-entra-scim] can sync them
+  through SCIM.
 - With [signed embedding][ref-signed], you pass each user's values when you
   generate their session.
 
@@ -229,6 +230,7 @@ Angeles orders. See [Row-level security][ref-rls] for more examples.
 [ref-api-update]: /api-reference/user-attributes/update-user-attribute
 [ref-api-upsert]: /api-reference/user-attribute-values/upsert-user-attribute-value
 [ref-api-values]: /api-reference/user-attribute-values/get-user-attribute-values
+[ref-okta-scim]: /admin/sso/okta/scim#sync-user-attributes-and-an-alternate-username
 [ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
 [ref-ldap]: /admin/sso/ldap
 [ref-signed]: /embedding/iframe/auth/signed#user-attributes

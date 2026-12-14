@@ -119,7 +119,8 @@ See [API keys][ref-api-keys] for how keys work.
 ## Match Entra users to Cube users
 
 Cube identifies each user by `userName`, and it must be the user's email
-address: the same address that SAML sends in the `email` claim. Cube users that
+address: the same address that SAML sends. With Entra's default claims, that's
+the user's `mail`. Cube users that
 you invited or that signed in with SAML have their email as their `userName`,
 so Entra finds them and takes them over instead of creating a second user.
 
@@ -132,9 +133,10 @@ provisioned.
    open **Provision Microsoft Entra ID Users**.
 2. Delete every default mapping except `userName`, `displayName` and `active`.
 3. Edit the `userName` mapping:
-   - **Source attribute:** the attribute your SAML `email` claim uses:
-     `userPrincipalName` when the claim's source is `user.userprincipalname`,
-     or `mail` when it's `user.mail`.
+   - **Source attribute:** `mail`, the attribute behind Entra's default email
+     claim in SAML. If you added a SAML claim named `email`, pick the
+     attribute it reads instead: `userPrincipalName` for
+     `user.userprincipalname`, or `mail` for `user.mail`.
    - **Match objects using this attribute:** **Yes**.
    - **Matching precedence:** `1`.
 4. Save the mappings.
@@ -256,10 +258,15 @@ then click **Restart provisioning** so that Entra syncs every user again.
 When Entra's provisioning logs skip users with *User does not have value for at
 least one matching attribute*, the source of `userName` is empty for those
 users. This happens with `mail` for users who have no mailbox. Give those users
-a mailbox. Or, if your users' principal names are their email addresses, switch
-both the SAML `email` claim and the source of `userName` to
-`userPrincipalName`. Changing only one of them breaks the match between SAML
-and SCIM users.
+a mailbox. Or, if your users' principal names are their email addresses, use
+them for both SAML and SCIM:
+
+1. In the Cube application in Entra, go to **Single sign-on → Attributes &
+   Claims** and add a claim with **Name** `email`, a blank **Namespace**, and
+   **Source attribute** `user.userprincipalname`.
+2. Switch the source of `userName` to `userPrincipalName`.
+
+Changing only one of them breaks the match between SAML and SCIM users.
 
 ### The connection test fails with 403 Forbidden
 

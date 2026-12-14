@@ -55,8 +55,12 @@ users from Entra, set up [SCIM][ref-scim] when you finish.
 
 ## Send the user's name
 
-Cube reads the user's email from Entra's default claims. To show people's names
-in Cube rather than their emails, go to **Single sign-on → Attributes &
+Cube reads the user's email from Entra's default claims: the email address
+claim, which Entra fills from `user.mail`. Entra leaves that claim out for users
+without a mailbox, so Cube uses the **Unique User Identifier**, which is
+`user.userprincipalname` by default.
+
+To show people's names in Cube rather than their emails, go to **Single sign-on → Attributes &
 Claims** and add a claim with **Name** `name`, a blank **Namespace**, and
 **Source attribute** `user.displayname`.
 
