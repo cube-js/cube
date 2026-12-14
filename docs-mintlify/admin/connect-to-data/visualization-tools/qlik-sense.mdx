@@ -73,11 +73,11 @@ table, grouped by exactly the dimensions of the chart that shows it.
 
 Cube returns at most the [maximum row limit][ref-row-limit] (50,000 rows by
 default) for each query and drops the rest without an error. If a query can
-return more rows, turn on [streaming mode][ref-sql-api-streaming], which returns
-every row of a query without a `LIMIT`. Streaming mode applies to the whole
-deployment, and streamed queries read the data source instead of
-pre-aggregations in Cube Store, so turn it on only if you need more rows than
-the limit.
+return more rows, raise **Maximum row limit** in [Model
+configuration][ref-max-row-limit] on Cube, or `CUBEJS_DB_QUERY_LIMIT` on Cube
+Core. To return every row of a query without a `LIMIT`, whatever its count, turn
+on [streaming mode][ref-sql-api-streaming] instead. It applies to the whole
+deployment, and streamed queries don't read pre-aggregations in Cube Store.
 
 For example, this load script loads the order count by status and month from
 an `orders` view:
@@ -113,9 +113,9 @@ It inserts a query without `GROUP BY`, which Cube runs
 Cube versions before v1.7.33 close the connection when Qlik Sense lists a
 table's columns. Upgrade Cube Core to v1.7.33 or later. On Cube, check the
 **Version** field under **Settings → General** (see [Cube
-version][ref-cube-version]). If it's older than v1.7.33, choose a later version
-in the **Version** drop-down, or switch to the regular [update
-channel][ref-update-channels] if your channel doesn't have one yet.
+version][ref-cube-version]). If it's older than v1.7.33, choose v1.7.33 or
+later in the **Version** drop-down and save. If the drop-down doesn't list one,
+switch to the regular [update channel][ref-update-channels].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-light.png" alt="Deployment section in Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
@@ -131,5 +131,6 @@ channel][ref-update-channels] if your channel doesn't have one yet.
 [ref-cube-version]: /admin/deployment#cube-version
 [ref-update-channels]: /admin/deployment#update-channels
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
+[ref-max-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
 [qlik-direct-access]: https://help.qlik.com/en-US/cloud-services/Subsystems/Hub/Content/Sense_Hub/Gateways/direct-access-gateway.htm
