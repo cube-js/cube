@@ -74,9 +74,10 @@ cubes:
 
 ### `views`
 
-Converts LookML explores into views, and the LookML views they reference into
-cubes with joins. Writes cubes to the `cubes` folder and views to the `views`
-folder in [`--outputdir`](#options):
+Converts LookML explores into views, and every LookML view it reads into a
+cube, with the explores' joins. A view that no explore references still becomes
+a cube, without joins. Writes cubes to the `cubes` folder and views to the
+`views` folder in [`--outputdir`](#options):
 
 ```bash
 lkml2cube views explores/orders.explore.lkml --rootdir . --outputdir model/
