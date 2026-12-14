@@ -18,12 +18,12 @@ In Cube, go to **Settings → API credentials** of your deployment and open the
 **SQL API** tab. It shows the **Host**, **Port**, **User**, **Password** and
 **Database**. Each one goes in the ThoughtSpot field of the same name.
 
+{/* TODO: screenshot — replace this pair with Settings → API credentials, SQL API tab with Host, Port, User, Password and Database */}
+
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
-
-{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, User, Password and Database */}
 
 Each environment has its own database name, so copy the values while you're
 in the environment that ThoughtSpot should query, usually production. If you
@@ -51,8 +51,9 @@ ThoughtSpot:
 2. Click **Create connection**, select **PostgreSQL** and click **Next**.
 3. Name the connection, and fill in **Host**, **Port**, **User**, **Password**
    and **Database** with the values from Cube.
-4. Open **Advanced Config** and add the key `ssl` with the value `false`. The
-   SQL API accepts connections without SSL only.
+4. If you connect to Cube Core, open **Advanced Config** and add the key `ssl`
+   with the value `false`. Cube Core's SQL API accepts connections without SSL
+   only. Skip this step for Cube: its SQL API accepts SSL connections.
 5. Click **Next**, select the cubes and views to query and click **Create
    connection**.
 
