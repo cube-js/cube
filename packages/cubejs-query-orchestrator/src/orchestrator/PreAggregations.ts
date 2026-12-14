@@ -331,7 +331,11 @@ export type RefreshGroupPartitionStatus = {
       /** The partition's table in the snapshot, if any */
       table: string | null;
     };
-    /** The partition's newest table of its current structure; unset when it has none */
+    /**
+     * The partition's newest table of its current structure that isn't being built and whose build
+     * didn't fail; unset when it has none. The snapshot check reads it unless the partition's
+     * current refresh keys call for an older one.
+     */
     newestTable?: {
       table: string;
       /**
@@ -919,26 +923,41 @@ export class PreAggregations {
       return snapshots.get(key)!;
     };
 
-    const newestTables = partitions.map(({ structureVersion, versionEntries }) => {
-      const [newestEntry] = R.sortBy(
+    // Cache reads per partition and group: run in batches, as a request can cover thousands of them
+    const inBatches = async <T, Result>(items: T[], read: (item: T) => Promise<Result>): Promise<Result[]> => {
+      const results: Result[] = [];
+
+      for (const batch of R.splitEvery(PreAggregations.refreshGroupTableReadBatch, items)) {
+        results.push(...await Promise.all(batch.map(read)));
+      }
+
+      return results;
+    };
+    // As the snapshot check falls back to: the newest table with no build record, as a table exists,
+    // with the group's values recorded, from the moment its build starts and stays if it fails
+    const newestTables = await inBatches(partitions, async ({ structureVersion, versionEntries }) => {
+      const entries = R.sortBy(
         entry => -entry.last_updated_at,
         (versionEntries || []).filter(entry => entry.structure_version === structureVersion),
       );
-      return newestEntry ? PreAggregations.targetTableName(newestEntry) : null;
+
+      for (const entry of entries) {
+        const table = PreAggregations.targetTableName(entry);
+        if (!await this.getPreAggregationBuildStatus(table)) {
+          return table;
+        }
+      }
+
+      return null;
     });
-    // One cache read per table and group: read in batches, as a request can cover thousands of them
-    const recordedKeyValues = new Map<string, unknown[] | null>();
     const reads = R.uniq(partitions.flatMap(({ refreshGroups }, i) => {
       const table = newestTables[i];
       return table ? refreshGroups.map(({ id }) => JSON.stringify([table, id])) : [];
     }));
-
-    for (const batch of R.splitEvery(PreAggregations.refreshGroupTableReadBatch, reads)) {
-      await Promise.all(batch.map(async key => {
-        const [table, id] = JSON.parse(key);
-        recordedKeyValues.set(key, await this.getRefreshGroupTableKeyValues(table, id));
-      }));
-    }
+    const recordedKeyValues = new Map(R.zip(reads, await inBatches(reads, key => {
+      const [table, id] = JSON.parse(key);
+      return this.getRefreshGroupTableKeyValues(table, id);
+    })));
 
     return Promise.all(partitions.map(async ({ refreshGroups, partitionTableName, structureVersion, timezone, preAggregationsSchema }, i) => {
       const newestTable = newestTables[i];

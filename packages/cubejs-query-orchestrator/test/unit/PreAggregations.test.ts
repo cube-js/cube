@@ -2479,6 +2479,31 @@ describe('PreAggregations', () => {
           ]);
         });
 
+        test('skips tables being built or whose build failed, as the snapshot check does', async () => {
+          const entry = (contentVersion: string, lastUpdatedAt: number) => ({
+            table_name: partition('2024-02'), content_version: contentVersion, structure_version: 's', last_updated_at: lastUpdatedAt,
+          });
+          const built = `${partition('2024-02')}_c1_s_1`;
+          const failed = `${partition('2024-02')}_c2_s_2`;
+          const building = `${partition('2024-02')}_c3_s_3`;
+          // A build records the group's values as it starts
+          await preAggregations.setRefreshGroupTableKeyValues(built, 'orders.etl', [[{ refresh_key: 1 }]]);
+          await preAggregations.setRefreshGroupTableKeyValues(failed, 'orders.etl', [[{ refresh_key: 2 }]]);
+          await preAggregations.setRefreshGroupTableKeyValues(building, 'orders.etl', [[{ refresh_key: 2 }]]);
+          await preAggregations.setPreAggregationBuildStatus(failed, { status: 'failure', error: 'boom' });
+          await preAggregations.setPreAggregationBuildStatus(building, { status: 'building', startedAt: Date.now() });
+
+          const [result] = await preAggregations.refreshGroupPartitionStatuses([{
+            refreshGroups: inTwoGroups().refreshGroups!,
+            partitionTableName: partition('2024-02'),
+            structureVersion: 's',
+            versionEntries: [entry('c3', 3), entry('c1', 1), entry('c2', 2)],
+            timezone: 'UTC',
+            preAggregationsSchema: 'stb_pre_aggregations',
+          }]);
+          expect(result.refreshGroups[0].newestTable).toEqual({ table: built, watermark: '1' });
+        });
+
         test('reads the newest tables\' records in batches', async () => {
           let inFlight = 0;
           let maxInFlight = 0;
@@ -2487,6 +2512,15 @@ describe('PreAggregations', () => {
             maxInFlight = Math.max(maxInFlight, inFlight);
             await new Promise(resolve => setTimeout(resolve, 1));
             inFlight--;
+            return null;
+          });
+          let statusesInFlight = 0;
+          let maxStatusesInFlight = 0;
+          const buildStatus = jest.spyOn(preAggregations, 'getPreAggregationBuildStatus').mockImplementation(async () => {
+            statusesInFlight++;
+            maxStatusesInFlight = Math.max(maxStatusesInFlight, statusesInFlight);
+            await new Promise(resolve => setTimeout(resolve, 1));
+            statusesInFlight--;
             return null;
           });
 
@@ -2501,8 +2535,11 @@ describe('PreAggregations', () => {
             })));
             expect(read).toHaveBeenCalledTimes(240);
             expect(maxInFlight).toBe(50);
+            expect(buildStatus).toHaveBeenCalledTimes(120);
+            expect(maxStatusesInFlight).toBe(50);
           } finally {
             read.mockRestore();
+            buildStatus.mockRestore();
           }
         });
 
