@@ -288,8 +288,9 @@ name and a [Base64-encoded JSON key][ref-env-gcp-credentials]:
 ```
 
 To keep pre-aggregations under a prefix in the bucket, set
-[`CUBESTORE_S3_SUB_PATH`][ref-env-s3-sub-path] or
-[`CUBESTORE_GCS_SUB_PATH`][ref-env-gcs-sub-path].
+[`CUBESTORE_S3_SUB_PATH`][ref-env-s3-sub-path],
+[`CUBESTORE_GCS_SUB_PATH`][ref-env-gcs-sub-path] or
+[`CUBESTORE_MINIO_SUB_PATH`][ref-env-minio-sub-path].
 
 #### Use AWS roles instead of access keys {#aws}
 
@@ -330,8 +331,9 @@ the refresh worker builds their replacements.
 ### Restrict network access {#authentication}
 
 Cube Store has no built-in authentication. Allow network access to Cube Store
-only from your Cube API instances, your refresh workers, and the hosts you
-[connect to it with a MySQL client][ref-cubestore-connect] from.
+only from the other nodes of its cluster, your Cube API instances, your refresh
+workers, and the hosts you [connect to it with a MySQL client][ref-cubestore-connect]
+from.
 
 ### Run as a non-root user {#running-as-a-non-root-user}
 
@@ -462,6 +464,7 @@ Configure MinIO for strong consistency, or switch to AWS S3 or GCS.
 [ref-env-minio-endpoint]: /reference/configuration/environment-variables#cubestore_minio_server_endpoint
 [ref-env-minio-access-key]: /reference/configuration/environment-variables#cubestore_minio_access_key_id
 [ref-env-minio-secret-key]: /reference/configuration/environment-variables#cubestore_minio_secret_access_key
+[ref-env-minio-sub-path]: /reference/configuration/environment-variables#cubestore_minio_sub_path
 [ref-env-s3-bucket]: /reference/configuration/environment-variables#cubestore_s3_bucket
 [ref-env-s3-region]: /reference/configuration/environment-variables#cubestore_s3_region
 [ref-env-s3-sub-path]: /reference/configuration/environment-variables#cubestore_s3_sub_path
