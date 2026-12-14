@@ -286,7 +286,7 @@ The function gets the filter's values, not its operator. It renders the same
 condition for `inDateRange` and `notInDateRange`, or for `equals` and
 `notEquals`, so use a function only for a member that every query filters with
 the same operator and that no measure shifts by an interval (see
-[Example with a time shift](#example-with-a-time-shift)). For any other member,
+[Limitations](#limitations)). For any other member,
 pass a column to `filter()`: Cube then renders the condition with the query's
 operator and all of its values.
 
@@ -448,11 +448,8 @@ every row.
 - When a query applies the shift, filtering the member with anything other than
   a date range returns an error.
 - An interval shift on a dimension outside a calendar cube needs no
-  `time_shifts` binding when the plain binding passes a column: Cube applies the
-  interval to the column. Cube can't apply the interval to a function: a
-  function with fixed parameters returns an error, and one with a rest parameter
-  narrows to the unshifted period, so the shifted measure comes back empty or
-  short.
+  `time_shifts` binding: when the plain binding passes a column, Cube applies the
+  interval to the column.
 
 ## `FILTER_GROUP`
 
@@ -743,8 +740,8 @@ Use `SQL_UTILS.convertTz()` to convert a timestamp column to the query's
 already converts the time dimensions in the query's `timeDimensions`.
 
 Don't query a dimension that uses `convertTz()` in `timeDimensions`: Cube
-converts it a second time, and the result is wrong. To query a column both ways,
-define a dimension for each:
+converts it a second time, and the result is wrong. To query a column both in
+`dimensions` and in `timeDimensions`, define a dimension for each:
 
 <CodeGroup>
 
@@ -978,6 +975,10 @@ cube(`orders`, {
   always renders as `1 = 1`. Use the default SQL planner.
 - In YAML, a `filter()` function can't join a variable number of values, because
   `str.join()` isn't available. Use the JavaScript form.
+- A `filter()` function can't get the range of a member that a measure shifts
+  by an interval. With fixed parameters, the query returns an error. With a rest
+  parameter, the function gets the unshifted period, so the shifted measure comes
+  back empty or short. Pass a column to `filter()` for such a member instead.
 
 [ref-refresh-group]: /docs/pre-aggregations/refresh-groups
 [ref-preagg-refresh-key-sql]: /reference/data-modeling/pre-aggregations#sql
