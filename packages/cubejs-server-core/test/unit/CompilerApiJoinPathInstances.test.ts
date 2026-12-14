@@ -13,6 +13,9 @@ cubes:
       - name: stores
         sql: "{CUBE}.store_id = {stores}.id"
         relationship: many_to_one
+      - name: shops
+        sql: "{CUBE}.shop_id = {shops.id}"
+        relationship: many_to_one
     dimensions:
       - name: id
         sql: id
@@ -69,6 +72,36 @@ cubes:
               operator: equals
               values: ["Acme"]
 
+  - name: shops
+    sql_table: shops
+    joins:
+      - name: regions
+        sql: "{CUBE}.region_id = {regions}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    access_policy:
+      - group: "*"
+        row_level:
+          filters:
+            - member: "{CUBE}.id"
+              operator: equals
+              values: ["1"]
+
+  - name: regions
+    sql_table: regions
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: name
+        sql: name
+        type: string
+
 views:
   - name: brands_view
     cubes:
@@ -110,6 +143,7 @@ describe('CompilerApi row level security with join path instances', () => {
 
   afterEach(() => {
     delete process.env.CUBEJS_TESSERACT_JOIN_PATH_INSTANCES;
+    delete process.env.CUBEJS_TESSERACT_SQL_PLANNER;
     compilerApi.dispose();
   });
 
@@ -152,6 +186,43 @@ describe('CompilerApi row level security with join path instances', () => {
       dimensions: ['orders.brand_name'],
     });
     expect(denied).toBe(true);
+  });
+
+  test('denies a path dependency next to a member of the cube with a policy', async () => {
+    process.env.CUBEJS_TESSERACT_JOIN_PATH_INSTANCES = 'true';
+    const { denied } = await applyRls({
+      dimensions: ['orders.brand_name', 'brands.id'],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('denies a filter on a member reading the cube with a policy through its sql', async () => {
+    process.env.CUBEJS_TESSERACT_JOIN_PATH_INSTANCES = 'true';
+    const { denied } = await applyRls({
+      dimensions: ['brands.id'],
+      filters: [{ member: 'orders.brand_name', operator: 'equals', values: ['Acme'] }],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('allows a cube with a policy read only by a join condition', async () => {
+    process.env.CUBEJS_TESSERACT_JOIN_PATH_INSTANCES = 'true';
+    const { denied } = await applyRls({
+      measures: ['orders.count'],
+      dimensions: ['regions.name'],
+    });
+    expect(denied).toBe(false);
+  });
+
+  test('applies the row filter as before under the legacy planner', async () => {
+    process.env.CUBEJS_TESSERACT_JOIN_PATH_INSTANCES = 'true';
+    process.env.CUBEJS_TESSERACT_SQL_PLANNER = 'false';
+    const { query, denied } = await applyRls({
+      measures: ['brands_view.count'],
+      dimensions: ['brands_view.brands_name'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"values":["Acme"]');
   });
 
   test('allows a query that names the cube with a policy itself', async () => {

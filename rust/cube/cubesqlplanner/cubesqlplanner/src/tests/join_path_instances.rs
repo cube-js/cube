@@ -204,7 +204,7 @@ fn test_rollup_of_plain_members_serves_the_same_path() {
 }
 
 #[test]
-fn test_rollup_of_plain_members_serves_a_query_reading_both() {
+fn test_rollup_of_plain_members_does_not_serve_a_query_reading_both() {
     let ctx = context();
     let (sql, pre_aggregations) = ctx
         .build_sql_with_used_pre_aggregations(indoc! {r#"

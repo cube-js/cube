@@ -701,46 +701,88 @@ export class CompilerApi {
   }
 
   // With join path instances on, a member read through a join path of two or more cubes
-  // reads its own instance, which the cube's row filters and masks don't reach. Member names
-  // don't say which path a dependency took, so any dependency on a policy cube counts.
-  protected readsPolicyCubeThroughJoinPathInstance(
+  // reads its own instance, which the cube's row filters and masks don't reach. Member
+  // names don't say which path a dependency took, so any dependency on a policy cube counts.
+  protected async readsPolicyCubeThroughJoinPathInstance(
     cubeEvaluator: any,
     query: NormalizedQuery,
-    queryCubes: Set<string>
-  ): boolean {
-    if (!getEnv('tesseractJoinPathInstances')) {
+    memberAccesses: { name: string; viaView: boolean }[],
+    requestId: string | undefined,
+  ): Promise<boolean> {
+    const cubeOf = (member: string) => member.split('.')[0];
+    const hasPolicy = (cubeName: string) => cubeEvaluator.isRbacEnabledForCube(cubeEvaluator.cubeFromPath(cubeName));
+    const accessed = new Set(memberAccesses.map(({ name }) => cubeOf(name)));
+    const views = [...accessed].map(cubeName => cubeEvaluator.cubeFromPath(cubeName)).filter((cube: any) => cube.isView);
+    const policyCubes = new Set([...accessed].filter(cubeName => !cubeEvaluator.cubeFromPath(cubeName).isView && hasPolicy(cubeName)));
+    if (!policyCubes.size) {
+      return false;
+    }
+    const enabled = await this.getQueryMembers(
+      query,
+      requestId,
+      'joinPathInstancesEnabled',
+      sqlGenerator => sqlGenerator.joinPathInstancesEnabled()
+    );
+    if (!enabled) {
       return false;
     }
 
-    const hasPolicy = (cubeName: string) => cubeEvaluator.isRbacEnabledForCube(cubeEvaluator.cubeFromPath(cubeName));
+    const viewPathTargets = views.flatMap((view: any) => (view.joinMap || []).map((path: string[]) => path[path.length - 1]));
+    if (viewPathTargets.some((target: string) => policyCubes.has(target))) {
+      return true;
+    }
+
+    // The query's members with views resolved to the cube members they include and
+    // members of policy cubes left out: whatever they read of a policy cube is a dependency.
+    const underlying = (member: string) => {
+      const view = cubeEvaluator.cubeFromPath(cubeOf(member));
+      if (!view.isView) {
+        return member;
+      }
+      const name = member.split('.')[1];
+      return (view.includedMembers || []).find((m: ViewIncludedMember) => m.name === name)?.memberPath;
+    };
     const filterMembers = (filters: any[]): unknown[] => filters.flatMap(
       filter => [filter.member, filter.dimension, ...filterMembers(filter.and || []), ...filterMembers(filter.or || [])]
     );
-    const explained = new Set<string>(
-      [
-        ...(query.measures || []),
-        ...(query.dimensions || []),
-        ...(query.segments || []),
-        ...(query.timeDimensions || []).map(td => td.dimension),
-        ...filterMembers(query.filters || []),
-      ]
-        .map((member: any) => (typeof member === 'string' ? member.split('.')[0] : member?.cubeName))
-        .filter((cubeName): cubeName is string => typeof cubeName === 'string')
-    );
+    const probe: NormalizedQuery = { measures: [], dimensions: [], segments: [], timezone: query.timezone } as any;
+    const members = [
+      ...(query.measures || []),
+      ...(query.dimensions || []),
+      ...(query.segments || []),
+      ...(query.timeDimensions || []).map(td => td.dimension),
+      ...filterMembers(query.filters || []),
+    ];
 
-    for (const cubeName of queryCubes) {
-      const view = cubeEvaluator.cubeFromPath(cubeName);
-      if (view.isView) {
-        for (const path of view.joinMap || []) {
-          const target = path[path.length - 1];
-          if (queryCubes.has(target) && hasPolicy(target)) {
-            return true;
-          }
+    for (const member of members) {
+      if (member && typeof member !== 'string') {
+        const { cubeName } = member as any;
+        if (cubeName && !policyCubes.has(cubeName)) {
+          probe.dimensions!.push(member as any);
         }
-        (view.includedMembers || []).forEach((m: any) => explained.add(m.memberPath.split('.')[0]));
+      } else if (typeof member === 'string') {
+        const cubeMember = underlying(member);
+        if (!cubeMember || policyCubes.has(cubeOf(cubeMember))) {
+          // A policy cube's own member is read through the cube itself.
+        } else if (cubeEvaluator.isMeasure(cubeMember)) {
+          probe.measures!.push(cubeMember);
+        } else if (cubeEvaluator.isSegment(cubeMember)) {
+          probe.segments!.push(cubeMember);
+        } else {
+          probe.dimensions!.push(cubeMember);
+        }
       }
     }
-    return [...queryCubes].some(cubeName => !explained.has(cubeName) && hasPolicy(cubeName));
+    if (!probe.measures!.length && !probe.dimensions!.length && !probe.segments!.length) {
+      return false;
+    }
+    const dependencies = await this.getQueryMembers(
+      probe,
+      requestId,
+      'memberDependencyAccesses',
+      sqlGenerator => sqlGenerator.collectMemberDependencyAccesses()
+    );
+    return dependencies.some(({ name }) => policyCubes.has(cubeOf(name)));
   }
 
   /**
@@ -773,9 +815,8 @@ export class CompilerApi {
       await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
     }
 
-    const queryCubes = new Set(memberAccesses.map(({ name }) => name.split('.')[0]));
-    if (this.readsPolicyCubeThroughJoinPathInstance(cubeEvaluator, evaluatedQuery, queryCubes)) {
-      return this.denyQuery(query, [...queryCubes][0]);
+    if (await this.readsPolicyCubeThroughJoinPathInstance(cubeEvaluator, evaluatedQuery, memberAccesses, context?.requestId)) {
+      return this.denyQuery(query, memberAccesses[0].name.split('.')[0]);
     }
 
     // A member reached through a join alias belongs to a cube instance: the
