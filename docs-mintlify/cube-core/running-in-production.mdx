@@ -15,8 +15,8 @@ cluster next to Cube, most easily with the official Docker images.
 
 Put Cube and Cube Store on one Docker network, and set
 [`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on Cube to the Cube Store
-container name. Cube connects on port `3030`, so you don't need to publish
-Cube Store ports. On Windows, run these commands in [WSL 2][link-wsl2].
+container name. Cube reaches Cube Store over that network on port `3030`, so you
+don't need to publish Cube Store ports. On Windows, run these commands in [WSL 2][link-wsl2].
 
 ```bash
 docker network create cube
@@ -170,8 +170,8 @@ Each worker scans its share of partitions in parallel.
 
 For example, a 200-million-row table has 100 Cube Store partitions. A filtered
 query scans 16 of them, so run 16 or more workers. To count the partitions a
-query scans, run it with [`EXPLAIN ANALYZE`][ref-cubestore-explain-analyze] on
-the router.
+query scans, [connect to the router][ref-cubestore-connect] and run the query
+with [`EXPLAIN ANALYZE`][ref-cubestore-explain-analyze].
 
 [Partitioned pre-aggregations][ref-caching-partitioning] give Cube Store more
 partitions to spread across workers, so use them to get the most from a cluster.
@@ -325,7 +325,8 @@ the refresh worker builds their replacements.
 ### Restrict network access {#authentication}
 
 Cube Store has no built-in authentication. Allow network access to Cube Store
-only from your Cube API instances and refresh workers.
+only from your Cube API instances, your refresh workers, and the hosts you
+[connect to it with a MySQL client][ref-cubestore-connect] from.
 
 ### Run as a non-root user {#running-as-a-non-root-user}
 
@@ -356,7 +357,8 @@ host too. You then need `sudo` to change or delete that directory on the host.
 </Warning>
 
 The owner can't change on NFS with root squashing, on a read-only mount, or with
-`--cap-drop ALL`. A container started as `root` then exits with an error.
+`--cap-drop ALL`. A container started as `root` then exits with an error. In
+that case, start it as `cubestore`, as shown above.
 
 In Kubernetes, set the user in the pod's security context. `fsGroup` makes
 mounted volumes writable by the `cubestore` group:
@@ -372,8 +374,9 @@ The image also runs under an arbitrary UID with GID `0`, as OpenShift assigns.
 
 ### Encrypt data at rest {#data-at-rest-encryption}
 
-Cube Store relies on the encryption of your storage bucket. Turn on default
-encryption for the S3 or GCS bucket. If an AWS policy denies uploads without an
+Cube Store relies on the encryption of your storage bucket. AWS S3 and GCS
+encrypt objects at rest by default. To use your own KMS key, set it as the
+bucket's default encryption. If an AWS policy denies uploads without an
 encryption header, set [`CUBESTORE_S3_SSE`][ref-env-s3-sse].
 
 Encrypting Parquet files with your own keys is a feature of the Cube cloud
@@ -390,7 +393,7 @@ Error: Error during create table: CREATE TABLE <REDACTED>
 Error: Query execution timeout after 10 min of waiting
 ```
 
-The pre-aggregation takes too long to build. To unblock it, raise the timeout
+To unblock the build, raise the timeout
 for all queries that Cube runs against your data source with
 [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout].
 
@@ -424,8 +427,7 @@ Either there's Cube Store cluster misconfiguration,
 or storage can't provide the required consistency.
 ```
 
-MinIO doesn't provide the strong consistency that Cube Store needs. Configure
-MinIO for strong consistency, or switch to AWS S3 or GCS.
+Configure MinIO for strong consistency, or switch to AWS S3 or GCS.
 
 ## Limitations
 
@@ -465,6 +467,7 @@ MinIO for strong consistency, or switch to AWS S3 or GCS.
 [ref-api-readyz]: /reference/core-data-apis/rest-api/reference#readyz
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
 [ref-deployment-memory-cpu]: /cube-core/deployment#memory-and-cpu
+[ref-cubestore-connect]: /reference/cubestore/sql-commands#connecting
 [ref-cubestore-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze
 [ref-caching-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket

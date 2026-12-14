@@ -2305,7 +2305,9 @@ to joins.
 
 ## `CUBESTORE_AWS_ACCESS_KEY_ID`
 
-The Access Key ID for AWS. Required when using AWS S3.
+The Access Key ID for AWS. Required when using AWS S3, unless Cube Store gets
+credentials from an AWS role (see [Use AWS roles instead of access
+keys](/cube-core/running-in-production#aws)).
 
 | Possible Values                             | Default in Development | Default in Production |
 | ------------------------------------------- | ---------------------- | --------------------- |
@@ -2313,7 +2315,9 @@ The Access Key ID for AWS. Required when using AWS S3.
 
 ## `CUBESTORE_AWS_SECRET_ACCESS_KEY`
 
-The Secret Access Key for AWS. Required when using AWS S3.
+The Secret Access Key for AWS. Required when using AWS S3, unless Cube Store
+gets credentials from an AWS role (see [Use AWS roles instead of access
+keys](/cube-core/running-in-production#aws)).
 
 | Possible Values                                 | Default in Development | Default in Production |
 | ----------------------------------------------- | ---------------------- | --------------------- |
@@ -2473,7 +2477,7 @@ from persistent storage. Use it to inspect a dump offline. Optional.
 ## `CUBESTORE_GCP_CREDENTIALS`
 
 A Base64-encoded JSON key for connecting to Google Cloud. Required when
-using Google Cloud Storage
+using Google Cloud Storage, unless `CUBESTORE_GCP_KEY_FILE` is set.
 
 | Possible Values                                                                 | Default in Development | Default in Production |
 | ------------------------------------------------------------------------------- | ---------------------- | --------------------- |
@@ -2482,7 +2486,7 @@ using Google Cloud Storage
 ## `CUBESTORE_GCP_KEY_FILE`
 
 The path to a JSON key file for connecting to Google Cloud. Required when using
-Google Cloud Storage.
+Google Cloud Storage, unless `CUBESTORE_GCP_CREDENTIALS` is set.
 
 | Possible Values                                           | Default in Development | Default in Production |
 | --------------------------------------------------------- | ---------------------- | --------------------- |
@@ -2765,7 +2769,7 @@ The name of the bucket that you want to use MinIO. Required when using MinIO.
 
 ## `CUBESTORE_MINIO_SUB_PATH`
 
-The name of sub path (folder) inside the bucket that you want to use. Required when using MinIO.
+The name of sub path (folder) inside the bucket that you want to use. Optional.
 
 | Possible Values     | Default in Development | Default in Production |
 | ------------------- | ---------------------- | --------------------- |
@@ -2920,7 +2924,7 @@ The region of a bucket in AWS S3. Required when using AWS S3.
 ## `CUBESTORE_S3_SSE`
 
 When set, Cube Store sends the `x-amz-server-side-encryption` header with this
-value on every AWS S3 request. Optional. Useful when an AWS Organizations
+value when it uploads files to AWS S3. Optional. Useful when an AWS Organizations
 service control policy denies `s3:PutObject` requests that lack this header,
 even if the bucket has default encryption enabled.
 
