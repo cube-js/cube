@@ -125,7 +125,7 @@ dashboard. They work only on `/embed/*` URLs.
 
 | Parameter | Effect | Surface |
 | --- | --- | --- |
-| `allowExport=true` | Allows downloads, with the exact value `true`: each chart widget's **Download** button and **Download settings** dialog (CSV, PNG, PDF), the whole-dashboard **Download** button and its dialog, and **Download** in the Creator Mode report builder. In the Creator Mode dashboard builder, the dashboard **Download** button downloads the draft. | Dashboards, Creator Mode |
+| `allowExport=true` | Allows downloads: each chart widget's **Download** button and **Download settings** dialog (CSV, PNG, PDF), the whole-dashboard **Download** button and its dialog, and **Download** in the Creator Mode report builder. In the Creator Mode dashboard builder, the dashboard **Download** button downloads the draft. | Dashboards, Creator Mode |
 | `showDashboardExportMenu=false` | Hides the whole-dashboard **Download** button: in the Creator Mode dashboard header and dashboard builder, and in the row above a published-dashboard embed. Chart widgets keep their own **Download** buttons. It only hides: without `allowExport=true` there is nothing to download. | Dashboards, Creator Mode |
 | `showDashboardHeader=false` | Hides the whole dashboard header. | Creator Mode |
 | `showDashboardBackButton=false` | Hides the back button of the dashboard header. | Creator Mode |
@@ -197,7 +197,7 @@ Most switches only remove an entry point from the UI. The exceptions and limits:
   downloads** is on.
 - **Allow data downloads wins over `allowExport`.** With that account-wide switch
   off, no embed offers downloads, the Creator Mode report builder and chat answers
-  included. The **Download data** role action doesn't apply to embed viewers. See
+  included. See
   [Restricting data
   downloads](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
 
