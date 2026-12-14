@@ -194,8 +194,8 @@ Preview and runs render [Jinja-templated](/docs/data-modeling/dynamic/jinja) YAM
 `.yaml`, `.yml.jinja` or `.yaml.jinja`) in the deployment, as Cube compiles them, before
 converting the views. A file that only defines macros is left out. Rendering requires all of these:
 
-- You have **Access SQL Runner** (`SqlRunnerRead`)
-  [access](/admin/users-and-permissions/custom-roles) to the deployment.
+- You have the **Query data sources with SQL** (`SqlRunnerRead`)
+  [permission](/admin/users-and-permissions/custom-roles) on the deployment.
 - The deployment runs Cube v1.3.11 or later.
 - The request doesn't come from an embedded analytics session.
 

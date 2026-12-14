@@ -43,7 +43,7 @@ Each run:
 - Runs as the user who deployed. A build that a Git push started has no user, so the run uses
   whoever last saved the settings. For a data model with
   [Jinja templates](/docs/integrations/databricks-metric-views/what-can-be-published#jinja-templates),
-  that user needs **Access SQL Runner**, or the build isn't published.
+  the user the run runs as needs **Query data sources with SQL**, or the build isn't published.
 - Shows **Deployment** under **Triggered by** in run history (`trigger: DEPLOYMENT` in the API).
   Runs you start yourself show **Manual** (`MANUAL`).
 
@@ -65,9 +65,9 @@ Through the CLI, pass `--sync-on-deploy` to `cube dbx-mv target set`. Through th
 Publish from CI when a pipeline step should start the run after a successful deployment, wait for
 it, and fail when a view didn't publish. The run uses the saved settings of the publication target:
 its scope and destination. Set up publication by hand first, including **Preview** and **Test
-access**. Store an [API key](/admin/account-billing/api-keys) with deployment `SchemaUpdate`
-[access](/admin/users-and-permissions/custom-roles) as a CI secret. For a data model with Jinja
-templates, the key also needs **Access SQL Runner** (`SqlRunnerRead`).
+access**. Store an [API key](/admin/account-billing/api-keys) with the **Edit data model**
+(`SchemaUpdate`) [permission](/admin/users-and-permissions/custom-roles) as a CI secret. For a data
+model with Jinja templates, the key also needs **Query data sources with SQL** (`SqlRunnerRead`).
 
 <Tabs>
   <Tab title="CLI">
@@ -179,8 +179,8 @@ The step requires `curl` 7.76 and `jq` 1.6 or later. Set these variables:
 
 - `CUBE_API_URL`: your tenant URL, without a trailing slash.
 - `DEPLOYMENT_ID`: the production deployment.
-- `CUBE_API_KEY`: an [API key](/admin/account-billing/api-keys) with deployment `SchemaRead`
-  access.
+- `CUBE_API_KEY`: an [API key](/admin/account-billing/api-keys) with the **View data model**
+  (`SchemaRead`) permission.
 - `MODEL_DIR`: the data model folder in your checkout.
 - `MAX_POLLS`, optionally: how many times to check each preview, 10 seconds apart. The default, 60,
   fits most models; raise it for many views or a slow warehouse start.
