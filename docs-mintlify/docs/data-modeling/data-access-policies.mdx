@@ -493,7 +493,8 @@ masking on measures](#conditional-masking-on-measures).
 
 To also return the rows outside the filter, with masked values, add a second
 policy for the same group with no `row_level`. Here, users in the `marketing`
-group get real values on completed orders and masked values on the others:
+group see real dimension values on completed orders and masked values on the
+others:
 
 <CodeGroup>
 
@@ -553,6 +554,11 @@ view(`orders_view`, {
 ```
 
 </CodeGroup>
+
+The second policy masks every member, so the measures the first policy grants,
+such as `count`, are conditionally masked too. Like a measure listed in both
+lists of one policy, they show real values only when the query groups by
+`status` or filters to completed orders.
 
 When the first policy grants only some members, through `member_level` or
 `member_masking`, list each of them in the second policy's `member_masking`
