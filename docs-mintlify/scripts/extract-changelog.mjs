@@ -34,7 +34,7 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
-import { kebab } from './mintlify-slug.mjs';
+import { kebab, operationSlug } from './mintlify-slug.mjs';
 
 // Load docs-mintlify/.env (SRC_CHANGELOG etc.) if present. A real env var or CLI
 // arg still wins, since loadEnvFile does not clobber already-set process.env keys.
@@ -189,9 +189,8 @@ function referenceHref(method, mention) {
   const found = matches(REFERENCE_OPS, method, mention);
   if (found.length !== 1) return null;
   const { op } = found[0];
-  // Mintlify's routes drop or keep `/`, `.` and backticks in ways its slugifier doesn't mirror.
-  if (!/^[\w\s'‘’,()-]+$/.test(op.summary || '')) return null;
-  return `/api-reference/${kebab(op.tags?.[0] || 'Other')}/${kebab(op.summary)}`;
+  if (!op.summary) return null;
+  return `/api-reference/${kebab(op.tags?.[0] || 'Other')}/${operationSlug(op.summary)}`;
 }
 const ENDPOINT_RE = /`(GET|POST|PUT|PATCH|DELETE) ([^`\s]+)`/g;
 // Bare methods listed before an endpoint share its path: "`GET`, `PUT` and `DELETE …/{id}`".

@@ -1,12 +1,7 @@
 /* eslint-disable */
-// The route slugs Mintlify gives OpenAPI pages, shared by extract-api.mjs and
-// extract-changelog.mjs so their links to api-reference pages can't drift apart.
-//
-// Links must be byte-identical to the routes Mintlify generates, so borrow its own
-// slugifier instead of approximating it: it drops apostrophes ("dashboard's" ->
-// "dashboards") and percent-encodes non-ASCII and "/" — a hand-rolled kebab-case
-// would silently emit 404 links. The subpath is not in @mintlify/common's `exports`,
-// so import it by file URL, and fail loudly rather than fall back to a guess.
+// Use Mintlify's own slugifier: it drops apostrophes and percent-encodes non-ASCII, which a
+// hand-rolled kebab-case gets wrong, emitting 404 links. The subpath isn't in
+// @mintlify/common's `exports`, so import it by file URL and fail loudly.
 import path from 'path';
 import { pathToFileURL } from 'url';
 
@@ -37,4 +32,10 @@ export function normalizeTypography(s) {
 // strip commas first.
 export function kebab(s) {
   return mintSlugify(normalizeTypography(String(s).trim()).replace(/,/g, ''));
+}
+
+// An operation page's route. Mintlify drops `/` and `.` from the summary before
+// slugifying it: "Latest build/compile status" -> `latest-buildcompile-status`.
+export function operationSlug(summary) {
+  return kebab(String(summary).replace(/[/.]/g, ''));
 }
