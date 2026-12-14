@@ -112,16 +112,11 @@ for (const r of releases) {
 const INTERNAL_RE = [
   [/\b\w+Controller\b/, 'a server controller name'],
   [/GraphQL|\bmutations?\b/i, 'the GraphQL API'],
-  [/`use(D3|[A-Z])\w*`\s+(tenant[- ](level[- ])?)?flags?\b|\bfeature[- ]flags?\b/i, 'a feature flag'],
+  [/`use[A-Z]\w*`\s+(tenant[- ](level[- ])?)?flags?\b|\bfeature[- ]flags?\b/i, 'a feature flag'],
   [/@OpenAPI\b/, 'a server decorator'],
 ];
-// operationIds are generator keys, not something a reader calls: entries name an
-// operation by its method and path. Every camelCase word is checked, in backticks
-// or not; one-word ids such as `status` are skipped, since they collide with field names.
-// The ids come from the unfiltered source spec, not api.yaml: the changelog is where
-// operations the reference leaves out (excluded, staff-only, preview) get named.
-// SRC_SPEC is the spec extract-api.mjs reads; by default, the console server's spec
-// next to the platform client package the changelog belongs to.
+// Entries name an operation by method and path; operationIds are generator keys.
+// Read from the unfiltered source spec, not api.yaml, so operations the reference omits are caught too.
 const SPEC = path.resolve(
   process.env.SRC_SPEC ||
     path.join(path.dirname(SRC), '..', 'console-server', 'open-api-spec-public-v3.1.yaml')
