@@ -5,14 +5,12 @@ hidden: true
 ---
 
 [Microsoft Power BI][link-powerbi] connects to Cube through the [DAX API][ref-dax-api],
-as it would to SQL Server Analysis Services. You can use it to build Power BI reports
-on the measures and dimensions of the [views][ref-views] in your data model; cubes
-aren't exposed. Through the DAX API, reports use [live connection][link-powerbi-live]
-mode: each interaction with a report queries Cube. Without the DAX API, such as in
-Cube Core, Power BI can connect through the [SQL API](#connect-through-the-sql-api)
-instead.
-
-Cube works with both [Power BI Desktop and Power BI Service][link-powerbi-desktop-vs-service].
+as it would to SQL Server Analysis Services, from both [Power BI Desktop and Power BI
+Service][link-powerbi-desktop-vs-service]. Through the DAX API, Power BI reports use
+the measures and dimensions of the [views][ref-views] in your data model, not cubes.
+Reports use [live connection][link-powerbi-live] mode: each interaction with a report
+queries Cube. Without the DAX API, such as in Cube Core, Power BI can connect through
+the [SQL API](#connect-through-the-sql-api) instead.
 
 <iframe
   width="100%"
@@ -59,6 +57,8 @@ Set up Kerberos and the **XMLA service account**, which NTLM uses, on the
   <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/power-bi-kerberos-dark.png" alt="Kerberos section of the Power BI settings page with the Cube API domain, Windows domain, Keytab account, and the Register SPN and Generate keytab commands" />
 </Frame>
 
+{/* TODO: screenshot — Settings → Power BI, XMLA service account name and password */}
+
 ## Connect Power BI Desktop
 
 <Steps>
@@ -77,9 +77,9 @@ paste the endpoint as the server, and select **Connect live**. Keep the
 `/cubejs-api/v2/dax` path: with a bare host name, Power BI looks for Analysis
 Services on TCP port 2383 and fails to connect.
 
-With Kerberos, choose **Windows** when Power BI Desktop prompts for credentials. For
-NTLM testing, start Power BI Desktop as the XMLA service account with `runas` first, as
-[NTLM authentication][ref-ntlm-testing] shows.
+When Power BI Desktop prompts for credentials, choose **Windows**, with Kerberos and
+with NTLM alike. For NTLM testing, start Power BI Desktop as the XMLA service account
+with `runas` first, as [NTLM authentication][ref-ntlm-testing] shows.
 
 </Step>
 </Steps>
@@ -151,13 +151,14 @@ Cube runs each report's queries as that user, who must exist as a Cube user.
 1. [Install the gateway][ref-ntlm-gateway] on a Windows Server machine joined to the
    directory where your users have their accounts.
 2. In Power BI Service, add an [Analysis Services data source][link-powerbi-gateway-ssas]
-   to the gateway. Use the same server and database as in Power BI Desktop, and the
-   XMLA service account as **Username** and **Password**.
+   to the gateway. Use the XMLA endpoint as **Server**, the database you selected in
+   Power BI Desktop's Navigator as **Database**, and the XMLA service account as
+   **Username** and **Password**.
 3. Publish your reports from Power BI Desktop.
 
 ## Connect through the SQL API
 
-[Cube Core][ref-cube-core] has no DAX API. To connect Power BI to Cube Core, or to a
+To connect Power BI to [Cube Core][ref-cube-core], which has no DAX API, or to a
 deployment without the DAX API, use the [SQL API][ref-sql-api]: Power BI connects to it
 as to a Postgres database. In Cube, copy the host, port, database, user name and
 password from the **SQL API** tab of **Settings → API credentials**. In Cube Core, set them in the
