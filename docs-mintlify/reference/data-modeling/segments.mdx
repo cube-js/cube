@@ -38,8 +38,7 @@ cube(`users`, {
 </CodeGroup>
 
 To apply the segment, list it in the `segments` of a
-[REST (JSON) API query][ref-backend-query]. When a query lists several
-segments, a row must meet all of them:
+[REST (JSON) API query][ref-backend-query]:
 
 ```json
 {
@@ -47,6 +46,8 @@ segments, a row must meet all of them:
   "segments": ["users.sf_users"]
 }
 ```
+
+When a query lists several segments, a row must meet all of them.
 
 In the [SQL API][ref-sql-api-segments], a segment is a `boolean` column that
 you filter on. To expose a segment through a view, list it in the view's
@@ -170,8 +171,8 @@ cube(`users`, {
 ### `public`
 
 Whether the segment is listed in [`/v1/meta`][ref-meta], so that tools offer
-it. Defaults to `true`. Set it to `false` for a segment that you don't want
-tools to offer. A query can still apply it (see [Limitations](#limitations)).
+it. Defaults to `true`. A query can still apply a segment with `false` (see
+[Limitations](#limitations)).
 
 A view that includes the segment still lists it. To hide it there, leave the
 segment out of the view's [`includes`][ref-view-includes], or list it in
@@ -275,11 +276,9 @@ return the same result:
 ```
 
 Here, the filter is the better choice: it works for any city, while the
-segment covers only one. A segment pays off when many queries reuse a whole
-condition: they name it instead of repeating its filters. A segment also takes
-SQL that filter operators can't express, such as a comparison of two columns.
-This one keeps the users who logged in more than 30 days after they signed up
-(in Postgres syntax):
+segment covers only one. A segment also takes SQL that filter operators can't
+express, such as a comparison of two columns. This one keeps the users who
+logged in more than 30 days after they signed up (in Postgres syntax):
 
 <CodeGroup>
 

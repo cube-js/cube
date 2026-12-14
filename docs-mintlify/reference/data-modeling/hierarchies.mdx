@@ -13,8 +13,9 @@ see [Hierarchies][ref-hierarchies-guide] in the dimensions guide.
 Every hierarchy needs a [`name`](#name) and [`levels`](#levels).
 
 To expose a hierarchy through a [view][ref-view-includes], list it in the
-view's `includes`, like a dimension. The view then also includes the levels
-from the hierarchy's own cube.
+view's `includes`, like a dimension. The view then also includes every level
+from a cube it has a `cubes` entry for, even if that entry doesn't list the
+level.
 
 This video shows hierarchies and folders in the data model:
 
@@ -35,8 +36,7 @@ This video shows hierarchies and folders in the data model:
 The identifier of the hierarchy. It must be unique among the measures,
 dimensions, segments, hierarchies and pre-aggregations of the cube, and follow
 the [naming conventions][ref-naming]. A name that's already taken fails to
-compile with `<name> defined more than once`, so a hierarchy can't share its
-name with a dimension of the same cube.
+compile with `<name> defined more than once`.
 
 <CodeGroup>
 
@@ -254,14 +254,15 @@ cube(`users`, {
 </CodeGroup>
 
 A view that includes the `statuses` hierarchy keeps the `orders.status` level
-only when the view includes that dimension, too.
+only when it also has a `cubes` entry for `orders`, such as
+`join_path: users.orders`. The view then includes `orders.status` even if that
+entry doesn't list it.
 
 ### `public`
 
 Sets the `public` flag that [`/v1/meta`][ref-meta] returns for the hierarchy.
 Defaults to `true`. It doesn't hide the hierarchy (see
-[Limitations](#limitations)). To hide a hierarchy from a view, leave it out of
-the view's [`includes`][ref-view-includes].
+[Limitations](#limitations)).
 
 <CodeGroup>
 
