@@ -111,14 +111,14 @@ signed with your own JWT, put the user's groups and attributes in the token:
 }
 ```
 
-In Cube, a policy's `group` and `groups` match `cubeCloud.groups` only when the
+On the Cube cloud platform, a policy's `group` and `groups` match `cubeCloud.groups` only when the
 [authentication integration](#authentication-integration) is on. In a policy's
 [`conditions`][ref-dap-conditions], the `groups` variable reads
 `cubeCloud.groups` whether the integration is on or off. In Cube Core, a
 policy's `group` and `groups` match only `"*"` until you return the request's
 groups from [`context_to_groups`][ref-config-ctx-to-groups]. [This
-recipe][ref-recipe-cubecloud] shows policies that use these claims. In Cube,
-turn the integration on before you follow it.
+recipe][ref-recipe-cubecloud] shows policies that use these claims. On the Cube cloud
+platform, turn the integration on before you follow it.
 
 Cube reserves `cubeCloud` for these values, so put your own claims at the top
 level of the payload.
@@ -390,7 +390,7 @@ When the data model reads a derived claim, make it part of the app ID.
 
 ### Authentication integration
 
-In Cube, the authentication integration lets access policies match Cube users
+On the Cube cloud platform, the authentication integration lets access policies match Cube users
 by their groups and user attributes. With it, Cube takes a request's groups from
 `cubeCloud.groups`, unless you set [`context_to_groups`][ref-config-ctx-to-groups].
 For a request whose security context has a `cubeCloud.username`, Cube looks up
@@ -409,7 +409,7 @@ team][ref-support] to turn the integration on.
 
 ## Test a security context {#testing-during-development}
 
-In Cube, apply a security context to your own queries in a workbook, on a
+On the Cube cloud platform, apply a security context to your own queries in a workbook, on a
 dashboard or in Explore, then query as an end user would. Open the **Security
 context** dialog from the padlock in the page header, and set the claims as JSON
 or paste a token. You need edit access to the deployment, and admins can also
