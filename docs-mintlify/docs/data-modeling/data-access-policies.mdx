@@ -247,9 +247,10 @@ they match:
   every row when it has none. See [Masking across multiple
   policies](#masking-across-multiple-policies) and, for measures, [Conditional
   masking on measures](#conditional-masking-on-measures).
-- **A query fails** when a queried member is granted by no policy the user
-  matches. A query can also return no rows when its members' row filters don't
-  overlap, as in the example below.
+- **A query fails** when it selects a member that no policy the user matches
+  grants. When it only filters by such a member, or reads one through another
+  member, it returns an empty result. A query can also return no rows when its
+  members' row filters don't overlap, as in the example below.
 
 #### Example: a user in two groups {#diagram-and-behavior}
 
@@ -413,17 +414,6 @@ Users in the `manager` group get:
 | `revenue` | Masked: `-1` |
 
 A member with no `mask` is masked as `NULL`.
-
-<Warning>
-
-In ungrouped queries, such as `SELECT *` through the SQL API, a measure with an
-SQL mask returns its real value unmasked, because the SQL expression usually
-references columns that mean nothing on a single row. A static mask, such as
-`mask: -1`, applies in every query. To mask a measure in ungrouped queries with
-an expression, define a dimension with an SQL mask and query that dimension
-instead.
-
-</Warning>
 
 When a user queries a view, the masking rules of the view and of the cubes
 behind it all apply.
@@ -622,14 +612,15 @@ In Cube Core development mode (`CUBEJS_DEV_MODE=true`), a query to a member that
 no policy grants returns an empty result, and the [`/v1/meta` endpoint][ref-meta] lists every member to
 every user.
 
-### A cube's measure returns no data although a policy grants it
+### A query returns no data although a policy grants its members
 
-A query also reads the members that its members reference, and the user needs
-access to those too. A `count` measure reads the cube's primary key, and a
-measure with `sql: "{amount}"` reads the `amount` dimension. When a referenced
-member isn't granted, the query returns an empty result, so a `count` shows `0`.
+A query also reads the members it filters by and the members that its members
+reference, and the user needs access to those too. A `count` measure reads the
+cube's primary key, and a measure with `sql: "{amount}"` reads the `amount`
+dimension. When one of them isn't granted, the query returns an empty result,
+so a `count` shows `0`.
 
-Add the referenced members to the policy's `member_level`, or query the measure
+Add those members to the policy's `member_level`, or query the cube's members
 through a view: on a view, its own `member_level` decides.
 
 ## Limitations
