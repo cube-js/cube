@@ -711,8 +711,15 @@ export class CompilerApi {
       return { query, denied: false };
     }
 
-    const memberAccesses = await this.getQueryMembers(
-      evaluatedQuery, context?.requestId, 'memberAccesses', sqlGenerator => sqlGenerator.collectAllMemberAccesses()
+    // One generator serves both lists: building a second one would plan the query again
+    const { memberAccesses, subQueryAccesses } = await this.getQueryMembers(
+      evaluatedQuery,
+      context?.requestId,
+      'memberAccesses',
+      sqlGenerator => {
+        const accesses = sqlGenerator.collectAllMemberAccesses();
+        return { memberAccesses: accesses, subQueryAccesses: sqlGenerator.collectSubQueryMemberAccesses(accesses) };
+      }
     );
     if (cubeEvaluator.hasSharedDimensions()) {
       const queryMemberNames = new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId));
@@ -738,12 +745,6 @@ export class CompilerApi {
     // The sub-query of a `sub_query` dimension reads its members apart from the
     // query: the policies of the cubes it reads apply inside it.
     const subQueryFilters: { dimension: string; filter: any }[] = [];
-    const subQueryAccesses = await this.getQueryMembers(
-      evaluatedQuery,
-      context?.requestId,
-      'subQueryMemberAccesses',
-      sqlGenerator => sqlGenerator.collectSubQueryMemberAccesses()
-    );
 
     for (const { dimension, accesses } of subQueryAccesses) {
       const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers);
