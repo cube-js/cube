@@ -38,7 +38,7 @@ switches apply: the user's role governs every control.
 ## Account settings
 
 **Admin → Embed → Settings** in the Cube console holds the defaults for every embed,
-including private embeds. A session's own AI keys override the AI switches here.
+including private embeds.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/feature-visibility/embed-settings-light.png" alt="Admin → Embed → Settings with the Language and AI chat sections" />
@@ -184,7 +184,7 @@ Most switches only remove an entry point from the UI. The exceptions and limits:
 
 - **Permissions still apply.** No switch grants more than the user's role
   allows. Downloads are the exception: embeds ignore the **Download data** role
-  action (see below).
+  action, so `allowExport` and **Allow data downloads** decide them.
 - **Two session settings are enforced on the server.** With `allowAi: false`,
   the session can't get AI credentials. With `allowChatWorkspaceAuthoring: false`,
   the agent can't save content, even if the viewer asks it to.
@@ -193,8 +193,7 @@ Most switches only remove an entry point from the UI. The exceptions and limits:
   the viewer's browser has the rows: don't rely on it to keep data from the
   viewer.
 - **`allowExport` doesn't cover chat answers.** In every embed, viewers can
-  download and copy the results of an AI chat answer while **Allow data
-  downloads** is on.
+  download and copy the results of an AI chat answer.
 - **Allow data downloads wins over `allowExport`.** With that account-wide switch
   off, no embed offers downloads, the Creator Mode report builder and chat answers
   included. See
