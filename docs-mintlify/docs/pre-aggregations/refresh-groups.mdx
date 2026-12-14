@@ -332,8 +332,8 @@ current for the group's recorded `watermark`.
 Read the `refreshGroupSnapshots` property of a [build job's
 status](/api-reference/data/pre-aggregation-jobs):
 it names the `watermark` and the table that queries read for each partition.
-[Triggering jobs with `"dryRun": true`](/api-reference/data/pre-aggregation-jobs) returns
-it without building anything.
+A [request](/api-reference/data/pre-aggregation-jobs) with `"dryRun": true` in the
+`selector` returns it without building anything.
 
 ## Keep the group's record without a refresh worker {#keep-the-groups-record-without-a-refresh-worker}
 

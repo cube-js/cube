@@ -12,8 +12,7 @@ REST (JSON) API delivers data from Cube over HTTP to:
 
 The [API reference][ref-ref-rest-api] has an entry for each endpoint you call
 directly, with its parameters and request and response examples. `/v1/subscribe`
-is covered in the [`/v1/load`][ref-ref-load] entry, `/v1/ws` under
-[WebSocket transport](#websocket-transport), and `/graphql` in the
+is covered in the [`/v1/load`][ref-ref-load] entry, and `/graphql` in the
 [GraphQL API][ref-graphql-api] reference. Playground and Rollup Designer use
 `/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` internally, so they have
 no entry. For query syntax, see [query format][ref-rest-query-format].
@@ -103,7 +102,9 @@ from your JavaScript applications.
 
 The WebSocket transport is off by default. To turn it on, set
 [`CUBEJS_WEB_SOCKETS`](/reference/configuration/environment-variables#cubejs_web_sockets)
-to `true`.
+to `true`. Cube then accepts WebSocket connections on any path of its HTTP port,
+or only on [`web_sockets_base_path`](/reference/configuration/config#web_sockets_base_path)
+when you set it.
 
 You can use the [`websocat` utility][link-websocat] to test the WebSocket transport:
 
@@ -248,8 +249,9 @@ Send the token in the `Authorization` header, alone (`Authorization: <TOKEN>`) o
 after a `Bearer` prefix (`Authorization: Bearer <TOKEN>`). The token is a
 [JSON Web Token](https://jwt.io) (see [JWT authentication][ref-jwt] for how to
 generate it) or your [personal Core Data API token][ref-personal-token].
-The [Metadata API](#metadata-api) takes a different token: one for the deployment
-from the Platform API, with the `Bearer` prefix.
+The [Metadata API](#metadata-api) takes a different token: one from
+[Create deployment environment token for meta sync][ref-cpa-meta-sync-token],
+with the `Bearer` prefix.
 
 In development mode (`CUBEJS_DEV_MODE=true`), Cube's own token check doesn't
 reject requests: a request without a token, or with a token that fails
@@ -370,9 +372,9 @@ Its endpoints list the [data sources][ref-ref-data-sources] and the
 [cubes and views][ref-ref-entities], return [one][ref-ref-entity] or
 [several][ref-ref-entities-all] of them with their members and lineage, and
 [export the whole data model][ref-ref-model-export]. Authenticate with a token
-for the deployment from the [Platform API][ref-platform-api], such as one from
-[Create deployment environment token for meta sync][ref-cpa-meta-sync-token],
-with the `Bearer` prefix.
+from the [Platform API][ref-platform-api]'s
+[Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
+endpoint, with the `Bearer` prefix.
 
 ### Private cubes and members
 
@@ -405,7 +407,9 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
   --meta-sync --scope meta-private --security-context '{"tenant_id": "acme"}' --json
 ```
 
-See [`environments create-token`][ref-cli-create-token].
+Take `ENVIRONMENT_ID` from
+[`cube environments list`](/reference/cli/deployments#environments-list). See
+[`environments create-token`][ref-cli-create-token].
 
 </Tab>
 <Tab title="API">

@@ -2762,9 +2762,10 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: >-
-        A token for the deployment from the [Platform API](/api-reference/introduction), such as one
-        from [Create deployment environment token for meta
-        sync](/api-reference/environments/create-deployment-environment-token-for-meta-sync).
+        A token from the [Platform API](/api-reference/introduction)'s [Create deployment
+        environment token for meta
+        sync](/api-reference/environments/create-deployment-environment-token-for-meta-sync)
+        endpoint.
   responses:
     Down:
       description: A check failed.
