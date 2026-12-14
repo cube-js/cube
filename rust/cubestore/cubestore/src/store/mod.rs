@@ -2974,7 +2974,7 @@ impl ChunkStore {
         // limit is disabled (the common case) skip the node-name/dedup work entirely.
         let disk_check_enabled = !in_memory && self.config.max_disk_space_per_worker() != 0;
         let mut checked_nodes: HashSet<String> = HashSet::new();
-        // One partition's copy at a time: post-processing shrinks it before the next is taken.
+        // Copies stay alive until the writes below; aggregate indexes shrink each before the next.
         for (partition, rows) in partition_rows {
             if disk_check_enabled
                 && checked_nodes.insert(node_name_by_partition(self.config.as_ref(), &partition))
