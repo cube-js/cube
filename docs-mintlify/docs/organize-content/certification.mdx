@@ -5,9 +5,9 @@ description: Certify a workbook and its dashboard so that everyone can tell whic
 ---
 
 Admins can certify a workbook to show that the company trusts it. Everyone
-sees a marker on certified content, with who certified it and when, and finds
-it first in search. Certification doesn't change who can open or edit the
-workbook. To keep certifications current, admins can
+in the Cube console sees a marker on certified content, with who certified it
+and when, and finds it first in search. Certification doesn't change who can
+open or edit the workbook. To keep certifications current, admins can
 [review the certified dashboards][self-reviewing] of a deployment in one place,
 with their viewers and whether a data model change broke them.
 
@@ -146,9 +146,9 @@ and says who certified the dashboard and when. Cube asks in all these places:
 Unpublishing moves the dashboard to the [Trash][ref-trash] and keeps its
 certification, but the dashboard leaves the
 [**Certified content**][self-reviewing] list. Restoring the dashboard from the
-Trash or publishing the workbook again brings it back certified, under the
-rules above. Deleting the dashboard from the Trash for good removes the
-certification.
+Trash brings it back certified. Publishing the workbook again brings it back
+certified under the rules above. Deleting the dashboard from the Trash for
+good removes the certification.
 
 ## Certification and deprecation
 
@@ -166,13 +166,14 @@ content**, pick the deployment at the top, and open the **Dashboards
 and workbooks** tab. Use it to find certified dashboards that nobody opens
 anymore or that a data model change broke, and to remove certifications that
 no longer hold. Only admins can open this page. Its other tab, **Queries**,
-lists the agent's [certified queries][ref-certified-queries].
+lists the agent's [certified queries][ref-certified-queries] and shows which
+are [broken or unused][ref-broken-queries].
 
 {/* TODO: video — Admin → Certified content, Dashboards and workbooks tab: find a certified dashboard, see its viewers, remove its certification, and find broken ones (GTM-369) */}
 
-The tab lists every certified workbook you can open that has a published
-dashboard and isn't in the Trash, the most recently certified first. Click a row
-to open its dashboard.
+The tab lists the certified workbooks you can open, the most recently
+certified first. A workbook whose dashboard isn't published or is in the Trash
+isn't listed. Click a row to open its dashboard.
 
 <Frame>
   <img
@@ -229,18 +230,16 @@ there only if you can open the
 
 **Not checked** means Cube couldn't check the workbook. Hover it to see why:
 
-- A report's query can't be read, such as an
-  [advanced semantic query][ref-advanced-queries]. Open that report in the
-  workbook, or its chart on the dashboard, and check it yourself. If something
+- A report's query can't be fully read, such as an
+  [advanced semantic query][ref-advanced-queries] with a `WITH` clause, a join
+  or a subquery. Open that report in the workbook, or its chart on the
+  dashboard, and check it yourself. If something
   else in the workbook is broken, the row shows **Broken** instead.
 - The data model on the production branch doesn't compile or can't be loaded.
   Then every row is **Not checked**, and an alert above the table says why.
   Click **Open the data model** in the alert to fix the model.
 
 {/* TODO: screenshot — Certified content, Dashboards and workbooks tab with every row Not checked and the data model alert with Open the data model */}
-
-The **Queries** tab finds broken certified queries too (see
-[Finding broken and unused certified queries][ref-broken-queries]).
 
 ## Limitations
 
