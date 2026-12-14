@@ -48,10 +48,11 @@ endpoints][ref-endpoints].
 Then go to **Settings → Environment variables**. Under **General variables**,
 click **Show variables**, then **Reveal all values**, and copy the value of
 [`CUBEJS_API_SECRET`][ref-api-secret]. If the list also has
-[`CUBEJS_API_SECRETS`][ref-api-secrets], Cube ignores `CUBEJS_API_SECRET`: copy
-the newest secret from `CUBEJS_API_SECRETS` instead. Only users who can [manage
-the deployment's secrets][ref-custom-roles] see these values; others ask an
-admin for them.
+[`CUBEJS_API_SECRETS`][ref-api-secrets], Cube ignores `CUBEJS_API_SECRET`:
+copy the new secret from `CUBEJS_API_SECRETS` instead, the one that stays after
+the [rotation][ref-rotate]. The rotation steps list it last. Only users who can
+[manage the deployment's secrets][ref-custom-roles] see these values; others
+ask an admin for them.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page; the General variables list has the Show variables and Reveal all values buttons and CUBEJS_API_SECRET with a masked value" />
@@ -63,8 +64,9 @@ admin for them.
 The endpoint is your Cube Core URL, followed by the REST (JSON) API [base
 path][ref-base-path] and `/v1`, e.g., `https://cube.example.com/cubejs-api/v1`.
 Steep must be able to reach it over the internet. The API secret is the value
-of [`CUBEJS_API_SECRET`][ref-api-secret], or the newest secret in
-[`CUBEJS_API_SECRETS`][ref-api-secrets] if you set it.
+of [`CUBEJS_API_SECRET`][ref-api-secret]. If you set
+[`CUBEJS_API_SECRETS`][ref-api-secrets], use the new secret in that list, the
+one that stays after the [rotation][ref-rotate].
 
 ## Create the connection in Steep
 
@@ -110,6 +112,7 @@ the keys.
 [ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-api-secret]: /reference/configuration/environment-variables#cubejs_api_secret
 [ref-api-secrets]: /reference/configuration/environment-variables#cubejs_api_secrets
+[ref-rotate]: /embedding/authentication/jwt#rotate-the-api-secret
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-base-path]: /reference/configuration/config#base_path
 [ref-views]: /docs/data-modeling/views
