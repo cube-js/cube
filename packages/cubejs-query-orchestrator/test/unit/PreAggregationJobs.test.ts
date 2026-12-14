@@ -280,8 +280,8 @@ describe('pre-aggregation build jobs', () => {
         queryKey,
         'test-token',
       );
-      // A build that records nothing has no table until it's complete. The jobs API asks the
-      // queue first, so while it runs this is what's left to tell it apart
+      // A build that imports files has neither a table nor a record until it's complete. The jobs
+      // API asks the queue first, so while it runs this is what's left to tell it apart
       return status !== 'processing' && status !== 'missing_partition';
     });
 
@@ -500,8 +500,8 @@ describe('pre-aggregation build jobs', () => {
   });
 
   // Cube Store publishes a table imported from files only once the import succeeds, so the
-  // table speaks for itself and its build records nothing.
-  test('a build that imports files records nothing', async () => {
+  // table speaks for itself and a successful build records nothing.
+  test('a build that imports files records nothing when it succeeds', async () => {
     jest.spyOn(mockDriver, 'downloadTable').mockResolvedValue({ csvFile: ['s3://bucket/orders.csv.gz'] } as never);
     const setBuildStatus = jest.spyOn(orchestrator.getPreAggregations(), 'setPreAggregationBuildStatus');
 
@@ -511,7 +511,9 @@ describe('pre-aggregation build jobs', () => {
     expect(setBuildStatus).not.toHaveBeenCalled();
   });
 
-  test('a failed build that imports files is reported as failure from its queue result', async () => {
+  // The queue result expires and another waiter on the same query key can consume it first,
+  // so the failure is recorded for the jobs API too.
+  test('a failed build that imports files records its failure', async () => {
     jest.spyOn(mockDriver, 'downloadTable').mockResolvedValue({ csvFile: ['s3://bucket/orders.csv.gz'] } as never);
     externalMockDriver.importBehavior = 'fail';
 
@@ -533,7 +535,10 @@ describe('pre-aggregation build jobs', () => {
     });
 
     expect(status).toEqual('failure: Import into Cube Store failed after CREATE TABLE');
-    expect(await orchestrator.getPreAggregations().getPreAggregationBuildStatus(targetTableName)).toBeNull();
+    expect(await orchestrator.getPreAggregations().getPreAggregationBuildStatus(targetTableName)).toMatchObject({
+      status: 'failure',
+      error: 'Import into Cube Store failed after CREATE TABLE',
+    });
   });
 
   test('a build that inserts rows records itself until they land', async () => {

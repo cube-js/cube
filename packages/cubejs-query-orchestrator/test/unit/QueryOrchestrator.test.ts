@@ -840,7 +840,7 @@ describe('QueryOrchestrator', () => {
     expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).toBeNull();
   });
 
-  test('a build that fails to record its refresh group key values fails, drops its touch key and records nothing', async () => {
+  test('a build that fails to record its refresh group key values fails, drops its touch key and records its failure', async () => {
     const preAggregations = queryOrchestrator.getPreAggregations();
     const preAggregation = partialMock<PreAggregationDescription>({
       preAggregationsSchema: 'stb_pre_aggregations',
@@ -857,8 +857,7 @@ describe('QueryOrchestrator', () => {
       }))).rejects.toThrow('cache write failed');
 
       const [table] = setKeyValues.mock.calls[0];
-      // It never created its table, so nothing is left to tell from a complete one
-      expect(await preAggregations.getPreAggregationBuildStatus(table)).toBeNull();
+      expect(await preAggregations.getPreAggregationBuildStatus(table)).toMatchObject({ status: 'failure', error: 'cache write failed' });
       expect(await preAggregations.tablesTouched()).not.toContain(table);
     } finally {
       setKeyValues.mockRestore();

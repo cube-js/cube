@@ -1338,9 +1338,8 @@ export class PreAggregations {
     const result = await conn.getResult(key);
     queue.getQueueDriver().release(conn);
 
-    // A build that records nothing (an import from files or a stream) reports its failure only
-    // through the queue result, which expires and can be consumed first by another waiter on the
-    // same query key: the job then reports `missing_partition`.
+    // Every build records its failure, which outlives the queue result: that expires and can be
+    // consumed first by another waiter on the same query key.
     const buildStatus = await this.getPreAggregationBuildStatus(table);
 
     // A build record outranks the table: a build that inserts its rows or stays in the data

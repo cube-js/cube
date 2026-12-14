@@ -998,7 +998,7 @@ The `status` of each job is one of these:
 | `orphaned` | The job was queued, but its instance stopped before the build started. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
 | `done` | The build finished and its data is in the pre-aggregation storage. A partition with no matching source data is built with zero rows and reported as `done` too |
 | `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the build hasn't finished within twice the build timeout, for example because its instance restarted; see [Jobs of stopped builds](#jobs-of-stopped-builds) |
-| `missing_partition` | No table exists for this partition, and Cube has no error for its build: the build stopped before it published the table, or it failed and its error is no longer available. Trigger the job again |
+| `missing_partition` | No table exists for this partition, and Cube has no error for its build: the build stopped before it published the table, for example because its instance restarted. Trigger the job again |
 | `not_found` | The token is unknown, or the job record expired. Job records are kept for 24 hours |
 | `pre_agg_not_found` | The data model no longer defines the pre-aggregation the job was triggered for |
 

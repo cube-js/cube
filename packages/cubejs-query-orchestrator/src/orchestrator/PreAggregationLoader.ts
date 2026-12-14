@@ -137,6 +137,9 @@ export class PreAggregationLoader {
   /** Whether this build has recorded itself as running and its rows haven't landed yet */
   protected buildRecorded: boolean = false;
 
+  /** Whether this build's rows have landed in its table: a failure after that is post-build cleanup */
+  protected rowsLanded: boolean = false;
+
   public constructor(
     private readonly driverFactory: DriverFactory,
     private readonly logger: LoggerFn,
@@ -652,9 +655,10 @@ export class PreAggregationLoader {
             invalidationKeys
           );
         } catch (e: any) {
-          // Only a build whose table can be incomplete records itself. Post-build cleanup runs after the
-          // rows have landed and can fail on its own: the partition is complete either way.
-          if (this.buildRecorded) {
+          // Every build records its failure, so the jobs API reports it after the queue result is gone.
+          // Post-build cleanup runs after the rows have landed and can fail on its own: the partition
+          // is complete either way.
+          if (!this.rowsLanded) {
             await this.reportBuildStatus(targetTableName, {
               status: 'failure',
               error: (e.message || e).toString(),
@@ -689,7 +693,8 @@ export class PreAggregationLoader {
 
   /**
    * Records a build whose table can be listed before its rows land and stays if it dies: a row insert
-   * into Cube Store, or a build in the data source. An import from files or a stream records nothing.
+   * into Cube Store, or a build in the data source. An import from files or a stream publishes its
+   * table at once, so it records only a failure.
    */
   protected async reportRowsLoading(targetTableName: string): Promise<void> {
     await this.reportBuildStatus(targetTableName, {
@@ -705,6 +710,7 @@ export class PreAggregationLoader {
    * nothing but a live build is left behind in the cache store.
    */
   protected async reportBuildLanded(targetTableName: string): Promise<void> {
+    this.rowsLanded = true;
     if (!this.buildRecorded) {
       return;
     }
