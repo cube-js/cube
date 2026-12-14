@@ -47,6 +47,28 @@ cubes:
       - name: all_flagged
         sql: "min({CUBE}.flag) = 1"
         type: boolean
+  - name: nullable_rows
+    sql: >
+      SELECT 1 AS id, toNullable(toUInt8(1)) AS flag, toNullable(true) AS flag_bool, toNullable('true') AS flag_text
+      UNION ALL
+      SELECT 2 AS id, toNullable(toUInt8(0)) AS flag, toNullable(false) AS flag_bool, toNullable('false') AS flag_text
+      UNION ALL
+      SELECT 3 AS id, NULL AS flag, NULL AS flag_bool, NULL AS flag_text
+    dimensions:
+      - name: id
+        sql: "{CUBE}.id"
+        type: number
+        primary_key: true
+        public: true
+      - name: is_flagged
+        sql: "{CUBE}.flag = 1"
+        type: boolean
+      - name: flag_bool
+        sql: "{CUBE}.flag_bool"
+        type: boolean
+      - name: flag_text
+        sql: "{CUBE}.flag_text"
+        type: boolean
 views:
   - name: rows_view
     cubes:
@@ -93,11 +115,19 @@ views:
     });
   });
 
-  it.each([
+  const nullCases: [string, (string | null)[], number[]][] = [
+    ['equals', ['true'], [1]],
+    ['notEquals', ['true'], [2, 3]],
     ['equals', ['true', null], [1, 3]],
     ['notEquals', ['true', null], [2]],
-  ])('%s %j keeps the null check', async (operator, values, expected) => {
-    expect(await idsFor({ member: 'rows.is_flagged', operator, values })).toEqual(expected);
+    ['in', ['true', 'false'], [1, 2]],
+    ['notIn', ['true'], [2, 3]],
+  ];
+
+  describe.each(['nullable_rows.is_flagged', 'nullable_rows.flag_bool'])('%s with a NULL row', (member) => {
+    it.each(nullCases)('%s %j', async (operator, values, expected) => {
+      expect(await idsFor({ member, operator, values }, 'nullable_rows')).toEqual(expected);
+    });
   });
 
   it('filters by a boolean measure', async () => {
@@ -139,11 +169,11 @@ views:
         expect(await idsFor({ member, operator, values }, 'rows', looseCompilers)).toEqual(expected);
       });
 
-      it.each([
-        ['equals', ['true', null], [1, 3]],
-        ['notEquals', ['true', null], [2]],
-      ])('%s %j keeps the null check', async (operator, values, expected) => {
-        expect(await idsFor({ member, operator, values }, 'rows', looseCompilers)).toEqual(expected);
+    });
+
+    describe.each(['nullable_rows.is_flagged', 'nullable_rows.flag_bool', 'nullable_rows.flag_text'])('%s with a NULL row', (member) => {
+      it.each(nullCases)('%s %j', async (operator, values, expected) => {
+        expect(await idsFor({ member, operator, values }, 'nullable_rows', looseCompilers)).toEqual(expected);
       });
     });
   });
