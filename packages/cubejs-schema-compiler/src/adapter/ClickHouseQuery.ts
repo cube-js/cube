@@ -83,7 +83,7 @@ class ClickHouseFilter extends BaseFilter {
 
   protected castsBooleanColumn(): boolean {
     return this.definition().type === 'boolean' && !this.query.strictBooleanFilters() &&
-      (this.operator === 'equals' || this.operator === 'notEquals');
+      ['equals', 'notEquals', 'in', 'notIn'].includes(this.operator);
   }
 
   protected castParams(): string[] {

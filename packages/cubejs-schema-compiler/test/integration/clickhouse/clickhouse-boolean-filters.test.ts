@@ -81,6 +81,10 @@ views:
     ['equals', ['true', 'false'], [1, 2, 3]],
     ['notEquals', ['true', 'false'], []],
     ['equals', ['true', 'false', 'true'], [1, 2, 3]],
+    ['in', ['true'], [1, 3]],
+    ['notIn', ['true'], [2]],
+    ['in', ['true', 'false'], [1, 2, 3]],
+    ['notIn', ['true', 'false'], []],
   ];
 
   describe.each(['rows.is_flagged', 'rows.flag_bool', 'rows.flag_text_compared'])('%s', (member) => {
@@ -111,6 +115,8 @@ views:
     ['equals', ['true', 'false']],
     ['notEquals', ['true', 'false']],
     ['equals', ['true', 'false', 'true']],
+    ['in', ['true']],
+    ['notIn', ['true', 'false']],
   ])('rejects %s %j over a String column rather than return wrong rows', async (operator, values) => {
     await expect(idsFor({ member: 'rows.flag_text', operator, values })).rejects.toThrow(/String, Bool|type Bool/);
   });
