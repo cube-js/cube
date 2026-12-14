@@ -105,14 +105,11 @@ From the card, you can also:
 Who can certify depends on the deployment's
 [agent configuration](/admin/ai#agent-configuration):
 
-- When the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true`, anyone
-  who can edit the data model can. **Certify** saves the query to a file under
-  `agents/certified_queries/` on a development branch.
-- Otherwise, admins can, on agents other than Auto. **Certify** adds the query
-  to the agent's [space](/admin/ai/multi-agent#spaces) in Cube. An agent whose
-  space is linked to the configuration doesn't use queries certified this way.
-  To make **Certify** save to the data model, an admin sets the variable to
-  `true` (see [Limitations](/admin/ai#limitations)).
+- When agent configuration is on, anyone who can edit the data model can.
+  **Certify** saves the query to a file under `agents/certified_queries/` on a
+  development branch.
+- When it's off, admins can, on agents other than Auto. **Certify** adds the
+  query to the agent's [space](/admin/ai/multi-agent#spaces) in Cube.
 
 ## Copying and rating an answer
 
