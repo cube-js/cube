@@ -134,8 +134,9 @@ Key space of an index sorted by (customer_id, created_at):
 #### Partition splits
 
 Every index starts as one partition that covers its whole key range.
-Partitions don't split while data is written. When Cube Store compacts a
-partition that has grown past either threshold, it splits it into up to 16
+A write never splits a partition: Cube Store splits a partition only when it
+compacts it, and that can happen while a build is still loading files. When Cube
+Store compacts a partition that has grown past either threshold, it splits it into up to 16
 partitions with narrower ranges:
 
 - more rows, counting its pending chunks, than the table's row threshold;
@@ -174,11 +175,12 @@ With that threshold set and
 [`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build)
 at its default of `true`, a new table's partitions split only after all its files
 are loaded. Each partition then splits once, with no 16-partition cap, so rows aren't
-rewritten at each level of repeated splits. Rows past the build's row cap (see
-[Compaction](#compaction-in-detail)) are moved into the new partitions afterwards and compacted the
-regular way, which can split those partitions again. The split makes as many partitions as the
-larger of two numbers: the rows it merges divided by the table's row threshold, and
-the size of their chunk files divided by `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`.
+rewritten at each level of repeated splits. This first split makes as many partitions
+as the larger of two numbers: the rows it merges divided by the table's row
+threshold, and the size of their chunk files divided by
+`CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`. Rows past the build's row cap (see
+[Compaction](#compaction-in-detail)) are moved into the new partitions afterwards and
+compacted the regular way, which can split those partitions again.
 
 ### Compaction {#compaction-in-detail}
 
