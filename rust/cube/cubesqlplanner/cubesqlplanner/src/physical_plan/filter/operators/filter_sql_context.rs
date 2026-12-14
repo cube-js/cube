@@ -185,6 +185,12 @@ impl<'a> FilterSqlContext<'a> {
             return Ok(value.to_string());
         }
         if QueryDateTimeHelper::is_partition_range(value) {
+            // The orchestrator binds partition bounds in UTC, while a local-time
+            // column holds the query timezone's wall clock.
+            if self.member_is_local_time {
+                let bound = self.allocate_timestamp_param(value)?;
+                return self.plan_templates.convert_tz(bound);
+            }
             return allocate(value);
         }
         let precision = self.plan_templates.timestamp_precision()?;
