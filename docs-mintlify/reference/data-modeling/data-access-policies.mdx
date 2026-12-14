@@ -434,6 +434,44 @@ cube(`orders`, {
 
 </CodeGroup>
 
+#### Query filters and conditional masks {#query-filters-and-conditional-masks}
+
+When a [conditional mask][ref-dap-masking-multi] applies and the query's own
+filters already limit rows to the mask's row filter, every returned row would
+show the real value, so Cube unmasks the member. This takes a filter on the
+same member that is equal to or narrower than the mask's: for example, the query filters `country = 'US'` and the mask's filter is
+`country = 'US'`. A conditionally masked measure then shows its real value even
+when the query doesn't group by the filter's member.
+
+The mask stays when the query reads, directly or through another member, a
+member that reads rows outside the query's filters:
+
+- a measure with a [`time_shift`][ref-time-shift], which shifts the query's
+  time filters;
+- a multi-stage measure or dimension whose [`filter`][ref-measure-filter]
+  has `exclude` or `keep_only`, which drops query filters from its inner stage,
+  whatever members it lists. A `filter` with only `include` adds filters, so the
+  mask can still lift.
+
+So a prior-period comparison or an all-time total shows the masked or
+conditional value, even when the query's filters match the mask's row filter.
+
+A range filter (`gt`, `gte`, `lt`, `lte`) lifts the mask only on a dimension
+with `type: number`, and only with bounds written as plain decimals. An
+inclusive query bound (`gte`, `lte`) never lifts a mask with an exclusive bound
+(`gt`, `lt`).
+
+<Warning>
+
+Cube compares range bounds as numbers because the dimension has `type: number`;
+it doesn't see the type of the underlying column. If a `number` dimension is
+defined over a text column, the database orders its values as text (`'1000'`
+sorts below `'20'`), and a narrower query filter can unmask rows that the policy
+hides. Give such a dimension `type: string`, or cast the column to a number in
+its `sql`.
+
+</Warning>
+
 ### `row_level`
 
 The optional `row_level` parameter, when present, configures [row-level
@@ -606,6 +644,9 @@ cube(`orders`, {
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-dap-masking]: /docs/data-modeling/data-access-policies#data-masking
 [ref-mask-dim]: /reference/data-modeling/dimensions#mask
+[ref-dap-masking-multi]: /docs/data-modeling/data-access-policies#masking-across-multiple-policies
+[ref-time-shift]: /reference/data-modeling/measures#time_shift
+[ref-measure-filter]: /reference/data-modeling/measures#filter
 [ref-rest-query-filters]: /reference/core-data-apis/rest-api/query-format#filters-format
 [ref-rest-query-ops]: /reference/core-data-apis/rest-api/query-format#filters-operators
 [ref-rest-number-values]: /reference/core-data-apis/rest-api/query-format#number-values

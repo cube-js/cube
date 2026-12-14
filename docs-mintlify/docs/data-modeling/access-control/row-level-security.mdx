@@ -1,55 +1,123 @@
 ---
 title: Row-level security
-description: "Covers applying group- and attribute-based filters so query results only include rows users are allowed to see."
+description: Return each user only the rows they may see, such as a salesperson's own deals or a country manager's own country.
 ---
 
-The data model serves as a facade of your data. With row-level security,
-you can define whether some [data model][ref-data-modeling-concepts] facts are exposed
-to end users and can be queried via [APIs & integrations][ref-apis].
+Row-level security returns each user only the rows they may see: a salesperson
+gets their own deals, a country manager gets their country's orders. It works
+like row-level security in a SQL database, and applies to every query, whatever
+tool or API sends it.
 
-Row-level security in Cube is similar to row-level security in SQL databases.
-Defining whether users have access to specific facts from [cubes][ref-cubes] and
-[views][ref-views] is similar to defining access to rows in database tables.
+Until you add a row filter, every user who can query a cube or view gets all its
+rows. You add one with `row_level` in an [access policy][ref-dap], which applies
+to a group of users.
 
-__By default, all rows are *public*,__ meaning that no filtering is applied to
-data model facts when they are accessed by any users.
+## Filter rows by user attribute {#managing-row-level-access}
 
-## Managing row-level access
-
-You can use [access policies][ref-dap] to manage both [member-level][ref-mls]
-and row-level security based on groups and [user attributes][ref-security-context].
-
-Here's an example of how to filter rows by a user attribute using access policies:
+To give each user their own rows, filter by one of their [user
+attributes][ref-user-attributes]. Here, salespeople get only the deals whose
+`sales_person_id` matches their `user_id` attribute. Sales managers get every
+deal, because their policy has no row filter:
 
 <CodeGroup>
 
 ```yaml title="YAML"
-cubes:
-  - name: orders
+views:
+  - name: deals_view
     # ...
 
     access_policy:
-      - group: manager
+      - group: sales
         row_level:
           filters:
-            - member: country
+            - member: sales_person_id
               operator: equals
-              values: [ "{ userAttributes.country }" ]
+              values: ["{ userAttributes.user_id }"]
+
+      - group: sales_manager
 ```
 
 ```javascript title="JavaScript"
-cube(`orders`, {
+view(`deals_view`, {
   // ...
 
   access_policy: [
     {
-      group: `manager`,
+      group: `sales`,
+      row_level: {
+        filters: [
+          {
+            member: `sales_person_id`,
+            operator: `equals`,
+            values: [userAttributes.user_id]
+          }
+        ]
+      }
+    },
+    {
+      group: `sales_manager`
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+Users in neither group can't query `deals_view` at all. Cube adds the filter to
+the SQL it runs, so a salesperson's query to `deals_view` reads only their deals:
+
+```sql
+SELECT sum("deals".amount) "deals_view__amount"
+FROM public.deals AS "deals"
+WHERE ("deals".sales_person_id = $1)
+```
+
+In Cube, you create attributes under **Admin → Attributes** and set each user's
+values under **Admin → Users**. In Cube Core,
+or in a request signed with your own JWT, `userAttributes` reads
+`cubeCloud.userAttributes` in the security context. To filter by another claim
+of the token, read it from `securityContext`: write `{ securityContext.user_id }`
+for a `user_id` claim. See [Security context][ref-sec-ctx] for how to pass claims in a JWT.
+
+## Match any of several values
+
+A filter returns a row when the member equals any value in `values`. To match a
+user by more than one attribute, list each of them:
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: deals_view
+    # ...
+
+    access_policy:
+      - group: sales
+        row_level:
+          filters:
+            - member: country
+              operator: equals
+              values:
+                - "{ userAttributes.country }"
+                - "{ userAttributes.second_country }"
+```
+
+```javascript title="JavaScript"
+view(`deals_view`, {
+  // ...
+
+  access_policy: [
+    {
+      group: `sales`,
       row_level: {
         filters: [
           {
             member: `country`,
             operator: `equals`,
-            values: [ userAttributes.country ]
+            values: [
+              userAttributes.country,
+              userAttributes.second_country
+            ]
           }
         ]
       }
@@ -60,15 +128,81 @@ cube(`orders`, {
 
 </CodeGroup>
 
+A filter takes the same operators as a query filter, and you can combine filters
+with `and` and `or`. See [`row_level`][ref-ref-row-level] for all of them.
 
+## Limit a group to a fixed set of rows
 
+A filter's values can also be constants. Here, the `sales` and `marketing`
+groups get only Brazil's rows:
 
-[ref-data-modeling-concepts]: /docs/data-modeling/overview
-[ref-apis]: /reference
-[ref-cubes]: /docs/data-modeling/cubes
-[ref-views]: /docs/data-modeling/views
-[ref-cubes-sql]: /reference/data-modeling/cube#sql
-[ref-dynamic-data-modeling]: /docs/data-modeling/dynamic
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: deals_view
+    # ...
+
+    access_policy:
+      - groups: [sales, marketing]
+        row_level:
+          filters:
+            - member: country
+              operator: equals
+              values: ["Brazil"]
+```
+
+```javascript title="JavaScript"
+view(`deals_view`, {
+  // ...
+
+  access_policy: [
+    {
+      groups: [`sales`, `marketing`],
+      row_level: {
+        filters: [
+          {
+            member: `country`,
+            operator: `equals`,
+            values: [`Brazil`]
+          }
+        ]
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+## Users in several groups
+
+A user can match more than one policy, such as a `support` policy for US rows
+and a `finance` policy for EU rows. The rows they get then depend on the members
+they query. Each member shows the rows of every policy that grants it, and a
+query returns only the rows that all its members show. [How policies
+combine][ref-dap-evaluation] works through an example.
+
+## Filters on views and cubes
+
+Put row filters on the views that users query. A filter on a cube also applies
+to every query that reads the cube through a view, so a query gets the filters
+of both the view and its cubes.
+
+To hide cubes from users, so that they query only views, see [Member-level
+security][ref-mls].
+
+## Filter rows in code
+
+When a filter can't be written as an access policy, such as one that depends on
+the members a query selects, add it in code with
+[`query_rewrite`][ref-query-rewrite]. Cube applies the filters from
+`query_rewrite` and from access policies together.
+
 [ref-dap]: /docs/data-modeling/data-access-policies
+[ref-dap-evaluation]: /docs/data-modeling/data-access-policies#policy-evaluation
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-sec-ctx]: /docs/data-modeling/access-control/context
+[ref-ref-row-level]: /reference/data-modeling/data-access-policies#row_level
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
-[ref-security-context]: /docs/data-modeling/access-control/context
+[ref-query-rewrite]: /docs/data-modeling/access-control/context#using-query_rewrite
