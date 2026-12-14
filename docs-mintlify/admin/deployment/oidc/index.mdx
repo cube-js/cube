@@ -268,9 +268,8 @@ applies to the agent too: with
 A config stores `cube:deployment:{deployment_id}` as its `subFormat` if it was
 set through the CLI or API, or if the config was last saved in the token config
 dialog by an earlier version of the console. The agent's `sub` is then
-`cube:deployment:global`. To find out whether yours does, find the ID of your
-`AWS` config, then get that config. `subFormat` is `null` when the config
-stores none.
+`cube:deployment:global`. To find out whether yours does, read your `AWS`
+config's `subFormat`. It's `null` when the config stores none.
 
 <Tabs>
   <Tab title="CLI">
@@ -287,16 +286,15 @@ stores none.
   </Tab>
 </Tabs>
 
-Clearing a stored `cube:deployment:{deployment_id}`, by saving the dialog with
-the default template or by setting `subFormat` to `null`, switches the agent to
-its own default. Deployments keep the same `sub`. Turning the config's
-**Enabled** switch off and on doesn't clear a stored format. Before you clear
-`cube:deployment:{deployment_id}`, add
-`cube:component:ai_engineer:deployment_id:global` to the trust policy of your
-[Bedrock role][ref-oidc-aws-bedrock], or use the policy in the AWS guide, which
-matches `cube:component:ai_engineer:deployment_id:global` and the agent's `sub`
-with each of the **Common templates**. Clearing any other stored format also changes every
-deployment's `sub`, as the warning below describes.
+Clearing the stored format, by saving the dialog with the default template or
+by setting `subFormat` to `null`, switches the agent to
+`cube:component:ai_engineer:deployment_id:global`. Before you clear it, add that
+`sub` to the trust policy of your [Bedrock role][ref-oidc-aws-bedrock], or use
+the policy in the AWS guide, which already matches it. If the stored format is
+`cube:deployment:{deployment_id}`, deployments keep the same `sub`. Clearing any
+other format changes every deployment's `sub` too, as the warning below
+describes. Turning the config's **Enabled** switch off and on doesn't clear a
+stored format.
 
 To change the format from the command line or the API, set `subFormat`. To go
 back to the default, set it to `null`:
