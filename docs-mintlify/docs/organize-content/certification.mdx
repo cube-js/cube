@@ -94,9 +94,9 @@ name.
   />
 </Frame>
 
-**A marker in apps.** An [app][ref-apps] with the certification marker shows
+**A marker in apps.** An [app][ref-apps] in a certified workbook shows
 **Certified** next to its title in presentation mode, where the dashboard's
-header is hidden. Downloaded and delivered files of the app, except files for
+header is hidden, if the app's code places the certification marker. Downloaded and delivered files of the app, except files for
 embed users, show who certified the workbook and when.
 
 **Certified workbooks first.** Workspace search, the search dialog and **For
@@ -143,12 +143,14 @@ and says who certified the dashboard and when. Cube asks in all these places:
   />
 </Frame>
 
-Unpublishing moves the dashboard to the [Trash][ref-trash] and keeps its
-certification, but the dashboard leaves the
+Unpublishing a dashboard in the Cube console moves it to the [Trash][ref-trash]
+and keeps its certification, but the dashboard leaves the
 [**Certified content**][self-reviewing] list. Restoring the dashboard from the
 Trash brings it back certified. Publishing the workbook again brings it back
 certified under the rules above. Deleting the dashboard from the Trash for
-good removes the certification.
+good removes the certification. So does unpublishing it in Creator Mode or
+through the API, which deletes the dashboard permanently instead of moving it
+to the Trash.
 
 ## Certification and deprecation
 
