@@ -323,9 +323,12 @@ set [`CUBESTORE_DATA_DIR`][ref-env-data-dir].
 Cube removes orphaned pre-aggregation tables from Cube Store persistent storage.
 A table is orphaned when nothing has touched it for
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout] seconds, one day by
-default. A refresh worker touches the tables of every pre-aggregation in its
-data model, so keep `scheduled_refresh_timer` well below this timeout. Cube
-doesn't clean up export buckets.
+default. A refresh worker touches the built tables of every pre-aggregation in
+its data model, for the security contexts and time zones it refreshes. So keep
+[`scheduled_refresh_timer`](/reference/configuration/config#scheduled_refresh_timer)
+well below this timeout. For other tables, see
+[`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch).
+Cube doesn't clean up export buckets.
 
 ## Secure Cube Store {#security}
 

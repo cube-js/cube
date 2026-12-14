@@ -1274,8 +1274,12 @@ and the time zones in
 To find these partitions, it loads their build ranges on a refresh run, at most
 once per quarter of
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
-Each load runs the `refresh_key` queries of the first and last partition, and
-runs the build range queries again when those `refresh_key` values have changed.
+Each load runs the `refresh_key` queries of the first and last partition. It
+runs the build range queries again when those `refresh_key` values have changed,
+or when their cached results are older than
+`queryCacheOptions.refreshKeyRenewalThreshold` in
+[`orchestrator_options`](/reference/configuration/config#orchestrator_options),
+if set, or a day otherwise.
 
 For other security contexts or time zones, or if you run no refresh worker,
 [trigger a build job](/reference/core-data-apis/rest-api/reference#triggering-jobs)

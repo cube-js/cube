@@ -1231,22 +1231,13 @@ export class PreAggregations {
     loadCacheByDataSource: Record<string, PreAggregationLoadCache> = {},
     concurrency: number = 10,
   ): Promise<void> {
-    const loadCache = (dataSource: string, preAggregationsSchema: string) => {
-      const key = `${dataSource}_${preAggregationsSchema}`;
-      if (!loadCacheByDataSource[key]) {
-        loadCacheByDataSource[key] = new PreAggregationLoadCache(
-          () => this.driverFactory(dataSource, true),
-          this.queryCache,
-          this,
-          { requestId, dataSource }
-        );
-      }
-      return loadCacheByDataSource[key];
-    };
-
     const touchPartition = async (partition: PreAggregationDescription): Promise<void> => {
-      const dataSource = partition.dataSource || 'default';
-      const { byStructure } = await loadCache(dataSource, partition.preAggregationsSchema).getVersionEntries(partition);
+      const { byStructure } = await this.loadCacheFor(
+        loadCacheByDataSource,
+        partition.dataSource,
+        partition.preAggregationsSchema,
+        requestId,
+      ).getVersionEntries(partition);
       const versionEntry = byStructure[`${partition.tableName}_${getStructureVersion(partition)}`];
       if (versionEntry) {
         // A pass runs every quarter of the touch timeout, sooner than `touchCache` may expire
@@ -1258,6 +1249,28 @@ export class PreAggregations {
     for (const batch of R.splitEvery(concurrency, partitions)) {
       await Promise.all(batch.map(touchPartition));
     }
+  }
+
+  /**
+   * The load cache for a data source and pre-aggregations schema, created in `loadCacheByDataSource` on first use.
+   */
+  protected loadCacheFor(
+    loadCacheByDataSource: Record<string, PreAggregationLoadCache>,
+    dataSource: string = 'default',
+    preAggregationsSchema: string,
+    requestId: string,
+  ): PreAggregationLoadCache {
+    const key = `${dataSource}_${preAggregationsSchema}`;
+    if (!loadCacheByDataSource[key]) {
+      loadCacheByDataSource[key] = new PreAggregationLoadCache(
+        () => this.driverFactory(dataSource, true),
+        this.queryCache,
+        this,
+        { requestId, dataSource }
+      );
+    }
+
+    return loadCacheByDataSource[key];
   }
 
   protected touchPassRedisKey(scope: string): string {
@@ -1679,25 +1692,8 @@ export class PreAggregations {
 
     const loadCacheByDataSource = queryBody.preAggregationsLoadCacheByDataSource || {};
 
-    const getLoadCacheByDataSource = (dataSource = 'default', preAggregationSchema: string) => {
-      if (!loadCacheByDataSource[`${dataSource}_${preAggregationSchema}`]) {
-        loadCacheByDataSource[`${dataSource}_${preAggregationSchema}`] =
-          new PreAggregationLoadCache(
-            () => this.driverFactory(dataSource, true),
-            this.queryCache,
-            this,
-            {
-              requestId: queryBody.requestId,
-              dataSource,
-            }
-          );
-      }
-
-      return loadCacheByDataSource[`${dataSource}_${preAggregationSchema}`];
-    };
-
     const expandedPreAggregations: PreAggregationDescription[][] = await Promise.all(preAggregations.map(async p => {
-      const loadCache = getLoadCacheByDataSource(p.dataSource, p.preAggregationsSchema);
+      const loadCache = this.loadCacheFor(loadCacheByDataSource, p.dataSource, p.preAggregationsSchema, queryBody.requestId);
       const loader = new PreAggregationPartitionRangeLoader(
         () => this.driverFactory(p.dataSource || 'default', true),
         this.logger,
@@ -1878,31 +1874,15 @@ export class PreAggregations {
   public async getVersionEntries(preAggregations: PreAggregationDescription[], requestId: string): Promise<VersionEntry[][]> {
     const loadCacheByDataSource: Record<string, PreAggregationLoadCache> = {};
 
-    const getLoadCacheByDataSource = (preAggregationSchema: string, dataSource = 'default') => {
-      if (!loadCacheByDataSource[`${dataSource}_${preAggregationSchema}`]) {
-        loadCacheByDataSource[`${dataSource}_${preAggregationSchema}`] =
-          new PreAggregationLoadCache(
-            () => this.driverFactory(dataSource, true),
-            this.queryCache,
-            this,
-            {
-              requestId,
-              dataSource,
-            }
-          );
-      }
-
-      return loadCacheByDataSource[`${dataSource}_${preAggregationSchema}`];
-    };
-
     const firstByCacheKey: Record<string, Promise<VersionEntriesObj>> = {};
     const data: VersionEntry[][] = await Promise.all(
       preAggregations.map(
         async preAggregation => {
           const { dataSource, preAggregationsSchema } = preAggregation;
-          const cacheKey = getLoadCacheByDataSource(preAggregationsSchema, dataSource).tablesCachePrefixKey(preAggregation);
+          const loadCache = this.loadCacheFor(loadCacheByDataSource, dataSource, preAggregationsSchema, requestId);
+          const cacheKey = loadCache.tablesCachePrefixKey(preAggregation);
           if (!firstByCacheKey[cacheKey]) {
-            firstByCacheKey[cacheKey] = getLoadCacheByDataSource(preAggregationsSchema, dataSource).getVersionEntries(preAggregation);
+            firstByCacheKey[cacheKey] = loadCache.getVersionEntries(preAggregation);
             const res = await firstByCacheKey[cacheKey];
             return res.versionEntries;
           }
