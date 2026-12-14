@@ -8,12 +8,15 @@ query: make a view available to the finance team only, or hide revenue from
 contractors. It works like table- and column-level security in a SQL database:
 cubes and views are the tables, and dimensions and measures are the columns.
 
-Until you restrict them, every user can query every cube, view and member. You
+Until you restrict them, every user can query every cube, view and member,
+except primary keys, which are hidden unless you set `public: true` on them. You
 restrict them with `member_level` in an [access policy][ref-dap], which applies to
 a group of users. A cube or view with access policies is closed to every user
 who matches none of them. Members a user can't query don't appear in the data
 model that the [`/v1/meta` endpoint][ref-meta] returns to them, and their
-queries to those members [fail][ref-hidden-member].
+queries to those members [fail][ref-hidden-member]. In development mode,
+`/v1/meta` lists every member to every user, and those queries return an empty
+result.
 
 ## Make a view available to some groups
 

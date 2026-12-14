@@ -72,12 +72,14 @@ FROM public.deals AS "deals"
 WHERE ("deals".sales_person_id = $1)
 ```
 
-In Cube, you create attributes under **Admin → Attributes** and set each user's
-values under **Admin → Users**. In Cube Core,
-or in a request signed with your own JWT, `userAttributes` reads
-`cubeCloud.userAttributes` in the security context. To filter by another claim
-of the token, read it from `securityContext`: write `{ securityContext.user_id }`
-for a `user_id` claim. See [Security context][ref-sec-ctx] for how to pass claims in a JWT.
+`userAttributes` reads `cubeCloud.userAttributes` in the security context. In
+Cube, you create attributes under **Admin → Attributes** and set each user's
+values under **Admin → Users**, and Cube fills `cubeCloud.userAttributes` for
+them. In Cube Core, or in a request signed with your own JWT, put
+`cubeCloud.userAttributes` in the token, or the queries of the users the policy
+applies to [fail][ref-dap-limitations]. To filter by another claim of the token,
+read it from `securityContext`: write `{ securityContext.user_id }` for a
+`user_id` claim. See [Security context][ref-sec-ctx] for how to pass claims in a JWT.
 
 ## Match any of several values
 
@@ -203,6 +205,7 @@ the members a query selects, add it in code with
 [ref-dap-evaluation]: /docs/data-modeling/data-access-policies#policy-evaluation
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
+[ref-dap-limitations]: /docs/data-modeling/data-access-policies#limitations
 [ref-ref-row-level]: /reference/data-modeling/data-access-policies#row_level
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-query-rewrite]: /docs/data-modeling/access-control/context#using-query_rewrite

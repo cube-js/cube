@@ -613,11 +613,11 @@ matches grants it, or the member has `public: false`. Primary keys are hidden
 unless you set `public: true` on them. Check which policies the user's groups
 match, for example in the [Access Policies viewer][ref-viewer], and grant the
 member in one of them. If it's a cube you [hid behind views][ref-mls-hide-cubes],
-query the view instead. The query fails with HTTP status 500 rather than 403
-([#11769](https://github.com/cube-js/cube/issues/11769)).
+query the view instead.
 
 In Cube Core development mode (`CUBEJS_DEV_MODE=true`), the same query returns
-an empty result, and the `/v1/meta` endpoint lists every member to every user.
+an empty result, and the [`/v1/meta` endpoint][ref-meta] lists every member to
+every user.
 
 ### A cube's measure returns no data although a policy grants it
 
@@ -633,10 +633,12 @@ through a view: on a view, its own `member_level` decides.
 
 - When the security context has no `cubeCloud.userAttributes`, a condition that
   reads `userAttributes` fails every query, to any cube or view, and the
-  `/v1/meta` endpoint. A row filter that reads it fails the queries of the users
+  [`/v1/meta` endpoint][ref-meta]. A row filter that reads it fails the queries of the users
   its policy applies to. Read the claim through `securityContext` instead (see [Use
   the security context](#using-securitycontext)), or put
   `cubeCloud.userAttributes` in every token.
+- A query to a hidden member fails with HTTP status 500 instead of 403
+  ([#11769](https://github.com/cube-js/cube/issues/11769)).
 - A query whose only members are masked measures returns one row per row of the
   cube instead of one aggregated row. Add a dimension to the query.
 - A conditionally masked measure fails on strict databases, such as DuckDB and
@@ -654,6 +656,7 @@ through a view: on a view, its own `member_level` decides.
 [ref-context-to-groups]: /reference/configuration/config#context_to_groups
 [ref-query-rewrite]: /docs/data-modeling/access-control/context#using-query_rewrite
 [ref-viewer]: /docs/data-modeling/access-policies-viewer
+[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-ref-group]: /reference/data-modeling/data-access-policies#group
 [ref-ref-groups]: /reference/data-modeling/data-access-policies#groups
 [ref-ref-conditions]: /reference/data-modeling/data-access-policies#conditions

@@ -18,10 +18,13 @@ Cube users sign in with an email and password, a Google or GitHub account, or
 features of Cube they can use, such as editing the data model or creating
 dashboards.
 
-Applications and tools that call the [Core Data APIs][ref-core-data-apis] send a
-JSON Web Token (JWT) with each request. Cube verifies it and keeps its claims as
-the [security context][ref-sec-ctx], which authorization then reads. To set up
-how Cube verifies tokens, see [JWT authentication][ref-jwt].
+Applications that call the REST (JSON) or GraphQL API of the [Core Data
+APIs][ref-core-data-apis] send a JSON Web Token (JWT) with each request. Cube
+verifies it and keeps its claims as the [security context][ref-sec-ctx], which
+authorization then reads. To set up how Cube verifies tokens, see [JWT
+authentication][ref-jwt]. Tools that connect to the SQL API sign in with a user
+name and password, and [`check_sql_auth`][ref-sql-auth] sets their security
+context.
 
 ## Authorization
 
@@ -41,9 +44,9 @@ Access policies match users by their groups and read their attributes:
 
 * **In Cube,** you put users in [groups][ref-user-groups] and give them [user
   attributes][ref-user-attributes], such as their country, under **Admin**.
-* **In Cube Core,** you put groups and attributes in the JWT, in the
-  `cubeCloud.groups` and `cubeCloud.userAttributes` claims, and map the security
-  context to groups with [`context_to_groups`][ref-ctx-to-groups].
+* **In Cube Core,** you put groups and attributes in `cubeCloud.groups` and
+  `cubeCloud.userAttributes` of the security context, as claims of the JWT or in
+  what `check_sql_auth` returns. Then map the security context to groups with [`context_to_groups`][ref-ctx-to-groups].
 
 To review which cubes and views each group can query, open the [Access Policies
 viewer][ref-viewer].
@@ -52,6 +55,7 @@ viewer][ref-viewer].
 [ref-roles-perms]: /admin/users-and-permissions/roles-and-permissions
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-jwt]: /embedding/authentication/jwt
+[ref-sql-auth]: /reference/core-data-apis/sql-api/security
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
