@@ -3,7 +3,7 @@ title: Filters
 description: Add a filter to a dashboard, choose the value it opens on, and control what its value list shows.
 ---
 
-Filter widgets let viewers narrow down the data shown on the dashboard. In the [dashboard builder][ref-workbooks], open the **Controls** menu in the toolbar and choose **Filter**. The new filter is added in an unconfigured state — click **Configure filter** (or open the widget's settings menu) to pick a semantic view and a dimension.
+Filters let viewers narrow down the data shown on the dashboard. In the [dashboard builder][ref-workbooks], open the **Controls** menu in the toolbar and choose **Filter**. The new filter is added in an unconfigured state — click **Configure filter** (or open the filter's settings menu) to pick a semantic view and a dimension.
 
 ## Operators by dimension type
 
@@ -26,7 +26,7 @@ The available operators depend on the type of the underlying dimension:
   allowFullScreen
 />
 
-A time filter's *value* is picked in one popover, shared by the workbook filter and the dashboard filter widget. It has a search field and three tabs. It opens on the tab that the applied value came from. A value set elsewhere, such as a default or a URL parameter, opens on **Relative** if only that tab offers it, and on **Presets** otherwise, where a value that isn't a preset is listed above the presets:
+A time filter's *value* is picked in one popover, shared by the workbook filter and the dashboard filter. It has a search field and three tabs. It opens on the tab that the applied value came from. A value set elsewhere, such as a default or a URL parameter, opens on **Relative** if only that tab offers it, and on **Presets** otherwise, where a value that isn't a preset is listed above the presets:
 
 - **Presets** lists common values, each with its dates. Click one to apply it. Type in the search field to filter the list by name or by a short form such as `mtd`, `ytd` or `7d`. Then use ↑, ↓ and Enter to pick one.
 - **Relative** lists the options for one unit, from days to years, each with its dates. Set the number where an option has one, then click **Apply**.
@@ -143,7 +143,7 @@ To configure it:
 
 <Steps>
  <Step title="Open the filter's settings">
-   In the dashboard builder, open the filter widget's settings menu and choose **Edit control**.
+   In the dashboard builder, open the filter's settings menu and choose **Edit control**.
  </Step>
  <Step title="Choose From user attribute">
    Set the **Default value** dropdown to **From user attribute**. The sidebar explains the option and shows the attribute picker below it.

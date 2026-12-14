@@ -3,7 +3,11 @@ title: Controls and charts
 description: Choose which charts a dashboard control applies to, map it onto another member, and find out why a control doesn't affect a chart.
 ---
 
-This page applies to filters, time granularity switchers and field switchers. A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) has no member of its own and never applies to a chart itself, so it doesn't appear in any chart's [Controls mapping](#controls-mapping) — it acts only through the children it drives, and it's those children that show up here.
+Each control applies to some of the dashboard's charts. This page shows how to
+see which charts a control reaches, change that for a chart, and fix a chart
+that a control can't reach.
+
+It covers filters, time granularity switchers and field switchers. A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) has no member of its own and never applies to a chart itself, so it doesn't appear in any chart's [Controls mapping](#controls-mapping) — it acts only through the children it drives, and it's those children that show up here.
 
 When a control is added to a dashboard, it's automatically wired up to every [chart][ref-charts] built on the same semantic view as the control's member. Charts built on other semantic views are left alone, so a dashboard can mix scoped and unscoped charts by default. Filters and time granularity switchers always target a dimension; a [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) targets a dimension or a measure depending on its **Field type**, and scopes on whichever it is set to. You can override this default per chart from its [Controls mapping](#controls-mapping) — disable the control for that chart, or remap it onto a different member. A filter that [fills a parameter](#parameter-filters) is wired up differently: it reaches every chart whose SQL uses the parameter. Either way, a control [placed in a tab](#controls-in-a-tab) reaches only the charts in that tab.
 

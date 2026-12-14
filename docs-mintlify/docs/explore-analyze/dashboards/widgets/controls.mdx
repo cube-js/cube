@@ -146,6 +146,8 @@ Each control has a **Visibility** setting that determines how it appears on the 
 
 Set the visibility from the **Visibility** dropdown when editing the control. **Hidden** controls remain visible in the dashboard builder so editors can reconfigure them, but disappear from the published view.
 
+{/* TODO: screenshot — a control's edit sidebar with the Visibility dropdown open on Visible, Hidden and Disabled */}
+
 <Warning>
 To keep a Hidden control's value out of a downloaded file, download it with the **Snapshot** layout, which captures only what the published dashboard shows. The [print version][ref-print-version] states every control holding a value in the summary line under the dashboard title, or under its tab's heading for a control placed in a tab, Hidden ones included, because those values still filter the printed data. A value a Hidden control takes from a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), such as the viewer's region, therefore appears as text in the file.
 </Warning>
@@ -158,6 +160,8 @@ Every control offers at most one of two actions in the control itself, beside it
 |---|---|---|
 | **Clear** (✕) | The control has a value, and is neither a [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher), which carries no ✕, nor a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data), which cannot be changed by hand. | Stops applying the control: a cleared filter leaves its charts unfiltered, and a cleared switcher hands each chart back to the granularity or member it was built with. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) mid-session only deselects it: the parent stops driving, and each child keeps the value it is showing rather than reverting. |
 | **Reset to default** (↩) | The control has been changed, it has a value published in the last dashboard version, and the two differ — except on a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data), which cannot be changed by hand. | Puts the control back on that published value. |
+
+{/* TODO: screenshot — a filter with a changed value showing the ↩ Reset to default action, and its open dropdown with the Reset and Clear links */}
 
 <Note>
 This is the control's *own* published value, which is not always what a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) means by its **Reset to default** [child mapping](/docs/explore-analyze/dashboards/widgets/parent-controls#children): despite the shared label, that one returns the child to the value it opens on *for that viewer*.
@@ -198,7 +202,9 @@ in a tab][ref-controls-in-a-tab].
 
 ### Incompatible controls
 
-A chart that can't apply a control skips every control of that type. See [Incompatible
+A chart that can't apply a control's type skips every control of that type,
+except a `top` or `bottom` filter, which is skipped alone. A field switcher
+that can't be applied says so on the chart. See [Incompatible
 controls][ref-incompatible-controls].
 
 ### Controls mapping
