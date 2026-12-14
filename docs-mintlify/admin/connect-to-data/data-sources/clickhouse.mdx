@@ -55,15 +55,15 @@ A `boolean` dimension over a `String` column can be selected only if the column
 holds values that ClickHouse can read as booleans, such as `true`/`false`,
 `1`/`0`, or `yes`/`no`; otherwise, the query fails with `CANNOT_PARSE_BOOL`.
 
-Filters compare a `boolean` dimension with `Bool` values and leave the
-dimension as it is, so ClickHouse can use the primary key to skip data. A
+By default, filters compare a `boolean` dimension with `Bool` values and leave
+the dimension as it is, so ClickHouse can use the primary key to skip data. A
 `String` column can't be compared with `Bool`, so filtering such a dimension
 fails. Either compare the column in the dimension's `sql`, e.g.,
 `{CUBE}.is_active = 'true'` or `{CUBE}.status = 'active'`, or set
-`CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS` to `false`. Then filters cast the
-dimension to `Bool` too, which works for any column ClickHouse can read as a
-boolean, but stops ClickHouse from skipping data by a `boolean` dimension that
-is part of the primary key.
+`CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS` to `false`. With the variable set
+to `false`, filters cast the dimension to `Bool` too. That works for any column
+ClickHouse can read as a boolean, but stops ClickHouse from skipping data by a
+`boolean` dimension that is part of the primary key.
 
 ## Pre-Aggregation Feature Support
 

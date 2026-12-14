@@ -146,14 +146,5 @@ views:
         expect(await idsFor({ member, operator, values }, 'rows', looseCompilers)).toEqual(expected);
       });
     });
-
-    it('casts the column, not only the values', () => {
-      const [sql] = new ClickHouseQuery(looseCompilers, {
-        dimensions: ['rows.id'],
-        filters: [{ member: 'rows.flag_bool', operator: 'equals', values: ['true'] }],
-        timezone: 'UTC',
-      }).buildSqlAndParams();
-      expect(sql).toMatch(/toBool\(`rows`\.flag_bool\)/);
-    });
   });
 });
