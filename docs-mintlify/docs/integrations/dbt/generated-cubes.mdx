@@ -150,7 +150,7 @@ so set `public: true` on it to expose it.
 
 Each pull makes the output folder match your current dbt project:
 
-- It overwrites the files of models that are still in dbt.
+- It overwrites the files of the models it pulls.
 - It deletes every other file directly in the output folder, including files you
   added there yourself. The exception is a model outside a **Model selector** or
   **Only pull marts** scope that's still in dbt: its file stays.

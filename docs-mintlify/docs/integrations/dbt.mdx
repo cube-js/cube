@@ -63,8 +63,8 @@ Where the generated files go depends on how the pull starts:
 | Started from | Writes the cubes to |
 | --- | --- |
 | The IDE | Your development branch |
-| The CLI, the API, a repository webhook or Analytics Chat | A new review branch, `dbt-sync/…` |
-| `cube dbt generate` | Your own working copy, with no branch in Cube |
+| `cube dbt sync`, the API, a repository webhook or Analytics Chat | A new review branch, named `dbt-sync/…` by default |
+| `cube dbt generate`, or the API with `"output": "files"` | Your own working copy, with no branch in Cube |
 
 dbt pull writes static cube files. To render cubes from a manifest each time the
 data model compiles instead, in Cube or Cube Core, see
@@ -132,8 +132,7 @@ Choose the tab for how Cube authenticates to your Git host:
   repository into **Access token (PAT)**. On later edits, leave it blank to keep
   the stored token.
 - **SSH key:** click **Generate SSH key**, then add the public key from
-  **Deploy key** to the repository as a read-only deploy key. Cube keeps the
-  private key; it never reaches your browser. **Regenerate SSH key** replaces
+  **Deploy key** to the repository as a read-only deploy key. **Regenerate SSH key** replaces
   the key pair, so you register the new public key afterwards.
 
   {/* TODO: screenshot — dbt project card on the SSH key tab, with the Deploy key field and the Regenerate SSH key button */}

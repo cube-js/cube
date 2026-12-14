@@ -129,8 +129,8 @@ projects](#multiple-dbt-projects)).
 The conversion still runs in Cube with the deployment's pull settings, so
 `generate` needs the deployment ID and an API key, but no access to your dbt
 repository. Here is a complete GitHub Actions workflow for your dbt repository.
-On every push to `main`, it parses the dbt project and commits the regenerated
-cubes to your data model repository:
+On every push to `main`, it parses the dbt project and opens a pull request with
+the regenerated cubes in your data model repository:
 
 ```yaml
 name: Sync dbt models into the data model
@@ -151,7 +151,8 @@ jobs:
       # Set up Python, your dbt adapter, and profiles.yml here.
       - run: dbt parse
 
-      # The token needs write access to the data model repository.
+      # The token needs contents: write and pull-requests: write on the data
+      # model repository.
       - uses: actions/checkout@v4
         with:
           repository: your-org/your-cube-model
@@ -163,16 +164,20 @@ jobs:
 
       - run: cube dbt generate "$DEPLOYMENT_ID" --manifest target/manifest.json --out cube-model
 
-      - name: Commit the regenerated cubes
+      - name: Open a pull request with the regenerated cubes
         working-directory: cube-model
+        env:
+          GH_TOKEN: ${{ secrets.CUBE_MODEL_REPO_TOKEN }}
         run: |
           # The CLI writes only under the Path setting (or --output-path), so `-A`
           # avoids hard-coding it here.
           git add -A
           git diff --cached --quiet && echo "no changes" && exit 0
+          git switch -c "dbt-cubes/$(date -u +%Y%m%d%H%M%S)"
           git -c user.name=ci -c user.email=ci@example.com \
             commit -m "chore: regenerate dbt cubes"
-          git push
+          git push -u origin HEAD
+          gh pr create --fill
 ```
 
 To check a pull request instead of committing to it, add `--check`. It compares
@@ -184,7 +189,7 @@ missing or different, without writing:
 <Tab title="CLI">
 
 ```bash
-cube dbt generate "$DEPLOYMENT_ID" --manifest /tmp/manifest.json --out . --check
+cube dbt generate "$DEPLOYMENT_ID" --manifest target/manifest.json --out . --check
 ```
 
 </Tab>
@@ -203,8 +208,8 @@ your files. Cube keeps them for an hour after the sync finishes.
 
 </Tabs>
 
-Neither `--check` nor a write removes the cube of a dbt model you deleted. Delete
-that file yourself.
+A write doesn't remove the cube of a dbt model you deleted, and `--check` doesn't
+report it. Delete that file yourself.
 
 ## Sync on every push {#trigger-on-every-push}
 
@@ -262,8 +267,8 @@ settings**.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/skip-unchanged-webhook-syncs-dark.png" alt="Review notifications section of the dbt project card with the Notification emails field and Skip unchanged webhook syncs checked" />
 </Frame>
 
-The option applies only to webhook syncs. Syncs from `cube dbt sync`, the API or
-Analytics Chat always create a review branch.
+The option applies only to webhook syncs. Syncs from `cube dbt sync`, Analytics
+Chat, or the API without `"output": "files"` always create a review branch.
 
 ## Ask the agent to sync {#trigger-from-analytics-chat}
 

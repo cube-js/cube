@@ -17,7 +17,7 @@ works and what it generates, see [dbt](/docs/integrations/dbt).
 
 ## Sync dbt models into a branch {#dbt-sync}
 
-With a dbt Git integration on the deployment, a sync needs only the deployment. Cube
+With a [connected dbt repository](/docs/integrations/dbt#connect-your-dbt-repository), a sync needs only the deployment. Cube
 clones the dbt repository and runs dbt to produce a manifest:
 
 ```bash
@@ -33,7 +33,7 @@ cube dbt sync DEPLOYMENT_ID --manifest target/manifest.json --wait
 
 Cube then converts that exact manifest. It doesn't clone the dbt repository, needs no
 repository credential and runs no dbt command, so the sync is faster and works with no
-dbt Git integration. `dbt parse`, `dbt compile`, `dbt run` and `dbt build` all write
+connected dbt repository. `dbt parse`, `dbt compile`, `dbt run` and `dbt build` all write
 `target/manifest.json`. The deployment's saved
 [pull settings](/docs/integrations/dbt/pull-settings) still apply, except
 those marked **Git source only**.
@@ -45,7 +45,7 @@ With `--wait`, the command reports each stage, prints the generated files, and e
 non-zero if the sync fails. Without `--wait`, it prints the sync job id, which you pass
 to `status`, `result` and `cancel`.
 
-To sync the dbt branch under review rather than the one saved on the integration, pass
+To sync the dbt branch under review rather than the one saved on the dbt project connection, pass
 `--ref`:
 
 ```bash
@@ -254,7 +254,7 @@ cube dbt sync DEPLOYMENT_ID --manifest target/manifest.json \
 | Option | Description |
 | --- | --- |
 | `--manifest PATH` | Upload this dbt manifest instead of cloning the dbt repository and running dbt. Pass `-` to read it from standard input. |
-| `--ref REF` | Branch or tag of the dbt repository to sync, instead of the branch saved on the integration. A commit SHA isn't accepted. Can't be combined with `--manifest`. |
+| `--ref REF` | Branch or tag of the dbt repository to sync, instead of the branch saved on the dbt project connection. A commit SHA isn't accepted. Can't be combined with `--manifest`. |
 | `--branch BRANCH` | Name of the Cube branch for the generated cubes. It must not exist yet. Defaults to a generated `dbt-sync/…` name. |
 | `--output-path PATH` | Folder for the generated cubes in this run, such as `model/cubes/dbt/sales`. Defaults to the deployment's **Path**. |
 | `--name-prefix PREFIX` | Prefix for the generated cube names in this run, such as `sales_`. Pass `''` for no prefix. Defaults to the deployment's **Name prefix**. |
@@ -340,6 +340,6 @@ cube dbt cancel DEPLOYMENT_ID SYNC_JOB_ID
 ## Limitations
 
 - An uploaded manifest can be at most 50 MiB. For a larger dbt project, sync from the
-  dbt Git integration instead.
+  [Git source](/docs/integrations/dbt#how-it-works) instead.
 - `dbt generate` doesn't remove a cube whose dbt model was deleted, and `--check`
   doesn't report it. Delete such files yourself.
