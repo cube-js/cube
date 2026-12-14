@@ -227,8 +227,12 @@ persistent storage. Use one of these:
 
 - **AWS S3**, with [`CUBESTORE_S3_BUCKET`][ref-env-s3-bucket].
 - **Google Cloud Storage (GCS)**, with [`CUBESTORE_GCS_BUCKET`][ref-env-gcs-bucket].
-- **A local path**, with [`CUBESTORE_REMOTE_DIR`][ref-env-remote-dir], when all
-  nodes run on one machine.
+- **MinIO**, with [`CUBESTORE_MINIO_BUCKET`][ref-env-minio-bucket] and
+  [`CUBESTORE_MINIO_SERVER_ENDPOINT`][ref-env-minio-endpoint]. Its support
+  comes from the community. See [Limitations](#limitations).
+- **A local path**, with [`CUBESTORE_REMOTE_DIR`][ref-env-remote-dir], for
+  development or when all nodes run on one machine. Use AWS S3 or GCS for a
+  production cluster.
 
 Cube Store uses one kind of persistent storage at a time.
 
@@ -425,7 +429,7 @@ or storage can't provide the required consistency.
 MinIO doesn't provide the strong consistency that Cube Store needs. Configure
 MinIO for strong consistency, or switch to AWS S3 or GCS.
 
-## Known limitations
+## Limitations
 
 - MinIO support in Cube Store comes from the community. Neither Cube nor MinIO
   supports it.
@@ -444,6 +448,8 @@ MinIO for strong consistency, or switch to AWS S3 or GCS.
 [ref-env-worker-port]: /reference/configuration/environment-variables#cubestore_worker_port
 [ref-env-meta-addr]: /reference/configuration/environment-variables#cubestore_meta_addr
 [ref-env-remote-dir]: /reference/configuration/environment-variables#cubestore_remote_dir
+[ref-env-minio-bucket]: /reference/configuration/environment-variables#cubestore_minio_bucket
+[ref-env-minio-endpoint]: /reference/configuration/environment-variables#cubestore_minio_server_endpoint
 [ref-env-s3-bucket]: /reference/configuration/environment-variables#cubestore_s3_bucket
 [ref-env-s3-sub-path]: /reference/configuration/environment-variables#cubestore_s3_sub_path
 [ref-env-s3-sse]: /reference/configuration/environment-variables#cubestore_s3_sse
