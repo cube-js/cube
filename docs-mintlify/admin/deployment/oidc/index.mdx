@@ -257,17 +257,19 @@ may contain only letters, digits, `:`, `_` and `-`.
 | `{region}`        | The deployment's [region][ref-region]. For the agent, the region it runs in.        |
 
 If you keep the default template, the config stores no format, and each
-caller gets its own default: `cube:deployment:{deployment_id}` for deployments,
-and `cube:component:{component}:deployment_id:{deployment_id}` for the agent,
-whose `sub` is then `cube:component:ai_engineer:deployment_id:global`. A config
-created through the CLI or API without a format works the same way. Any other
-template applies to the agent too: with
+caller uses its own default. Deployments get `cube:deployment:{deployment_id}`.
+The agent gets `cube:component:{component}:deployment_id:{deployment_id}`, so
+its `sub` is `cube:component:ai_engineer:deployment_id:global`. A config created
+through the CLI or API without a format works the same way. Any other template
+applies to the agent too: with
 `cube:deployment:{deployment_id}:component:{component}`, its `sub` is
 `cube:deployment:global:component:ai_engineer`.
 
-A config saved in the console before this behavior may still store the default
-template, which gives the agent the `sub` `cube:deployment:global`. Open the
-config and click **Save** to clear it.
+If the config's `subFormat` is `cube:deployment:{deployment_id}` rather than
+empty (see [`oidc get`][ref-cli-oidc-get]), the agent's `sub` is
+`cube:deployment:global`. To give the agent its own default, first add
+`cube:component:ai_engineer:deployment_id:global` to the trust policy of your
+[Bedrock role][ref-oidc-aws-bedrock]. Then open the config and click **Save**.
 
 To change the format from the command line or the API, set `subFormat`:
 
@@ -537,6 +539,8 @@ audience and `sub`. Your cloud records the other side:
 [ref-api-update-config]: /api-reference/oidc-token-configs/update-oidc-token-config
 [ref-api-delete-config]: /api-reference/oidc-token-configs/delete-oidc-token-config
 [ref-cli-oidc-update]: /reference/cli/administration#oidc-update
+[ref-cli-oidc-get]: /reference/cli/administration#oidc-get
+[ref-oidc-aws-bedrock]: /admin/deployment/oidc/aws#bedrock-for-bring-your-own-llm
 [ref-cli-oidc-delete]: /reference/cli/administration#oidc-delete
 [ref-gcs-export-bucket]: /admin/deployment/oidc/gcp#gcs-export-bucket
 [ref-athena-env]: /admin/connect-to-data/data-sources/aws-athena#environment-variables
