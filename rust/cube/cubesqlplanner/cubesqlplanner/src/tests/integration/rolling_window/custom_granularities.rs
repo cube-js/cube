@@ -280,7 +280,7 @@ async fn test_to_date_custom_fiscal_year_with_reversed_date_range() {
           - orders.rolling_sum_to_date_fiscal_year
         time_dimensions:
           - dimension: orders.created_at
-            granularity: day
+            granularity: fiscal_year
             dateRange:
               - "2024-06-30"
               - "2024-06-01"
