@@ -376,4 +376,11 @@ export class AdapterApiMock {
   public getPreAggregationVersionEntries() {
     return preAggregationVersionEntriesResultFactory();
   }
+
+  public async getRefreshGroupPartitionStatuses(partitions: { refreshGroups: { id: string }[], partitionTableName: string }[]) {
+    return partitions.map(({ refreshGroups, partitionTableName }) => ({
+      servedTable: `${partitionTableName}_served`,
+      refreshGroups: refreshGroups.map(({ id }) => ({ id })),
+    }));
+  }
 }

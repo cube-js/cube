@@ -174,7 +174,12 @@ How it works and what to expect:
   added it yourself. Where neither is the case, the agent leaves that field as
   it is and tells you it couldn't change it, while the rest of your request
   still applies. A control whose [visibility][ref-control-visibility] is
-  **Disabled** also can't be changed.
+  **Disabled** or **Hidden** also can't be changed. On a field with several
+  filters, the agent can change the field when any of them is **Visible**. The
+  value then lands on the field's enabled filters whose condition, such as `is`
+  or `contains`, matches the one the agent applies, Hidden ones included, or on
+  the first enabled filter when none matches, [as a link's
+  does][ref-several-filters].
 - **A control in a tab changes that tab's charts only.** The agent changes the
   controls on the tabs you have open, never one in a tab you haven't opened,
   and when it changes only controls [placed in a tab][ref-controls-in-a-tab],
@@ -200,7 +205,12 @@ How it works and what to expect:
   chart's [cross-filter][ref-cross-filtering], or remove every cross-filter,
   only on a dashboard with cross-filtering on; otherwise it tells you it's off.
   Removing one chart's cross-filter leaves the other charts' cross-filters and
-  the controls as they are.
+  the controls as they are. A cross-filter it sets from a chart in a
+  [tab][ref-cross-filter-tabs] filters only that tab's charts, as one you set by
+  hand does, and the agent tells you which tab's charts changed. From a chart
+  alone in its tab it sets none, since that chart has no other chart to filter,
+  and offers only what the dashboard has instead, such as a chart outside the
+  tabs as the source.
 - **Changes apply to your session only.** They're applied the same way as
   changing a control by hand: reflected in the dashboard's URL — so you can
   share or bookmark the filtered view — but **not** saved to the dashboard. They
@@ -371,13 +381,14 @@ read-only.
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
-[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
-[ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/controls#field-switcher
-[ref-parent-control]: /docs/explore-analyze/dashboards/widgets/controls#parent
-[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/controls#viewer-parent-controls
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
+[ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
+[ref-parent-control]: /docs/explore-analyze/dashboards/widgets/parent-controls
+[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls
 [ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
-[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls
-[ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/controls#promoting-added-controls
+[ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
+[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
+[ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-embedding]: /embedding/iframe/dashboards
 [ref-creator-mode]: /embedding/iframe/creator-mode
@@ -386,5 +397,6 @@ read-only.
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-chart-follow-up]: #focusing-on-a-specific-chart
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
-[ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/controls#allowed-granularities
-[ref-granularities-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/controls#granularities-no-longer-defined
+[ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
+[ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities
+[ref-granularities-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/switchers#granularities-no-longer-defined

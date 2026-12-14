@@ -41,7 +41,7 @@ The default value is `false`.
   a granularity can be optionally provided, e.g., `orders.created_at.month`.
   The order of the fields to order on is based on the order of the keys in the object.
   If not provided, the [default ordering][ref-default-order] is applied.
-  If an empty object (`[]`) is provided, no ordering is applied.
+  If you pass an empty array (`[]`), no ordering is applied.
 - `timezone`: A [time zone][ref-time-zone] for your query. You can set the
 desired time zone in the [TZ Database Name](https://en.wikipedia.org/wiki/Tz_database)
 format, e.g., `America/Los_Angeles`.
@@ -90,16 +90,15 @@ default using the following rules:
 
 ### Alternative order format
 
-Also you can control the ordering of the `order` specification, Cube support
-alternative order format - array of tuples:
+You can also pass `order` as an array of `[member, direction]` pairs, which
+sets the sort order explicitly:
 
 ```json
 {
   "order": [
-      ["stories.time", "asc"],
-      ["stories.count", "asc"]
-    ]
-  }
+    ["stories.time", "asc"],
+    ["stories.count", "asc"]
+  ]
 }
 ```
 
@@ -389,18 +388,6 @@ An opposite to the `set` operator. It checks whether the value of the member
 
 ### `inDateRange`
 
-<Warning>
-
-From a pre-aggregation standpoint, `inDateRange` filter is applied as a generic
-filter. All pre-aggregation granularity matching rules aren't applied in this
-case. It feels like pre-aggregation isn't matched. However, pre-aggregation is
-just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list. If you want date range
-filter to match [timeDimension][ref-schema-ref-preaggs-time-dimension] please
-use [timeDimensions](#time-dimensions-format) `dateRange` instead.
-
-</Warning>
-
 The operator `inDateRange` is used to filter a time dimension into a specific
 date range. The values must be an array of timestamps in the [ISO 8601][wiki-iso-8601]
 format, for example `2025-01-02` or `2025-01-02T03:04:05.067Z`. If only one timestamp
@@ -412,8 +399,12 @@ same formats supported by `timeDimensions.dateRange`. Cube resolves the string
 to an absolute `[start, end]` range using the query timezone before generating
 SQL. This applies to every date operator on this page.
 
-There is a convenient way to use date filters with grouping -
-[learn more about the `timeDimensions` property here](#time-dimensions-format)
+A rollup pre-aggregation serves a date filter when the filter's dates fall on
+period boundaries of the rollup's granularity, or when the rollup also lists the
+time dimension in `dimensions`. By default, a range in
+[`timeDimensions`](#time-dimensions-format) doesn't have to fall on these
+boundaries. See
+[Matching time dimensions][ref-matching-time-dimensions].
 
 - Dimension types: `time`.
 
@@ -435,18 +426,11 @@ There is a convenient way to use date filters with grouping -
 
 ### `notInDateRange`
 
-<Warning>
-
-From a pre-aggregation standpoint, `notInDateRange` filter is applied as a
-generic filter. All pre-aggregation granularity matching rules aren't applied in
-this case. It feels like pre-aggregation isn't matched. However, pre-aggregation
-is just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list.
-
-</Warning>
-
 An opposite operator to `inDateRange`, use it when you want to exclude specific
 timestamps. The values must be in the same format as for [`inDateRange`](#indaterange).
+
+Rollup pre-aggregations serve this filter as they serve
+[`inDateRange`](#indaterange).
 
 - Dimension types: `time`.
 
@@ -460,18 +444,11 @@ timestamps. The values must be in the same format as for [`inDateRange`](#indate
 
 ### `beforeDate`
 
-<Warning>
-
-From a pre-aggregation standpoint, `beforeDate` filter is applied as a generic
-filter. All pre-aggregation granularity matching rules aren't applied in this
-case. It feels like pre-aggregation isn't matched. However, pre-aggregation is
-just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list.
-
-</Warning>
-
 Use it when you want to retrieve all results before some specific timestamp. The
 values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
+
+Rollup pre-aggregations serve this filter as they serve
+[`inDateRange`](#indaterange).
 
 - Dimension types: `time`.
 
@@ -485,18 +462,11 @@ values should be an array of one element in the same format as for [`inDateRange
 
 ### `beforeOrOnDate`
 
-<Warning>
-
-From a pre-aggregation standpoint, `beforeOrOnDate` filter is applied as a generic
-filter. All pre-aggregation granularity matching rules aren't applied in this
-case. It feels like pre-aggregation isn't matched. However, pre-aggregation is
-just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list.
-
-</Warning>
-
 Use it when you want to retrieve all results before or on a specific timestamp. The
 values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
+
+Rollup pre-aggregations serve this filter as they serve
+[`inDateRange`](#indaterange).
 
 - Dimension types: `time`.
 
@@ -510,18 +480,11 @@ values should be an array of one element in the same format as for [`inDateRange
 
 ### `afterDate`
 
-<Warning>
-
-From a pre-aggregation standpoint, `afterDate` filter is applied as a generic
-filter. All pre-aggregation granularity matching rules aren't applied in this
-case. It feels like pre-aggregation isn't matched. However, pre-aggregation is
-just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list.
-
-</Warning>
-
 The same as `beforeDate`, but is used to get all results after a specific timestamp.
 The values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
+
+Rollup pre-aggregations serve this filter as they serve
+[`inDateRange`](#indaterange).
 
 - Dimension types: `time`.
 
@@ -535,18 +498,11 @@ The values should be an array of one element in the same format as for [`inDateR
 
 ### `afterOrOnDate`
 
-<Warning>
-
-From a pre-aggregation standpoint, `afterOrOnDate` filter is applied as a generic
-filter. All pre-aggregation granularity matching rules aren't applied in this
-case. It feels like pre-aggregation isn't matched. However, pre-aggregation is
-just missing the filtered time dimension in
-[dimensions][ref-schema-ref-preaggs-dimensions] list.
-
-</Warning>
-
 The same as `beforeOrOnDate`, but is used to get all results after or on a specific timestamp.
 The values should be an array of one element in the same format as for [`inDateRange`](#indaterange).
+
+Rollup pre-aggregations serve this filter as they serve
+[`inDateRange`](#indaterange).
 
 - Dimension types: `time`.
 
@@ -652,14 +608,15 @@ WHERE (created_at >= ... AND created_at <= ...)
    OR (status = 'pending')
 ```
 
-<Warning>
-
 This differs from [`timeDimensions.dateRange`](#time-dimensions-format), which
 is always emitted as a global `AND` at the top of the `WHERE` clause and also
-drives granularity and pre-aggregation matching. Use a `filters` entry when
-you need the date constraint scoped to one branch of an `or`/`and` group;
-use `timeDimensions.dateRange` when you need a global date constraint that
-can match pre-aggregations.
+drives granularity. Use a `filters` entry when you need the date constraint
+scoped to one branch of an `or`/`and` group, and `timeDimensions.dateRange`
+for a global date constraint. Unlike a date filter, a `timeDimensions` range
+by default doesn't have to fall on the rollup's period boundaries to match a
+pre-aggregation. See [Matching time dimensions][ref-matching-time-dimensions].
+
+<Warning>
 
 If you set both `timeDimensions.dateRange` and a date filter in `filters` on
 the same member, both predicates are emitted and `AND`-ed together — the
@@ -678,11 +635,10 @@ provides a convenient shortcut to pass a dimension and a filter as a
 - `dimension`: Time dimension name.
 - `dateRange`: An array of dates with the following format `YYYY-MM-DD` or in
   `YYYY-MM-DDTHH:mm:ss.SSS` format. Values should always be local and in query
-  `timezone`. Dates in `YYYY-MM-DD` format are also accepted. Such dates are
+  `timezone`. Dates in `YYYY-MM-DD` format are
   padded to the start and end of the day if used in start and end of date range
-  interval accordingly. Please note that for timestamp comparison, `>=` and `<=`
-  operators are used. It requires, for example, that the end date range date
-  `2020-01-01` is padded to `2020-01-01T23:59:59.999`. If only one date is
+  interval accordingly, e.g., an end date of `2020-01-01` becomes
+  `2020-01-01T23:59:59.999`. If only one date is
   specified it's equivalent to passing two of the same dates as a date range.
   You can also pass a string with a [relative date
   range][ref-relative-date-range], for example, `last quarter`.
@@ -765,8 +721,7 @@ the array contains a single string. See [`inDateRange`](#indaterange) and
 [Date filters in logical operators](#date-filters-in-logical-operators).
 
 [ref-client-core-resultset-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
-[ref-schema-ref-preaggs-dimensions]: /reference/data-modeling/pre-aggregations#dimensions
-[ref-schema-ref-preaggs-time-dimension]: /reference/data-modeling/pre-aggregations#time_dimension
+[ref-matching-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
 [ref-relative-date-range]: #relative-date-range
 [chrono-website]: https://github.com/wanasit/chrono
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit

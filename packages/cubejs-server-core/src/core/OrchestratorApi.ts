@@ -325,6 +325,10 @@ export class OrchestratorApi {
     );
   }
 
+  public getRefreshGroupPartitionStatuses(partitions: Parameters<QueryOrchestrator['getRefreshGroupPartitionStatuses']>[0]) {
+    return this.orchestrator.getRefreshGroupPartitionStatuses(partitions);
+  }
+
   public getPreAggregationPreview(context: RequestContext, preAggregation: PreAggregationDescription) {
     return this.orchestrator.getPreAggregationPreview(context.requestId, preAggregation);
   }
@@ -348,6 +352,11 @@ export class OrchestratorApi {
 
   public async getPreAggregationQueueStates(dataSource?: string) {
     return this.orchestrator.getPreAggregationQueueStates(dataSource);
+  }
+
+  /** The definitions of a data source's queued pre-aggregation builds, read in one round trip */
+  public async getPreAggregationQueueQueryDefs(dataSource?: string) {
+    return this.orchestrator.getPreAggregationQueueQueryDefs(dataSource);
   }
 
   public async cancelPreAggregationQueriesFromQueue(queryKeys: string[], dataSource: string) {

@@ -4147,6 +4147,67 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn wide_union_all_time_series() {
+        let days = 3000;
+        std::thread::Builder::new()
+            .stack_size(4 * 1024 * 1024)
+            .spawn(move || {
+                tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .thread_stack_size(4 * 1024 * 1024)
+                    .build()
+                    .unwrap()
+                    .block_on(async move {
+                        Config::run_test("wide_union_all_time_series", async move |services| {
+                            let service = services.sql_service;
+                            service.exec_query("CREATE SCHEMA s").await?;
+                            service
+                                .exec_query("CREATE TABLE s.orders (created_at timestamp, amount int)")
+                                .await?;
+                            service
+                                .exec_query(
+                                    "INSERT INTO s.orders (created_at, amount) VALUES \
+                                     ('2017-01-02T10:00:00Z', 5), ('2017-01-02T20:00:00Z', 7)",
+                                )
+                                .await?;
+
+                            let first_day = chrono::NaiveDate::from_ymd_opt(2017, 1, 1).unwrap();
+                            let time_series = (0..days)
+                                .map(|i| {
+                                    let day = first_day + chrono::Duration::days(i);
+                                    format!(
+                                        "select to_timestamp('{day}T00:00:00.000') date_from, \
+                                         to_timestamp('{day}T23:59:59.999') date_to"
+                                    )
+                                })
+                                .join(" UNION ALL\n");
+                            let result = service
+                                .exec_query(&format!(
+                                    "WITH time_series AS ({time_series}) \
+                                     SELECT ts.date_from, sum(o.amount) \
+                                     FROM time_series ts LEFT JOIN s.orders o \
+                                       ON o.created_at >= ts.date_from AND o.created_at <= ts.date_to \
+                                     GROUP BY 1 ORDER BY 1 LIMIT 10000"
+                                ))
+                                .await?
+                                .collect()
+                                .await?;
+
+                            let rows = result.get_rows();
+                            assert_eq!(rows.len(), days as usize);
+                            assert_eq!(rows[0].values()[1], TableValue::Null);
+                            assert_eq!(rows[1].values()[1], TableValue::Int(12));
+                            Ok(())
+                        })
+                        .await;
+                    })
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
     /// Regression test for https://github.com/cube-js/cube/issues/11545, reduced.
     ///
     /// A `SELECT DISTINCT` over a `UNION ALL` stops deduplicating when the query also

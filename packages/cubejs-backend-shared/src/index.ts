@@ -1,6 +1,7 @@
 export {
   getEnv,
   markDevModeResolvedByCaller,
+  resolveDevMode,
   pinPreAggregationsSchema,
   dropPreAggregationsSchemaPin,
   releasePreAggregationsSchemaPin,
@@ -41,3 +42,4 @@ export * from './sql-escape';
 export * from './object-shape';
 export * from './request-id';
 export * from './memoize-by-object';
+export * from './watermark';

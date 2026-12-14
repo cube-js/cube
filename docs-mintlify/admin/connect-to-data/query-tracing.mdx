@@ -4,13 +4,11 @@ description: Trace a Cube API request through to the queries it runs on your dat
 ---
 
 Cube can tag the queries it sends to your data source with a `trace_id` SQL
-comment, letting you match a query in your data source's query history back to
-the API request that caused it.
+comment. You can use it to find the API request behind a query in your data
+source's query history, for example to see which dashboard or application ran
+an expensive query.
 
-This is useful when one API request fans out into several data source
-queries — every one of them carries the same `trace_id`.
-
-## Configuration
+## Tag queries with the trace ID
 
 Set [`CUBEJS_SQL_INCLUDE_TRACE_ID`](/reference/configuration/environment-variables#cubejs_sql_include_trace_id)
 to `true`:
@@ -19,66 +17,87 @@ to `true`:
 CUBEJS_SQL_INCLUDE_TRACE_ID=true
 ```
 
-Queries then reach your data source with the comment appended:
+Cube then appends the comment to each query that fetches the result of an API
+request (see [Which queries are tagged](#which-queries-are-tagged)):
 
 ```sql
 SELECT ...
 /* trace_id: f47ac10b-58cc-4372-a567-0e02b2c3d479 */
 ```
 
-`trace_id` identifies the API request and matches the field of the same name in
-the [Query History export][ref-query-history-export].
+`trace_id` identifies the API request. It matches the field of the same name
+in the [Query History export][ref-query-history-export], so you can join the
+two.
 
 <Warning>
 
-A unique comment per request makes each query textually distinct, which
-prevents your data source from reusing cached results — Snowflake's persisted
-query results and BigQuery's result cache both require identical query text.
-Expect more queries to actually execute, and on Snowflake a warehouse that
-would have stayed suspended may resume.
+A different comment on each request makes each query's text unique, so your
+data source can't serve it from its result cache. Snowflake's persisted query
+results and BigQuery's cached results both need identical query text. Expect
+more queries to run on your data source, and on Snowflake, a suspended
+warehouse to resume for a query that the cache used to answer.
 
 </Warning>
 
-## Finding the comment in your data source
+## Find the comment in your data source
 
-Some query history views truncate long SQL, and a few omit comments entirely.
-If you can't find the `trace_id`, check where you're reading it from:
+Some query history views truncate long SQL. Look for the `trace_id` here:
 
-- **Snowflake**: `QUERY_HISTORY`. Note that Snowflake strips *leading* comments,
-  which is why Cube appends.
-- **Redshift**: `SYS_QUERY_TEXT`, reassembled with `LISTAGG`.
-  `SYS_QUERY_HISTORY` and `STL_QUERY` truncate at 4000 characters.
-- **BigQuery**: `INFORMATION_SCHEMA.JOBS`. Cloud Audit Logs truncate at 50K
+- **Snowflake:** `QUERY_HISTORY`. Snowflake strips comments at the start of a
+  query, so Cube puts the comment at the end.
+- **Redshift:** `SYS_QUERY_TEXT`, reassembled with `LISTAGG`.
+  `SYS_QUERY_HISTORY` and `STL_QUERY` truncate at 4,000 characters.
+- **BigQuery:** `INFORMATION_SCHEMA.JOBS`. Cloud Audit Logs truncate at 50,000
   characters.
-- **Databricks**: `system.query.history`. Empty when customer-managed keys are
-  enabled.
-- **Postgres**: server logs (`log_statement`). `pg_stat_activity.query`
-  truncates at `track_activity_query_size` (1024 bytes by default).
-- **MySQL**: the general or slow query log.
+- **Databricks:** `system.query.history`. It's empty when customer-managed keys
+  are enabled.
+- **Postgres:** the server log (`log_statement`). `pg_stat_activity.query`
+  truncates at `track_activity_query_size`, 1,024 bytes by default.
+- **MySQL:** the general or slow query log.
 
-## Supplying your own identifier
+## Use your own request identifier
 
-Clients calling the [REST (JSON) API](/reference/core-data-apis/rest-api) can
-supply their own identifier through the `x-request-id` or `traceparent` request
-header, letting you trace a query back to a request in your own application.
-Otherwise Cube generates one. For security, the identifier must be unique and
-unpredictable, e.g., a random UUID.
+To trace a query back to a request in your own application, send your own
+identifier in the `x-request-id` or `traceparent` header of a
+[REST (JSON) API](/reference/core-data-apis/rest-api) or
+[GraphQL API](/reference/core-data-apis/graphql-api) request, or as the
+`requestId` of a [WebSocket](/reference/core-data-apis/rest-api#websocket-transport)
+message. Without one, Cube generates a random identifier.
 
-## Scope
+If an identifier from a header ends in `-span-<n>`, as in the
+[request ID format][ref-request-id-rules], Cube drops that suffix and uses the
+rest as the `trace_id`. So all requests of one interaction, such as the retries
+of a query that returns `Continue wait`, share one `trace_id`. If you send both
+headers, Cube uses `x-request-id`. Cube uses a WebSocket `requestId` as the
+`trace_id` unchanged.
 
-Queries issued to serve an API request are tagged. Pre-aggregation builds,
-export bucket operations, refresh keys, background refreshes, and Cube's own
-internal queries are left untagged, since there is no API request to trace them
-back to.
+The identifier must follow the
+[request ID rules][ref-request-id-rules], or Cube rejects the request. For
+security, make it unique and unpredictable, such as a random UUID.
 
-A single request usually produces one tagged query, but not always — a query
-reading a lambda pre-aggregation's source table, for instance, is tagged too.
-Match on `trace_id` rather than assuming one row per request.
+## Which queries are tagged
 
-Not every request produces a tagged query to find: one served from the cache or
-from a pre-aggregation never reaches your data source, and when identical
-queries arrive together Cube runs them once, under whichever request got there
-first. The other requests still appear in the Query History export, but their
-`trace_id` matches nothing in your data source's query history.
+Cube tags the queries that fetch the result of an API request, including a
+query to a pre-aggregation stored in the data source (`external: false`). Other
+queries carry no comment, even when a request started them: pre-aggregation
+builds, export bucket operations, refresh key checks, background refreshes and
+Cube's own internal queries.
+
+One request usually runs one tagged query, but it can run more: for example, a
+query to a lambda pre-aggregation also reads its source table. Match on
+`trace_id` rather than expecting one query per request.
+
+### Requests with no query in your data source
+
+Some requests run no query on your data source:
+
+- A request answered from the cache, or from a pre-aggregation in Cube Store,
+  never reaches your data source.
+- When identical queries arrive together, Cube runs only the first request's
+  query, tagged with its `trace_id`. The other requests run none.
+
+These requests still appear in the Query History export, but their `trace_id`
+matches nothing in your data source's query history.
 
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
+[ref-request-id-rules]: /reference/core-data-apis/rest-api#request-span-annotation

@@ -3,9 +3,10 @@
 exports[`the generated manifest marks the same places where it differs from Core 1`] = `
 Object {
   "converts-string": 44,
-  "custom": 268,
-  "function": 513,
+  "custom": 270,
+  "function": 537,
   "function-condition": 78,
+  "limit": 7,
   "list-of-either": 2,
 }
 `;
@@ -724,6 +725,14 @@ Object {
         },
         "^fileName$": Object {},
         "^file_name$": Object {},
+        "^memberSets$": Object {
+          "allOf": Array [
+            Object {
+              "$ref": "#/definitions/member_sets",
+            },
+          ],
+          "deprecated": true,
+        },
         "^preAggregations$": Object {
           "allOf": Array [
             Object {
@@ -736,6 +745,22 @@ Object {
                 ],
               },
               "type": "array",
+            },
+          ],
+          "deprecated": true,
+        },
+        "^refreshGroup$": Object {
+          "allOf": Array [
+            Object {
+              "$ref": "#/definitions/cube_refresh_group",
+            },
+          ],
+          "deprecated": true,
+        },
+        "^refreshGroups$": Object {
+          "allOf": Array [
+            Object {
+              "$ref": "#/definitions/cube_refresh_groups",
             },
           ],
           "deprecated": true,
@@ -872,6 +897,9 @@ Object {
           },
           "type": "array",
         },
+        "member_sets": Object {
+          "$ref": "#/definitions/member_sets",
+        },
         "meta": Object {
           "description": "Additional custom metadata",
         },
@@ -894,6 +922,12 @@ Object {
         "public": Object {
           "description": "Whether this cube or view is publicly accessible",
           "type": "boolean",
+        },
+        "refresh_group": Object {
+          "$ref": "#/definitions/cube_refresh_group",
+        },
+        "refresh_groups": Object {
+          "$ref": "#/definitions/cube_refresh_groups",
         },
         "refresh_key": Object {
           "$ref": "#/definitions/refresh_key",
@@ -965,6 +999,15 @@ Object {
       ],
       "type": "object",
     },
+    "cube_dimension_remap": Object {
+      "description": "Remaps every shared dimension of the view to the dimension it stands for in this cube: shared dimension name -> full path of that dimension, starting with join_path",
+      "patternProperties": Object {
+        ".*": Object {
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
     "cube_join_path": Object {
       "description": "The path to the cube, including any joins. Use cube name for direct access (e.g., 'Events') or dot notation for joined cubes (e.g., 'Events.Users')",
       "items": Object {
@@ -981,6 +1024,71 @@ Object {
         "array",
         "object",
       ],
+    },
+    "cube_refresh_group": Object {
+      "anyOf": Array [
+        Object {
+          "type": "string",
+        },
+        Object {
+          "items": Object {
+            "type": "string",
+          },
+          "minItems": 1,
+          "type": "array",
+        },
+      ],
+      "description": "Refresh groups of the cube, each as cube.group, or the group's name alone for a group of this cube: its pre-aggregations are in each of them, and WATERMARKS.<group> in its SQL renders as a group's watermark",
+    },
+    "cube_refresh_groups": Object {
+      "description": "Groups of pre-aggregations that queries read at a consistent state: a query never mixes tables refreshed for different watermarks of the group",
+      "items": Object {
+        "additionalProperties": false,
+        "properties": Object {
+          "name": Object {
+            "description": "Name of the refresh group, unique within the cube",
+            "pattern": "^[_a-zA-Z][_a-zA-Z0-9]*$",
+            "type": "string",
+          },
+          "watermark": Object {
+            "additionalProperties": false,
+            "description": "Until every pre-aggregation of the group is current for a new watermark, queries keep reading the tables of the previous one",
+            "properties": Object {
+              "every": Object {
+                "description": "How often the watermark query runs",
+                "type": "string",
+              },
+              "sql": Object {
+                "description": "SQL query returning the point the source data has reached, such as the time of its last load. WATERMARKS.<group> renders as the value the queried tables were built for",
+                "items": Object {
+                  "type": Array [
+                    "string",
+                    "number",
+                    "boolean",
+                  ],
+                },
+                "type": Array [
+                  "string",
+                  "number",
+                  "boolean",
+                  "array",
+                  "object",
+                ],
+              },
+            },
+            "required": Array [
+              "sql",
+            ],
+            "type": "object",
+          },
+        },
+        "required": Array [
+          "name",
+          "watermark",
+        ],
+        "type": "object",
+      },
+      "type": "array",
     },
     "dimension": Object {
       "else": Object {
@@ -3269,6 +3377,134 @@ Object {
       },
       "type": "array",
     },
+    "drill_querie": Object {
+      "additionalProperties": false,
+      "properties": Object {
+        "description": Object {
+          "description": "Description of the drill query",
+          "type": "string",
+        },
+        "filters": Object {
+          "anyOf": Array [
+            Object {
+              "items": Object {
+                "type": Array [
+                  "string",
+                  "number",
+                  "boolean",
+                ],
+              },
+              "type": Array [
+                "string",
+                "number",
+                "boolean",
+                "array",
+                "object",
+              ],
+            },
+            Object {
+              "items": Object {
+                "type": "object",
+              },
+              "type": "array",
+            },
+          ],
+          "description": "Filters added to the drill, in the query filter format",
+        },
+        "icon": Object {
+          "description": "Tabler icon name shown next to the drill query title",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string",
+        },
+        "limit": Object {
+          "description": "Maximum number of drill rows, a positive integer",
+          "type": "number",
+        },
+        "members": Object {
+          "anyOf": Array [
+            Object {
+              "items": Object {
+                "type": Array [
+                  "string",
+                  "number",
+                  "boolean",
+                ],
+              },
+              "type": Array [
+                "string",
+                "number",
+                "boolean",
+                "array",
+                "object",
+              ],
+            },
+            Object {
+              "items": Object {
+                "type": "string",
+              },
+              "type": "array",
+            },
+          ],
+          "description": "Dimensions, measures and member sets listed in the drill",
+        },
+        "name": Object {
+          "description": "Name of the drill query, unique per measure",
+          "pattern": "^[_a-zA-Z][_a-zA-Z0-9]*$",
+          "type": "string",
+        },
+        "order": Object {
+          "anyOf": Array [
+            Object {
+              "items": Object {
+                "type": Array [
+                  "string",
+                  "number",
+                  "boolean",
+                ],
+              },
+              "type": Array [
+                "string",
+                "number",
+                "boolean",
+                "array",
+                "object",
+              ],
+            },
+            Object {
+              "items": Object {
+                "enum": Array [
+                  "asc",
+                  "desc",
+                ],
+                "type": "string",
+              },
+              "type": "array",
+            },
+            Object {
+              "items": Object {
+                "items": Object {
+                  "type": "string",
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array",
+              },
+              "type": "array",
+            },
+          ],
+          "description": "Sort of the drill rows, as in a query: member to asc or desc. Each member must be in members",
+        },
+        "title": Object {
+          "description": "Display title of the drill query; defaults to the humanized name",
+          "type": "string",
+        },
+      },
+      "required": Array [
+        "name",
+        "members",
+      ],
+      "type": "object",
+    },
     "filter_member": Object {
       "additionalProperties": false,
       "allOf": Array [
@@ -4185,6 +4421,13 @@ Object {
                   },
                 ],
               },
+              "^drillQueries$": Object {
+                "allOf": Array [
+                  Object {
+                    "$ref": "#/definitions/measure_drill_queries",
+                  },
+                ],
+              },
               "^drill_member_references$": Object {
                 "items": Object {
                   "type": Array [
@@ -4248,6 +4491,17 @@ Object {
                   "array",
                   "object",
                 ],
+              },
+              "drill_queries": Object {
+                "description": "Named drill queries on this measure, each with its own members, sort, limit and filters",
+                "items": Object {
+                  "allOf": Array [
+                    Object {
+                      "$ref": "#/definitions/drill_querie",
+                    },
+                  ],
+                },
+                "type": "array",
               },
               "filters": Object {
                 "$ref": "#/definitions/measure_filters",
@@ -4474,6 +4728,13 @@ Object {
                 },
               ],
             },
+            "^drillQueries$": Object {
+              "allOf": Array [
+                Object {
+                  "$ref": "#/definitions/measure_drill_queries",
+                },
+              ],
+            },
             "^drill_member_references$": Object {
               "items": Object {
                 "type": Array [
@@ -4537,6 +4798,17 @@ Object {
                 "array",
                 "object",
               ],
+            },
+            "drill_queries": Object {
+              "description": "Named drill queries on this measure, each with its own members, sort, limit and filters",
+              "items": Object {
+                "allOf": Array [
+                  Object {
+                    "$ref": "#/definitions/drill_querie",
+                  },
+                ],
+              },
+              "type": "array",
             },
             "filters": Object {
               "$ref": "#/definitions/measure_filters",
@@ -4770,6 +5042,13 @@ Object {
               },
             ],
           },
+          "^drillQueries$": Object {
+            "allOf": Array [
+              Object {
+                "$ref": "#/definitions/measure_drill_queries",
+              },
+            ],
+          },
           "^drill_member_references$": Object {
             "items": Object {
               "type": Array [
@@ -4974,6 +5253,17 @@ Object {
               "array",
               "object",
             ],
+          },
+          "drill_queries": Object {
+            "description": "Named drill queries on this measure, each with its own members, sort, limit and filters",
+            "items": Object {
+              "allOf": Array [
+                Object {
+                  "$ref": "#/definitions/drill_querie",
+                },
+              ],
+            },
+            "type": "array",
           },
           "filter": Object {
             "additionalProperties": false,
@@ -5338,6 +5628,22 @@ Object {
             "array",
             "object",
           ],
+        },
+      ],
+      "deprecated": true,
+    },
+    "measure_drill_queries": Object {
+      "allOf": Array [
+        Object {
+          "description": "Named drill queries on this measure, each with its own members, sort, limit and filters",
+          "items": Object {
+            "allOf": Array [
+              Object {
+                "$ref": "#/definitions/drill_querie",
+              },
+            ],
+          },
+          "type": "array",
         },
       ],
       "deprecated": true,
@@ -5896,6 +6202,52 @@ Object {
         "type": "array",
       },
     },
+    "member_sets": Object {
+      "description": "Named lists of members, used in drill queries",
+      "items": Object {
+        "additionalProperties": false,
+        "properties": Object {
+          "members": Object {
+            "anyOf": Array [
+              Object {
+                "items": Object {
+                  "type": Array [
+                    "string",
+                    "number",
+                    "boolean",
+                  ],
+                },
+                "type": Array [
+                  "string",
+                  "number",
+                  "boolean",
+                  "array",
+                  "object",
+                ],
+              },
+              Object {
+                "items": Object {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+            ],
+            "description": "Members and member sets in the set",
+          },
+          "name": Object {
+            "description": "Name of the member set",
+            "pattern": "^[_a-zA-Z][_a-zA-Z0-9]*$",
+            "type": "string",
+          },
+        },
+        "required": Array [
+          "name",
+          "members",
+        ],
+        "type": "object",
+      },
+      "type": "array",
+    },
     "nested_view_group": Object {
       "additionalProperties": false,
       "properties": Object {
@@ -6153,6 +6505,14 @@ Object {
                               Object {
                                 "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                                 "type": "boolean",
+                              },
+                            ],
+                            "deprecated": true,
+                          },
+                          "^refreshGroup$": Object {
+                            "allOf": Array [
+                              Object {
+                                "$ref": "#/definitions/pre_aggregation_refresh_group",
                               },
                             ],
                             "deprecated": true,
@@ -6418,6 +6778,9 @@ Object {
                             "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                             "type": "boolean",
                           },
+                          "refresh_group": Object {
+                            "$ref": "#/definitions/pre_aggregation_refresh_group",
+                          },
                           "refresh_key": Object {
                             "$ref": "#/definitions/pre_aggregation_refresh_key",
                           },
@@ -6534,6 +6897,14 @@ Object {
                                   Object {
                                     "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                                     "type": "boolean",
+                                  },
+                                ],
+                                "deprecated": true,
+                              },
+                              "^refreshGroup$": Object {
+                                "allOf": Array [
+                                  Object {
+                                    "$ref": "#/definitions/pre_aggregation_refresh_group",
                                   },
                                 ],
                                 "deprecated": true,
@@ -6791,6 +7162,9 @@ Object {
                                 "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                                 "type": "boolean",
                               },
+                              "refresh_group": Object {
+                                "$ref": "#/definitions/pre_aggregation_refresh_group",
+                              },
                               "refresh_key": Object {
                                 "$ref": "#/definitions/pre_aggregation_refresh_key",
                               },
@@ -6923,6 +7297,14 @@ Object {
                                   Object {
                                     "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                                     "type": "boolean",
+                                  },
+                                ],
+                                "deprecated": true,
+                              },
+                              "^refreshGroup$": Object {
+                                "allOf": Array [
+                                  Object {
+                                    "$ref": "#/definitions/pre_aggregation_refresh_group",
                                   },
                                 ],
                                 "deprecated": true,
@@ -7162,6 +7544,9 @@ Object {
                                 "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                                 "type": "boolean",
                               },
+                              "refresh_group": Object {
+                                "$ref": "#/definitions/pre_aggregation_refresh_group",
+                              },
                               "refresh_key": Object {
                                 "$ref": "#/definitions/pre_aggregation_refresh_key",
                               },
@@ -7341,6 +7726,14 @@ Object {
                               Object {
                                 "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                                 "type": "boolean",
+                              },
+                            ],
+                            "deprecated": true,
+                          },
+                          "^refreshGroup$": Object {
+                            "allOf": Array [
+                              Object {
+                                "$ref": "#/definitions/pre_aggregation_refresh_group",
                               },
                             ],
                             "deprecated": true,
@@ -7567,6 +7960,9 @@ Object {
                             "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                             "type": "boolean",
                           },
+                          "refresh_group": Object {
+                            "$ref": "#/definitions/pre_aggregation_refresh_group",
+                          },
                           "refresh_key": Object {
                             "$ref": "#/definitions/pre_aggregation_refresh_key",
                           },
@@ -7656,6 +8052,14 @@ Object {
                               Object {
                                 "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                                 "type": "boolean",
+                              },
+                            ],
+                            "deprecated": true,
+                          },
+                          "^refreshGroup$": Object {
+                            "allOf": Array [
+                              Object {
+                                "$ref": "#/definitions/pre_aggregation_refresh_group",
                               },
                             ],
                             "deprecated": true,
@@ -7883,6 +8287,9 @@ Object {
                           "read_only": Object {
                             "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                             "type": "boolean",
+                          },
+                          "refresh_group": Object {
+                            "$ref": "#/definitions/pre_aggregation_refresh_group",
                           },
                           "refresh_key": Object {
                             "$ref": "#/definitions/pre_aggregation_refresh_key",
@@ -8410,6 +8817,14 @@ Object {
                         ],
                         "deprecated": true,
                       },
+                      "^refreshGroup$": Object {
+                        "allOf": Array [
+                          Object {
+                            "$ref": "#/definitions/pre_aggregation_refresh_group",
+                          },
+                        ],
+                        "deprecated": true,
+                      },
                       "^refreshKey$": Object {
                         "allOf": Array [
                           Object {
@@ -8689,6 +9104,9 @@ Object {
                         "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                         "type": "boolean",
                       },
+                      "refresh_group": Object {
+                        "$ref": "#/definitions/pre_aggregation_refresh_group",
+                      },
                       "refresh_key": Object {
                         "$ref": "#/definitions/pre_aggregation_refresh_key",
                       },
@@ -8815,6 +9233,14 @@ Object {
                           Object {
                             "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                             "type": "boolean",
+                          },
+                        ],
+                        "deprecated": true,
+                      },
+                      "^refreshGroup$": Object {
+                        "allOf": Array [
+                          Object {
+                            "$ref": "#/definitions/pre_aggregation_refresh_group",
                           },
                         ],
                         "deprecated": true,
@@ -9058,6 +9484,9 @@ Object {
                         "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                         "type": "boolean",
                       },
+                      "refresh_group": Object {
+                        "$ref": "#/definitions/pre_aggregation_refresh_group",
+                      },
                       "refresh_key": Object {
                         "$ref": "#/definitions/pre_aggregation_refresh_key",
                       },
@@ -9282,6 +9711,14 @@ Object {
                           Object {
                             "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                             "type": "boolean",
+                          },
+                        ],
+                        "deprecated": true,
+                      },
+                      "^refreshGroup$": Object {
+                        "allOf": Array [
+                          Object {
+                            "$ref": "#/definitions/pre_aggregation_refresh_group",
                           },
                         ],
                         "deprecated": true,
@@ -9526,6 +9963,9 @@ Object {
                         "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                         "type": "boolean",
                       },
+                      "refresh_group": Object {
+                        "$ref": "#/definitions/pre_aggregation_refresh_group",
+                      },
                       "refresh_key": Object {
                         "$ref": "#/definitions/pre_aggregation_refresh_key",
                       },
@@ -9629,6 +10069,14 @@ Object {
                               Object {
                                 "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                                 "type": "boolean",
+                              },
+                            ],
+                            "deprecated": true,
+                          },
+                          "^refreshGroup$": Object {
+                            "allOf": Array [
+                              Object {
+                                "$ref": "#/definitions/pre_aggregation_refresh_group",
                               },
                             ],
                             "deprecated": true,
@@ -9842,6 +10290,9 @@ Object {
                           "read_only": Object {
                             "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                             "type": "boolean",
+                          },
+                          "refresh_group": Object {
+                            "$ref": "#/definitions/pre_aggregation_refresh_group",
                           },
                           "refresh_key": Object {
                             "$ref": "#/definitions/pre_aggregation_refresh_key",
@@ -10112,6 +10563,14 @@ Object {
                       ],
                       "deprecated": true,
                     },
+                    "^refreshGroup$": Object {
+                      "allOf": Array [
+                        Object {
+                          "$ref": "#/definitions/pre_aggregation_refresh_group",
+                        },
+                      ],
+                      "deprecated": true,
+                    },
                     "^refreshKey$": Object {
                       "allOf": Array [
                         Object {
@@ -10337,6 +10796,9 @@ Object {
                       "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                       "type": "boolean",
                     },
+                    "refresh_group": Object {
+                      "$ref": "#/definitions/pre_aggregation_refresh_group",
+                    },
                     "refresh_key": Object {
                       "$ref": "#/definitions/pre_aggregation_refresh_key",
                     },
@@ -10473,6 +10935,14 @@ Object {
                         Object {
                           "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                           "type": "boolean",
+                        },
+                      ],
+                      "deprecated": true,
+                    },
+                    "^refreshGroup$": Object {
+                      "allOf": Array [
+                        Object {
+                          "$ref": "#/definitions/pre_aggregation_refresh_group",
                         },
                       ],
                       "deprecated": true,
@@ -10692,6 +11162,9 @@ Object {
                       "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                       "type": "boolean",
                     },
+                    "refresh_group": Object {
+                      "$ref": "#/definitions/pre_aggregation_refresh_group",
+                    },
                     "refresh_key": Object {
                       "$ref": "#/definitions/pre_aggregation_refresh_key",
                     },
@@ -10793,6 +11266,14 @@ Object {
                     Object {
                       "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                       "type": "boolean",
+                    },
+                  ],
+                  "deprecated": true,
+                },
+                "^refreshGroup$": Object {
+                  "allOf": Array [
+                    Object {
+                      "$ref": "#/definitions/pre_aggregation_refresh_group",
                     },
                   ],
                   "deprecated": true,
@@ -10976,6 +11457,9 @@ Object {
                   "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                   "type": "boolean",
                 },
+                "refresh_group": Object {
+                  "$ref": "#/definitions/pre_aggregation_refresh_group",
+                },
                 "refresh_key": Object {
                   "$ref": "#/definitions/pre_aggregation_refresh_key",
                 },
@@ -11112,6 +11596,14 @@ Object {
               Object {
                 "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
                 "type": "boolean",
+              },
+            ],
+            "deprecated": true,
+          },
+          "^refreshGroup$": Object {
+            "allOf": Array [
+              Object {
+                "$ref": "#/definitions/pre_aggregation_refresh_group",
               },
             ],
             "deprecated": true,
@@ -11301,6 +11793,9 @@ Object {
           "read_only": Object {
             "description": "Whether to build a pre-aggregation stored in Cube Store by reading the query result, without creating tables in the source database",
             "type": "boolean",
+          },
+          "refresh_group": Object {
+            "$ref": "#/definitions/pre_aggregation_refresh_group",
           },
           "refresh_key": Object {
             "$ref": "#/definitions/pre_aggregation_refresh_key",
@@ -11523,6 +12018,21 @@ Object {
         "type": "object",
       },
       "type": "array",
+    },
+    "pre_aggregation_refresh_group": Object {
+      "anyOf": Array [
+        Object {
+          "type": "string",
+        },
+        Object {
+          "items": Object {
+            "type": "string",
+          },
+          "minItems": 1,
+          "type": "array",
+        },
+      ],
+      "description": "Refresh groups the pre-aggregation is served with, each as cube.group, or the group's name alone for a group of this cube (a cube inherits the groups of the cube it extends): queries read the tables every pre-aggregation of a group had at the end of the same completed refresh, and only a table every one of its groups names",
     },
     "pre_aggregation_refresh_key": Object {
       "anyOf": Array [
@@ -11951,6 +12461,14 @@ Object {
         "^file_name$": Object {},
         "^isView$": Object {},
         "^is_view$": Object {},
+        "^memberSets$": Object {
+          "allOf": Array [
+            Object {
+              "$ref": "#/definitions/member_sets",
+            },
+          ],
+          "deprecated": true,
+        },
         "^preAggregations$": Object {
           "allOf": Array [
             Object {
@@ -12068,7 +12586,7 @@ Object {
           "items": Object {
             "allOf": Array [
               Object {
-                "$ref": "#/definitions/dimension",
+                "$ref": "#/definitions/view_dimension",
               },
             ],
           },
@@ -12134,6 +12652,9 @@ Object {
             ],
           },
           "type": "array",
+        },
+        "member_sets": Object {
+          "$ref": "#/definitions/member_sets",
         },
         "meta": Object {
           "description": "Additional custom metadata",
@@ -12260,6 +12781,14 @@ Object {
         },
       ],
       "patternProperties": Object {
+        "^dimensionRemap$": Object {
+          "allOf": Array [
+            Object {
+              "$ref": "#/definitions/cube_dimension_remap",
+            },
+          ],
+          "deprecated": true,
+        },
         "^joinPath$": Object {
           "allOf": Array [
             Object {
@@ -12273,6 +12802,9 @@ Object {
         "alias": Object {
           "description": "Name of the cube in this view: the prefix of its members when prefix is true, and the end of a split view's name. Defaults to the last part of join_path",
           "type": "string",
+        },
+        "dimension_remap": Object {
+          "$ref": "#/definitions/cube_dimension_remap",
         },
         "excludes": Object {
           "description": "Members to exclude from the cube",
@@ -12297,6 +12829,24 @@ Object {
                   },
                   Object {
                     "additionalProperties": false,
+                    "patternProperties": Object {
+                      "^drillQueries$": Object {
+                        "allOf": Array [
+                          Object {
+                            "description": "Drill queries of the included measure: one with the name of an inherited drill query replaces it",
+                            "items": Object {
+                              "allOf": Array [
+                                Object {
+                                  "$ref": "#/definitions/drill_querie",
+                                },
+                              ],
+                            },
+                            "type": "array",
+                          },
+                        ],
+                        "deprecated": true,
+                      },
+                    },
                     "properties": Object {
                       "alias": Object {
                         "description": "Name the member gets in the view",
@@ -12306,6 +12856,17 @@ Object {
                       "description": Object {
                         "description": "Override the description of the included member",
                         "type": "string",
+                      },
+                      "drill_queries": Object {
+                        "description": "Drill queries of the included measure: one with the name of an inherited drill query replaces it",
+                        "items": Object {
+                          "allOf": Array [
+                            Object {
+                              "$ref": "#/definitions/drill_querie",
+                            },
+                          ],
+                        },
+                        "type": "array",
                       },
                       "format": Object {
                         "anyOf": Array [
@@ -12491,6 +13052,99 @@ Object {
         "type": "object",
       },
       "type": "array",
+    },
+    "view_dimension": Object {
+      "else": Object {
+        "$ref": "#/definitions/dimension",
+      },
+      "if": Object {
+        "not": Object {
+          "properties": Object {
+            "shared": false,
+          },
+        },
+        "properties": Object {
+          "shared": Object {
+            "enum": Array [
+              true,
+            ],
+          },
+        },
+      },
+      "then": Object {
+        "additionalProperties": false,
+        "properties": Object {
+          "aliases": Object {
+            "description": "Other names for this dimension",
+            "items": Object {
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "description": Object {
+            "description": "Description of what this dimension represents",
+            "type": "string",
+          },
+          "format": Object {
+            "anyOf": Array [
+              Object {
+                "enum": Array [
+                  "imageUrl",
+                  "link",
+                  "currency",
+                  "percent",
+                  "number",
+                  "id",
+                ],
+                "type": "string",
+              },
+              Object {
+                "$ref": "#/definitions/format_type",
+              },
+            ],
+            "description": "How the dimension is displayed",
+          },
+          "meta": Object {
+            "description": "Additional metadata for the dimension",
+          },
+          "name": Object {
+            "description": "Unique name within the list, used to reference it",
+            "type": "string",
+          },
+          "public": Object {
+            "description": "Whether this dimension is publicly accessible",
+            "type": "boolean",
+          },
+          "shared": Object {
+            "description": "Whether the dimension has no SQL of its own and stands for what each include's dimension_remap maps it to. Its type comes from those dimensions",
+            "enum": Array [
+              true,
+            ],
+          },
+          "shown": Object {
+            "description": "Same as public; prefer public",
+            "type": "boolean",
+          },
+          "title": Object {
+            "description": "Display title for the dimension",
+            "type": "string",
+          },
+          "type": Object {
+            "description": "Type the remapped dimensions must have; inferred from them when omitted",
+            "enum": Array [
+              "string",
+              "number",
+              "boolean",
+              "time",
+            ],
+          },
+        },
+        "required": Array [
+          "name",
+          "shared",
+        ],
+        "type": "object",
+      },
     },
     "view_group": Object {
       "additionalProperties": false,

@@ -1,9 +1,13 @@
 ---
 title: Axes
-description: Configure axis titles, grid lines, label formatting, dual Y-axis, reference lines, and reference bands.
+description: Set the titles, scales, tick labels and grid lines of a chart's axes, plot measures on two axes, and mark targets with reference lines and bands.
 ---
 
-The **Axes** section in the Style tab controls the appearance and behavior of the X axis and Y axis (or left and right Y axes in dual-axis charts). These settings are available for bar, line, area, and scatter charts.
+Each axis of a bar, line, area or scatter chart has its own section in the Style tab. There you
+set the axis title, its scale, tick labels and grid lines, and add reference lines and bands that
+mark a target or a range. Heatmap and boxplot charts have their own axis settings: see
+[Heatmap](/docs/explore-analyze/charts/chart-types/heatmap) and
+[Boxplot](/docs/explore-analyze/charts/chart-types/boxplot).
 
 <Frame>
   <img
@@ -18,35 +22,28 @@ The **Axes** section in the Style tab controls the appearance and behavior of th
   />
 </Frame>
 
-## X axis
+## Find an axis in the Style tab
 
-| Setting | Description |
-|---|---|
-| **Show axis** | Toggle the X axis on or off |
-| **Title** | Custom axis label — leave blank to hide the axis title |
-| **Grid lines** | Toggle grid lines perpendicular to the X axis |
-| **Labels** | Toggle axis tick labels |
-| **Label angle** | Rotate axis labels (useful for long category names) |
-| **Label format** | Number or date format applied to axis labels |
-| **Every** | On a time axis, draw a tick at a fixed interval, for example every 3 months. Turn on **Every**, then set the count and the unit (day, week, month, quarter, or year). Units finer than the query's time grain are not offered. Off by default: the chart picks the ticks. |
+The Style tab has one section for each axis the chart draws, named after the edge it sits on:
 
-## Y axis (left)
+- **Y-axis** holds the measures, and **X-axis** holds the dimension. On a horizontal bar chart,
+  the two swap: the measures are on the **X-axis**.
+- When some measures are on a second axis, the measure sections are **Left Y-axis** and
+  **Right Y-axis**, or **Bottom X-axis** and **Top X-axis** on a horizontal bar chart (see
+  [Plot measures on two axes](#plot-measures-on-two-axes)).
+- On a scatter chart, the **X-axis** holds the other measure, so it has the same scale settings
+  as the **Y-axis**.
 
-| Setting | Description |
-|---|---|
-| **Show axis** | Toggle the Y axis on or off |
-| **Title** | Custom axis label |
-| **Grid lines** | Toggle horizontal grid lines |
-| **Labels** | Toggle axis tick labels |
-| **Label format** | Number format applied to axis labels (e.g. `$,.0f` for currency) |
-| **Log scale** | Draw the axis on a logarithmic scale. Not available when the data has values of zero or below. |
-| **Start at zero** | Keep zero in view. On by default. Turn it off to fit the axis to the data, for example when a line moves between 150k and 240k. An axis with bars always starts at zero. Not available with **Log scale** or a **Min** value. |
-| **Min / Max** | Override the axis scale minimum and maximum values. Leave a field blank to keep it automatic. |
-| **Interval** | Draw a tick at every multiple of this value, for example `50000`. Leave it blank for automatic ticks. Not available with **Log scale**. |
+The settings are icon buttons and fields: hover one to see its name. Each measure section also
+lists the measures on that axis, with their own color and mark settings (see
+[Series configuration](/docs/explore-analyze/charts/configuration/series-configuration)).
+**Reset** in the section header returns the axis settings to their defaults.
 
-On a 100% stacked chart, the axis always runs from 0% to 100%, so **Log scale**, **Start at zero**, **Min / Max**, and **Interval** are hidden.
+## Set the title, scale and labels
 
-On a scatter chart, the X axis has the same scale settings as the Y axis.
+Change these settings when the default axis doesn't read well, for example to name the axis
+after what it measures, fit the scale to data that never comes near zero, or show every month
+on a time axis.
 
 <iframe
   width="100%"
@@ -57,6 +54,24 @@ On a scatter chart, the X axis has the same scale settings as the Y axis.
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
+
+| Setting | Description |
+|---|---|
+| **Show the axis** | Draws the axis line, its tick labels and its title. On by default. Grid lines don't depend on it. |
+| **Tick labels** | Draws the values along the axis. On by default. |
+| **Label angle** | Turns the tick labels horizontal, to 45°, or vertical, so long category names fit. |
+| **Label format** | Formats the tick labels as **Number**, **Percentage** or **Currency** on a measure axis, or as **Date** on a time axis. See [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting). |
+| **Thin out overlapping labels** | On by default: labels that would overlap are skipped, so a crowded time axis shows every other month. Turn it off to draw every label, even when they overlap. |
+| **Logarithmic scale** | Draws a measure axis on a logarithmic scale. Not available when the data has values of zero or below. |
+| **Start axis at zero** | Keeps zero in view. On by default. Turn it off to fit the axis to the data, for example when a line moves between 150k and 240k. Always on for an axis with bars, because a bar's length is its value. Not available with **Logarithmic scale** or a **Min** value. |
+| **Min** / **Max** | Fixes where a measure axis starts and ends. Leave a field empty to keep that end automatic. |
+| **Interval** | Draws a tick at every multiple of this value, for example `50000`. Leave it empty for automatic ticks. Not available with **Logarithmic scale**. |
+| **Every** | On a time axis, draws a tick at a fixed interval, for example every 3 months. Turn on **Every**, then set the count and the unit. The units start at the query's time grain: a monthly axis offers months, quarters and years. Off by default: the chart picks the ticks. |
+| **Grid lines** | Draws grid lines across the chart at each tick. On by default. |
+| **Axis title** | Names the axis. Leave it empty to use the default title: the measures' names on a measure axis, or the dimension's name. |
+
+On a 100% stacked chart, the measure axis always runs from 0% to 100%, so **Logarithmic scale**,
+**Start axis at zero**, **Min**, **Max** and **Interval** are hidden.
 
 <Frame>
   <img
@@ -71,13 +86,17 @@ On a scatter chart, the X axis has the same scale settings as the Y axis.
   />
 </Frame>
 
-## Dual Y axis (right axis)
+## Plot measures on two axes
 
-Add a second Y axis on the right side of the chart to plot a series on a different scale. This is useful for combining measures with different units or magnitudes — for example, showing order count on the left axis and average order value on the right.
+Put a measure on a second axis when it has a different unit or magnitude from the others, for
+example order count on the left axis and revenue on the right. To move a measure, pick
+**Right axis** in its axis-side switch on the Fields tab (**Top axis** on a horizontal bar chart,
+see [Series mapping](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis)).
 
-To use the right axis:
-1. In the **Series configuration** for a specific series, change the **Y axis** assignment from **Left** to **Right**.
-2. The right axis settings appear in the Style tab — configure its title, labels, and scale independently from the left axis.
+The Style tab then has a section for each side, with its own title, scale, labels and reference
+lines. To draw both sides against one scale, so that equal values line up, turn on the toggle in
+the **Right Y-axis** section header, named **Same scale as the left axis** when you hover it
+(**Same scale as the bottom axis** in the **Top X-axis** header).
 
 <Frame>
   <img
@@ -94,9 +113,9 @@ To use the right axis:
 
 ## Reference lines
 
-Add reference lines to mark a target, threshold, or benchmark value. A line on a measure axis runs
-across the chart at a fixed or computed value. A line on the X axis runs vertically at a date, a
-number, or a category, for example to mark a launch date.
+A reference line marks a target, a threshold or a benchmark. A line on a measure axis runs across
+the chart. A line on the dimension axis runs along the measure axis at a date, a number or a
+category, for example to mark a launch date.
 
 <iframe
   width="100%"
@@ -109,15 +128,12 @@ number, or a category, for example to mark a launch date.
 />
 
 To add a reference line:
-1. In the Style tab, open the **⋮** menu of an axis section and choose **Add reference line**.
-2. The line starts at the axis's current maximum. Change the value in the row to move it. Clear the
-   value to keep the line at the maximum as the data changes.
-3. Click the color swatch to change the line's color and its label background.
-4. Click **Line options** to set the line at a [computed value](#computed-reference-lines), name
-   the line, set the line style (solid, dashed, or dotted), the line width, and the label position.
 
-A new line is named *Reference*, then *Reference 2*, and so on. Its name and value print on the
-chart. Turn off **Show value** in **Line options** to print the name only.
+1. In the Style tab, open the **⋮** menu of an axis section and choose **Add reference line**.
+2. Set the line's value in its row: type a number, pick a date, or type a category's name.
+3. Click the color swatch to change the line's color and its label background.
+4. Click **Line options** to set the line at a [computed value](#computed-reference-lines), change
+   its style (solid, dashed or dotted) and width, and set its [label](#reference-line-labels).
 
 <Frame>
   <img
@@ -132,11 +148,14 @@ chart. Turn off **Show value** in **Line options** to print the name only.
   />
 </Frame>
 
-Each reference line is one row in its axis section, and you can add several to the same axis. To
-remove one, open the row's **⋮** menu and choose **Remove**. The axis section's **Reset** button
-also returns every line's color, width, style, and label position, and every
-[band's](#reference-bands) color and label position, to the defaults. Everything else stays,
-including the values, the labels, and a band's edge style and width.
+You can add several lines to an axis. To remove one, open its row's **⋮** menu and choose
+**Remove**. On a chart with two measure axes, each side has its own lines, drawn against that
+side's scale. **Reset** in the axis section header also returns the color, width, style and label
+position of the axis's lines, and the color and label position of its bands, to their defaults.
+Values, labels and a band's edge style and width stay.
+
+You can also ask the agent in [Analytics Chat](/docs/explore-analyze/analytics-chat) to add a
+line or a band, for example "add a band for the 15k to 20k target".
 
 ### Computed reference lines
 
@@ -151,73 +170,50 @@ A line on a measure axis can follow the data instead of a fixed value. In **Line
 | **Maximum** | The largest value of the measure |
 | **Percentile** | The percentile you type next to it, from 0 to 100 (90 by default) |
 
-Each option shows the value it computes to, so you can compare them before you choose. The value
-is computed from the points the chart draws. On a stacked chart, it is computed from the stack
-totals. The line moves when the data changes, for example after a filter.
+The value is computed from the points the chart draws, or from the stack totals on a stacked
+chart, and it moves when the data changes, for example after a filter. When the axis has more
+than one measure, choose which one in **Computed from**. If you remove that measure from the axis
+later, choose another one there to fix the line.
 
-When the axis has more than one measure, choose which one in **Computed from**. If you remove that
-measure from the axis, the row shows a warning and *This measure is no longer on this axis*. Choose
-another measure in **Computed from** to fix the line.
-
-<Note>
 Computed values are not available on a 100% stacked chart, because it draws shares, not values.
-</Note>
 
 ### Reference line labels
 
-A new line prints its default name and value. Rename it in **Label** in **Line options** so the
-reader knows what it marks, for example `Target 18k`.
+A line prints its label and its value on the chart. Set the label in **Label** in
+**Line options**, for example `Target 18k`, so readers know what the line marks. Turn off
+**Show value** to print the label only, or clear the label too to draw the line with no text.
 
-Place the text with **Label position** in **Line options**. Pick one
-option from each row, for six positions in total. For a line across the chart, on a measure axis:
+**Label position** places the text at the start, middle or end of the line, and above or below
+it. On a horizontal line, new labels sit at the right end, above the line, clear of the
+bars. Near the top or bottom of the chart, a label flips to the other side of the line, so it
+stays inside the chart. On a vertical line, start, middle and end put the label at the top,
+the middle or the bottom of the chart. Above puts it to the right of the line, and below to the
+left. New labels on a vertical line sit at the start, above: at the top, to the right.
 
-| Direction | Options | Description |
-|---|---|---|
-| **Horizontal** | Start / Middle / End | Where along the line the text sits |
-| **Vertical** | Above / Below | Which side of the line the text sits on |
+## Reference bands
 
-New labels start at **End** and **Above** — on a line across the chart, that is the right end of
-the line, clear of the bars. The label background takes the line's color, so the label always reads
-as part of that line. An empty **Label** prints no name. Clear the label and turn off
-**Show value** to remove the text and keep the line.
-
-On a vertical line, the label sits halfway up the chart. **Start** puts it to the right of the
-line, **Middle** centers it on the line, and **End** puts it to the left. **Above** and **Below**
-put it just above or just below that halfway point.
-
-<Tip>
-On a line across the chart, a label near the top or bottom edge of the plot flips to the other
-side of the line automatically, so the text stays inside the chart area.
-</Tip>
-
-### Reference bands
-
-A reference band shades a range of the chart, for example a target range or a promotion period.
-A band on a measure axis runs across the chart. A band on a numeric or time X axis runs vertically.
-Category axes do not have bands.
+A reference band shades a range, for example a target range or a promotion period. A band on a
+measure axis runs across the chart. A band on a dimension axis of numbers or dates runs along the
+measure axis. A dimension axis of categories has no bands.
 
 To add a reference band:
-1. In the Style tab, open the **⋮** menu of an axis section and choose **Add reference band**.
-2. Set the range in the row:
-   - On a measure axis, type the **From** and **To** values. An empty value follows the axis's
-     minimum or maximum, so a new band covers the full range of the data.
-   - On a numeric X axis, type the **From** and **To** values. A new band covers the first to the
-     last value in the data.
-   - On a time X axis, pick the dates. A new band covers the first to the last date in the data.
-3. Click the color swatch to change the band's color.
-4. Click **Band options** to change the band.
 
-**Band options** has these settings:
+1. In the Style tab, open the **⋮** menu of an axis section and choose **Add reference band**.
+2. Set the range in the row. On a measure axis, type the **From** and **To** values: an empty value
+   follows the smallest or the largest value of the data. On a dimension axis, type the numbers or
+   pick the dates. A new band covers the data from its first to its last value.
+3. Click the color swatch to change the band's color.
+4. Click **Band options** to set computed edges, the edge lines and the label.
 
 | Setting | Description |
 |---|---|
-| **From** / **To** | On a measure axis, a number or a computed value: **Average**, **Median**, **Minimum**, **Maximum**, **Percentile**, or **Percent** (charts with bars and no breakdown, see [Bands for each bar](#bands-for-each-bar)). For example, shade the range from the 25th to the 75th percentile. |
+| **From** / **To** | On a measure axis, a number or a computed value: **Average**, **Median**, **Minimum**, **Maximum**, **Percentile**, or **Percent** (see [Bands for each bar](#bands-for-each-bar)). For example, shade the range from the 25th to the 75th percentile. |
 | **Computed from** | The measure that computed values use, when the axis has more than one |
-| **Label** | The band's name. A new band is named *Band*, then *Band 2*, and so on. |
-| **Show value** | Print the band's range in the label. On by default. |
-| **Show edges** | Draw a line on each edge of the band. On by default. |
-| Line style and width | The same settings as for a [reference line](#reference-lines). They apply to the edges. |
-| **Label position** | Where the label sits: at the start, middle, or end of the band, and above it, inside it, or below it. **Inside** centers the label between the band's edges. On [bands for each bar](#bands-for-each-bar) with horizontal bars, an inside label sits on the top edge of the bar. New bands start at **End** and **Above**. |
+| **Line** | The style and width of the band's edges |
+| **Label** | The band's name |
+| **Label position** | At the start, middle or end of the band, and above it, inside it or below it. **Inside** centers the label between the edges. On [bands for each bar](#bands-for-each-bar) with horizontal bars, an inside label sits on the top edge of the bar. New bands start at the end, above. |
+| **Show value** | Prints the band's range in the label. On by default. |
+| **Show edges** | Draws a line on each edge of the band. On by default. |
 
 <Frame>
   <img
@@ -232,14 +228,22 @@ To add a reference band:
   />
 </Frame>
 
-#### Bands for each bar
+To turn a line into a band, open the line's **⋮** menu and choose **Convert to band**. The line's
+value becomes the **From** edge. On a measure axis, the **To** edge is the **Average**, or the
+90th percentile when the line is already at the **Average** or **Median**. On a dimension axis of
+numbers, **To** is the end of the data farther from the line, and on a time axis, the band covers
+7 days. Lines on a category axis can't become bands.
+To turn a band into two lines, one for each edge, choose **Split into lines** in its **⋮** menu.
 
-On a chart with bars, set **From** or **To** to **Percent** to draw the band behind each bar, from that
-bar's own value of the **Computed from** measure. For example, a band from 0 to 60% of a revenue
-target shades 0 to 60% of each region's own target. The other edge can be a number, usually 0,
-another **Percent**, as in a band from 80% to 100% of the target, or a computed value other than
-**Percentile**. An empty **From** starts at 0. An empty **To** ends at the largest value of
-the **Computed from** measure across the bars, the same for every bar.
+A date band needs a time axis. Bars draw dates as categories, so when you turn a line chart with a
+date band into bars, the band stays in the Style tab, grayed out, and doesn't show on the chart.
+
+### Bands for each bar
+
+On a chart with bars, set **From** or **To** to **Percent** to draw the band behind each bar, as
+a share of that bar's own value of the **Computed from** measure. Use it to compare each bar with
+its own target, as in a [bullet chart](/docs/explore-analyze/charts/chart-types/bullet): a band
+from 0 to 60% of the revenue target shades 0 to 60% of each region's own target.
 
 <iframe
   width="100%"
@@ -251,38 +255,17 @@ the **Computed from** measure across the bars, the same for every bar.
   allowFullScreen
 />
 
-While a band is drawn behind each bar, the bars on that axis get narrower, so the band shows
-around them. When an edge first turns to **Percent**, **Computed from** switches to the measure
-drawn as points, such as the target in a [bullet chart](/docs/explore-analyze/charts/chart-types/bullet).
-The band has one label, on the bar with the largest value of the **Computed from** measure. With
-**Show value** on, it prints **Percent** edges as percentages, for example *Good · 80–100%*.
+The other edge can be a number (usually 0), another **Percent** (as in a band from 80% to 100% of
+the target), or any computed value except **Percentile**. An empty **From** starts at 0, and an
+empty **To** ends at the largest value of the **Computed from** measure across the bars.
 
-**Percent** is available when the measures on the band's axis include bars and have no breakdown,
-including a Composite chart of bars and points. On a line, area or scatter chart, or
-with a breakdown, a band with a **Percent** edge stays in the Style tab but does not show on the
-chart, and its row shows a warning.
+When an edge turns to **Percent** and the other edge is a number or empty, **Computed from**
+switches to the measure drawn as points, such as the target in a bullet chart. With a **Percent**
+edge, the bars on that axis get narrower, so the band shows around them. The band has one label,
+on the bar with the largest value of the **Computed from** measure.
+With **Show value** on, it prints **Percent** edges as percentages, for example *Good · 80–100%*.
 
-To change a line into a band, open the line row's **⋮** menu and choose **Convert to band**. The
-line's value becomes the **From** edge. On a measure axis, the **To** edge is the **Average**, or
-the 90th percentile when the line is already at the **Average** or **Median**. On a numeric X axis,
-the **To** edge is the end of the data farther from the line. On a time axis, the band covers
-7 days. Lines on a category axis cannot become bands.
-
-To change a band into two lines, one for each edge, open the band row's **⋮** menu and choose
-**Split into lines**. A band with a **Percent** edge cannot be split into lines.
-
-<Note>
-A date band shows only when the axis is a time axis. On a bar chart that draws the dates as
-categories, the band stays in the Style tab but does not show on the chart.
-</Note>
-
-<Note>
-On a chart with a second Y axis, each side has its own reference lines and bands, drawn against
-that side's scale.
-</Note>
-
-<Tip>
-You can also ask the agent in [Analytics Chat](/docs/explore-analyze/analytics-chat) to add a
-reference line at a computed value, or a band for a target range, for example "add a band for the
-15k to 20k target".
-</Tip>
+**Percent** works when the measures on the band's axis include bars and have no breakdown,
+including a chart of bars and points. On a line, area or scatter chart, or with a breakdown, a
+band with a **Percent** edge doesn't show on the chart, and its row shows a warning. A band with a
+**Percent** edge can't be split into lines.

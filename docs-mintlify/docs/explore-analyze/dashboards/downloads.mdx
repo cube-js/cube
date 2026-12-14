@@ -1,0 +1,258 @@
+---
+title: Downloads and printing
+description: Download a dashboard or a single chart as PNG, PDF or CSV, choose the control values in the file, and print a dashboard or a table on A4 pages.
+---
+
+You can download a published dashboard as a PNG or PDF file to share it outside
+Cube, or print it as an A4 document with every tab and every table row up to
+its row limit. A single chart downloads as CSV, PNG or PDF.
+
+## Prerequisites
+
+You need the **Download data** permission. When an admin turns off downloads
+for the account, the download buttons are hidden for everyone (see [Restricting
+data downloads][ref-data-download-controls]).
+
+## Download a dashboard as PNG or PDF {#download-as-png-or-pdf}
+
+Open a published dashboard and click **Download** (the download icon) in the
+header. In a window narrower than 920 pixels, it is the **Download** item in the
+**More actions** menu (`⋮`). The **Download settings** dialog lets you choose:
+
+- **Format**: **PNG** or **PDF**.
+- **Layout**: **Snapshot** is the dashboard as on your screen: the open tab, the
+  rows each table shows and the control widgets. A paged table is captured on
+  its first page. **Print version**, for PDF only, is an A4 document with every
+  tab and every table row up to its row limit, with the control values stated
+  instead of drawn (see [Print a dashboard](#print-version)).
+- **Control values**: **Current**, **Default** or **Custom**, the values the
+  dashboard's controls take in the file (see [Control values in a
+  download](#control-values-in-a-download)). The row appears on a dashboard
+  with at least one control.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-settings-v2-light.png" alt="Download settings dialog with Format on PDF, Layout on Snapshot, and Control values on Current" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-settings-v2-dark.png" alt="Download settings dialog with Format on PDF, Layout on Snapshot, and Control values on Current" />
+</Frame>
+
+Click **Download** to start. The file is named after the dashboard's title.
+
+{/* TODO: video — downloading a dashboard as PNG or PDF with Download settings, from the published page and the builder */}
+
+Cube renders the file on its servers, so a large dashboard can take a couple of
+minutes, and the print version of a long table up to ten minutes.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/kQX7MwB194A"
+  title="Download dashboard charts as PNG or PDF in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+### Download from the dashboard builder {#download-from-the-dashboard-builder}
+
+Download from the dashboard builder to get the **draft**, with its unpublished
+changes, whether or not the dashboard was ever published. The builder's header
+has the same **Download** button and dialog, and each chart on the canvas has
+its own [**Download** button](#download-a-single-chart).
+
+- Cube saves the draft before it makes a PNG or PDF, so an edit you made just
+  before clicking **Download** is in the file. If the save fails, nothing is
+  downloaded.
+- **Current** takes the values of the builder's controls and the tab open in the
+  builder. **Default**, and a **Custom** row on **Use default**, take the
+  draft's defaults.
+
+Users who can only view the workbook can download the draft they see.
+
+## Download a single chart {#download-a-single-chart}
+
+To download one chart, hover it and click its **Download** button, the download
+icon beside **⋮** at its top right. In the dialog, choose:
+
+- **Format**: **CSV**, **PNG** or **PDF**. The dialog opens on **CSV**.
+- **Layout**, on a table with **PNG** or **PDF**: **Snapshot** is the table as on
+  your screen, on its first page. **Print version** [prints the
+  table](#print-a-single-table) with its rows up to its row limit, for PDF only.
+
+{/* TODO: screenshot — a chart's Download settings dialog with Format on CSV, the CSV settings and the file preview */}
+
+The file always carries your current control selections and
+[cross-filters][ref-cross-filtering], so the dialog has no **Control values**
+row. A PNG or PDF captures only that chart and is named after its title.
+
+On a draft preview or a version in the revision history, a chart downloads as
+CSV only. PNG and PDF need the published dashboard or the dashboard builder.
+
+### CSV of a chart {#csv-of-a-chart}
+
+The CSV file holds the rows already loaded in the chart, up to its row limit. On
+a table you [paged past the limit][ref-table-pagination], it holds the first
+block only. With **CSV** picked, use **CSV settings** to choose the headers and
+the value format. The preview shows the file (see [Downloading results as
+CSV][ref-csv-settings]). **Download** waits until the chart's rows have loaded,
+for example while live refresh reloads them.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/ok75BJeJcAM"
+  title="Export as CSV from Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+## Choose the control values in a download {#control-values-in-a-download}
+
+Use the **Control values** row of the dashboard's **Download settings** dialog
+to make a file with values other than the ones on your screen, such as a PDF for
+each region:
+
+- **Current**, the default: the selections you applied, including the controls
+  you [added to the Dynamic controls widget][ref-dynamic-controls], and your
+  [cross-filters][ref-cross-filtering].
+- **Default**: every control takes the dashboard's published default, as if you
+  had just opened it. None of your selections, added controls or cross-filters
+  is in the file.
+- **Custom**: opens a **Custom values** card with one row per control in the
+  file. Set each row to **Use default**, the published default; **Set to**, a
+  value you pick; or **Clear**, no value. Pick a value for every row on
+  **Set to** before you download. Your cross-filters are left out. The ✕ on
+  the card goes back to **Current**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-custom-values-light.png" alt="Download settings dialog with Control values on Custom and the Custom values card: Status set to completed, Gender on Use default" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-custom-values-dark.png" alt="Download settings dialog with Control values on Custom and the Custom values card: Status set to completed, Gender on Use default" />
+</Frame>
+
+The card lists the controls on the dashboard itself and those [placed in a
+tab][ref-controls-in-a-tab]: for a **Snapshot**, the tabs you have open, and for
+a **Print version**, each tabs container's default tab. With **Custom**, a
+**Print version** prints the controls in the other tabs at their defaults. A
+control in a tab has the tab's name in parentheses, such as
+**Status (Retail — EU)**. **Custom** is unavailable on a dashboard where no
+control takes a custom value, for example when its only controls are a [parent
+control][ref-parent] and a filter whose visibility is **Disabled**.
+
+The **Custom** card lists the rows again when you switch **Layout**. A value
+you set stays if the newly listed control can take it: a filter with the same
+operator, a granularity the switcher allows, or a field the switcher offers.
+Any other row goes back to **Use default**.
+
+A **Snapshot** shows the open tab whichever values you pick. On **Current**, a
+**Print version** prints each tab's charts with the values that tab's controls
+hold, since [controls in different tabs][ref-controls-in-a-tab] keep their own
+values.
+
+## Print a dashboard {#print-version}
+
+Pick **PDF** and **Print version** under **Layout** to download the dashboard as
+an A4 document rather than a picture of the screen. The print version lays the
+dashboard out again:
+
+- **Controls are stated, not drawn.** Page 1 opens with the dashboard's title
+  and a line that states the control values and cross-filters the file was made
+  with, which the **Control values** row picks. A dashboard with no control
+  value and no cross-filter prints no such line. Neither the control widgets nor
+  the [Dynamic controls][ref-dynamic-controls] widget prints.
+- **Every other widget prints at full page width,** one below another, row by
+  row from the top, and left to right within a row. That includes charts,
+  tables, KPIs, text and Analysis widgets, and the widgets inside a [layout
+  container][ref-layout]. A tabs container prints **every** tab, in tab order.
+- **Each tab opens with a heading** that names it, and a line with the values
+  that apply in that tab (see [How the control values
+  read](#how-the-control-values-read)).
+- **A table prints the rows its query returned,** up to its row limit. Rows you
+  loaded by [paging past the limit][ref-table-pagination] aren't printed. Its
+  column headers repeat on each page, and no row is split between two pages. A
+  table with [pivots][ref-table-pivots], [totals][ref-table-totals], subtotals
+  or [row grouping][ref-table-row-grouping] prints as the grid the dashboard
+  shows, with every row group expanded.
+- **A chart, KPI, text or Analysis widget** that doesn't fit on the rest of a
+  page starts on the next page.
+
+<Frame>
+  <img src="https://static.cube.dev/docs/explore-analyze/dashboards/print-version-v2.png" alt="Page 1 of a dashboard's print version: the title, the line Status is completed, then a text widget, a KPI and a line chart at full page width" />
+</Frame>
+
+### How the control values read
+
+Use the line under the title to check which values the file was made with. It
+names each control as the dashboard shows it, for example:
+
+```text
+Order date between 2016-01-01 – 2016-03-31 · Grouping = Users City · Parent = Default
+```
+
+- A filter reads as its name and its condition. A time granularity switcher,
+  field switcher or parent control reads as its name, `=` and its value.
+- A control with no title is named by its header: a filter by its field, such
+  as `Status is completed`, and the others as **Time granularity**,
+  **Dimension**, **Measure** or **Parent**.
+- Every control that holds a value is listed, [hidden][ref-control-visibility]
+  ones and those a viewer added to the Dynamic controls widget included. A
+  control that holds no value is left out.
+- A default [resolved from the data][ref-control-data-defaults] shows the value
+  it resolves to, and the charts use it too.
+- Your [cross-filters][ref-cross-filtering] follow the controls, each as its
+  field's name and condition.
+
+A control [placed in a tab][ref-controls-in-a-tab], and the cross-filter of a
+[chart in a tab][ref-cross-filter-tabs], are stated under that tab's heading
+instead. That line also states a dashboard control whose value differs with the
+tab open, such as `Order status is shipped`, or `Order status has no value`
+where the tab clears it. A tab with no title is named **Tab** and its position,
+such as **Tab 2**. With tabs inside tabs, each tab has its own heading, and a
+value is stated under the innermost tab that holds its control or chart.
+
+### Print a single table {#print-a-single-table}
+
+To print one table, hover it, click its **Download** button, pick **PDF**, and
+pick **Print version** under **Layout**. Only tables, including a table inside a
+[layout container][ref-layout], have this option.
+
+The file is the same A4 document with that table alone: the dashboard's title,
+the line of control values, then the table's rows up to its row limit. A table
+in a tab prints under that tab's heading and the line of its controls. The table uses your
+current control selections, and the file is named after the table's title.
+Automations and the API print the whole dashboard only.
+
+## Other ways to get the file
+
+- **On a schedule:** the **Deliver a dashboard** template in
+  [Automations][ref-automations] sends the dashboard by email or Slack as a PNG
+  or PDF, including the print version. The file shows the published defaults
+  of the dashboard's controls.
+- **Through the API:** the Platform API's [Dashboard Exports][ref-export-api]
+  endpoint exports a published dashboard or a workbook's draft as PNG or PDF, and as the print
+  version with `layout: print`. It takes control values too, so a script can
+  make one file per region.
+
+## Limitations
+
+- You can make one PNG, PDF or print download of a dashboard at a time. While
+  one is being prepared, **Download** is unavailable for PNG and PDF on the
+  dashboard and on its charts. CSV stays available.
+- A print version that is too large to export isn't downloaded: a message asks
+  you to narrow the dashboard's filters.
+
+[ref-automations]: /docs/explore-analyze/automations
+[ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
+[ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
+[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
+[ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
+[ref-control-data-defaults]: /docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data
+[ref-parent]: /docs/explore-analyze/dashboards/widgets/parent-controls
+[ref-layout]: /docs/explore-analyze/dashboards/widgets/layout
+[ref-table-pivots]: /docs/explore-analyze/charts/chart-types/table#pivots
+[ref-table-totals]: /docs/explore-analyze/charts/chart-types/table#totals
+[ref-table-row-grouping]: /docs/explore-analyze/charts/chart-types/table#row-grouping
+[ref-table-pagination]: /docs/explore-analyze/charts/chart-types/table#pagination
+[ref-csv-settings]: /docs/explore-analyze/workbooks/downloading-results#download-as-csv
+[ref-export-api]: /api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf

@@ -1,45 +1,50 @@
 ---
 title: Manage users
-description: Add users to your Cube account, assign roles, and control their access.
+description: Invite people to your Cube account, give them roles, see Cube as one of them, and take away access when they leave.
 ---
 
-Use the **Admin → Users** page to add people to your Cube account,
-change their roles, and control what they can access.
+As an admin, you manage who can use your Cube account on the **Admin → Users**
+page. You invite people, give each of them a role that decides what they can
+do, and deactivate or delete their accounts when they no longer need access.
+Only admins can open this page.
 
-<Info>
+## Find a user
 
-Only users with the Admin role can manage other users.
+The user list shows everyone in your account with their email, status, role
+and last login. Search by name or email, and sort by name, email or last
+login. The status tells you where each user is:
 
-</Info>
-
-## The user list
-
-The user list displays all users in your account along with their email,
-status, role, and last login. Use the search bar to filter users by name or email.
+- **Invited** — the user hasn't signed in yet.
+- **Active** — the user has signed in at least once.
+- **Deactivated** — the user can't sign in until you
+  [reactivate](#deactivating-and-reactivating-users) them.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-list-light.png"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-list-v2-light.png"
     alt="Users page with the search bar, the Invite users button, and the user list with each user's email, status, role, and last login"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-list-dark.png"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-list-v2-dark.png"
     alt="Users page with the search bar, the Invite users button, and the user list with each user's email, status, role, and last login"
   />
 </Frame>
 
-## Inviting users
+Click a user to open their page, or use the actions menu at the end of their
+row.
 
-To invite a new user:
+## Invite users {#inviting-users}
 
-1. Navigate to **Admin → Users**.
-2. Click **Invite users**.
-3. Enter one or more email addresses, separated by spaces, commas, or new lines.
-4. Select a **Role** for the users: one of the [built-in roles][ref-roles]
-   (Admin, Developer, Explorer, or Viewer) or a [custom role][ref-custom-roles].
-5. Click **Invite** to send the invitations.
+To give people access to your account:
+
+1. Go to **Admin → Users** and click **Invite users**.
+2. Enter one or more email addresses, separated by spaces, commas or new lines.
+3. Pick a **Role**. You can pick one built-in role and any number of
+   [custom roles][ref-custom-roles]. Which roles you can pick depends on your
+   plan (see [Change a user's role](#changing-a-users-role)).
+4. Click **Invite**.
 
 <Frame>
   <img
@@ -54,109 +59,379 @@ To invite a new user:
   />
 </Frame>
 
-After you invite users, an invitation link is generated for each of them. You
-can copy a link and share it with its user. Each user must visit their link to
-set their password and activate their account.
+When you invite one person, Cube emails them an invitation link and also shows
+it to you, so you can send it another way. The person follows the link to sign
+up, and their status changes from **Invited** to **Active**. Cube skips an
+address that already belongs to a user in your account. When you invite several
+people at once, send each of them their link: see
+[Limitations](#limitations).
 
-### Resending invitations
+{/* TODO: screenshot — invitation link dialog after inviting one user, with the link and its copy button */}
 
-If a user hasn't activated their account, you can resend or copy the
-invitation link from the user list.
+To add users from a script, use the CLI or the API. They add the user without
+an invitation email, which suits people who sign in through
+[SSO][ref-sso]. Then [give them a role](#changing-a-users-role). If they don't
+sign in through SSO, also send them a link with **Resend invitation**.
 
-## Managing individual users
+<Tabs>
+  <Tab title="CLI">
 
-Click on a user in the user list to access their settings page. From here,
-you can:
+```bash
+cube users create --data '{"email": "alice@example.com", "username": "alice@example.com"}'
+```
 
-- Update the user's name
-- Change their [role][ref-roles]: one of the built-in roles (Admin, Developer,
-  Explorer, or Viewer) or a [custom role][ref-custom-roles]
-- Add the user to [user groups][ref-groups]
-- Set [user attribute][ref-attributes] values for data access control
+  </Tab>
+  <Tab title="API">
+
+Call [Create user][ref-api-create-user]: `POST /api/v1/users` with the same body.
+
+  </Tab>
+</Tabs>
+
+### Resend an invitation {#resending-invitations}
+
+If someone can't find their invitation, open the actions menu in their row.
+**Resend invitation** and **Copy invite link** both email them a new link, and
+**Copy invite link** also copies it, so you can send it another way. Both
+actions are there until the user signs in for the first time.
+
+## Change a user's role {#changing-a-users-role}
+
+A user's role decides what they can do in Cube: see
+[Roles and permissions][ref-roles] for what each built-in role grants. To
+change it, pick a new role in the user's **Role** column or on their page. Cube
+saves the change right away. You can't change your own role.
+
+Which roles you can give depends on your plan:
+
+| Plan | Roles |
+| --- | --- |
+| Free | Admin or Developer, picked when you invite the user. After that, you can switch between them only from a script (see below). |
+| Starter | Admin or Developer |
+| Premium | Admin, Developer, Explorer or Viewer |
+| Enterprise | Admin, Developer, Explorer or Viewer, plus any [custom roles][ref-custom-roles] |
+
+Admins are billed as [Developer seats][ref-seats].
+
+You give a user one built-in role and any number of custom roles. When [roles
+on groups][ref-group-roles] are turned on for your account (in preview), a user
+can also get roles through a group, built-in ones included, and their
+permissions add up across all of them.
+
+The scripts below take `USER_ID`, the user's numeric ID. `cube users create`
+prints it for a new user. For an existing user, list the users who aren't
+deactivated, admins and invited users included, with their IDs and emails. The
+command prints one page of users. To see the rest, page through them with
+`--first` and `--after` (see [Pagination][ref-cli-pagination]):
+
+```bash
+cube users list
+```
+
+The ID is also the number at the end of the user's page URL in Cube, such as
+`42` in `/admin/users/42`. Use the URL for a deactivated user, since `cube users
+list` leaves them out.
+
+To change a role from a script, give the user the new role, then take away the
+old one. Give only a role your plan offers in the table above. Roles go by
+their [IDs][ref-role-ids]: on Premium and above, this moves a user from
+Developer (`-3`) to Explorer (`-4`). Some users hold Developer under the ID
+`-1`, so take that one away as well.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube roles assign -4 USER_ID
+cube roles unassign -3 USER_ID
+cube roles unassign -1 USER_ID
+```
+
+  </Tab>
+  <Tab title="API">
+
+Call [Assign a role to a user][ref-api-assign-role] and [Remove a role from a
+user][ref-api-remove-role].
+
+  </Tab>
+</Tabs>
+
+You can't assign Admin by role ID. To make a user an admin, set `isAdmin` to
+`true` on the user instead:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube users update USER_ID --data '{"isAdmin": true}'
+```
+
+  </Tab>
+  <Tab title="API">
+
+Call [Update user][ref-api-update-user]: `PUT /api/v1/users/{id}` with the same body.
+
+  </Tab>
+</Tabs>
+
+To take admin away, give the user the role they should keep, then set
+`isAdmin` to `false`. When you make someone an admin in Cube, they lose their
+other built-in role, so without the first step they'd be left with no role.
+The commands below turn an admin back into a Developer. They work on every
+plan, Free included:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube roles assign -3 USER_ID
+cube users update USER_ID --data '{"isAdmin": false}'
+```
+
+  </Tab>
+  <Tab title="API">
+
+Call [Assign a role to a user][ref-api-assign-role] with role `-3`, then
+[Update user][ref-api-update-user] with `{"isAdmin": false}`.
+
+  </Tab>
+</Tabs>
+
+## Edit a user's settings
+
+On a user's page, you can change their name, add them to
+[groups][ref-groups], and set their [user attribute][ref-attributes] values,
+which access policies use to decide what data they see.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-page-light.png"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-page-v2-light.png"
     alt="User page with the Name, Email, Status, Role, and Last login fields and the User groups picker"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-page-dark.png"
+    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-page-v2-dark.png"
     alt="User page with the Name, Email, Status, Role, and Last login fields and the User groups picker"
   />
 </Frame>
 
-### Changing a user's role
+When the user gets a role or admin access through a group, **Effective
+access** lists their direct roles and the roles they get from each group. Use
+it to find out why a user can do more than their own role allows.
 
-To change a user's role:
+{/* TODO: screenshot — Effective access on a user's page, with Direct roles and Roles from groups */}
 
-1. Navigate to **Admin → Users** and click on the user.
-2. Select a new role from the **Role** dropdown. The change is saved right away.
+### User aliases
 
-Alternatively, you can change a user's role directly from the user list
-using the role dropdown.
+A user alias is another username that identifies the user, besides their
+email. Cube uses aliases to recognize the user when a tool signs them in with
+that name, such as Power BI through [Kerberos][ref-kerberos-scim]. Aliases come
+from your identity provider, through SCIM or SAML, so you change them there.
+You can see them under **User aliases** on the user's page.
 
-<Info>
+## See Cube as another user {#impersonate}
 
-Admin roles are billed at the developer rate.
+To check what a user can see and do, or to reproduce a problem they report,
+impersonate them: you use Cube as that user, with their roles and access. You
+can impersonate a user whose status is **Active** and who isn't an admin.
 
-</Info>
+1. On **Admin → Users**, open the actions menu in the user's row and select
+   **Impersonate**.
+2. Enter the reason and click **Confirm**.
 
-## Deactivating and reactivating users
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/e9201660-c113-4b4f-9584-5ff6ec9aa739/-/format/auto/-/quality/smart/manage-users-impersonate-dialog-light.png"
+    alt="Impersonate user dialog with a reason entered and the Confirm button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/2b820860-ad1b-4a32-815f-82d6ac9cce2f/-/format/auto/-/quality/smart/manage-users-impersonate-dialog-dark.png"
+    alt="Impersonate user dialog with a reason entered and the Confirm button"
+  />
+</Frame>
 
-Deactivating a user revokes their access to Cube without permanently
-removing their account. The user's active sessions are terminated immediately.
+Cube reloads as the user, with a banner at the top. Click **Stop
+impersonation** to go back to your own account.
 
-To deactivate a user:
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/73ce1be8-c52e-454c-9b27-00484c6b628d/-/format/auto/-/quality/smart/manage-users-impersonation-banner-light.png"
+    alt="Banner saying you are impersonating a user, with the Stop impersonation button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/b321434d-a764-46ae-ba07-8fbb60c9c51e/-/format/auto/-/quality/smart/manage-users-impersonation-banner-dark.png"
+    alt="Banner saying you are impersonating a user, with the Stop impersonation button"
+  />
+</Frame>
 
-1. Navigate to **Admin → Users**.
-2. Click the actions menu for the user.
-3. Select **Deactivate**.
+The admin pages are closed to you while you impersonate a user. When [Audit Log][ref-audit-log] is turned on, Cube records
+when you start and stop impersonating.
+
+## Deactivate and reactivate users {#deactivating-and-reactivating-users}
+
+Deactivate a user when they leave your team or no longer need access. They
+can't sign in, and their open sessions end right away. Their account stays, so
+you can give access back later. A deactivated user stops counting as a
+[seat][ref-seats] from the next day.
+
+To deactivate a user, open the actions menu in their row and select
+**Deactivate**, or click **Deactivate user** in the **Danger zone** on their
+page. To give access back, select **Reactivate** in the same menu, or click
+**Reactivate user**. The user then signs in as before.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/c8de7783-3732-4d09-9ad1-aa4967910c7e/-/format/auto/-/quality/smart/manage-users-row-actions-light.png"
+    alt="Actions menu of a user's row with Edit, Impersonate, Deactivate, and Delete"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/d6b076ee-e965-426c-a053-c04e563d2aa6/-/format/auto/-/quality/smart/manage-users-row-actions-dark.png"
+    alt="Actions menu of a user's row with Edit, Impersonate, Deactivate, and Delete"
+  />
+</Frame>
+
+You can't deactivate yourself or the last admin who isn't deactivated. Only
+users who are admins directly count, not admins through a group. To deactivate
+the last one, first make another user an admin by setting
+[`isAdmin`](#changing-a-users-role). On Starter and above, you can also pick
+Admin in their **Role** column.
+
+From a script, set `isDeactivated` to `true` to deactivate a user, or to
+`false` to reactivate them:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube users update USER_ID --data '{"isDeactivated": true}'
+```
+
+  </Tab>
+  <Tab title="API">
+
+Call [Update user][ref-api-update-user]: `PUT /api/v1/users/{id}` with the same body.
+
+  </Tab>
+</Tabs>
+
+## Act on several users at once
+
+To deactivate, reactivate or delete several users, select the checkboxes in
+their rows, or the checkbox in the header to select every listed user. Then
+pick the action in the bar at the bottom of the page and confirm it. You can't
+select your own row.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/d1187517-f10f-4b34-98a2-150563c56f56/-/format/auto/-/quality/smart/manage-users-bulk-actions-light.png"
+    alt="Bar with the number of selected users and the Deactivate, Reactivate, and Delete buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/995a866a-8858-4ee0-9576-4e1f9dfecd92/-/format/auto/-/quality/smart/manage-users-bulk-actions-dark.png"
+    alt="Bar with the number of selected users and the Deactivate, Reactivate, and Delete buttons"
+  />
+</Frame>
+
+Cube applies the action to each user it can and names the users it couldn't
+change, such as the last admin. To act on up to 100 users from a script,
+call [Apply an action to many users][ref-api-bulk].
+
+## Delete users {#deleting-users}
+
+To keep the option of giving a user access again,
+[deactivate](#deactivating-and-reactivating-users) them instead of deleting
+them.
 
 <Warning>
 
-You cannot deactivate yourself or the last active Admin user.
+You can't undo deleting a user.
 
 </Warning>
 
-To reactivate a deactivated user, follow the same steps and select
-**Activate**. The user can then log in again with their existing credentials.
+To delete a user, open the actions menu in their row and select **Delete**, or
+click **Delete user** in the **Danger zone** on their page. Then confirm. To
+delete several users, [select them](#act-on-several-users-at-once). You can't
+delete yourself or the last admin who isn't deactivated. To delete the last one,
+first make another user an admin, as described under [Deactivate and reactivate
+users](#deactivating-and-reactivating-users).
 
-## Deleting users
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/60ef3c03-0bb1-419d-8ab9-ff89acea8207/-/format/auto/-/quality/smart/manage-users-user-aliases-danger-zone-light.png"
+    alt="Danger zone of a user's page with the Deactivate user and Delete user buttons, below the User aliases section"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/95ecafac-e647-4ff5-baf4-2d253de776e1/-/format/auto/-/quality/smart/manage-users-user-aliases-danger-zone-dark.png"
+    alt="Danger zone of a user's page with the Deactivate user and Delete user buttons, below the User aliases section"
+  />
+</Frame>
 
-Deleting a user permanently removes their account from Cube.
+<Tabs>
+  <Tab title="CLI">
 
-To delete a user:
+```bash
+cube users delete USER_ID
+```
 
-1. Navigate to **Admin → Users**.
-2. Click the actions menu for the user.
-3. Select **Delete**.
+  </Tab>
+  <Tab title="API">
 
-<Warning>
+Call [Delete user][ref-api-delete-user]: `DELETE /api/v1/users/{id}`.
 
-You cannot delete your own account. Deleting a user is irreversible.
+  </Tab>
+</Tabs>
 
-</Warning>
+## Provision users with SCIM {#provisioning-users-via-scim}
 
-## Provisioning users via SCIM
+<Note>
 
-If your organization uses an identity provider such as [Okta][ref-okta] or
-[Microsoft Entra ID][ref-entra-id], you can automate user provisioning and
-deprovisioning through SCIM. See the [SSO & Identity Providers][ref-sso]
-documentation for setup instructions.
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
-Users created via SCIM — and users auto-provisioned on first SAML
-login — receive the **Viewer** role by default. To assign a different
-default role (including [custom roles][ref-custom-roles]), configure
-**Default role for new users** in the **Advanced settings** section of your SAML
-configuration. The setting is shared between SAML and SCIM.
+</Note>
 
+If your company manages people in [Okta][ref-okta] or [Microsoft Entra
+ID][ref-entra-id], your identity provider can create, update and deactivate
+Cube users through SCIM, so you don't have to do it on this page.
+
+Users that SCIM creates get the **Default role**, which is Viewer unless you
+change it. So do users that SAML creates on their first sign-in, when **Auto-provision
+new users** is on. You change the default role, and give some groups another
+role with **Map roles by group**, in the [Advanced settings][ref-sso-advanced]
+of the SAML section.
+
+## Limitations
+
+- Inviting several people at once adds them without sending invitation emails.
+  Send each of them their link with **Resend invitation**.
 
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-attributes]: /admin/users-and-permissions/user-attributes
 [ref-groups]: /admin/users-and-permissions/user-groups
+[ref-group-roles]: /admin/users-and-permissions/user-groups#assign-roles-to-a-group
 [ref-sso]: /admin/sso
+[ref-sso-advanced]: /admin/sso#advanced-settings
 [ref-okta]: /admin/sso/okta/scim
 [ref-entra-id]: /admin/sso/microsoft-entra-id/scim
+[ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
+[ref-audit-log]: /admin/monitoring/audit-log
+[ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
+[ref-api-create-user]: /api-reference/users-admin/create-user
+[ref-api-update-user]: /api-reference/users-admin/update-user
+[ref-api-delete-user]: /api-reference/users-admin/delete-user
+[ref-api-bulk]: /api-reference/users-admin/apply-an-action-to-many-users
+[ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user
+[ref-api-remove-role]: /api-reference/roles/remove-a-role-from-a-user
+[ref-cli-pagination]: /reference/cli#pagination

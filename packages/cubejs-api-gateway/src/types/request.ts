@@ -7,8 +7,8 @@
 
 import type { Request as ExpressRequest } from 'express';
 import type { DataResult } from '@cubejs-backend/native';
-import { CacheMode } from '@cubejs-backend/shared';
-import type { PreAggregationVersionStatus } from '@cubejs-backend/query-orchestrator';
+import { CacheMode, WatermarkScope } from '@cubejs-backend/shared';
+import type { PreAggregationVersionStatus, RefreshGroupDescription, RefreshGroupPartitionStatus } from '@cubejs-backend/query-orchestrator';
 import { RequestType, ApiType, ResultType } from './strings';
 import { Query } from './query';
 
@@ -164,6 +164,13 @@ type SqlApiRequest = BaseRequest & {
    * built on reported them.
    */
   preAggregations?: any[];
+  /**
+   * The watermark queries of the refresh groups whose params `sqlQuery` holds, by group id,
+   * as the `sql` calls it was built on reported them.
+   */
+  watermarks?: Record<string, any>;
+  /** The time zone and schema `watermarks` were generated for */
+  watermarkScope?: WatermarkScope;
   apiType?: ApiType;
   queryKey: any;
   streaming?: boolean;
@@ -210,6 +217,10 @@ type PreAggJob = {
   status: string;
   timezone: string;
   dataSource: string;
+  /** For a partition in refresh groups, as rendered for the job's security context */
+  refreshGroups?: RefreshGroupDescription[];
+  /** The schema the refresh groups' snapshots are keyed by, set with `refreshGroups` */
+  refreshGroupsSchema?: string;
 };
 
 /**
@@ -232,6 +243,8 @@ type PreAggJobStatusItemFound = {
   status: string;
   table: string;
   selector: PreAggsSelector;
+  /** For a pre-aggregation in refresh groups: the table of the partition they serve */
+  refreshGroupSnapshots?: RefreshGroupPartitionStatus;
 };
 
 type PreAggJobStatusItem = PreAggJobStatusItemNotFound | PreAggJobStatusItemFound;

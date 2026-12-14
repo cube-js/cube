@@ -1,119 +1,232 @@
 ---
 title: Bubble
-description: Bubble is one of the oldest and most comprehensive low-code app-building platforms on the market.
+description: Connect Bubble to Cube to build apps on your cubes and views through the SQL API or the REST (JSON) API.
+hidden: true
 ---
 
-[Bubble](https://bubble.io/) is one of the oldest and most comprehensive
-low-code app-building platforms on the market.
+Connect [Bubble](https://bubble.io/) to Cube to build apps on your cubes and
+views. Bubble can query Cube in two ways:
 
-Here's a short video guide on how to connect Bubble to Cube.
+- through the [SQL API][ref-sql-api], as a PostgreSQL database, with Bubble's
+  SQL Database Connector: see [Query Cube with SQL](#query-cube-with-sql).
+- through the [REST (JSON) API][ref-rest-api], with Bubble's API Connector and
+  queries in the [JSON query format][ref-rest-query-format]: see [Query Cube
+  with JSON queries](#query-cube-with-json-queries).
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.loom.com/embed/554bee2daa7e42529b8eb4d0494e6674"
-  title="Loom video"
-  frameBorder="0"
-  allowFullScreen
-/>
+Use the SQL API for results of up to 200 rows, and the REST (JSON) API for
+larger ones (see [Limitations](#limitations)). Then [chart the
+result](#chart-the-result) on a page.
 
-## Connect from Cube Cloud
+## Connect from Cube
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Bubble** to get
-detailed instructions.
+Bubble connects to Cube with your [personal Core Data API
+token][ref-personal-token], and the same token works with both APIs. Bubble
+runs every query with your token, so every user of your Bubble app sees what
+you can see in Cube: your [groups][ref-groups], [user
+attributes][ref-user-attributes] and [data access policies][ref-dap] apply.
+
+1. Go to **Preferences → Personal Core Data API token** and click **Generate
+   token**. Copy the token right away: the page shows it only once.
+2. Under **Connection instructions**, select the deployment you want Bubble to
+   query.
+   - **SQL API connection** shows the host, port, database and user name (your
+     Cube email).
+   - **REST API connection** shows a sample request. The URL before
+     `/cubejs-api/v1/meta` is your deployment URL.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+</Frame>
+
+The token expires after 365 days. When you regenerate it, the old token stops
+working at once, so paste the new one into the SQL Database Connector's
+connection string and the API Connector's key.
 
 ## Connect from Cube Core
 
-You can connect a Cube deployment to Bubble using the [REST (JSON) API](/reference/core-data-apis/rest-api).
+- **SQL API:** it's off by default. Turn it on and set its credentials with
+  `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and `CUBEJS_SQL_PASSWORD` (see [SQL API
+  configuration][ref-sql-api-config]).
+- **REST (JSON) API:** authenticate with a [JSON Web Token][ref-jwt-generate]
+  signed with `CUBEJS_API_SECRET`. Give it an expiry long enough for your Bubble
+  app to keep querying.
 
-For a Cube instance publicly available at a specific `HOST`, the REST (JSON) API URL
-would be `HOST/cubejs-api/v1`. Please refer to the
-[REST (JSON) API page](/reference/core-data-apis/rest-api) for details.
+Bubble sends queries from its servers, not from your users' browsers, so the
+host where Cube runs must be reachable from the internet.
 
-You will also need to generate a JSON Web Token that would be used to
-authenticate requests to Cube.
+## Query Cube with SQL
 
-Please check the [Security page](/embedding/authentication/jwt#generating-json-web-tokens)
-to learn how to generate a token. We suggest generating a long-lived JWT that
-won't expire soon.
+In the SQL API, each cube and view is a table, and its measures and dimensions
+are columns (see the [SQL query format][ref-sql-query-format]).
 
-## Connecting from Bubble
+### Add the connection in Bubble
 
-### Add an API connector plugin
+1. In the Bubble editor, open **Plugins**, click **Add plugins**, search for
+   **SQL Connector**, and install the SQL Database Connector made by Bubble.
+2. Click **Add a new connection** and enter a name for it.
+3. Set **Database type** to **Postgres**.
+4. Set **Connection string** to:
 
-Navigate to the plugins. Select and install the API connector plugin.
+   ```text
+   postgres://<user>:<password>@<host>:<port>/<database>?ssl=true
+   ```
 
-### Create a new API
+   | Placeholder | Cube | Cube Core |
+   | --- | --- | --- |
+   | `<user>` | Your Cube email | `CUBEJS_SQL_USER` |
+   | `<password>` | Your personal Core Data API token | `CUBEJS_SQL_PASSWORD` |
+   | `<host>` | Host from **SQL API connection** | Host where Cube runs |
+   | `<port>` | Port from **SQL API connection** | `CUBEJS_PG_SQL_PORT` |
+   | `<database>` | Database from **SQL API connection** | Any name, such as `cube` |
 
-Click "Add another API".
+   URL-encode special characters in the user name and password: the `@` in
+   your email becomes `%40`. `?ssl=true` encrypts the connection. On Cube
+   Core, drop it: the Cube Core SQL API doesn't accept TLS connections.
+5. Click **Test the connection**.
+
+### Write a SQL query
+
+1. Add a query, enter a name, and select the connection in **Connection**.
+2. In **Use as**, choose the option that makes the query a data source.
+3. Write the query. Wrap each measure in `MEASURE()`, group by the dimensions,
+   and end it with `LIMIT` (see [Limitations](#limitations)):
+
+   ```sql
+   SELECT
+     status,
+     MEASURE(count) AS orders
+   FROM orders
+   GROUP BY 1
+   LIMIT 100
+   ```
+
+4. Click **Initialize this query**. Bubble runs the query and detects a field
+   for each column.
+
+The query now appears under **Get data from an external API** in any data
+source, such as a chart's (see [Chart the result](#chart-the-result)).
+
+## Query Cube with JSON queries
+
+With the REST (JSON) API, Bubble sends a JSON query to the
+[`/v1/load`][ref-load] endpoint, and Cube returns the rows under `data` in the
+response.
+
+### Add Cube to the API Connector
+
+1. In the Bubble editor, open **Plugins**, click **Add plugins**, and install
+   **API Connector**.
+2. Click **Add another API** and enter an **API Name**, such as `Cube`.
+
+   <Frame>
+     <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/bubble/a2e85b6e.png" alt="Bubble's API Connector plugin page with the API Name field and the Add another API button" />
+   </Frame>
+
+3. Set **Authentication** to **Private key in header**. Leave **Key name** as
+   `Authorization`, and paste your personal Core Data API token as the key,
+   with or without a `Bearer ` prefix. On Cube Core, paste the JSON Web Token.
+4. Under **Shared headers for all calls**, click **Add a shared header**, and
+   set `content-type` to `application/json`.
+
+   <Frame>
+     <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/bubble/8bf3d936.png" alt="API Connector settings with Authentication set to Private key in header, Key name set to Authorization, and a content-type shared header" />
+   </Frame>
+
+### Add a call with a JSON query
+
+1. Click **Add another call** and enter a name, such as `Orders by month`.
+2. Set **Use as** to **Data**, and **Data type** to **JSON**.
+3. Set the method to **POST**, and the URL to your deployment URL followed by
+   `/cubejs-api/v1/load`, for example
+   `https://example.cubecloudapp.dev/cubejs-api/v1/load`. On Cube Core, use
+   `http://<cube-host>:4000/cubejs-api/v1/load`.
+4. Set **Body type** to **JSON**. In **Body**, put your query object under a
+   `query` key:
+
+   ```json
+   {
+     "query": {
+       "measures": ["orders.count"],
+       "timeDimensions": [
+         {
+           "dimension": "orders.created_at",
+           "granularity": "month"
+         }
+       ],
+       "order": {
+         "orders.created_at": "asc"
+       }
+     }
+   }
+   ```
+
+5. Click **Initialize call**. Bubble sends the query and detects a field for
+   each member in the rows under `data`, such as `orders.count` and
+   `orders.created_at.month`.
+
+Cube returns most numbers as strings, so that no precision is lost (see the
+[`/v1/load` response][ref-load]). That's why the chart below converts a measure
+to a number.
+
+## Chart the result
+
+To show the rows of a call or a query in a chart, use a chart plugin that takes
+lists of values, such as **Simple LineChart from ApexCharts**. With that plugin:
+
+1. Install the plugin from **Plugins → Add plugins**.
+2. Drag a **Line Chart** element onto the page.
+3. Set **Series Categories** to the dimension of each row. Choose **Get data
+   from an external API**, select the call, and build the expression:
+   `Get data from an external API's data:each item's orders.created_at.month:truncated to 10`.
+   Cube returns each month as a timestamp, such as `2025-01-01T00:00:00.000`,
+   and `:truncated to 10` keeps the date.
+4. Enter a **Series Name #1**, such as `Orders`.
+5. Set **Series Data #1** to the measure of each row, converted to a number:
+   `Get data from an external API's data:each item's orders.count:converted to number`.
+6. Click **Preview** to see the chart.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/bubble/a2e85b6e.png" />
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/bubble/1e1790fc.png" alt="Bubble app preview with a line chart of orders by month" />
 </Frame>
 
-Next, set the "Authentication" as "Private key in header", and copy and paste
-Cube's Authorization token. Additionally, make sure to add a shared header for
-all calls by setting `content-type` to `application/json`.
+For a SQL query, select the query instead of the call. It returns the rows as a
+list, so skip `data` and pick the columns: `:each item's status` for **Series
+Categories** and `:each item's orders` for **Series Data #1**. If Bubble
+detected a measure column as text, add `:converted to number`.
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/bubble/8bf3d936.png" />
-</Frame>
+## Troubleshooting
 
-### Create a POST request
+### A call returns an `error` field instead of rows
 
-Click "Add another call".
+The query didn't finish within the [`Continue wait`][ref-continue-wait]
+interval, either because it's slow or because it waited in the query queue
+behind other queries. Cube returned `{"error": "Continue wait"}` and kept
+running the query. If this happens when you click **Initialize call**, click
+**Reinitialize call** after a few seconds. If it happens in your app, the chart
+has no rows to show. To avoid the wait, speed up a slow query with a
+[pre-aggregation][ref-pre-aggregations], or raise the
+[concurrency][ref-concurrency] if your app runs many queries at once.
 
-Copy and paste the Cube REST (JSON) API, including the `/load` path, in the API field.
-Make sure to select "Use as: Action", and use the `JSON` "data type" and "body
-type".
+## Limitations
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/bubble/5f857c2f.png" />
-</Frame>
+- Bubble's SQL Database Connector requires every `SELECT` to end with `LIMIT`,
+  at most 200 rows. Aggregate in the query, for example by a coarser time
+  granularity, so the result fits, or use the REST (JSON) API, which has no
+  such limit in Bubble.
 
-Get your Cube query in the JSON
-[query format](/reference/core-data-apis/rest-api/query-format) ready. You can
-copy it from Cube’s Playground or compose manually.
 
-Paste the JSON query in the **Body**. Make sure to add a `query` parameter for
-your JSON query.
-
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/bubble/4e86bc38.png" />
-</Frame>
-
-Next, hit "Initialize / Reinitialize call".
-
-### Create a workflow
-
-First, add a "Page is loaded" event. Add an action that uses the API connector
-plugin. Next, add another action to set the state of an element. Select the
-index element, and create a new custom state. In this example I named the custom
-state `OrdersByMonth` and selected the `data` field of the API response. Make
-sure to toggle the "This state is a list" checkbox as well. While setting the
-state's value you will need to select "Result of step 1" and the `data` field.
-
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/bubble/9f7a98e2.png" />
-</Frame>
-
-### Display the data
-
-Bubble has an amazing feature where you can drag and drop UI components into the
-design dashboard.
-
-Once you added a chart, you configure the data points. More specifically, the
-series categories and series data. For the series categories and series data you
-need to select the `index` and `OrdersByMonth` state followed by the data point
-you want to use in order to populate the chart.
-
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/bubble/c2684ea0.png" />
-</Frame>
-
-Once you open the "Preview" you'll see your nicely rendered charts.
-
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/bubble/1e1790fc.png" />
-</Frame>
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
+[ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-jwt-generate]: /embedding/authentication/jwt#generating-json-web-tokens
+[ref-groups]: /admin/users-and-permissions/user-groups
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
+[ref-concurrency]: /admin/connect-to-data/concurrency

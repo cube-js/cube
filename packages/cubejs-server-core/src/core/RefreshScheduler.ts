@@ -1,18 +1,23 @@
+import { LRUCache } from 'lru-cache';
 import R from 'ramda';
 import pLimit from 'p-limit';
 import { v4 as uuidv4 } from 'uuid';
-import { Required, createKeyHash } from '@cubejs-backend/shared';
+import { pausePromise, Required, createKeyHash } from '@cubejs-backend/shared';
 import type { PreAggregationInfo } from '@cubejs-backend/schema-compiler';
 import type { NormalizedQuery } from '@cubejs-backend/api-gateway';
 import {
   PreAggregationDescription,
   PreAggregationPartitionRangeLoader,
   PreAggregationVersionStatus,
-  QueuePriority
+  PreAggregations,
+  QueuePriority,
+  RefreshGroupDescription,
+  RefreshGroupMember,
 } from '@cubejs-backend/query-orchestrator';
 
 import { CubejsServerCore } from './server';
 import { CompilerApi } from './CompilerApi';
+import type { OrchestratorApi } from './OrchestratorApi';
 import { RequestContext } from './types';
 
 export interface ScheduledRefreshOptions {
@@ -55,9 +60,14 @@ type BuildJobsOptions = {
 
 type RefreshQueries = {
   error?: string,
+  /** The description of the pre-aggregation itself, before partitioning */
+  preAggregation?: PreAggregationDescription,
   partitions: PreAggregationDescription[],
   groupedPartitions: PreAggregationDescription[][],
 };
+
+/** A pass's refresh queries by pre-aggregation and time zone, kept for the refresh group step */
+type RefreshQueriesCache = { [key: string]: Promise<RefreshQueries> };
 
 const REFRESH_SQL_FIELDS = ['refreshKey', 'refreshRangeStart', 'refreshRangeEnd'] as const;
 
@@ -73,6 +83,11 @@ type PartitionsWithDependencies = {
   partitions: PreAggregationDescription[],
 };
 
+type ManualBuildPreAggregation = {
+  preAggregation: { preAggregation?: { refreshGroup?: string | string[] } },
+  partitionsWithDependencies: PartitionsWithDependencies[],
+};
+
 type JobedPreAggregation = {
   preAggregation: string,
   tableName: string,
@@ -86,6 +101,10 @@ type JobedPreAggregation = {
   dataSource: string,
   /** Set on a dry run only */
   versionStatus?: PreAggregationVersionStatus,
+  /** Of the partition's description, as rendered for the job's security context */
+  refreshGroups?: RefreshGroupDescription[],
+  /** The schema the refresh groups' snapshots are keyed by, set with `refreshGroups` */
+  refreshGroupsSchema?: string,
 };
 
 type PreAggJob = {
@@ -101,6 +120,8 @@ type PreAggJob = {
   status: string;
   timezone: string,
   dataSource: string,
+  refreshGroups?: RefreshGroupDescription[],
+  refreshGroupsSchema?: string,
 };
 
 /**
@@ -140,6 +161,10 @@ function getPreAggsJobsList(
             status: pa.versionStatus || 'posted',
             timezone: pa.timezone,
             dataSource: pa.dataSource,
+            ...(pa.refreshGroups?.length ? {
+              refreshGroups: pa.refreshGroups,
+              refreshGroupsSchema: pa.refreshGroupsSchema,
+            } : {}),
           });
         });
       });
@@ -158,6 +183,33 @@ function getPreAggJobToken(job: PreAggJob) {
 }
 
 export class RefreshScheduler {
+  /**
+   * How often a pass that doesn't reach its end, such as one that stops to wait for a build,
+   * updates the refresh group snapshots. A pass that reaches its end always does.
+   */
+  protected readonly refreshGroupSnapshotInterval: number = 60 * 1000;
+
+  // When each context and set of time zones last updated its snapshots
+  protected readonly refreshGroupSnapshotUpdatedAt = new LRUCache<string, number>({ max: 10000 });
+
+  // Snapshot updates build jobs ask for, by app, security context, time zones and groups
+  protected readonly refreshGroupJobUpdates = new Map<string, { again: boolean, done: Promise<void> }>();
+
+  // One server core serves several apps, which can share a security context: keys name the
+  // app's compiler and orchestrator too
+  protected readonly instanceIds = new WeakMap<object, number>();
+
+  protected nextInstanceId = 0;
+
+  protected instanceId(instance: object): number {
+    let id = this.instanceIds.get(instance);
+    if (id === undefined) {
+      id = this.nextInstanceId++;
+      this.instanceIds.set(instance, id);
+    }
+    return id;
+  }
+
   public constructor(
     protected readonly serverCore: CubejsServerCore,
   ) {
@@ -183,9 +235,43 @@ export class RefreshScheduler {
 
     return {
       error: null,
+      preAggregation: queryBody.preAggregations.find(p => p.preAggregationId === preAggregation.id),
       partitions: partitions.preAggregations,
       groupedPartitions: partitions.groupedPartitionPreAggregations,
     };
+  }
+
+  protected cachedRefreshQueries(
+    context: RequestContext,
+    compilerApi: CompilerApi,
+    preAggregation: PreAggregationInfo,
+    queryingOptions: ScheduledRefreshQueryingOptions,
+    queriesCache: RefreshQueriesCache,
+  ): Promise<RefreshQueries> {
+    const key = JSON.stringify([preAggregation.id, queryingOptions.timezone]);
+    if (!queriesCache[key]) {
+      queriesCache[key] = this.refreshQueriesForPreAggregation(context, compilerApi, preAggregation, queryingOptions)
+        .catch(e => {
+          delete queriesCache[key];
+          throw e;
+        });
+    }
+    return queriesCache[key];
+  }
+
+  // Built once per RefreshQueries: the round-robin reads them on every step
+  protected static partitionChainsCache = new WeakMap<RefreshQueries, PreAggregationDescription[][]>();
+
+  /** Each partition of the pre-aggregation, after the partitions of the ones it is built from */
+  protected static partitionChains(refreshQueries: RefreshQueries): PreAggregationDescription[][] {
+    let chains = RefreshScheduler.partitionChainsCache.get(refreshQueries);
+    if (!chains) {
+      const { groupedPartitions } = refreshQueries;
+      const dependencies = groupedPartitions.slice(0, -1).flat();
+      chains = (groupedPartitions[groupedPartitions.length - 1] || []).map(partition => dependencies.concat([partition]));
+      RefreshScheduler.partitionChainsCache.set(refreshQueries, chains);
+    }
+    return chains;
   }
 
   /**
@@ -611,7 +697,7 @@ export class RefreshScheduler {
     };
   }
 
-  protected async roundRobinRefreshPreAggregationsQueryIterator(context: RequestContext, compilerApi: CompilerApi, queryingOptions: ScheduledRefreshQueryingOptions, queriesCache: { [key: string]: Promise<PreAggregationDescription[][]> }) {
+  protected async roundRobinRefreshPreAggregationsQueryIterator(context: RequestContext, compilerApi: CompilerApi, queryingOptions: ScheduledRefreshQueryingOptions, queriesCache: RefreshQueriesCache) {
     const { timezones, preAggregationsWarmup } = queryingOptions;
     const scheduledPreAggregations = await compilerApi.scheduledPreAggregations();
 
@@ -626,29 +712,11 @@ export class RefreshScheduler {
         finishedPartitions[`${pi}_${ti}`] = false;
       });
     });
-    const queriesForPreAggregation = async (preAggregationIndex: number, timezone: string) => {
-      const key = `${preAggregationIndex}_${timezone}`;
-      if (!(await queriesCache[key])) {
-        const preAggregation = scheduledPreAggregations[preAggregationIndex];
-        queriesCache[key] = this.refreshQueriesForPreAggregation(
-          context, compilerApi, preAggregation, { ...queryingOptions, timezone }
-        ).then(
-          ({ groupedPartitions }) => (groupedPartitions[groupedPartitions.length - 1] || []).map(partition => {
-            let cascadedPartitions: PreAggregationDescription[] = [];
-
-            for (let j = 0; j < groupedPartitions.length - 1; j++) {
-              cascadedPartitions = cascadedPartitions.concat(groupedPartitions[j]);
-            }
-            cascadedPartitions.push(partition);
-            return cascadedPartitions;
-          })
-        ).catch(e => {
-          delete queriesCache[key];
-          throw e;
-        });
-      }
-      return queriesCache[key];
-    };
+    const queriesForPreAggregation = async (preAggregationIndex: number, timezone: string) => RefreshScheduler.partitionChains(
+      await this.cachedRefreshQueries(
+        context, compilerApi, scheduledPreAggregations[preAggregationIndex], { ...queryingOptions, timezone }, queriesCache
+      )
+    );
 
     const advance = async () => {
       const initialPreAggregationCursor = preAggregationCursor;
@@ -722,18 +790,74 @@ export class RefreshScheduler {
     };
   }
 
+  // How many times a check after build jobs runs before it gives up on a group that fails
+  protected refreshGroupJobAttempts = 3;
+
+  // Kept with the stored iterators, so the refresh group step reuses the partitions they expanded
+  protected refreshQueriesCaches = new WeakMap<object, Map<string, RefreshQueriesCache>>();
+
+  protected refreshQueriesCacheFor(context: RequestContext, { queryIteratorState }: ScheduledRefreshQueryingOptions): RefreshQueriesCache {
+    if (!queryIteratorState) {
+      return {};
+    }
+    let caches = this.refreshQueriesCaches.get(queryIteratorState);
+    if (!caches) {
+      caches = new Map();
+      this.refreshQueriesCaches.set(queryIteratorState, caches);
+    }
+    const key = JSON.stringify(context.securityContext);
+    let cache = caches.get(key);
+    if (!cache) {
+      cache = {};
+      caches.set(key, cache);
+    }
+    return cache;
+  }
+
   protected async refreshPreAggregations(
     context: RequestContext,
     compilerApi: CompilerApi,
     queryingOptions: ScheduledRefreshQueryingOptions
   ) {
+    const orchestratorApi = await this.serverCore.getOrchestratorApi(context);
+    await orchestratorApi.markRefreshActive();
+
+    const queriesCache = this.refreshQueriesCacheFor(context, queryingOptions);
+    let endReached = false;
+
+    try {
+      await this.refreshPreAggregationsWithWorkers(context, compilerApi, queryingOptions, queriesCache);
+      endReached = true;
+    } finally {
+      // Workers split the partitions but each one checks every partition of a group, so one does it
+      if (queryingOptions.workerIndices.includes(0)) {
+        const key = JSON.stringify([
+          this.instanceId(compilerApi),
+          this.instanceId(orchestratorApi),
+          context.securityContext,
+          queryingOptions.timezones,
+        ]);
+        const updatedAt = this.refreshGroupSnapshotUpdatedAt.get(key);
+        const now = Date.now();
+        // A pass that stops to wait for a build updates at most once per interval, not to delay the build
+        const snapshotDue = endReached || updatedAt === undefined || now - updatedAt >= this.refreshGroupSnapshotInterval;
+        if (snapshotDue) {
+          this.refreshGroupSnapshotUpdatedAt.set(key, now);
+          await this.updateRefreshGroupSnapshots(context, compilerApi, queryingOptions, queriesCache);
+        }
+      }
+    }
+  }
+
+  protected async refreshPreAggregationsWithWorkers(
+    context: RequestContext,
+    compilerApi: CompilerApi,
+    queryingOptions: ScheduledRefreshQueryingOptions,
+    queriesCache: RefreshQueriesCache,
+  ) {
     const { securityContext } = context;
     const { queryIteratorState, concurrency, workerIndices } = queryingOptions;
-
-    await (await this.serverCore.getOrchestratorApi(context)).markRefreshActive();
-
     const preAggregationsLoadCacheByDataSource = {};
-    const queriesCache: { [key: string]: Promise<PreAggregationDescription[][]> } = {};
     await Promise.all(R.range(0, concurrency)
       .filter(workerIndex => workerIndices.indexOf(workerIndex) !== -1)
       .map(async workerIndex => {
@@ -805,6 +929,163 @@ export class RefreshScheduler {
     await orchestratorApi.updateRefreshEndReached();
   }
 
+  /**
+   * Records the tables each refresh group serves. A group that fails is logged and left as it is,
+   * without failing the pass.
+   */
+  protected async updateRefreshGroupSnapshots(
+    context: RequestContext,
+    compilerApi: CompilerApi,
+    queryingOptions: ScheduledRefreshQueryingOptions,
+    queriesCache: RefreshQueriesCache,
+    // Only these groups, by path; every group when unset
+    refreshGroups?: string[],
+    // For a caller that won't check again: wait for a worker that holds a group's lock
+    waitForLock = false,
+  ): Promise<boolean> {
+    let checked = true;
+    const logError = (e: any, refreshGroup?: string) => {
+      checked = false;
+      if (e?.error !== 'Continue wait') {
+        this.serverCore.logger('Refresh Group Snapshot Error', {
+          refreshGroup,
+          error: e?.stack || e?.error || e?.toString(),
+          securityContext: context.securityContext,
+          requestId: context.requestId,
+        });
+      }
+    };
+
+    // A pre-aggregation is in each of its groups; only the groups asked for are checked, as a
+    // group is checked only with every pre-aggregation of it
+    const groupsOf = (refreshGroup: string | string[] | undefined): string[] => ([] as string[])
+      .concat(refreshGroup || [])
+      .filter(group => !refreshGroups || refreshGroups.includes(group));
+
+    try {
+      const grouped = (await compilerApi.scheduledPreAggregations())
+        .filter(p => groupsOf(p.preAggregation.refreshGroup).length);
+      if (!grouped.length) {
+        return true;
+      }
+
+      const orchestratorApi = await this.serverCore.getOrchestratorApi(context);
+      const preAggregations = orchestratorApi.getQueryOrchestrator().getPreAggregations();
+      const membersByGroup: Record<string, { group: RefreshGroupDescription, members: RefreshGroupMember[] }> = {};
+      // A group with a member that can't be expanded can't be checked as a whole
+      const failedGroups = new Set<string>();
+      const groupKey = (refreshGroup: string, timezone: string) => JSON.stringify([refreshGroup, timezone]);
+
+      // As many checks at once as the pass runs builds
+      const limit = pLimit(queryingOptions.concurrency);
+
+      await Promise.all(queryingOptions.timezones.map(timezone => Promise.all(grouped.map(preAggregation => limit(async () => {
+        try {
+          // The pass's own partitions, when it got to this pre-aggregation
+          const refreshQueries = await this.cachedRefreshQueries(
+            context, compilerApi, preAggregation, { ...queryingOptions, timezone }, queriesCache
+          );
+          // The refresh skips an unused pre-aggregation too
+          if (refreshQueries.error === 'Unused pre-aggregation') {
+            return;
+          } else if (refreshQueries.error) {
+            throw new Error(refreshQueries.error);
+          }
+          const description = refreshQueries.preAggregation;
+          if (!description) {
+            return;
+          }
+
+          const member = {
+            preAggregation: description,
+            partitions: refreshQueries.groupedPartitions[refreshQueries.groupedPartitions.length - 1] || [],
+          };
+
+          for (const group of PreAggregations.refreshGroupKeyDescriptions(description)) {
+            if (groupsOf(group.refreshGroup.id).length) {
+              const key = preAggregations.refreshGroupSnapshotKey(group, group.refreshGroup.version);
+              membersByGroup[key] = {
+                group: group.refreshGroup,
+                members: (membersByGroup[key]?.members || []).concat([member]),
+              };
+            }
+          }
+        } catch (e) {
+          for (const group of groupsOf(preAggregation.preAggregation.refreshGroup)) {
+            logError(e, group);
+            failedGroups.add(groupKey(group, timezone));
+          }
+        }
+      })))));
+
+      await Promise.all(Object.values(membersByGroup)
+        .filter(({ group, members: [{ preAggregation }] }) => !failedGroups.has(groupKey(group.id, preAggregation.timezone)))
+        .map(async ({ group, members }) => {
+          try {
+            await preAggregations.updateRefreshGroupSnapshot(group, members, context.requestId, limit, waitForLock);
+          } catch (e) {
+            logError(e, group.id);
+          }
+        }));
+    } catch (e) {
+      logError(e);
+    }
+    return checked;
+  }
+
+  /**
+   * Records the tables of refresh groups once build jobs finish. A finished job asks only once, so
+   * a check waits for a worker holding a group's lock and retries after an error.
+   */
+  public async updateRefreshGroupSnapshotsAfterJobs(
+    context: RequestContext,
+    timezones: string[],
+    refreshGroups: string[],
+  ): Promise<void> {
+    const [compilerApi, orchestratorApi] = await Promise.all([
+      this.serverCore.getCompilerApi(context),
+      this.serverCore.getOrchestratorApi(context),
+    ]);
+    const key = JSON.stringify([
+      this.instanceId(compilerApi),
+      this.instanceId(orchestratorApi),
+      context.securityContext,
+      [...timezones].sort(),
+      [...refreshGroups].sort(),
+    ]);
+    const running = this.refreshGroupJobUpdates.get(key);
+    if (running) {
+      running.again = true;
+      return running.done;
+    }
+
+    const update = { again: false, done: Promise.resolve() };
+    update.done = (async () => {
+      try {
+        const concurrency = (await this.getSchedulerConcurrency(this.serverCore, context)) || 1;
+
+        const check = () => this.updateRefreshGroupSnapshots(context, compilerApi, {
+          concurrency,
+          workerIndices: R.range(0, concurrency),
+          timezones,
+          contextSymbols: { securityContext: context.securityContext },
+        }, {}, refreshGroups, true);
+
+        do {
+          update.again = false;
+
+          for (let attempt = 1; !(await check()) && attempt < this.refreshGroupJobAttempts; attempt++) {
+            await pausePromise(attempt * 1000);
+          }
+        } while (update.again);
+      } finally {
+        this.refreshGroupJobUpdates.delete(key);
+      }
+    })();
+    this.refreshGroupJobUpdates.set(key, update);
+    return update.done;
+  }
+
   public async buildPreAggregations(
     context: RequestContext,
     queryingOptions: PreAggregationsQueryingOptions
@@ -813,33 +1094,47 @@ export class RefreshScheduler {
     const preAggregations = await this.preAggregationPartitions(context, queryingOptions);
     const preAggregationsLoadCacheByDataSource = {};
 
-    const promise = Promise.all(preAggregations.map(async (p) => {
-      const { partitionsWithDependencies } = p;
-      return Promise.all(partitionsWithDependencies.map(({ partitions, dependencies }) => (
-        Promise.all(partitions.map(async (partition) => {
-          await orchestratorApi.executeQuery({
-            preAggregations: dependencies.concat([partition]),
-            cacheMode: 'must-revalidate',
-            forceBuildPreAggregations: queryingOptions.forceBuildPreAggregations ?? true,
-            orphanedTimeout: 60 * 60,
-            requestId: context.requestId,
-            timezone: partition.timezone,
-            scheduledRefresh: false,
-            preAggregationsLoadCacheByDataSource,
-            metadata: queryingOptions.metadata,
-          });
-        }))
-      )));
-    })).catch(e => {
-      if (e.error !== 'Continue wait') {
+    const builds = preAggregations.flatMap(({ partitionsWithDependencies }) => (
+      partitionsWithDependencies.flatMap(({ partitions, dependencies }) => partitions.map(partition => (
+        orchestratorApi.executeQuery({
+          preAggregations: dependencies.concat([partition]),
+          cacheMode: 'must-revalidate',
+          forceBuildPreAggregations: queryingOptions.forceBuildPreAggregations ?? true,
+          orphanedTimeout: 60 * 60,
+          requestId: context.requestId,
+          timezone: partition.timezone,
+          scheduledRefresh: false,
+          preAggregationsLoadCacheByDataSource,
+          metadata: queryingOptions.metadata,
+        })
+      )))
+    ));
+
+    // Settles every build first: a failed partition leaves the groups of the others to check
+    const promise = Promise.allSettled(builds).then((results) => {
+      const errors = results.flatMap(result => (result.status === 'rejected' ? [result.reason] : []));
+      const continueWait = errors.find(e => e?.error === 'Continue wait');
+      const error = errors.find(e => e?.error !== 'Continue wait');
+
+      if (continueWait) {
+        // The builds go on in the queue, and nobody asks again: check the groups once they end
+        this.updateRefreshGroupsAfterQueue(context, orchestratorApi, queryingOptions.timezones, preAggregations);
+      } else {
+        // Not awaited, as after build jobs: checking a whole group takes a while. A group with a
+        // failed member stays unrecorded, as a check records only complete groups
+        this.updateRefreshGroupsOfBuild(context, queryingOptions.timezones, preAggregations);
+      }
+
+      if (error) {
         this.serverCore.logger('Manual Build Pre-aggregations Error', {
-          error: e.error || e.stack || e.toString(),
+          error: error.error || error.stack || error.toString(),
           securityContext: context.securityContext,
           requestId: context.requestId
         });
       }
-      if (queryingOptions.throwErrors) {
-        throw e;
+
+      if (queryingOptions.throwErrors && (error || continueWait)) {
+        throw error || continueWait;
       }
     });
 
@@ -848,6 +1143,135 @@ export class RefreshScheduler {
     }
 
     return true;
+  }
+
+  protected manualBuildQueuePollInterval = 5000;
+
+  protected manualBuildQueueTimeout = 60 * 60 * 1000;
+
+  protected refreshGroupsOfBuild(preAggregations: ManualBuildPreAggregation[]): string[] {
+    return R.uniq(preAggregations.flatMap(
+      ({ preAggregation }) => ([] as string[]).concat(preAggregation.preAggregation?.refreshGroup || [])
+    ));
+  }
+
+  /**
+   * Records the tables of the refresh groups of manually built pre-aggregations, as finished build
+   * jobs do: a deployment without a refresh worker builds them this way alone. Logs errors.
+   */
+  protected async updateRefreshGroupsOfBuild(
+    context: RequestContext,
+    timezones: string[],
+    preAggregations: ManualBuildPreAggregation[],
+  ): Promise<void> {
+    const refreshGroups = this.refreshGroupsOfBuild(preAggregations);
+    if (!refreshGroups.length) {
+      return;
+    }
+
+    try {
+      await this.updateRefreshGroupSnapshotsAfterJobs(context, timezones, refreshGroups);
+    } catch (e: any) {
+      this.serverCore.logger('Refresh Group Snapshot Error', {
+        error: e.stack || e.toString(),
+        securityContext: context.securityContext,
+        requestId: context.requestId,
+      });
+    }
+  }
+
+  protected readonly manualBuildQueueWatches = new Map<string, {
+    tableNames: Set<string>,
+    preAggregations: ManualBuildPreAggregation[],
+    deadline: number,
+  }[]>();
+
+  /**
+   * Matches tables, not the request ID: the queue keeps one item per build, with the ID of the
+   * request that queued it first.
+   */
+  protected async updateRefreshGroupsAfterQueue(
+    context: RequestContext,
+    orchestratorApi: OrchestratorApi,
+    timezones: string[],
+    preAggregations: ManualBuildPreAggregation[],
+  ): Promise<void> {
+    if (!this.refreshGroupsOfBuild(preAggregations).length) {
+      return;
+    }
+
+    const descriptions = preAggregations.flatMap(({ partitionsWithDependencies }) => (
+      partitionsWithDependencies.flatMap(({ partitions, dependencies }) => dependencies.concat(partitions))
+    ));
+    const dataSources = R.uniq(descriptions.map(({ dataSource }) => dataSource || 'default')).sort();
+    let compilerApi: CompilerApi;
+
+    try {
+      compilerApi = await this.serverCore.getCompilerApi(context);
+    } catch (e: any) {
+      // Nobody awaits the watch, so its errors end here
+      this.serverCore.logger('Refresh Group Snapshot Error', {
+        error: e.stack || e.toString(),
+        securityContext: context.securityContext,
+        requestId: context.requestId,
+      });
+      return;
+    }
+    const key = JSON.stringify([
+      this.instanceId(compilerApi),
+      this.instanceId(orchestratorApi),
+      context.securityContext,
+      [...timezones].sort(),
+      dataSources,
+    ]);
+    const build = {
+      tableNames: new Set(descriptions.map(({ tableName }) => tableName)),
+      preAggregations,
+      deadline: Date.now() + this.manualBuildQueueTimeout,
+    };
+
+    // Builds with the same key share the queue reads, and each is checked once its own tables leave
+    const running = this.manualBuildQueueWatches.get(key);
+    if (running) {
+      running.push(build);
+      return;
+    }
+
+    const builds = [build];
+    this.manualBuildQueueWatches.set(key, builds);
+
+    try {
+      while (builds.length) {
+        await pausePromise(this.manualBuildQueuePollInterval);
+
+        let queuedTableNames: Set<string> | null = null;
+
+        try {
+          const queues = await Promise.all(dataSources.map(dataSource => orchestratorApi.getPreAggregationQueueQueryDefs(dataSource)));
+          queuedTableNames = new Set(queues.flat().map(({ query }) => query?.newVersionEntry?.table_name));
+        } catch (e: any) {
+          // A failed read says nothing about the builds: keep waiting, as this is their only check
+          this.serverCore.logger('Refresh Group Snapshot Error', {
+            error: e.stack || e.toString(),
+            securityContext: context.securityContext,
+            requestId: context.requestId,
+          });
+        }
+
+        const now = Date.now();
+        const ended = builds.filter(({ tableNames, deadline }) => now >= deadline || (
+          queuedTableNames && ![...tableNames].some(tableName => queuedTableNames!.has(tableName))
+        ));
+        ended.forEach(endedBuild => builds.splice(builds.indexOf(endedBuild), 1));
+
+        if (ended.length) {
+          // Not awaited, so a check waiting for a group's lock doesn't hold up the other builds
+          this.updateRefreshGroupsOfBuild(context, timezones, ended.flatMap(endedBuild => endedBuild.preAggregations));
+        }
+      }
+    } finally {
+      this.manualBuildQueueWatches.delete(key);
+    }
   }
 
   /**
@@ -959,9 +1383,14 @@ export class RefreshScheduler {
                       metadata: queryingOptions.metadata,
                       isJob: true,
                     });
+                    const descriptions = dependencies.concat([partition]);
                     job.forEach((j: JobedPreAggregation) => {
                       j.dataSource = j.dataSource || partition.dataSource;
                       j.timezone = j.timezone || partition.timezone;
+                      const description = descriptions.find(d => d.tableName === j.tableName);
+                      j.refreshGroups = description?.refreshGroups;
+                      j.refreshGroupsSchema = description &&
+                        (description.sourcePreAggregationsSchema || description.preAggregationsSchema);
                     });
 
                     return job;

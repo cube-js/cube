@@ -1,105 +1,185 @@
 ---
 title: Encryption keys
-description: "The Encryption Keys page in Cube Cloud allows to manage data-at-rest encryption in Cube Store."
+description: Encrypt a deployment's pre-aggregation data in Cube Store with keys you provide, then rotate or drop them.
 ---
+
+Cube Store keeps pre-aggregation data in Parquet files in object storage, which
+the storage provider encrypts. With encryption keys, Cube Store also encrypts
+these files with 256-bit AES keys that you provide, known as customer-managed
+keys (CMK). You can use them to keep control of the keys to your
+data at rest, rotate them on your schedule, and
+meet compliance requirements.
 
 <Note>
 
-Available on the [Enterprise plan](https://cube.dev/pricing).
-Also requires the Performance M or higher [Cube Store Worker tier](/admin/account-billing/pricing#cube-store-worker-tiers).
+Available on the [Enterprise plan](https://cube.dev/pricing), on
+[Dedicated][ref-dedicated] and [Multi-cluster][ref-multi-cluster] deployments.
 
 </Note>
- 
-Navigate to **Settings → Encryption keys** in your Cube Cloud deployment
-to [provide](#add-a-key), [rotate](#rotate-a-key), or [drop](#drop-a-key)
-your own customer-managed keys (CMK) for Cube Store.
 
-## Customer-managed keys for Cube Store
-
-On the **Encryption keys** page, you can see all previously provided keys:
+You manage the keys of a deployment in its **Settings → Encryption keys**. You
+can see each key's **ID** and **Name** there. Cube never shows a key's value
+after you add it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/encryption-keys/encryption-keys-light.png" alt="Encryption keys page with two keys and the Create encryption key button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/encryption-keys/encryption-keys-dark.png" alt="Encryption keys page with two keys and the Create encryption key button" />
 </Frame>
 
-### Add a key
+## Prerequisites
 
-To add an encryption key, click **Create encryption key** to open a modal window.
-Provide the key name and the key value: an 256-bit AES encryption key, encoded
-in [standard Base64][link-base64] in its canonical representation.
+- The **Edit deployment**
+  [permission](/admin/users-and-permissions/custom-roles#deployment-permissions).
+- The **Access SQL Runner** permission, to
+  [check which key a partition uses](#check-which-key-a-partition-uses).
+- The Performance M or higher
+  [Cube Store Worker tier](/admin/account-billing/pricing#cube-store-worker-tiers).
+  To switch from Standard,
+  change **Cube Store Worker Tier** in the deployment's
+  **Settings → Configuration**.
+
+  {/* TODO: screenshot — Cube Store Worker Tier picker in Settings → Configuration */}
+
+## How Cube Store uses the keys
+
+- **Once a deployment has a key, Cube Store treats its data as encrypted.** It
+  stops reading pre-aggregation partitions that were built without a key, and
+  queries that need them fail until they're rebuilt.
+- **New partitions use the most recently added key.** When the refresh worker
+  builds or rebuilds a partition under the pre-aggregation's
+  [refresh strategy][ref-pre-aggs-refresh-strategy], or you
+  [build it manually][ref-pre-aggs-build-manually], Cube Store encrypts it with
+  that key.
+- **A partition keeps its key until it's rebuilt.** Cube Store decrypts it
+  with any key you haven't dropped.
+
+Changes to the keys take a few minutes to take effect.
+
+## Add a key
+
+Generate a key: 32 random bytes, encoded in [standard Base64][link-base64]. For
+example, with OpenSSL:
+
+```bash
+openssl rand -base64 32
+```
+
+Keep a copy of the key in your key management system.
+
+<Warning>
+
+After you add the first key, wait a few minutes for it to take effect, then
+[rebuild all partitions](#rebuild-partitions). Until then, queries that need
+existing partitions fail.
+
+</Warning>
+
+Then add the key:
+
+1. Click **Create encryption key**.
+2. Enter a **Name** that is unique in this deployment, and paste the key into
+   **Value**.
+3. Click **Create**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/encryption-keys/create-encryption-key-light.png" alt="Create encryption key dialog with the Name and Value fields" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/encryption-keys/create-encryption-key-dark.png" alt="Create encryption key dialog with the Name and Value fields" />
 </Frame>
 
-**Once the first encryption key is added, Cube Store will assume that data-at-rest
-encryption is enabled.** After that, querying unencrypted pre-aggregation partitions
-will yield the following error: `Invalid Parquet file in encrypted mode. File (or
-at least the Parquet footer) is not encrypted`.
+Each key you add or drop is recorded in [Audit Log][ref-audit-log], without
+its value.
 
-<Info>
+## Rebuild partitions
 
-It may take a few minutes for any changes to encryption keys to take effect.
+To rebuild every partition, open each pre-aggregation's **Partitions** tab and
+[click **Build all**][ref-pre-aggs-build-manually].
 
-</Info>
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64bc4571-3e9f-4854-a5b9-d345f5de1702/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f51281d0-6488-4030-bf21-dee484d168fe/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+</Frame>
 
-After the refresh worker builds or rebuilds pre-aggregation partitions with
-respect to their [refresh strategy][ref-pre-aggs-refresh-strategy] or after they
-are [built manually][ref-pre-aggs-build-manually], their data will be encrypted.
+The tab lists the partitions for one security context and one time zone. Pick
+the security context in the header of the **Pre-Aggregations** page, and the
+time zone with **Timezone** in the pre-aggregation's header. If the deployment builds
+pre-aggregations for several security contexts or time zones, click
+**Build all** for each combination of them.
 
-**For encryption, the most recently added encryption key is used.** For decryption,
-all previously provided keys can be used, if there are still any pre-aggregation
-partitions encrypted with those keys.
+## Rotate a key
 
-### Rotate a key
+To rotate a key, [add a new key](#add-a-key), wait a few minutes for it to take
+effect, then [rebuild the partitions](#rebuild-partitions) so Cube Store
+encrypts them with it. Keep the old key until no partition uses it.
 
-To rotate an encryption key, you have to [add a new key](#add-a-key) and then
-rebuild pre-aggregation partitions using this key, either by the means of the
-refresh worker, or manually.
+### Check which key a partition uses
 
-You can check which encryption key is used by any pre-aggregation partition by
-querying `system.tables` in Cube Store via [source SQL in Explore][ref-explore-source-sql]
-or [SQL Runner][ref-sql-runner]:
+In Explore, pick **Source SQL query** in the query type picker at the top of
+the data pane, click **Cube Store** in the list of data sources, then query
+`system.tables` (see [Querying source data][ref-explore-source-sql]).
+
+{/* TODO: screenshot — Source SQL query in Explore with Cube Store picked in the list of data sources and a system.tables query in the editor */}
+
+For a partition encrypted with a key, the `extension` column contains that
+key's **ID** and **Name**, such as
+`{"parquet_key":{"hash":"…","key_id":"8","mode":"encrypted","name":"key_2026_q4"}}`.
+For a partition built without a key, `extension` is `null` or has
+`"mode":"unencrypted"`.
+
+To list the partitions that use the key with **ID** `8`:
 
 ```sql
-SELECT table_name, extension
-FROM system.tables;
+SELECT table_schema, table_name
+FROM system.tables
+WHERE extension LIKE '%"key_id":"8"%';
 ```
 
-For a partition encrypted with a customer-managed key, the `extension` column
-holds the key's ID, e.g., `{"parquet_key":{"mode":"encrypted","key_id":"8",...}}`,
-where `8` is the **ID** shown on the **Encryption keys** page. For a partition
-that isn't encrypted, `extension` is `null`.
+No rows means that no partition uses the key, and you can drop it.
+
+## Drop a key
+
+Before you drop a key, [check](#check-which-key-a-partition-uses) that no
+partition uses it. Then click the delete button in the key's row.
 
 <Warning>
 
-Only newly built or rebuilt pre-aggregation partitions will be encrypted using the
-newly added encryption key. Previously built partitions will still be encrypted
-using previously provided keys. If you [drop a key](#drop-a-key) before these
-partitions are rebuilt, querying them will yield an error.
+Cube deletes the key at once, without asking you to confirm, and keeps no copy.
+Queries that need partitions encrypted with it fail until those partitions are
+rebuilt.
 
 </Warning>
 
-<Info>
+## Troubleshooting
 
-If you're using [incremental pre-aggregations][ref-pre-aggs-incremental], the
-refresh worker will likely only rebuild some of their partitions. You have to [rebuild
-them manually][ref-pre-aggs-build-manually] to ensure that the new encryption key
-is used.
+### Queries fail with "Invalid Parquet file in encrypted mode"
 
-</Info>
+```text
+Invalid Parquet file in encrypted mode.  File (or at least the Parquet footer) is not encrypted
+```
 
-### Drop a key
+The query needs a partition that was built before the deployment had a key.
+[Rebuild the pre-aggregation's partitions](#rebuild-partitions).
 
-To drop an encryption key, click **Delete** next to it.
+### Create fails with "The value must be 32 bytes in size and encoded in Base64"
+
+The key isn't 32 bytes, or isn't in canonical standard Base64: for example, it
+uses the URL-safe alphabet (`-` and `_`), lacks the trailing `=`, or contains
+line breaks. Generate it again with `openssl rand -base64 32` and paste the
+output as is.
+
+### Queries fail with "Invalid Parquet file in unencrypted mode"
+
+```text
+Invalid Parquet file in unencrypted mode.  File is encrypted
+```
+
+You dropped all keys, but the query needs a partition that was encrypted with
+one. [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
 
 
-[ref-cube-store-encryption]: /docs/pre-aggregations/running-in-production#data-at-rest-encryption
 [link-base64]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
-[ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations
-[ref-pre-aggs-incremental]: /reference/data-modeling/pre-aggregations#incremental
-[ref-sql-runner]: /docs/data-modeling/sql-runner
+[ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
+[ref-audit-log]: /admin/monitoring/audit-log
+[ref-dedicated]: /admin/deployment/deployment-types#dedicated
+[ref-multi-cluster]: /admin/deployment/deployment-types#multi-cluster

@@ -1,41 +1,77 @@
 ---
 title: Customization
-description: Customize the appearance of embedded dashboards and the embedded Cube app.
+description: Make embedded dashboards, Analytics Chat, and Creator Mode look like your product, with your brand, the host page's light or dark mode, dashboard styling, and chat colors.
 ---
 
-You can customize the appearance of iframe-embedded Cube content in two ways:
+You can make embedded Cube look like part of your product. Each setting below
+changes a different part of the look, and you can combine them:
 
-- **[Dashboard customization](#dashboard-customization)** — style an individual [dashboard](/embedding/iframe/dashboards) using the Theme tab in the dashboard builder
-- **[App customization](#app-customization)** — pass theme parameters to the [Generate Session API](/reference/embed-apis/generate-session) when embedding the full Cube app in [Creator Mode](/embedding/iframe/creator-mode)
+| To change | Set | Applies to |
+| --- | --- | --- |
+| Brand colors, logo, and fonts | The [app theme](#brand-the-embed) in the Cube console | Every embed in the account |
+| Light or dark mode | The [`theme` URL parameter](#color-scheme) or a host message | One iframe |
+| The look of a dashboard | The [**Theme** tab](#dashboard-customization) of the dashboard builder | That dashboard, in Cube and in every embed |
+| The colors of the AI chat | [`embedTheme`](#app-customization) in the Generate Session API, or a host message | Every embed the user opens, or one iframe |
 
-<Note>
-  Customization options will expand over time. This page documents what is supported today.
-</Note>
+To set the language of an embed, see [Localization](/embedding/iframe/localization).
 
-<Tip>
-  To set the language of embedded surfaces — account-wide, per embed, or at runtime — see [Localization](/embedding/iframe/localization).
-</Tip>
+## Brand the embed with your colors, logo, and fonts {#brand-the-embed}
 
-<Tip>
-  To brand the whole embedded experience — accent color, background, text, logo, and fonts — at the account level, configure the [app theme](/admin/customization/app-theme). It applies to all embedded surfaces automatically (and, optionally, to the entire Cube Cloud console).
-</Tip>
+Configure the [app theme](/admin/customization/app-theme) to give embeds your
+accent color, base and status colors, logo, and fonts. It applies to every
+embedded dashboard, Analytics Chat, and Creator Mode in the account, with private
+and signed embedding alike. You can choose to apply it across the Cube console
+too.
 
-## Dashboard customization
+## Match the host page's light or dark mode {#color-scheme}
 
-Style an individual dashboard from the **Theme** tab in the dashboard builder. Settings are saved per-dashboard and apply equally to the dashboard in Cube and to its embedded view.
+Add `theme` to the iframe `src` to show the embed in the same color scheme as
+the page around it:
 
-See [Dashboards → Styling](/docs/explore-analyze/dashboards/styling) for the full list of options.
+```text
+https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&theme=dark
+```
 
-## App customization
+| Value | Color scheme |
+| --- | --- |
+| `light` | Light |
+| `dark` | Dark |
+| `auto` | Follows the viewer's operating system or browser setting. This is the default. |
 
-When embedding the full Cube app in [Creator Mode](/embedding/iframe/creator-mode), pass an `embedTheme` object to the [Generate Session API](/reference/embed-apis/generate-session) to customize the appearance of the embedded experience.
+The parameter works on every embed: dashboards, Analytics Chat, and Creator Mode.
+Cube reads it when the iframe loads and keeps it while the viewer navigates
+inside the embed. Any other value gives `auto`.
 
-The `embedTheme` is scoped to the embed session — it is applied while the user is viewing the embedded app and reset on the next session generation.
+`auto` follows the viewer's device, not your page. If your page lets the viewer
+switch between light and dark, send the
+[`cube:action:set-color-scheme`](/embedding/iframe/events#cube-action-set-color-scheme)
+host message when they switch. It changes the scheme without reloading the
+iframe, and it takes precedence over the `theme` parameter.
 
-### Example
+## Style a dashboard {#dashboard-customization}
+
+Set a dashboard's background, widget cards, titles, text, and controls on the
+**Theme** tab of the dashboard builder. The styling belongs to that dashboard, and
+the embed shows it the same way Cube does. See
+[Styling](/docs/explore-analyze/dashboards/styling) for every option.
+
+To give many dashboards the same look, save one dashboard's styling as a
+[dashboard theme](/admin/customization/dashboard-themes) and apply it to the others.
+
+## Set AI chat colors for a user {#app-customization}
+
+With [signed embedding](/embedding/iframe/auth/signed), pass `embedTheme` to the
+[Generate Session API](/reference/embed-apis/generate-session) to color the chat
+to match the page it sits on. You can pass different colors for each of your
+customers. The colors apply to:
+
+- the background of the standalone [Analytics Chat](/embedding/iframe/analytics-chat) embed;
+- the chat input on every embedded surface: the standalone Analytics Chat, the
+  AI chat on [embedded dashboards](/embedding/iframe/dashboards), and the
+  [Creator Mode](/embedding/iframe/creator-mode) workbook chat.
 
 ```javascript
-const session = await fetch(
+const response = await fetch(
   "https://your-account.cubecloud.dev/api/v1/embed/generate-session",
   {
     method: "POST",
@@ -46,9 +82,6 @@ const session = await fetch(
     body: JSON.stringify({
       deploymentId: DEPLOYMENT_ID,
       externalId: "user@example.com",
-      creatorMode: true,
-      tenantId: "tenant-123",
-      tenantName: "Acme Corporation",
       embedTheme: {
         analyticsChat: {
           backgroundColor: "#f4f4f5",
@@ -63,14 +96,20 @@ const session = await fetch(
 );
 ```
 
-### Parameters
+{/* TODO: screenshot — standalone Analytics Chat embed with a custom embedTheme: tinted chat background and a chat input with a custom background and border */}
 
-The following `embedTheme` parameters are currently supported:
+Cube keeps the colors for the user, and each Generate Session call for that user
+replaces them. A call without `embedTheme` returns the chat to its default colors.
+To change the colors in one open iframe, send the
+[`cube:action:set-theme`](/embedding/iframe/events#cube-action-set-theme) host
+message with the whole `embedTheme` object as its payload. It needs no new
+session, so it also works with private embedding.
 
-| Parameter                                       | Type     | Description                                            | Example       |
-|-------------------------------------------------|----------|--------------------------------------------------------|---------------|
-| `analyticsChat.backgroundColor`                 | `string` | Background color of the Analytics Chat panel.          | `"#f4f4f5"`   |
-| `analyticsChat.chatInput.backgroundColor`       | `string` | Background color of the chat input field.              | `"#ffffff"`   |
-| `analyticsChat.chatInput.borderColor`           | `string` | Border color of the chat input field.                  | `"#e4e4e7"`   |
+| Parameter | Colors |
+| --- | --- |
+| `analyticsChat.backgroundColor` | The background of the standalone Analytics Chat embed. |
+| `analyticsChat.chatInput.backgroundColor` | The background of the chat input. |
+| `analyticsChat.chatInput.borderColor` | The border of the chat input. |
 
-All values accept standard CSS color formats (hex, `rgb()`, named colors).
+Each value is a CSS color, such as `#f4f4f5`. A parameter you omit keeps its
+default color.

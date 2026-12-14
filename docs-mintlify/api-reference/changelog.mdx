@@ -7,6 +7,31 @@ rss: true
 {/* GENERATED FILE — do not edit by hand. */}
 {/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}
 
+<Update label="2026-12-12" description="v0.36.0" tags={["Added"]}>
+  ### Added
+
+  - `POST /api/v1/deployments/{deploymentId}/workspace/bulk-share` shares up to 100 workbooks, reports and folders with the same users, groups and organization-wide level in one request. It only adds access: nobody's access is lowered or removed. It answers `200` with each item's outcome in `shared` and `failed`, and `400`, writing nothing, for a request with no grants and no `organizationLevel`, a grant naming neither or both of `userId` and `groupId`, a grantee that doesn't exist, a system group granted more than `VIEW`, or more than 500 grant writes (items × grants, plus one per item for `organizationLevel`). New schemas: `BulkShareWorkspaceObjectsInput`, `BulkShareWorkspaceObjectsInputOrganizationLevel`, `BulkShareWorkspaceObjectsPayload`, `WorkspaceShareGrantInput`, `WorkspaceShareGrantInputLevel`.
+  - `ownerIds` on `GET /api/v1/deployments/{deploymentId}/workspace`: lists only the items these users own (folders they created, workbooks and reports they own), up to 100 ids. Repeat the parameter to pass several. `GET …/shared-workspace` accepts it, with the same cap, and ignores it.
+</Update>
+
+<Update label="2026-12-11" description="v0.35.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - `dashboardDraftHash` on `Workbook`, returned by `GET /api/v1/deployments/{deploymentId}/workbooks/{workbookId}`: the hash of the saved draft, to send as `expectedHash` when you save the draft. Other endpoints that return a `Workbook` leave it out.
+
+  ### Changed
+
+  - Every request sends `x-cube-nullable-report-owner: 1`, so report reads include a report whose author was deleted, with `userId` and `user` set to `null`. Without the header, `GET /api/v1/deployments/{deploymentId}/reports` and `GET /api/v1/deployments/{deploymentId}/workspace` leave such a report out of the list, its `count` and its pages, and `GET /api/v1/deployments/{deploymentId}/reports/{reportId}` answers `404` for it. A client on an older release keeps receiving reports that have an author.
+  - Workspace and report listings omit an empty workbook created with `nameSource: "default"` and never edited, and its blank tabs. A workbook stops being empty once it has a tab with a query, a new name, a dashboard, a favorite or a share. `GET /api/v1/deployments/{deploymentId}/workbooks` still lists it, and loading it by id still works. Once nobody has opened it for 24 hours, it is deleted permanently, without the Trash. A workbook created without `nameSource` stays listed; only one left empty and unedited with a default name such as `Untitled`, created before November 10, 2026, is deleted the same way.
+  - The `updateDashboard` GraphQL mutation rejects a change to the deprecated `UpdateDashboardInput.status` with a `400` error and writes nothing. Publish the workbook to publish its dashboard, unpublish it with `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`, or move it to the Trash with the `trashDashboard` GraphQL mutation. Sending the dashboard's current status is still accepted, so a client that re-sends the whole dashboard keeps working.
+</Update>
+
+<Update label="2026-12-05" description="v0.34.0" tags={["Added"]}>
+  ### Added
+
+  - `hidden` on `WorkspaceFolderPathEntry` (the entries of `folderPath` on `Folder`, `Workbook` and `Report`): `true` when the entry stands in for one or more folders in a row that the caller can't see. Its `name` is then `…`, and its `id` is the deepest of those folders, which the caller can't open. Read a missing value as `false`.
+</Update>
+
 <Update label="2026-12-04" description="v0.33.0" tags={["Added","Changed","Deprecated"]}>
   ### Added
 
@@ -234,7 +259,7 @@ rss: true
 <Update label="2026-09-23" description="v0.14.0" tags={["Added","Changed"]}>
   ### Added
 
-  - Public REST parity for API key management (CORE-730): `GET` / `POST /api/v1/api-keys` and `GET` / `DELETE /api/v1/api-keys/{id}` (`ApiKeysPublicController.listApiKeys` / `createApiKey` / `getApiKey` / `deleteApiKey`), matching the `cube api-keys list/create/get/delete` CLI commands, which previously had no REST route to target. Admin-only. List and get responses omit the real secret — only a SHA-256 hash is persisted — so only the create response carries the one-time-revealed `token`. New schemas: `ApiKeyResponse`, `ApiKeyCreatedResponse`, `ApiKeysListResponse`, `CreateApiKeyInput`.
+  - Public REST parity for API key management: `GET` / `POST /api/v1/api-keys` and `GET` / `DELETE /api/v1/api-keys/{id}` (`ApiKeysPublicController.listApiKeys` / `createApiKey` / `getApiKey` / `deleteApiKey`), matching the `cube api-keys list/create/get/delete` CLI commands, which previously had no REST route to target. Admin-only. List and get responses omit the real secret — only a SHA-256 hash is persisted — so only the create response carries the one-time-revealed `token`. New schemas: `ApiKeyResponse`, `ApiKeyCreatedResponse`, `ApiKeysListResponse`, `CreateApiKeyInput`.
 
   ### Changed
 
@@ -303,7 +328,7 @@ rss: true
 
   ### Fixed
 
-  - `DatabricksMetricViewPublicationPublicController.startPreview` and the new Databricks Metric View integration endpoints no longer name the internal `useDatabricksMetricViewsPush` feature flag (or an internal codename) in their descriptions — both now point readers at the Cube support team to activate the preview feature, matching every other preview-gated endpoint.
+  - `DatabricksMetricViewPublicationPublicController.startPreview` and the new Databricks Metric View integration endpoints no longer name an internal feature flag (or an internal codename) in their descriptions — both now point readers at the Cube support team to activate the preview feature, matching every other preview-gated endpoint.
 </Update>
 
 <Update label="2026-09-11" description="v0.8.0" tags={["Added"]}>

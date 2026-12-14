@@ -1,0 +1,172 @@
+---
+title: Push cubes to dbt
+description: Turn a cube you built in Cube into a dbt model, validated by dbt, and deliver it to your dbt repository as a pull request.
+---
+
+<Warning>
+
+dbt push is currently in preview, and its behavior may still change. Reach out
+to the [Cube support team](/admin/account-billing/support) to activate it for
+your account.
+
+</Warning>
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+dbt push turns a cube into a dbt model and delivers it to your dbt repository as
+a pull request. Use it to prototype a model quickly in Cube on inline SQL, then
+hand it to dbt, where your analytics engineers materialize, test and own it.
+Cube runs dbt on the model before anything reaches your repository, so a model
+that fails validation never lands. How far validation goes depends on the
+[**Validation level**](#turn-on-push) and your warehouse.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/Xtq-8HZUdww"
+  title="Push Cube models to dbt — auto-generate dbt models & open a PR [Preview]"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+Once the pull request merges, the next [dbt pull](/docs/integrations/dbt) brings
+the model back into Cube as a generated cube, if the pull's **Model selector**
+and **Only pull marts** options include it. Push leaves your original cube in
+place. Once the generated cube arrives, move the original's measures to a cube
+that
+[`extends`](/docs/integrations/dbt/generated-cubes#build-on-top-of-the-generated-cubes)
+the generated one, and delete the original.
+
+## Prerequisites
+
+- A [connected dbt repository](/docs/integrations/dbt#connect-your-dbt-repository)
+  whose credential can write to it. Pulls need only read access, so you may have
+  to update it:
+  - **HTTPS token:** a token with write scope, such as `repo` or
+    `contents: write` on GitHub, or `write_repository` on GitLab.
+  - **SSH key:** the same deploy key, added again with write access, such as
+    **Allow write access** on GitHub. You don't need a new key.
+- Cube opens the pull request for you when the repository is on github.com or
+  gitlab.com and you connect with an HTTPS token. With an SSH key or another Git
+  host, Cube pushes the branch, and you open the pull request from it.
+
+## Turn on push
+
+<Steps>
+
+<Step title="Open the Push to dbt section">
+
+Go to **Settings → Data sources**, click **Edit** on the default data source, and
+expand **dbt project (optional) → Push to dbt**.
+
+</Step>
+
+<Step title="Turn on push and verify write access">
+
+Select **Enable push to dbt**, then click **Verify write access**. Cube checks
+that the stored credential can push to the repository, without creating a branch
+or a commit.
+
+</Step>
+
+<Step title="Choose how models are validated and delivered">
+
+| Setting | What it does |
+| --- | --- |
+| **Models path** | The folder in the dbt project for pushed models. `models/marts/cube/` by default. |
+| **Validation level** | The dbt check that must pass before Cube pushes: **Parse only**, **Compile (recommended)**, or **Build in a validation schema**. On Google BigQuery, Databricks and Amazon Athena, every level runs **Parse only**. If **Compile** can't connect to the warehouse, Cube validates with **Parse only** and pushes. |
+| **Validation schema** | For **Build in a validation schema**: an existing schema where Cube creates and drops temporary relations. Cube never creates or drops the schema itself. |
+| **How changes land** | **Open a pull request (recommended)** pushes a new `cube/dbt-push/…` branch for review. **Commit directly to a branch** commits to **Target branch**, after the same validation. |
+| **Base branch** | The branch pull requests go into. **Branch (optional)** of the dbt project card by default. |
+| **Target branch** | The branch direct commits land on. |
+
+Then click **Save dbt settings**.
+
+{/* TODO: screenshot — Push to dbt section of the dbt project card with Enable push to dbt checked, Verify write access, Models path, Validation level and How changes land */}
+
+</Step>
+
+</Steps>
+
+## Push a cube
+
+<Steps>
+
+<Step title="Open the push dialog">
+
+In the IDE, [enter development mode](/docs/data-modeling/dev-mode) and
+open **Integrations → dbt → Push**.
+
+{/* TODO: screenshot — IDE header with the Integrations menu open on dbt, showing Push and Pull */}
+
+</Step>
+
+<Step title="Pick the cube and name the model">
+
+Select the cube in **Cube to promote** and enter the **dbt model name** in
+lowercase `snake_case`; the files are named after it. Click **Generate preview**.
+
+{/* TODO: screenshot — Push to dbt dialog with the Cube to promote list, the dbt model name field and the Generate preview button */}
+
+</Step>
+
+<Step title="Review the files">
+
+The preview shows the `.sql` and `.yml` files that Cube will push, and any
+conversion warnings. You can edit both files; what you see is what Cube pushes.
+If the cube can't be converted, the preview shows why (see [What you can
+push](#what-you-can-push)).
+
+For a pull request, you can change its **Pull request title** and add a **Pull
+request description (optional)**.
+
+{/* TODO: screenshot — Push to dbt preview with the generated .sql and .yml files, the pull request title and description, and the Push & open pull request button */}
+
+</Step>
+
+<Step title="Push">
+
+Click **Push & open pull request**, or **Push commit** in direct-commit mode.
+Cube clones the repository, adds the files, runs `dbt deps` and the validation
+level's check. If the check fails, the push stops with dbt's output, and nothing
+reaches your repository. Otherwise, Cube pushes the branch or commit, and opens
+the pull request where it can (see [Prerequisites](#prerequisites)); elsewhere,
+open it from the pushed branch in your Git host. When the push finishes or fails,
+you get a **Model sync** notification in your [inbox](/docs/inbox).
+
+</Step>
+
+</Steps>
+
+## What you can push
+
+A cube can be pushed when:
+
+- it's defined in YAML on an inline `sql:`. A cube on `sql_table` has nothing to
+  materialize, and a cube defined in JavaScript or Python can't be converted;
+- its dimensions reference only its own columns, not other cubes;
+- its dimension names don't collide with column names in its SQL.
+
+## What gets pushed
+
+Each push adds two files to the models path:
+
+- **`<model>.sql`:** the cube's `sql:`. If dimensions rename or compute columns,
+  the SQL becomes `WITH base AS (<cube sql>) SELECT base.*, <dimensions> FROM
+  base`. Tables that match a model from your last dbt pull become
+  `{{ ref('<model>') }}`, so the new model joins your dbt DAG.
+- **`<model>.yml`:** the model's properties: the cube's and dimensions'
+  descriptions, `unique` and `not_null` tests on the primary key, `relationships`
+  tests from the cube's joins to cubes that came from dbt, and the cube's measures
+  under `meta.cube.measures` for reference. A pull ignores them.
+
+## Limitations
+
+- Push only creates files and never force-pushes. If a file with the model's name already exists in the
+  dbt repository, the push fails. To change a model you pushed, edit it in dbt,
+  or push it under a new name.

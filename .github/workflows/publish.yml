@@ -258,31 +258,15 @@ jobs:
     strategy:
       matrix:
         node-version: [24.x]
-        target: ["x86_64-apple-darwin", "aarch64-apple-darwin"]
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "fallback"]
+        target: ["aarch64-apple-darwin"]
+        python-version: ["3.13", "fallback"]
         include:
-          - target: x86_64-apple-darwin
-            os-version: macos-15-intel
-            package_target_arch: x64
-            package_target_platform: darwin
-            package_target_libc: unknown
-            tar_executable: gtar
           - target: aarch64-apple-darwin
             os-version: macos-15
             package_target_arch: arm64
             package_target_platform: darwin
             package_target_libc: unknown
             tar_executable: gtar
-        exclude:
-          # Disable python builds for aarch64 (not ready)
-          - target: "aarch64-apple-darwin"
-            python-version: "3.9"
-          - target: "aarch64-apple-darwin"
-            python-version: "3.10"
-          - target: "aarch64-apple-darwin"
-            python-version: "3.11"
-          - target: "aarch64-apple-darwin"
-            python-version: "3.12"
       fail-fast: false
     permissions:
       contents: write
@@ -1047,7 +1031,6 @@ jobs:
       matrix:
         target:
           - x86_64-pc-windows-msvc
-          - x86_64-apple-darwin
           - aarch64-apple-darwin
         include:
           - target: x86_64-pc-windows-msvc
@@ -1057,15 +1040,6 @@ jobs:
             # cubestored.exe: CantPackException: superfluous data between sections
             compress: false
             tar_executable: tar
-            # Please use minimal possible version of macOS, because it produces constraint on libstdc++
-          - target: x86_64-apple-darwin
-            os: macos-15-intel
-            executable_name: cubestored
-            # upx has been disabled because it is crashing for macOS Ventura or above! It was disabled on 2024-09-05.
-            strip: false
-            compress: false
-            # bsd tar has a different format with Sparse files which breaks download script
-            tar_executable: gtar
           - os: macos-15
             target: aarch64-apple-darwin
             executable_name: cubestored
@@ -1115,7 +1089,7 @@ jobs:
             echo "OPENSSL_INCLUDE_DIR=C:/vcpkg/packages/openssl_x64-windows/include"
             printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin'
           } >> "$GITHUB_ENV"
-      # librdkafka 2.3.0 (rdkafka-sys) uses the ENGINE API, which OpenSSL 4 removed.
+      # openssl-sys (via cloud-storage) has only been built against OpenSSL 3 here.
       - name: Use OpenSSL 3 for macOS
         if: ${{ startsWith(matrix.os, 'macos') }}
         run: |

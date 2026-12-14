@@ -1,25 +1,165 @@
 ---
 title: Embed analytics
-description: Ship agentic embedded analytics in your product — choose among iframe embeds, the conversational Chat API, or headless core APIs for full control.
+description: Embed your first Cube dashboard in an internal tool or in your own product, try signed embedding in the Preview, and pick the embedding approach that fits your app.
 ---
 
-Cube offers rich options for embedded analytics. You can embed [dashboards][ref-dashboards] and [analytics chat][ref-analytics-chat] as iframes, use the [Chat API][ref-chat-api] directly to create your own conversational analytics experience, or use [Core Data APIs][ref-core-apis] directly to build custom visualization, reporting, and dashboarding experiences.
+Follow this guide to put a Cube dashboard into another application: an
+internal tool your team uses, or a product your customers use. You embed a
+published dashboard for your team with a copied iframe, then try signed
+embedding for your customers in the Preview, and get the code to build it into
+your app.
 
-## Embed with iframes
+Cube offers three approaches to embedding. This guide uses iframes, which you
+can try without writing code:
 
-The simplest way to embed Cube content is using iframes. You can embed both dashboards and analytics chat directly into your applications. Cube supports two authentication methods for iframe embedding: [private embedding][ref-private-embedding] for internal use cases and [signed embedding][ref-signed-embedding] for customer-facing applications.
+| Approach | What Cube ships | Start here |
+| --- | --- | --- |
+| Iframe embedding | The full UI: [dashboards][ref-iframe-dashboards], [Analytics Chat][ref-iframe-chat] and the whole app in [Creator Mode][ref-creator-mode] (Enterprise plan) | This guide |
+| SDK embedding | React components you compose in your app | [React Embed SDK][ref-react-sdk] |
+| Headless embedding | Data and answers through APIs; you build the UI | [Chat API][ref-chat-api], [Core Data APIs][ref-core-apis] |
 
-## Use the Chat API
+## Prerequisites
 
-For more control over the conversational analytics experience, you can use the [Analytics Chat API][ref-chat-api] directly. This API-first approach lets you programmatically integrate AI-powered conversations with your data into your applications, giving you full control over the user experience.
+<Note>
 
-## Build custom experiences
+Iframe embedding is available on [Premium and above plans](https://cube.dev/pricing).
 
-If you want complete control over visualizations and user interfaces, you can use [Cube's core APIs][ref-core-apis]—including REST (JSON), GraphQL, and SQL APIs—directly. This headless approach enables you to build fully custom visualization, reporting, and dashboarding experiences tailored to your specific needs.
+</Note>
 
-[ref-dashboards]: /docs/explore-analyze/dashboards
-[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
+- A published dashboard. To make one, see [Create workbooks and
+  dashboards][ref-create-dashboards] and [publish the
+  dashboard][ref-publish].
+- The admin role, to allow signed embedding and to use the Preview.
+
+## Embed a dashboard for your team
+
+Use private embedding for people who have Cube accounts, such as embedding a
+dashboard in a wiki or an internal tool. Viewers sign in to Cube in the iframe,
+and see the dashboard only if it's shared with them.
+
+Open the published dashboard, click **Share**, then **Embed**, and copy the
+iframe code. Paste it into the page of your tool that should show the
+dashboard.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/auth/private/share-embed-code-v2-light.png" alt="Share dialog on a published dashboard with Embed open next to Copy link, showing the iframe code and the Allow signed embedding switch" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/auth/private/share-embed-code-v2-dark.png" alt="Share dialog on a published dashboard with Embed open next to Copy link, showing the iframe code and the Allow signed embedding switch" />
+</Frame>
+
+To control who sees the dashboard, use the access settings in the same dialog. See [Private
+embedding][ref-private] for tools that take only a URL, such as Notion.
+
+## Try signed embedding in the Preview
+
+Use signed embedding for people who don't have Cube accounts, such as your
+customers. Your application signs them in, and your backend generates a session
+for each user, which decides what data they see. The **Preview** lets you try
+it before you write any code: it generates a real session and shows what that
+user would see.
+
+First, get the dashboard ready in its **Share** dialog:
+
+- Open **Embed** and turn on **Allow signed embedding**. Without it, you can't
+  pick the dashboard in the Preview, and sessions from your app can't load it.
+- Share it with **All embed users**, so you can pick it in the Preview.
+  Sessions from your app don't need it: generating a session gives the user
+  access to the dashboard. Remove the share once you've checked the preview.
+
+If your app embeds [Creator Mode][ref-creator-mode], a share with **All embed
+users** also lists the dashboard in every embed user's workspace, in every
+embed tenant (see [starter dashboards][ref-default-dashboards]).
+
+Then go to **Admin → Embed → Preview**, and fill in the form:
+
+1. In **Deployment**, pick the dashboard's deployment.
+2. In **Embed type**, pick **Dashboard**, and pick the dashboard in
+   **Dashboard**. Dashboards you can't pick are grayed out, with the reason
+   under each.
+3. In **External id**, enter an ID of a user in your application, such as
+   `user@example.com`. Cube creates an external user for each ID, and lists
+   them under **Admin → Embed → Tenants**.
+4. Click **Generate session & embed**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/79a4519d-6572-46d1-84fe-30677364c2e9/-/format/auto/-/quality/smart/embed-preview-form-light.png" alt="Embed Preview form with the Dashboard embed type, a dashboard picked, AI features and AI chat, an external id, and the Generate session & embed, iframe code and Integration code buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/48d5472f-e2e7-4e65-825c-0620e0fb8314/-/format/auto/-/quality/smart/embed-preview-form-dark.png" alt="Embed Preview form with the Dashboard embed type, a dashboard picked, AI features and AI chat, an external id, and the Generate session & embed, iframe code and Integration code buttons" />
+</Frame>
+
+Cube opens the embedded dashboard in a dialog, as that user sees it. Click
+**Refresh** to load it with a new session.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/620dc731-b233-4b5a-ba7b-c8494352f4f7/-/format/auto/-/quality/smart/embed-preview-dialog-light.png" alt="Preview dialog showing the embedded dashboard with KPI tiles and charts, and the Refresh button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4523c7e7-b9b3-446f-ab40-d301ac55ebf8/-/format/auto/-/quality/smart/embed-preview-dialog-dark.png" alt="Preview dialog showing the embedded dashboard with KPI tiles and charts, and the Refresh button" />
+</Frame>
+
+The rest of the form lets you try what a session can carry:
+
+- **Chat** in **Embed type** embeds [Analytics Chat][ref-iframe-chat] instead of
+  a dashboard.
+- **Groups** and **User attributes** give the user [groups][ref-groups] and
+  [attributes][ref-signed-attributes], so you can check that each user sees
+  only their data.
+- **AI features** and **AI chat** turn the AI features of this session on or
+  off, overriding the account-wide [embed settings][ref-embed-settings].
+- **Language** opens the embed in another [language][ref-localization].
+- **Internal user** in **User type** generates the session for one of your Cube
+  users instead, with their own permissions.
+
+## Embed it in your application
+
+In production, your backend generates a session for each user with the
+[Generate Session API][ref-generate-session], and your page loads the embed
+with it. A session works only once, so generate a new one each time a user
+opens the embed.
+
+Once the Preview shows what you want, get the code for your app from the same
+form. **Integration code** shows a complete example page that requests a
+session with an API key and loads the embed with it. Create an admin's API key
+in **Admin → API keys** (see [Get an API key][ref-api-key]), and move the
+session request to your backend, so the key never reaches the browser.
+
+{/* TODO: screenshot — Integration code dialog with the example page and the copy button, once the dialog names Admin → API keys */}
+
+**iframe code** generates a session and shows an iframe that uses it. Use it
+for a quick test, not in production.
+
+{/* TODO: screenshot — iframe code dialog with the generated iframe and its copy button */}
+
+For how sessions work, how long they last, and how to sign a user out, see
+[Signed embedding][ref-signed].
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Dashboards" icon="layout-dashboard" href="/embedding/iframe/dashboards">
+    Pre-set filters, allow exports, and show or hide controls in the iframe.
+  </Card>
+  <Card title="Analytics Chat" icon="message-chatbot" href="/embedding/iframe/analytics-chat">
+    Embed the chat so users can ask questions in your app.
+  </Card>
+  <Card title="Customization" icon="palette" href="/embedding/iframe/customization">
+    Match the embedded content to your app's look.
+  </Card>
+  <Card title="Creator Mode" icon="app-window" href="/embedding/iframe/creator-mode">
+    Let your users build their own dashboards in your app.
+  </Card>
+</CardGroup>
+
+[ref-iframe-dashboards]: /embedding/iframe/dashboards
+[ref-iframe-chat]: /embedding/iframe/analytics-chat
+[ref-creator-mode]: /embedding/iframe/creator-mode
+[ref-default-dashboards]: /embedding/iframe/creator-mode#default-dashboards
+[ref-react-sdk]: /embedding/react-embed-sdk
 [ref-chat-api]: /reference/embed-apis/chat-api
 [ref-core-apis]: /reference/core-data-apis
-[ref-private-embedding]: /embedding/iframe/auth/private
-[ref-signed-embedding]: /embedding/iframe/auth/signed
+[ref-create-dashboards]: /docs/getting-started/create-workbooks-and-dashboards
+[ref-publish]: /docs/explore-analyze/dashboards#publishing-and-versions
+[ref-private]: /embedding/iframe/auth/private
+[ref-groups]: /admin/users-and-permissions/user-groups
+[ref-signed-attributes]: /embedding/iframe/auth/signed#user-attributes
+[ref-embed-settings]: /embedding/iframe/feature-visibility#account-settings
+[ref-localization]: /embedding/iframe/localization
+[ref-generate-session]: /reference/embed-apis/generate-session
+[ref-api-key]: /embedding/iframe/auth/signed#get-your-api-key
+[ref-signed]: /embedding/iframe/auth/signed

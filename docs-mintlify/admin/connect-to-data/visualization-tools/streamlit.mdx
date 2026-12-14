@@ -1,97 +1,105 @@
 ---
 title: Streamlit
-description: Streamlit turns data scripts into shareable web apps in minutes.
+description: Connect a Streamlit app to Cube to query cubes and views with SQL through the SQL API.
+hidden: true
 ---
 
-Here's a short video guide on how to connect Streamlit to Cube.
+Connect a [Streamlit][link-streamlit] app to Cube to query your cubes and views
+with SQL and show the results as tables and charts. Streamlit connects to
+Cube's [SQL API][ref-sql-api] as it would to a Postgres database.
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.loom.com/embed/716b753ea8344e288160a6d8804d7bd6"
-  title="Loom video"
-  frameBorder="0"
-  allowFullScreen
-/>
+## Get the credentials in Cube
 
-## Connect from Cube Cloud
+In Cube, go to **Settings → API credentials** and choose the **SQL API** tab.
+It shows the host, port, database, user and password that you add to your
+Streamlit app. Each environment has its own database name, so copy the
+credentials of the environment your app should query (see [Find an
+environment's endpoints][ref-env-endpoints]). Only users who can [manage the
+deployment's secrets][ref-custom-roles] see the password; others ask an admin
+for it.
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Streamlit** to get
-detailed instructions.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
 
-## Connect from Cube Core
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
 
-You can connect a Cube deployment to Streamlit using the [SQL API][ref-sql-api].
+## Get the credentials in Cube Core
 
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to Streamlit.
+In Cube Core, the SQL API is disabled by default. Enable it and set its user
+and password as described in [SQL API configuration][ref-sql-api-config]. Your
+app connects to the host you run Cube on, at the port set in
+`CUBEJS_PG_SQL_PORT`, with any string as the database name.
 
-## Connecting from Streamlit
+## Create the connection in Streamlit
 
-Streamlit connects to Cube as to a Postgres database.
-
-### Creating a connection
-
-Make sure to install the `streamlit`, `sqlalchemy` and `pandas` modules.
+Install Streamlit, SQLAlchemy and the `psycopg` Postgres driver:
 
 ```bash
-pip install streamlit
-pip install sqlalchemy
-pip install pandas
+pip install streamlit sqlalchemy "psycopg[binary]"
 ```
 
-Then you can use `sqlalchemy.create_engine` to connect to Cube's SQL API.
+Add the credentials to `.streamlit/secrets.toml` in your app's folder, as a
+connection named `cube`. The user goes in `username`. Keep this file out of
+version control, because it holds the password.
 
-```python
-import streamlit
-import sqlalchemy
-import pandas
+```toml title=".streamlit/secrets.toml"
+[connections.cube]
+dialect = "postgresql"
+driver = "psycopg"
+host = "<host>"
+port = <port>
+database = "<database>"
+username = "<user>"
+password = "<password>"
+```
 
-engine = sqlalchemy.create_engine(
-  sqlalchemy.engine.url.URL(
-    drivername="postgresql",
-    username="cube",
-    password="9943f670fd019692f58d66b64e375213",
-    host="thirsty-raccoon.sql.aws-eu-central-1.cubecloudapp.dev",
-    port="5432",
-    database="db@thirsty-raccoon",
-  ),
-  echo_pool=True,
+When you deploy the app, give it the same secrets through your hosting
+platform (see [Streamlit's secrets management][link-streamlit-secrets]).
+
+## Query data
+
+Cubes and views appear as tables, and their measures and dimensions as columns.
+Wrap a measure in `MEASURE()` to aggregate it; see [query
+format][ref-sql-query-format] for the SQL that Cube accepts.
+
+This app queries the `count` measure of an `orders` cube by `status` and shows
+the result as a table and a bar chart. To query your own data, replace
+`orders`, `count` and `status` with your cube, measure and dimension, in the
+query and in `st.bar_chart`. `ttl` sets how long Streamlit caches the result before it queries Cube
+again.
+
+```python title="app.py"
+import streamlit as st
+
+conn = st.connection("cube", type="sql")
+
+df = conn.query(
+    "SELECT status, MEASURE(count) AS orders_count FROM orders GROUP BY status",
+    ttl="10m",
 )
-print("connecting with engine " + str(engine))
-connection = engine.connect()
 
-# ...
+st.dataframe(df)
+st.bar_chart(df, x="status", y="orders_count")
 ```
 
-### Querying data
+## Run the app
 
-Your cubes will be exposed as tables, where both your measures and dimensions
-are columns.
+Run the app from its folder. Streamlit opens it in your browser.
 
-You can write SQL in Streamlit that will be executed in Cube. Learn more about
-Cube SQL syntax on the [reference page][ref-sql-api].
-
-```python
-# ...
-
-with streamlit.echo():
-  query = "SELECT sum(count) AS orders_count, status FROM orders GROUP BY status;"
-df = pandas.read_sql_query(query, connection)
-streamlit.dataframe(df)
+```bash
+streamlit run app.py
 ```
 
-In your Streamlit notebook it'll look like this. You can create a visualization
-of the executed SQL query by using `streamlit.dataframe(df)`.
+<Frame>
+  <img src="https://lgo0ecceic.ucarecd.net/1b3ab286-158b-42b7-8c10-37c3a605f7ab/-/format/auto/-/quality/smart/streamlit-app-orders-by-status.png" alt="Streamlit app with a table and a bar chart of orders_count by status, queried from Cube" />
+</Frame>
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/streamlit/298ee212.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
+[link-streamlit]: https://streamlit.io
+[link-streamlit-secrets]: https://docs.streamlit.io/develop/concepts/connections/secrets-management
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#cube-core
+[ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
+[ref-env-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles

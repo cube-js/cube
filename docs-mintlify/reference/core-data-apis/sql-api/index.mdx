@@ -7,8 +7,8 @@ import DevModeWarningShort from '/snippets/dev-mode-warning-short.mdx';
 
 The SQL API enables Cube to deliver data over the [Postgres-compatible
 protocol][postgres-protocol] to a wide range of [data visualization tools][ref-dataviz-tools].
-In general, if an application connects to [PostgreSQL][link-postgres] database,
-it can connect to Cube as well.
+In general, an application that connects to a [PostgreSQL][link-postgres]
+database can connect to Cube as well.
 
 Cube accepts queries in the [Postgres dialect][ref-sql-dialect] and exposes
 cubes and views as tables via `information_schema` and `pg_catalog`.
@@ -39,14 +39,14 @@ PGPASSWORD=password \
 ```
 
 ```bash
-# Cube Cloud
+# Cube
 PGPASSWORD=password \
   psql -h awesome-ecom.sql.gcp-us-central1.cubecloudapp.dev \
   -p 5432 \
   -U cube awesome-ecom
 ```
 
-Then, you can run queries in the Postgres dialect, just like the following one:
+Then, run queries in the Postgres dialect:
 
 ```sql
 SELECT
@@ -96,25 +96,35 @@ See the [`/v1/cubesql` endpoint][ref-rest-api-cubesql] reference for more detail
 
 In the SQL API, each cube or view from the [data model][ref-data-model-concepts]
 is represented as a table. Measures, dimensions, and segments are represented as
-columns in these tables. SQL API can execute [regular queries][ref-regular-queries],
-[queries with post-processing][ref-queries-wpp], and [queries with
-pushdown][ref-queries-wpd] that can reference these tables and columns.
+columns in these tables.
 
 Under the hood, the SQL API uses [Apache DataFusion][link-datafusion] as
-its query engine. It's responsible for query planning and execution.
-As part of query planning, the SQL API also uses [egg][link-egg] (an [e-graph term
+its query engine. As part of query planning, the SQL API also uses [egg][link-egg] (an [e-graph term
 rewriting][link-egraphs] library) to analyze incoming SQL queries and find the best
 query plan out of a wide variety of possible plans to execute.
 
-<Frame>
-  <img src="https://static.cube.dev/docs/reference/core-data-apis/sql-api/index/70646e5a.png" />
-</Frame>
+```mermaid actions={false}
+flowchart TB
+  accTitle: How the SQL API runs a query
+  accDescr: The SQL API turns a query into a query plan and rewrites the plan with e-graph term rewriting. The rewritten plan runs as a regular query, a query with post-processing, or a query with pushdown. Each of them can read a matching pre-aggregation from Cube Store when Cube Store can serve the query, and otherwise runs in the upstream data source.
+  Q(["<b>A query to the SQL API</b>"]):::start
+  P["<b>Query plan</b><br/>rewritten with e-graph term rewriting"]:::tile
+  R["<b>Regular query</b>"]:::tile
+  PP["<b>Query with post-processing</b><br/>a regular query, with the rest<br/>of the query run by the SQL API"]:::tile
+  PD["<b>Query with pushdown</b><br/>Cube generates the SQL<br/>for the whole query"]:::tile
+  A{{"Can a pre-aggregation in<br/>Cube Store serve the query?"}}:::ask
+  CS["<b>Cube Store</b>"]:::out
+  DS["<b>Upstream data source</b>"]:::out
+  Q -.-> P
+  P -.-> R & PP & PD
+  R & PP & PD -.-> A
+  A -.->|<b class=yes>Yes</b>| CS
+  A -.->|<b class=no>No</b>| DS
+```
 
-Overall, query planning is a seamless process. 
-SQL API does its best to execute a query as a [regular query][ref-regular-queries]
-or a [query with post-processing][ref-queries-wpp]. If that is not possible,
-then the query would be executed as a [query with pushdown][ref-queries-wpd].
-There are trade-offs associated with each query type:
+The SQL API runs a query as a [regular query][ref-regular-queries] or a [query
+with post-processing][ref-queries-wpp] when it can, and as a [query with
+pushdown][ref-queries-wpd] otherwise. There are trade-offs associated with each query type:
 
 | Query type | In-memory cache | Pre-aggregations | SQL support |
 | ---- | ---- | ---- | ---- |
@@ -124,7 +134,8 @@ There are trade-offs associated with each query type:
 
 <Info>
 
-[Read more](https://cube.dev/blog/query-push-down-in-cubes-semantic-layer) about Query pushdown in the SQL API in the blog.
+See [Query pushdown in Cube's semantic layer](https://cube.dev/blog/query-push-down-in-cubes-semantic-layer)
+on the blog for more on query pushdown in the SQL API.
 
 </Info>
 
@@ -132,8 +143,11 @@ There are trade-offs associated with each query type:
 
 ### Cube Core
 
-**SQL API is disabled by default.** To enable the SQL API, set [`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port)
-to a port number you'd like to connect to with a Postgres-compatible tool.
+The SQL API is off by default. To turn it on, set
+[`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port)
+to the port you'd like to connect to with a Postgres-compatible tool. With
+`CUBEJS_DEV_MODE=true` and no `CUBEJS_PG_SQL_PORT`, it listens on port `15432`; set
+`CUBEJS_PG_SQL_PORT=false` to keep it off.
 
 | Credential | Environment variable, etc.     |
 |:---------- |:------------------------------ |
@@ -144,8 +158,8 @@ to a port number you'd like to connect to with a Postgres-compatible tool.
 | Database   | Any valid string, e.g., `cube` |
 
 You can also use
-[`checkSqlAuth`][ref-config-checksqlauth],
-[`canSwitchSqlUser`][ref-config-canswitchsqluser], and [`CUBEJS_SQL_SUPER_USER`](/reference/configuration/environment-variables#cubejs_sql_super_user)
+[`check_sql_auth`][ref-config-checksqlauth],
+[`can_switch_sql_user`][ref-config-canswitchsqluser], and [`CUBEJS_SQL_SUPER_USER`](/reference/configuration/environment-variables#cubejs_sql_super_user)
 to configure [custom authentication][ref-sql-api-auth].
 
 #### Example
@@ -154,7 +168,7 @@ The following Docker Compose file will run Cube with the SQL API enabled on
 port 15432, accessible using `user` as the user name, `password` as the password,
 and any string as the database name:
 
-```yamltitle="docker-compose.yml"
+```yaml title="docker-compose.yml"
 services:
   cube:
     image: cubejs/cube:latest
@@ -178,44 +192,46 @@ services:
       - .:/cube/conf
 ```
 
-After running it with `docker compose up`, you can finally connect and execute
+After running it with `docker compose up`, you can connect and execute
 an [example request](#transport).
 
 <DevModeWarningShort />
 
-### Cube Cloud
+### Cube {#cube-cloud}
 
 **SQL API is enabled by default.** To find your SQL API endpoint and credentials
-in Cube Cloud, go to the **Status** page, click **API credentials**,
+in Cube, go to the **Status** page, click **API credentials**,
 and choose the **SQL API** tab.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6003ce07-3045-4791-b797-efeb4eac1c4d/-/format/auto/-/quality/smart/sql-api-credentials-light.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3beb006d-b9c8-4497-a5a3-8f72c48a6d4a/-/format/auto/-/quality/smart/sql-api-credentials-dark.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+</Frame>
+
 By default, the SQL API is enabled on port 5432, the user name is `cube`, and
-a random  string is generated for the password. You can customize these with
+a random string is generated for the password. You can customize these with
 [`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port), [`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user), and [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password) environment
-variables by navigating to **Settings → Configration**.
+variables in **Settings → Environment variables**.
 
-### Query planning
-
-The SQL API executes queries as [regular queries][ref-regular-queries], [queries with
-post-processing][ref-queries-wpp], or [queries with pushdown][ref-queries-wpd].
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
 ### Streaming
 
-By default, query results are loaded in a single batch. However, a more effective
-*streaming mode* can be used for large result sets. To enable it, set the
+By default, the SQL API loads a query's whole result before it sends it. For
+large result sets, use *streaming mode*, which sends rows while the data source
+returns them. To turn it on,
+set the
 [`CUBESQL_STREAM_MODE`](/reference/configuration/environment-variables#cubesql_stream_mode)
 environment variable to `true`.
 
 <Info>
 
-When the streaming mode is enabled, the maximum [row limit][ref-queries-row-limit]
-does not apply to SQL API queries with an explicit `LIMIT` clause. This means
-you can use a very large `LIMIT` value to retrieve large result sets.
-
-If a query does not include an explicit `LIMIT` clause,
-[`CUBEJS_DB_QUERY_DEFAULT_LIMIT`](/reference/configuration/environment-variables#cubejs_db_query_default_limit)
-still applies even in streaming mode. To retrieve large result sets without an
-explicit `LIMIT`, increase `CUBEJS_DB_QUERY_DEFAULT_LIMIT` as needed.
+In streaming mode, the maximum [row limit][ref-queries-row-limit] doesn't
+apply: a query whose `LIMIT` is above it returns up to its `LIMIT`, and a query
+without a `LIMIT` returns every row.
 
 </Info>
 
@@ -238,7 +254,7 @@ limit.
 
 ### Connection lifetime
 
-In Cube cloud platform deployments, the SQL API closes a connection once it is
+In the Cube cloud platform, the SQL API closes a connection once it is
 older than about 10 minutes. Each connection gets a slightly different lifetime,
 from 8 to 12 minutes, so connections opened together don't all close at once.
 This lets new connections reach API instances added by
@@ -275,17 +291,16 @@ SET cube_cache = 'must-revalidate';
 
 ### `Can't find rewrite`
 
-[Query planning](#query-planning) is a resource-intensive task, and sometimes you can get the following
+[Query planning](#fundamentals) is a resource-intensive task, and sometimes you can get the following
 error: `Error during rewrite: Can't find rewrite due to 100002 AST node limit reached.`
 Use the following environment variables to allocate more resources for query planning:
 `CUBESQL_REWRITE_MAX_NODES`, `CUBESQL_REWRITE_MAX_ITERATIONS`, `CUBESQL_REWRITE_TIMEOUT`.
 
-
 [link-postgres]: https://www.postgresql.org
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [ref-sql-api-auth]: /reference/core-data-apis/sql-api/security
-[ref-config-checksqlauth]: /reference/configuration/config#checksqlauth
-[ref-config-canswitchsqluser]: /reference/configuration/config#canswitchsqluser
+[ref-config-checksqlauth]: /reference/configuration/config#check_sql_auth
+[ref-config-canswitchsqluser]: /reference/configuration/config#can_switch_sql_user
 [ref-dataviz-tools]: /admin/connect-to-data/visualization-tools
 [ref-bi]: /admin/connect-to-data/visualization-tools#bi-data-exploration-tools
 [ref-thoughtspot]: /admin/connect-to-data/visualization-tools/thoughtspot

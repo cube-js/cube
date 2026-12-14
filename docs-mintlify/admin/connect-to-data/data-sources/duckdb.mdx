@@ -1,14 +1,12 @@
 ---
 title: DuckDB
-description: Set up Cube with DuckDB for cloud object storage, local database files, or MotherDuck-backed hybrid query execution.
+description: Query Parquet, CSV and JSON files in AWS S3, Google Cloud Storage or Cloudflare R2, a local DuckDB database file, or MotherDuck from Cube through DuckDB.
 ---
 
-[DuckDB][duckdb] is an in-process SQL OLAP database management system, and has
-support for querying data in CSV, JSON and Parquet formats from an AWS
-S3-compatible blob storage. This means you can [query data stored in AWS S3,
-Google Cloud Storage, or Cloudflare R2][duckdb-docs-s3-import].
-You can also use the [`CUBEJS_DB_DUCKDB_DATABASE_PATH`](/reference/configuration/environment-variables#cubejs_db_duckdb_database_path) environment variable to
-connect to a local DuckDB database.
+[DuckDB][duckdb] is an in-process analytical database that ships with Cube.
+Connect it to query Parquet, CSV and JSON files in AWS S3, Google Cloud
+Storage or Cloudflare R2, a local DuckDB database file, or
+[MotherDuck](#connect-to-motherduck), and to build a data model on them.
 
 ```mermaid actions={false}
 flowchart LR
@@ -25,10 +23,146 @@ flowchart LR
   D --> C
 ```
 
-Cube can also connect to [MotherDuck][motherduck], a cloud-based serverless
-analytics platform built on DuckDB. When connected to MotherDuck, DuckDB uses
-[hybrid execution][motherduck-docs-architecture] and routes queries to S3
-through MotherDuck for better performance.
+To see DuckDB at work before you connect your own data, create a [demo
+deployment][ref-demo-deployment]: it queries CSV files in a public S3 bucket
+through DuckDB.
+
+## Prerequisites
+
+Have what matches the data you query:
+
+- **Files in object storage:** the bucket's region and, for a private bucket,
+  an access key ID and secret access key that can read it (for Google Cloud
+  Storage, an HMAC key). For Google Cloud Storage or Cloudflare R2, also the
+  S3-compatible endpoint of the storage.
+- **MotherDuck:** a MotherDuck [service token][motherduck-docs-svc-token].
+- **A local database file:** the path to the file on the machine that runs
+  Cube Core.
+
+## Setup
+
+### Connection form
+
+In Cube, you connect DuckDB with the **DuckDB** form. The form is the same in
+the deployment wizard's **Set up a database connection** step and in
+**Settings → Data sources**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/duckdb-connection-light.png" alt="Set up a database connection step of the deployment wizard with the DuckDB form: MotherDuck token, S3 credentials and schema" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/duckdb-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the DuckDB form: MotherDuck token, S3 credentials and schema" />
+</Frame>
+
+All fields are optional. Fill in the ones for the data you query:
+
+- **MotherDuck Token:** the MotherDuck service token. Leave it empty if you
+  don't use MotherDuck.
+- **S3 Region:** the region of the bucket, such as `us-east-1`.
+- **S3 Access Key ID** and **S3 Secret Access Key:** the credentials that can
+  read a private bucket. Leave them empty for a public bucket.
+- **S3 Endpoint (for GCS and R2):** the S3-compatible endpoint of Google Cloud
+  Storage or Cloudflare R2. Leave it empty for AWS S3.
+- **Schema (search path):** where DuckDB looks for tables that a query doesn't
+  qualify (see `CUBEJS_DB_DUCKDB_SCHEMA` in [Environment
+  variables](#environment-variables)).
+
+To set a variable that the form doesn't have, such as
+`CUBEJS_DB_DUCKDB_MEMORY_LIMIT` or `CUBEJS_DB_DUCKDB_EXTENSIONS`, add it on the
+deployment's **Environment variables** page.
+
+### Cube Core
+
+Add the following to the `.env` file of your Cube Core project to query files
+in a private S3 bucket:
+
+```dotenv
+CUBEJS_DB_TYPE=duckdb
+CUBEJS_DB_DUCKDB_S3_REGION=us-east-1
+CUBEJS_DB_DUCKDB_S3_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
+CUBEJS_DB_DUCKDB_S3_SECRET_ACCESS_KEY=**********
+```
+
+With only `CUBEJS_DB_TYPE=duckdb`, Cube runs DuckDB with an in-memory database.
+To open a local database file instead, set `CUBEJS_DB_DUCKDB_DATABASE_PATH`.
+
+## Environment variables
+
+Set these variables in the `.env` file of Cube Core or on a Cube deployment's
+**Environment variables** page.
+
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_DUCKDB_DATABASE_PATH`](/reference/configuration/environment-variables#cubejs_db_duckdb_database_path) | The path to a local DuckDB database file to open. If it's set, Cube ignores `CUBEJS_DB_DUCKDB_MOTHERDUCK_TOKEN`. If neither is set, Cube uses an in-memory database. | A valid path to a DuckDB database file | ❌ |
+| [`CUBEJS_DB_DUCKDB_MOTHERDUCK_TOKEN`](/reference/configuration/environment-variables#cubejs_db_duckdb_motherduck_token) | The service token to connect to MotherDuck with. Set by **MotherDuck Token** in the connection form. | A valid [MotherDuck service token][motherduck-docs-svc-token] | ❌ |
+| [`CUBEJS_DB_DUCKDB_SCHEMA`](/reference/configuration/environment-variables#cubejs_db_duckdb_schema) | Where DuckDB looks for tables that a query doesn't qualify: a schema, or a database such as a MotherDuck database. Sets DuckDB's [`schema` setting][link-duckdb-configuration-ref]. Set by **Schema (search path)** in the connection form. If it isn't set, DuckDB uses `main`. See [Limitations](#limitations) before you set it. | A valid schema or database name | ❌ |
+| [`CUBEJS_DB_DUCKDB_S3_REGION`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_region) | The region of the bucket. Set by **S3 Region** in the connection form. | A valid AWS region | ❌ |
+| [`CUBEJS_DB_DUCKDB_S3_ACCESS_KEY_ID`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_access_key_id) | The access key ID to read the bucket with. Set by **S3 Access Key ID** in the connection form. | A valid access key ID | ❌ |
+| [`CUBEJS_DB_DUCKDB_S3_SECRET_ACCESS_KEY`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_secret_access_key) | The secret access key to read the bucket with. Set by **S3 Secret Access Key** in the connection form. | A valid secret access key | ❌ |
+| [`CUBEJS_DB_DUCKDB_S3_SESSION_TOKEN`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_session_token) | The session token that goes with temporary credentials | A valid session token | ❌ |
+| [`CUBEJS_DB_DUCKDB_S3_USE_CREDENTIAL_CHAIN`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_use_credential_chain) | If `true`, DuckDB gets S3 credentials from the AWS credential chain, such as environment variables, credential files or an instance role, instead of the access key variables. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_DUCKDB_S3_ENDPOINT`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_endpoint) | The S3-compatible endpoint of Google Cloud Storage or Cloudflare R2. Set by **S3 Endpoint (for GCS and R2)** in the connection form. | A valid S3-compatible endpoint | ❌ |
+| [`CUBEJS_DB_DUCKDB_S3_URL_STYLE`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_url_style) | How DuckDB puts the bucket name into S3 URLs: in the host name (`vhost`) or in the path (`path`). Default: `vhost`. | `vhost`, `path` | ❌ |
+| [`CUBEJS_DB_DUCKDB_S3_USE_SSL`](/reference/configuration/environment-variables#cubejs_db_duckdb_s3_use_ssl) | If `false`, DuckDB reads from object storage over HTTP instead of HTTPS. Default: `true`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_DUCKDB_MEMORY_LIMIT`](/reference/configuration/environment-variables#cubejs_db_duckdb_memory_limit) | The maximum memory DuckDB may use. Sets DuckDB's `memory_limit` setting. Default: 80% of the available RAM. | A memory size, such as `4GB` | ❌ |
+| [`CUBEJS_DB_DUCKDB_EXTENSIONS`](/reference/configuration/environment-variables#cubejs_db_duckdb_extensions) | DuckDB extensions to install and load when Cube connects, such as `spatial` | A comma-separated list of DuckDB extensions | ❌ |
+| [`CUBEJS_DB_DUCKDB_COMMUNITY_EXTENSIONS`](/reference/configuration/environment-variables#cubejs_db_duckdb_community_extensions) | DuckDB [community extensions][link-duckdb-community-extensions] to install and load when Cube connects | A comma-separated list of DuckDB community extensions | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `5`. | A valid number | ❌ |
+
+## Query files in object storage
+
+To build a cube on files in a bucket, read them in the cube's `sql` with a
+DuckDB function such as `read_parquet`, `read_csv` or `read_json`. A path can
+match several files with a wildcard:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql: SELECT * FROM read_parquet('s3://my-bucket/orders/*.parquet')
+
+    measures:
+      - name: count
+        type: count
+
+    dimensions:
+      - name: status
+        sql: status
+        type: string
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql: `SELECT * FROM read_parquet('s3://my-bucket/orders/*.parquet')`,
+
+  measures: {
+    count: {
+      type: `count`
+    }
+  },
+
+  dimensions: {
+    status: {
+      sql: `status`,
+      type: `string`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+For the options of these functions and for Google Cloud Storage and Cloudflare
+R2 paths, see [S3 import][duckdb-docs-s3-import] in the DuckDB docs. If you
+pass options in curly braces in YAML, escape the braces as [Curly braces and escaping][ref-syntax]
+describes.
+
+## Connect to MotherDuck
+
+[MotherDuck][motherduck] is a cloud analytics service built on DuckDB. Connect
+Cube to it to query the databases you keep in MotherDuck. DuckDB in Cube and
+MotherDuck then split each query with [dual execution][motherduck-docs-architecture]:
+MotherDuck runs the parts that read data in MotherDuck or in cloud storage,
+next to that data.
 
 ```mermaid actions={false}
 flowchart LR
@@ -46,119 +180,64 @@ flowchart LR
   MD --> D --> C
 ```
 
-## Prerequisites
+To connect, fill in **MotherDuck Token** in the connection form, or set
+`CUBEJS_DB_DUCKDB_MOTHERDUCK_TOKEN`. To make DuckDB look for tables in one
+MotherDuck database by default, set **Schema (search path)** or
+`CUBEJS_DB_DUCKDB_SCHEMA` to its name.
 
-- A set of IAM credentials which allow access to the S3-compatible data source.
-  Credentials are only required for private S3 buckets.
-- The region of the bucket
-- The name of a bucket to query data from
-
-## Setup
-
-### Manual
-
-Add the following to a `.env` file in your Cube project:
-
-```dotenv
-CUBEJS_DB_TYPE=duckdb
-```
-
-### Cube Cloud
-
-In Cube Cloud, select&nbsp;**DuckDB** when creating a new deployment
-and fill in the required fields:
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/duckdb-connection-light.png" alt="Set up a database connection step of the deployment wizard with the DuckDB form: MotherDuck token, S3 credentials and schema" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/duckdb-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the DuckDB form: MotherDuck token, S3 credentials and schema" />
-</Frame>
-
-<Info>
-
-If you are not using MotherDuck, leave the&nbsp;**MotherDuck Token**
-field blank.
-
-</Info>
-
-<Info>
-
-You can also explore how DuckDB works with Cube if you create a [demo
-deployment][ref-demo-deployment] in Cube Cloud.
-
-</Info>
-
-## Environment Variables
-
-| Environment Variable                       | Description                                                                                                           | Possible Values                                               | Required |
-|--------------------------------------------|-----------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------|:--------:|
-| [`CUBEJS_DB_DUCKDB_MEMORY_LIMIT`](/reference/configuration/environment-variables#cubejs_db_duckdb_memory_limit)            | The maximum memory limit for DuckDB. Equivalent to `SET memory_limit=<MEMORY_LIMIT>`. Default is 75% of available RAM | A valid memory limit                                          |    ❌     |
-| [`CUBEJS_DB_DUCKDB_SCHEMA`](/reference/configuration/environment-variables#cubejs_db_duckdb_schema)                  | The [default search schema][link-duckdb-configuration-ref]                                                            | A valid schema name                                           |    ❌     |
-| [`CUBEJS_DB_DUCKDB_MOTHERDUCK_TOKEN`](/reference/configuration/environment-variables#cubejs_db_duckdb_motherduck_token)        | The service token to use for connections to MotherDuck                                                                | A valid [MotherDuck service token][motherduck-docs-svc-token] |    ❌     |
-| [`CUBEJS_DB_DUCKDB_DATABASE_PATH`](/reference/configuration/environment-variables#cubejs_db_duckdb_database_path)           | The database filepath to use for connection to a local database.                                                      | A valid duckdb database file path                             |    ❌     |
-| `CUBEJS_DB_DUCKDB_S3_ACCESS_KEY_ID`        | The Access Key ID to use for database connections                                                                     | A valid Access Key ID                                         |    ❌     |
-| `CUBEJS_DB_DUCKDB_S3_SECRET_ACCESS_KEY`    | The Secret Access Key to use for database connections                                                                 | A valid Secret Access Key                                     |    ❌     |
-| `CUBEJS_DB_DUCKDB_S3_ENDPOINT`             | The S3 endpoint                                                                                                       | A valid [S3 endpoint][duckdb-docs-s3-import]                  |    ❌     |
-| `CUBEJS_DB_DUCKDB_S3_REGION`               | The [region of the bucket][duckdb-docs-s3-import]                                                                     | A valid AWS region                                            |    ❌     |
-| `CUBEJS_DB_DUCKDB_S3_USE_SSL`              | Use SSL for connection                                                                                                | A boolean                                                     |    ❌     |
-| `CUBEJS_DB_DUCKDB_S3_URL_STYLE`            | To choose the S3 URL style(vhost or path)                                                                             | `vhost` or `path`                                             |    ❌     |
-| `CUBEJS_DB_DUCKDB_S3_SESSION_TOKEN`        | The token for the S3 session                                                                                          | A valid Session Token                                         |    ❌     |
-| [`CUBEJS_DB_DUCKDB_EXTENSIONS`](/reference/configuration/environment-variables#cubejs_db_duckdb_extensions)              | A comma-separated list of DuckDB extensions to install and load                                                       | A comma-separated list of DuckDB extensions                   |    ❌     |
-| [`CUBEJS_DB_DUCKDB_COMMUNITY_EXTENSIONS`](/reference/configuration/environment-variables#cubejs_db_duckdb_community_extensions)    | A comma-separated list of DuckDB community extensions to install and load                                             | A comma-separated list of DuckDB community extensions         |    ❌     |
-| `CUBEJS_DB_DUCKDB_S3_USE_CREDENTIAL_CHAIN` | A flag to use credentials chain for secrets for S3 connections                                                        | `true`, `false`. Defaults to `false`                          |    ❌     |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency)                       | The number of [concurrent queries][ref-data-source-concurrency] to the data source                                    | A valid number                                                |    ❌     |
-
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
-## Pre-Aggregation Feature Support
+## Pre-aggregation feature support
 
 ### count_distinct_approx
 
 Measures of type
-[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] can
-be used in pre-aggregations when using DuckDB as a source database. To learn
-more about DuckDB's support for approximate aggregate functions, [click
-here][duckdb-docs-approx-agg-fns].
+[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
+work in queries to DuckDB, which runs them with its
+[`approx_count_distinct`][duckdb-docs-approx-agg-fns] function. They can't be
+used in pre-aggregations: a pre-aggregation that includes one fails with
+`Distributed approximate distinct count is not supported by this DB`, and so do
+the queries it would serve.
 
-## Pre-Aggregation Build Strategies
+## Pre-aggregation build strategies
 
-<Info>
+DuckDB supports one way to [build pre-aggregations][ref-caching-using-preaggs-build-strats]:
 
-To learn more about pre-aggregation build strategies, [head
-here][ref-caching-using-preaggs-build-strats].
-
-</Info>
-
-| Feature       | Works with read-only mode? | Is default? |
-| ------------- | :------------------------: | :---------: |
-| Batching      |             ❌             |     ✅      |
-| Export Bucket |             -              |      -      |
-
-By default, DuckDB uses a [batching][self-preaggs-batching] strategy to build
-pre-aggregations.
+| Strategy | Works with a read-only user? | Default? |
+| --- | :---: | :---: |
+| Batching | ❌ | ✅ |
+| Export bucket | — | — |
 
 ### Batching
 
-No extra configuration is required to configure batching for DuckDB.
+Cube builds pre-aggregations from DuckDB with batching. It needs no
+configuration.
 
-### Export Bucket
+### Export bucket
 
-DuckDB does not support export buckets.
+DuckDB doesn't support export buckets.
 
 ## SSL
 
-Cube does not require any additional configuration to enable SSL as DuckDB
-connections are made over HTTPS.
+DuckDB runs inside Cube, so `CUBEJS_DB_SSL` doesn't apply. DuckDB reads from object storage over HTTPS unless you set
+`CUBEJS_DB_DUCKDB_S3_USE_SSL` to `false`.
+
+## Limitations
+
+- When `CUBEJS_DB_DUCKDB_SCHEMA` holds a schema name, such as `main`,
+  [generating data model files][ref-generate-data-model] finds no tables,
+  because Cube treats the value as a database name. Leave it unset, or set it to
+  a database name, while you generate the data model.
 
 [duckdb]: https://duckdb.org/
-[duckdb-docs-approx-agg-fns]:
-  https://duckdb.org/docs/sql/aggregates.html#approximate-aggregates
+[duckdb-docs-approx-agg-fns]: https://duckdb.org/docs/stable/sql/functions/aggregates
 [duckdb-docs-s3-import]: https://duckdb.org/docs/guides/import/s3_import
-[link-duckdb-configuration-ref]: https://duckdb.org/docs/sql/configuration.html#configuration-reference
+[link-duckdb-configuration-ref]: https://duckdb.org/docs/stable/configuration/overview
+[link-duckdb-community-extensions]: https://duckdb.org/community_extensions/
 [motherduck]: https://motherduck.com/
-[motherduck-docs-architecture]:
-  https://motherduck.com/docs/architecture-and-capabilities#hybrid-execution
-[motherduck-docs-svc-token]:
-  https://motherduck.com/docs/authenticating-to-motherduck/#authentication-using-a-service-token
+[motherduck-docs-architecture]: https://motherduck.com/docs/concepts/architecture-and-capabilities/
+[motherduck-docs-svc-token]: https://motherduck.com/docs/key-tasks/authenticating-and-connecting-to-motherduck/authenticating-to-motherduck/
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
-[ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
-[self-preaggs-batching]: #batching
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-demo-deployment]: /admin/deployment#demo-deployments
+[ref-generate-data-model]: /docs/data-modeling/data-model-ide#generating-data-model-files
+[ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
+[ref-syntax]: /docs/data-modeling/concepts/syntax#curly-braces-and-escaping

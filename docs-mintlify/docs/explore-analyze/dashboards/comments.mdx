@@ -41,8 +41,7 @@ replies to it.
 ## Opening the panel
 
 Open a published dashboard and click **Comments** in the dashboard header. The
-button shows the number of unresolved threads. Its tooltip reads **Show
-comments** or **Hide comments**.
+button shows the number of unresolved threads.
 
 The panel opens on the right side of the dashboard. Drag its edge to make it
 wider or narrower. Click **Comments** again to close it.
@@ -83,7 +82,15 @@ and a list looks like a list. You never see markdown markers in the box. Every
 comment box has the same toolbar: for a new thread, for a reply, and when you
 edit a comment. The toolbar is dimmed until you click in the box.
 
-{/* TODO: video — formatting a dashboard comment with the toolbar, hotkeys, a link and a mention in bold (GTM-338) */}
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/8C6-zB31qpg"
+  title="Rich text in dashboard comments in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
 
 <Frame>
   <img
@@ -179,6 +186,11 @@ next section.
   />
 </Frame>
 
+A chart that shows an error instead of data has no menu. Its tile has a
+**Comment on this chart** button next to the error instead, so you can tell the
+dashboard's author that the chart is broken. The button shows the number of
+unresolved threads on that chart.
+
 To change which threads the panel shows, use the picker at the top of the panel.
 Choose **All threads** to see every thread on the dashboard, or choose one
 chart. In the list, a thread about a chart shows the chart's name:
@@ -202,10 +214,12 @@ The comment items are the last section of the same
 a title that names the data point, **Drill down** when the measure has drill
 members, and **Copy value**. On a published dashboard with
 [cross-filtering](/docs/explore-analyze/dashboards/cross-filtering) on, it also
-has **Filter dashboard by this point**, between **Copy value** and the comment
-items. On a point inside the chart's own cross-filter, that item reads **Narrow
-filter to this point** and is followed by **Reset this filter**. A point whose
-values are exactly the cross-filter offers **Reset this filter** in its place.
+has **Filter dashboard by this point** (**Filter tab by this point** on a
+chart in a [tab](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs)),
+between **Copy value** and the comment items. On a point inside the chart's
+own cross-filter, that item reads **Narrow filter to this point** and is
+followed by **Reset this filter**. A point whose values are exactly the
+cross-filter offers **Reset this filter** in its place.
 On a published dashboard, a chart with a
 [drill-through](/docs/explore-analyze/dashboards/drill-through) lists its
 **Open in** item first, above the others.
@@ -432,7 +446,7 @@ inbox by then.
 ## Linking to a comment
 
 To share a link to a comment, open its **More actions** (`⋯`) menu and choose
-**Copy link**. Cube copies the link and shows **Link copied**.
+**Copy link**. Cube copies the link.
 
 When someone opens the link, the dashboard opens with the **Comments** panel
 open. The panel switches to the tab that has the comment, scrolls to it, and
@@ -450,10 +464,17 @@ in another browser tab.
 
 ## Permissions
 
-Only the author of a comment can edit or delete it. People who can edit the
-workbook can resolve any thread, and the author of a thread can resolve it too.
-To learn what each access level allows, see
-[Dashboard comments][ref-sharing].
+To start a thread or reply, you need **Can edit** on the dashboard's workbook.
+With **Can view**, you can read threads and add reactions. If your account has
+[access requests](/docs/organize-content/sharing#requesting-edit-access) turned
+on and your [role][ref-roles] can edit, you can ask for **Can edit** with
+**Request access** at the bottom of the panel.
+
+Only the author of a comment can edit or delete it, and only while they have
+**Can edit**. People who can edit the workbook can resolve or re-open any
+thread. The author of a thread can resolve or re-open it, even if their access
+was lowered to **Can view** after they started it. To learn what each access
+level allows, see [Dashboard comments][ref-sharing].
 
 ## Turn comments on or off {#turn-it-on}
 
@@ -474,8 +495,9 @@ account.
   />
 </Frame>
 
-This setting controls comments in the Cube app only. Embedded dashboards have
-their own setting, [**Allow comments on embedded dashboards**][ref-embed-comments].
+This setting controls comments in the Cube app only. An embedded dashboard
+has no comment panel: see [Let viewers comment on a
+dashboard][ref-embed-comments].
 
 When you turn the setting off, the **Comments** button and panel disappear and
 nobody can add comments, replies, or reactions. Cube does not delete existing
@@ -492,3 +514,4 @@ comment that is posted or edited.
 [ref-inbox]: /docs/inbox
 [ref-preferences-notifications]: /docs/preferences#notifications
 [ref-skip-email]: /docs/preferences#skip-email-if-already-read
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions

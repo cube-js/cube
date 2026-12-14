@@ -1,25 +1,32 @@
 ---
 title: Connect to data
 sidebarTitle: Overview
-description: Connect your data warehouse or database to Cube and configure connection settings.
+description: Connect Cube to your data warehouse, database or query engine, and control how Cube queries it.
 mode: wide
 ---
 
-Connect your data warehouse, database, or query engine to Cube. Once connected,
-you can configure multiple data sources, tune concurrency, and set up
-multitenancy.
+Cube queries your data where it lives: in a data warehouse, a database or a
+query engine. Start by connecting a data source. Then you can add more data
+sources, control how many queries Cube runs on each one, trace those queries
+back to API requests, and run them under each user's own credentials.
 
-## Getting started
+## Connect and configure
 
 <CardGroup cols={3}>
   <Card title="Data sources" icon="database" href="/admin/connect-to-data/data-sources">
-    Choose and configure a data warehouse, query engine, or other data source.
+    Pick your data source and set up the connection to it.
   </Card>
   <Card title="Multiple data sources" icon="topology-ring-2" href="/admin/connect-to-data/multiple-data-sources">
-    Connect to multiple databases so different cubes reference different sources.
+    Connect one deployment to several databases, so that each cube reads from its own.
   </Card>
   <Card title="Concurrency" icon="progress-bolt" href="/admin/connect-to-data/concurrency">
-    Optimize query queue settings and control load on your data sources.
+    Control how many queries Cube runs on a data source at once.
+  </Card>
+  <Card title="Query tracing" icon="route" href="/admin/connect-to-data/query-tracing">
+    Find the API request behind a query in your data source's query history.
+  </Card>
+  <Card title="Per-user OAuth (preview)" icon="key" href="/admin/connect-to-data/oauth-authentication">
+    Run each user's queries under their own OAuth identity in the data source.
   </Card>
 </CardGroup>
 
@@ -27,12 +34,12 @@ multitenancy.
 
 <CardGroup cols={3}>
   <Card title="SSL connections" icon="lock" href="/recipes/configuration/using-ssl-connections-to-data-source">
-    Enable TLS to upstream databases with custom CA bundles and client certificates.
+    Connect to a data source over TLS with your own CA bundle and client certificates.
   </Card>
   <Card title="Optimizing data source usage" icon="bolt" href="/recipes/configuration/data-store-cost-saving-guide">
-    Reduce warehouse spend through pre-aggregation strategy and workload-aware settings.
+    Reduce warehouse spend with pre-aggregations and workload-aware settings.
   </Card>
   <Card title="Custom data source per tenant" icon="server" href="/recipes/configuration/multiple-sources-same-schema">
-    Route each tenant to its own database while reusing a single data model.
+    Route each tenant to its own database while reusing one data model.
   </Card>
 </CardGroup>
