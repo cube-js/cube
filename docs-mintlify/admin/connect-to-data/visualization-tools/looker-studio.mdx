@@ -37,6 +37,13 @@ servers, not from your browser, so the host where Cube runs must accept
 connections from the internet on the SQL API port. If a firewall protects it,
 allow the [IP addresses that Google lists for Data Studio][link-ds-ips].
 
+<Warning>
+
+The Cube Core SQL API doesn't support SSL, so the SQL API password and every
+query result cross the internet unencrypted.
+
+</Warning>
+
 ## Create the data source in Data Studio
 
 1. On the Data Studio home page, click **Create**, then **Data source**, and
@@ -61,10 +68,11 @@ allow the [IP addresses that Google lists for Data Studio][link-ds-ips].
    it, choose **Custom query** instead and write the query in the [Postgres
    dialect][ref-sql-dialect] that the SQL API accepts.
 5. In the field list that opens, set the **Default aggregation** of each
-   measure to match its [measure type][ref-aggregate-functions]: **Sum** for
-   `sum` and `count`, **Average** for `avg`, **Count Distinct** for
-   `count_distinct` and `count_distinct_approx`, **Min** for `min`, **Max**
-   for `max`. Leave **Sum** on `number` measures. Data Studio sets **Sum** on
+   measure. Data Studio shows every measure as a **Number** field, so look up
+   the measure's [`type`][ref-measure-type] in your data model and pick the
+   matching aggregation: **Sum** for `sum` and `count`, **Average** for
+   `avg`, **Count Distinct** for `count_distinct` and `count_distinct_approx`,
+   **Min** for `min`, **Max** for `max`. Leave **Sum** on `number` measures. Data Studio sets **Sum** on
    every numeric field, and **Sum** doesn't work on the other measure types:
    see [Troubleshooting](#troubleshooting).
 
@@ -103,7 +111,7 @@ source in Data Studio](#create-the-data-source-in-data-studio).
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
 [ref-sql-dialect]: /reference/core-data-apis/sql-api/query-format#sql-dialect
-[ref-aggregate-functions]: /reference/core-data-apis/sql-api/query-format#aggregate-functions
+[ref-measure-type]: /reference/data-modeling/measures#type
 [ref-query-pushdown]: /reference/core-data-apis/sql-api/query-format#query-pushdown
 [ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
