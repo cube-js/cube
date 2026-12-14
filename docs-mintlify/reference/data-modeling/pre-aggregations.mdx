@@ -1278,12 +1278,12 @@ runs its build range queries against your data source. It runs them again when
 the `refresh_key` of the first or last partition in the build range changes. It
 checks those keys at most once per quarter of
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
-Otherwise, it runs the queries once a day, or once per
+If those keys don't change, it still runs the queries once a day, or once per
 `queryCacheOptions.refreshKeyRenewalThreshold` in
 [`orchestrator_options`](/reference/configuration/config#orchestrator_options)
 if you set it.
 
-For other security contexts or time zones, or if you run no refresh worker,
+For other security contexts or time zones,
 [trigger a build job](/reference/core-data-apis/rest-api/reference#triggering-jobs)
 with `"force": false` in the `selector` for the pre-aggregation at least once
 per `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. Such a job touches the table without

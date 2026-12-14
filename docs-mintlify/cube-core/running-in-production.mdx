@@ -331,7 +331,7 @@ renews the touch of each built partition in the build range. It renews them
 only during a run, and at most once per quarter of the timeout. So keep
 [`scheduled_refresh_timer`](/reference/configuration/config#scheduled_refresh_timer)
 well below the timeout. The worker covers only the security contexts and time zones it
-refreshes. For other ones, or if you run no refresh worker, trigger build jobs
+refreshes. For other ones, trigger build jobs
 as described under
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch).
 
