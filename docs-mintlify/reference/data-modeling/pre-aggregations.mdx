@@ -1271,11 +1271,11 @@ pre-aggregations from being dropped: it touches them for the security contexts
 in [`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts)
 and the time zones in
 [`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones).
-To find these partitions, the refresh worker loads their build ranges, at most
-once per quarter of
+For a partitioned pre-aggregation, the refresh worker loads the build range to
+find these partitions, at most once per quarter of
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
-Each load runs the `refresh_key` queries of the first and last partition. It
-reuses the cached build range for a day, or for
+Each load runs the `refresh_key` queries of the first and last partition. The
+refresh worker reuses the cached build range for a day, or for
 `queryCacheOptions.refreshKeyRenewalThreshold` in
 [`orchestrator_options`](/reference/configuration/config#orchestrator_options)
 when you set it. When the result of either `refresh_key` query changes, it
