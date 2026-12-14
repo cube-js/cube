@@ -7,12 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChartRendererStateProvider } from '../components/QueryTabs/ChartRendererStateProvider';
 import { QueryTabsRenderer } from '../components/PlaygroundQueryBuilder/QueryBuilderContainer';
 
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
 const setRollupDesignerQuery = vi.fn();
+const onContainerQueryChange = vi.fn();
 
 type QueryChangeHandler = (data: { query: Query }) => void;
 
-// Each mounted QueryBuilder registers its onQueryChange under the first measure
-// of its tab's query, so a test can emit changes from a given tab's builder.
+// Builders register under the first measure of their tab's query
 const queryChangeHandlers = new Map<string, QueryChangeHandler>();
 
 function emitQueryChange(tabMeasure: string, query: Query) {
@@ -54,7 +56,6 @@ describe('QueryTabsRenderer', () => {
   let root: Root;
 
   beforeEach(() => {
-    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     window.localStorage.setItem(
       'queryTabs',
       JSON.stringify({
@@ -75,6 +76,7 @@ describe('QueryTabsRenderer', () => {
     container.remove();
     window.localStorage.clear();
     setRollupDesignerQuery.mockReset();
+    onContainerQueryChange.mockReset();
     queryChangeHandlers.clear();
   });
 
@@ -88,6 +90,7 @@ describe('QueryTabsRenderer', () => {
               token="token"
               securityContextToken={null}
               onSecurityContextModalOpen={() => undefined}
+              onQueryChange={onContainerQueryChange}
             />
           </ChartRendererStateProvider>
         </MemoryRouter>
@@ -116,7 +119,7 @@ describe('QueryTabsRenderer', () => {
     expect(setRollupDesignerQuery).toHaveBeenLastCalledWith(builtQuery);
   });
 
-  it('ignores query changes from the builder of an inactive tab', () => {
+  it('keeps changes from the builder of an inactive tab in that tab', () => {
     renderQueryTabs();
     openTab('Query 2');
 
@@ -125,9 +128,18 @@ describe('QueryTabsRenderer', () => {
     // The first tab's builder stays mounted after the switch
     emitQueryChange('orders.count', builtQuery);
     expect(setRollupDesignerQuery).toHaveBeenLastCalledWith(secondTabQuery);
+    expect(onContainerQueryChange).not.toHaveBeenCalled();
+    expect(JSON.parse(window.localStorage.getItem('queryTabs')!)).toEqual({
+      activeId: '2',
+      tabs: [
+        { id: '1', query: builtQuery },
+        { id: '2', query: secondTabQuery },
+      ],
+    });
 
     const builtOnSecondTab: Query = { ...secondTabQuery, dimensions: ['line_items.status'] };
     emitQueryChange('line_items.count', builtOnSecondTab);
     expect(setRollupDesignerQuery).toHaveBeenLastCalledWith(builtOnSecondTab);
+    expect(onContainerQueryChange).toHaveBeenLastCalledWith({ query: builtOnSecondTab });
   });
 });
