@@ -1266,12 +1266,23 @@ other ways:
 - You trigger its builds through the
   [Orchestration API](/reference/orchestration-api).
 
-When you use the Orchestration API, [trigger a build
-job](/reference/core-data-apis/rest-api/reference#triggering-jobs) with
-`"force": false` in the `selector` for the pre-aggregation at least once per
+A refresh worker keeps the built partitions of `scheduled_refresh: false`
+pre-aggregations from being dropped: it touches them for the security contexts
+in [`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts)
+and the time zones in
+[`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones).
+To find these partitions, it loads their build ranges on a refresh run, at most
+once per quarter of
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
-Such a job touches the table without rebuilding it when the table is current.
-By default, Cube drops a table that nothing touched within that timeout (see
+Each load runs the `refresh_key` queries of the first and last partition, and
+runs the build range queries again when those `refresh_key` values have changed.
+
+For other security contexts or time zones, or if you run no refresh worker,
+[trigger a build job](/reference/core-data-apis/rest-api/reference#triggering-jobs)
+with `"force": false` in the `selector` for the pre-aggregation at least once
+per `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. Such a job touches the table without
+rebuilding it when the table is current. By default, Cube drops a table that
+nothing touched within that timeout (see
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch)).
 
 <CodeGroup>

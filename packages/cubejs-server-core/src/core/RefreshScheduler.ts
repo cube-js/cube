@@ -7,6 +7,7 @@ import { pausePromise, Required } from '@cubejs-backend/shared';
 import type { PreAggregationInfo } from '@cubejs-backend/schema-compiler';
 import type { NormalizedQuery } from '@cubejs-backend/api-gateway';
 import {
+  ContinueWaitError,
   PreAggregationDescription,
   PreAggregationPartitionRangeLoader,
   PreAggregationVersionStatus,
@@ -69,6 +70,12 @@ type RefreshQueries = {
 
 /** A pass's refresh queries by pre-aggregation and time zone, kept for the refresh group step */
 type RefreshQueriesCache = { [key: string]: Promise<RefreshQueries> };
+
+/** Caches the refresh and touch flows of a run share, so each expands partitions and lists tables once */
+type ScheduledRefreshCaches = {
+  queriesCache: RefreshQueriesCache,
+  preAggregationsLoadCacheByDataSource: Record<string, any>,
+};
 
 const REFRESH_SQL_FIELDS = ['refreshKey', 'refreshRangeStart', 'refreshRangeEnd'] as const;
 
@@ -409,13 +416,25 @@ export class RefreshScheduler {
 
     try {
       const compilerApi = await this.serverCore.getCompilerApi(context);
+      const caches: ScheduledRefreshCaches = {
+        queriesCache: this.refreshQueriesCacheFor(context, queryingOptions),
+        preAggregationsLoadCacheByDataSource: {},
+      };
       if (queryingOptions.preAggregationsWarmup) {
-        await this.refreshPreAggregations(context, compilerApi, queryingOptions);
+        await this.refreshPreAggregations(context, compilerApi, queryingOptions, caches);
       } else {
-        await Promise.all([
-          this.refreshCubesRefreshKey(context, compilerApi, queryingOptions),
-          this.refreshPreAggregations(context, compilerApi, queryingOptions)
-        ]);
+        // Never throws, so awaiting it can't hide a refresh error. A run that stops at `Continue wait`
+        // still ends only once its touch does, so the next run doesn't overlap it.
+        const touch = this.touchPreAggregationPartitionsIfDue(context, compilerApi, queryingOptions, caches);
+
+        try {
+          await Promise.all([
+            this.refreshCubesRefreshKey(context, compilerApi, queryingOptions),
+            this.refreshPreAggregations(context, compilerApi, queryingOptions, caches)
+          ]);
+        } finally {
+          await touch;
+        }
       }
       await this.forceReconcile(context, compilerApi);
       return {
@@ -435,6 +454,131 @@ export class RefreshScheduler {
       }
     }
     return { finished: false };
+  }
+
+  /**
+   * Runs `touchPreAggregationPartitions` at most once per touch pass interval of this data model, security context,
+   * time zones and worker split: touches only have to land before they expire, not on every run. Never throws.
+   */
+  protected async touchPreAggregationPartitionsIfDue(
+    context: RequestContext,
+    compilerApi: CompilerApi,
+    queryingOptions: ScheduledRefreshQueryingOptions,
+    caches: ScheduledRefreshCaches
+  ): Promise<void> {
+    try {
+      const orchestratorApi = await this.serverCore.getOrchestratorApi(context);
+      const preAggsInstance = orchestratorApi.getQueryOrchestrator().getPreAggregations();
+      // Touches only keep tables from being dropped when this is on
+      if (!preAggsInstance.dropPreAggregationsWithoutTouch) {
+        return;
+      }
+
+      const { concurrency, workerIndices } = queryingOptions;
+      // A worker that covers every index touches everything, whatever its concurrency: only a split narrows it
+      const split = R.range(0, concurrency).every(index => workerIndices.includes(index))
+        ? null
+        : { concurrency, workerIndices };
+      // Workers on other data model versions sharing this cache store keep their own passes
+      const scope = crypto.createHash('md5').update(JSON.stringify({
+        dataModelHash: await compilerApi.dataModelHash({ requestId: context.requestId }),
+        securityContext: context.securityContext,
+        timezones: queryingOptions.timezones,
+        split,
+      })).digest('hex');
+      if (!(await preAggsInstance.isTouchPassDue(scope))) {
+        return;
+      }
+
+      // A pass still waiting for partitions is retried on the next run instead of the next interval, and the retry
+      // skips what it already touched. Touches older than an interval may be due again, so its progress expires.
+      let touched = this.pendingTouchPasses.get(scope);
+      if (!touched) {
+        touched = new Set();
+        this.pendingTouchPasses.set(scope, touched, { ttl: preAggsInstance.touchPassInterval() * 1000 });
+      }
+      if (await this.touchPreAggregationPartitions(context, compilerApi, queryingOptions, caches, touched)) {
+        this.pendingTouchPasses.delete(scope);
+        await preAggsInstance.touchPassCompleted(scope);
+      }
+    } catch (e: any) {
+      this.logTouchError(context, e);
+    }
+  }
+
+  protected logTouchError(context: RequestContext, e: any) {
+    this.serverCore.logger('Refresh Scheduler Touch Error', {
+      error: e?.stack || e?.error || String(e),
+      securityContext: context.securityContext,
+      requestId: context.requestId
+    });
+  }
+
+  /**
+   * Touches the built partitions of every rollup/originalSql pre-aggregation, `scheduledRefresh: false` included.
+   * False only while one waits for its partitions (`Continue wait`): other errors are logged and count as complete.
+   */
+  protected async touchPreAggregationPartitions(
+    context: RequestContext,
+    compilerApi: CompilerApi,
+    queryingOptions: ScheduledRefreshQueryingOptions,
+    { queriesCache, preAggregationsLoadCacheByDataSource }: ScheduledRefreshCaches = {
+      queriesCache: {},
+      preAggregationsLoadCacheByDataSource: {},
+    },
+    touched: Set<string> = new Set()
+  ): Promise<boolean> {
+    let complete = true;
+    const logError = (e: any) => {
+      // Only a pending build range or table list is retried on the next run: other errors wait for the next
+      // interval. Orchestrator API calls turn `ContinueWaitError` into `{ error }`, direct calls don't.
+      if (e instanceof ContinueWaitError || e?.error === 'Continue wait') {
+        complete = false;
+      } else {
+        this.logTouchError(context, e);
+      }
+    };
+
+    try {
+      const orchestratorApi = await this.serverCore.getOrchestratorApi(context);
+      const preAggsInstance = orchestratorApi.getQueryOrchestrator().getPreAggregations();
+      const { concurrency, workerIndices } = queryingOptions;
+      // Only these have tables of their own: see `baseQueryForPreAggregation`. Workers that split
+      // the refresh by `workerIndices` split the touch by pre-aggregation too.
+      const preAggregations = (await compilerApi.preAggregations())
+        .filter(p => p.preAggregation?.type === 'rollup' || p.preAggregation?.type === 'originalSql')
+        .filter(p => workerIndices.includes(
+          crypto.createHash('md5').update(p.id).digest().readUInt32BE(0) % concurrency
+        ));
+      // Expanding partitions may run build range queries: don't enqueue them all at once
+      const limit = pLimit(concurrency);
+
+      await Promise.all(preAggregations.flatMap(
+        preAggregation => queryingOptions.timezones.map(timezone => limit(async () => {
+          const touchedKey = JSON.stringify([preAggregation.id, timezone]);
+          // Each pending build range query holds its expansion for the queue's continue wait timeout, and the run
+          // waits for the pass: once one is pending, leave the rest to the retry instead of waiting for each
+          if (!complete || touched.has(touchedKey)) {
+            return;
+          }
+
+          try {
+            const refreshQueries = await this.cachedRefreshQueries(
+              context, compilerApi, preAggregation, { ...queryingOptions, timezone }, queriesCache
+            );
+            // The dependencies' partitions, then its own: chains would repeat the dependencies for each partition
+            const partitions = R.uniqBy(p => p.tableName, refreshQueries.groupedPartitions.flat());
+            await preAggsInstance.touchPartitions(partitions, context.requestId, preAggregationsLoadCacheByDataSource);
+            touched.add(touchedKey);
+          } catch (e: any) {
+            logError(e);
+          }
+        }))
+      ));
+    } catch (e: any) {
+      logError(e);
+    }
+    return complete;
   }
 
   /**
@@ -795,6 +939,9 @@ export class RefreshScheduler {
   // How many times a check after build jobs runs before it gives up on a group that fails
   protected refreshGroupJobAttempts = 3;
 
+  // Pre-aggregation and time zone pairs that a touch pass still waiting for partitions already touched, by scope
+  protected readonly pendingTouchPasses = new LRUCache<string, Set<string>>({ max: 1000 });
+
   // Kept with the stored iterators, so the refresh group step reuses the partitions they expanded
   protected refreshQueriesCaches = new WeakMap<object, Map<string, RefreshQueriesCache>>();
 
@@ -819,16 +966,21 @@ export class RefreshScheduler {
   protected async refreshPreAggregations(
     context: RequestContext,
     compilerApi: CompilerApi,
-    queryingOptions: ScheduledRefreshQueryingOptions
+    queryingOptions: ScheduledRefreshQueryingOptions,
+    { queriesCache, preAggregationsLoadCacheByDataSource }: ScheduledRefreshCaches = {
+      queriesCache: this.refreshQueriesCacheFor(context, queryingOptions),
+      preAggregationsLoadCacheByDataSource: {},
+    }
   ) {
     const orchestratorApi = await this.serverCore.getOrchestratorApi(context);
     await orchestratorApi.markRefreshActive();
 
-    const queriesCache = this.refreshQueriesCacheFor(context, queryingOptions);
     let endReached = false;
 
     try {
-      await this.refreshPreAggregationsWithWorkers(context, compilerApi, queryingOptions, queriesCache);
+      await this.refreshPreAggregationsWithWorkers(
+        context, compilerApi, queryingOptions, queriesCache, preAggregationsLoadCacheByDataSource
+      );
       endReached = true;
     } finally {
       // Workers split the partitions but each one checks every partition of a group, so one does it
@@ -856,10 +1008,10 @@ export class RefreshScheduler {
     compilerApi: CompilerApi,
     queryingOptions: ScheduledRefreshQueryingOptions,
     queriesCache: RefreshQueriesCache,
+    preAggregationsLoadCacheByDataSource: Record<string, any> = {},
   ) {
     const { securityContext } = context;
     const { queryIteratorState, concurrency, workerIndices } = queryingOptions;
-    const preAggregationsLoadCacheByDataSource = {};
     await Promise.all(R.range(0, concurrency)
       .filter(workerIndex => workerIndices.indexOf(workerIndex) !== -1)
       .map(async workerIndex => {

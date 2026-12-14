@@ -1197,8 +1197,12 @@ export class PreAggregations {
     await this.queryCache.getCacheDriver().remove(this.tablesUsedRedisKey(tableName));
   }
 
-  public async updateLastTouch(tableName: string): Promise<void> {
-    if (this.touchCache.has(tableName)) {
+  /**
+   * @param force write the touch even when this process touched the table within `touchCache`'s max age, which can
+   * outlast the interval of a caller that has to renew the touch before it expires
+   */
+  public async updateLastTouch(tableName: string, force = false): Promise<void> {
+    if (!force && this.touchCache.has(tableName)) {
       return;
     }
 
@@ -1215,6 +1219,66 @@ export class PreAggregations {
 
       throw e;
     }
+  }
+
+  /**
+   * Touches the table each partition is served from: the latest one with its current structure version.
+   * Partitions that aren't built yet are skipped.
+   */
+  public async touchPartitions(
+    partitions: PreAggregationDescription[],
+    requestId: string,
+    loadCacheByDataSource: Record<string, PreAggregationLoadCache> = {},
+    concurrency: number = 10,
+  ): Promise<void> {
+    const loadCache = (dataSource: string, preAggregationsSchema: string) => {
+      const key = `${dataSource}_${preAggregationsSchema}`;
+      if (!loadCacheByDataSource[key]) {
+        loadCacheByDataSource[key] = new PreAggregationLoadCache(
+          () => this.driverFactory(dataSource, true),
+          this.queryCache,
+          this,
+          { requestId, dataSource }
+        );
+      }
+      return loadCacheByDataSource[key];
+    };
+
+    const touchPartition = async (partition: PreAggregationDescription): Promise<void> => {
+      const dataSource = partition.dataSource || 'default';
+      const { byStructure } = await loadCache(dataSource, partition.preAggregationsSchema).getVersionEntries(partition);
+      const versionEntry = byStructure[`${partition.tableName}_${getStructureVersion(partition)}`];
+      if (versionEntry) {
+        // A pass runs every quarter of the touch timeout, sooner than `touchCache` may expire
+        await this.updateLastTouch(PreAggregations.targetTableName(versionEntry), true);
+      }
+    };
+
+    // Each partition is a forced cache store write: don't send them all at once
+    for (const batch of R.splitEvery(concurrency, partitions)) {
+      await Promise.all(batch.map(touchPartition));
+    }
+  }
+
+  protected touchPassRedisKey(scope: string): string {
+    return this.queryCache.getKey('SQL_PRE_AGGREGATIONS_TOUCH_PASS', scope);
+  }
+
+  /** Whether the scope's last complete touch pass is old enough to run another one */
+  public async isTouchPassDue(scope: string): Promise<boolean> {
+    return !(await this.queryCache.getCacheDriver().get(this.touchPassRedisKey(scope)));
+  }
+
+  /**
+   * Seconds between complete touch passes of a scope: a quarter of the touch timeout, so a table only these
+   * passes touch is touched again before it expires
+   */
+  public touchPassInterval(): number {
+    return Math.max(1, Math.floor(this.touchTablePersistTime / 4));
+  }
+
+  public async touchPassCompleted(scope: string): Promise<void> {
+    await this.queryCache.getCacheDriver().set(this.touchPassRedisKey(scope), new Date().getTime(), this.touchPassInterval());
   }
 
   public async tablesTouched() {
