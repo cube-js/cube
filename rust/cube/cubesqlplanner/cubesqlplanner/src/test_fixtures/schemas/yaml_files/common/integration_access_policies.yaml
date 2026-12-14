@@ -93,6 +93,13 @@ cubes:
                 - count
             dimensions:
                 - item_count
+          - name: customers_by_item_count
+            type: rollup
+            measures:
+                - customers.count
+            dimensions:
+                - item_count
+                - customers.tier
       access_policy:
           - group: eu
             row_level:

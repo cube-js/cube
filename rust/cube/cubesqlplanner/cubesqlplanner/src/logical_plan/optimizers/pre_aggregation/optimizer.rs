@@ -187,6 +187,28 @@ impl PreAggregationOptimizer {
         }
     }
 
+    // The rollup applies the read filter of the keys in their stead, but not
+    // those of the subqueries the keys and values are computed from.
+    fn reads_restricted_dimensions(
+        &self,
+        root: &RootQuery,
+        agg: &AggregateMultipliedSubquery,
+    ) -> bool {
+        let reads_restricted_input = agg
+            .dimension_inputs
+            .iter()
+            .any(|input| self.restricted_inputs.contains(&input.subquery.id()));
+        let inputs = std::iter::once(agg.keys.id())
+            .chain(agg.measure_values.iter().map(|values| values.id()))
+            .collect::<HashSet<_>>();
+        reads_restricted_input
+            || root
+                .subqueries()
+                .iter()
+                .filter(|subquery| inputs.contains(&subquery.id))
+                .any(|subquery| Self::reads_any(&subquery.as_plan_node(), &self.restricted_inputs))
+    }
+
     fn reads_any(node: &PlanNode, inputs: &HashSet<InputId>) -> bool {
         let mut referenced = HashSet::new();
         collect_subquery_refs(node, &mut referenced);
@@ -561,7 +583,9 @@ impl PreAggregationOptimizer {
                         SubqueryBody::AggregateMultipliedSubquery(agg) => {
                             // Hoisted out of a multi-stage leaf, it renders under that
                             // leaf's evaluation, so the root filter does not describe it.
-                            if agg.evaluation_context.is_some() {
+                            if agg.evaluation_context.is_some()
+                                || self.reads_restricted_dimensions(root, agg)
+                            {
                                 has_unrewritten_leaf = true;
                                 NodeRewriteResult::stop()
                             } else if let Some(rewritten) = self.try_rewrite_schema_and_filter(
