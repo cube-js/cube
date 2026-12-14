@@ -1,0 +1,10 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/multi_stage/filter_directive.rs
+assertion_line: 833
+expression: result
+---
+orders__status | orders__total_amount | orders__amount_keep_only_status
+---------------+----------------------+--------------------------------
+cancelled      | 100.00               | 200.00                         
+completed      | 1400.00              | 1400.00                        
+pending        | 180.00               | 650.00
