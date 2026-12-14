@@ -9,8 +9,8 @@ info:
 servers:
   - url: https://{deployment}.{region}.cubecloudapp.dev/cubejs-api
     description: >-
-      Cube Cloud deployment REST API. The host includes your deployment slug and region; copy the
-      exact URL from your deployment's API settings. The /cubejs-api base path is configurable.
+      Cube Cloud deployment REST (JSON) API. Copy the Endpoint from the REST API tab of Settings →
+      API credentials and drop its trailing /v1. The /cubejs-api base path is configurable.
     variables:
       deployment:
         default: your-deployment

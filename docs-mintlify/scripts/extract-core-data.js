@@ -223,10 +223,7 @@ for (const [key, val] of Object.entries(collected)) {
   for (const m of METHODS) {
     if (!val[m]) continue;
     val[m].tags = [TAG];
-    // The data API takes a JWT or a personal Core Data API token in the
-    // Authorization header, alone or after a "Bearer" prefix: the gateway keeps
-    // the part after the first space. Pin each operation to the apiToken scheme
-    // instead of the http-bearer scheme the upstream spec declares.
+    // Pin to apiToken, not the upstream http-bearer scheme: the gateway also accepts the token without a Bearer prefix.
     val[m].security = [{ apiToken: [] }];
     const override = SUMMARY_OVERRIDES[`${m.toUpperCase()} ${key}`];
     if (override) val[m].summary = override;
@@ -302,8 +299,8 @@ const out = {
     {
       url: 'https://{deployment}.{region}.cubecloudapp.dev/cubejs-api',
       description:
-        'Cube Cloud deployment REST API. The host includes your deployment slug and ' +
-        'region; copy the exact URL from your deployment\'s API settings. The ' +
+        'Cube Cloud deployment REST (JSON) API. Copy the Endpoint from the REST API ' +
+        'tab of Settings → API credentials and drop its trailing /v1. The ' +
         '/cubejs-api base path is configurable.',
       variables: {
         deployment: { default: 'your-deployment', description: 'Your Cube Cloud deployment slug' },
