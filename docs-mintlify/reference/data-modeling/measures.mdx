@@ -866,8 +866,8 @@ filter of the query: see [share of total][ref-share-of-total].
 
 | Key | Description |
 |---|---|
-| `exclude` | Members whose filters the inner stage drops, together with any `or` group that holds one of them. |
-| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters, and any `or` group that holds one of those. |
+| `exclude` | Members whose filters the inner stage drops, together with any `or` group that has one of them as a branch. |
+| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters, and any `or` group that has one of those as a branch. |
 | `include` | Filters that the inner stage adds, whatever the query filters by. |
 | `mode` | How the change combines with the filters of a multi-stage measure that references this one: `relative`, the default, or `fixed`. |
 

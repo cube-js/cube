@@ -1387,8 +1387,8 @@ It needs the dimension's [`sql`](#sql): a dimension with `case` can't have it.
 
 | Key | Description |
 |---|---|
-| `exclude` | Members whose filters the inner stage drops, together with any `or` group that holds one of them. |
-| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters, and any `or` group that holds one of those. |
+| `exclude` | Members whose filters the inner stage drops, together with any `or` group that has one of them as a branch. |
+| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters, and any `or` group that has one of those as a branch. |
 | `include` | Filters that the inner stage adds, whatever the query filters by. |
 
 `exclude` and `keep_only` take dimensions and segments of the cube. They can't be
