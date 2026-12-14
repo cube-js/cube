@@ -21,8 +21,9 @@ describe('FrontendIntegrationsPage', () => {
   beforeAll(() => {
     // antd needs matchMedia, and rc-table getComputedStyle with a pseudo-element, which jsdom lacks
     const getComputedStyle = window.getComputedStyle.bind(window);
-    window.getComputedStyle = (elt: Element) => getComputedStyle(elt);
-    window.matchMedia = window.matchMedia || ((query: string) => ({
+
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((elt: Element) => getComputedStyle(elt));
+    vi.stubGlobal('matchMedia', (query: string) => ({
       matches: false,
       media: query,
       onchange: null,
@@ -31,7 +32,12 @@ describe('FrontendIntegrationsPage', () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
       dispatchEvent: () => false,
-    })) as any;
+    }));
+  });
+
+  afterAll(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   beforeEach(() => {

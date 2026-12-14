@@ -8,14 +8,7 @@ import {
   useLivePreviewContext,
   useSecurityContext,
 } from '../../hooks';
-import { getPlaygroundEndpoints } from '../../shared/api-endpoints';
-
-export function buildApiUrl(
-  apiUrl: string,
-  basePath: string = '/cubejs-api'
-): string {
-  return `${apiUrl}${basePath}/v1`;
-}
+import { buildApiUrl, getPlaygroundEndpoints } from '../../shared/api-endpoints';
 
 export function ExplorePage() {
   const { push } = useHistory();

@@ -119,7 +119,7 @@ describe('getPlaygroundEndpoints', () => {
       apiUrl: 'https://cube.example.com:8443/dev/api/v1',
       restUrl: 'https://cube.example.com:8443/dev/api/v1/load',
       graphqlUrl: 'https://cube.example.com:8443/dev/api/graphql',
-      wsUrl: 'wss://cube.example.com:8443/',
+      wsUrl: 'wss://cube.example.com:8443/dev/',
     });
   });
 });

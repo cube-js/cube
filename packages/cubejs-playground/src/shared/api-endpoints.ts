@@ -1,14 +1,20 @@
+export function buildApiUrl(apiUrl: string, basePath: string = '/cubejs-api'): string {
+  return `${apiUrl}${basePath}/v1`;
+}
+
 /**
- * The Cube API endpoints of the server that serves the Playground at `pageUrl`.
+ * Keeps the page path, so a Playground behind a proxy at /dev/ gets /dev/cubejs-api;
+ * drops the hash route.
  */
 export function getPlaygroundEndpoints(pageUrl: string, basePath: string = '/cubejs-api') {
   const url = new URL(pageUrl);
-  const apiBase = `${url.origin}${url.pathname.replace(/\/$/, '')}${basePath}`;
+  const serverUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}`;
+  const apiUrl = buildApiUrl(serverUrl, basePath);
 
   return {
-    apiUrl: `${apiBase}/v1`,
-    restUrl: `${apiBase}/v1/load`,
-    graphqlUrl: `${apiBase}/graphql`,
-    wsUrl: `${url.protocol === 'https:' ? 'wss' : 'ws'}://${url.host}/`,
+    apiUrl,
+    restUrl: `${apiUrl}/load`,
+    graphqlUrl: `${serverUrl}${basePath}/graphql`,
+    wsUrl: `${url.protocol === 'https:' ? 'wss' : 'ws'}://${url.host}${url.pathname}`,
   };
 }
