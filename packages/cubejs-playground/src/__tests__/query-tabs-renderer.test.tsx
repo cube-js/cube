@@ -1,0 +1,133 @@
+import type { Query } from '@cubejs-client/core';
+import { act } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ChartRendererStateProvider } from '../components/QueryTabs/ChartRendererStateProvider';
+import { QueryTabsRenderer } from '../components/PlaygroundQueryBuilder/QueryBuilderContainer';
+
+const setRollupDesignerQuery = vi.fn();
+
+type QueryChangeHandler = (data: { query: Query }) => void;
+
+// Each mounted QueryBuilder registers its onQueryChange under the first measure
+// of its tab's query, so a test can emit changes from a given tab's builder.
+const queryChangeHandlers = new Map<string, QueryChangeHandler>();
+
+function emitQueryChange(tabMeasure: string, query: Query) {
+  const handler = queryChangeHandlers.get(tabMeasure);
+  expect(handler).toBeDefined();
+  act(() => handler!({ query }));
+}
+
+vi.mock('../rollup-designer', () => ({
+  RollupDesignerContext: ({ children }: { children: unknown }) => children,
+  useRollupDesignerContext: () => ({
+    setQuery: setRollupDesignerQuery,
+    toggleModal: vi.fn(),
+    isLoading: false,
+  }),
+}));
+
+vi.mock('../QueryBuilderV2/index', () => ({
+  QueryBuilder: ({ defaultQuery, onQueryChange }: {
+    defaultQuery: Query;
+    onQueryChange: QueryChangeHandler;
+  }) => {
+    queryChangeHandlers.set(defaultQuery.measures![0], onQueryChange);
+    return null;
+  },
+}));
+
+vi.mock('../components/Vizard/Vizard', () => ({ default: () => null }));
+
+const firstTabQuery: Query = { measures: ['orders.count'] };
+const secondTabQuery: Query = { measures: ['line_items.count'] };
+const builtQuery: Query = {
+  measures: ['orders.count'],
+  dimensions: ['orders.status'],
+};
+
+describe('QueryTabsRenderer', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    window.localStorage.setItem(
+      'queryTabs',
+      JSON.stringify({
+        activeId: '1',
+        tabs: [
+          { id: '1', query: firstTabQuery },
+          { id: '2', query: secondTabQuery },
+        ],
+      })
+    );
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    window.localStorage.clear();
+    setRollupDesignerQuery.mockReset();
+    queryChangeHandlers.clear();
+  });
+
+  function renderQueryTabs() {
+    act(() => {
+      root.render(
+        <MemoryRouter>
+          <ChartRendererStateProvider>
+            <QueryTabsRenderer
+              apiUrl="http://localhost:4000/cubejs-api/v1"
+              token="token"
+              securityContextToken={null}
+              onSecurityContextModalOpen={() => undefined}
+            />
+          </ChartRendererStateProvider>
+        </MemoryRouter>
+      );
+    });
+  }
+
+  function openTab(name: string) {
+    const tab = [...container.querySelectorAll('[role="tab"]')].find(
+      (element) => element.textContent === name
+    );
+    expect(tab).toBeDefined();
+    act(() => {
+      tab!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+  }
+
+  it('passes a query built after the tab opened to the Rollup Designer', () => {
+    renderQueryTabs();
+
+    // Opening the tab hands its saved query to the designer
+    expect(setRollupDesignerQuery).toHaveBeenLastCalledWith(firstTabQuery);
+
+    emitQueryChange('orders.count', builtQuery);
+
+    expect(setRollupDesignerQuery).toHaveBeenLastCalledWith(builtQuery);
+  });
+
+  it('ignores query changes from the builder of an inactive tab', () => {
+    renderQueryTabs();
+    openTab('Query 2');
+
+    expect(setRollupDesignerQuery).toHaveBeenLastCalledWith(secondTabQuery);
+
+    // The first tab's builder stays mounted after the switch
+    emitQueryChange('orders.count', builtQuery);
+    expect(setRollupDesignerQuery).toHaveBeenLastCalledWith(secondTabQuery);
+
+    const builtOnSecondTab: Query = { ...secondTabQuery, dimensions: ['line_items.status'] };
+    emitQueryChange('line_items.count', builtOnSecondTab);
+    expect(setRollupDesignerQuery).toHaveBeenLastCalledWith(builtOnSecondTab);
+  });
+});

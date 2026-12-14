@@ -1,7 +1,7 @@
 import { LockIcon, ThunderboltIcon, Panel, Space, Button } from '@cube-dev/ui-kit';
 import { CubeProvider } from '@cubejs-client/react';
 import { Card } from 'antd';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import styled from 'styled-components';
 
@@ -121,7 +121,7 @@ type QueryTabsRendererProps = {
 >
   & Pick<QueryTabsProps, 'onTabChange'>;
 
-function QueryTabsRenderer({
+export function QueryTabsRenderer({
   apiUrl,
   token,
   onQueryChange,
@@ -132,6 +132,7 @@ function QueryTabsRenderer({
   const { location } = useHistory();
   const { setQuery, toggleModal, isLoading } = useRollupDesignerContext();
   const { isAddRollupButtonVisible } = useCloud();
+  const activeTabId = useRef<string | null>(null);
 
   const params = new URLSearchParams(location.search);
   const query = JSON.parse(params.get('query') || 'null');
@@ -167,6 +168,7 @@ function QueryTabsRenderer({
       )}
       onTabChange={(tab) => {
         props.onTabChange?.(tab);
+        activeTabId.current = tab.id;
         setQuery(tab.query);
       }}
     >
@@ -184,6 +186,11 @@ function QueryTabsRenderer({
             onSchemaChange={props.onSchemaChange}
             onQueryChange={(data) => {
               saveTab(data);
+              // The Rollup Designer opens with the query on screen. Builders of
+              // inactive tabs stay mounted and can report changes too, so skip them.
+              if (id === activeTabId.current) {
+                setQuery(data.query);
+              }
               onQueryChange?.(data);
             }}
           />
