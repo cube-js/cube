@@ -12,6 +12,7 @@ import {
   PreAggregationPartitionRangeLoader,
   PreAggregationVersionStatus,
   PreAggregations,
+  PreAggregationLoadCache,
   QueuePriority,
   RefreshGroupDescription,
   RefreshGroupMember,
@@ -74,7 +75,7 @@ type RefreshQueriesCache = { [key: string]: Promise<RefreshQueries> };
 /** Caches the refresh and touch flows of a run share, so each expands partitions and lists tables once */
 type ScheduledRefreshCaches = {
   queriesCache: RefreshQueriesCache,
-  preAggregationsLoadCacheByDataSource: Record<string, any>,
+  preAggregationsLoadCacheByDataSource: Record<string, PreAggregationLoadCache>,
 };
 
 const REFRESH_SQL_FIELDS = ['refreshKey', 'refreshRangeStart', 'refreshRangeEnd'] as const;
@@ -1008,7 +1009,7 @@ export class RefreshScheduler {
     compilerApi: CompilerApi,
     queryingOptions: ScheduledRefreshQueryingOptions,
     queriesCache: RefreshQueriesCache,
-    preAggregationsLoadCacheByDataSource: Record<string, any> = {},
+    preAggregationsLoadCacheByDataSource: Record<string, PreAggregationLoadCache> = {},
   ) {
     const { securityContext } = context;
     const { queryIteratorState, concurrency, workerIndices } = queryingOptions;
