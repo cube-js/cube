@@ -3,6 +3,7 @@ mod distributed_partial_aggregate;
 pub mod flatten_union;
 mod inline_aggregate_rewriter;
 pub mod is_not_distinct_from_join_keys;
+mod nested_aggregate_pushdown;
 pub mod prune_union_columns;
 pub mod rewrite_plan;
 pub mod rolling_optimizer;
@@ -16,6 +17,7 @@ use crate::queryplanner::optimizations::distributed_partial_aggregate::{
     push_worker_sort_and_limit, replace_suboptimal_merge_sorts,
 };
 use crate::queryplanner::optimizations::inline_aggregate_rewriter::replace_with_inline_aggregate;
+use crate::queryplanner::optimizations::nested_aggregate_pushdown::push_nested_aggregate_to_workers;
 use crate::queryplanner::planning::CubeExtensionPlanner;
 use crate::queryplanner::pretty_printers::{pp_phys_plan_ext, PPOptions};
 use crate::queryplanner::rolling::RollingWindowPlanner;
@@ -89,6 +91,10 @@ impl CubeQueryPlanner {
             group_by_limit_per_partition,
         }
     }
+
+    pub fn planning_flags(&self) -> PlanningFlags {
+        self.planning_flags
+    }
 }
 
 impl Debug for CubeQueryPlanner {
@@ -131,16 +137,19 @@ impl QueryPlanner for CubeQueryPlanner {
 pub struct PreOptimizeRule {
     push_partial_aggregate_below_merge: bool,
     coalesce_under_hash_aggregate: bool,
+    nested_aggregate_pushdown: bool,
 }
 
 impl PreOptimizeRule {
     pub fn new(
         push_partial_aggregate_below_merge: bool,
         coalesce_under_hash_aggregate: bool,
+        nested_aggregate_pushdown: bool,
     ) -> Self {
         Self {
             push_partial_aggregate_below_merge,
             coalesce_under_hash_aggregate,
+            nested_aggregate_pushdown,
         }
     }
 }
@@ -155,6 +164,7 @@ impl PhysicalOptimizerRule for PreOptimizeRule {
             plan,
             self.push_partial_aggregate_below_merge,
             self.coalesce_under_hash_aggregate,
+            self.nested_aggregate_pushdown,
         )
     }
 
@@ -171,8 +181,14 @@ fn pre_optimize_physical_plan(
     p: Arc<dyn ExecutionPlan>,
     push_partial_aggregate_below_merge: bool,
     coalesce_under_hash_aggregate: bool,
+    nested_aggregate_pushdown: bool,
 ) -> Result<Arc<dyn ExecutionPlan>, DataFusionError> {
     let p = rewrite_physical_plan(p, &mut |p| push_aggregate_to_workers(p))?;
+    let p = if nested_aggregate_pushdown {
+        rewrite_physical_plan(p, &mut |p| push_nested_aggregate_to_workers(p))?
+    } else {
+        p
+    };
 
     // Handles non-root-node cases
     let p = rewrite_physical_plan(p, &mut |p| ensure_partition_merge_with_acceptable_parent(p))?;

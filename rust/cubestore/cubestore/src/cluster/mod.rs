@@ -243,6 +243,10 @@ crate::di_service!(ClusterImpl, [Cluster]);
 pub struct PlanningFlags {
     pub group_by_limit_factor: usize,
     pub topk_strategy: TopKAggregateStrategy,
+    // A receiver that predates this field plans without the pushdown and returns rows the sender
+    // can't combine, so the sender may set it only once every node knows it.
+    #[serde(default)]
+    pub nested_aggregate_pushdown: bool,
 }
 
 impl PlanningFlags {
@@ -250,6 +254,7 @@ impl PlanningFlags {
         PlanningFlags {
             group_by_limit_factor: config.group_by_limit_factor(),
             topk_strategy: config.topk_aggregate_strategy(),
+            nested_aggregate_pushdown: config.nested_aggregate_pushdown_enabled(),
         }
     }
 }
@@ -2421,6 +2426,7 @@ mod tests {
             flags: Some(PlanningFlags {
                 group_by_limit_factor: 2,
                 topk_strategy: TopKAggregateStrategy::FullMerge,
+                nested_aggregate_pushdown: false,
             }),
         });
         let params: WorkerPlanningParamsWithoutFlags = from_flexbuffers(&buffer);
@@ -2432,6 +2438,7 @@ mod tests {
         let flags = PlanningFlags {
             group_by_limit_factor: 5,
             topk_strategy: TopKAggregateStrategy::VectorizedStreaming,
+            nested_aggregate_pushdown: true,
         };
         let params: WorkerPlanningParams =
             from_flexbuffers(&to_flexbuffers(&WorkerPlanningParams {

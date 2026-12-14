@@ -23,6 +23,11 @@ pub mod multiproc;
 mod rows;
 mod tests;
 
+/// The SQL tests that run with the nested aggregate pushdown on, which is off by default.
+pub fn nested_aggregate_pushdown_test(test_name: &str) -> bool {
+    test_name.starts_with("nested_aggregate_pushdown")
+}
+
 #[async_trait]
 pub trait SqlClient: Send + Sync {
     async fn exec_query(&self, query: &str) -> Result<Arc<DataFrame>, CubeError>;

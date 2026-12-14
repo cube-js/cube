@@ -1507,6 +1507,7 @@ impl SqlService for SqlServiceImpl {
                                             .iter()
                                             .map(|p| (p.partition.get_id(), RowFilter::default()))
                                     })
+                                    .sorted_by_key(|(id, _)| *id)
                                     .collect(),
                                 context.inline_tables.into_iter().map(|i| i.id).collect(),
                             )?;

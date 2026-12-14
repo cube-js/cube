@@ -106,6 +106,7 @@ pub fn push_aggregate_to_workers(
                     .unwrap(),
                 w.worker_sort_and_limit.clone(),
                 w.properties().output_partitioning().partition_count(),
+                w.single_index_scan,
             ))
         } else {
             return Ok(p_final);
@@ -313,6 +314,7 @@ pub fn push_worker_sort_and_limit(
             w.required_input_ordering.clone(),
             w.worker_sort_and_limit.clone(),
             w.properties().output_partitioning().partition_count(),
+            w.single_index_scan,
         )));
     }
 
@@ -1278,6 +1280,7 @@ mod tests {
             None,
             worker_sort_and_limit,
             1,
+            false,
         ))
     }
 
