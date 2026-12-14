@@ -13,8 +13,9 @@ PostgreSQL database, so you need the SQL API credentials first.
 Go to **Settings → API credentials** and open the **SQL API** tab. It shows
 the **Host**, **Port**, **Database**, **User** and **Password** that you enter
 in Sigma. The database name differs for each [environment][ref-environments], so
-copy it from the environment you want Sigma to query. Only users who can
-manage the deployment's secrets see the password; others ask an admin for it.
+copy it from the environment you want Sigma to query. Only users with the
+**Manage secrets** permission (see [custom roles][ref-custom-roles]) see the
+password; others ask an admin for it.
 If the tab shows no credentials, see
 [Troubleshooting][ref-sql-api-no-credentials].
 
@@ -23,7 +24,7 @@ If the tab shows no credentials, see
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
-{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
+{/* TODO: screenshot — replace the REST API tab pair above with Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
 
 ## Connect from Cube Core
 
@@ -65,3 +66,4 @@ type with the **Manage connections** permission.
 [ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
 [ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
