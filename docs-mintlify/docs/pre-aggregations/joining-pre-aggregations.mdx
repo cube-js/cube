@@ -3,6 +3,12 @@ title: Joining pre-aggregations
 description: Join rollups from different data sources, or with different refresh keys, in Cube Store with a rollup_join pre-aggregation, and index them so that the join plans and prunes partitions.
 ---
 
+<Warning>
+
+`rollup_join` is currently in preview, and its API may change.
+
+</Warning>
+
 A [`rollup_join`][ref-rollup-join] pre-aggregation joins two rollups in Cube
 Store, so a query can combine cubes from different data sources without
 querying either source. Use it also for cubes in one data source whose rollups
