@@ -14,7 +14,7 @@ pub struct Args {
 enum Cmd {
     /// Show user and group policies for a resource
     Get {
-        /// Global, Deployment, Report, ReportFolder, Agent, AgentSpace, Workbook, Dashboard, Folder, ChatThread
+        /// Resource type: Folder, Workbook or Report
         #[arg(long)]
         resource_type: String,
         /// Resource id
@@ -23,7 +23,7 @@ enum Cmd {
     },
     /// Set (or clear) a user's policy on a resource
     SetUser {
-        /// Resource type
+        /// Resource type: Folder, Workbook or Report
         #[arg(long)]
         resource_type: String,
         /// Resource id
@@ -32,13 +32,15 @@ enum Cmd {
         /// User id
         #[arg(long)]
         user: Option<i64>,
-        /// Action to grant, e.g. WorkbookRead; omit to clear
+        /// Action to grant: FolderRead, FolderEdit or FolderManage on a folder;
+        /// WorkbookRead, WorkbookEdit or WorkbookManage on a workbook; ReportRead,
+        /// ReportEdit or ReportManage on a report. Omit it to clear the policy
         #[arg(long)]
         action: Option<String>,
     },
     /// Set (or clear) a group's policy on a resource
     SetGroup {
-        /// Resource type
+        /// Resource type: Folder, Workbook or Report
         #[arg(long)]
         resource_type: String,
         /// Resource id
@@ -47,7 +49,9 @@ enum Cmd {
         /// Group id
         #[arg(long)]
         group: i64,
-        /// Action to grant, e.g. WorkbookRead; omit to clear
+        /// Action to grant: FolderRead, FolderEdit or FolderManage on a folder;
+        /// WorkbookRead, WorkbookEdit or WorkbookManage on a workbook; ReportRead,
+        /// ReportEdit or ReportManage on a report. Omit it to clear the policy
         #[arg(long)]
         action: Option<String>,
     },
