@@ -356,9 +356,13 @@ time zone in `timezones`.
 
 The request needs the `jobs` [API
 scope](/reference/core-data-apis/rest-api#api-scopes), which no request has by
-default. Grant it with
+default. Either set
 [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes)
-or [`context_to_api_scopes`](/reference/configuration/config#context_to_api_scopes).
+to `meta,data,graphql,sql,jobs`, or return `jobs` from
+[`context_to_api_scopes`](/reference/configuration/config#context_to_api_scopes)
+for the security context of the token below. The variable replaces the default
+scopes rather than adding to them, so leaving out the others breaks every other
+request.
 Replace `TOKEN` with a [JWT](/reference/core-data-apis/rest-api#authentication)
 for the deployment, and `https://example.cubecloudapp.dev/cubejs-api/v1` with
 the deployment's REST (JSON) API endpoint from **Settings → API credentials**
@@ -404,11 +408,11 @@ check it again.
 
 Between scheduled build jobs, you can switch queries to a new load by building
 the group's pre-aggregations with **Build all** on the **Pre-Aggregations**
-page, as below. Queries switch when the last of these builds finishes, once
-every partition of the group is current for the new value. If you skip a
-pre-aggregation, or a build runs longer than about an hour (see
-[Limitations](#limitations)), they don't switch. Each time zone, and each
-security context with its own record, switches only once you build for it.
+page. Queries switch when the last of these builds finishes, once every
+partition of the group is current for the new value. If you skip a
+pre-aggregation, if a build runs longer than about an hour, or if the API
+instance restarts before the build ends, they don't switch (see
+[Limitations](#limitations)).
 
 <Steps>
 <Step title="Wait for the new value">
