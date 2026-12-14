@@ -33,8 +33,8 @@ Call [Generate an embed session][ref-api-generate-session] from your server with
 The first session for an `externalId` creates an embed user, and later sessions update
 it. To embed content with an existing Cube user's own groups, attributes and permissions
 instead, pass their username as `internalId`. The request then fails with `400` if it
-also passes `groups`, `tenantGroups`, `tenantGroupDefinitions`, `userAttributes`,
-`securityContext`, `userProfile` or `embedTenantProfile`.
+also passes `securityContext`, `userProfile` or `embedTenantProfile`, or a non-empty
+`groups`, `tenantGroups`, `tenantGroupDefinitions` or `userAttributes`.
 
 This call creates a session for an external user, with one group and one attribute:
 

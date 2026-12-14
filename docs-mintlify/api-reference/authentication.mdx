@@ -12,8 +12,10 @@ Platform API endpoints take a token in the `Authorization` header with the
 Authorization: Bearer <YOUR_TOKEN>
 ```
 
-The token can be an [API key](/admin/account-billing/api-keys) or an OAuth
-access token from Cube's OAuth flow.
+The token can be an [API key](/admin/account-billing/api-keys), an OAuth
+access token from Cube's OAuth flow, or, for endpoints that act for an embed
+user such as [Deployment token](/api-reference/deployments/deployment-token),
+the embed token of a signed session.
 
 An API key can also be sent as `Api-Key <YOUR_API_KEY>`, as the [Generate
 Session](/reference/embed-apis/generate-session) examples do. Two kinds of

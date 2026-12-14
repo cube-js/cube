@@ -388,7 +388,9 @@ To refuse the Chat API to a user, send `allowAi: false` in
 [Generate Session][ref-generate-session] takes. Without `allowAi`, the
 account's **Allow AI features in embeds** setting decides (see
 [Account settings](/embedding/iframe/feature-visibility#account-settings)).
-With a Cube token, only that setting applies.
+With a Cube token, only that setting applies. Cube answers each request from
+a refused user with a JSON-RPC error line and HTTP status `200` (see
+[Handle errors](#handle-errors)).
 
 ## Query a branch
 
