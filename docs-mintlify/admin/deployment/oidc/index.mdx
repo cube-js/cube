@@ -337,10 +337,10 @@ cloud:
 - **Data sources.** Athena and Redshift use the AWS role, and BigQuery the GCP
   identity. Other data sources use their own credentials, except Snowflake,
   which uses a [custom token config](#custom-token-configs).
-- **Export buckets.** Cube reads the pre-aggregation data with this identity,
-  with two exceptions: Athena with `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` reads
-  with the assumed role, and Snowflake reads a GCS export bucket with a key
-  (see below). The table below shows what each data source needs to write it.
+- **Export buckets.** Cube reads the pre-aggregation data with this identity.
+  The exceptions are Athena with `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`, which
+  reads with the assumed role, and Snowflake on GCS (see below). The table
+  below shows what each data source needs to write it.
 - **Your code.** An AWS, GCP or Azure SDK client that you create with no
   credentials, in `driverFactory`, `checkAuth` or a dynamic data model, uses
   this identity.
@@ -369,8 +369,7 @@ reads its GCS export bucket only with a service account key, set in
 Athena and Redshift can take one more step: with a role in
 `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` or `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`,
 the driver assumes that role with the deployment's role. Use it when the data
-source is in another AWS account. For Athena, the assumed role also reads and
-writes the export bucket. If the role's trust policy requires an external ID,
+source is in another AWS account. If the role's trust policy requires an external ID,
 set it in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_EXTERNAL_ID` or
 `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_EXTERNAL_ID`. See the
 [Athena][ref-athena-env] and [Redshift][ref-redshift-env] pages.
@@ -418,10 +417,28 @@ expire.
 
 ### Cut off access
 
-To stop a deployment or component from reaching a resource, remove it from the
-trust policy, IAM binding or federated credential on the cloud side. On
-Snowflake, disable the user whose `LOGIN_NAME` is its `sub`, with
-`ALTER USER <user> SET DISABLED = TRUE`. To stop
+To stop one deployment or component from reaching a resource, remove its
+entry from the trust policy, IAM binding or federated credential on the cloud
+side. A wildcard or shared entry, such as `cube:deployment:*:component:*` on
+AWS or `attribute.component/cube_api` on GCP, admits every deployment, so
+exclude the one deployment instead:
+
+- **AWS.** Add a `StringNotLike` condition on
+  `<tenant-name>.cubecloud.dev:sub` with the deployment's `sub` to the role's
+  trust policy.
+- **GCP.** Add an attribute condition to the provider. It stops the deployment
+  from using any binding in the pool:
+
+  ```bash
+  gcloud iam workload-identity-pools providers update-oidc cube \
+    --location=global \
+    --workload-identity-pool=cube-pool \
+    --attribute-condition="assertion['cube:deployment_id'] != '<deployment-id>'"
+  ```
+
+Azure federated credentials hold one `sub` each, so there you delete the
+deployment's credential. On Snowflake, disable the user whose `LOGIN_NAME` is
+its `sub`, with `ALTER USER <user> SET DISABLED = TRUE`. To stop
 all tokens for an audience, disable or delete the token config, which cuts off
 every deployment that uses it. Tokens already issued, and cloud credentials
 already exchanged for them, stay valid until they expire, usually within an
