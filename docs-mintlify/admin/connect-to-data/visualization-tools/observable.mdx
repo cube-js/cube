@@ -98,7 +98,10 @@ any string as the database name. Turn SSL off for this connection: Cube Core's
 SQL API doesn't accept SSL connections.
 
 The REST (JSON) API endpoint is `http://<host>:4000/cubejs-api/v1`. Sign its
-token with the secret in `CUBEJS_API_SECRET`, as shown above.
+token with the secret in `CUBEJS_API_SECRET`, as shown above. On
+observablehq.com, the browser blocks requests to an `http://` endpoint, so
+serve Cube Core's REST (JSON) API over HTTPS, for example behind a reverse
+proxy that terminates TLS.
 
 ## Create the connection in Observable
 
@@ -189,10 +192,12 @@ as its value. Only private notebooks can read secrets, and Observable asks for
 your permission the first time a notebook reads one (see [Observable's secrets
 docs][link-observable-secrets]).
 
-Add the endpoint and the token to a cell:
+Add the endpoint and the token to a cell. Use the endpoint from the **REST
+API** tab, or Cube Core's endpoint (see [Get the credentials in Cube
+Core](#get-the-credentials-in-cube-core)):
 
 ```javascript
-const cubeApiUrl = "https://<host>/cubejs-api/v1";
+const cubeApiUrl = "<endpoint>";
 const cubeApiToken = Secret("CUBE_API_TOKEN");
 ```
 
