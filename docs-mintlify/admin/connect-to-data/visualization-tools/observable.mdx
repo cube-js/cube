@@ -219,10 +219,14 @@ that lasts up to an hour with the Cube CLI, using the deployment and environment
 IDs (see [Query an environment from a script][ref-env-token]):
 
 ```bash
-cube environments create-token <deployment-id> <environment-id> --expires-in 3600
+cube environments create-token <deployment-id> <environment-id> \
+  --security-context '{}' --expires-in 3600
 ```
 
-Unless you can edit the deployment, that token has no security context.
+With `'{}'`, the token has no security context, so policies that grant access
+by group deny its queries. If you're an admin or a developer, or a [custom
+role][ref-custom-roles] lets you edit the deployment, pass the context the
+notebook's queries need instead. Otherwise, Cube issues the token without one.
 
 Add a function that sends a query and returns its rows. When a query takes
 long, `/v1/load` holds the request for a while and then responds with
