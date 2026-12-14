@@ -102,23 +102,25 @@ module.exports = {
 </CodeGroup>
 
 Click **Create sync** to add the sync to the file. Then commit it and
-[merge or publish it][ref-dev-mode-publish] to the production branch to make the sync [run on each build][ref-sls-running]. To
-write a sync in the configuration file yourself, and for the options shared by
-all syncs, such as `scheduleInterval`, see [Configuration][ref-sls-config].
+[merge or publish it][ref-dev-mode-publish] to the deploy branch to make the
+sync [run on each build][ref-sls-running]. To write a sync in the configuration
+file yourself, and for the options shared by all syncs, such as
+`scheduleInterval`, see [Configuration][ref-sls-config].
 
 ## What gets synced
 
 Each run creates the database if it doesn't exist, then creates or updates a
-dataset named after each public cube and view:
+dataset named after each public cube and view that the sync can see under
+[data access policies][ref-sls-dap]:
 
 - Each dimension becomes a column, and each measure becomes a metric that
   queries the measure with `MEASURE()`. Segments aren't synced.
 - Columns and metrics get the titles and descriptions of their members. Time
   dimensions become temporal columns.
-- If your workspace supports dataset folders, the [folders][ref-view-folders]
+- If dataset folders are on in your workspace, the [folders][ref-view-folders]
   of a view become folders in its dataset. The members of a nested folder go
   into its top-level folder, and a member in several folders appears only in the
-  first one.
+  first one. Otherwise, the sync skips folders.
 
 Each run overwrites the dataset's description, the columns and metrics that
 it synced, and the dataset's folders, so define titles, descriptions and
@@ -129,20 +131,27 @@ synced dataset in Preset stay.
 
 The synced database connects to the SQL API as the user on the **SQL API** tab
 of **Settings → API credentials**. So every chart in Preset queries Cube as that
-user, whoever builds it. Write [data access policies][ref-dap] for that user to
-decide what Preset users can see.
+user, whoever builds it. That user has no groups and no user attributes, so the
+only [data access policies][ref-dap] that apply to it are policies with
+`group: "*"` whose conditions don't depend on the user. Grant the members that
+Preset users may query in such a policy: a query to a member that no such policy
+grants is denied and returns no rows. The sync can still publish that member,
+as [Data access policies][ref-sls-dap] describes, so its charts come back
+empty.
 
 {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
 
-To decide who can open the synced datasets, use [workspace roles][preset-user-roles] and
-data access roles in Preset. For what a sync publishes under data access policies, see
+To decide who can open the synced datasets, use
+[workspace roles][preset-user-roles] and data access roles in Preset. For what a
+sync publishes under data access policies, see
 [Data access policies][ref-sls-dap].
 
 ## Limitations
 
 - Cube doesn't check **Workspace URL** when it tests the connection, so a wrong
-  URL makes the sync fail only when it runs. Check the sync's
-  [history][ref-sls-history] after the first run.
+  URL makes the sync fail only when it runs. Before you commit the sync, click
+  **Start sync** next to it and check its [history][ref-sls-history] for
+  errors.
 - When you remove or rename a cube, view or member, the sync doesn't delete its
   dataset, column or metric. Delete it in Preset. [**Delete synced
   assets**][ref-sls-cleanup] deletes the whole database with all of its

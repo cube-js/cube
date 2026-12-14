@@ -50,7 +50,7 @@ in the sync's `config`:
 | **Database name** | `database` | Name of the database that the sync creates and updates in Superset. The wizard fills in a name based on your deployment. |
 | **User name** | `user` | The Superset user from the [prerequisites](#prerequisites). |
 | **Password** | `password` | The user's password. |
-| **URL** | `url` | Address of your Superset instance, such as `superset.example.com`. The sync connects over HTTPS on port 443. For another port or plain HTTP, see [Limitations](#limitations). |
+| **URL** | `url` | Address of your Superset instance, such as `superset.example.com`. The sync connects over HTTPS on port 443. For another port, a path, a `www.` host or plain HTTP, see [Limitations](#limitations). |
 
 {/* TODO: screenshot — Create sync wizard, Configuration step for Apache Superset with the Name, Database name, User name, Password and URL fields */}
 
@@ -104,23 +104,26 @@ module.exports = {
 </CodeGroup>
 
 Click **Create sync** to add the sync to the file. Then commit it and
-[merge or publish it][ref-dev-mode-publish] to the production branch to make the sync [run on each build][ref-sls-running]. To
-write a sync in the configuration file yourself, and for the options shared by
-all syncs, such as `scheduleInterval`, see [Configuration][ref-sls-config].
+[merge or publish it][ref-dev-mode-publish] to the deploy branch to make the
+sync [run on each build][ref-sls-running]. To write a sync in the configuration
+file yourself, and for the options shared by all syncs, such as
+`scheduleInterval`, see [Configuration][ref-sls-config].
 
 ## What gets synced
 
 Each run creates the database if it doesn't exist, then creates or updates a
-dataset named after each public cube and view:
+dataset named after each public cube and view that the sync can see under
+[data access policies][ref-sls-dap]:
 
 - Each dimension becomes a column, and each measure becomes a metric that
   queries the measure with `MEASURE()`. Segments aren't synced.
 - Columns and metrics get the titles and descriptions of their members. Time
   dimensions become temporal columns.
-- If your Superset version supports dataset folders, the [folders][ref-view-folders]
-  of a view become folders in its dataset. The members of a nested folder go
-  into its top-level folder, and a member in several folders appears only in
-  the first one.
+- In Superset 6.0 or later with the `DATASET_FOLDERS` feature flag on in
+  `FEATURE_FLAGS` of `superset_config.py`, the [folders][ref-view-folders] of a
+  view become folders in its dataset. The members of a nested folder go into
+  its top-level folder, and a member in several folders appears only in the
+  first one. Without the flag, the sync skips folders.
 
 Each run overwrites the dataset's description, the columns and metrics that
 it synced, and the dataset's folders, so define titles, descriptions and
@@ -131,8 +134,13 @@ synced dataset in Superset stay.
 
 The synced database connects to the SQL API as the user on the **SQL API** tab
 of **Settings → API credentials**. So every chart in Superset queries Cube as that
-user, whoever builds it. Write [data access policies][ref-dap] for that user to
-decide what Superset users can see.
+user, whoever builds it. That user has no groups and no user attributes, so the
+only [data access policies][ref-dap] that apply to it are policies with
+`group: "*"` whose conditions don't depend on the user. Grant the members that
+Superset users may query in such a policy: a query to a member that no such
+policy grants is denied and returns no rows. The sync can still publish that
+member, as [Data access policies][ref-sls-dap] describes, so its charts come
+back empty.
 
 {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
 
@@ -152,11 +160,11 @@ absolute path, `/cube/conf/certs/my-ca.pem`.
 
 ## Limitations
 
-- The wizard keeps only the host name from **URL**, so it drops a port, such
-  as `:8088`, a path, a leading `www.`, and `http://`. To reach Superset on
-  another port or over plain HTTP, continue past the failed connection test, create the sync, and
-  then set `url` in the configuration file, such as
-  `http://superset.example.com:8088`.
+- The wizard keeps only the host name from **URL**: it drops the port (such as
+  `:8088`), the path, a leading `www.` and `http://`. To reach Superset on
+  another port, under a path, on a `www.` host or over plain HTTP, create the
+  sync even if the connection test fails, then set `url` in the configuration
+  file to the full address, such as `http://superset.example.com:8088/superset`.
 - When you remove or rename a cube, view or member, the sync doesn't delete its
   dataset, column or metric. Delete it in Superset. [**Delete synced
   assets**][ref-sls-cleanup] deletes the whole database with all of its
