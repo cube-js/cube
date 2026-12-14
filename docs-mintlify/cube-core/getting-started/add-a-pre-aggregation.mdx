@@ -14,9 +14,10 @@ check that the query uses it.
 
 ## Get a suggested pre-aggregation
 
-Open the **Playground** tab, where the query from the previous step, `count` and
-`status` of `orders`, is still selected, and click **Run Query**. At the right end of the
-toolbar, Playground shows whether a pre-aggregation served the query. No
+Reload the page in your browser. Playground keeps the query from the previous
+step, `count` and `status` of `orders`, and the reload passes it to the **Rollup
+Designer** (see [Limitations](#limitations)). Click **Run Query**. At the right
+end of the toolbar, Playground shows whether a pre-aggregation served the query. No
 pre-aggregation serves it yet, so click **Query was not accelerated with
 pre-aggregation**:
 
@@ -128,9 +129,9 @@ From here, you can:
 ## Limitations
 
 - The **Rollup Designer** opens with no members for a query that you changed
-  since you opened the **Playground** tab. Open another tab, such as **Data
-  Model**, and come back to **Playground**, or reload the page: Playground keeps
-  the query. Then click **Run Query** and open the designer again.
+  after the **Playground** tab opened. Reload the page, or open another tab, such
+  as **Data Model**, and come back to **Playground**: Playground keeps the query.
+  Then click **Run Query** and open the designer again.
 - On a data model that Playground generated in YAML, **Add to the Data Schema**
   in the **Rollup Designer** fails with `'pre_aggregations' must be a sequence`.
   Copy the definition into the file instead, as shown above
