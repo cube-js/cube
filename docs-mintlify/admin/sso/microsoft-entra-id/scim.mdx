@@ -140,7 +140,7 @@ Once provisioning runs, Entra keeps Cube in step with the assignments:
 
 Users that Entra creates get the **Default role** set in the **Advanced
 settings** of the **SAML** section, which is **Viewer** unless you change it.
-SAML and SCIM share this setting. See [Default role for new
+SAML and SCIM share this setting. See [Choose the role of new
 users][ref-saml-default-role].
 
 If you set up [Map roles by group][ref-saml-map-roles-by-group], Cube also gives
@@ -199,8 +199,10 @@ principal name `alice@INTERNAL.REALM` that the [DAX API with
 Kerberos][ref-kerberos-scim] sends instead of their email. A user's alternate username appears under **User aliases** on their page in
 **Admin → Users** (see [Manage users][ref-manage-users]).
 
-Add it the same way as a user attribute, with the name
-`urn:cube:params:1.0:UserAliases:alternateUserName` and the type `String`.
+In Entra, add it as in steps 2–5 of [Sync user
+attributes](#sync-user-attributes), with the name
+`urn:cube:params:1.0:UserAliases:alternateUserName` and the type `String`. You
+don't create anything in Cube for it.
 For hybrid Active Directory users, the source is usually
 `onPremisesUserPrincipalName`. The [Kerberos guide][ref-kerberos-scim] walks
 through the mapping.
@@ -219,8 +221,11 @@ then click **Restart provisioning** so that Entra syncs every user again.
 
 When Entra's provisioning logs skip users with *User does not have value for at
 least one matching attribute*, the source of `userName` is empty for those
-users. This happens with `mail` for users who have no mailbox. Pick a source
-that every user has.
+users. This happens with `mail` for users who have no mailbox. Give those users
+a mailbox. Or, if your users' principal names are their email addresses, switch
+both the SAML `email` claim and the source of `userName` to
+`userPrincipalName`. Changing only one of them breaks the match between SAML
+and SCIM users.
 
 ### The connection test fails with 403 Forbidden
 
