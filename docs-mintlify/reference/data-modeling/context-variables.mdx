@@ -3,7 +3,9 @@ title: Context variables
 description: Make a cube's SQL depend on the query's filters, the tenant or the state of its source data.
 ---
 
-You can use these context variables in the SQL of a cube:
+Use these context variables in a cube's definition. All of them except
+`QUERY_CONTEXT` work in the cube's SQL, and `QUERY_CONTEXT` works in the
+conditions of a `case` measure:
 
 - [`CUBE`](#cube) references the columns and members of the current cube.
 - [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) push the query's filters down into the cube's SQL.
@@ -108,8 +110,9 @@ use it to build [links][ref-links]. Keep it to these uses: other transformations
 built on it make the data model hard to maintain, so do them upstream.
 
 When the query doesn't filter the member, the binding renders as `1 = 1`. So put
-`FILTER_PARAMS` at the top level of `WHERE`: under `OR` or `NOT`, `1 = 1` changes
-which rows the cube reads.
+`FILTER_PARAMS` at the top level of `WHERE`. Under `NOT`, `1 = 1` makes the cube
+read no rows, and the result is wrong. Under `OR`, it makes the cube read every
+row.
 
 <CodeGroup>
 
@@ -276,27 +279,13 @@ Each filter value reaches the function as a query parameter that holds a string,
 so convert it to the type you compare with, as `TIMESTAMP()` does here.
 
 A date range passes two values: the lower and the upper bound. A filter with more
-values, such as `equals` with a list, passes each value as its own argument. In
-JavaScript, collect them with a rest parameter:
+values, such as `equals` with a list, passes each value as its own argument.
 
-```javascript
-cube(`orders`, {
-  sql: `
-    SELECT *
-    FROM orders
-    WHERE ${FILTER_PARAMS.orders.status.filter(
-      (...values) => `status IN (${values.join(', ')})`
-    )}
-  `,
-
-  dimensions: {
-    status: {
-      sql: `status`,
-      type: `string`
-    }
-  }
-})
-```
+The function gets the filter's values, not its operator. It renders the same
+condition for `inDateRange` and `notInDateRange`, or for `equals` and
+`notEquals`, so use a function only for a member that queries filter with one
+operator. For any other member, pass a column to `filter()`: Cube then renders
+the condition with the query's operator and all of its values.
 
 ### Example with a segment
 
@@ -388,9 +377,6 @@ cube(`sales`, {
 ```
 
 </CodeGroup>
-
-The plain binding renders where no calendar shift applies, and
-`time_shifts.prev_fiscal_year` renders where that shift does.
 
 Cube can't derive the shifted range from the column, because a calendar cube
 maps each date to its shifted date in its own table. So the plain binding never
@@ -699,8 +685,7 @@ GROUP BY 1, 2
 
 Use `SQL_UTILS.convertTz()` to convert a timestamp column to the query's
 [time zone][ref-query-timezone] in a dimension's `sql`. Cube already converts the
-time dimensions in the query's `timeDimensions`, so use `convertTz()` only for a
-dimension you query in `dimensions`.
+time dimensions in the query's `timeDimensions`.
 
 Don't query a dimension that uses `convertTz()` in `timeDimensions`: Cube
 converts it a second time, and the result is wrong. To query a column both ways,
