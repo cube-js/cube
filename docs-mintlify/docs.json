@@ -1883,6 +1883,10 @@
       "destination": "/docs/integrations/semantic-layer-sync/tableau"
     },
     {
+      "source": "/admin/connect-to-data/visualization-tools/hashboard",
+      "destination": "/admin/connect-to-data/visualization-tools/hex"
+    },
+    {
       "source": "/admin/connect-to-data/visualization-tools/superset",
       "destination": "/docs/integrations/semantic-layer-sync/superset"
     },
