@@ -875,10 +875,11 @@ filter of the query: see [share of total][ref-share-of-total].
 combined, but each can be combined with `include` and `mode`.
 
 Dropping a filter never makes the inner stage stricter than the query. When a
-dropped filter sits inside an `or` group, the inner stage drops the whole group,
-including the filters on other members: for `status = completed OR category = books`,
-`exclude: [status]` and `keep_only: [status]` both leave the inner stage with
-neither filter.
+dropped filter is a branch of an `or` group, or every filter of an `and` branch is
+dropped, the inner stage drops the whole `or` group, including the filters on other
+members: for `status = completed OR category = books`, `exclude: [status]` and
+`keep_only: [status]` both leave the inner stage with neither filter. A dropped
+filter inside an `and` branch that keeps other filters is removed from that `and` only.
 
 Each `include` entry is a filter in the [query format][ref-filters-query]:
 `member`, `operator` and `values`. Name the member with its cube, such as
@@ -1920,8 +1921,9 @@ the primary key. Set `public: true` on those members. Members used only in
 - The legacy SQL planner, used with
   [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, generates
   broken SQL for `number_agg` measures, `rank` measures with `grain`, `case`
-  measures and custom granularities in a `to_date` window. It needs a date
-  range for rolling windows, and doesn't apply a SQL `mask` in ungrouped
+  measures and custom granularities in a `to_date` window. It ignores
+  [`filter`](#filter), so the inner stage gets every filter of the query. It
+  needs a date range for rolling windows, and doesn't apply a SQL `mask` in ungrouped
   queries, such as `SELECT *` through the SQL API.
 - A pre-aggregation can't store a measure with
   [conditions on the query](#conditions-on-the-query), or a measure that
