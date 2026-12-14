@@ -6,7 +6,8 @@ hidden: true
 
 <Info>
 
-**SQL Runner is a legacy tool.** To query your data sources directly, use
+**SQL Runner is a legacy tool**, and accounts created after September 1, 2026
+don't have it. To query your data sources directly, use
 [source SQL in Explore](/docs/explore-analyze/explore#querying-source-data)
 or [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs) in
 workbooks.
@@ -19,8 +20,7 @@ and to debug the SQL that Cube generates for a query.
 
 To open it, go to **SQL Runner** in the **Model** section of the sidebar. It
 requires the **View data model** and **Access SQL Runner** (`SqlRunnerRead`)
-[permissions][ref-custom-roles]. Accounts created after September 1, 2026
-don't have SQL Runner.
+[permissions][ref-custom-roles].
 
 ## Run a query
 
@@ -62,8 +62,8 @@ Configuration**. Read [the risks of this setting][ref-source-sql-ddl] first.
 SQL Runner uses the security context you pick on Playground, in Explore, or
 in a workbook or a dashboard. Use a tenant's security context to debug a setup
 where [`driver_factory`][ref-conf-ref-driverfactory] connects each tenant to
-its own database: the **Data source** list shows what that tenant can query. See
-[Providing a custom data source for each
+its own database: queries and the **Schema explorer** then use that tenant's
+database. See [Providing a custom data source for each
 tenant][ref-recipe-multi-src-same-model] for such a setup.
 
 SQL Runner has no security context control of its own. Pick the context on
@@ -88,7 +88,8 @@ To load the schema of the selected data source, click **Load**. Click
 **Reload** to fetch it again after tables or columns in the data source
 change. Search for schemas, tables and columns in the search box, and click
 the copy button next to an item to copy its name for a query. After you pick a
-different security context, click **Load** again.
+different security context, click **Load** again to see that context's
+database.
 
 [ref-conf-ref-driverfactory]: /reference/configuration/config#driver_factory
 [ref-recipe-multi-src-same-model]: /recipes/configuration/multiple-sources-same-schema
