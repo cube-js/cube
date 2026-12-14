@@ -300,7 +300,10 @@ upgrade offer on their tabs instead.
   credentials, see [Troubleshooting](#the-sql-api-tab-shows-no-credentials).
   See the [SQL API][ref-sql-api].
 
-  {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6003ce07-3045-4791-b797-efeb4eac1c4d/-/format/auto/-/quality/smart/sql-api-credentials-light.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3beb006d-b9c8-4497-a5a3-8f72c48a6d4a/-/format/auto/-/quality/smart/sql-api-credentials-dark.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+  </Frame>
 - **DAX API**: the **XMLA endpoint** that Power BI connects to, with a
   **Username** and **Password**. If **Token-based authentication in DAX API and
   MDX API** is set to **Expire tokens after 24 hours** or **Expire tokens after 7
@@ -345,7 +348,6 @@ flags][ref-config-flags].
 on **Enable SQL API** in [configuration flags][ref-config-flags]. If the tab still shows
 no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [`CUBEJS_SQL_PASSWORD`][ref-sql-password] [environment variables][ref-env-vars].
-
 
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-scheduled-refresh]: /docs/data-modeling/dev-mode#scheduled-refresh
