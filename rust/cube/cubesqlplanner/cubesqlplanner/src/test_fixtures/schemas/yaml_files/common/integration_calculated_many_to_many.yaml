@@ -107,6 +107,12 @@ cubes:
           - name: interested_per_row
             type: number
             sql: "ROUND(100.0 * {interested_count} / NULLIF(COUNT(*), 0), 2)"
+          # Its mask reads a column of the cube.
+          - name: interested_rate_masked
+            type: number
+            sql: "ROUND(100.0 * {interested_count} / NULLIF({total_count}, 0), 2)"
+            mask:
+                sql: "MIN(user_id) * 0 - 1"
           - name: interested_per_connected
             type: number
             sql: "ROUND({interested_rate} / NULLIF({connected_rate}, 0), 2)"

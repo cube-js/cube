@@ -205,3 +205,25 @@ async fn test_calculated_measure_with_its_own_aggregate_is_refused() {
         "got: {err}"
     );
 }
+
+/// A mask that reads a column of the cube cannot be rendered over the measure
+/// subquery, so the masked measure is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_calculated_measure_with_a_column_mask_is_refused() {
+    let ctx = create_context();
+
+    let query = indoc! {"
+        measures:
+          - phone_calls.interested_rate_masked
+        dimensions:
+          - teams.name
+        maskedMembers:
+          - member: phone_calls.interested_rate_masked
+    "};
+
+    let err = ctx.build_sql(query).unwrap_err().to_string();
+    assert!(
+        err.contains("phone_calls.interested_rate_masked has no aggregate of its own"),
+        "got: {err}"
+    );
+}

@@ -199,6 +199,7 @@ fn collect_measure_subquery_components(
             && symbol
                 .kind()
                 .iter_sql_calls()
+                .chain(symbol.mask_sql())
                 .all(|call| call.reads_only_dependencies())
             && deps
                 .iter()
