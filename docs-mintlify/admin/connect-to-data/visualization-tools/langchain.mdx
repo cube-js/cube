@@ -1,48 +1,187 @@
 ---
 title: LangChain
-description: "LangChain is a framework designed to simplify the creation of applications using large language models."
+description: "Let an AI agent or LLM app built with LangChain answer data questions: ask the Cube agent through the Chat API, or search your views' members and query them."
 hidden: true
 ---
 
-[LangChain][langchain] is a framework designed to simplify the creation of
-applications using large language models.
+You can let an AI agent or LLM app built with [LangChain][link-langchain]
+answer questions about your data in two ways:
 
-To get started with LangChain, follow the [instructions][langchain-docs-getting-started].
+- **Ask the Cube agent.** Your agent sends data questions to the Cube agent
+  through the Chat API. The Cube agent picks the views, runs the queries under
+  the end user's access policies, and answers in Markdown.
+- **Search your data model and query it.** Your app finds the measures and
+  dimensions that match a question, has your LLM write the query, and runs it
+  through the REST (JSON) API. This works with Cube Core and on every plan.
 
-## Document loader
+## Ask the Cube agent from a LangChain agent
 
-Cube's integration with LangChain comes as the [document loader][langchain-docs-cube]
-that is intended to be used to populate a vector database with embeddings derived
-from the data model. Later, this vector database can be queried to find best-matching
-entities of the semantic layer. This is useful to match free-form input, e.g., queries
-in a natural language, with the views and their members in the data model.
+<Note>
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/langchain/32e98c8b.png" />
-</Frame>
+The Chat API is available on [Premium and above plans](https://cube.dev/pricing).
 
-We're also providing an chat-based demo application (see source code on GitHub) with example OpenAI prompts for constructing queries to Cube's SQL API. If you wish to create an AI-powered conversational interface for the semantic layer, these prompts can be a good starting point.
+</Note>
 
-## Configuring the connection to Cube
+Wrap the [Chat API][ref-chat-api] in a LangChain tool, and your agent calls it
+whenever it needs data. The [agent-to-agent recipe][ref-agent-to-agent] has the
+complete example, including querying as the end user and asking follow-up
+questions.
 
-The document loader connects to Cube using the [REST (JSON) API][ref-rest-api], and will need a
-[JWT][ref-jwt] to authenticate.
+## Search your data model and query it
 
-If you're using Cube Cloud, you can retrieve these details from a deployment's
-**Status** page: click **API credentials**.
+Embed the measures and dimensions of your views in a vector store, so that your
+app can map the words in a question to the members it can query. Then give the
+matching members to your LLM, and run the query it writes:
 
-## Querying Cube
+```mermaid actions={false}
+flowchart LR
+  accTitle: Searching the data model and querying Cube
+  accDescr: Your app reads the views and their members from Cube's REST (JSON) API and stores their embeddings in a vector store. A question is matched against the vector store, and the matching members go to the LLM, which writes the query to Cube.
+  C["<img alt='' class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img alt='' class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b><br/>REST (JSON) API"]:::tile
+  V["<b>Vector store</b>"]:::tile
+  Q(["<b>A question</b>"]):::start
+  L["<b>LLM</b>"]:::tile
+  C -->|"views and<br/>their members"| V
+  Q --> V
+  V -->|"matching<br/>members"| L
+  L -->|query| C
+```
 
-Please refer to the [blog post](https://cube-blog-preview.vercel.app/blog/introducing-the-langchain-integration)
-for details on querying Cube and building a complete AI-based application.
+### Prerequisites
 
-Also, please feel free to review a chat-based demo application [source code](https://github.com/cube-js/examples/tree/master/langchain)
-on GitHub.
+- **The API URL.** In Cube, copy the endpoint from the **REST API** tab in
+  **Settings → API credentials** of your deployment (see
+  [API endpoints][ref-api-endpoints]). For Cube Core, the URL is
+  `http://<host>:4000/cubejs-api/v1`.
 
-[langchain]: https://python.langchain.com/
-[langchain-docs-getting-started]:
-  https://python.langchain.com/docs/get_started/installation
-[langchain-docs-cube]:
-  https://python.langchain.com/docs/integrations/document_loaders/cube_semantic#example
-[ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-jwt]: /docs/data-modeling/access-control#generating-json-web-tokens-jwt
+  <Frame>
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  </Frame>
+- **The API secret**, which the examples use to sign a
+  [JSON Web Token][ref-jwt]. In Cube, it's the value of `CUBEJS_API_SECRET` in
+  **Settings → Environment variables**. Only users who can
+  [manage the deployment's secrets][ref-custom-roles] see it. In Cube Core,
+  it's the value you set in `CUBEJS_API_SECRET`.
+- Python 3.11 or later, and an OpenAI API key in `OPENAI_API_KEY`. Install the
+  packages the examples use. The vector store needs `numpy` to compare
+  embeddings:
+
+  ```bash
+  pip install requests pyjwt numpy langchain-core langchain-openai
+  ```
+
+### Find the members that match a question
+
+The script below reads your views from the [`/v1/meta` endpoint][ref-meta] and
+turns each member into a LangChain document with its title and description. The
+vector store matches questions against that text, so write descriptions for
+your views' members.
+
+The token's payload becomes the [security context][ref-security-context]. If
+your access policies match on claims in it, add those claims to the payload.
+Otherwise, Cube leaves out the members that those policies grant access to.
+
+Set `CUBE_API_URL` and `CUBEJS_API_SECRET` in the environment, then run:
+
+```python
+import os
+import time
+
+import jwt
+import requests
+from langchain_core.documents import Document
+from langchain_core.vectorstores import InMemoryVectorStore
+from langchain_openai import OpenAIEmbeddings
+
+CUBE_API_URL = os.environ["CUBE_API_URL"]
+CUBE_API_TOKEN = jwt.encode(
+    {"exp": int(time.time()) + 3600},
+    os.environ["CUBEJS_API_SECRET"],
+    algorithm="HS256",
+)
+
+
+def load_view_members():
+    response = requests.get(
+        f"{CUBE_API_URL}/meta",
+        params={"onlyViews": "true"},
+        headers={"Authorization": CUBE_API_TOKEN},
+    )
+    response.raise_for_status()
+
+    for view in response.json()["cubes"]:
+        for member in view["measures"] + view["dimensions"]:
+            # In development mode, the response has non-public members too
+            if not member.get("public", True):
+                continue
+            text = member["title"]
+            if member.get("description"):
+                text += f". {member['description']}"
+            yield Document(
+                page_content=text,
+                metadata={"member": member["name"]},
+            )
+
+
+embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
+vector_store = InMemoryVectorStore.from_documents(
+    list(load_view_members()), embeddings
+)
+
+question = "How much did we sell?"
+for document in vector_store.similarity_search(question, k=3):
+    print(document.metadata["member"], "-", document.page_content)
+```
+
+The script prints the full names of the three members closest to the question,
+such as `orders_view.total_amount`.
+
+### Run the query
+
+Put the matching members' full names and texts in your LLM's prompt, and ask
+it to answer with a query in the [REST (JSON) API query format][ref-query-format].
+The prompt depends on your app. Then send the query to the
+[`/v1/load` endpoint][ref-load] with the same token. A slow query returns
+[`Continue wait`][ref-continue-wait] instead of the result, so the function
+sends the query again until the result is ready:
+
+```python
+def run_query(query):
+    while True:
+        response = requests.post(
+            f"{CUBE_API_URL}/load",
+            json={"query": query},
+            headers={"Authorization": CUBE_API_TOKEN},
+        )
+        response.raise_for_status()
+        result = response.json()
+        if result.get("error") != "Continue wait":
+            return result["data"]
+
+
+print(run_query({
+    "measures": ["orders_view.total_amount"],
+    "dimensions": ["orders_view.product_line"],
+}))
+```
+
+The function returns the result as a list of rows, one dictionary per row,
+keyed by the members' full names. Numeric values come back as strings:
+
+```text
+[{'orders_view.product_line': 'Laptops', 'orders_view.total_amount': '2700'},
+ {'orders_view.product_line': 'Phones', 'orders_view.total_amount': '800'}]
+```
+
+[link-langchain]: https://docs.langchain.com/oss/python/langchain/overview
+[ref-chat-api]: /reference/embed-apis/chat-api
+[ref-agent-to-agent]: /recipes/ai/agent-to-agent
+[ref-api-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-security-context]: /docs/data-modeling/access-control/context
+[ref-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
