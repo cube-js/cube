@@ -96,7 +96,7 @@ enum ValuesCmd {
         attribute: i64,
         /// Value: true or false for a boolean attribute; comma-separated items for an
         /// array, with `\,` for a literal comma
-        #[arg(long, allow_hyphen_values = true, value_parser = util::nonempty_attribute_value)]
+        #[arg(long, allow_negative_numbers = true, value_parser = util::nonempty_attribute_value)]
         value: String,
     },
 }
@@ -214,8 +214,8 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
     Ok(())
 }
 
-/// The value goes as a string, as the console sends it: the server coerces it to the
-/// attribute's type and reads comma-separated items as an array.
+/// The value goes as a string, as the console sends it: the server turns it into a
+/// boolean for a boolean attribute and reads comma-separated items as an array.
 fn set_value_body(user: i64, attribute: i64, value: &str) -> serde_json::Value {
     json!({ "userId": user, "userAttributeId": attribute, "value": value })
 }
@@ -225,14 +225,8 @@ mod tests {
     use super::*;
     use clap::Parser;
 
-    #[derive(Parser)]
-    struct Cli {
-        #[command(subcommand)]
-        cmd: Cmd,
-    }
-
-    fn parse_set(args: &[&str]) -> Result<Cli, clap::Error> {
-        Cli::try_parse_from(["cube", "values", "set"].iter().chain(args))
+    fn parse_set(args: &[&str]) -> Result<crate::Cli, clap::Error> {
+        crate::Cli::try_parse_from(["cube", "attributes", "values", "set"].iter().chain(args))
     }
 
     #[test]
@@ -261,5 +255,8 @@ mod tests {
         assert!(value(&["--value", ""]).is_err());
         assert!(value(&["--value", " "]).is_err());
         assert!(value(&["--value", "-5"]).is_ok());
+        assert!(value(&["--value=-x"]).is_ok());
+        // A forgotten value must not swallow the next flag as the value.
+        assert!(value(&["--value", "--json"]).is_err());
     }
 }

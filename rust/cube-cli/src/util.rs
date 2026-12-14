@@ -869,7 +869,12 @@ mod tests {
         assert_eq!(nonempty_ref("  main  ").unwrap(), "  main  ");
         // All three open with the phrase the command-tree walk partitions on, so a guard
         // that ends up on a branch argument is recognised as one wherever it came from.
-        for refusal in [nonempty(""), nonempty_ref(""), nonempty_filter("")] {
+        for refusal in [
+            nonempty(""),
+            nonempty_ref(""),
+            nonempty_filter(""),
+            nonempty_attribute_value(""),
+        ] {
             assert!(refusal.unwrap_err().contains(EMPTY_VALUE_REFUSED));
         }
     }
