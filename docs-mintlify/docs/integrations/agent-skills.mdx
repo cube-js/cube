@@ -42,10 +42,13 @@ Cube connector on that endpoint, Claude Code connects to it once; see
 which definition it uses.
 
 The plugin can't reach a [region-specific endpoint](/docs/integrations/mcp-server#endpoints) or
-your own console domain. If your admin hands out one of those, or your deployments are
+your own console domain. If your admin hands out one of those, add it with `claude mcp add`, as
+[Custom connector](/docs/integrations/mcp-server/clients#claude-custom-connector) describes. If
+your deployments are
 [served by more than one endpoint](/docs/integrations/mcp-server#deployments-in-more-than-one-region),
-add each endpoint with `claude mcp add`, as
-[Custom connector](/docs/integrations/mcp-server/clients#claude-custom-connector) describes.
+add each one under its own name, as
+[Connect to more than one endpoint](/docs/integrations/mcp-server/clients#connect-to-more-than-one-endpoint)
+describes.
 
 ## Install in other coding agents {#codex-github-copilot-gemini-cli-and-other-compatible-agents}
 
