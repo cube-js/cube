@@ -1766,7 +1766,7 @@ export class PreAggregations {
     return preAggregation.tableName;
   }
 
-  /** How many records of tables' refresh group values a status request reads at once */
+  /** How many tables' refresh group values and build statuses a status request reads at once */
   protected static refreshGroupTableReadBatch = 50;
 
   /**
