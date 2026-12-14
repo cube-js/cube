@@ -19,9 +19,12 @@ UI into your application and call these endpoints from it.
 
 <Warning>
 
-**No setting turns these endpoints off.** Any session generated with
-`externalId` that can read the dashboard can read and post comments. To cut off a viewer who already holds a
-token, end their session with [Revoke an embed session][ref-revoke-session].
+**No setting turns these endpoints off.** A session generated with
+`externalId` can read and post comments on every dashboard its embed user can
+read. That is every dashboard, unless each session you have generated for that
+`externalId` passed `publicDashboardId`: a session without it grants read
+access to all dashboards, and later sessions don't take it back. To cut off a
+viewer who already holds a token, end their session with [Revoke an embed session][ref-revoke-session].
 Without that, the token keeps working until it expires, up to 24 hours later.
 
 </Warning>
@@ -40,7 +43,7 @@ A session minted with `internalId` cannot comment. Such a session resolves its u
 
 The calling embed user is taken from the session; no endpoint accepts an author in the request body.
 
-The caller must also have read access to the dashboard. The endpoints don't check whether the dashboard is published or allows signed embedding, so turning **Allow signed embedding** off stops the dashboard from loading but doesn't stop its comments.
+The caller's embed user must also be able to read the dashboard, as [above](#build-your-own-comment-ui). The endpoints don't check whether the dashboard is published or allows signed embedding, so turning **Allow signed embedding** off stops the dashboard from loading but doesn't stop its comments.
 
 ## Endpoints
 
@@ -64,13 +67,11 @@ All paths are relative to `https://{accountName}.cubecloud.dev/api/v1/embed`, an
 
 The embed token is the signed session's own JWT. Exchange the `sessionId` from [Generate Session][ref-generate-session] for one with [`POST /api/v1/embed/session/token`][ref-session-token], which needs no `Authorization` header of its own — the session id is the credential. A session id is single-use and expires 5 minutes after it is minted, so exchange it at once; the token it returns lasts 24 hours. If the same page embeds the dashboard, generate a second session for your own calls: **the iframe redeems the session id it was loaded with**, and a redeemed id returns `401`.
 
-`Bearer YOUR_EMBED_TOKEN` is accepted as well, and resolves the same embed user. Prefer `Embed-Token`: it names the credential you are actually presenting, and the prefix is matched case-sensitively either way.
-
 ## Who may edit, delete, and resolve
 
 **Authorship is the whole permission.** An embed user may edit, delete, and resolve only their own comments. Editing or deleting somebody else's comment returns `403`, and so does resolving a thread somebody else started.
 
-This is narrower than commenting in the Cube app, where a user with edit rights on the workbook may also resolve a thread another person started. A viewer of a published dashboard holds no rights on the workbook a thread would belong to, so that branch has no counterpart here.
+This is narrower than commenting in the Cube app, where a user with edit rights on the workbook may also resolve a thread another person started.
 
 | Action | Cube app | Embedded dashboard |
 | --- | --- | --- |
@@ -124,7 +125,7 @@ Returned by `POST /dashboard/{publicId}/comments` and `PATCH /dashboard/{publicI
 | Field | Type | Notes |
 | --- | --- | --- |
 | `id` | number | The comment's identifier. Pass it as `{commentId}`. |
-| `dashboardId` | string | The dashboard's `publicId`, not a numeric id — embed routes address a dashboard by `publicId` throughout. |
+| `dashboardId` | string | The dashboard's `publicId`, not a numeric id. |
 | `userId` | number \| null | Identifier of the author's embed user. `null` once that embed user is deleted; the comment outlives them. |
 | `body` | string | The comment text, up to 10,000 characters. |
 | `editedAt` | string \| null | When the author last edited the comment, or `null` if never. |
@@ -186,7 +187,7 @@ Returned by `GET /dashboard/{publicId}/comments`.
 
 Pagination is cursor-based: pass `first` for the page size and `after` with the previous page's `endCursor`. Drive the loop off `hasNextPage` — only it and `hasPreviousPage` are guaranteed; the two cursors are `null` or absent on an empty page, and passing that back as `after` is a bogus cursor rather than a request to start over. Filter server-side with `includeResolved` and `resolvedOnly` rather than filtering a page yourself — a page is a window, so a client-side filter can come back empty while matching threads sit below it.
 
-**`first` defaults to 100 and is capped at 200** — the OpenAPI schema records only the floor, so the generated reference shows neither. Omit it and you get up to 100 threads. A larger value is clamped rather than rejected, so `first=1000` returns 200 threads with `hasNextPage: true` — page through the rest rather than asking for them at once. A `first` below 1 is a `400`. The same default and ceiling apply to [mentionable users](#mentionable-users).
+**`first` defaults to 100 and is capped at 200.** Omit it and you get up to 100 threads. A larger value is clamped rather than rejected, so `first=1000` returns 200 threads with `hasNextPage: true` — page through the rest rather than asking for them at once. A `first` below 1 is a `400`. The same default and ceiling apply to [mentionable users](#mentionable-users).
 
 Only threads are paged. **A thread carries all of its replies**, so a page of 200 busy threads is a large response — keep `first` modest where threads run long.
 
@@ -284,7 +285,7 @@ curl "https://your-account.cubecloud.dev/api/v1/embed/dashboard/PUBLIC_ID/commen
 | --- | --- |
 | `400` | Replying to a reply, resolving a reply's id, a `body` that is empty or over 10,000 characters, or a query parameter out of range — `search` over 255 characters, `first` below 1. |
 | `401` | The `Embed-Token` is invalid or expired, or the `sessionId` you tried to exchange was already redeemed — an iframe spends its own. Mint a fresh session and exchange that. |
-| `403` | The credential carries no embed tenant — an API key, a console session, or an `internalId` session; the dashboard resolves but the caller may not read it; or the comment belongs to another embed user. |
+| `403` | The credential carries no embed tenant — an API key, a console session, or an `internalId` session; the dashboard resolves but the caller's embed user can't [read it](#build-your-own-comment-ui); or the comment belongs to another embed user. |
 | `404` | The dashboard, the comment, or a `parentId` does not exist on this dashboard. A dashboard is looked up before access is checked, so one that does not resolve is `404` and one the caller merely may not read is `403`. |
 
 [ref-generate-session]: /reference/embed-apis/generate-session
