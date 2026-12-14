@@ -10,8 +10,8 @@ presentation mode alone to walk a meeting through it.
 
 ## Show a dashboard on a TV {#tv}
 
-To keep a dashboard on a TV or another always-on screen, open a link like this
-one in a browser on that screen:
+To keep a dashboard on a TV or another always-on screen, add these parameters
+to the published dashboard's address and open it in a browser on that screen:
 
 ```text
 /d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoplay=30&autoRefresh=10
@@ -141,9 +141,9 @@ the next one every that many seconds, and starts again after the last:
 /d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoplay=30
 ```
 
-Only `fullscreen=true` turns presentation mode on. `autoplay` takes a whole
-number of seconds from 5 to 3600. Any other value plays every 10 seconds, and
-without `fullscreen=true` it does nothing. Both parameters
+`fullscreen` turns presentation mode on only with the value `true`. `autoplay`
+takes a whole number of seconds from 5 to 3600, and any other value plays every
+10 seconds. Without `fullscreen=true`, `autoplay` does nothing. Both parameters
 combine with the [control][ref-sharing-selection] and [tab][ref-tabs-url]
 parameters, so `?fullscreen=true&tg_orders.created_at=week` opens with that
 granularity picked.
@@ -261,9 +261,9 @@ its iframe `src`.
   a presentation link opens the dashboard as usual. Narrowing the window while
   you present leaves presentation mode.
 - If the browser doesn't allow full screen, presentation mode fills the browser
-  window instead. The same happens when you open it from a link. Then the first
-  **Esc** closes an open list or dialog, and the next one leaves presentation
-  mode.
+  window instead. The same happens when you open it from a link. Then, while a
+  list or dialog is open, **Esc** closes only it; press **Esc** again to leave
+  presentation mode.
 - An [app][ref-apps] has no **Play**. An app's own [slide
   deck][ref-slide-deck] keeps its own buttons and keys.
 - An [embedded dashboard][ref-embedded] shows no header, so it has no

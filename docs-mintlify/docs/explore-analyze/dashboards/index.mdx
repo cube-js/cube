@@ -59,10 +59,13 @@ The revision history lists every published version and the current draft. Each
 version shows its number, when it was published, by whom, and one line on what
 it changed: the widgets it added, updated or removed, a rearranged layout, a new
 title or description, or a changed setting, such as
-`Added Revenue by month · Cross-filtering turned on`. A few seconds after a
-publish, AI may replace that line with a more detailed one, such as the edit
-inside a widget, written in the publisher's language. The draft's row says what
-publishing it would change.
+`Added Revenue by month · Cross-filtering turned on`. Cross-filtering, live
+refresh, the time zone, the agent and the theme are named with their new value;
+a change to any other setting reads **Updated dashboard settings**. Cube writes
+that line in each viewer's language. A few seconds after a publish, AI may
+replace it with a more detailed one, such as the edit inside a widget, written
+in the publisher's language. The draft's row says what publishing it would
+change.
 
 <Frame>
   <img
@@ -165,9 +168,8 @@ To send a dashboard to people regularly, create an
 
 - **Deliver a dashboard** sends it by email or to Slack as a PDF, a PNG image,
   or both, or as the [print version][ref-print-version] in PDF. It runs every
-  week. To send it every Monday, set **When it runs** to **Schedule**, choose
-  **Repeat on an interval** and pick Monday (see [Choose when it
-  runs][ref-trigger]).
+  Monday at 07:00 in your time zone until you change **When it runs** (see
+  [Choose when it runs][ref-trigger]).
 - [**Alert when a metric changes**][ref-metric-alert] checks a metric on one of
   its charts and sends the dashboard when the metric meets your rule.
 - **Refresh a dashboard** re-runs its queries every day and sends nothing, so
@@ -272,8 +274,6 @@ widget's [freshness][ref-freshness] leaf shows how recently its data was
 refreshed, and the dashboard's own leaf shows its least recently refreshed
 widget.
 
-{/* TODO: screenshot — the dashboard's freshness indicator open, with Refresh all charts */}
-
 <iframe
   width="100%"
   height="400"
@@ -285,9 +285,11 @@ widget.
 />
 
 To get fresh data for every chart, click **Refresh all charts** on the
-dashboard's freshness leaf. To refresh it on a schedule, see [Live
-refresh][ref-auto-refresh] for an open dashboard and [Send a dashboard on a
-schedule](#send-on-a-schedule) for one nobody has open.
+dashboard's freshness leaf.
+
+{/* TODO: screenshot — the dashboard's freshness indicator open, with Refresh all charts */}
+
+To refresh it without clicking, see [Keep a dashboard current](#auto-refresh).
 
 <iframe
   width="100%"
@@ -311,6 +313,11 @@ model, each cell's menu lists them:
 
 {/* TODO: screenshot — a table cell's menu with a drill-in link and an external link */}
 
+You declare links once, on the dimension. Every table that shows the dimension,
+in dashboards, workbooks, embedded dashboards and Explore, offers the same
+links. A drill-in link targets a dashboard by its [slug](#dashboard-slug). See
+[Dimensions → Links][ref-dimension-links] to define them.
+
 <iframe
   width="100%"
   height="400"
@@ -320,11 +327,6 @@ model, each cell's menu lists them:
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
-
-You declare links once, on the dimension. Every table that shows the dimension,
-in dashboards, workbooks, embedded dashboards and Explore, offers the same
-links. A drill-in link targets a dashboard by its [slug](#dashboard-slug). See
-[Dimensions → Links][ref-dimension-links] to define them.
 
 ## Cross-filtering
 
