@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { getEnv, LoggerFn, pausePromise, watermarkParamGroup, WatermarkScope } from '@cubejs-backend/shared';
 
 import { BaseDriver, CreateTableIndex, InlineTable, QueuePriority, TableColumn, } from '@cubejs-backend/base-driver';
-import type { QueryKeyHash, TableQueryResult } from '@cubejs-backend/base-driver';
+import type { QueryDef, QueryKeyHash, TableQueryResult } from '@cubejs-backend/base-driver';
 import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
 import { LRUCache } from 'lru-cache';
 
@@ -1782,6 +1782,13 @@ export class PreAggregations {
   public async getQueueState(dataSource: string) {
     const queue = await this.getQueue(dataSource);
     return queue.getQueries();
+  }
+
+  /** As `getQueueState`, in one round trip rather than one per queued item */
+  public async getQueueQueryDefs(dataSource: string): Promise<QueryDef[]> {
+    const queue = await this.getQueue(dataSource);
+    const [, , defs] = await queue.fetchQueryStageState();
+    return Object.values(defs || {});
   }
 
   public async cancelQueriesFromQueue(queryKeys: string[], dataSource: string) {

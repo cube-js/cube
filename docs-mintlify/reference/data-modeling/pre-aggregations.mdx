@@ -1412,6 +1412,14 @@ cube(`orders`, {
 
 ### `refresh_group`
 
+<Warning>
+
+Refresh groups are currently in preview, and their parameters may change.
+Reach out to the [Cube support team](/admin/account-billing/support) to
+activate them for your account.
+
+</Warning>
+
 Puts the pre-aggregation into one [refresh group][ref-cube-refresh-groups] or a
 list of them. Once every partition of the group is current for the same
 `watermark` value, queries read the tables that every pre-aggregation of the

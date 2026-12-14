@@ -562,6 +562,14 @@ cube(`order_facts`, {
 
 ### `refresh_groups`
 
+<Warning>
+
+Refresh groups are currently in preview, and their parameters may change.
+Reach out to the [Cube support team](/admin/account-billing/support) to
+activate them for your account.
+
+</Warning>
+
 Groups of pre-aggregations that queries read at a consistent state. Once every
 partition of a group is built for the same `watermark` value, a query doesn't
 mix tables built for different values. See
@@ -653,6 +661,14 @@ cube(`orders`, {
 </CodeGroup>
 
 ### `refresh_group`
+
+<Warning>
+
+Refresh groups are currently in preview, and their parameters may change.
+Reach out to the [Cube support team](/admin/account-billing/support) to
+activate them for your account.
+
+</Warning>
 
 Puts the cube into one or more [refresh groups](#refresh_groups): a group, or a
 list of them such as `[etl, sales]`. Reference a group of the same cube by its

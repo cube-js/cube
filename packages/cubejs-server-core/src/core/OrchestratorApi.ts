@@ -354,6 +354,11 @@ export class OrchestratorApi {
     return this.orchestrator.getPreAggregationQueueStates(dataSource);
   }
 
+  /** The definitions of a data source's queued pre-aggregation builds, read in one round trip */
+  public async getPreAggregationQueueQueryDefs(dataSource?: string) {
+    return this.orchestrator.getPreAggregationQueueQueryDefs(dataSource);
+  }
+
   public async cancelPreAggregationQueriesFromQueue(queryKeys: string[], dataSource: string) {
     return this.orchestrator.cancelPreAggregationQueriesFromQueue(queryKeys, dataSource);
   }
