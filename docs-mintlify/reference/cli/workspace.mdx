@@ -1,20 +1,21 @@
 ---
 title: Workspace content commands
-description: Organize folders, build and publish workbooks and their dashboards, manage reports, and manage dashboard schedules from the command line.
+description: Organize folders, build and publish workbooks and their dashboards, manage reports, share content, and manage dashboard schedules from the command line.
 ---
 
 These commands manage the content of a deployment's workspace: [folders][ref-folders],
-[workbooks][ref-workbooks] with their [dashboards][ref-dashboards], reports, and the
-schedules that run on a dashboard. Use them to script what you'd otherwise do on the
-**Workspace** page, such as setting up a folder structure, building a dashboard from
-a pipeline, or reviewing a deployment's schedules.
+[workbooks][ref-workbooks] with their [dashboards][ref-dashboards], reports, who they're
+shared with, and the schedules that run on a dashboard. Use them to script what you'd
+otherwise do on the **Workspace** page, such as setting up a folder structure and
+sharing it, building a dashboard from a pipeline, or reviewing a deployment's
+schedules.
 
 A report is a saved query with its visualization. It either belongs to a workbook,
 where dashboard widgets show it, or stands alone as an
 [exploration][ref-explorations].
 
-Every command takes the deployment ID as its first argument. To find it, run
-`cube deployments list`.
+Every command except [`policies`](#sharing) takes the deployment ID as its first
+argument. To find it, run `cube deployments list`.
 
 ## Organize content into folders
 
@@ -485,6 +486,101 @@ cube workspace move DEPLOYMENT_ID --type FOLDER --id FOLDER_ID --folder PARENT_F
 | `--id ID` | Required. The ID of the item to move. |
 | `--folder FOLDER_ID` | The destination folder. Without it, moves the item to the workspace root. |
 
+## Sharing
+
+The `policies` commands read and change who can access a folder, a workbook or an
+exploration: the access that its [**Share** dialog][ref-sharing] shows. Use them to
+share content from a script, such as giving a team access to the folders a pipeline
+creates. To change who can access an item, you need **Full access** to it.
+
+These commands take no deployment ID. Name the item with `--resource-type`, which is
+`Folder`, `Workbook` or `Report` (for an exploration), and `--resource-id`.
+
+A policy grants an action, which matches an [access level][ref-access-levels] in the
+**Share** dialog:
+
+| Access level | Folder | Workbook | Exploration |
+| --- | --- | --- | --- |
+| **Can view** | `FolderRead` | `WorkbookRead` | `ReportRead` |
+| **Can edit** | `FolderEdit` | `WorkbookEdit` | `ReportEdit` |
+| **Full access** | `FolderManage` | `WorkbookManage` | `ReportManage` |
+
+For example, give everyone in your organization **Can view** on a folder, and one
+group **Can edit**:
+
+```bash
+cube policies set-user --resource-type Folder --resource-id FOLDER_ID --general-access --action FolderRead
+cube policies set-group --resource-type Folder --resource-id FOLDER_ID --group GROUP_ID --action FolderEdit
+```
+
+Everything in the folder, including its subfolders, gets the same access, as
+described in [Permission inheritance][ref-inheritance].
+
+### `policies get`
+
+Shows who can access an item, as JSON. `userPolicies` and `groupPolicies` hold the
+policies set on the item itself. `inheritedUserPolicies` and `inheritedGroupPolicies`
+hold the ones it gets from a folder, each with that folder in `sourceFolder`. A user
+policy with `"userId": null` is **General access**, for everyone in your organization.
+The owner's **Full access** isn't listed.
+
+```bash
+cube policies get --resource-type Folder --resource-id FOLDER_ID
+```
+
+```json
+{
+  "groupPolicies": [
+    { "action": "FolderEdit", "groupId": 6, "name": "finance", "userCount": 0 }
+  ],
+  "inheritedGroupPolicies": [],
+  "inheritedUserPolicies": [],
+  "userPolicies": [
+    { "action": "FolderRead", "userId": null },
+    { "action": "FolderEdit", "email": "alice@example.com", "firstName": "Alice", "picture": null, "userId": 107 }
+  ]
+}
+```
+
+| Option | Description |
+| --- | --- |
+| `--resource-type TYPE` | Required. `Folder`, `Workbook` or `Report`. |
+| `--resource-id ID` | Required. The item's ID. |
+
+### `policies set-user`
+
+Sets one user's access to an item, or the access of everyone in your organization.
+A new action replaces the one the user had. Without `--action`, the command removes
+the policy.
+
+```bash
+cube policies set-user --resource-type Workbook --resource-id WORKBOOK_ID --user USER_ID --action WorkbookEdit
+```
+
+| Option | Description |
+| --- | --- |
+| `--resource-type TYPE` | Required. `Folder`, `Workbook` or `Report`. |
+| `--resource-id ID` | Required. The item's ID. |
+| `--user USER_ID` | The user. To find the ID, run [`cube users list`](/reference/cli/users-and-access#users). Required unless you pass `--general-access`. |
+| `--general-access` | Set **General access**, which applies to everyone in your organization, instead of one user's access. Can't be combined with `--user`. |
+| `--action ACTION` | The [action](#sharing) to grant. Without it, the user's policy, or General access, is removed. |
+
+### `policies set-group`
+
+Sets a group's access to an item. A new action replaces the one the group had.
+Without `--action`, the command removes the policy.
+
+```bash
+cube policies set-group --resource-type Folder --resource-id FOLDER_ID --group GROUP_ID --action FolderManage
+```
+
+| Option | Description |
+| --- | --- |
+| `--resource-type TYPE` | Required. `Folder`, `Workbook` or `Report`. |
+| `--resource-id ID` | Required. The item's ID. |
+| `--group GROUP_ID` | Required. The [group][ref-groups]. To find the ID, run `cube groups list`. |
+| `--action ACTION` | The [action](#sharing) to grant. Without it, the group's policy is removed. |
+
 ## Dashboard schedules
 
 <Note>
@@ -594,6 +690,10 @@ cube notifications recipients remove DEPLOYMENT_ID NOTIFICATION_ID \
   with the add-in instead.
 
 [ref-folders]: /docs/organize-content/folders
+[ref-sharing]: /docs/organize-content/sharing
+[ref-access-levels]: /docs/organize-content/sharing#access-levels
+[ref-inheritance]: /docs/organize-content/sharing#permission-inheritance
+[ref-groups]: /admin/users-and-permissions/user-groups
 [ref-folder-permissions]: /docs/organize-content/folders#folder-permissions
 [ref-deleting-folders]: /docs/organize-content/folders#deleting-folders
 [ref-workbooks]: /docs/explore-analyze/workbooks
