@@ -412,6 +412,229 @@ cubes:
   }
 });
 
+// A view's shared `day` is remapped per branch onto a calendar reached by a
+// different join map: two aliases of one fact, an alias of another fact and a
+// plain join of a third. A filter on `day` must reach each branch's binding.
+describe('FILTER_PARAMS on a shared dimension remapped per branch', () => {
+  jest.setTimeout(200000);
+
+  const compilers = prepareYamlCompiler(`
+cubes:
+  - name: calendar
+    sql: >
+      SELECT d::timestamp AS date
+      FROM generate_series(DATE '2025-01-01', DATE '2026-12-31', interval '1 day') d
+    dimensions:
+      - name: date
+        sql: date
+        type: time
+        primary_key: true
+
+  - name: subscriptions
+    sql: >
+      SELECT * FROM (VALUES
+        (1, TIMESTAMP '2025-12-20', TIMESTAMP '2026-01-10'),
+        (2, TIMESTAMP '2026-01-05', TIMESTAMP '2026-03-01'),
+        (3, TIMESTAMP '2026-01-20', TIMESTAMP '2026-01-25'),
+        (4, TIMESTAMP '2025-06-01', TIMESTAMP '2025-07-01')
+      ) AS s(id, purchase_date, cancel_date)
+      WHERE {FILTER_PARAMS.subscriptions.purchase_calendar.date.filter('purchase_date')}
+        AND {FILTER_PARAMS.subscriptions.cancel_calendar.date.filter('cancel_date')}
+    joins:
+      - name: calendar
+        alias: purchase_calendar
+        relationship: many_to_one
+        sql: "{CUBE}.purchase_date = {purchase_calendar.date}"
+      - name: calendar
+        alias: cancel_calendar
+        relationship: many_to_one
+        sql: "{CUBE}.cancel_date = {cancel_calendar.date}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
+  - name: payments
+    sql: >
+      SELECT * FROM (VALUES
+        (1, TIMESTAMP '2026-01-03'),
+        (2, TIMESTAMP '2026-01-15'),
+        (3, TIMESTAMP '2026-01-28'),
+        (4, TIMESTAMP '2025-12-31')
+      ) AS p(id, paid_at)
+      WHERE {FILTER_PARAMS.payments.paid_calendar.date.filter('paid_at')}
+    joins:
+      - name: calendar
+        alias: paid_calendar
+        relationship: many_to_one
+        sql: "{CUBE}.paid_at = {paid_calendar.date}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
+  - name: refunds
+    sql: >
+      SELECT * FROM (VALUES
+        (1, TIMESTAMP '2026-01-09'),
+        (2, TIMESTAMP '2026-04-01')
+      ) AS r(id, refunded_at)
+      WHERE {FILTER_PARAMS.calendar.date.filter('refunded_at')}
+    joins:
+      - name: calendar
+        relationship: many_to_one
+        sql: "{CUBE}.refunded_at = {calendar.date}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
+views:
+  - name: activity
+    dimensions:
+      - name: day
+        shared: true
+    cubes:
+      - join_path: subscriptions
+        alias: purchased
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          day: subscriptions.purchase_calendar.date
+      - join_path: subscriptions
+        alias: cancelled
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          day: subscriptions.cancel_calendar.date
+      - join_path: payments
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          day: payments.paid_calendar.date
+      - join_path: refunds
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          day: refunds.calendar.date
+`);
+
+  const allBranches = [
+    'activity.purchased_count',
+    'activity.cancelled_count',
+    'activity.payments_count',
+    'activity.refunds_count',
+  ];
+
+  const january = ['2026-01-01', '2026-01-31'];
+
+  const buildSql = async (query: any) => {
+    await compilers.compile();
+    return compilers.createQuery(PostgresQuery, { timezone: 'UTC', ...query }).buildSqlAndParams()[0];
+  };
+
+  // The WHERE of each scan of a fact's `sql`, in query order.
+  const bindingsOf = (sql: string, table: string, columns: string) => [
+    ...sql.matchAll(new RegExp(`AS \\w\\(${columns}\\)\\s+WHERE ([^]*?)\\)\\s+AS "${table}"`, 'g')),
+  ].map((m) => m[1].replace(/\s+/g, ' ').trim());
+
+  const pushed = (column: string) => new RegExp(`\\(${column} >= \\$\\d+::timestamptz AND ${column} <= \\$\\d+::timestamptz\\)`);
+
+  const expectSubscriptionBranches = (sql: string) => {
+    const scans = bindingsOf(sql, 'subscriptions', 'id, purchase_date, cancel_date');
+    expect(scans).toHaveLength(2);
+    const purchased = scans.find((w) => pushed('purchase_date').test(w));
+    const cancelled = scans.find((w) => pushed('cancel_date').test(w));
+    expect(purchased).toMatch(/AND 1 = 1$/);
+    expect(cancelled).toMatch(/^1 = 1 AND/);
+  };
+
+  const expectSingleScan = (sql: string, table: string, columns: string, column: string) => {
+    const scans = bindingsOf(sql, table, columns);
+    expect(scans).toHaveLength(1);
+    expect(scans[0]).toMatch(pushed(column));
+  };
+
+  if (getEnv('nativeSqlPlanner')) {
+    it('pushes a date range on the shared day into every branch\'s binding', async () => {
+      const sql = await buildSql({
+        measures: allBranches,
+        timeDimensions: [{ dimension: 'activity.day', dateRange: january }],
+      });
+
+      expectSubscriptionBranches(sql);
+      expectSingleScan(sql, 'payments', 'id, paid_at', 'paid_at');
+      expectSingleScan(sql, 'refunds', 'id, refunded_at', 'refunded_at');
+    });
+
+    it('pushes a filter on the shared day into every branch\'s binding', async () => {
+      const sql = await buildSql({
+        measures: allBranches,
+        filters: [{ member: 'activity.day', operator: 'inDateRange', values: january }],
+      });
+
+      expectSubscriptionBranches(sql);
+      expectSingleScan(sql, 'payments', 'id, paid_at', 'paid_at');
+      expectSingleScan(sql, 'refunds', 'id, refunded_at', 'refunded_at');
+    });
+
+    it('pushes one alias branch into its own binding only', async () => {
+      const sql = await buildSql({
+        measures: ['activity.cancelled_count'],
+        filters: [{ member: 'activity.day', operator: 'inDateRange', values: january }],
+      });
+
+      const scans = bindingsOf(sql, 'subscriptions', 'id, purchase_date, cancel_date');
+      expect(scans).toHaveLength(1);
+      expect(scans[0]).toMatch(/^1 = 1 AND/);
+      expect(scans[0]).toMatch(pushed('cancel_date'));
+    });
+
+    // Purchased in January: 2 and 3. Cancelled in January: 1 and 3. A branch
+    // bound to the other role would count only 3.
+    it('counts every branch in January', async () => dbRunner.runQueryTest({
+      measures: allBranches,
+      timeDimensions: [{ dimension: 'activity.day', dateRange: january }],
+      timezone: 'UTC',
+    }, [{
+      activity__purchased_count: '2',
+      activity__cancelled_count: '2',
+      activity__payments_count: '3',
+      activity__refunds_count: '1',
+    }], compilers));
+
+    it('counts every branch by day in January', async () => dbRunner.runQueryTest({
+      measures: ['activity.purchased_count', 'activity.cancelled_count'],
+      timeDimensions: [{ dimension: 'activity.day', granularity: 'day', dateRange: january }],
+      order: [{ id: 'activity.day' }],
+      timezone: 'UTC',
+    }, [
+      { activity__day_day: '2026-01-05T00:00:00.000Z', activity__purchased_count: '1', activity__cancelled_count: null },
+      { activity__day_day: '2026-01-10T00:00:00.000Z', activity__purchased_count: null, activity__cancelled_count: '1' },
+      { activity__day_day: '2026-01-20T00:00:00.000Z', activity__purchased_count: '1', activity__cancelled_count: null },
+      { activity__day_day: '2026-01-25T00:00:00.000Z', activity__purchased_count: null, activity__cancelled_count: '1' },
+    ], compilers));
+  } else {
+    test.skip('FILTER_PARAMS on a shared dimension remapped per branch', () => { expect(1).toBe(1); });
+  }
+});
+
 describe('FILTER_PARAMS paths with steps without Tesseract', () => {
   const compilers = prepareYamlCompiler(`
 cubes:
