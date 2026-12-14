@@ -90,7 +90,7 @@ fn connect_body(
     repo: &str,
     branch: &Option<String>,
     data: Option<&str>,
-) -> Result<serde_json::Map<String, serde_json::Value>> {
+) -> Result<serde_json::Value> {
     // Accept either a plain repo name or owner/repo; the owner is
     // implied by the installation, so only the name is sent.
     let name = match repo.rsplit_once('/') {
@@ -102,13 +102,15 @@ fn connect_body(
     body.insert("name".into(), serde_json::json!(name));
     // The endpoint reads the branch to import only from `deployBranchName`, and its
     // body whitelist drops any other key. A blank value imports the default branch.
-    if let Some(branch) = util::requested_branch(branch) {
-        body.insert("deployBranchName".into(), serde_json::json!(branch));
-    }
+    util::set(
+        &mut body,
+        "deployBranchName",
+        &util::requested_branch(branch),
+    );
     for (k, v) in util::parse_data(data)? {
         body.insert(k, v);
     }
-    Ok(body)
+    Ok(util::body(body))
 }
 
 pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
@@ -168,7 +170,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             let res = api
                 .post(
                     &format!("/build/api/v1/deployments/{deployment}/github/connect"),
-                    Some(&util::body(body)),
+                    Some(&body),
                 )
                 .await?;
             output::print_json(&res);
@@ -184,7 +186,7 @@ mod tests {
 
     fn body(branch: Option<&str>, data: Option<&str>) -> serde_json::Value {
         let branch = branch.map(str::to_string);
-        serde_json::Value::Object(connect_body(42, "acme/analytics", &branch, data).unwrap())
+        connect_body(42, "acme/analytics", &branch, data).unwrap()
     }
 
     #[test]
