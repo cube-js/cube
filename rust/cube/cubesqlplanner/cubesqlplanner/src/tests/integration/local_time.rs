@@ -320,6 +320,40 @@ async fn test_local_time_partition_build_takes_its_local_day() {
     }
 }
 
+// A `FILTER_PARAMS` binding inside the cube's SQL takes the same local day.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_local_time_partition_build_through_filter_params() {
+    let ctx = create_context();
+    let query = indoc! {r#"
+        measures:
+          - sales_pushed_down.total
+        time_dimensions:
+          - dimension: sales_pushed_down.sale_date
+            granularity: day
+            dateRange:
+              - "__FROM_PARTITION_RANGE"
+              - "__TO_PARTITION_RANGE"
+        timezone: "America/Los_Angeles"
+        pre_aggregation_query: true
+    "#};
+
+    let partition = ctx
+        .try_execute_pg_partition(
+            query,
+            SEED,
+            ("2025-01-02T08:00:00.000Z", "2025-01-03T07:59:59.999Z"),
+        )
+        .await;
+
+    if let Some(result) = partition {
+        assert_eq!(
+            rows(&result),
+            vec![vec!["2025-01-02 00:00:00+00", "20"]],
+            "got: {result}"
+        );
+    }
+}
+
 // The rollup stores the dates as they are, so reading it agrees with the source.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_local_time_rollup_matches_source() {

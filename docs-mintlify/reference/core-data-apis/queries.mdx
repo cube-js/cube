@@ -71,6 +71,8 @@ when a query lists them in `dimensions` instead of `timeDimensions`, unless
 is set to `false`. To compute something else from a timestamp in
 the query's time zone, such as the hour of the day, use the
 [`SQL_UTILS` context variable][ref-sql-utils] in the member's SQL.
+To read a column that already holds local time as stored, set
+[`local_time`](/reference/data-modeling/dimensions#local_time) on its dimension.
 
 Cube builds a separate copy of a rollup pre-aggregation for each time zone in
 [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]. In

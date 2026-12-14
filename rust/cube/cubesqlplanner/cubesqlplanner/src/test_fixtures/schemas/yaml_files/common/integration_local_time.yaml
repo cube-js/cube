@@ -44,6 +44,22 @@ cubes:
                 - dimension: sale_date
                   granularity: day
 
+    - name: sales_pushed_down
+      sql: "SELECT * FROM local_time_sales WHERE {FILTER_PARAMS_COLUMN:sales_pushed_down.sale_date:sale_date}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: sale_date
+            type: time
+            sql: sale_date
+            local_time: true
+      measures:
+          - name: total
+            type: sum
+            sql: amount
+
 views:
     - name: sales_view
       cubes:
