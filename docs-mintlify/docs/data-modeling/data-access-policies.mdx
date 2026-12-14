@@ -501,7 +501,7 @@ views:
 
       - group: marketing
         member_level:
-          includes: []
+          includes: [status]
         member_masking:
           includes: "*"
 ```
@@ -529,7 +529,7 @@ view(`orders_view`, {
     {
       group: `marketing`,
       member_level: {
-        includes: []
+        includes: [`status`]
       },
       member_masking: {
         includes: `*`
@@ -541,10 +541,13 @@ view(`orders_view`, {
 
 </CodeGroup>
 
-The second policy masks every member, so the measures the first policy grants,
-such as `count`, are conditionally masked too. Like a measure listed in both
-lists of one policy, they show real values only when the query groups by
-`status` or filters to completed orders.
+The second policy masks every member except `status`, so the measures the
+first policy grants, such as `count`, are conditionally masked too. Like a
+measure listed in both lists of one policy, they show real values only when the
+query groups by `status` or filters to completed orders. The second policy
+gives full access to `status`, so it shows real values on every row. Grouping a
+measure by a row filter member that is masked itself fails on some databases
+(see [Limitations](#limitations)).
 
 When the first policy grants only some members, through `member_level` or
 `member_masking`, list each of them in the second policy's `member_masking`
@@ -554,9 +557,9 @@ denies.
 ### Masking across multiple policies
 
 Because member access is [unioned](#the-permission-space), full access wins over
-masking. A member that any matching policy lists in `member_level`, with no
-`row_level` filter, shows its real value, even if another matching policy lists
-it under `member_masking`.
+masking. A member shows its real value when a matching policy with no
+`row_level` filter lists it in `member_level`, or has no `member_level` at all,
+even if another matching policy lists it under `member_masking`.
 
 Otherwise, a member listed under `member_masking` is masked in one of two ways:
 
@@ -591,6 +594,8 @@ databases such as BigQuery reject:
 
 To get row-aware values for a measure, add the dimension that the row filter
 references to the query, or filter the query to the rows of the row filter.
+Adding the dimension works only when that dimension isn't masked itself (see
+[Limitations](#limitations)).
 
 ## Troubleshooting
 

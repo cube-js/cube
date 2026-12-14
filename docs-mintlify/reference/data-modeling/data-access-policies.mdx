@@ -457,9 +457,9 @@ So in a prior-period comparison or an all-time total, the conditional mask
 applies as usual, even when the query's filters match the mask's row filter.
 
 A range filter (`gt`, `gte`, `lt`, `lte`) with the same operator and bound as
-the mask's lifts it on any member. With a different bound, it lifts the mask
-only on a dimension with `type: number`, and only when both bounds are plain
-decimals. An inclusive query bound (`gte`, `lte`) never lifts a mask with an
+the mask's lifts it on any member. Any other range filter in the same direction
+lifts the mask only on a dimension with `type: number`, when both bounds are
+plain decimals and the query's bound is equal or narrower. An inclusive query bound (`gte`, `lte`) never lifts a mask with an
 exclusive bound (`gt`, `lt`).
 
 <Warning>
