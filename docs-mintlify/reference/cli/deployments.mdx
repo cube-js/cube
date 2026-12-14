@@ -551,8 +551,9 @@ cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.examp
 ### `logs` {#logs}
 
 Prints a deployment's recent log lines, with the time and the instance (pod) of each. It prints
-them once and returns; run it again for newer lines. Without `--source`, you get the logs of the
-production instances and of the development environments together, in time order.
+them once and returns; run it again for newer lines. By default, you get the logs of the
+production instances. A deployment with no running production instance logs only to the
+development environments, so read those with `--source dev`.
 
 ```bash
 cube logs DEPLOYMENT_ID --source dev
@@ -565,7 +566,7 @@ cube logs DEPLOYMENT_ID --source dev
 
 | Option | Description |
 | --- | --- |
-| `--source SOURCE` | `production` for the production instances, or `dev` for the development environments. |
+| `--source SOURCE` | `production` for the production instances (default), or `dev` for the development environments. |
 | `--pod POD` | Only this production instance, by the name in brackets. Default: all of them. |
 | `-c`, `--container CONTAINER` | The container within a production instance, such as `cubejs-server` (default), `vector` or `api-proxy`. |
 
