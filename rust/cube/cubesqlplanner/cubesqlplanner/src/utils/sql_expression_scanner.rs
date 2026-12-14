@@ -673,6 +673,7 @@ pub fn template_reads_only_placeholders(template: &str) -> bool {
             }
             TokenKind::Number
             | TokenKind::StringLit
+            | TokenKind::Param
             | TokenKind::Open(_)
             | TokenKind::Close(_)
             | TokenKind::Comma
