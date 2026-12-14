@@ -73,6 +73,35 @@ permissions, so provisioning works only while you're an active admin.
   />
 </Frame>
 
+You can also create the key from the CLI or the API. Leave out
+`deploymentIds` and `allowedEndpoints`: a key without them has the **All**
+scope that SCIM needs.
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube api-keys create --name okta-scim
+```
+
+Copy the key from `token` in the output.
+
+</Tab>
+<Tab title="API">
+
+Send `POST /api/v1/api-keys` ([Create API key](/api-reference/api-keys/create-api-key)):
+
+```json
+{
+  "name": "okta-scim"
+}
+```
+
+The response carries the key in `token`.
+
+</Tab>
+</Tabs>
+
 See [API keys][ref-api-keys] for how keys work.
 
 ## Connect Okta to Cube
@@ -164,8 +193,9 @@ hand. It can also sync an alternate username, which Cube accepts as another
 way to identify the user. An
 alternate username lets a user connect through the [DAX API with
 Kerberos][ref-kerberos-scim], which sends a principal name such as
-`alice@INTERNAL.REALM` instead of their email. A user's alternate username appears under **User aliases** on their page in
-**Admin → Users** (see [Manage users][ref-manage-users]).
+`alice@INTERNAL.REALM` instead of their email. A user's alternate username
+appears under **User aliases** on their page in **Admin → Users** (see
+[Manage users][ref-manage-users]).
 
 1. For a user attribute, go to **Admin → Attributes** in Cube, click **Create
    user attribute**, and note its **Name**. Cube rejects an update that carries

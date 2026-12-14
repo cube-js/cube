@@ -74,6 +74,35 @@ permissions, so provisioning works only while you're an active admin.
   />
 </Frame>
 
+You can also create the key from the CLI or the API. Leave out
+`deploymentIds` and `allowedEndpoints`: a key without them has the **All**
+scope that SCIM needs.
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube api-keys create --name entra-scim
+```
+
+Copy the key from `token` in the output.
+
+</Tab>
+<Tab title="API">
+
+Send `POST /api/v1/api-keys` ([Create API key](/api-reference/api-keys/create-api-key)):
+
+```json
+{
+  "name": "entra-scim"
+}
+```
+
+The response carries the key in `token`.
+
+</Tab>
+</Tabs>
+
 See [API keys][ref-api-keys] for how keys work.
 
 ## Connect Entra to Cube
@@ -198,8 +227,9 @@ only when that user changes in Entra. To send them for every user now, click
 
 An alternate username is another name Cube accepts for a user, such as the
 principal name `alice@INTERNAL.REALM` that the [DAX API with
-Kerberos][ref-kerberos-scim] sends instead of their email. A user's alternate username appears under **User aliases** on their page in
-**Admin → Users** (see [Manage users][ref-manage-users]).
+Kerberos][ref-kerberos-scim] sends instead of their email. A user's alternate
+username appears under **User aliases** on their page in **Admin → Users**
+(see [Manage users][ref-manage-users]).
 
 In Entra, add it as in steps 2–5 of [Sync user
 attributes](#sync-user-attributes), with the name
