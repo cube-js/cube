@@ -85,8 +85,8 @@ is grayed out, and the **Preferences** page has no time zone picker.
 While **Allow personal time zones** is on, each user can pick a time zone on the
 [Preferences](/docs/preferences#time-zone) page. It applies to that user's own work:
 unsaved explorations, workbook reports and Analytics Chat. It also applies when they view a dashboard
-or a saved exploration set to **Viewer time zone**. Cube never applies the time zone of a
-user's device on its own. When the device is in another time zone, Cube suggests it.
+or a saved exploration set to **Viewer time zone**, unless it's embedded. Cube never
+applies the time zone of a user's device on its own. When the device is in another time zone, Cube suggests it.
 
 When you turn **Allow personal time zones** off, personal time zones stop applying.
 Unsaved explorations, workbook reports and Analytics Chat then run in the account-wide time zone for
@@ -101,7 +101,7 @@ zone** on the **Editing** tab:
 | Choice | Charts and the dashboard's agent use |
 | --- | --- |
 | **Deployment default** | The account-wide time zone, or the deployment's default time zone when there is none. |
-| **Viewer time zone** | Each viewer's personal time zone, so everyone sees their own day. Use it for an operational dashboard. A viewer with no personal time zone gets the account-wide one. |
+| **Viewer time zone** | Each viewer's personal time zone, so everyone sees their own day. Use it for an operational dashboard. A viewer with no personal time zone gets the account-wide one. An embed uses its [embed time zone](/embedding/iframe/time-zones) instead. |
 | A named zone, such as `America/New_York` | That zone, for every viewer, even after an admin changes the account-wide time zone. |
 
 <Frame>
@@ -174,7 +174,7 @@ that is set:
    passes (see [embedded time zones](/embedding/iframe/time-zones)).
 2. The named zone the dashboard or exploration is pinned to.
 3. The viewer's personal time zone, when the dashboard or exploration is set to **Viewer
-   time zone** and personal time zones are allowed.
+   time zone**, personal time zones are allowed, and it isn't embedded.
 4. The account-wide time zone. Embedded content uses the
    [embed default time zone](/embedding/iframe/time-zones#account-wide-default)
    first.

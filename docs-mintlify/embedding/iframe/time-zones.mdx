@@ -12,8 +12,8 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 Embedded dashboards, [Analytics Chat](/embedding/iframe/analytics-chat) and
 [Creator Mode](/embedding/iframe/creator-mode) run their queries in a time zone that you
 control. Use this when your customers work in a different time zone from your account.
-Otherwise, "orders today" in an embed covers today in your account-wide or deployment's
-time zone, not in your customer's.
+Otherwise, "orders today" in an embed covers today in the dashboard's own time zone or
+your account-wide one, not in your customer's.
 
 You can set a default time zone for every embed, a zone for each viewer, a zone for one
 embed, and switch it from your app at runtime. See [Time zones](/admin/time-zones) for
@@ -112,9 +112,9 @@ the frame, and it knows its viewer's time zone better than the author does. Leav
 unset to let a pinned dashboard keep its zone.
 
 An embed never uses a viewer's personal time zone, even in private embedding. A
-dashboard set to **Viewer time zone** skips to step 5, like a dashboard with no zone of
-its own. To show each viewer their own day, pass their zone in `settings.timezone`, the
-URL parameter, or the runtime message.
+dashboard or saved exploration set to **Viewer time zone** skips to step 5, the same as
+one set to **Deployment default**. To show each viewer their own day, pass their zone in
+`settings.timezone`, the URL parameter, or the runtime message.
 
 The runtime message, the URL parameter and `settings.timezone` take an
 [IANA time zone name](/admin/time-zones#valid-time-zone-values), such as
