@@ -955,9 +955,9 @@ only when
 `true`. Data sources not listed here don't read this variable. Any value other
 than `true` or `false` fails the connection.
 
-| Possible values | Default |
-| --------------- | ------- |
-| `true`, `false` | `false` |
+| Possible values | Default                                |
+| --------------- | -------------------------------------- |
+| `true`, `false` | `false`; Materialize uses TLS if unset |
 
 ### `CUBEJS_DB_SSL_CA`
 
@@ -2512,7 +2512,7 @@ the regular path.
 
 These variables configure the [SQL API][ref-sql-api]: whether it's served, who
 can connect, how it plans queries, and how many rows and how much memory it
-uses. They have no configuration options, except where an entry links one.
+uses.
 
 ### `CUBEJS_MAX_SESSIONS`
 
