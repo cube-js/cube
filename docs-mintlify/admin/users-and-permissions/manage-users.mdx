@@ -70,8 +70,8 @@ people at once, send each of them their link: see
 
 To add users from a script, use the CLI or the API. They add the user without
 an invitation email, which suits people who sign in through
-[SSO][ref-sso]. Then [give them a role](#changing-a-users-role), or send them a
-link with **Resend invitation**.
+[SSO][ref-sso]. Then [give them a role](#changing-a-users-role). If they don't
+sign in through SSO, also send them a link with **Resend invitation**.
 
 <Tabs>
   <Tab title="CLI">
@@ -125,6 +125,10 @@ included, with their IDs and emails:
 ```bash
 cube users list
 ```
+
+The ID is also the number at the end of the user's page URL in Cube, such as
+`42` in `/admin/users/42`. Use the URL for a deactivated user, since `cube users
+list` leaves them out.
 
 To change a role from a script, give the user the new role, then take away the
 old one. Give only a role your plan offers in the table above. Roles go by
@@ -224,19 +228,6 @@ that name, such as Power BI through [Kerberos][ref-kerberos-scim]. Aliases come
 from your identity provider, through SCIM or SAML, so you change them there.
 You can see them under **User aliases** on the user's page.
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/60ef3c03-0bb1-419d-8ab9-ff89acea8207/-/format/auto/-/quality/smart/manage-users-user-aliases-danger-zone-light.png"
-    alt="User page with the User aliases section and the Danger zone with the Deactivate user and Delete user buttons"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/95ecafac-e647-4ff5-baf4-2d253de776e1/-/format/auto/-/quality/smart/manage-users-user-aliases-danger-zone-dark.png"
-    alt="User page with the User aliases section and the Danger zone with the Deactivate user and Delete user buttons"
-  />
-</Frame>
-
 ## See Cube as another user {#impersonate}
 
 To check what a user can see and do, or to reproduce a problem they report,
@@ -312,7 +303,7 @@ Admin in their **Role** column.
 
 From a script, set `isDeactivated` to `true` to deactivate a user, or to
 `false` to reactivate them. `cube users list` leaves out deactivated users, so
-note a user's ID before you deactivate them:
+take a deactivated user's ID from the URL of their page:
 
 <Tabs>
   <Tab title="CLI">
@@ -371,6 +362,19 @@ delete several users, [select them](#act-on-several-users-at-once). You can't
 delete yourself or the last admin who isn't deactivated. To delete the last one,
 first make another user an admin, as described under [Deactivate and reactivate
 users](#deactivating-and-reactivating-users).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/60ef3c03-0bb1-419d-8ab9-ff89acea8207/-/format/auto/-/quality/smart/manage-users-user-aliases-danger-zone-light.png"
+    alt="Danger zone of a user's page with the Deactivate user and Delete user buttons, below the User aliases section"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/95ecafac-e647-4ff5-baf4-2d253de776e1/-/format/auto/-/quality/smart/manage-users-user-aliases-danger-zone-dark.png"
+    alt="Danger zone of a user's page with the Deactivate user and Delete user buttons, below the User aliases section"
+  />
+</Frame>
 
 <Tabs>
   <Tab title="CLI">
