@@ -119,8 +119,8 @@ can also get roles through a group, built-in ones included, and their
 permissions add up across all of them.
 
 The scripts below take `USER_ID`, the user's numeric ID. `cube users create`
-prints it for a new user. For an existing user, list the active users, admins
-included, with their IDs and emails:
+prints it for a new user. For an existing user, list every user who isn't
+deactivated, admins and invited users included, with their IDs and emails:
 
 ```bash
 cube users list
@@ -302,8 +302,7 @@ the last one, first make another user an admin by setting
 Admin in their **Role** column.
 
 From a script, set `isDeactivated` to `true` to deactivate a user, or to
-`false` to reactivate them. `cube users list` leaves out deactivated users, so
-take a deactivated user's ID from the URL of their page:
+`false` to reactivate them:
 
 <Tabs>
   <Tab title="CLI">
@@ -400,8 +399,8 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 </Note>
 
 If your company manages people in [Okta][ref-okta] or [Microsoft Entra
-ID][ref-entra-id], you can have it create, update and deactivate Cube users
-through SCIM, instead of doing it on this page.
+ID][ref-entra-id], your identity provider can create, update and deactivate
+Cube users through SCIM, so you don't have to do it on this page.
 
 Users that SCIM creates get the **Default role**, which is Viewer unless you
 change it. So do users that SAML creates on their first sign-in, when **Auto-provision
