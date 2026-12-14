@@ -377,7 +377,7 @@ cube(`orders`, {
 </CodeGroup>
 
 Note that access policies also respect [member-level security][ref-mls] restrictions
-configured via `public` parameters. See [member-level access][ref-dap-mls] to
+configured via `public` parameters. See [how policies combine][ref-dap-evaluation] to
 learn more about policy evaluation.
 
 ### `member_masking`
@@ -583,7 +583,7 @@ must be a [decimal number][ref-rest-number-values]. For example, `"007"` is
 rejected.
 
 Note that access policies also respect [row-level security][ref-rls] restrictions
-configured via the `query_rewrite` configuration option. See [row-level access][ref-dap-rls] to
+configured via the `query_rewrite` configuration option. See [how policies combine][ref-dap-evaluation] to
 learn more about policy evaluation.
 
 ## Using securityContext
@@ -633,8 +633,9 @@ cube(`orders`, {
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-ref-views]: /reference/data-modeling/view
 [ref-dap]: /docs/data-modeling/data-access-policies
-[ref-dap-mls]: /docs/data-modeling/data-access-policies#member-level-access
-[ref-dap-rls]: /docs/data-modeling/data-access-policies#row-level-access
+[ref-dap-mls]: /docs/data-modeling/access-control/member-level-security
+[ref-dap-rls]: /docs/data-modeling/access-control/row-level-security
+[ref-dap-evaluation]: /docs/data-modeling/data-access-policies#policy-evaluation
 [ref-dap-custom-mapping]: /docs/data-modeling/data-access-policies#custom-mapping
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
