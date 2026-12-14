@@ -101,7 +101,10 @@ module.exports = {
 
 </CodeGroup>
 
-Both ways are equivalent. Use Python unless your project already uses JavaScript.
+Both ways set the same options, except five that only `cube.js` supports:
+`dialectFactory`, `apiSecrets`, `serverHeadersTimeout`, `serverKeepAliveTimeout`
+and `allowUngroupedWithoutPrimaryKey`. Use Python unless your project already
+uses JavaScript or needs one of these options.
 
 A `cube.py` file must import the `config` object, so the smallest one is
 `from cube import config`. The smallest `cube.js` file is `module.exports = {}`.
@@ -132,9 +135,8 @@ development branch (see [Enter and exit development mode][ref-ide-dev-mode]):
 
 ## Runtimes and dependencies
 
-Cube uses Python and Node.js as runtime environments for the code of
-configuration and [dynamic data models][ref-dynamic-data-models]. You can look
-up the current versions on GitHub: [Python][link-current-python-version],
+Cube runs your configuration file and [dynamic data
+models][ref-dynamic-data-models] with Python or Node.js. You can look up the current versions on GitHub: [Python][link-current-python-version],
 [Node.js][link-current-nodejs-version].
 
 List Python packages in `requirements.txt` and npm packages in
@@ -172,16 +174,16 @@ different setting from the IDE's **Dev mode** in Cube.
 
 Set
 [`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode)
-to `true`, or run `cubejs-server dev-server`, to turn it on. Set
-`CUBEJS_DEV_MODE` to `false` to keep it off, even when the
-[`dev_server`](/reference/configuration/config#dev_server) option is `true`.
+or the [`dev_server`](/reference/configuration/config#dev_server) option to
+`true`, or run `cubejs-server dev-server`, to turn it on. Set `CUBEJS_DEV_MODE`
+to `false` to keep it off whatever else is set. The `CUBEJS_DEV_MODE` entry
+lists which setting wins when they disagree.
 
 <DevModeWarning />
 
 Development mode does the following:
 
-- Accepts requests to the REST (JSON) and GraphQL APIs with no token, as the
-  warning above explains.
+- Accepts requests to the REST (JSON) and GraphQL APIs with no token.
 - Generates an API secret at startup if you don't set one.
 - Lists every cube and member in the data model, including ones hidden with
   `public: false` or by [member-level security][ref-mls].

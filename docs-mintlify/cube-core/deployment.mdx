@@ -428,10 +428,10 @@ worker:
 CUBEJS_REFRESH_WORKER=true
 ```
 
-Set it to `true` on the refresh worker only, as the stack above does. Outside
-the official Docker image, also set it to `false` on the API instances: when
-`NODE_ENV` isn't `production`, every Cube instance is a refresh worker by
-default. Don't put the variable in a `.env` file in the project folder: the API
+Set it to `true` on the refresh worker only, as the stack above does. If you
+embed Cube in your own Node.js app instead of running `cubejs-server`, also set
+it to `false` on the API instances: when `NODE_ENV` isn't `production`, every
+Cube instance is a refresh worker by default. Don't put the variable in a `.env` file in the project folder: the API
 instances read that file too.
 
 If you use [`context_to_app_id`][ref-config-ctx-to-app-id] for multitenancy,
@@ -446,10 +446,10 @@ below, Cube's cache and queue. Set
 [`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on every Cube instance to the
 router's host name.
 
-The official Docker image sets `NODE_ENV` to `production`, so Cube keeps the
-cache and queue in Cube Store. Outside that image, set `NODE_ENV` to
-`production` or [`CUBEJS_CACHE_AND_QUEUE_DRIVER`][ref-env-cache-queue-driver] to
-`cubestore`. Otherwise each instance keeps its own cache and queue in memory,
+`cubejs-server`, which the official Docker image runs, sets `NODE_ENV` to
+`production`, so Cube keeps the cache and queue in Cube Store. If you embed Cube
+in your own Node.js app instead, set `NODE_ENV` to `production` or
+[`CUBEJS_CACHE_AND_QUEUE_DRIVER`][ref-env-cache-queue-driver] to `cubestore`. Otherwise each instance keeps its own cache and queue in memory,
 which loads your data source more, causes race conditions and serves
 inconsistent cached data.
 
