@@ -865,8 +865,8 @@ export class PreAggregationLoader {
       try {
         await this.uploadExternalPreAggregation(tableData, newVersionEntry, saveCancelFn, queryOptions);
       } finally {
-        if (tableData && tableData.release) {
-          await tableData.release();
+        if (tableData) {
+          await this.releaseTableData(tableData);
         }
       }
     } finally {
@@ -1016,9 +1016,7 @@ export class PreAggregationLoader {
     try {
       await this.uploadExternalPreAggregation(tableData, newVersionEntry, saveCancelFn, queryOptions);
     } finally {
-      if (tableData.release) {
-        await tableData.release();
-      }
+      await this.releaseTableData(tableData);
     }
 
     await this.loadCache.fetchTables(this.preAggregation);
@@ -1080,25 +1078,35 @@ export class PreAggregationLoader {
   }
 
   /**
+   * A stream which was not read to its end still holds its query. Once its connection is back
+   * in the pool, whoever takes it next waits behind that query forever.
+   */
+  protected async releaseTableData(tableData: DownloadTableData | DownloadQueryResultsResult) {
+    if ('rowStream' in tableData && tableData.rowStream) {
+      const rowStream = tableData.rowStream as Readable;
+
+      if (!rowStream.destroyed) {
+        // Tearing a query down can fail too, and nothing reads this stream any more
+        rowStream.on('error', () => undefined);
+        rowStream.destroy();
+      }
+    }
+
+    if (tableData.release) {
+      await tableData.release();
+    }
+  }
+
+  /**
    * The caller releases table data only once it has it, so a step which fails after the data
-   * was obtained has to give it back itself: otherwise the source query keeps running and its
-   * connection is never released.
+   * was obtained has to give it back itself.
    */
   protected async discardTableDataOnFailure<T>(tableData: DownloadTableData, step: Promise<T>): Promise<T> {
     try {
       return await step;
     } catch (error) {
       try {
-        if ('rowStream' in tableData && tableData.rowStream) {
-          const rowStream = tableData.rowStream as Readable;
-          // Tearing a query down can fail too, and nothing reads this stream any more
-          rowStream.on('error', () => undefined);
-          rowStream.destroy();
-        }
-
-        if (tableData.release) {
-          await tableData.release();
-        }
+        await this.releaseTableData(tableData);
       } catch (releaseError: any) {
         this.logger('Downloading external pre-aggregation release error', {
           requestId: this.requestId,

@@ -912,8 +912,8 @@ export class QueryCache {
       streamHandler: async (req, target) => {
         queue.logger('Streaming SQL', QueryCache.payloadForLog(req));
 
-        // Every failure below is reported by rejecting as well, and the reader may not have
-        // subscribed yet or may be gone already, so it must not become an uncaught 'error' event.
+        // The reader may not have subscribed yet, or may be gone already, so a failure must not
+        // become an uncaught 'error' event.
         target.on('error', () => undefined);
 
         let source: StreamTableData;
@@ -926,8 +926,15 @@ export class QueryCache {
 
           source = await driver.stream(traceFn(req), req.values, { highWaterMark: getEnv('dbQueryStreamHighWaterMark'), requestId: req.requestId });
         } catch (e: any) {
+          queue.logger('Streaming done with error', {
+            query: req.query,
+            query_values: req.values,
+            error: e,
+          });
           target.destroy(e);
-          throw e;
+          // Not rejected: the reader has the error from the stream, and a stored error result
+          // would be served to the next identical query instead of running it.
+          return;
         }
 
         const rowStream = source.rowStream as Readable;

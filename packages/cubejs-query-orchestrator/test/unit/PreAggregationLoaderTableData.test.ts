@@ -8,6 +8,10 @@ import type { PreAggregationLoadCache } from '../../src/orchestrator/PreAggregat
 import { partialMock } from './mocks';
 
 class TestPreAggregationLoader extends PreAggregationLoader {
+  public releaseTableData(...args: Parameters<PreAggregationLoader['releaseTableData']>) {
+    return super.releaseTableData(...args);
+  }
+
   public getTableDataWithTempTable(...args: Parameters<PreAggregationLoader['getTableDataWithTempTable']>) {
     return super.getTableDataWithTempTable(...args);
   }
@@ -87,5 +91,63 @@ describe('PreAggregationLoader table data', () => {
     await waitFor(() => source.destroyed);
 
     expect(released).toBe(1);
+  });
+
+  describe('release', () => {
+    const tableData = () => ({
+      rowStream: source,
+      release: async () => {
+        released += 1;
+      },
+    });
+
+    test('closes a stream which was not read before releasing it', async () => {
+      await createLoader().releaseTableData(tableData());
+
+      expect(source.destroyed).toBe(true);
+      expect(released).toBe(1);
+    });
+
+    test('survives a stream which fails while it is torn down', async () => {
+      source = new Readable({
+        objectMode: true,
+        read() { this.push({ id: 1 }); },
+        destroy(_error, callback) {
+          callback(new Error('Cursor is already closed'));
+        },
+      });
+
+      await createLoader().releaseTableData(tableData());
+      await waitFor(() => source.closed);
+
+      expect(released).toBe(1);
+    });
+
+    test('leaves a stream which was read to its end alone', async () => {
+      source = Readable.from([{ id: 1 }]);
+      const destroy = jest.spyOn(source, 'destroy');
+
+      for await (const _row of source) {
+        // drain
+      }
+      await waitFor(() => source.destroyed);
+      destroy.mockClear();
+
+      await createLoader().releaseTableData(tableData());
+
+      expect(destroy).not.toHaveBeenCalled();
+      expect(released).toBe(1);
+    });
+
+    test('releases data which has no stream', async () => {
+      await createLoader().releaseTableData({
+        rows: [],
+        release: async () => {
+          released += 1;
+        },
+      });
+
+      expect(released).toBe(1);
+    });
   });
 });
