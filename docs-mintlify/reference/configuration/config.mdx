@@ -385,7 +385,8 @@ context. Use it to connect each tenant to its own data source in
 [multitenancy][ref-multitenancy]. When the data sources are known in advance,
 configure [multiple data sources][ref-multiple-data-sources] with
 [`CUBEJS_DATASOURCES`](/reference/configuration/environment-variables#cubejs_datasources)
-and decorated environment variables instead.
+and a set of `CUBEJS_DS_<NAME>_*` environment variables for each data source
+instead.
 
 Cube calls it once per [`data_source`][ref-schema-ref-datasource] for each
 [orchestrator id][self-orchestrator-id]. The context has the `securityContext`
@@ -655,11 +656,18 @@ of their own, so each Cube instance can open up to
 [`concurrency`](#orchestrator_options) more connections to a data source.
 
 Cube calls the function once per orchestrator, when it creates the orchestrator.
+So it needs [`context_to_orchestrator_id`][self-orchestrator-id], which gives
+each tenant its own orchestrator. Without it, all tenants share one
+orchestrator, and there are no other orchestrators to share builds with.
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
+
+@config('context_to_orchestrator_id')
+def context_to_orchestrator_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
 
 @config('context_to_pre_aggregation_orchestrator_id')
 def context_to_pre_aggregation_orchestrator_id(ctx: dict) -> str:
@@ -668,6 +676,10 @@ def context_to_pre_aggregation_orchestrator_id(ctx: dict) -> str:
 
 ```javascript title="JavaScript"
 module.exports = {
+  contextToOrchestratorId: ({ securityContext }) => {
+    return `CUBE_APP_${securityContext.tenant_id}`
+  },
+
   contextToPreAggregationOrchestratorId: ({ securityContext }) => {
     return `CUBE_REGION_${securityContext.region}`
   }
@@ -962,9 +974,9 @@ module.exports = {
 
 <Warning>
 
-`true`, or a number, turns the refresh worker on in every instance that loads
-this file, API instances included. Refresh workers on API instances race each
-other and can run out of memory. If API instances share this file, set the
+`true`, or a number other than `0`, turns the refresh worker on in every
+instance that loads this file, API instances included. Refresh workers on API
+instances race each other and can run out of memory. If API instances share this file, set the
 option to a number and set
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
 to `true` on every instance. The number then only sets the interval, and only
@@ -1231,9 +1243,8 @@ module.exports = {
 Only in `cube.js`. Set it to `true` to let an [ungrouped
 query][ref-ungrouped-query] leave out the primary keys of the cubes it uses when
 [`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`](/reference/configuration/environment-variables#cubejs_allow_ungrouped_without_primary_key)
-is `false`. Unless that variable is `false`, the option has no effect. The
-variable defaults to the value of `CUBESQL_SQL_PUSH_DOWN`, which is `true`
-unless you set it.
+is `false`. The variable defaults to the value of `CUBESQL_SQL_PUSH_DOWN`,
+which is `true` unless you set it.
 
 ```javascript
 module.exports = {
