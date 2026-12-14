@@ -8,7 +8,7 @@ Bitbucket, Azure DevOps or a self-hosted server, to Cube. Cube pulls the
 project from the repository over SSH or HTTP, and a webhook on the repository
 tells Cube about each push. For a repository on GitHub, [import it with the
 GitHub app][ref-import-github] instead. For where GitLab and Bitbucket keep the
-deploy key and webhook settings, see the [GitLab][ref-import-gitlab] or
+SSH key and webhook settings, see the [GitLab][ref-import-gitlab] or
 [Bitbucket][ref-import-bitbucket] page.
 
 ## Prerequisites
@@ -66,11 +66,17 @@ If your Git server accepts connections only from known IP addresses, allow the
 [Cube control plane's addresses][ref-control-plane-ips] first. Otherwise, Cube
 can't read the repository when you click **Connect**.
 
+Check the URL before you connect: you can't edit it later. To move the
+deployment to a new URL, such as a new host name, disconnect the repository and
+connect it again (see [Change the connected repository][ref-change-repo]).
+
 ### Connect over SSH
 
 1. On the **SSH** tab, click **Generate SSH key**, and copy the **SSH key**.
 2. Add the key to the repository with write access, for example as a deploy
-   key in the repository's settings.
+   key in the repository's settings. On Bitbucket, add it to an account
+   instead: Bitbucket makes a repository's access keys read-only (see the
+   [Bitbucket][ref-import-bitbucket] page).
 3. In **Git repo URL**, enter the repository's SSH URL. It starts with `git@`
    or `ssh://`, as in `git@gitlab.com:acme-analytics/cube-project.git`. For
    Bitbucket Cloud, change the host in the URL from its **Clone** dialog to
@@ -202,9 +208,9 @@ curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
   defaults to the production branch. Cube syncs only the production branch and
   [branches already added to Cube][ref-cd-branches]. In
   [**Deploy with Git**][ref-cd-deploy-mode] mode, a sync of the production
-  branch builds and deploys production only if the Cube project changed since
-  the last build, or if the last build failed. A sync of any other branch
-  leaves production unchanged.
+  branch builds and deploys production when the Cube project changed since the
+  last build. It also does when the last build failed. A sync of any other
+  branch leaves production unchanged.
 
 Cube answers before it syncs the branch, with one of these status codes:
 
@@ -235,6 +241,7 @@ with their outcome and response code.
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-egress-ips]: /admin/deployment/infrastructure#deployments
 [ref-control-plane-ips]: /admin/deployment/infrastructure#control-plane
+[ref-change-repo]: /admin/deployment/continuous-deployment#change-the-connected-repository
 [ref-cd-branches]: /admin/deployment/continuous-deployment#keeping-your-repository-in-sync
 [ref-cd-deploy-mode]: /admin/deployment/continuous-deployment#deploy-with-git
 [ref-playground]: /docs/explore-analyze/playground
