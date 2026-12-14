@@ -1,0 +1,285 @@
+---
+title: Presentation mode and live refresh
+description: Show a dashboard full screen in a meeting or on a TV, step through its charts one at a time, and keep its data current while it's open.
+---
+
+Presentation mode shows a published dashboard full screen, as a whole or one
+chart at a time. Live refresh re-runs the dashboard's queries every few minutes
+while it's open. Use them together to put a dashboard on a wall display, or use
+presentation mode alone to walk a meeting through it.
+
+## Show a dashboard on a TV {#tv}
+
+To keep a dashboard on a TV or another always-on screen, add these parameters
+to the published dashboard's address and open it in a browser on that screen:
+
+```text
+/d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoplay=30&autoRefresh=10
+```
+
+- `fullscreen=true` opens the dashboard in [presentation mode](#presentation-link).
+- `autoplay=30` shows one chart at a time and moves to the next every 30
+  seconds, starting again after the last. Leave it out to show the whole
+  dashboard.
+- `autoRefresh=10` [refreshes the data](#auto-refresh-link) every 10 minutes,
+  whether or not the dashboard was published with live refresh on.
+
+The browser must be signed in to Cube as a user with access to the dashboard.
+The link doesn't switch the browser itself to full screen: use the browser's
+own full-screen mode to hide its toolbar too.
+
+You don't have to write the link by hand. Present the dashboard, set
+**Autoplay** and **Live refresh** on the panel, and click its Copy link icon.
+On a dashboard published with live refresh off, the panel can't turn it on:
+add `autoRefresh=<minutes>` to the copied link yourself. You can also ask the
+[Dashboard Agent][ref-dashboard-agent] on the published dashboard for a link to
+show it on a TV, and say whether it should cycle through the charts and keep
+refreshing.
+
+## Present a dashboard {#presentation}
+
+To present a published dashboard in a meeting, open the **More actions** menu
+(`⋮`) at the right end of the dashboard header and choose **Present**. The
+browser goes full screen, and the dashboard fills it without the sidebar, the
+header or any open panel. Controls, tabs and a chart's **Explore** keep working.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/kv-09fnci7I"
+  title="Presentation mode and live refresh in Cube dashboards"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+Run the presentation from the panel at the bottom of the screen:
+
+- **Pause** and **Play**: **Pause** shows the whole dashboard. Presentation
+  mode opens on it, unless you open it from a link with `autoplay`. **Play**
+  shows the charts one at a time, each filling the screen, starting at the
+  first.
+- **First chart**, **Previous chart** and **Next chart** step through the charts
+  in **Play**. Stepping by hand stops at the first and the last chart.
+- The chart number, such as `1 of 5`: type a number and press **Enter** to go to
+  that chart.
+- **Autoplay** moves to the next chart by itself while **Play** is on, and starts
+  again at the first after the last. It's off the first time you present after
+  the page loads, and later presentations keep your **Autoplay** and interval.
+- The interval of **Autoplay**, a whole number of seconds from 5 to 3600. It
+  starts at 10.
+- **Live refresh** starts or stops [live refresh](#auto-refresh). It's
+  unavailable on a dashboard published with live refresh off, unless you opened
+  the page with [`autoRefresh=<minutes>`](#auto-refresh-link). Someone with
+  **Can edit** can [offer it to viewers](#offer-live-refresh-to-viewers).
+- The Copy link icon copies a [link](#presentation-link) that opens this
+  presentation on another device, with your **Autoplay** and **Live refresh**
+  settings.
+- **Exit** leaves presentation mode.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/presentation-mode-panel-live-refresh-light.png"
+    alt="A KPI chart in presentation mode on Play, above the panel with Pause, Play, First chart, Previous chart, the chart number 1 of 12, Next chart, Autoplay with its interval, Live refresh, the Copy link icon and Exit"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/presentation-mode-panel-live-refresh-dark.png"
+    alt="A KPI chart in presentation mode on Play, above the panel with Pause, Play, First chart, Previous chart, the chart number 1 of 12, Next chart, Autoplay with its interval, Live refresh, the Copy link icon and Exit"
+  />
+</Frame>
+
+The panel hides after 3 seconds without a mouse move, unless the pointer is
+over it or you're using it from the keyboard. Move the mouse, click, scroll or
+press **Tab** to show it again.
+
+In **Play**, these keys step through the charts:
+
+- **→**, **Page Down** or **Space** for the next chart.
+- **←**, **Page Up** or **Shift+Space** for the previous chart.
+- **Home** or **End** for the first or last chart.
+
+To leave, click **Exit** or press **Esc**. If you started from **Present**, the
+browser's **Back** button also leaves, which helps on a device with no **Esc**
+key. The dashboard comes back
+as you left it, with your control selections and tabs, and with live refresh on
+or off as the panel left it.
+
+### Which charts Play shows
+
+**Play** steps through every chart on the dashboard, KPIs included, row by row
+from the top, and left to right within a row. It shows every chart inside a
+[container][ref-layout] before it goes on:
+
+- A grid's charts go row by row, and a stack's in its order.
+- A tabs container's charts go tab by tab from the left, whichever tab the
+  dashboard shows. A chart from a tab fills the screen without the tab strip.
+
+A KPI is scaled up to fill most of the screen. Text, controls, Analysis
+widgets, spacers and dividers show only on **Pause**, with the whole dashboard.
+
+Each chart uses the dashboard's control selections, and a chart in a tab also
+uses the defaults of that tab's controls. A
+[cross-filter][ref-cross-filtering] you set stays on for the next charts. The
+cross-filter of a chart in a [tab][ref-cross-filter-tabs] filters only that
+tab's charts.
+
+### Open a dashboard in presentation mode from a link {#presentation-link}
+
+Add `fullscreen=true` to a published dashboard's address to open it in
+presentation mode, on **Pause**:
+
+```text
+/d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true
+```
+
+Add `autoplay=<seconds>` to open it playing. It shows the first chart, moves to
+the next one every that many seconds, and starts again after the last:
+
+```text
+/d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoplay=30
+```
+
+`fullscreen` turns presentation mode on only with the value `true`. `autoplay`
+takes a whole number of seconds from 5 to 3600, and any other value plays every
+10 seconds. Without `fullscreen=true`, `autoplay` does nothing. Both parameters
+combine with the [control][ref-sharing-selection] and [tab][ref-tabs-url]
+parameters, so `?fullscreen=true&tg_orders.created_at=week` opens with that
+granularity picked.
+
+The panel's Copy link icon copies such a link. It has your control selections,
+cross-filters and tabs, as the header's **Copy link** does. It adds `autoplay`
+while **Autoplay** is on, and [`autoRefresh`](#auto-refresh-link) while live
+refresh runs. That's `autoRefresh=true` after you turned live refresh on, or the
+`autoRefresh=<minutes>` of the link you opened the page with:
+
+```text
+/d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoplay=10&autoRefresh=true
+```
+
+A link with `autoplay` always opens playing, whether you were on **Pause** or
+**Play** when you copied it. While you present, the page's own address has the
+same parameters, so a reload opens the presentation again.
+
+## Keep a dashboard current with live refresh {#auto-refresh}
+
+Live refresh refreshes the whole dashboard every few minutes while it's open, as
+**Refresh all charts** on the dashboard's [freshness][ref-data-freshness] leaf
+does. It also re-runs every [Analysis widget][ref-analysis] that has already
+run. To refresh a
+dashboard on Cube's servers whether anyone has it open or not, use the
+**Refresh a dashboard** template in [Automations][ref-automations].
+
+### Offer live refresh to viewers
+
+1. Open the dashboard in the dashboard builder and open the dashboard's options.
+2. On the **Editing** tab, turn on **Live refresh**.
+3. Set **Refresh every (minutes)** to a whole number from 1 to 1440 (one day).
+   It starts at 5.
+4. Publish the dashboard. Viewers get the setting with the published version.
+
+{/* TODO: screenshot — the Editing tab of the dashboard options with the Live refresh switch and Refresh every (minutes) field */}
+
+In the dashboard builder, you can also ask the [Workbook
+Agent][ref-workbook-agent] to turn live refresh on with an interval, tell you
+how it's set, or turn it off.
+
+### Turn on live refresh
+
+Publishing the setting doesn't start any refreshes. To start them on a
+dashboard published with live refresh on, choose **Live refresh** in the **More
+actions** menu (`⋮`), or turn on the **Live refresh** switch in [presentation
+mode](#presentation). To stop them, choose **Stop live refresh** in the same
+menu.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/live-refresh-menu-item-present-v2-light.png"
+    alt="More actions menu on a published dashboard with Present and Live refresh"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/live-refresh-menu-item-present-v2-dark.png"
+    alt="More actions menu on a published dashboard with Present and Live refresh"
+  />
+</Frame>
+
+While live refresh runs:
+
+- The interval counts from the end of the last refresh of the whole dashboard,
+  including one you started with **Refresh all charts**. Refreshing a single
+  chart doesn't restart it. A refresh that runs past the next one's due time
+  isn't doubled: the interval starts again when it ends.
+- Every refresh uses your control selections, cross-filters and open tabs.
+- A re-run analysis stays in your browser tab and isn't published, so other
+  viewers keep seeing the published one.
+- In a hidden browser tab, nothing refreshes. When you show the tab again, the
+  dashboard refreshes at once if a refresh came due.
+- A failed refresh shows the same error as **Refresh all charts**, and the chart
+  or [filter][ref-filter-values-failed] that failed shows its error. A refresh
+  that succeeds shows no notice.
+- In [presentation mode](#presentation), it refreshes the chart on screen while
+  **Play** steps.
+- It keeps running after a reload: the page's address carries
+  [`autoRefresh=true`](#auto-refresh-link), or the `autoRefresh=<minutes>` you
+  opened it with. A link copied with the header's
+  **Copy link** leaves it out, and one copied with the presentation panel's
+  Copy link icon [keeps it](#presentation-link).
+
+### Open a dashboard with live refresh from a link {#auto-refresh-link}
+
+Add `autoRefresh` to a published dashboard's address to open it with live
+refresh on:
+
+- `autoRefresh=<minutes>`, a whole number from 1 to 1440, refreshes every that
+  many minutes, whatever the dashboard was published with.
+- `autoRefresh=true` refreshes at the interval the dashboard was published with.
+  On a dashboard published with live refresh off, it refreshes nothing.
+
+Any other value is ignored. `autoRefresh` combines with `fullscreen=true` and
+the [control][ref-sharing-selection] and [tab][ref-tabs-url] parameters:
+
+```text
+/d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoRefresh=10
+```
+
+On a dashboard published with live refresh off, an `autoRefresh=<minutes>` link
+adds **Stop live refresh** to the **More actions** menu and turns on the
+presentation panel's **Live refresh** switch. Once you stop it, you can't start
+it again on that page.
+
+An [embedded dashboard][ref-embedded-auto-refresh] takes the same parameter in
+its iframe `src`.
+
+## Limitations
+
+- Presentation mode needs a window at least 920 pixels wide. In a narrower
+  window, such as on a phone, the **More actions** menu has no **Present**, and
+  a presentation link opens the dashboard as usual. Narrowing the window while
+  you present leaves presentation mode.
+- If the browser doesn't allow full screen, presentation mode fills the browser
+  window instead. The same happens when you open it from a link. Then, while a
+  list or dialog is open, **Esc** closes only it; press **Esc** again to leave
+  presentation mode.
+- An [app][ref-apps] has no **Play**. An app's own [slide
+  deck][ref-slide-deck] keeps its own buttons and keys.
+- A published dashboard [embedded][ref-embedded] on its own shows no header, so
+  it has no **Present** item.
+
+[ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
+[ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
+[ref-layout]: /docs/explore-analyze/dashboards/widgets/layout
+[ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
+[ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
+[ref-sharing-selection]: /docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection
+[ref-tabs-url]: /docs/explore-analyze/dashboards/widgets/layout#tabs-on-a-published-dashboard
+[ref-filter-values-failed]: /docs/explore-analyze/dashboards/widgets/controls#when-the-value-list-fails-to-load
+[ref-data-freshness]: /docs/explore-analyze/dashboards#data-freshness
+[ref-automations]: /docs/explore-analyze/automations
+[ref-apps]: /docs/explore-analyze/apps
+[ref-slide-deck]: /docs/explore-analyze/apps#present-a-slide-deck
+[ref-embedded]: /embedding/iframe/dashboards
+[ref-embedded-auto-refresh]: /embedding/iframe/dashboards#auto-refresh
