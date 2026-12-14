@@ -26,11 +26,6 @@ model's files, the editor shows the file you open, and the chat with the agent
 is on the right. Outside development mode, the files are read-only: start
 development mode to edit them, or ask the agent.
 
-On a deployment that [deploys with the CLI][ref-dev-mode-cli], the IDE opens on
-the files of the last CLI deploy, and the branch picker shows **Last CLI
-deploy**. **Dev mode** is unavailable there: first click the deploy branch's
-name at the top of the branch picker.
-
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/91459629-c49b-424b-a612-bfa857dfadc2/-/format/auto/-/quality/smart/ide-overview-light.png" alt="IDE on the master branch with the file list, a view open in the editor, the Dev mode button in the top bar and the chat panel on the right" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bd62dc88-1cb1-4b84-a869-a85b401cb8a5/-/format/auto/-/quality/smart/ide-overview-dark.png" alt="IDE on the master branch with the file list, a view open in the editor, the Dev mode button in the top bar and the chat panel on the right" />
@@ -38,12 +33,18 @@ name at the top of the branch picker.
 
 To hide or show the chat, use the chat button at the right of the IDE header.
 
+On a deployment that [deploys with the CLI][ref-dev-mode-cli], the IDE opens on
+the files of the last CLI deploy, and the branch picker shows **Last CLI
+deploy**. **Dev mode** is unavailable there: first click the deploy branch's
+name at the top of the branch picker.
+
 ## Start a branch in development mode
 
-Click **Dev mode** in the top bar. By default, you can't change the deploy
-branch, which production runs, directly. So Cube asks which branch to work on:
-pick an existing branch, or type a name for a new one, and click **Start dev
-mode**.
+On the deploy branch, click **Dev mode** in the top bar. Production runs the
+deploy branch, so by default you can't change it directly. Cube asks which
+branch to work on: pick an existing branch, or type a name for a new one, and
+click **Start dev mode**. On another branch, development mode starts on that
+branch.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/enter-dev-mode-dialog-light.png" alt="Enter development mode dialog with the Main branch is protected from direct changes note, a branch picker and the Start dev mode button" />
@@ -92,7 +93,8 @@ When the agent is done, the edited file shows **View changes**, **Reject** and
   <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
 </Frame>
 
-- **Accept** keeps the edit, and **Reject** restores the file as it was before.
+- **View changes** shows the file's diff in the **Changes** view. **Accept**
+  keeps the edit, and **Reject** restores the file as it was before.
   **Edited files (N)** lists every file the agent changed, to review them one
   by one or all at once (see [Semantic Model IDE][ref-ide]).
 - The file you have open goes with your message, shown as a chip above the
@@ -138,10 +140,10 @@ changes][ref-ide-review]). Then use the button above the editor, at the right:
 
 - **Commit** sends your saved changes to the branch you're working on, so other
   users can see them on that branch.
-- **Publish to …**, in the menu next to the button, sends your saved changes
-  to the deploy branch, which puts them in production. You don't need to
-  commit first. The menu shows the deploy branch's name, such as **Publish to
-  master**.
+- **Publish to …**, in the menu next to the button, sends the branch's changes
+  to the deploy branch, committed or not, which puts them in production. You
+  don't need to commit first. The menu shows the deploy branch's name, such as
+  **Publish to master**.
 - **Discard all changes**, in the same menu, drops every change you haven't
   committed.
 
@@ -154,8 +156,9 @@ When you publish, production switches to the new model once its build
 finishes. On a deployment that deploys with the CLI, publishing doesn't change
 production: see [CLI deployments][ref-dev-mode-cli]. If your role can't
 publish, commit to your branch: a user whose role has **Edit data model** can
-publish it. To merge a branch into another one, open a pull request, or resolve
-conflicts, see [Commit, merge or publish changes][ref-dev-mode-publish].
+publish it. If the button reads **Pull request required** or **Resolve N
+conflicts**, or to merge a branch into another one, see [Commit, merge or
+publish changes][ref-dev-mode-publish].
 
 ## Next steps
 

@@ -57,16 +57,24 @@ for each user, which decides what data they see. The **Preview** lets you try
 it before you write any code: it generates a real session and shows what that
 user would see.
 
-First, allow signed embedding on the dashboard: in its **Share** dialog, open
-**Embed** and turn on **Allow signed embedding**. Without it, signed sessions
-can't load the dashboard.
+First, get the dashboard ready in its **Share** dialog:
+
+- Open **Embed** and turn on **Allow signed embedding**. Without it, you can't
+  pick the dashboard in the Preview, and sessions from your app can't load it.
+- Share it with **All embed users**, so you can pick it in the Preview.
+  Sessions from your app don't need this share, so remove it once you've
+  checked the preview.
+
+If your app embeds [Creator Mode][ref-creator-mode], a share with **All embed
+users** also lists the dashboard in every embed user's workspace, in every
+embed tenant (see [starter dashboards][ref-default-dashboards]).
 
 Then go to **Admin → Embed → Preview**, and fill in the form:
 
 1. In **Deployment**, pick the dashboard's deployment.
 2. In **Embed type**, pick **Dashboard**, and pick the dashboard in
    **Dashboard**. Dashboards you can't pick are grayed out, with the reason
-   under each (see [Limitations](#limitations)).
+   under each.
 3. In **External id**, enter an ID of a user in your application, such as
    `user@example.com`. Cube creates an external user for each ID, and lists
    them under **Admin → Embed → Tenants**.
@@ -115,6 +123,8 @@ form:
 - **iframe code** generates a session and shows an iframe that uses it. Use it
   for a quick test, not in production.
 
+{/* TODO: screenshot — iframe code dialog with the generated iframe and its copy button */}
+
 {/* TODO: screenshot — Integration code dialog with the example page and the copy button, once the dialog names Admin → API keys */}
 
 For how sessions work, how long they last, and how to sign a user out, see
@@ -136,17 +146,6 @@ For how sessions work, how long they last, and how to sign a user out, see
     Let your users build their own dashboards in your app.
   </Card>
 </CardGroup>
-
-## Limitations
-
-- The Preview lets you pick a dashboard only when it's shared with embed users,
-  such as with **All embed users** in its **Share** dialog. Signed embedding
-  from your app doesn't need that share. To preview a dashboard that isn't
-  shared, share it with **All embed users**, or embed it from your app. If your
-  app embeds [Creator Mode][ref-creator-mode], that share also lists the
-  dashboard in every embed user's workspace, in every embed tenant (see
-  [starter dashboards][ref-default-dashboards]). Remove the share once you've
-  checked the preview.
 
 [ref-iframe-dashboards]: /embedding/iframe/dashboards
 [ref-iframe-chat]: /embedding/iframe/analytics-chat
