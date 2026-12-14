@@ -22,8 +22,8 @@ that people can connect BI tools with the username and password they already
 use at work. While LDAP is connected, Cube takes each person's [user
 attributes][ref-user-attributes] only from your directory, in every query,
 including queries in Cube itself. It ignores the values set in Cube, such as on
-their page in **Admin → Users**, so [row-level security][ref-rls] follows what
-your directory says about them.
+their page in **Admin → Users** or in a signed embedding session, so
+[row-level security][ref-rls] follows what your directory says about them.
 
 LDAP checks the people who connect to the [SQL API][ref-sql-api], the [DAX
 API][ref-dax-api], and the [MDX API][ref-mdx-api]:

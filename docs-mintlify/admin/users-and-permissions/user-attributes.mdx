@@ -117,8 +117,8 @@ Values can also come from outside Cube:
 While [LDAP][ref-ldap] is connected, Cube takes user attributes only from your
 directory. It ignores default values and every value set in Cube: on a user's
 page, with the CLI or API, through SCIM, or in a signed embedding session, so
-embedded users lose the row-level filtering those values drive. Users who
-aren't linked to the directory get only the built-in `email` attribute.
+your access policies never see those values. Users who aren't linked to the
+directory get only the built-in `email` attribute.
 
 </Warning>
 

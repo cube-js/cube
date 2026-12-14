@@ -246,7 +246,8 @@ The page:
 Pass user attributes in the session to show each user only their own rows. An
 access policy in your data model filters every query by the attribute values,
 including the queries Analytics Chat runs. For example, a sales rep whose `city`
-is `San Francisco` sees only San Francisco's orders.
+is `San Francisco` sees only San Francisco's orders. While [LDAP][ref-ldap] is
+connected, Cube ignores the values you pass in the session.
 
 1. Create the attributes under **Admin → Attributes**: see [User
    attributes][ref-user-attributes]. Generate Session rejects an attribute that
@@ -294,6 +295,7 @@ embedding locally, or use it as a starting point.
 [ref-cli]: /reference/cli
 [ref-cli-auth]: /reference/cli#log-in
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-ldap]: /admin/sso/ldap
 [ref-access-policy]: /admin/users-and-permissions/user-attributes#implementing-row-level-access-policy
 [ref-embed-tenant]: /embedding/iframe/creator-mode#embed-tenant-scoping
 [ref-support]: /admin/account-billing/support

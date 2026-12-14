@@ -188,7 +188,7 @@ their role on **Admin → Users**.
 
 Entra can fill in a user's [user attributes][ref-user-attributes], such as
 their country, so you can use them in access policies without setting them by
-hand.
+hand. While [LDAP][ref-ldap] is connected, Cube ignores the values Entra sends.
 
 1. In Cube, go to **Admin → Attributes**, click **Create user attribute**, and
    note its **Name**, such as `country`. Cube rejects an update that carries an
@@ -281,6 +281,7 @@ The error message names the cause:
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-ldap]: /admin/sso/ldap
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-support]: /admin/account-billing/support

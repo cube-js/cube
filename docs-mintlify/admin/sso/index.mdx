@@ -83,6 +83,19 @@ file**. Then set **Audience (SP entity ID)** to the **Single sign-on URL** and
 click **Apply**. See [Match SAML service provider
 identifiers](#match-saml-service-provider-identifiers).
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/admin/sso/saml-idp-settings-light.png"
+    alt="SAML section with the Upload metadata file button, the Entity ID / issuer, SSO (sign on) URL, and Certificate fields, and the Auto-provision new users toggle"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/admin/sso/saml-idp-settings-dark.png"
+    alt="SAML section with the Upload metadata file button, the Entity ID / issuer, SSO (sign on) URL, and Certificate fields, and the Auto-provision new users toggle"
+  />
+</Frame>
+
 <CardGroup cols={2}>
   <Card title="Google Workspace" img="https://static.cube.dev/icons/google-cloud.svg" href="/admin/sso/google-workspace">
   </Card>
@@ -126,10 +139,9 @@ Your identity provider needs two values from the **SAML** section:
 Cube checks the audience of each SAML response against **Audience (SP entity
 ID)**. It must exactly match the value configured in your identity provider.
 
-For a new integration, set **Audience (SP entity ID)** to the **Single sign-on
-URL**, and use that value as your identity provider's Entity ID or Audience.
-Cube uses the **Single sign-on URL** as the issuer of its sign-in requests, and
-some identity providers expect the issuer and the audience to be the same value.
+Set **Audience (SP entity ID)** to the **Single sign-on URL**: Cube uses the
+**Single sign-on URL** as the issuer of its sign-in requests, and some identity
+providers expect the issuer and the audience to match.
 
 <Warning>
 
@@ -159,7 +171,7 @@ sign-in fails.
 
 | Setting | What it does |
 | --- | --- |
-| **Default role** | The role of users that Cube creates through SAML or SCIM. If you pick none, or delete or rename the one you picked, new users get Viewer. With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, Cube refuses their sign-in instead (see [Troubleshooting](#sign-in-fails-once-users-choose-a-role)). With that feature on, SAML sign-in also gives the saved default role to existing users who are offered no role. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
+| **Default role** | The role of users that Cube creates through SAML or SCIM. If you pick none, or delete or rename the one you picked, new users get Viewer. In that case, with [Choose a role at sign-in](#choose-a-role-at-sign-in) on, Cube refuses the SAML sign-in of any user who is offered no role, new or existing (see [Troubleshooting](#sign-in-fails-once-users-choose-a-role)). With that feature on, SAML sign-in also gives the saved default role to existing users who are offered no role. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
 | **Map roles by group** | Gives users in the identity provider groups you list the roles you map to these groups. SAML sign-in applies it only to users it creates, instead of the default role. If none of the user's groups maps to a role that still exists, Cube gives them the default role. SCIM applies it whenever it adds a user to a listed group, on top of the user's other roles. Neither removes a role when a user leaves a group. See the [Okta][ref-okta-map-roles] and [Microsoft Entra ID][ref-entra-map-roles] guides. |
 | **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. When it's missing, Cube uses Entra's default email claims, then the SAML subject. On a user's first SAML sign-in, Cube links them to the Cube user with this email. With **Auto-provision new users** on, Cube creates that user if there's none. |
 | **Display name attribute** | The SAML attribute that holds the user's name. Defaults to `name`. Cube shows the email when the attribute is missing. |
@@ -227,8 +239,10 @@ role in use. To switch to another role, sign out and sign in again with SAML.
 </Frame>
 
 When no role is offered, Cube assigns the user the saved **Default role** and
-signs them in with it. Some cases refuse the sign-in instead, such as no saved
-**Default role**: see [Troubleshooting](#sign-in-fails-once-users-choose-a-role).
+signs them in with it. It refuses the sign-in instead when no **Default role**
+is saved or the saved one was deleted or renamed, and when the user's groups
+map only to roles they don't hold: see
+[Troubleshooting](#sign-in-fails-once-users-choose-a-role).
 
 Admins can't sign in with SAML when no role is offered, or when their groups
 map to a role. Keep another sign-in method, such as **Password
