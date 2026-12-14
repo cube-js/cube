@@ -37,7 +37,7 @@ Pick a tag by how far you want an image pull to move your deployment:
   pull must return the same image.
 - **Major tags,** such as `v1`, point to the most recently published release within
   that major version. An LTS patch release, such as v1.6.78, moves `v1` too, so `v1`
-  can point to an older minor version until the next release.
+  can point to an older minor version until the next release of the newest one.
 - **`latest`** points to the most recently published release, LTS patch releases
   included, so it can point to an older minor version the same way.
 - **`dev`** for Cube and **`edge`** for Cube Store point to images built from the
@@ -87,7 +87,9 @@ releases_ ([announcement][link-lts-announcement]). For 12 months after being mar
 as LTS, these releases receive fixes for defects that significantly impact stability
 and functionality, as well as security fixes for critical vulnerabilities. To run an
 LTS release, pick an active one from the table and pin its minor tag, e.g., `v1.6`,
-so you always get its latest patch release.
+so you always get its latest patch release. For Cube Store on `linux/arm64`, pin the
+`-arm64v8` minor tag instead, e.g., `cubejs/cubestore:v1.6-arm64v8` (see
+[Architectures](#architectures)).
 
 | Version | Status | End-of-life date |
 | --- | --- | --- |
