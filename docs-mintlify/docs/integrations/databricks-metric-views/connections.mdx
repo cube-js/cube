@@ -185,7 +185,7 @@ such a data source needs a service principal connection of its own, and the card
 fields, without the **Use a separate connection** switch. Your users' queries keep going through
 `driver_factory`.
 
-1. In **Settings → Data Sources**, select **Set up Metric View sync for a cube.py data source**.
+1. In **Settings → Data sources**, select **Set up Metric View sync for a cube.py data source**.
    Enter the data source name your cubes set in `data_source` (`default` for cubes that set none),
    and select **Continue**.
 
@@ -206,7 +206,7 @@ fields, without the **Use a separate connection** switch. Your users' queries ke
 
 <Warning>
 
-Don't give the data source itself a service principal with **+ Add data source** or **Edit**. The
+Don't give the data source itself a service principal with **Add data source** or **Edit**. The
 Databricks driver prefers a data source's OAuth client variables over the per-user `token` that
 `driver_factory` returns, so every query on it would run as the service principal. See
 [Data sources served by `driver_factory`](/admin/connect-to-data/multiple-data-sources#data-sources-served-by-driver_factory).

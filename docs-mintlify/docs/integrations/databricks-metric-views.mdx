@@ -81,7 +81,7 @@ policies: a view with an `access_policy` is blocked unless an admin chooses to
 
 <Steps>
   <Step title="Configure publication">
-    In your deployment's **Settings → Data Sources**, edit the Databricks data source and expand
+    In your deployment's **Settings → Data sources**, edit the Databricks data source and expand
     **Databricks Metric View sync**. Turn on **Publish to Databricks**, enter the **Target
     catalog** and **Target schema**, and choose the [views to publish](#choose-the-views-to-publish).
     Optionally, enter a **Metric View name prefix** for the Databricks object names. Under **When
@@ -284,3 +284,38 @@ To let Cube replace a Databricks object it doesn't manage, take over its destina
 
 Cube can keep or drop the Metric View of a view that leaves the scope. See
 [Removed views](/docs/integrations/databricks-metric-views/manage#removed-views).
+
+## Issue codes {#issue-codes}
+
+{/* The spans keep the issue-code anchors that links from before the page split still use. */}
+<span id="cube-view-not-found" />
+<span id="cube-view-invalid" />
+<span id="cube-model-invalid" />
+<span id="cube-duplicate-cube" />
+<span id="cube-duplicate-view" />
+<span id="cube-referenced-cube-not-found" />
+<span id="cube-extends-unsupported" />
+<span id="cube-access-policy-unsupported" />
+<span id="cube-access-policy-ignored" />
+<span id="cube-context-in-sql" />
+<span id="cube-multiple-data-sources" />
+<span id="cube-data-source-mismatch" />
+<span id="cube-source-unsupported" />
+<span id="cube-view-join-path-unsupported" />
+<span id="cube-view-join-not-representable" />
+<span id="cube-member-unsupported" />
+<span id="cube-member-sql-unsupported" />
+<span id="cube-member-name-conflict" />
+<span id="cube-member-not-public" />
+<span id="cube-primary-key-required" />
+<span id="cube-view-fully-withheld" />
+<span id="cube-member-withheld" />
+<span id="cube-presentation-metadata-ignored" />
+<span id="cube-execution-metadata-ignored" />
+<span id="cube-projected-dataset-unknown" />
+<span id="cube-view-projection-failed" />
+<span id="rejected-by-databricks" />
+
+Each issue that blocks a view or warns about it has a code, such as `CUBE_VIEW_NOT_FOUND`. See
+[Fix a blocked view](/docs/integrations/databricks-metric-views/fix-a-blocked-view) for each code
+and its fix.

@@ -72,7 +72,8 @@ templates, the key also needs **Access SQL Runner** (`SqlRunnerRead`).
 <Tabs>
   <Tab title="CLI">
     The step needs `jq`. Set `CUBE_API_URL` to your tenant URL, `CUBE_API_KEY` to the API key,
-    and `DEPLOYMENT_ID` to the deployment. Wait for the build to finish and roll out, then start
+    `DEPLOYMENT_ID` to the deployment, and `PUBLISH_KEY` to a UUID unique to this pipeline run.
+    Wait for the build to finish and roll out, then start
     the run and wait for it:
 
     ```bash
@@ -91,8 +92,8 @@ templates, the key also needs **Access SQL Runner** (`SqlRunnerRead`).
 
     `--wait` prints each view's outcome, with the Databricks error class and statement ID of a
     failed view. The command exits non-zero unless the run ends `COMPLETED` with no member withheld
-    in any view. Set `PUBLISH_KEY` to a UUID unique to this pipeline run: running the command again
-    with the same key returns the same run instead of publishing twice.
+    in any view. Running the command again with the same `PUBLISH_KEY` returns the same run instead
+    of publishing twice.
 
     If Cube refuses to start the run with `409`, the command prints the reason and exits
     non-zero. Another run of the target is active, a

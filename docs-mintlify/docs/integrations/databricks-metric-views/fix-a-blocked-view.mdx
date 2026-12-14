@@ -26,8 +26,9 @@ which Preview lists under **Members not published**.
 Codes that don't start with `CUBE_` come from the converters that turn a Cube view into a Metric
 View.
 
-These codes, and most cases of [`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public), name a
-member that Cube can publish the view without. Each matches a case under
+The codes in the table below, the five converter codes and most cases of
+[`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public), name a member that Cube can publish the view
+without. Each matches a case under
 [Withheld members](/docs/integrations/databricks-metric-views/what-can-be-published#withheld-members),
 which says how to publish the member, and a code in the API's `withheldMembers`:
 
@@ -43,8 +44,8 @@ which says how to publish the member, and a code in the API's `withheldMembers`:
 Cube withholds a view's members only when every blocking issue of the view is in this table. When
 another issue also blocks the view, these codes show as blocking issues too: fix that issue, and
 their members are withheld instead. A hidden member that the view includes under a `prefix` or an
-`alias` is never withheld: its [`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public) blocks the view. If withholding would leave the view without its measures, or
-without any member, the view is blocked as [`CUBE_VIEW_FULLY_WITHHELD`](#cube-view-fully-withheld).
+`alias` is never withheld: its [`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public) blocks the
+view. If withholding would leave the view without its measures, or without any member, the view is blocked as [`CUBE_VIEW_FULLY_WITHHELD`](#cube-view-fully-withheld).
 
 `DBX_OUTPUT_SIZE_LIMIT_EXCEEDED` means the generated Metric View is too large: split the view into
 smaller views. If any other converter code blocks a view, such as `DBX_PUBLIC_MEASURES_CHANGED`,

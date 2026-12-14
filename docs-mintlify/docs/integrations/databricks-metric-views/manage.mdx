@@ -78,8 +78,7 @@ history, select **Take over** next to the blocked view, then confirm with **Take
 destination**. The run replaces the object with the view's Metric View and records it as managed
 by this publication target, so the object's current definition is lost. A publication target that managed it before stops managing it, and its
 next run blocks that view with `ownership-conflict`: remove the view from that target's scope, or
-change where it publishes. Each take-over names its destinations: Cube overwrites nothing else it
-doesn't manage.
+change where it publishes.
 
 Confirming starts a run with the saved settings that takes over only that destination. The run
 lists it under **Take-over requested**, and the view shows **Updated** with `taken-over`. A
