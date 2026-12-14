@@ -2,11 +2,12 @@ use chrono::prelude::*;
 use comfy_table::{Cell, Table};
 use datafusion::arrow::{
     array::{
-        Array, ArrayRef, BooleanArray, Date32Array, Date64Array, Decimal128Array, Float16Array,
-        Float32Array, Float64Array, Int16Array, Int32Array, Int64Array, Int8Array,
+        Array, ArrayRef, BinaryArray, BooleanArray, Date32Array, Date64Array, Decimal128Array,
+        Float16Array, Float32Array, Float64Array, Int16Array, Int32Array, Int64Array, Int8Array,
         IntervalDayTimeArray, IntervalMonthDayNanoArray, IntervalYearMonthArray, LargeStringArray,
         ListArray, StringArray, TimestampMicrosecondArray, TimestampMillisecondArray,
-        TimestampNanosecondArray, UInt16Array, UInt32Array, UInt64Array, UInt8Array,
+        TimestampNanosecondArray, TimestampSecondArray, UInt16Array, UInt32Array, UInt64Array,
+        UInt8Array,
     },
     datatypes::{DataType, IntervalDayTime, IntervalMonthDayNano, IntervalUnit, Schema, TimeUnit},
     record_batch::RecordBatch,
@@ -15,7 +16,7 @@ use rust_decimal::prelude::*;
 use serde::{Serialize, Serializer};
 use std::fmt::{self, Debug};
 
-use super::{ColumnFlags, ColumnType};
+use super::{df_type_to_pg_tid, ColumnFlags, ColumnType};
 use crate::CubeError;
 
 #[derive(Clone, Debug, Serialize)]
@@ -114,14 +115,16 @@ impl Serialize for TableValue {
             TableValue::Timestamp(ref val) => serializer.collect_str(val),
             TableValue::Interval(ref val) => serializer.collect_str(val),
             TableValue::Date(ref val) => serializer.collect_str(val),
-            TableValue::List(ref val) => serializer.serialize_str(val.to_string().as_str()),
+            TableValue::List(ref val) => {
+                serializer.serialize_str(&val.try_to_string().map_err(serde::ser::Error::custom)?)
+            }
         }
     }
 }
 
-impl ToString for TableValue {
-    fn to_string(&self) -> String {
-        match self {
+impl TableValue {
+    pub fn try_to_string(&self) -> Result<String, CubeError> {
+        Ok(match self {
             TableValue::Null => "NULL".to_string(),
             TableValue::String(v) => v.clone(),
             TableValue::Int16(v) => v.to_string(),
@@ -134,8 +137,8 @@ impl ToString for TableValue {
             TableValue::Timestamp(v) => v.to_string(),
             TableValue::Decimal128(v) => v.to_string(),
             TableValue::Interval(v) => v.to_string(),
-            TableValue::List(v) => v.to_string(),
-        }
+            TableValue::List(v) => v.try_to_string()?,
+        })
     }
 }
 
@@ -174,7 +177,7 @@ impl DataFrame {
         self.data
     }
 
-    pub fn print(&self) -> String {
+    pub fn print(&self) -> Result<String, CubeError> {
         let mut table = Table::new();
         table.load_preset("||--+-++|    ++++++");
 
@@ -188,13 +191,13 @@ impl DataFrame {
             let mut table_row = vec![];
 
             for value in row.values().iter() {
-                table_row.push(value.to_string());
+                table_row.push(value.try_to_string()?);
             }
 
             table.add_row(table_row);
         }
 
-        table.trim_fmt()
+        Ok(table.trim_fmt())
     }
 }
 
@@ -267,10 +270,9 @@ impl ListValue {
     pub fn new(v: ArrayRef) -> Self {
         Self { v }
     }
-}
 
-impl ToString for ListValue {
-    fn to_string(&self) -> String {
+    /// Fallible on purpose: a panic here takes down the whole process, see #13030
+    pub fn try_to_string(&self) -> Result<String, CubeError> {
         let mut values: Vec<String> = Vec::with_capacity(self.v.len());
 
         macro_rules! write_native_array_as_text {
@@ -302,10 +304,63 @@ impl ToString for ListValue {
             DataType::Boolean => write_native_array_as_text!(self.v, BooleanArray),
             DataType::Utf8 => write_native_array_as_text!(self.v, StringArray),
             DataType::LargeUtf8 => write_native_array_as_text!(self.v, LargeStringArray),
-            dt => unimplemented!("Unable to convert List of {} to string", dt),
+            DataType::Timestamp(_, _) => {
+                for value in timestamp_values(&self.v)? {
+                    values.push(match value {
+                        Some(value) => value.to_string(),
+                        None => "NULL".to_string(),
+                    });
+                }
+            }
+            DataType::Interval(_) => {
+                for value in interval_values(&self.v)? {
+                    values.push(match value {
+                        // Quoted like Postgres does for elements with spaces
+                        Some(value) => format!("\"{}\"", value),
+                        None => "NULL".to_string(),
+                    });
+                }
+            }
+            DataType::Date32 | DataType::Date64 => {
+                for value in date_values(&self.v)? {
+                    values.push(match value {
+                        Some(value) => value.to_string(),
+                        None => "NULL".to_string(),
+                    });
+                }
+            }
+            DataType::Decimal128(_, _) => {
+                for value in decimal_values(&self.v)? {
+                    values.push(match value {
+                        Some(value) => value.to_string(),
+                        None => "NULL".to_string(),
+                    });
+                }
+            }
+            DataType::Binary => {
+                let arr = self.v.as_any().downcast_ref::<BinaryArray>().unwrap();
+                for i in 0..arr.len() {
+                    values.push(if arr.is_null(i) {
+                        "NULL".to_string()
+                    } else {
+                        bytea_hex(arr.value(i))
+                    });
+                }
+            }
+            // Not `is_null`: a null array has no validity buffer to ask
+            DataType::Null => values.resize(self.v.len(), "NULL".to_string()),
+            dt @ (DataType::List(_) | DataType::LargeList(_) | DataType::FixedSizeList(_, _)) => {
+                return Err(nested_list_error(dt))
+            }
+            dt => {
+                return Err(CubeError::unsupported(format!(
+                    "Unsupported list element type: {}",
+                    dt
+                )))
+            }
         }
 
-        "{".to_string() + &values.join(",") + "}"
+        Ok("{".to_string() + &values.join(",") + "}")
     }
 }
 
@@ -341,7 +396,17 @@ pub fn arrow_to_column_type(arrow_type: DataType) -> Result<ColumnType, CubeErro
         DataType::Interval(unit) => Ok(ColumnType::Interval(unit)),
         DataType::Float16 | DataType::Float32 | DataType::Float64 => Ok(ColumnType::Double),
         DataType::Boolean => Ok(ColumnType::Boolean),
-        DataType::List(field) => Ok(ColumnType::List(field)),
+        DataType::List(field) => match field.data_type() {
+            dt @ (DataType::List(_) | DataType::LargeList(_) | DataType::FixedSizeList(_, _)) => {
+                Err(nested_list_error(dt))
+            }
+            // Every list column has to have a Postgres array type: `ColumnType::to_pg_tid`
+            // cannot fail
+            dt if df_type_to_pg_tid(&DataType::List(field.clone())).is_err() => Err(
+                CubeError::unsupported(format!("Unsupported list element type: {}", dt)),
+            ),
+            _ => Ok(ColumnType::List(field)),
+        },
         DataType::Int32 | DataType::UInt32 => Ok(ColumnType::Int32),
         DataType::Decimal128(_, _) => Ok(ColumnType::Int32),
         DataType::Int8
@@ -403,6 +468,147 @@ pub(crate) fn interval_month_day_nano_value(value: IntervalMonthDayNano) -> Inte
     IntervalValue::new(months, days, hours as i32, mins as i32, secs as i32, usecs)
 }
 
+/// `TimestampValue` holds `i64` nanoseconds, which only span the years 1677..=2262. A value
+/// outside of them is an error: wrapped or saturated it would be a silently wrong date.
+pub(crate) fn timestamp_nanos(value: i64, nanos_per_unit: i64) -> Result<i64, CubeError> {
+    value.checked_mul(nanos_per_unit).ok_or_else(|| {
+        CubeError::user(format!(
+            "Timestamp is out of range: {} (in units of {} ns)",
+            value, nanos_per_unit
+        ))
+    })
+}
+
+pub(crate) fn timestamp_values(array: &ArrayRef) -> Result<Vec<Option<TimestampValue>>, CubeError> {
+    macro_rules! collect {
+        ($ARRAY_TYPE:ident, $NANOS_PER_UNIT:expr, $TZ:expr) => {{
+            let a = array.as_any().downcast_ref::<$ARRAY_TYPE>().unwrap();
+            (0..a.len())
+                .map(|i| {
+                    if a.is_null(i) {
+                        return Ok(None);
+                    }
+                    Ok(Some(TimestampValue::new(
+                        timestamp_nanos(a.value(i), $NANOS_PER_UNIT)?,
+                        $TZ.as_deref().map(str::to_string),
+                    )))
+                })
+                .collect()
+        }};
+    }
+
+    match array.data_type() {
+        DataType::Timestamp(TimeUnit::Second, tz) => {
+            collect!(TimestampSecondArray, 1_000_000_000_i64, tz)
+        }
+        DataType::Timestamp(TimeUnit::Millisecond, tz) => {
+            collect!(TimestampMillisecondArray, 1_000_000_i64, tz)
+        }
+        DataType::Timestamp(TimeUnit::Microsecond, tz) => {
+            collect!(TimestampMicrosecondArray, 1000_i64, tz)
+        }
+        DataType::Timestamp(TimeUnit::Nanosecond, tz) => {
+            collect!(TimestampNanosecondArray, 1_i64, tz)
+        }
+        dt => Err(CubeError::internal(format!(
+            "Unable to read {} as timestamps",
+            dt
+        ))),
+    }
+}
+
+pub(crate) fn date_values(array: &ArrayRef) -> Result<Vec<Option<NaiveDate>>, CubeError> {
+    macro_rules! collect {
+        ($ARRAY_TYPE:ident) => {{
+            let a = array.as_any().downcast_ref::<$ARRAY_TYPE>().unwrap();
+            (0..a.len())
+                .map(|i| {
+                    if a.is_null(i) {
+                        return Ok(None);
+                    }
+                    a.value_as_date(i).map(Some).ok_or_else(|| {
+                        CubeError::internal(format!("Date is out of range: {}", a.value(i)))
+                    })
+                })
+                .collect()
+        }};
+    }
+
+    match array.data_type() {
+        DataType::Date32 => collect!(Date32Array),
+        DataType::Date64 => collect!(Date64Array),
+        dt => Err(CubeError::internal(format!(
+            "Unable to read {} as dates",
+            dt
+        ))),
+    }
+}
+
+pub(crate) fn decimal_values(array: &ArrayRef) -> Result<Vec<Option<Decimal128Value>>, CubeError> {
+    match array.data_type() {
+        DataType::Decimal128(_, scale) => {
+            let scale = Decimal128Value::scale_from_arrow(*scale)?;
+            let a = array.as_any().downcast_ref::<Decimal128Array>().unwrap();
+            Ok((0..a.len())
+                .map(|i| (!a.is_null(i)).then(|| Decimal128Value::new(a.value(i), scale)))
+                .collect())
+        }
+        dt => Err(CubeError::internal(format!(
+            "Unable to read {} as decimals",
+            dt
+        ))),
+    }
+}
+
+/// The Postgres `bytea` output format
+pub(crate) fn bytea_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+
+    let mut out = String::with_capacity(2 + bytes.len() * 2);
+    out.push_str("\\x");
+    for byte in bytes {
+        // Writing to a `String` cannot fail
+        let _ = write!(out, "{:02x}", byte);
+    }
+    out
+}
+
+/// There are no plans to support lists of lists; they are rejected everywhere a list is typed
+/// or serialized.
+pub(crate) fn nested_list_error(element_type: &DataType) -> CubeError {
+    CubeError::unsupported(format!(
+        "Nested lists are not supported: List of {}",
+        element_type
+    ))
+}
+
+pub(crate) fn interval_values(array: &ArrayRef) -> Result<Vec<Option<IntervalValue>>, CubeError> {
+    macro_rules! collect {
+        ($ARRAY_TYPE:ident, $CONVERT:ident) => {{
+            let a = array.as_any().downcast_ref::<$ARRAY_TYPE>().unwrap();
+            Ok((0..a.len())
+                .map(|i| (!a.is_null(i)).then(|| $CONVERT(a.value(i))))
+                .collect())
+        }};
+    }
+
+    match array.data_type() {
+        DataType::Interval(IntervalUnit::YearMonth) => {
+            collect!(IntervalYearMonthArray, interval_year_month_value)
+        }
+        DataType::Interval(IntervalUnit::DayTime) => {
+            collect!(IntervalDayTimeArray, interval_day_time_value)
+        }
+        DataType::Interval(IntervalUnit::MonthDayNano) => {
+            collect!(IntervalMonthDayNanoArray, interval_month_day_nano_value)
+        }
+        dt => Err(CubeError::internal(format!(
+            "Unable to read {} as intervals",
+            dt
+        ))),
+    }
+}
+
 pub fn batches_to_dataframe(
     schema: &Schema,
     batches: Vec<RecordBatch>,
@@ -458,76 +664,14 @@ pub fn batches_to_dataframe(
                         });
                     }
                 }
-                DataType::Date32 => {
-                    let a = array.as_any().downcast_ref::<Date32Array>().unwrap();
-                    for i in 0..num_rows {
-                        rows[i].push(if a.is_null(i) {
-                            TableValue::Null
-                        } else {
-                            TableValue::Date(a.value_as_date(i).expect(
-                                "value_as_date must return Option with NaiveDate for Date32Array",
-                            ))
-                        });
+                DataType::Date32 | DataType::Date64 => {
+                    for (row, value) in rows.iter_mut().zip(date_values(array)?) {
+                        row.push(value.map_or(TableValue::Null, TableValue::Date));
                     }
                 }
-                DataType::Date64 => {
-                    let a = array.as_any().downcast_ref::<Date64Array>().unwrap();
-                    for i in 0..num_rows {
-                        rows[i].push(if a.is_null(i) {
-                            TableValue::Null
-                        } else {
-                            TableValue::Date(a.value_as_date(i).expect(
-                                "value_as_date must return Option with NaiveDate for Date64Array",
-                            ))
-                        });
-                    }
-                }
-                DataType::Timestamp(TimeUnit::Millisecond, tz) => {
-                    let a = array
-                        .as_any()
-                        .downcast_ref::<TimestampMillisecondArray>()
-                        .unwrap();
-                    for i in 0..num_rows {
-                        rows[i].push(if a.is_null(i) {
-                            TableValue::Null
-                        } else {
-                            TableValue::Timestamp(TimestampValue::new(
-                                a.value(i) * 1_000_000_i64,
-                                tz.as_deref().map(str::to_string),
-                            ))
-                        });
-                    }
-                }
-                DataType::Timestamp(TimeUnit::Microsecond, tz) => {
-                    let a = array
-                        .as_any()
-                        .downcast_ref::<TimestampMicrosecondArray>()
-                        .unwrap();
-                    for i in 0..num_rows {
-                        rows[i].push(if a.is_null(i) {
-                            TableValue::Null
-                        } else {
-                            TableValue::Timestamp(TimestampValue::new(
-                                a.value(i) * 1000_i64,
-                                tz.as_deref().map(str::to_string),
-                            ))
-                        });
-                    }
-                }
-                DataType::Timestamp(TimeUnit::Nanosecond, tz) => {
-                    let a = array
-                        .as_any()
-                        .downcast_ref::<TimestampNanosecondArray>()
-                        .unwrap();
-                    for i in 0..num_rows {
-                        rows[i].push(if a.is_null(i) {
-                            TableValue::Null
-                        } else {
-                            TableValue::Timestamp(TimestampValue::new(
-                                a.value(i),
-                                tz.as_deref().map(str::to_string),
-                            ))
-                        });
+                DataType::Timestamp(_, _) => {
+                    for (row, value) in rows.iter_mut().zip(timestamp_values(array)?) {
+                        row.push(value.map_or(TableValue::Null, TableValue::Timestamp));
                     }
                 }
                 DataType::Interval(IntervalUnit::DayTime) => {
@@ -596,7 +740,12 @@ pub fn batches_to_dataframe(
                         rows[i].push(TableValue::Null)
                     }
                 }
-                x => panic!("Unsupported data type: {:?}", x),
+                x => {
+                    return Err(CubeError::unsupported(format!(
+                        "Unsupported data type: {:?}",
+                        x
+                    )))
+                }
             }
         }
         all_rows.append(&mut rows);
@@ -621,13 +770,243 @@ mod tests {
         );
 
         assert_eq!(
-            frame.print(),
+            frame.print().unwrap(),
             "+------------+\n\
             | test       |\n\
             +------------+\n\
             | simple_str |\n\
             +------------+"
         );
+    }
+
+    #[test]
+    fn test_list_of_timestamps_and_intervals() -> Result<(), CubeError> {
+        use datafusion::arrow::datatypes::{
+            Field, IntervalMonthDayNanoType, TimestampMicrosecondType, TimestampMillisecondType,
+            TimestampNanosecondType, TimestampSecondType,
+        };
+        use std::sync::Arc;
+
+        let lists: Vec<ArrayRef> = vec![
+            Arc::new(ListArray::from_iter_primitive::<TimestampSecondType, _, _>(
+                vec![Some(vec![Some(946684800), None])],
+            )),
+            Arc::new(ListArray::from_iter_primitive::<
+                TimestampMillisecondType,
+                _,
+                _,
+            >(vec![Some(vec![Some(946684800123), None])])),
+            Arc::new(ListArray::from_iter_primitive::<
+                TimestampMicrosecondType,
+                _,
+                _,
+            >(vec![Some(vec![Some(946684800123456), None])])),
+            Arc::new(ListArray::from_iter_primitive::<
+                TimestampNanosecondType,
+                _,
+                _,
+            >(vec![Some(vec![
+                Some(946684800123456789),
+                None,
+            ])])),
+            Arc::new(ListArray::from_iter_primitive::<
+                IntervalMonthDayNanoType,
+                _,
+                _,
+            >(vec![Some(vec![
+                Some(IntervalMonthDayNanoType::make_value(14, 3, 1_500_000_000)),
+                None,
+            ])])),
+        ];
+        let schema = Arc::new(Schema::new(
+            lists
+                .iter()
+                .enumerate()
+                .map(|(i, c)| Field::new(format!("c{}", i), c.data_type().clone(), true))
+                .collect::<Vec<_>>(),
+        ));
+        let batch = RecordBatch::try_new(schema.clone(), lists)?;
+        let frame = batches_to_dataframe(&schema, vec![batch])?;
+
+        assert_eq!(
+            serde_json::to_value(frame.get_rows())?,
+            serde_json::json!([{ "values": [
+                "{2000-01-01T00:00:00.000,NULL}",
+                "{2000-01-01T00:00:00.123,NULL}",
+                "{2000-01-01T00:00:00.123,NULL}",
+                "{2000-01-01T00:00:00.123,NULL}",
+                "{\"1 years 2 mons 3 days 0 hours 0 mins 1.500000 secs\",NULL}",
+            ]}])
+        );
+
+        Ok(())
+    }
+
+    fn list_of(values: ArrayRef) -> ArrayRef {
+        use datafusion::arrow::{buffer::OffsetBuffer, datatypes::Field};
+        use std::sync::Arc;
+
+        Arc::new(ListArray::new(
+            Arc::new(Field::new("item", values.data_type().clone(), true)),
+            OffsetBuffer::from_lengths([values.len()]),
+            values,
+            None,
+        ))
+    }
+
+    fn frame_of(columns: Vec<ArrayRef>) -> Result<DataFrame, CubeError> {
+        use datafusion::arrow::datatypes::Field;
+        use std::sync::Arc;
+
+        let schema = Arc::new(Schema::new(
+            columns
+                .iter()
+                .enumerate()
+                .map(|(i, c)| Field::new(format!("c{}", i), c.data_type().clone(), true))
+                .collect::<Vec<_>>(),
+        ));
+        let batch = RecordBatch::try_new(schema.clone(), columns)?;
+        batches_to_dataframe(&schema, vec![batch])
+    }
+
+    #[test]
+    fn test_list_of_dates_decimals_nulls_and_binary() -> Result<(), CubeError> {
+        use datafusion::arrow::array::{Decimal128Builder, NullArray};
+        use std::sync::Arc;
+
+        let mut decimal =
+            Decimal128Builder::with_capacity(2).with_data_type(DataType::Decimal128(38, 10));
+        decimal.append_value(105_000_000_000);
+        decimal.append_null();
+
+        // `half` is not a direct dependency
+        let f16_value = <datafusion::arrow::datatypes::Float16Type as datafusion::arrow::datatypes::ArrowPrimitiveType>::Native::from_f32(1.5);
+        let frame = frame_of(vec![
+            list_of(Arc::new(Date32Array::from(vec![Some(20778), None]))),
+            list_of(Arc::new(Date64Array::from(vec![Some(1795219200000), None]))),
+            list_of(Arc::new(decimal.finish())),
+            list_of(Arc::new(NullArray::new(2))),
+            list_of(Arc::new(LargeStringArray::from(vec![Some("a"), None]))),
+            list_of(Arc::new(Float16Array::from(vec![Some(f16_value), None]))),
+            list_of(Arc::new(BinaryArray::from(vec![Some(&b"hi"[..]), None]))),
+        ])?;
+
+        assert_eq!(
+            serde_json::to_value(frame.get_rows())?,
+            serde_json::json!([{ "values": [
+                "{2026-11-21,NULL}",
+                "{2026-11-21,NULL}",
+                "{10.5000000000,NULL}",
+                "{NULL,NULL}",
+                "{a,NULL}",
+                "{1.5,NULL}",
+                "{\\x6869,NULL}",
+            ]}])
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_nested_list_is_error() -> Result<(), CubeError> {
+        use std::sync::Arc;
+
+        let nested = list_of(list_of(Arc::new(Int64Array::from(vec![1, 2]))));
+        let expected = "Nested lists are not supported: List of ";
+
+        let err = frame_of(vec![nested.clone()]).unwrap_err();
+        assert!(err.message.starts_with(expected), "{}", err.message);
+
+        let list = nested.as_any().downcast_ref::<ListArray>().unwrap();
+        let err = ListValue::new(list.value(0)).try_to_string().unwrap_err();
+        assert!(err.message.starts_with(expected), "{}", err.message);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_unsupported_element_type_is_error() {
+        use datafusion::arrow::array::Time32SecondArray;
+        use std::sync::Arc;
+
+        let values: ArrayRef = Arc::new(Time32SecondArray::from(vec![Some(1), None]));
+        let expected = "Unsupported list element type: Time32";
+
+        // The column type is refused before any row is read, so that every `ColumnType::List`
+        // has a Postgres type
+        let err = frame_of(vec![list_of(values.clone())]).unwrap_err();
+        assert!(err.message.contains(expected), "{}", err.message);
+
+        let value = TableValue::List(ListValue::new(values));
+        let err = serde_json::to_string(&value).unwrap_err();
+        assert!(err.to_string().contains(expected), "{}", err);
+        let err = value.try_to_string().unwrap_err();
+        assert!(err.message.contains(expected), "{}", err.message);
+    }
+
+    #[test]
+    fn test_timestamp_and_date_out_of_range_is_error() -> Result<(), CubeError> {
+        use std::sync::Arc;
+
+        // 9999-12-31 23:59:59 does not fit i64 nanoseconds in any unit but nanoseconds itself
+        let columns: Vec<ArrayRef> = vec![
+            Arc::new(TimestampSecondArray::from(vec![253402300799])),
+            Arc::new(TimestampMillisecondArray::from(vec![253402300799000])),
+            Arc::new(TimestampMicrosecondArray::from(vec![253402300799000000])),
+        ];
+        for column in columns {
+            for column in [column.clone(), list_of(column)] {
+                let err = match frame_of(vec![column]) {
+                    Err(err) => err.message,
+                    // A list is only read when it is serialized
+                    Ok(frame) => serde_json::to_string(frame.get_rows())
+                        .unwrap_err()
+                        .to_string(),
+                };
+                assert!(
+                    err.contains("Timestamp is out of range: 2534023"),
+                    "{}",
+                    err
+                );
+            }
+        }
+
+        // The last value that fits
+        let frame = frame_of(vec![Arc::new(TimestampSecondArray::from(vec![9223372036]))])?;
+        assert_eq!(
+            serde_json::to_value(frame.get_rows())?,
+            serde_json::json!([{ "values": ["2262-04-11T23:47:16.000"] }])
+        );
+
+        let columns: Vec<ArrayRef> = vec![
+            Arc::new(Date32Array::from(vec![i32::MAX])),
+            Arc::new(Date64Array::from(vec![i64::MAX])),
+        ];
+        for column in columns {
+            let err = frame_of(vec![column]).unwrap_err();
+            assert!(
+                err.message.starts_with("Date is out of range: "),
+                "{}",
+                err.message
+            );
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_batches_to_dataframe_unsupported_type_is_error() -> Result<(), CubeError> {
+        use datafusion::arrow::{array::BinaryArray, datatypes::Field};
+        use std::sync::Arc;
+
+        let binary: ArrayRef = Arc::new(BinaryArray::from(vec![Some(&b"a"[..])]));
+        let schema = Arc::new(Schema::new(vec![Field::new("b", DataType::Binary, true)]));
+        let batch = RecordBatch::try_new(schema.clone(), vec![binary])?;
+
+        let err = batches_to_dataframe(&schema, vec![batch]).unwrap_err();
+        assert_eq!(err.message, "Unsupported data type: Binary");
+
+        Ok(())
     }
 
     #[test]

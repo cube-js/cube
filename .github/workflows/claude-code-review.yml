@@ -156,10 +156,14 @@ jobs:
           # The action's own log line for the result message is sanitized down to
           # counters, so the failure text is only reachable through this file.
           # First output line is the `::error` annotation (empty on success), the
-          # rest is the step summary.
-          { IFS= read -r annotation; cat >> "$GITHUB_STEP_SUMMARY"; } < <(jq -r '
+          # rest is the step summary. It goes to the job log too: summaries have
+          # no API, and the log is what spend monitoring reads.
+          { IFS= read -r annotation; tee -a "$GITHUB_STEP_SUMMARY"; } < <(jq -r '
             (map(select(.type == "result")) | last) as $r |
+            # The log repeats an assistant message once per content block and
+            # carries mid-stream usage, so token totals come from modelUsage.
             map(select(.type == "assistant")) as $a |
+            ($r.modelUsage // {} | [.[]]) as $mu |
             ($r == null or $r.is_error or $r.subtype != "success") as $failed |
             (if $failed then
               $r.result
@@ -178,10 +182,11 @@ jobs:
               "| Cost | $\($r.total_cost_usd) |",
               "| Wall time | \(($r.duration_ms / 1000) | floor)s |",
               "| API time | \((($r.duration_api_ms // 0) / 1000) | floor)s |",
-              "| Turns | \($a | length) |",
-              "| Input tokens | \($a | map(.message.usage.input_tokens // 0) | add // 0) |",
-              "| Output tokens | \($a | map(.message.usage.output_tokens // 0) | add // 0) |",
-              "| Cache read tokens | \($a | map(.message.usage.cache_read_input_tokens // 0) | add // 0) |"
+              "| Turns | \($a | map(select(.parent_tool_use_id == null) | .message.id) | unique | length) |",
+              "| Input tokens | \($mu | map(.inputTokens // 0) | add // 0) |",
+              "| Output tokens | \($mu | map(.outputTokens // 0) | add // 0) |",
+              "| Cache read tokens | \($mu | map(.cacheReadInputTokens // 0) | add // 0) |",
+              "| Cache write tokens | \($mu | map(.cacheCreationInputTokens // 0) | add // 0) |"
             else empty end),
             (if $failed then
               "",
@@ -198,6 +203,74 @@ jobs:
             else empty end)
           ' "$EXECUTION_FILE")
           if [ -n "$annotation" ]; then printf '%s\n' "$annotation"; fi
+
+      # The execution log lacks final output tokens per message, so per-agent
+      # usage comes from the session transcripts Claude Code keeps on the runner.
+      - name: Write per-agent cost
+        if: always() && steps.review.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+        run: |
+          agent_usage() {
+            jq -nc --arg label "$1" '
+              def units:
+                (.input_tokens // 0) + 5 * (.output_tokens // 0) + 0.1 * (.cache_read_input_tokens // 0)
+                + if .cache_creation then
+                    1.25 * (.cache_creation.ephemeral_5m_input_tokens // 0)
+                    + 2 * (.cache_creation.ephemeral_1h_input_tokens // 0)
+                  else 1.25 * (.cache_creation_input_tokens // 0) end;
+              [inputs | select(.type == "assistant" and .message.usage != null)]
+              | unique_by(.message.id)
+              | group_by(.message.model)[]
+              | map(.message.usage) as $u
+              | {
+                  label: $label,
+                  model: .[0].message.model,
+                  turns: length,
+                  input: ($u | map(.input_tokens // 0) | add),
+                  output: ($u | map(.output_tokens // 0) | add),
+                  cache_read: ($u | map(.cache_read_input_tokens // 0) | add),
+                  cache_write: ($u | map(.cache_creation_input_tokens // 0) | add),
+                  units: ($u | map(units) | add)
+                }' "$2"
+          }
+
+          sid=$(jq -r 'map(select(.type == "result")) | last | .session_id // empty' "$EXECUTION_FILE")
+          main=$(compgen -G "$HOME/.claude/projects/*/$sid.jsonl" | head -n 1 || true)
+          if [ -z "$sid" ] || [ -z "$main" ]; then
+            echo "::notice::No session transcript for '$sid'; per-agent usage skipped."
+            exit 0
+          fi
+
+          {
+            agent_usage "Main thread" "$main"
+            for f in "${main%.jsonl}"/subagents/agent-*.jsonl; do
+              [ -e "$f" ] || continue
+              label=$(jq -r '"\(.agentType // "?"): \(.description // "")"' "${f%.jsonl}.meta.json" 2>/dev/null \
+                || basename "$f" .jsonl)
+              agent_usage "$label" "$f"
+            done
+          } | jq -rs --slurpfile exec "$EXECUTION_FILE" '
+            def usd: (. * 100 | round) as $c
+              | "$\($c / 100 | floor).\($c % 100 | tostring | if length == 1 then "0" + . else . end)";
+            ($exec[0] | map(select(.type == "result")) | last) as $r |
+            ($r.modelUsage // {}) as $mu |
+            (group_by(.model) | map({key: .[0].model, value: (map(.units) | add)}) | from_entries) as $units |
+            map(. + {cost: (if $units[.model] > 0 then ($mu[.model].costUSD // 0) * .units / $units[.model] else 0 end)})
+            | sort_by(-.cost) as $rows
+            | (($r.total_cost_usd // 0) - ($rows | map(.cost) | add // 0)) as $rest
+            | "",
+              "### Cost per agent",
+              "| Agent | Model | Turns | Input | Output | Cache read | Cache write | Cost | Share |",
+              "|---|---|--:|--:|--:|--:|--:|--:|--:|",
+              ($rows[] | "| \(.label | gsub("\\|"; "\\|")) | `\(.model)` | \(.turns) | \(.input) | \(.output) | \(.cache_read) | \(.cache_write) | \(.cost | usd) | \(if $r.total_cost_usd > 0 then (.cost / $r.total_cost_usd * 100 | round) else 0 end)% |"),
+              (if $rest > 0.005 then "| Not in transcripts | | | | | | | \($rest | usd) | |" else empty end),
+              "",
+              "_Each model'"'"'s cost is split across agents by token usage at list-price ratios (output 5×, cache write 1.25× / 2× for 1h, cache read 0.1× of input)._"
+          ' >> "$GITHUB_STEP_SUMMARY"
+          # To the job log too, for spend monitoring. The file is this step's
+          # own; a pipe into tee would hide a jq failure.
+          cat "$GITHUB_STEP_SUMMARY"
 
       # Artifacts of a public repo are downloadable by any GitHub user, so the
       # transcript is encrypted to an age key held by the Cube team. Decrypt with

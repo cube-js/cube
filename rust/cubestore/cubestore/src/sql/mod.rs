@@ -12,6 +12,7 @@ use chrono::format::Numeric::{Day, Hour, Minute, Month, Second, Year};
 use chrono::format::Pad::Zero;
 use chrono::format::Parsed;
 use chrono::{ParseResult, TimeZone, Utc};
+use datafusion::arrow::array::Array;
 use datafusion::arrow::array::*;
 use datafusion::arrow::compute::kernels::cast_utils::string_to_timestamp_nanos;
 use datafusion::arrow::datatypes::SchemaRef;
@@ -1925,7 +1926,7 @@ fn parse_float(cell: &Expr) -> Result<f64, CubeError> {
         }
         Expr::UnaryOp {
             op: UnaryOperator::Minus,
-            expr: box Expr::Value(Value::Number(v, _)),
+            expr: Expr::Value(Value::Number(v, _)),
         } => Ok(-v.parse::<f64>()?),
         _ => Err(CubeError::user(format!(
             "Can't parse float from, {:?}",
@@ -4146,6 +4147,67 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn wide_union_all_time_series() {
+        let days = 3000;
+        std::thread::Builder::new()
+            .stack_size(4 * 1024 * 1024)
+            .spawn(move || {
+                tokio::runtime::Builder::new_multi_thread()
+                    .enable_all()
+                    .thread_stack_size(4 * 1024 * 1024)
+                    .build()
+                    .unwrap()
+                    .block_on(async move {
+                        Config::run_test("wide_union_all_time_series", async move |services| {
+                            let service = services.sql_service;
+                            service.exec_query("CREATE SCHEMA s").await?;
+                            service
+                                .exec_query("CREATE TABLE s.orders (created_at timestamp, amount int)")
+                                .await?;
+                            service
+                                .exec_query(
+                                    "INSERT INTO s.orders (created_at, amount) VALUES \
+                                     ('2017-01-02T10:00:00Z', 5), ('2017-01-02T20:00:00Z', 7)",
+                                )
+                                .await?;
+
+                            let first_day = chrono::NaiveDate::from_ymd_opt(2017, 1, 1).unwrap();
+                            let time_series = (0..days)
+                                .map(|i| {
+                                    let day = first_day + chrono::Duration::days(i);
+                                    format!(
+                                        "select to_timestamp('{day}T00:00:00.000') date_from, \
+                                         to_timestamp('{day}T23:59:59.999') date_to"
+                                    )
+                                })
+                                .join(" UNION ALL\n");
+                            let result = service
+                                .exec_query(&format!(
+                                    "WITH time_series AS ({time_series}) \
+                                     SELECT ts.date_from, sum(o.amount) \
+                                     FROM time_series ts LEFT JOIN s.orders o \
+                                       ON o.created_at >= ts.date_from AND o.created_at <= ts.date_to \
+                                     GROUP BY 1 ORDER BY 1 LIMIT 10000"
+                                ))
+                                .await?
+                                .collect()
+                                .await?;
+
+                            let rows = result.get_rows();
+                            assert_eq!(rows.len(), days as usize);
+                            assert_eq!(rows[0].values()[1], TableValue::Null);
+                            assert_eq!(rows[1].values()[1], TableValue::Int(12));
+                            Ok(())
+                        })
+                        .await;
+                    })
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
     /// Regression test for https://github.com/cube-js/cube/issues/11545, reduced.
     ///
     /// A `SELECT DISTINCT` over a `UNION ALL` stops deduplicating when the query also
@@ -5469,6 +5531,65 @@ LIMIT 10000"#,
                         last_active_partition.get_id(),
                         last_active_partition.get_row().suffix().as_ref().unwrap()
                     )]
+                );
+                Ok::<(), CubeError>(())
+            })
+            .await;
+        Ok(())
+    }
+
+    /// `cubestore-sql-tests` run with the production default (flag off); this covers the flag on.
+    #[tokio::test]
+    async fn merged_in_memory_chunks_dedup() -> Result<(), CubeError> {
+        Config::test("merged_in_memory_chunks_dedup")
+            .update_config(|mut c| {
+                c.merge_in_memory_chunks_enabled = true;
+                c
+            })
+            .start_test(async move |services| {
+                let service = services.sql_service;
+                service
+                    .exec_query("CREATE SCHEMA s")
+                    .await?
+                    .collect()
+                    .await?;
+                service
+                    .exec_query("CREATE TABLE s.Events (k int, ts int, val text) unique key (k)")
+                    .await?
+                    .collect()
+                    .await?;
+                // Each insert is a separate in-memory chunk of the same partition; newer
+                // versions land in later chunks, some with a smaller `ts` than the one replaced.
+                for insert in [
+                    "INSERT INTO s.Events (k, ts, val, __seq) VALUES (1, 100, 'a1', 1), (2, 200, 'b1', 2), (3, 300, 'c1', 3)",
+                    "INSERT INTO s.Events (k, ts, val, __seq) VALUES (2, 50, 'b2', 4), (4, 400, 'd1', 5)",
+                    "INSERT INTO s.Events (k, ts, val, __seq) VALUES (1, 500, 'a2', 6), (3, 10, 'c2', 7), (5, 250, 'e1', 8)",
+                ] {
+                    service.exec_query(insert).await?.collect().await?;
+                }
+
+                let r = service
+                    .exec_query("SELECT count(*), sum(ts) FROM s.Events")
+                    .await?
+                    .collect()
+                    .await?;
+                assert_eq!(
+                    r.get_rows(),
+                    &vec![Row::new(vec![TableValue::Int(5), TableValue::Int(1210)])]
+                );
+
+                // Stale versions (3, 300, 'c1') and (2, 200, 'b1') would win this top-k.
+                let r = service
+                    .exec_query("SELECT k, val FROM s.Events WHERE ts > 40 ORDER BY ts DESC LIMIT 3")
+                    .await?
+                    .collect()
+                    .await?;
+                let row = |k: i64, v: &str| {
+                    Row::new(vec![TableValue::Int(k), TableValue::String(v.to_string())])
+                };
+                assert_eq!(
+                    r.get_rows(),
+                    &vec![row(1, "a2"), row(4, "d1"), row(5, "e1")]
                 );
                 Ok::<(), CubeError>(())
             })

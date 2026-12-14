@@ -1,37 +1,37 @@
 <Warning>
 
-**Development mode is an authentication bypass.** Cube is in development mode when
-`CUBEJS_DEV_MODE=true`, and also under `cubejs dev-server`, the `cubejs-dev-server` bin
-or the `devServer` option, which turn it on with the variable unset. It switches off
-JWT verification on the
-[REST (JSON)](/reference/core-data-apis/rest-api) and
-[GraphQL](/reference/core-data-apis/graphql-api) APIs: they then accept requests with
-no token at all.
+**Development mode is an authentication bypass.** Use it only on a local development
+machine, never in production.
 
-Development mode also mounts [Playground](/docs/explore-analyze/playground) and its
-supporting endpoints with no authentication whatsoever. Anyone who can reach the
-instance is handed a ready-to-use API token, and can mint further ones carrying any
-security context signed with your API secret — and so query every data API as any user,
-bypassing [member-level access
-control](/docs/data-modeling/access-control/member-level-security) and [row-level
-security](/docs/data-modeling/access-control/row-level-security). The same endpoints
-read your data model files and the table schema of every connected data source, and
-overwrite your data model and your `.env`. With `CUBEJS_DEV_MODE=true` and no
-[`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password)
-set, the SQL API accepts any credentials as well, allowing arbitrary SQL against
-connected data sources.
+Development mode is on with `CUBEJS_DEV_MODE=true`, under `cubejs-server dev-server` or the
+`cubejs-dev-server` command, or with the [`dev_server`](/reference/configuration/config#dev_server)
+option set to `true`. When these settings disagree, the
+[`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode) reference
+lists which one wins. To keep development mode off, set `CUBEJS_DEV_MODE=false`: it wins over
+every other setting.
 
-This is intentional. Development mode is designed to run on a developer's local
-machine for ease of use and debugging. Never run it where anyone else can reach it,
-never expose it to the internet, and never use it in production. Using development
-mode in the Cube cloud platform is highly discouraged — it bypasses the platform's
-security model.
+In development mode, the [REST (JSON)](/reference/core-data-apis/rest-api) and
+[GraphQL](/reference/core-data-apis/graphql-api) APIs accept requests with a missing or invalid
+token. A custom [`check_auth`](/reference/configuration/config#check_auth) still runs and can
+reject them.
 
-To keep it off, set `CUBEJS_DEV_MODE=false`. Leaving it unset is not enough on its own:
-`cubejs dev-server` and the `cubejs-dev-server` bin turn development mode on for
-themselves exactly when the variable is unset, and code that embeds
-`@cubejs-backend/server-core` directly can do the same with the `devServer` option it
-passes to `CubejsServerCore`. An explicit `false` overrides the two commands; for an
-embedder, leave `devServer` unset as well. `NODE_ENV` has no effect either way.
+Development mode also mounts [Playground](/docs/explore-analyze/playground) and its supporting
+endpoints with no authentication. Anyone who can reach the instance gets a ready-to-use API token
+and can mint others with any security context. Under the default JWT check, those tokens let them
+query the REST (JSON) and GraphQL APIs as any user, so
+[member-level security](/docs/data-modeling/access-control/member-level-security) and
+[row-level security](/docs/data-modeling/access-control/row-level-security) don't protect your
+data. The same endpoints read your data model files and the table schema of every connected data
+source, and overwrite your data model and your `.env`.
+
+If development mode is on and `CUBEJS_DEV_MODE=true` is set, the SQL API accepts any user name
+and password. Anyone who can reach it can then query your cubes and views with an empty
+security context. To require credentials, set [`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user) and
+[`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password). A
+custom [`check_sql_auth`](/reference/configuration/config#check_sql_auth) replaces these checks.
+
+Don't set `CUBEJS_DEV_MODE=true`, or the `dev_server` option to `true`, in a Cube cloud
+platform deployment: it bypasses the platform's security model. The platform's own
+[development mode](/docs/data-modeling/dev-mode) is a different feature.
 
 </Warning>

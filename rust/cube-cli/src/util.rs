@@ -44,6 +44,19 @@ pub fn set<T: serde::Serialize>(body: &mut Map<String, Value>, key: &str, value:
     }
 }
 
+/// Insert a `--folder` destination as `folderId`. The API files an item at the
+/// workspace root on `null`, and `0` is how the flag spells the root.
+pub fn set_destination_folder(body: &mut Map<String, Value>, folder: Option<i64>) {
+    if let Some(folder) = folder {
+        let value = if folder == 0 {
+            Value::Null
+        } else {
+            Value::from(folder)
+        };
+        body.insert("folderId".to_string(), value);
+    }
+}
+
 /// Push a query parameter if the flag was provided.
 pub fn push<T: ToString>(query: &mut Query, key: &str, value: &Option<T>) {
     if let Some(v) = value {
@@ -163,9 +176,9 @@ pub fn body(map: Map<String, Value>) -> Value {
     Value::Object(map)
 }
 
-/// The phrase both refusal messages open with, and what
+/// The phrase every `nonempty_*` refusal opens with, and what
 /// `only_the_listed_branch_arguments_refuse_an_empty_value` partitions on — written once
-/// so the three cannot drift apart.
+/// so they cannot drift apart.
 const EMPTY_VALUE_REFUSED: &str = "an empty value";
 
 /// Reject a supplied-but-empty branch at parse time.
@@ -200,6 +213,19 @@ pub fn nonempty_ref(s: &str) -> Result<String, String> {
             "{EMPTY_VALUE_REFUSED} is read as \"not specified\" and falls back to the branch \
              the server would have picked anyway, so this would run against code you \
              did not name"
+        ));
+    }
+
+    Ok(s.to_string())
+}
+
+/// `nonempty` with a message specific to `attributes values set --value`, where a blank
+/// value clears a boolean attribute and is stored as-is for the other types.
+pub fn nonempty_attribute_value(s: &str) -> Result<String, String> {
+    if s.trim().is_empty() {
+        return Err(format!(
+            "{EMPTY_VALUE_REFUSED} would clear a boolean attribute and store a blank value \
+             for any other type — pass the value to set"
         ));
     }
 
@@ -256,6 +282,17 @@ pub fn nonempty_filter(s: &str) -> Result<String, String> {
     }
 
     Ok(s.trim().to_string())
+}
+
+/// [`nonempty_filter`] for a name that goes into a URL path. `.` and `..` are refused: URL
+/// parsing reads them, percent-encoded or not, as a relative path to another route.
+pub fn path_name(s: &str) -> Result<String, String> {
+    let name = nonempty_filter(s)?;
+    if name == "." || name == ".." {
+        return Err(format!("`{name}` names no resource: it is a relative path"));
+    }
+
+    Ok(name)
 }
 
 /// A branch name to PRINT, when the payload might not have carried one.
@@ -409,6 +446,21 @@ pub fn shell_quote(value: &str) -> String {
     {
         format!("'{}'", value.replace('\'', r"'\''"))
     }
+}
+
+/// Percent-encode a value for one URL path segment, so a name with `/`, `?` or `#` in it
+/// cannot address another route. `.` and `..` still can: parse such names with [`path_name`].
+pub fn path_segment(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                (byte as char).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
 }
 
 /// Parse a wait duration: a bare number of seconds, or a number with a `s`/`m`/`h`
@@ -686,6 +738,17 @@ mod tests {
     }
 
     #[test]
+    fn a_path_segment_cannot_address_another_route() {
+        assert_eq!(path_segment("default"), "default");
+        assert_eq!(path_segment("my ds/x?y#z"), "my%20ds%2Fx%3Fy%23z");
+        assert_eq!(path_segment("a-b_c.d~"), "a-b_c.d~");
+        assert_eq!(path_name(" default ").unwrap(), "default");
+        assert!(path_name("..").is_err());
+        assert!(path_name(".").is_err());
+        assert!(path_name("").is_err());
+    }
+
+    #[test]
     fn shell_quote_survives_what_a_ref_name_may_legally_carry() {
         // `git check-ref-format` permits all of these, and each one changes what an
         // unquoted command does — `#` comments the rest away, `;` starts a new command,
@@ -705,6 +768,22 @@ mod tests {
 
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn folder_zero_moves_to_the_workspace_root() {
+        let mut body = Map::new();
+        set_destination_folder(&mut body, Some(0));
+        assert_eq!(Value::Object(body), json!({ "folderId": null }));
+
+        let mut body = Map::new();
+        set_destination_folder(&mut body, Some(42));
+        assert_eq!(Value::Object(body), json!({ "folderId": 42 }));
+
+        // Without the flag, the body keeps whatever --data set.
+        let mut body = parse_json_object("--data", r#"{"folderId": 7}"#).unwrap();
+        set_destination_folder(&mut body, None);
+        assert_eq!(Value::Object(body), json!({ "folderId": 7 }));
+    }
 
     #[test]
     fn a_named_branch_travels_in_the_upload_query_with_live() {
@@ -794,6 +873,9 @@ mod tests {
         assert!(nonempty_ref("main").is_ok());
         assert!(nonempty_ref("").is_err());
         assert!(nonempty_ref("\t").is_err());
+        assert_eq!(nonempty_attribute_value(" APAC").unwrap(), " APAC");
+        assert!(nonempty_attribute_value("").is_err());
+        assert!(nonempty_attribute_value(" ").is_err());
         assert_eq!(nonempty_path("manifest.json").unwrap(), "manifest.json");
         assert_eq!(nonempty_path("-").unwrap(), "-");
         assert!(nonempty_path("").is_err());
@@ -816,7 +898,12 @@ mod tests {
         assert_eq!(nonempty_ref("  main  ").unwrap(), "  main  ");
         // All three open with the phrase the command-tree walk partitions on, so a guard
         // that ends up on a branch argument is recognised as one wherever it came from.
-        for refusal in [nonempty(""), nonempty_ref(""), nonempty_filter("")] {
+        for refusal in [
+            nonempty(""),
+            nonempty_ref(""),
+            nonempty_filter(""),
+            nonempty_attribute_value(""),
+        ] {
             assert!(refusal.unwrap_err().contains(EMPTY_VALUE_REFUSED));
         }
     }

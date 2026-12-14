@@ -2,6 +2,7 @@ use super::{TemplateGroupByColumn, TemplateOrderByColumn, TemplateProjectionColu
 use crate::cube_bridge::driver_tools::DriverTools;
 use crate::cube_bridge::sql_templates_render::SqlTemplatesRender;
 use crate::physical_plan::join::JoinType;
+use crate::planner::params_allocator::protect_identifier;
 use crate::planner::sql_templates::structs::TemplateCalcGroup;
 use crate::utils::sql_expression_scanner::is_top_level_compound;
 use convert_case::{Boundary, Case, Casing};
@@ -143,8 +144,8 @@ impl PlanSqlTemplates {
         self.driver_tools.hll_init(sql)
     }
 
-    pub fn hll_merge(&self, sql: String) -> Result<String, CubeError> {
-        self.driver_tools.hll_merge(sql)
+    pub fn hll_merge_only(&self, sql: String) -> Result<String, CubeError> {
+        self.driver_tools.hll_merge_only(sql)
     }
 
     pub fn hll_cardinality_merge(&self, sql: String) -> Result<String, CubeError> {
@@ -214,7 +215,7 @@ impl PlanSqlTemplates {
         Ok(format!(
             "{}{}{}",
             quote,
-            column_name.replace(quote.as_str(), escape),
+            protect_identifier(column_name.replace(quote.as_str(), escape)),
             quote
         ))
     }

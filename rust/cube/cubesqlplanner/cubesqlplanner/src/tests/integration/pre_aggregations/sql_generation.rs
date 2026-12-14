@@ -1252,7 +1252,7 @@ fn test_count_distinct_approx_rolling_pre_agg_keeps_state() -> Result<(), CubeEr
     assert_eq!(pre_aggrs.len(), 1);
     assert_eq!(pre_aggrs[0].name(), "approx_rolling");
 
-    // Leaf reads the rollup column as a bare merged state (hll_merge).
+    // Leaf reads the rollup column as a bare merged state (hll_merge_only).
     assert!(
         sql.contains("merge(\"orders__rolling_unique_customers_approx_7d\")"),
         "Rolling leaf should keep the merged HLL state, got:\n{}",
@@ -1262,6 +1262,52 @@ fn test_count_distinct_approx_rolling_pre_agg_keeps_state() -> Result<(), CubeEr
     assert!(
         sql.contains("cardinality(merge("),
         "Rolling window should finalize merged states to a cardinality, got:\n{}",
+        sql
+    );
+
+    Ok(())
+}
+
+// Without a granularity the window collapses to one bucket and nothing merges
+// on top of the leaf, so the leaf itself must return the cardinality.
+#[test]
+fn test_count_distinct_approx_rolling_without_granularity_returns_cardinality(
+) -> Result<(), CubeError> {
+    let query = indoc! {r#"
+        measures:
+          - orders.rolling_unique_customers_approx_7d
+        time_dimensions:
+          - dimension: orders.created_at
+            dateRange:
+              - "2024-01-10"
+              - "2024-01-25"
+        cubestoreSupportMultistage: true
+    "#};
+
+    let ctx = TestContext::new(MockSchema::from_yaml_file(
+        "common/integration_rolling_window.yaml",
+    ))?;
+    let (sql, pre_aggrs) = ctx.build_sql_with_used_pre_aggregations(query)?;
+    assert_eq!(pre_aggrs.len(), 1);
+    assert_eq!(pre_aggrs[0].name(), "approx_rolling");
+    assert!(
+        sql.contains("merge(")
+            && sql.matches("merge(").count() == sql.matches("cardinality(merge(").count(),
+        "Every rollup merge should take the cardinality, got:\n{}",
+        sql
+    );
+
+    let ctx = TestContext::new(
+        MockSchema::from_yaml_file("common/integration_rolling_window.yaml")
+            .only_pre_aggregations(&[]),
+    )?;
+    let (sql, pre_aggrs) = ctx.build_sql_with_used_pre_aggregations(query)?;
+    assert!(pre_aggrs.is_empty());
+    assert!(
+        sql.contains("hll_add_agg(")
+            && sql.matches("hll_add_agg(").count()
+                == sql.matches("hll_cardinality(hll_add_agg(").count(),
+        "Every raw HLL state should be finalized to a count, got:\n{}",
         sql
     );
 
@@ -1278,7 +1324,7 @@ fn test_count_distinct_approx_rolling_pre_agg_keeps_state() -> Result<(), CubeEr
 //
 // The mock driver renders these as distinct, CubeStore-style forms:
 //   hll_init               -> hll_add_agg(hll_hash_any(x))
-//   hll_merge              -> merge(x)                       (state only)
+//   hll_merge_only         -> merge(x)                       (state only)
 //   hll_cardinality_merge  -> cardinality(merge(x))
 //   count_distinct_approx  -> round(hll_cardinality(hll_add_agg(hll_hash_any(x))))
 
@@ -1476,6 +1522,212 @@ fn test_rollup_build_without_use_original_sql_pre_aggregations_in_pre_aggregatio
         "Build SQL should not source from the originalSql pre-agg table without the flag, got:\n{}",
         sql
     );
+    Ok(())
+}
+
+// With external pre-aggregations disabled, the query runs on the data source, so an
+// `originalSql` pre-aggregation stored in Cube Store is skipped and one in the data source
+// is still read
+#[test]
+fn test_original_sql_pre_aggregation_with_external_pre_aggregations_disabled(
+) -> Result<(), CubeError> {
+    for (external, disabled, reads_pre_aggregation) in [
+        (true, false, true),
+        (true, true, false),
+        (false, true, true),
+    ] {
+        let ctx = TestContext::new(MockSchema::from_yaml(&format!(
+            indoc! {"
+                cubes:
+                  - name: foo
+                    sql: SELECT * FROM foo_table
+                    dimensions:
+                      - name: time
+                        type: time
+                        sql: timestamp
+                    measures:
+                      - name: total
+                        type: sum
+                        sql: amount
+                    pre_aggregations:
+                      - name: main
+                        type: originalSql
+                        external: {}
+            "},
+            external
+        ))?)?;
+        let query_yaml = format!(
+            indoc! {"
+                measures:
+                  - foo.total
+                disable_external_pre_aggregations: {}
+            "},
+            disabled
+        );
+
+        let sql = ctx.build_sql(&query_yaml)?;
+
+        assert_eq!(
+            sql.contains("foo__main"),
+            reads_pre_aggregation,
+            "external: {external}, disabled: {disabled}, got:\n{sql}"
+        );
+        assert_eq!(
+            sql.contains("foo_table"),
+            !reads_pre_aggregation,
+            "external: {external}, disabled: {disabled}, got:\n{sql}"
+        );
+    }
+    Ok(())
+}
+
+// `companies` keeps its rows in Cube Store, `regions` in the source database,
+// `t1` has no pre-aggregation at all.
+fn external_original_sql_join_schema() -> Result<MockSchema, CubeError> {
+    MockSchema::from_yaml(indoc! {"
+        cubes:
+          - name: t1
+            sql: SELECT * FROM t1_table
+            joins:
+              - name: companies
+                relationship: many_to_one
+                sql: \"{CUBE}.company_id = {companies}.id\"
+              - name: regions
+                relationship: many_to_one
+                sql: \"{CUBE}.region_id = {regions}.id\"
+            dimensions:
+              - name: id
+                type: number
+                sql: id
+                primary_key: true
+            measures:
+              - name: sales
+                type: sum
+                sql: sales
+          - name: companies
+            sql: SELECT * FROM companies_table
+            joins:
+              - name: countries
+                relationship: many_to_one
+                sql: \"{CUBE}.country_id = {countries}.id\"
+            dimensions:
+              - name: id
+                type: number
+                sql: id
+                primary_key: true
+              - name: company_id
+                type: string
+                sql: company_id
+            measures:
+              - name: count
+                type: count
+            pre_aggregations:
+              - name: main
+                type: originalSql
+                external: true
+          - name: countries
+            sql: SELECT * FROM countries_table
+            dimensions:
+              - name: id
+                type: number
+                sql: id
+                primary_key: true
+              - name: name
+                type: string
+                sql: name
+            pre_aggregations:
+              - name: main
+                type: originalSql
+                external: true
+          - name: regions
+            sql: SELECT * FROM regions_table
+            dimensions:
+              - name: id
+                type: number
+                sql: id
+                primary_key: true
+              - name: name
+                type: string
+                sql: name
+            pre_aggregations:
+              - name: main
+                type: originalSql
+    "})
+}
+
+// A Cube Store table can't be joined to a table the source database reads, so a
+// cube with an external originalSql pre-aggregation is read raw next to `t1`.
+#[test]
+fn test_external_original_sql_pre_agg_not_joined_to_source_cube() -> Result<(), CubeError> {
+    let ctx = TestContext::new(external_original_sql_join_schema()?)?;
+
+    let sql = ctx.build_sql(indoc! {"
+        measures:
+          - t1.sales
+        dimensions:
+          - regions.name
+          - companies.company_id
+    "})?;
+
+    assert!(sql.contains("t1_table"), "{sql}");
+    assert!(sql.contains("companies_table"), "{sql}");
+    assert!(!sql.contains("companies__main"), "{sql}");
+    assert!(sql.contains("regions__main"), "{sql}");
+    assert!(!sql.contains("regions_table"), "{sql}");
+    Ok(())
+}
+
+#[test]
+fn test_rollup_build_reads_external_original_sql_only_next_to_cube_store_cubes(
+) -> Result<(), CubeError> {
+    let ctx = TestContext::new(external_original_sql_join_schema()?)?;
+
+    let sql = ctx.build_sql(indoc! {"
+        measures:
+          - t1.sales
+        dimensions:
+          - regions.name
+          - companies.company_id
+        pre_aggregation_query: true
+        use_original_sql_pre_aggregations_in_pre_aggregation: true
+    "})?;
+
+    assert!(sql.contains("companies_table"), "{sql}");
+    assert!(!sql.contains("companies__main"), "{sql}");
+    assert!(sql.contains("regions__main"), "{sql}");
+    Ok(())
+}
+
+#[test]
+fn test_external_original_sql_pre_aggs_joined_together() -> Result<(), CubeError> {
+    let ctx = TestContext::new(external_original_sql_join_schema()?)?;
+
+    let sql = ctx.build_sql(indoc! {"
+        measures:
+          - companies.count
+        dimensions:
+          - countries.name
+    "})?;
+
+    assert!(sql.contains("companies__main"), "{sql}");
+    assert!(sql.contains("countries__main"), "{sql}");
+    assert!(!sql.contains("_table"), "{sql}");
+    Ok(())
+}
+
+#[test]
+fn test_external_original_sql_pre_agg_read_on_its_own() -> Result<(), CubeError> {
+    let ctx = TestContext::new(external_original_sql_join_schema()?)?;
+
+    let sql = ctx.build_sql(indoc! {"
+        measures:
+          - companies.count
+        dimensions:
+          - companies.company_id
+    "})?;
+
+    assert!(sql.contains("companies__main"), "{sql}");
+    assert!(!sql.contains("companies_table"), "{sql}");
     Ok(())
 }
 

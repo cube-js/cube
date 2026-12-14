@@ -4,7 +4,7 @@ import { LRUCache } from 'lru-cache';
 import cronParser from 'cron-parser';
 import { isPredefinedGranularity, TIME_SERIES } from '@cubejs-backend/shared';
 
-import { CubeSymbols, CubeDefinition, ToString } from './CubeSymbols';
+import { CubeSymbols, CubeDefinition, SHARED_DIMENSION_TYPES, ToString } from './CubeSymbols';
 import type { ErrorReporter } from './ErrorReporter';
 import { CompilerInterface } from './PrepareCompiler';
 import { NAMED_NUMERIC_FORMATS } from './named-numeric-formats';
@@ -270,7 +270,11 @@ const namedNumericFormatSchema = Joi.string().custom((value, helper) => {
 const measureFormatSchema = Joi.alternatives([
   Joi.string().valid('percent', 'currency', 'number'),
   namedNumericFormatSchema,
-  customNumericFormatSchema
+  customNumericFormatSchema,
+  Joi.object().keys({
+    sql: Joi.func().required().description('Aggregate SQL expression returning a named format or d3-format specifier per row'),
+    multiStage: Joi.boolean().strict().description('Evaluate the format SQL as a multi-stage measure'),
+  }),
 ]);
 
 const dimensionNumericFormatSchema = Joi.alternatives([
@@ -490,9 +494,44 @@ const forbiddenCurrencyNonNumericMeasure = (value: string) => Joi.forbidden().me
   'any.unknown': `"currency" property can only be used with numeric measures, actual type: ${value}`,
 });
 
+const drillQueryNames = Joi.alternatives([Joi.func(), Joi.array().items(Joi.string())]);
+
+const DrillQuerySchema = Joi.object().keys({
+  name: identifier.required().description('Name of the drill query, unique per measure'),
+  title: Joi.string().description('Display title of the drill query; defaults to the humanized name'),
+  description: Joi.string().description('Description of the drill query'),
+  icon: Joi.string()
+    .pattern(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    .messages({
+      'string.pattern.base': '{{#label}} must be a Tabler icon name in kebab case, e.g. "users" or "chart-bar"',
+    })
+    .description('Tabler icon name shown next to the drill query title'),
+  members: drillQueryNames.required().description('Dimensions, measures and member sets listed in the drill'),
+  order: Joi.alternatives([
+    Joi.func(),
+    Joi.object().pattern(/./, Joi.string().valid('asc', 'desc')),
+    Joi.array().items(Joi.array().items(Joi.string()).length(2)),
+  ])
+    .description('Sort of the drill rows, as in a query: member to asc or desc. Each member must be in members'),
+  // An integer: checked when the drill query compiles, as the model schema has no `integer` rule
+  limit: Joi.number()
+    .strict()
+    .min(1)
+    .description('Maximum number of drill rows, a positive integer'),
+  filters: Joi.alternatives([Joi.func(), Joi.array().items(Joi.object())]).description('Filters added to the drill, in the query filter format'),
+});
+
+const DrillQueriesSchema = Joi.array().items(DrillQuerySchema)
+  .description('Named drill queries on this measure, each with its own members, sort, limit and filters');
+
+const MemberSetsSchema = Joi.array().items(Joi.object().keys({
+  name: identifier.required().description('Name of the member set'),
+  members: drillQueryNames.required().description('Members and member sets in the set'),
+})).description('Named lists of members, used in drill queries');
+
 const BaseMeasure = {
   aliases: Joi.array().items(Joi.string()).description('Other names for this measure'),
-  format: measureFormatSchema.description('How the measure is displayed. Use a named format (number, id, percent, currency, abbr, accounting) with optional _N suffix (N=0–6) for decimal precision on supported formats, or any valid d3-format specifier (e.g. $,.2f, .0%). See https://docs.cube.dev/reference/data-modeling/measures#format'),
+  format: measureFormatSchema.description('How the measure is displayed. Use a named format (number, id, percent, currency, abbr, accounting) with optional _N suffix (N=0–6) for decimal precision on supported formats, or any valid d3-format specifier (e.g. $,.2f, .0%), or { sql } returning one of these per row. See https://docs.cube.dev/reference/data-modeling/measures#format'),
   currency: Joi.when('type', {
     switch: [
       { is: 'string', then: forbiddenCurrencyNonNumericMeasure('string') },
@@ -534,6 +573,7 @@ const BaseMeasure = {
       sql: Joi.func().required().description('SQL condition for the drill-down rows')
     })
   ).description('Filters applied when drilling down into this measure'),
+  drillQueries: DrillQueriesSchema,
   meta: Joi.any().description('Additional metadata for the measure')
 };
 
@@ -566,12 +606,16 @@ const allowNonStrictDateRangeMatchDescription = "Whether a query whose date rang
 const preAggregationTypeDescription = 'Type of pre-aggregation: rollup (the default), original_sql, rollup_join or rollup_lambda';
 const rollupJoinScheduledRefreshDescription = 'Only false: a rollup_join is ephemeral, so set freshness on the rollups it references';
 
+// One refresh group or a list of them
+const refreshGroupReference = Joi.alternatives().try(Joi.string(), Joi.array().items(Joi.string()).min(1));
+
 const BasePreAggregationWithoutPartitionGranularity = {
   refreshKey: PreAggregationRefreshKeySchema.description('When the pre-aggregation is refreshed: on a schedule (every) or when a SQL result changes (sql)'),
   sqlAlias: Joi.string().optional().description("Short alias for the pre-aggregation's table name, for databases that truncate long names"),
   useOriginalSqlPreAggregations: Joi.boolean().strict().description("Whether this rollup is built from the cube's original_sql pre-aggregation instead of re-running the cube's SQL"),
   external: Joi.boolean().strict().description('Whether to store the pre-aggregation in Cube Store instead of the source database; defaults to true for rollup and rollup_join unless CUBEJS_EXTERNAL_DEFAULT is false, and to false for original_sql'),
   scheduledRefresh: Joi.boolean().strict().description('Whether to refresh this pre-aggregation on schedule'),
+  refreshGroup: refreshGroupReference.description("Refresh groups the pre-aggregation is served with, each as cube.group, or the group's name alone for a group of this cube (a cube inherits the groups of the cube it extends): queries read the tables every pre-aggregation of a group had at the end of the same completed refresh, and only a table every one of its groups names"),
   indexes: Joi.object().pattern(identifierRegex, Joi.alternatives().try(
     Joi.object().keys({
       sql: Joi.func().required().description('SQL expression for the index')
@@ -836,6 +880,26 @@ const CubeRefreshKeySchema = condition(
   )
 );
 
+// Names the WATERMARKS proxy can't resolve as a group
+const WATERMARKS_RESERVED_NAMES = ['then', 'toJSON', 'toString', 'valueOf', '_objectWithResolvedProperties'];
+
+const RefreshGroupsSchema = Joi.array().items(Joi.object().keys({
+  name: identifier.custom((value, helper) => (
+    WATERMARKS_RESERVED_NAMES.includes(value)
+      ? helper.message({ custom: `(${formatStatePath(helper.state)} = ${value}) is reserved: WATERMARKS can't read a group of that name` })
+      : value
+  )).required().description('Name of the refresh group, unique within the cube'),
+  watermark: Joi.object().keys({
+    sql: Joi.func().required().description(
+      'SQL query returning the point the source data has reached, such as the time of its last load. ' +
+      'WATERMARKS.<group> renders as the value the queried tables were built for'
+    ),
+    every: everyInterval.description('How often the watermark query runs'),
+  }).required().description(
+    'Until every pre-aggregation of the group is current for a new watermark, queries keep reading the tables of the previous one'
+  ),
+}));
+
 const measureType = Joi.string().valid(
   'number', 'string', 'boolean', 'time', 'sum', 'avg', 'min', 'max', 'countDistinct', 'countDistinctApprox'
 );
@@ -1055,7 +1119,21 @@ const SwitchDimension = Joi.object({
     .description("Predefined set of allowed values for switch dimensions. Required when type is 'switch'.")
 });
 
-const DimensionsSchema = Joi.object().pattern(identifierRegex, Joi.alternatives().conditional(Joi.ref('.type'), {
+// Declared by a view without SQL: each of its includes remaps it to a dimension of its own.
+const SharedDimension = Joi.object({
+  shared: Joi.boolean().strict().valid(true).required()
+    .description("Whether the dimension has no SQL of its own and stands for what each include's dimension_remap maps it to. Its type comes from those dimensions"),
+  type: Joi.any().valid(...SHARED_DIMENSION_TYPES).description('Type the remapped dimensions must have; inferred from them when omitted'),
+  aliases: BaseDimensionWithoutSubQuery.aliases,
+  shown: BaseDimensionWithoutSubQuery.shown,
+  public: BaseDimensionWithoutSubQuery.public,
+  title: BaseDimensionWithoutSubQuery.title,
+  description: BaseDimensionWithoutSubQuery.description,
+  meta: BaseDimensionWithoutSubQuery.meta,
+  format: formatSchema.description('How the dimension is displayed'),
+});
+
+const DimensionSchema = Joi.alternatives().conditional(Joi.ref('.type'), {
   is: 'switch',
   then: SwitchDimension,
   // Alternatives are tried in order and each miss builds a full error report, so the plain `sql`
@@ -1090,6 +1168,14 @@ const DimensionsSchema = Joi.object().pattern(identifierRegex, Joi.alternatives(
       timeShift: Joi.array().items(CalendarTimeShiftItem).description('Time shift configurations for calendar cube time dimensions (e.g., month_ago, year_ago)'),
     })
   )
+});
+
+const DimensionsSchema = Joi.object().pattern(identifierRegex, DimensionSchema);
+
+const ViewDimensionsSchema = Joi.object().pattern(identifierRegex, Joi.alternatives().conditional(Joi.ref('.shared'), {
+  is: true,
+  then: SharedDimension,
+  otherwise: DimensionSchema,
 }));
 
 const SegmentsSchema = Joi.object().pattern(identifierRegex, Joi.object().keys({
@@ -1249,9 +1335,12 @@ const baseSchema = {
   preAggregations: PreAggregationsAlternatives.description('Pre-aggregation definitions for performance optimization'),
   accessPolicy: Joi.array().items(GroupPolicySchema.required()).description('Access policies that control who sees which members and rows'),
   hierarchies: hierarchySchema.description('Hierarchies for drill-down functionality'),
+  memberSets: MemberSetsSchema,
 };
 
 const cubeSchema = inherit(baseSchema, {
+  refreshGroups: RefreshGroupsSchema.description('Groups of pre-aggregations that queries read at a consistent state: a query never mixes tables refreshed for different watermarks of the group'),
+  refreshGroup: refreshGroupReference.description("Refresh groups of the cube, each as cube.group, or the group's name alone for a group of this cube: its pre-aggregations are in each of them, and WATERMARKS.<group> in its SQL renders as a group's watermark"),
   sql: Joi.func().description('SQL query whose result is the table the cube queries; use instead of sql_table'),
   sqlTable: Joi.func().description('Database table name for the cube'),
   calendar: Joi.boolean().strict().description('Designates this cube as a calendar cube, enabling custom time shifts and granularities for fiscal calendars and other non-standard time calculations.'),
@@ -1376,14 +1465,18 @@ const viewSchema = inherit(baseSchema, {
             description: Joi.string().description('Override the description of the included member'),
             format: formatSchema.description('Override the display format of the included member'),
             meta: Joi.any().description('Override the metadata of the included member as a whole'),
+            drillQueries: DrillQueriesSchema.description('Drill queries of the included measure: one with the name of an inherited drill query replaces it'),
           })
         ]))
       ]).required().description("Specify which members to include from the cube. Use '*' for all members, or an array of member names/objects with aliases"),
       excludes: Joi.array().items(Joi.string().required()).description('Members to exclude from the cube'),
+      dimensionRemap: Joi.object().pattern(identifier, Joi.string().required()).meta({ yamlMap: true })
+        .description('Remaps every shared dimension of the view to the dimension it stands for in this cube: shared dimension name -> full path of that dimension, starting with join_path'),
     }).oxor('split', 'prefix').messages({
       'object.oxor': 'Using split together with prefix is not supported'
     })
   ).description('List of cubes to include in the view'),
+  dimensions: ViewDimensionsSchema.description('Dimension definitions'),
   folders: Joi.array().items(folderSchema).description('Folders for organizing view members into logical groups'),
   defaultFilters: Joi.array().items(ViewDefaultFilterSchema).description('Default filters applied to every query against the view'),
 });
@@ -1557,13 +1650,13 @@ export class CubeValidator implements CompilerInterface {
 
     if (cube.isView) {
       // We need to verify that leaf cubes in view are present only once
-      this.validateUniqueLeafCubes(cube.name, cube.cubes, errorReporter);
+      this.validateUniqueLeafCubes(cube.name, cube.cubes, errorReporter, cube.fileName);
     } else if (!this.validateGranularitySql(cube, errorReporter)) {
       valid = false;
     }
 
     if (result.error != null) {
-      errorReporter.error(formatErrorMessage(result.error));
+      errorReporter.error(formatErrorMessage(result.error), cube.fileName);
     }
 
     if (valid) {
@@ -1585,7 +1678,8 @@ export class CubeValidator implements CompilerInterface {
         // granularity that resolves and must keep doing so.
         if (granularity?.sql && !isPredefinedGranularity(name.toLowerCase())) {
           errorReporter.error(
-            `dimensions.${dimensionName}.granularities.${name}: a granularity defined with 'sql' must be named after one of the predefined granularities (${PREDEFINED_GRANULARITY_NAMES.join(', ')}). Define '${name}' with 'interval' instead`
+            `dimensions.${dimensionName}.granularities.${name}: a granularity defined with 'sql' must be named after one of the predefined granularities (${PREDEFINED_GRANULARITY_NAMES.join(', ')}). Define '${name}' with 'interval' instead`,
+            cube.fileName
           );
           valid = false;
         }
@@ -1605,7 +1699,7 @@ export class CubeValidator implements CompilerInterface {
     if (result.error != null) {
       errorReporter
         .inContext(`${viewGroup?.name} view group`)
-        .error(formatErrorMessage(result.error));
+        .error(formatErrorMessage(result.error), viewGroup?.fileName);
     }
 
     return result;
@@ -1616,7 +1710,7 @@ export class CubeValidator implements CompilerInterface {
    * This ensures that there is only one path to reach each cube within each root's join graph.
    * For example: 'a.b.c' + 'd.b.c' is valid (different roots), but 'a.b.c' + 'a.d.c' is invalid (same root 'a').
    */
-  private validateUniqueLeafCubes(viewName: string, cubesArray: any[], errorReporter: ErrorReporter) {
+  private validateUniqueLeafCubes(viewName: string, cubesArray: any[], errorReporter: ErrorReporter, fileName?: string) {
     if (!cubesArray || cubesArray.length === 0) {
       return;
     }
@@ -1664,7 +1758,7 @@ export class CubeValidator implements CompilerInterface {
       for (const [cubeName, paths] of cubesJoinPaths.entries()) {
         if (paths.size > 1) {
           const pathList = Array.from(paths).map(path => `'${path}'`).join(', ');
-          errorReporter.error(`Views can't define multiple join paths to the same cube. View '${viewName}' has multiple paths to '${cubeName}' within root '${rootCube}': ${pathList}. Use extends to create a child cube and reference it instead`);
+          errorReporter.error(`Views can't define multiple join paths to the same cube. View '${viewName}' has multiple paths to '${cubeName}' within root '${rootCube}': ${pathList}. Use extends to create a child cube and reference it instead`, fileName);
         }
       }
     }

@@ -1,0 +1,204 @@
+---
+title: Semantic Layer Sync with ThoughtSpot
+sidebarTitle: ThoughtSpot
+description: Publish the views of your Cube data model to ThoughtSpot as tables and models with Semantic Layer Sync.
+hidden: true
+---
+
+A [Semantic Layer Sync](/docs/integrations/semantic-layer-sync) with
+[ThoughtSpot](https://www.thoughtspot.com) publishes the [views][ref-views] of
+your data model, not cubes. In ThoughtSpot, it creates a connection to the Cube
+[SQL API][ref-sql-api] named after the `database` you set, and a table and a
+model for each view. The next runs update them, as
+[`modelSyncMode`](#keeping-changes-made-in-thoughtspot) sets.
+
+<Note>
+
+Available on request. Reach out to the [Cube support team][ref-support] to
+enable it for your account.
+
+</Note>
+
+To connect ThoughtSpot to Cube by hand instead, without syncing the data
+model, see [ThoughtSpot][ref-ts-manual].
+
+## Prerequisites
+
+Unless you set [`useRlsFilters`](#access-control) to `false`, queries from
+ThoughtSpot run as the ThoughtSpot user. Then:
+
+- The SQL API user in [`CUBEJS_SQL_USER`][ref-sql-user], which the connection
+  logs in as, must be able to switch users: set
+  [`CUBEJS_SQL_SUPER_USER`][ref-sql-super-user] to the same user name, or allow
+  it in [`can_switch_sql_user`][ref-switch-user].
+- Each ThoughtSpot user's email must be the email of a [user][ref-users] in
+  your Cube account. Queries from other ThoughtSpot users fail.
+
+## Configuration
+
+To create a new sync, choose **ThoughtSpot**:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/create-sync-dialog-light.png" alt="Create sync dialog on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/create-sync-dialog-dark.png" alt="Create sync dialog on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
+</Frame>
+
+The data model is synchronized through the [ThoughtSpot REST API][ts-api].
+Enter the `url` of your ThoughtSpot instance, such as
+`https://my-company.thoughtspot.cloud`, and a `username`. Then authenticate in one of
+two ways, not both:
+
+- **Basic authentication:** the user's `password`.
+- **Trusted authentication:** the instance's [secret key][ts-secret-key] in
+  `secret_key`. You get it when you enable trusted authentication in
+  ThoughtSpot.
+
+If your instance has several [Orgs][ts-orgs], set `org_id` to the numeric ID
+of the Org to sync to. All of these keys go in the sync's `config`.
+
+Store the `password` or `secret_key` as an [environment variable][ref-env-vars]
+of the deployment, and read it in the configuration, as the samples below do
+with `CUBE_SLS_THOUGHTSPOT_PASSWORD`.
+
+Example configuration for ThoughtSpot:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+import os
+
+@config('semantic_layer_sync')
+def semantic_layer_sync(ctx: dict) -> list[dict]:
+  return [
+    {
+      'type': 'thoughtspot',
+      'name': 'ThoughtSpot Sync',
+      'config': {
+        'url': 'https://my-company.thoughtspot.cloud',
+        'username': 'mail@example.com',
+        'password': os.environ['CUBE_SLS_THOUGHTSPOT_PASSWORD'],
+        'database': 'Cube: production-deployment'
+      }
+    }
+  ]
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  semanticLayerSync: ({ securityContext }) => {
+    return [
+      {
+        type: "thoughtspot",
+        name: "ThoughtSpot Sync",
+        config: {
+          url: "https://my-company.thoughtspot.cloud",
+          username: "mail@example.com",
+          password: process.env.CUBE_SLS_THOUGHTSPOT_PASSWORD,
+          database: "Cube: production-deployment"
+        }
+      }
+    ]
+  }
+}
+```
+
+</CodeGroup>
+
+### Choosing views
+
+By default, a sync publishes every view. To publish only some views, list
+their names in `views` in the sync's `config`. To publish all views but some,
+list those in `excludeViews` instead. Set one of them, not both.
+
+Removing a view from a sync doesn't delete its table and model in ThoughtSpot.
+
+### Keeping changes made in ThoughtSpot
+
+`modelSyncMode` in the sync's `config` controls what a sync does with the
+models it created before:
+
+| Value | Behavior |
+| --- | --- |
+| `merge` | Updates each model from the data model and keeps the aggregations and formatting you set in ThoughtSpot. Default. |
+| `create_only` | Creates models for new views and leaves existing models as they are. |
+| `disabled` | Creates and updates no models, only the connection and tables. |
+
+A sync doesn't touch a ThoughtSpot model that has the same name as a view but
+isn't built on the synced table. It skips that view's model and logs it in the
+sync history.
+
+For example, this sync publishes two views and leaves the models that already
+exist in ThoughtSpot as they are:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+import os
+
+@config('semantic_layer_sync')
+def semantic_layer_sync(ctx: dict) -> list[dict]:
+  return [
+    {
+      'type': 'thoughtspot',
+      'name': 'ThoughtSpot Sync',
+      'config': {
+        'url': 'https://my-company.thoughtspot.cloud',
+        'username': 'mail@example.com',
+        'password': os.environ['CUBE_SLS_THOUGHTSPOT_PASSWORD'],
+        'database': 'Cube: production-deployment',
+        'views': ['orders_view', 'customers_view'],
+        'modelSyncMode': 'create_only'
+      }
+    }
+  ]
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  semanticLayerSync: ({ securityContext }) => {
+    return [
+      {
+        type: "thoughtspot",
+        name: "ThoughtSpot Sync",
+        config: {
+          url: "https://my-company.thoughtspot.cloud",
+          username: "mail@example.com",
+          password: process.env.CUBE_SLS_THOUGHTSPOT_PASSWORD,
+          database: "Cube: production-deployment",
+          views: ["orders_view", "customers_view"],
+          modelSyncMode: "create_only"
+        }
+      }
+    ]
+  }
+}
+```
+
+</CodeGroup>
+
+### Access control
+
+Queries from ThoughtSpot run as the ThoughtSpot user: before each query, the
+connection switches to the user's email with `SET USER`. Cube finds the user
+with that email in your Cube account, so data access policies apply to that
+user.
+
+To run all queries as the SQL API user instead, set `useRlsFilters` to `false`
+on the sync, next to `type` and `name`. Then the
+[prerequisites](#prerequisites) don't apply.
+
+
+[ref-support]: /admin/account-billing/support
+[ref-views]: /docs/data-modeling/views
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-env-vars]: /admin#cube-cloud
+[ref-users]: /admin/users-and-permissions/manage-users
+[ref-switch-user]: /reference/configuration/config#can_switch_sql_user
+[ref-sql-user]: /reference/configuration/environment-variables#cubejs_sql_user
+[ref-sql-super-user]: /reference/configuration/environment-variables#cubejs_sql_super_user
+[ref-ts-manual]: /admin/connect-to-data/visualization-tools/thoughtspot
+[ts-api]: https://developers.thoughtspot.com/docs/rest-api-reference
+[ts-secret-key]: https://developers.thoughtspot.com/docs/trusted-auth-secret-key
+[ts-orgs]: https://docs.thoughtspot.com/cloud/latest/orgs-overview

@@ -79,10 +79,10 @@ describe('AuroraServerlessMySqlDriver', () => {
       ]
     });
 
-    expect(JSON.parse(JSON.stringify(await driver.query('select * from test.boolean where b_value = ?', [true]))))
+    expect(JSON.parse(JSON.stringify(await driver.query('select * from test.boolean where b_value = :b0', [true]))))
       .toStrictEqual([{ b_value: true }, { b_value: true }, { b_value: true }]);
 
-    expect(JSON.parse(JSON.stringify(await driver.query('select * from test.boolean where b_value = ?', [false]))))
+    expect(JSON.parse(JSON.stringify(await driver.query('select * from test.boolean where b_value = :b0', [false]))))
       .toStrictEqual([{ b_value: false }, { b_value: false }]);
   });
 });

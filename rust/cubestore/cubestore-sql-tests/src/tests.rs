@@ -28,7 +28,7 @@ use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::join;
 
-pub type TestFn = Box<
+pub type TestFn = Arc<
     dyn Fn(Box<dyn SqlClient>) -> Pin<Box<dyn Future<Output = Result<(), CubeError>> + Send>>
         + Send
         + Sync
@@ -273,6 +273,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             global_aggregate_unique_key_keeps_merge,
         ),
         t("prefilter_chunks_shared_scan", prefilter_chunks_shared_scan),
+        t(
+            "merged_in_memory_chunks_dedup",
+            merged_in_memory_chunks_dedup,
+        ),
         t("divide_by_zero", divide_by_zero),
         t(
             "filter_multiple_in_for_decimal",
@@ -309,6 +313,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("cache_compaction", cache_compaction),
         t("cache_set_nx", cache_set_nx),
         t("cache_prefix_keys", cache_prefix_keys),
+        t("cache_remove_prefix", cache_remove_prefix),
         t("queue_list_v1", queue_list_v1),
         t("queue_full_workflow_v1", queue_full_workflow_v1),
         t("queue_full_workflow_v2", queue_full_workflow_v2),
@@ -411,7 +416,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
     where
         F: Future<Output = Result<(), CubeError>> + Send + 'static,
     {
-        (name, Box::new(move |c| Box::pin(f(c))))
+        (name, Arc::new(move |c| Box::pin(f(c))))
     }
 }
 
@@ -477,6 +482,7 @@ lazy_static::lazy_static! {
         "limit_pushdown_group_null_appended",
         "limit_pushdown_group_null_order_first",
         "prefilter_chunks_shared_scan",
+        "merged_in_memory_chunks_dedup",
         "planning_topk_hash_aggregate",
         "topk_hash_aggregate_trim",
         "queue_add_and_retrieve",
@@ -4699,8 +4705,6 @@ async fn planning_topk_hll(service: Box<dyn SqlClient>) -> Result<(), CubeError>
                          LIMIT 3",
         )
         .await?;
-    let mut show_hints = PPOptions::default();
-    show_hints.show_filters = true;
     assert_eq!(
         pp_phys_plan(p.worker.as_ref()),
         "Projection, [url, cardinality(merge(Data.hits)@1):hits]\
@@ -8557,6 +8561,42 @@ async fn prefilter_chunks_shared_scan(service: Box<dyn SqlClient>) -> Result<(),
     Ok(())
 }
 
+async fn merged_in_memory_chunks_dedup(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.Events (k int, ts int, val text) unique key (k)")
+        .await?;
+    // Each insert is a separate in-memory chunk of the same partition; newer versions of a key
+    // land in later chunks, some with a smaller `ts` than the version they replace.
+    service
+        .exec_query(
+            "INSERT INTO s.Events (k, ts, val, __seq) VALUES (1, 100, 'a1', 1), (2, 200, 'b1', 2), (3, 300, 'c1', 3)",
+        )
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.Events (k, ts, val, __seq) VALUES (2, 50, 'b2', 4), (4, 400, 'd1', 5)",
+        )
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.Events (k, ts, val, __seq) VALUES (1, 500, 'a2', 6), (3, 10, 'c2', 7), (5, 250, 'e1', 8)",
+        )
+        .await?;
+
+    let r = service
+        .exec_query("SELECT count(*), sum(ts) FROM s.Events")
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(5, 1210)]));
+
+    // Stale versions (3, 300, 'c1') and (2, 200, 'b1') would win this top-k if they survived.
+    let r = service
+        .exec_query("SELECT k, val FROM s.Events WHERE ts > 40 ORDER BY ts DESC LIMIT 3")
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(1, "a2"), (4, "d1"), (5, "e1")]));
+    Ok(())
+}
+
 async fn divide_by_zero(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
     service.exec_query("CREATE SCHEMA s").await?;
     service.exec_query("CREATE TABLE s.t(i int, z int)").await?;
@@ -9915,6 +9955,55 @@ async fn cache_prefix_keys(service: Box<dyn SqlClient>) -> Result<(), CubeError>
             Row::new(vec![TableValue::String("locks:key3".to_string())]),
         ]
     );
+    Ok(())
+}
+
+async fn cache_remove_prefix(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CACHE SET 'locks:key1' '1';").await?;
+    service.exec_query("CACHE SET 'locks:key2' '2';").await?;
+    service.exec_query("CACHE SET 'locks:key3' '3';").await?;
+    service
+        .exec_query("CACHE SET 'locks:nested:key1' '4';")
+        .await?;
+    service.exec_query("CACHE SET 'other:key1' '5';").await?;
+
+    let remove_response = service.exec_query("CACHE REMOVE 'locks:*'").await?;
+    assert_eq!(
+        remove_response.get_columns(),
+        &vec![Column::new("count".to_string(), ColumnType::Int, 0),]
+    );
+    assert_eq!(
+        remove_response.get_rows(),
+        &vec![Row::new(vec![TableValue::Int(3)])]
+    );
+
+    let keys_response = service.exec_query("CACHE KEYS 'locks'").await?;
+    assert_eq!(keys_response.get_rows(), &vec![]);
+
+    let err = service
+        .exec_query("CACHE REMOVE 'other*'")
+        .await
+        .expect_err("a wildcard other than prefix:* must be rejected");
+    assert!(err.message.contains("'prefix:*'"), "{}", err.message);
+
+    let get_response = service.exec_query("CACHE GET 'locks:nested:key1'").await?;
+    assert_eq!(
+        get_response.get_rows(),
+        &vec![Row::new(vec![TableValue::String("4".to_string())])]
+    );
+
+    let get_response = service.exec_query("CACHE GET 'other:key1'").await?;
+    assert_eq!(
+        get_response.get_rows(),
+        &vec![Row::new(vec![TableValue::String("5".to_string())])]
+    );
+
+    let remove_response = service.exec_query("CACHE REMOVE 'locks:*'").await?;
+    assert_eq!(
+        remove_response.get_rows(),
+        &vec![Row::new(vec![TableValue::Int(0)])]
+    );
+
     Ok(())
 }
 

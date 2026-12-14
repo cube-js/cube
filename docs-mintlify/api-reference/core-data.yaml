@@ -9,8 +9,8 @@ info:
 servers:
   - url: https://{deployment}.{region}.cubecloudapp.dev/cubejs-api
     description: >-
-      Cube Cloud deployment REST API. The host includes your deployment slug and region; copy the
-      exact URL from your deployment's API settings. The /cubejs-api base path is configurable.
+      Cube Cloud deployment REST (JSON) API. Copy the Endpoint from the REST API tab of Settings →
+      API credentials and drop its trailing /v1. The /cubejs-api base path is configurable.
     variables:
       deployment:
         default: your-deployment
@@ -135,17 +135,17 @@ paths:
                     control](/reference/core-data-apis/rest-api#cache-control)):
 
 
-                    - `stale-if-slow` (default): if refresh keys are up to date, return the cached
-                    value; if expired, fetch fresh data but fall back to the stale value when the
-                    source query is slow.
+                    - `stale-if-slow` (default): if the cached value is up to date, return it; if
+                    expired, run the query, but fall back to the stale value when the query is slow.
 
-                    - `stale-while-revalidate`: if expired, return stale data immediately and
+                    - `stale-while-revalidate`: if expired, return the stale value immediately and
                     refresh the cache in the background.
 
-                    - `must-revalidate`: if expired, always wait for fresh data from the source,
-                    even if slow.
+                    - `must-revalidate`: if expired, always wait for a fresh value, even if the
+                    query is slow.
 
-                    - `no-cache`: skip refresh-key checks and always query the data source.
+                    - `no-cache`: skip the in-memory cache and always run the query. A query that a
+                    pre-aggregation serves still reads the pre-aggregation as of its last build.
       responses:
         '200':
           description: >-
@@ -247,8 +247,8 @@ components:
       in: header
       name: Authorization
       description: >-
-        Cube API token (a JWT). Sent directly in the Authorization header, e.g. `Authorization:
-        <CUBE_API_TOKEN>` (no "Bearer" prefix).
+        A JWT or a personal Core Data API token in the Authorization header, alone (`Authorization:
+        <TOKEN>`) or after a `Bearer` prefix (`Authorization: Bearer <TOKEN>`).
   parameters:
     RequestId:
       in: header
@@ -449,9 +449,10 @@ components:
         - $ref: '#/components/schemas/V1CubeMetaLinkFormat'
         - $ref: '#/components/schemas/V1CubeMetaCustomTimeFormat'
         - $ref: '#/components/schemas/V1CubeMetaCustomNumericFormat'
+        - $ref: '#/components/schemas/V1CubeMetaSqlFormat'
       description: >-
         Format of measure or dimension - can be a simple string format, a link configuration, a
-        custom time format, or a custom numeric format
+        custom time format, a custom numeric format, or a dynamic SQL format
     V1CubeMetaFormatDescription:
       type: object
       description: Resolved format description with the predefined name and d3-format specifier
@@ -551,6 +552,11 @@ components:
             True for rolling window (cumulative) measures, including view members that re-export
             them
           type: boolean
+        synthetic:
+          description: >-
+            True for members generated from other members, such as the `<measure>___format` measure
+            of a dynamic format
+          type: boolean
     V1CubeMetaNestedFolder:
       type: object
       required:
@@ -593,6 +599,17 @@ components:
         - imageUrl
         - id
         - link
+    V1CubeMetaSqlFormat:
+      type: object
+      description: Dynamic format of a measure, evaluated per row by its synthetic `<measure>___format` measure
+      properties:
+        type:
+          type: string
+          enum:
+            - sql
+          description: Type of the format (must be 'sql')
+      required:
+        - type
     V1CubeMetaType:
       type: string
       description: Type of cube

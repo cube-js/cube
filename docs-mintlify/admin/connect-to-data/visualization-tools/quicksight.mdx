@@ -1,28 +1,109 @@
 ---
 title: Amazon QuickSight
-description: Amazon QuickSight is a cloud-based business intelligence service provided by Amazon Web Services.
+description: Connect Amazon QuickSight to Cube to build analyses and dashboards on your cubes and views through the SQL API.
+hidden: true
 ---
 
-[Amazon QuickSight](https://aws.amazon.com/quicksight/) is a cloud-based business
-intelligence service provided by Amazon Web Services.
+Connect [Amazon QuickSight](https://aws.amazon.com/quicksight/) to Cube to
+build analyses and dashboards on your cubes and views through the [SQL
+API][ref-sql-api]. QuickSight treats Cube as a
+PostgreSQL database, so you need the SQL API credentials first.
 
-## Connect from Cube Cloud
+## Connect from Cube
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Amazon QuickSight** to get
-detailed instructions.
+Click **API credentials** on the deployment's **Status** page, or go to
+**Settings → API credentials**, and open the **SQL API** tab. It shows the
+**Host**, **Port**, **Database**, **User** and **Password** that you enter in
+QuickSight. The database name differs for each [environment][ref-environments],
+so copy it from the environment you want QuickSight to query. Only users who
+can manage the deployment's secrets see the password; others ask an admin for
+it. If the tab shows no credentials, see
+[Troubleshooting][ref-sql-api-no-credentials].
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
+
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
 
 ## Connect from Cube Core
 
-You can connect a Cube deployment to Amazon QuickSight using the [SQL API][ref-sql-api].
+In Cube Core, the SQL API is off by default. Turn it on and set its
+credentials with the `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and
+`CUBEJS_SQL_PASSWORD` environment variables (see [SQL API
+configuration][ref-sql-api-config]). Over a public network, QuickSight
+connects from the [IP address range of its AWS Region][aws-quicksight-ip-ranges],
+so allow connections from that range on the SQL API port of the host where
+Cube runs.
 
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to Amazon QuickSight.
+## Create the connection in QuickSight
 
-## Connecting from Amazon QuickSight
+1. In QuickSight, choose **Manage data**, then **Create** → **New data set**,
+   and choose **PostgreSQL**.
+2. Enter a **Data source name**.
+3. Set **Connection type**. Choose **Public network** when QuickSight reaches
+   Cube over the internet, as it does with Cube's SQL API endpoint. Choose a
+   VPC connection when Cube is reachable only inside your AWS network, such as
+   a deployment with [private API connectivity][ref-private-api] or a Cube
+   Core host in a private subnet. A QuickSight admin
+   [creates the VPC connection][aws-quicksight-vpc] first. Two of its settings
+   depend on where Cube runs:
+   - **Security group IDs:** QuickSight connects from these security groups,
+     so allow inbound connections from them on the SQL API port. With private
+     API connectivity, add the rule to the security group of the SQL VPC
+     endpoint in your AWS account. On Cube Core, add it to the security group
+     of the host where Cube runs.
+   - **DNS resolver endpoints:** with private API connectivity, **Host**
+     resolves only in your private DNS, which QuickSight doesn't query on its
+     own. Enter the IP addresses of a
+     [Route 53 Resolver inbound endpoint][aws-quicksight-dns] in your VPC.
+4. Fill in the connection fields:
 
-Amazon QuickSight connects to Cube as to a Postgres database.
+   | QuickSight field | Cube | Cube Core |
+   | --- | --- | --- |
+   | **Database server** | **Host** | Host where Cube runs |
+   | **Port** | **Port** | `CUBEJS_PG_SQL_PORT` |
+   | **Database name** | **Database** | Any name, such as `cube` |
+   | **UserName** | **User** | `CUBEJS_SQL_USER` |
+   | **Password** | **Password** | `CUBEJS_SQL_PASSWORD` |
+
+5. **Enable SSL** is selected by default. On Cube, leave it selected:
+   QuickSight accepts the certificate of Cube's SQL API. On Cube Core, clear
+   it: the Cube Core SQL API doesn't accept SSL connections.
+6. Choose **Validate connection**, then **Create data source**.
+7. Under **Choose tables**, select the `public` schema. Your cubes and views
+   appear as tables, and their measures and dimensions appear as columns.
+   Pick one, or choose **Use custom SQL** to write a query in the
+   [SQL API query format][ref-sql-api-query-format].
+8. Choose how QuickSight gets the data, then choose **Visualize**. Both
+   options query Cube, so both use its caching and pre-aggregations:
+   - **Directly query your data** sends a query to Cube each time a visual
+     loads, so visuals show what Cube returns at that moment.
+   - **Import to SPICE for quicker analytics** copies the rows into QuickSight,
+     and visuals show them as of the last refresh.
+
+## Troubleshooting
+
+### Validate connection fails with a certificate error
+
+With private API connectivity, the region's **SQL domain override** can be a
+custom hostname, such as `sql.cube.example.com`. **Host** then shows that
+hostname, and Cube's certificate doesn't cover it. In your private DNS, point
+`sql.<cube-region>.cubecloudapp.dev` at the SQL VPC endpoint
+([Option A][ref-private-api-tls]), where `<cube-region>` is the [region
+identifier][ref-region-id]. Then enter that hostname as **Database server**
+and keep **Enable SSL** selected.
 
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
+[ref-sql-api-query-format]: /reference/core-data-apis/sql-api/query-format
+[ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
+[ref-private-api]: /admin/deployment/dedicated/aws/private-api-connectivity
+[ref-private-api-tls]: /admin/deployment/dedicated/aws/private-api-connectivity#tls-options-for-https
+[ref-region-id]: /admin/deployment/dedicated#find-your-region-identifier-and-set-its-domains
+[aws-quicksight-ip-ranges]: https://docs.aws.amazon.com/quick/latest/userguide/regions.html
+[aws-quicksight-vpc]: https://docs.aws.amazon.com/quick/latest/userguide/configuring-vpc-connections.html
+[aws-quicksight-dns]: https://docs.aws.amazon.com/quick/latest/userguide/vpc-route-53.html#vpc-route-53

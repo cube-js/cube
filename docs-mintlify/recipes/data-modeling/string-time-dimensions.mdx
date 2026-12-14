@@ -1,33 +1,102 @@
 ---
 title: Working around string time dimensions
-description: "Cube always expects a timestamp with timezone (or compatible type) as an input to the time dimension."
+description: Make a time dimension from a column that stores dates and times as strings, by parsing them into timestamps in the right time zone.
 ---
 
-However, there are a lot of cases when the underlying table's datetime
-information is stored as a string. Most SQL databases support datetime
-parsing which allows converting strings to timestamps. Let's consider an
-example cube for BigQuery:
+## Use case
+
+A [time dimension][ref-time-dimension] needs a timestamp, so that Cube can
+filter it by date range. Some tables store dates and times as strings instead,
+such as `'2024-01-31 23:30:00'`. In Postgres, a time dimension over such a
+column still groups by granularity, but a date range filter on it fails with
+`operator does not exist: text >= timestamp with time zone`.
+
+To use the column as a time dimension, parse the strings into timestamps in the
+dimension's `sql`.
+
+## Data modeling
+
+The `created_at` column of the `events` table holds strings in UTC. The
+`created_at` dimension parses them with the Postgres
+[`TO_TIMESTAMP`][link-postgres-to-timestamp] function and a format that matches
+the strings:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: events
-    sql_table: schema.events
+    sql_table: events
 
     dimensions:
-      - name: date
-        sql: PARSE_TIMESTAMP('%Y-%m-%d', date)
+      - name: created_at
+        sql: "TO_TIMESTAMP({CUBE}.created_at, 'YYYY-MM-DD HH24:MI:SS')"
+        type: time
+
+    measures:
+      - name: count
+        type: count
+```
+
+```javascript title="JavaScript"
+cube(`events`, {
+  sql_table: `events`,
+
+  dimensions: {
+    created_at: {
+      sql: `TO_TIMESTAMP(${CUBE}.created_at, 'YYYY-MM-DD HH24:MI:SS')`,
+      type: `time`
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A string has no time zone, so `TO_TIMESTAMP` reads it in the time zone of the
+database session. Cube's connection to Postgres uses UTC. A date without a time,
+such as `'2024-02-01'`, becomes midnight UTC, so in a query in a time zone west of
+UTC, such as `America/Los_Angeles`, it falls on the previous day. If your strings
+are in local time, read them in that time zone, as in [Strings in local
+time](#strings-in-local-time).
+
+Other databases have their own functions. For example, BigQuery's
+[`PARSE_TIMESTAMP`][link-bq-parse-timestamp] reads the string in UTC unless you
+pass a time zone.
+
+### Strings in local time
+
+If the strings hold local time, such as New York time, read them in that time
+zone with `AT TIME ZONE`. `::TIMESTAMP` drops the UTC zone that `TO_TIMESTAMP`
+assigns, and `AT TIME ZONE` reads the result as New York time. Keep the
+parentheses around the expression (see [Limitations](#limitations)):
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: events
+    # ...
+
+    dimensions:
+      - name: created_at
+        sql: "(TO_TIMESTAMP({CUBE}.created_at, 'YYYY-MM-DD HH24:MI:SS')::TIMESTAMP AT TIME ZONE 'America/New_York')"
         type: time
 ```
 
 ```javascript title="JavaScript"
 cube(`events`, {
-  sql_table: `schema.events`,
+  // ...
 
   dimensions: {
-    date: {
-      sql: `PARSE_TIMESTAMP('%Y-%m-%d', date)`,
+    created_at: {
+      sql: `(TO_TIMESTAMP(${CUBE}.created_at, 'YYYY-MM-DD HH24:MI:SS')::TIMESTAMP AT TIME ZONE 'America/New_York')`,
       type: `time`
     }
   }
@@ -36,19 +105,67 @@ cube(`events`, {
 
 </CodeGroup>
 
-In this particular cube, the `date` column will be parsed using the
-`%Y-%m-%d` format.
+### Performance
 
-Please note that as we do not pass timezone parameter to
-[`PARSE_TIMESTAMP`][bq-parse-timestamp], it will set `UTC` as the timezone by
-default. You should always set timezone appropriately for parsed timestamps as
-Cube always does timezone conversions according to user settings.
+Postgres can't use an index on the string column to filter by the parsed value,
+so a date range filter on the dimension checks every row that other filters
+leave. On a large table,
+store the values in a timestamp column instead, e.g., convert them in your data
+transformation tool.
 
-Although query performance of big data backends like BigQuery or Presto won't
-likely suffer from date parsing, performance of RDBMS backends like Postgres
-most likely will. Adding timestamp columns with indexes or transforming the
-data upstream should strongly be considered in this case.
+## Query
+
+Count events by day in New York time, with the first model, where the strings
+are in UTC. Send the query to the [REST (JSON) API][ref-rest-api]:
+
+```json
+{
+  "measures": ["events.count"],
+  "timeDimensions": [
+    {
+      "dimension": "events.created_at",
+      "granularity": "day",
+      "dateRange": ["2024-01-01", "2024-02-29"]
+    }
+  ],
+  "timezone": "America/New_York"
+}
+```
+
+## Result
+
+With these four rows in the `events` table:
+
+| `created_at` (string)   |
+| ----------------------- |
+| `2024-01-15 09:30:00`   |
+| `2024-01-31 23:30:00`   |
+| `2024-02-01 00:15:00`   |
+| `2024-02-15 12:00:00`   |
+
+Cube converts each parsed timestamp from UTC to New York time. The event at 00:15
+UTC on February 1 happened at 19:15 on January 31 in New York, so it counts on
+January 31:
+
+| `events.created_at.day` | `events.count` |
+| ----------------------- | -------------- |
+| 2024-01-15              | 1              |
+| 2024-01-31              | 2              |
+| 2024-02-15              | 1              |
+
+With the model in [Strings in local time](#strings-in-local-time), the same
+query counts each event on the date in its string: January 15, January 31,
+February 1 and February 15.
+
+## Limitations
+
+- An expression that ends in `AT TIME ZONE` fails in a time dimension's `sql`
+  unless it's in parentheses. Queries fail with `invalid input syntax for type
+  timestamp with time zone: "America/New_York"`. Wrap the expression in
+  parentheses, as in [Strings in local time](#strings-in-local-time).
 
 
-[ref-time-dimension]: /reference/data-modeling/dimensions#type
-[bq-parse-timestamp]: https://cloud.google.com/bigquery/docs/reference/standard-sql/timestamp_functions#parse_timestamp
+[ref-time-dimension]: /docs/data-modeling/dimensions#time-dimensions
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[link-postgres-to-timestamp]: https://www.postgresql.org/docs/current/functions-formatting.html
+[link-bq-parse-timestamp]: https://cloud.google.com/bigquery/docs/reference/standard-sql/timestamp_functions#parse_timestamp

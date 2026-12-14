@@ -191,16 +191,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             let mut body = util::parse_data(data.as_deref())?;
             util::set(&mut body, "name", &name);
             util::set(&mut body, "slug", &slug);
-            if let Some(folder) = folder {
-                body.insert(
-                    "folderId".to_string(),
-                    if folder == 0 {
-                        serde_json::Value::Null
-                    } else {
-                        json!(folder)
-                    },
-                );
-            }
+            util::set_destination_folder(&mut body, folder);
             let res = api
                 .put(
                     &format!("/api/v1/deployments/{deployment}/workbooks/{workbook}"),

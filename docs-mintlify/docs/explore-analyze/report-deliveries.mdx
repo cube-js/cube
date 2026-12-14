@@ -1,114 +1,148 @@
 ---
 title: Report deliveries
-description: Write a saved exploration's results to Google Sheets on a schedule or on demand, without anyone opening the spreadsheet.
+description: Find existing Google Sheets deliveries, run, pause, or delete them, and fix failed runs.
 ---
 
 <Warning>
 
-Google Sheets deliveries are currently in preview, and the user experience and API may
-still change. Reach out to the [Cube support team](/admin/account-billing/support) to
-activate this feature for your account.
+Google Sheets deliveries are currently in preview. Existing deliveries show only
+where the feature is active. Reach out to the
+[Cube support team](/admin/account-billing/support) to activate this feature for
+your account.
 
 </Warning>
 
-A report delivery writes the results of a saved exploration to a destination. Cube
-runs it on a schedule, or whenever you start it from the Cube interface or the
-[Platform API](#platform-api). Nothing has to be open: Cube runs the query and writes
-the results itself.
+<Note>
 
-Deliveries write to Google Sheets; see
-[Google Sheets destination](#google-sheets-destination).
+Report deliveries can no longer be created, edited, resumed, or transferred
+to another owner. Create an [automation](/docs/explore-analyze/automations/create)
+from the **Deliver a report to Google Sheets** template instead. Cube is
+moving deliveries to [Automations](/docs/explore-analyze/automations) account
+by account; when it moves one, it pauses the original. Deliveries with several
+schedules or picked columns stay here.
 
-## Before you start
+</Note>
 
-You need:
+A report delivery writes the results of a saved exploration to a tab of a
+Google Sheets spreadsheet, on its schedule or whenever you start it. Nothing
+has to be open: Cube runs the query and writes the results itself. Use this
+page to find the deliveries that already exist, run, pause, or delete them,
+and find out why a run failed.
 
-- the Admin, Developer, or Explorer [role][ref-roles];
-- a saved exploration you can read; an unsaved one is saved as part of creating the
-  delivery;
-- a Google account [connected to Cube](#connect-a-google-account) that is an
-  **editor** of the target spreadsheet.
+## Manage deliveries
 
-Deliveries are not available in [embedded analytics][ref-embedding].
+Open **Scheduled → Report deliveries**. Admins and users with **View all
+scheduled tasks** or **Manage all scheduled tasks** see every delivery in the
+deployment; everyone else sees only their own. Each row shows the name,
+report, spreadsheet, tab, schedule, next run, last run, and
+[status](#statuses). The **Schedule** column shows each of the delivery's
+schedules in words, in the delivery's time zone, for example "Daily at 9:00 AM
+Europe/Berlin". A delivery
+without a schedule runs only when someone starts it.
 
-## Create a delivery
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/5da421d8-22cb-4474-b26e-6b0d47f43630/-/format/auto/-/quality/smart/deliveries-list-actions-light.png"
+    alt="Report deliveries tab of the Scheduled page with one paused delivery and its row menu open, showing Run now and Delete"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/50594572-651e-44c7-8f81-92ac1a5c9c44/-/format/auto/-/quality/smart/deliveries-list-actions-dark.png"
+    alt="Report deliveries tab of the Scheduled page with one paused delivery and its row menu open, showing Run now and Delete"
+  />
+</Frame>
 
-Start from either place:
+You can act on deliveries you own. Admins and users with **Manage all
+scheduled tasks** can act on every delivery. Use the row menu, or select
+several rows to act on all of them:
 
-- **Explore**: open the chevron next to **Convert to workbook** and choose **Deliver
-  to Sheets**. The exploration becomes the delivered report.
-- **Scheduled → Report deliveries**: click **Create delivery**, or choose **Create delivery
-  to this spreadsheet** on an existing delivery's row.
-
-If your Google account isn't connected yet, the dialog offers to connect it first.
-Then fill in the dialog:
-
-| Field | Description |
+| Action | What it does |
 | --- | --- |
-| **Report** | The saved exploration to deliver. Fixed when you start from Explore. |
-| **Name** | Defaults to `<report> delivery`. |
-| **Spreadsheet** | A Google Sheets URL or spreadsheet ID. Cube checks access as your Google account once you paste it. |
-| **Tab** | The tab to write to, picked from the spreadsheet's tabs. Cube follows the tab if it's renamed later. |
-| **Start at cell** | The top-left cell of the written block, in A1 notation. Defaults to `A1`. |
-| **Each run** | The [write mode](#write-modes). |
-| **Schedule** | When the delivery runs. See [Schedule](#schedule). |
-| **Notifications** | How you hear about failures. See [Notifications](#notifications). |
+| **Run now** | Writes the current results right away, even if the delivery is paused. |
+| **Pause** | Stops scheduled runs. |
+| **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
-Click **Create**. A new delivery doesn't run until its first scheduled time; use **Run
-now** to write the sheet right away.
+<Warning>
 
-Only one delivery can write to a given spreadsheet, tab, and start cell. Saving a
-second one is rejected with the name of the delivery that already writes there.
+Pausing can't be undone.
 
-### Schedule
+</Warning>
 
-| Frequency | Runs |
+To change a delivery's report, destination, schedule, or owner, create an
+[automation](/docs/explore-analyze/automations/create) from the **Deliver a
+report to Google Sheets** template, then pause or delete the old delivery so
+both don't write to the spreadsheet. A delivery Cube moved for you already
+has an automation; its notification channels don't carry over.
+
+Click a delivery to open its page, with the same actions and its **Run
+history**: each run's status, trigger (**Manual** or **Scheduled**), start and
+finish time, duration, rows and cells written, and error.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/2501b34c-66d3-4e8d-9934-58b728348540/-/format/auto/-/quality/smart/delivery-run-history-light.png"
+    alt="Delivery page with the Paused status, the spreadsheet, tab and schedule, the Delete and Run now buttons, and the Run history table listing three succeeded manual runs"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/5b118b48-dea0-498d-9ce1-fb091849e5f2/-/format/auto/-/quality/smart/delivery-run-history-dark.png"
+    alt="Delivery page with the Paused status, the spreadsheet, tab and schedule, the Delete and Run now buttons, and the Run history table listing three succeeded manual runs"
+  />
+</Frame>
+
+While a workbook is in the [Trash][ref-trash], the deliveries of its reports
+don't run. Scheduled runs pick up again when you restore the workbook.
+
+### Statuses
+
+| Status | Meaning |
 | --- | --- |
-| Manual (run on demand) | Only when started with **Run now** or the API. The default. |
-| Hourly | Every hour, at the chosen minute. |
-| Daily | Every day, at the chosen time. |
-| Weekly | On the chosen day of the week, at the chosen time. |
-| Monthly | On the chosen day of the month, at the chosen time. |
-| Custom (cron) | On a five-part cron expression: minute, hour, day of month, month, day of week. |
+| **Active** | The last run succeeded, or none has run yet. |
+| **Failing** | The last run failed. The run history shows why. |
+| **Reconnect Google** | The owner's Google connection stopped working. Only the owner can [reconnect](#connect-a-google-account); otherwise, replace the delivery with an automation. |
+| **No spreadsheet access** | The owner's Google account can't open the spreadsheet: it was unshared, or the owner lost access. Give that account Editor access to the spreadsheet, and to the range the delivery writes to if that range is protected. |
+| **Orphaned** | The owner was deactivated or deleted. An admin can reactivate a deactivated owner. Otherwise, replace the delivery with an automation. |
+| **Paused** | Scheduled runs are stopped. |
+| **Pausing…** | Cube is saving your pause. It turns to **Paused** in a moment. |
+| **Running** | A run is in progress. Hover it to see when it started. A scheduled run that fires meanwhile is recorded as **Skipped**. |
 
-The timezone defaults to your browser's. Runs of one cron expression must be at least
-15 minutes apart, so `*/15 9-17 * * 1-5` works but `*/10 * * * *` doesn't. The `L`, `W`,
-`#`, `?`, and `H` cron tokens aren't supported.
+A **Failing**, **Reconnect Google**, or **No spreadsheet access** delivery
+keeps running on its schedule. The next run that succeeds returns it to **Active**, so after you fix
+the cause, select **Run now** to check.
 
-To run on several unrelated schedules (up to 24 cron expressions), set them through
-the [API](#platform-api). The dialog shows such a schedule, each cron expression with the
-delivery's timezone, but can only replace it as a whole.
+## Notifications
 
-### Notifications
+A delivery notifies its **owner** when it fails and when it starts working
+again, on the channels saved with it:
 
-A delivery notifies its **owner** when it fails and when it starts working again.
-Choose the channels in the dialog:
-
-| Channel | Default | Notes |
-| --- | --- | --- |
-| **Inbox** | On | A notification in the owner's Cube inbox. |
-| **Email** | Off | Sent to the owner's Cube email address. |
-| **Slack** | Off | Posted to the channel you pick. Needs the [Cube Slack app][ref-slack]; invite the bot to a private channel first. |
-
-While the owner's Google account can't open the spreadsheet, Cube also notifies
-every admin by inbox and email, at most once a day, whatever channels the owner
-chose.
+| Channel | Where the notification goes |
+| --- | --- |
+| **Inbox** | The owner's Cube [inbox][ref-inbox]. |
+| **Email** | An email to the address on the owner's Cube account, plus a notification in the owner's inbox. The owner can turn the email off with the **Report deliveries** switch on the [Preferences][ref-preferences-notifications] page or with the **Unsubscribe from Report deliveries emails** link at the bottom of the email. |
+| **Slack** | The saved Slack channel, through the [Cube Slack app][ref-slack]. |
 
 How often it notifies depends on the schedule:
 
-- **Runs more than once a day**: only when its status changes, once when it starts
-  failing and once when it recovers.
-- **Runs daily or less often, or only on demand**: after every failed run, and once on
-  recovery.
+- **Runs more than once a day:** only when its status changes, once when it
+  starts failing and once when it recovers.
+- **Runs daily or less often, or only on demand:** after every failed run, and
+  once on recovery.
 
-Only finished runs notify; a skipped run doesn't. An [orphaned](#statuses) delivery
-notifies nobody.
+Only finished runs notify; a skipped run doesn't. An [orphaned](#statuses)
+delivery notifies nobody.
+
+While the owner's Google account can't open the spreadsheet, Cube also
+notifies every admin by inbox and email, at most once a day, whatever channels
+the owner chose. An admin who turned off the **Report deliveries** switch gets
+the inbox notification only.
 
 ## Google Sheets destination
 
-A delivery writes into one tab of a Google Sheets spreadsheet, as its owner's Google
-account. The dialog's **Spreadsheet**, **Tab**, **Start at cell**, and **Each run**
-fields set where it writes and how each run changes the tab.
+A delivery writes into a spreadsheet as its owner's Google account, from its
+start cell, in its [write mode](#write-modes): into its tab, or into a new tab
+on each run.
 
 <Info>
 
@@ -120,50 +154,72 @@ add-on.
 
 ### Connect a Google account
 
-Cube writes every run as one Google account: the delivery owner's. Spreadsheet version
-history shows that account as the editor.
+Cube writes every run as the owner's Google account, so spreadsheet version
+history shows that account as the editor. An automation from the **Deliver a
+report to Google Sheets** template needs one too. Its spreadsheet step shows
+**Connect** until you connect an account, so click it there or follow the
+steps below. If Google stops accepting the connection, the owner's deliveries
+move to **Reconnect Google** on their next run, and only the owner can fix it.
+To connect or reconnect:
 
-1. Open **Connected accounts**, listed below **Preferences** in the settings sidebar.
-2. In the **Google Sheets** section, click **Connect** and approve the Google consent
-   screen in the pop-up. Cube asks for your email address and access to your Google
+1. Open **Connected accounts**, listed below **Preferences** in the settings
+   sidebar.
+2. In the **Google Sheets** section, click **Connect**, or **Reconnect** if
+   the connection stopped working, and approve the Google consent screen in
+   the pop-up. Cube asks for your email address and access to your Google
    Sheets spreadsheets.
-3. Optionally, paste a spreadsheet URL under **Test access to a spreadsheet** and click
-   **Test access**. Cube opens the spreadsheet as your account and lists its tabs.
+3. Optionally, paste the spreadsheet URL under **Test access to a
+   spreadsheet** and click **Test access**. Cube opens the spreadsheet as your
+   account and lists its tabs. The test confirms that the account can open the
+   spreadsheet, not that it can edit it, so make sure the account is an
+   editor.
+4. After a reconnect, select **Run now** on the delivery. When the run
+   succeeds, the delivery returns to **Active**.
 
-The test confirms that the account can open the spreadsheet, not that it can edit it.
-Make sure the account is an editor.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/connected-accounts-google-sheets-v2-light.png"
+    alt="Connected accounts page, listed below Preferences in the settings sidebar, with the Google Sheets section and its Connect button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/connected-accounts-google-sheets-v2-dark.png"
+    alt="Connected accounts page, listed below Preferences in the settings sidebar, with the Google Sheets section and its Connect button"
+  />
+</Frame>
 
-The connection belongs to your Cube user; there is no organization-wide Google
-account. To have deliveries write as a shared Google account, connect it from a
-dedicated Cube user and [transfer](#transfer-ownership) deliveries to that user.
-
-If Google stops accepting the connection, the section shows **Reconnect needed**, and
-deliveries you own move to **Reconnect Google** on their next run. Click **Reconnect**
-to fix both.
+{/* TODO: screenshot — Connected accounts page, Google Sheets section with the reconnect hint and Reconnect button */}
 
 ### Write modes
 
 | Mode | What each run does |
 | --- | --- |
-| **Overwrite** (default) | Replaces the delivered block, starting at the start cell, with the current results. |
+| **Overwrite** | Replaces the delivered block, starting at the start cell, with the current results. |
 | **Append** | Adds the run's full result below the rows already written. The header is written on the first run only. |
-| **New tab** | Writes the result to a new tab named `<delivery name> YYYY-MM-DD HH:mm`, in the schedule's timezone (UTC without a schedule). **Tab** and **Start at cell** don't apply. |
+| **New tab** | Writes the result to a new tab named `<delivery name> YYYY-MM-DD HH:mm`, in the schedule's time zone (UTC without a schedule), from the start cell. The delivery's tab doesn't apply. |
 
-Append never removes duplicates, so it suits snapshot reports such as "yesterday's
-orders", not cumulative ones. An append delivery keeps growing until it reaches
-[Google's cell limit](#limits).
+Append never removes duplicates. An append delivery keeps growing
+until it reaches [Google's cell limit](#limits).
 
 ### What a run writes
 
 Each run executes the report's saved query with the owner's data access and writes the
 result as a flat table:
 
-- one bold header row, using the query's column names, then one row per result row, in
-  the query's own order;
+- one bold header row, using the query's column names or the column names saved with
+  the delivery, then one row per result row, in the query's own order;
 - numbers as numbers, booleans as `TRUE`/`FALSE`, and nulls as empty cells; a row with
   nulls is never dropped;
 - timestamps as date cells, formatted `yyyy-mm-dd` when every value in the column is
   midnight and `yyyy-mm-dd hh:mm:ss` otherwise, with no timezone conversion.
+
+<Frame>
+  <img
+    src="https://static.cube.dev/docs/explore-analyze/report-deliveries/sheet-run-result.png"
+    alt="Google Sheets tab with the delivered block at A1: a bold header row with status and measure(orders.count), then one row per order status"
+  />
+</Frame>
 
 The write lands all at once: anyone reading the sheet sees either the previous block or
 the new one, never a half-written tab, and formulas that point at the block keep
@@ -180,74 +236,28 @@ A delivery only writes inside its own block:
 - Overwrite resets values and formatting inside the block on every run, so keep notes
   and formatting outside it.
 
-Columns follow the query. If the query stops returning a column the delivery depends on,
-the run fails instead of shifting the other columns. To fix column order, rename
-headers, or add empty spacer columns, set the delivery's `shape` through the
-[API](#platform-api).
-
-Changing a delivery's tab or start cell clears the old block on the next run. Moving it
-to another spreadsheet leaves the old block untouched.
-
-## Manage deliveries
-
-Open **Scheduled → Report deliveries**. Admins and roles granting **View all scheduled tasks** or **Manage all scheduled tasks**
-see every delivery in the deployment; everyone else sees only their own. Each row shows the report, spreadsheet, tab and start
-cell, schedule, next run, last run, and status. The schedule names each cron expression
-with the delivery's timezone, for example "Daily at 9:00 AM Europe/Berlin, Weekly on
-Monday at 8:00 AM Europe/Berlin". A schedule too long for its column is cut with "…",
-and hovering it shows the whole schedule.
-
-| Action | Description |
-| --- | --- |
-| **Run now** | Writes the current results right away, even if the delivery is paused. |
-| **Pause** / **Resume** | Stops or restarts scheduled runs. Runs missed while paused aren't caught up. |
-| **Edit** | Changes any setting. An admin or a role granting **Manage all scheduled tasks** editing someone else's delivery doesn't change its owner, so it still runs with the owner's data access and Google account. |
-| **Transfer owner** | Admins and roles granting **Manage all scheduled tasks** only. See [Transfer ownership](#transfer-ownership). |
-| **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
-
-**Run now**, **Pause**, **Resume**, and **Delete** also work on several selected rows.
-
-Click a delivery to see its **Run history**: each run's status, trigger (**Manual** or
-**Scheduled**), start and finish time, duration, rows and cells written, and error.
-
-### Statuses
-
-| Status | Meaning |
-| --- | --- |
-| **Active** | The last run succeeded, or none has run yet. |
-| **Failing** | The last run failed. The run history shows why. |
-| **Reconnect Google** | The owner's Google connection stopped working. The owner must [reconnect](#connect-a-google-account). |
-| **Orphaned** | The owner was deactivated or deleted. Nothing runs until an admin or a role granting **Manage all scheduled tasks** transfers the delivery, or an admin reactivates the owner. |
-| **Paused** | Scheduled runs are stopped. |
-| **Running** | A run is in progress. A scheduled run that fires meanwhile is recorded as **Skipped**. |
-
-A failing delivery keeps running on its schedule; it isn't paused automatically.
-
-### Transfer ownership
-
-A delivery runs as its owner: the query uses the owner's data access, and the owner's
-Google account writes the sheet. An admin, or a role granting **Manage all scheduled tasks**, can hand it to another user with **Transfer
-owner**. The new owner must be active, be able to read the report, and have a Google
-account connected. A transfer returns an **Orphaned** or **Reconnect Google** delivery
-to **Active**.
+Columns follow the query, by position. A delivery with picked or renamed columns
+matches them by name instead: if the query stops returning one of them, the run fails
+rather than shifting the other columns.
 
 ## Retries and failures
 
-Cube retries temporary errors, such as Google or data source rate limits, timeouts, and
-unavailable services, up to 5 times over roughly 7 minutes before the run fails. A run
-that hasn't finished after an hour is marked as failed.
+Cube makes up to 5 attempts over about 7 minutes on temporary errors, such
+as Google or data source rate limits and unavailable services, before the run
+fails. A query cut off after 5 minutes isn't retried. A run that hasn't
+finished after 45 minutes fails.
 
 Common failures:
 
 | Error | Fix |
 | --- | --- |
-| The owner's Google account can't open the spreadsheet | Share the spreadsheet with that account as an editor. |
-| Reconnect the delivery owner's Google account | The owner reconnects on **Connected accounts**. |
-| Writing would overwrite filled cells | Clear the cells next to the block, or move the start cell. |
-| The query no longer returns a column | Restore the column in the report, or update the delivery's `shape`. |
-| The report's columns no longer match the header (append) | Start a new block, or switch to another write mode. |
-| The tab or the delivery's named range is missing | In **Edit**, choose another tab or start cell, then run the delivery. |
-| Writing would take the spreadsheet over Google's cell limit | Delete unused tabs, rows, or columns, or deliver to another spreadsheet. |
+| The owner's Google account can't open the spreadsheet | Give that account Editor access to the spreadsheet, and to the range the delivery writes to if that range is protected. |
+| Reconnect the delivery owner's Google account | The owner [reconnects](#connect-a-google-account) on **Connected accounts**. |
+| Writing would overwrite filled cells | Clear the cells next to the block. |
+| The query no longer returns a column (picked or renamed columns) | Restore the column in the report. |
+| The report's columns no longer match the header (append) | Restore the report's previous columns. |
+| The tab or the delivery's named range is missing | Restore the tab, or replace the delivery with an automation. |
+| Writing would take the spreadsheet over Google's cell limit | Delete unused tabs, rows, or columns. |
 
 ## Limits
 
@@ -258,6 +268,7 @@ Common failures:
   saved query returns, so the report's own [row limit][ref-row-limit] applies. To
   deliver more rows, raise the report's row limit, and the deployment's maximum row
   limit if needed.
+- **Query time**: the report's query must finish within 5 minutes, or the run fails.
 - **Timestamps on the sheet**: a run writes no "last updated" stamp into the
   spreadsheet. Use the run history, or `lastRunAt` and `lastSuccessAt` in the API.
 - **Triggers**: a delivery runs on its schedule or on demand. It can't run
@@ -266,66 +277,33 @@ Common failures:
 
 ## Platform API
 
-Every delivery setting, including `shape` and multiple cron expressions, is available
-through the [Platform API][ref-platform-api] under
-`/api/v1/deployments/{deploymentId}/report-deliveries`; see the
-[Report Deliveries reference][ref-api-deliveries] for every field. Authenticate with a Platform
-API key or an OAuth token (`report.read` scope for reads, `report.write` for changes);
-embed tokens are refused. Until the feature is activated for your account, these
-endpoints return `404`.
+Authenticate with a [Platform API key][ref-platform-api] or an OAuth token.
+OAuth tokens need `report.read` for reads and `report.write` for changes.
+The API refuses embed tokens and returns `404` until Google Sheets deliveries
+are enabled for your account. See the
+[Report Deliveries reference][ref-api-deliveries] for request and response
+fields.
 
 | Method and path | Description |
 | --- | --- |
-| [`GET /report-deliveries`](/api-reference/report-deliveries/list-report-deliveries) | List deliveries. Filter by `reportId`, `ownerUserId`, `spreadsheet`, or `status` (`active`, `failing`, `needs_reconnect`, `orphaned`). |
-| [`POST /report-deliveries`](/api-reference/report-deliveries/create-a-report-delivery) | Create a delivery. The caller becomes its owner. |
+| [`GET /report-deliveries`](/api-reference/report-deliveries/list-report-deliveries) | List deliveries. Filter by `reportId`, `ownerUserId`, `spreadsheet`, or `status` (`active`, `failing`, `needs_reconnect`, `no_sheet_access`, `orphaned`). A paused delivery has `pausedAt` set. |
 | [`GET /report-deliveries/{id}`](/api-reference/report-deliveries/get-a-report-delivery) | Get a delivery. |
-| [`PUT /report-deliveries/{id}`](/api-reference/report-deliveries/update-a-report-delivery) | Update a delivery; send `ownerUserId` to transfer it (admins and roles granting `ScheduledTasksManage` only). |
 | [`DELETE /report-deliveries/{id}`](/api-reference/report-deliveries/delete-a-report-delivery) | Delete a delivery and its run history. |
 | [`POST /report-deliveries/{id}/pause`](/api-reference/report-deliveries/pause-a-report-delivery) | Pause scheduled runs. |
-| [`POST /report-deliveries/{id}/resume`](/api-reference/report-deliveries/resume-a-paused-report-delivery) | Resume scheduled runs. |
 | [`POST /report-deliveries/{id}/runs`](/api-reference/report-deliveries/run-a-report-delivery-now) | Start a run. Returns `202` with a `runId`, or `409` while another run is in progress. |
 | [`GET /report-deliveries/{id}/runs`](/api-reference/report-deliveries/list-runs-of-a-report-delivery) | List runs, newest first. |
 | [`GET /report-deliveries/{id}/runs/{runId}`](/api-reference/report-deliveries/get-a-report-delivery-run) | Get one run. Poll it after starting a run: `status` stays `running` until the run finishes. |
 
-For example, to create a daily overwrite delivery with a fixed column layout:
-
-```json
-{
-  "name": "Daily orders",
-  "reportId": 2876,
-  "destination": {
-    "spreadsheet": "https://docs.google.com/spreadsheets/d/1AbC.../edit",
-    "sheetName": "Orders",
-    "anchorCell": "A1"
-  },
-  "writeMode": "overwrite",
-  "schedule": {
-    "cronExpressions": ["0 7 * * *"],
-    "timezone": "Europe/London"
-  },
-  "shape": {
-    "columns": [
-      { "column": "order_date", "header": "Date" },
-      { "column": "total_amount", "header": "Revenue" },
-      { "placeholder": true, "header": "" }
-    ]
-  },
-  "notifications": { "inbox": true, "email": true }
-}
-```
-
-`shape.columns` sets the column order and headers; each entry is a query column
-(`column`, with an optional `header`) or an empty column (`placeholder: true` with a
-`header`, which can be empty). Placeholder columns are cleared on every run, so don't
-type into them.
-
-The API doesn't check that the Google account can open the spreadsheet when you
-create a delivery; access problems show up on the first run.
+[`POST /report-deliveries`](/api-reference/report-deliveries/create-a-report-delivery),
+[`PUT /report-deliveries/{id}`](/api-reference/report-deliveries/update-a-report-delivery),
+and [`POST /report-deliveries/{id}/resume`](/api-reference/report-deliveries/resume-a-paused-report-delivery)
+return `403`.
 
 [ref-cube-for-sheets]: /docs/integrations/google-sheets
-[ref-roles]: /admin/users-and-permissions/roles-and-permissions
-[ref-embedding]: /embedding
 [ref-slack]: /docs/integrations/slack
+[ref-inbox]: /docs/inbox
+[ref-preferences-notifications]: /docs/preferences#notifications
 [ref-row-limit]: /docs/explore-analyze/workbooks/querying-data#limiting
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-api-deliveries]: /api-reference/report-deliveries/list-report-deliveries
+[ref-trash]: /docs/organize-content/trash

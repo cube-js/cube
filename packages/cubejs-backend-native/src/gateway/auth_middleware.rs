@@ -57,6 +57,7 @@ pub async fn gateway_auth_middleware(
     let auth_fut = auth.authenticate(
         GatewayCheckAuthRequest {
             protocol: "http".to_string(),
+            client_ip: None,
         },
         bearer_token.to_string(),
     );

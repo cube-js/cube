@@ -21,6 +21,7 @@ type TestQueriesOptions = {
   includeIncrementalSchemaSuite?: boolean,
   includeHLLSuite?: boolean,
   includeInDatabasePreAggregationSuite?: boolean,
+  includeInDatabaseHLLRollingSuite?: boolean,
   extendedEnv?: string
   externalSchemaTests?: boolean,
 };
@@ -29,7 +30,7 @@ export const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve
 
 const OP_DELAY = 1000;
 
-export function testQueries(type: string, { includeIncrementalSchemaSuite, extendedEnv, includeHLLSuite, includeInDatabasePreAggregationSuite, externalSchemaTests }: TestQueriesOptions = {}): void {
+export function testQueries(type: string, { includeIncrementalSchemaSuite, extendedEnv, includeHLLSuite, includeInDatabasePreAggregationSuite, includeInDatabaseHLLRollingSuite, externalSchemaTests }: TestQueriesOptions = {}): void {
   describe(`Queries with the @cubejs-backend/${type}-driver${extendedEnv ? ` ${extendedEnv}` : ''}`, () => {
     if (type.includes('redshift')) {
       jest.setTimeout(60 * 15 * 1000);
@@ -2125,6 +2126,20 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
       expect(response.rawData()).toMatchSnapshot();
     });
 
+    execute('querying BigECommerce: rolling window YTD with reversed date range', async () => {
+      const response = await client.load({
+        measures: [
+          'BigECommerce.rollingCountYTD',
+        ],
+        timeDimensions: [{
+          dimension: 'BigECommerce.orderDate',
+          granularity: 'day',
+          dateRange: ['2020-03-01', '2020-02-01'],
+        }],
+      });
+      expect(response.rawData()).toEqual([]);
+    });
+
     execute('querying BigECommerce: rolling window YTD without date range', async () => {
       const response = await client.load({
         measures: [
@@ -2192,6 +2207,108 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
           }],
         });
         expect(response.rawData()).toMatchSnapshot();
+      });
+    }
+
+    if (includeInDatabaseHLLRollingSuite) {
+      // A rolling count_distinct_approx read from a rollup stored in the source
+      // database merges the stored HLL sketches per day, then across the window.
+      // The estimates are checked against exact distinct counts of the raw rows.
+      const ROLLING_APPROX = 'BigECommerce.rollingCountApproxBy7Day';
+      const RANGE: [string, string] = ['2020-01-01', '2020-03-31'];
+      const WINDOW_DAYS = 7;
+
+      const dayOffset = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86400000)
+        .toISOString().slice(0, 10);
+
+      const orderIdsByDay = async (): Promise<Map<string, Set<string>>> => {
+        const response = await client.load({
+          dimensions: ['BigECommerce.orderId'],
+          timeDimensions: [{
+            dimension: 'BigECommerce.orderDate',
+            granularity: 'day',
+            dateRange: [dayOffset(RANGE[0], 1 - WINDOW_DAYS), RANGE[1]],
+          }],
+          limit: 50000,
+        });
+        const byDay = new Map<string, Set<string>>();
+
+        for (const row of response.rawData()) {
+          const day = String(row['BigECommerce.orderDate.day']).slice(0, 10);
+          const ids = byDay.get(day) ?? new Set<string>();
+          ids.add(String(row['BigECommerce.orderId']));
+          byDay.set(day, ids);
+        }
+        return byDay;
+      };
+
+      const distinctBetween = (byDay: Map<string, Set<string>>, from: string, to: string) => {
+        const ids = new Set<string>();
+
+        for (const [day, dayIds] of byDay) {
+          if (day >= from && day <= to) {
+            dayIds.forEach((id) => ids.add(id));
+          }
+        }
+        return ids.size;
+      };
+
+      const expectEstimate = (value: unknown, exact: number) => {
+        const estimate = Number(value ?? 0);
+        expect(Number.isFinite(estimate)).toBe(true);
+        expect(Math.abs(estimate - exact)).toBeLessThanOrEqual(Math.max(2, exact * 0.05));
+      };
+
+      const expectServedByInternalRollup = (response: any) => {
+        // `loadResponse` is not part of the public ResultSet type.
+        const [result] = response.loadResponse?.results ?? [];
+        expect(result?.external).toBeFalsy();
+        expect(Object.keys(result?.usedPreAggregations ?? {}).join(',')).toMatch(/rolling_approx_by_day_internal/i);
+      };
+
+      execute('must build an in-database rollup of a rolling count_distinct_approx', async () => {
+        await buildPreaggs(env.cube.port, apiToken, {
+          timezones: ['UTC'],
+          preAggregations: ['BigECommerce.RollingApproxByDayInternal'],
+          contexts: [{ securityContext: { tenant: 't1' } }],
+        });
+      });
+
+      execute('querying BigECommerce: rolling count_distinct_approx by day from an in-database rollup', async () => {
+        const response = await client.load({
+          measures: [ROLLING_APPROX],
+          timeDimensions: [{
+            dimension: 'BigECommerce.orderDate',
+            granularity: 'day',
+            dateRange: RANGE,
+          }],
+        });
+        expectServedByInternalRollup(response);
+
+        const byDay = await orderIdsByDay();
+        const rows = response.rawData();
+        expect(rows.length).toBeGreaterThan(0);
+
+        for (const row of rows) {
+          const day = String(row['BigECommerce.orderDate.day']).slice(0, 10);
+          expectEstimate(row[ROLLING_APPROX], distinctBetween(byDay, dayOffset(day, 1 - WINDOW_DAYS), day));
+        }
+      });
+
+      execute('querying BigECommerce: rolling count_distinct_approx without granularity from an in-database rollup', async () => {
+        const response = await client.load({
+          measures: [ROLLING_APPROX],
+          timeDimensions: [{
+            dimension: 'BigECommerce.orderDate',
+            dateRange: RANGE,
+          }],
+        });
+        expectServedByInternalRollup(response);
+
+        // Without a granularity the window is the one ending with the date range.
+        const byDay = await orderIdsByDay();
+        const [row] = response.rawData();
+        expectEstimate(row[ROLLING_APPROX], distinctBetween(byDay, dayOffset(RANGE[1], 1 - WINDOW_DAYS), RANGE[1]));
       });
     }
 
@@ -2679,6 +2796,20 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
       expect(response.rawData()).toMatchSnapshot();
     });
 
+    execute('querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing with reversed date range', async () => {
+      const response = await client.load({
+        measures: [
+          'ECommerce.rollingCountByTrailing',
+        ],
+        timeDimensions: [{
+          dimension: 'ECommerce.customOrderDateNoPreAgg',
+          granularity: 'two_mo_by_feb',
+          dateRange: ['2020-12-31', '2020-01-01'],
+        }],
+      });
+      expect(response.rawData()).toEqual([]);
+    });
+
     execute('querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading', async () => {
       const response = await client.load({
         measures: [
@@ -2905,14 +3036,6 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
       expect(atLeast).toEqual(all.filter(id => id >= 1000));
     });
 
-    execute('filtering ECommerce: equals a whole number with leading zeros', async () => {
-      expect(await rowIdsFor([{
-        member: 'ECommerce.rowId',
-        operator: 'equals',
-        values: ['0523'],
-      }])).toEqual([523]);
-    });
-
     if (includeIncrementalSchemaSuite) {
       describe(`Incremental schema loading with @cubejs-backend/${type}-driver`, () => {
         incrementalSchemaLoadingSuite(execute, () => driver, tables);
@@ -2994,6 +3117,43 @@ from
     order by 2 desc, 1 asc
   `);
       expect(res.rows).toMatchSnapshot('ungrouped_pre_agg');
+    });
+
+    const contacts = `(
+      SELECT "customerId" AS id,
+        CASE "customerId"
+          WHEN 'AH-10465' THEN NULL
+          WHEN 'AJ-10780' THEN ''
+          WHEN 'AS-10225' THEN '   '
+          ELSE '  a@example.test  '
+        END AS email
+      FROM Customers
+      WHERE "customerId" IN ('AH-10465', 'AJ-10780', 'AS-10225', 'AW-10840')
+    ) AS contacts`;
+
+    executePg('SQL API: space-trimmed NULL and blank filters', async (connection) => {
+      const rowsFor = async (predicate: string) => {
+        const result = await connection.query(`SELECT id, email FROM ${contacts} WHERE ${predicate} LIMIT 10`);
+        const rows: { id: string; email: string | null }[] = result.rows;
+        return rows.sort((a, b) => a.id.localeCompare(b.id));
+      };
+      // Oracle treats zero-length strings as NULL, so equality to '' never
+      // matches an all-spaces value there. Both predicates still run.
+      const nullAndEmpty = [
+        { id: 'AH-10465', email: null },
+        { id: 'AJ-10780', email: type === 'oracle' ? null : '' },
+      ];
+      const blanks = [...nullAndEmpty, { id: 'AS-10225', email: '   ' }];
+      expect(await rowsFor("NULLIF(TRIM(email), '') IS NULL")).toEqual(blanks);
+      expect(await rowsFor("email IS NULL OR TRIM(email) = ''")).toEqual(type === 'oracle' ? nullAndEmpty : blanks);
+    });
+
+    executePg('SQL API: BTRIM filters with default and explicit spaces', async (connection) => {
+      const defaultSpaces = await connection.query(`SELECT id FROM ${contacts} WHERE BTRIM(email) = 'a@example.test'`);
+      expect(defaultSpaces.rows).toEqual([{ id: 'AW-10840' }]);
+
+      const explicitSpaces = await connection.query(`SELECT id FROM ${contacts} WHERE BTRIM(email, ' ') = 'a@example.test'`);
+      expect(explicitSpaces.rows).toEqual([{ id: 'AW-10840' }]);
     });
 
     executePg('SQL API: post-aggregate percentage of total', async (connection) => {

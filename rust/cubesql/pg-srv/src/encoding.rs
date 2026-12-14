@@ -101,8 +101,32 @@ impl_primitive!(i8);
 impl_primitive!(i16);
 impl_primitive!(i32);
 impl_primitive!(i64);
-impl_primitive!(f32);
-impl_primitive!(f64);
+
+/// Postgres spells infinity out; `NaN` is already the same in both
+macro_rules! impl_float {
+    ($type: ident) => {
+        impl ToProtocolValue for $type {
+            fn to_text(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
+                if self.is_infinite() {
+                    let text = if *self > 0.0 { "Infinity" } else { "-Infinity" };
+                    text.to_string().to_text(buf)
+                } else {
+                    self.to_string().to_text(buf)
+                }
+            }
+
+            fn to_binary(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
+                buf.extend_from_slice(&(std::mem::size_of::<$type>() as u32).to_be_bytes());
+                buf.extend_from_slice(&self.to_be_bytes());
+
+                Ok(())
+            }
+        }
+    };
+}
+
+impl_float!(f32);
+impl_float!(f64);
 
 #[cfg(test)]
 mod tests {
@@ -121,6 +145,11 @@ mod tests {
     #[test]
     fn test_text_encoders() -> Result<(), ProtocolError> {
         assert_text_encode(true, &[0, 0, 0, 1, 116]);
+        // SELECT 'Infinity'::float8, '-Infinity'::float4, 'NaN'::float8
+        assert_text_encode(f64::INFINITY, b"\0\0\0\x08Infinity");
+        assert_text_encode(f32::NEG_INFINITY, b"\0\0\0\x09-Infinity");
+        assert_text_encode(f64::NAN, b"\0\0\0\x03NaN");
+        assert_text_encode(1.5_f64, b"\0\0\0\x031.5");
         assert_text_encode(false, &[0, 0, 0, 1, 102]);
         assert_text_encode("str".to_string(), &[0, 0, 0, 3, 115, 116, 114]);
         assert_text_encode(

@@ -114,6 +114,12 @@ describe('timeSeries', () => {
     }).toThrowError(/The count of generated date ranges.*for the request.*is over limit/);
   });
 
+  it('time series - reversed range is empty', () => {
+    expect(timeSeries('second', ['2021-01-02', '1970-01-01'])).toEqual([]);
+    expect(timeSeries('day', ['2024-03-01', '2024-02-28'])).toEqual([]);
+    expect(timeSeries('second', ['2024-02-29T12:34:56.999', '2024-02-29T12:34:56.001'])).toEqual([]);
+  });
+
   it('time series - custom: interval - 1 year, origin - 2021-01-01', () => {
     expect(timeSeriesFromCustomInterval('1 year', ['2021-01-01', '2023-12-31'], moment('2021-01-01'))).toEqual([
       ['2021-01-01T00:00:00.000', '2021-12-31T23:59:59.999'],
@@ -248,6 +254,11 @@ describe('timeSeries', () => {
       ['2021-02-01T11:42:15.000', '2021-02-01T11:52:29.999'],
       ['2021-02-01T11:52:30.000', '2021-02-01T12:02:44.999']
     ]);
+  });
+
+  it('time series - custom: interval - reversed range is empty', () => {
+    expect(timeSeriesFromCustomInterval('1 second', ['2021-01-02', '1970-01-01'], moment('2021-01-02'))).toEqual([]);
+    expect(timeSeriesFromCustomInterval('6 months', ['2024-03-01', '2024-02-28'], moment('2024-01-01'))).toEqual([]);
   });
 
   it('time series - custom: interval - reach limits', () => {

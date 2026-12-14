@@ -1,24 +1,16 @@
 ---
 title: Integration with Prefect
-description: "Prefect is a popular open-source orchestrator for data-intensive workflows. Prefect Cloud is a fully managed service for Prefect."
+description: Trigger Cube queries and pre-aggregation builds from Prefect workflows with `prefect-cubejs`.
 ---
 
-[Prefect][prefect] is a popular open-source orchestrator for data-intensive
+[Prefect][prefect] is an open-source orchestrator for data-intensive
 workflows. [Prefect Cloud][prefect-cloud] is a fully managed service for
 Prefect.
 
-This guide demonstrates how to setup Cube and Prefect to work together so that
-Prefect can push changes from upstream data sources to Cube via the
-[Orchestration API][ref-orchestration-api].
+Set up Cube and Prefect so that Prefect can push changes from upstream data
+sources to Cube through the [Orchestration API][ref-orchestration-api].
 
 ## Tasks
-
-In Prefect, each workflow is represented by flows, Python functions decorated
-with a `@flow` decorator. Flows include calls to tasks, Python functions
-decorated with a `@task` decorator, as well as to child flows. Tasks represent
-distinct pieces of work executed within a flow. They can perform various jobs:
-poll for some precondition, perform extract-load-transform (ETL), or trigger
-external systems like Cube.
 
 Integration between Cube and Prefect is enabled by the
 [`prefect-cubejs`][github-prefect-cubejs] package.
@@ -41,8 +33,7 @@ The package provides the following tasks:
   [`/v1/pre-aggregations/jobs`][ref-ref-jobs-endpoint] endpoint of the
   [Orchestration API][ref-orchestration-api].
 
-Please refer to the [package documentation][github-prefect-cubejs-docs] for
-details and options reference.
+See the [package documentation][github-prefect-cubejs-docs] for all options.
 
 ## Installation
 
@@ -63,8 +54,46 @@ pip install prefect-cubejs
 
 ## Configuration
 
-Create a new workflow named `cube_query.py` with the following contents. As you
-can see, the `run_query` task accepts a Cube query via the `query` option.
+Pre-aggregation builds need the `jobs` API scope, which no request has by
+default. Grant it only to your orchestrator: put a marker, such as
+`"orchestrator": true`, in the security context of the orchestrator's token,
+and return `jobs` for it from
+[`context_to_api_scopes`][ref-context-to-api-scopes] in the configuration file
+of your Cube deployment:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_api_scopes')
+def context_to_api_scopes(context: dict, default_scopes: list[str]) -> list[str]:
+  if context.get('orchestrator'):
+    return [*default_scopes, 'jobs']
+  return default_scopes
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  contextToApiScopes: (securityContext, defaultScopes) => {
+    return securityContext.orchestrator
+      ? [...defaultScopes, 'jobs']
+      : defaultScopes
+  }
+}
+```
+
+</CodeGroup>
+
+Don't add `jobs` to [`CUBEJS_DEFAULT_API_SCOPES`][ref-env-api-scopes]. That
+grants it to every token, including the ones in browsers, and lets any holder
+start builds that query your data source.
+
+The build workflow below sends the marker in `security_context`. The marker goes
+in the token, not in `contexts` of the selector, which sets the security context
+of each build.
+
+Create a new workflow named `cube_query.py` with the following contents:
 
 ```python
 from prefect import flow
@@ -86,9 +115,7 @@ def cube_query_workflow():
 cube_query_workflow()
 ```
 
-Create a new workflow named `cube_build.py` with the following contents. As you
-can see, the `build_pre_aggregations` task accepts a pre-aggregation selector
-via the `selector` option.
+Create a new workflow named `cube_build.py` with the following contents:
 
 ```python
 from prefect import flow
@@ -101,6 +128,7 @@ def cube_build_workflow():
   build_pre_aggregations(
     url="https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api",
     api_secret="SECRET",
+    security_context={"orchestrator": True},
     selector={
       "contexts": [
         {"securityContext": {}}
@@ -115,7 +143,7 @@ cube_build_workflow()
 
 ## Running workflows
 
-Now, you can run these workflows:
+Run the workflows:
 
 ```bash
 python cube_query.py
@@ -129,7 +157,9 @@ python cube_build.py
 [github-prefect-cubejs]: https://github.com/AlessandroLollo/prefect-cubejs
 [github-prefect-cubejs-docs]:
   https://alessandrolollo.github.io/prefect-cubejs/tasks/
-[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#v1load
+[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-ref-jobs-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-orchestration-api]: /reference/orchestration-api
+[ref-env-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
+[ref-context-to-api-scopes]: /reference/configuration/config#context_to_api_scopes

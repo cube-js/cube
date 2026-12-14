@@ -1,7 +1,6 @@
 ---
-title: dbt Integration
-sidebarTitle: dbt
-description: Pull dbt models into Cube and convert them into cubes automatically — manually, from your CI/CD pipeline, or on every push to your dbt repository.
+title: dbt
+description: Turn your dbt models into cubes, keep them in sync as dbt changes, and push cubes back into your dbt project.
 ---
 
 <Note>
@@ -10,89 +9,88 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-If your team already models data in [dbt](https://www.getdbt.com/), you can import
-those models into Cube as cubes instead of redefining them by hand. **dbt pull**
-converts each dbt model into a cube — including dimensions, measures, descriptions,
-and joins — and, by default, commits the generated files to a branch where you review
-them before they reach production.
+If your team already models data in [dbt](https://www.getdbt.com/), you can turn
+those models into cubes instead of defining them again in Cube. **dbt pull**
+converts each dbt model into a cube with its dimensions, measures, descriptions
+and joins, and commits the generated files to a branch, where you review them
+before they reach production. **dbt push**, in preview, goes the other way: it turns a cube
+you built in Cube into a dbt model and opens a pull request in your dbt project.
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/sYGq5v79zOQ"
-  title="Turn dbt Models into Cubes in Minutes — dbt Pull in Cube (Preview)"
+  title="Turn dbt Models into Cubes in Minutes — dbt Pull in Cube"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
-Cube can either clone and parse your dbt project's Git repository, or accept the
-`target/manifest.json` your own CI job produced. Uploading the manifest converts the
-exact artifact your pipeline validated and doesn't require Cube to have a credential
-for the dbt repository.
+This page sets up the integration and runs the first pull. Then:
 
-Pulls can run manually, from your CI/CD pipeline, automatically on every push to your
-dbt repository, or from [Analytics Chat](#trigger-from-analytics-chat) — so your
-semantic layer stays in sync with dbt as it evolves.
-
-<Info>
-
-**dbt pull** runs in one direction — **dbt → Cube**. dbt stays the source of truth for how
-tables are transformed; Cube serves those models to BI tools, APIs, and AI agents. The
-reverse direction — promoting a cube back into your dbt project as a pull request — is
-available via [dbt push](#push-cubes-to-dbt), currently in preview.
-
-</Info>
+- [Pull settings](/docs/integrations/dbt/pull-settings) control what each pull
+  generates: names, primary keys, column types, metrics and visibility.
+- [Generated cubes](/docs/integrations/dbt/generated-cubes) explains what a pull
+  writes, and how to build on it without losing your changes.
+- [Keep Cube in sync with dbt](/docs/integrations/dbt/sync) runs pulls from CI,
+  on every push to your dbt repository, or from Analytics Chat.
+- [Push cubes to dbt](/docs/integrations/dbt/push) promotes a cube into your dbt
+  project.
 
 ## How it works
 
-Every pull converts a dbt manifest into cube definitions and, by default, commits the
-generated files to a review branch — or [hands them back to your own
-pipeline](#generate-into-your-own-repository). How the manifest reaches Cube depends on
-the source:
+Each pull converts a dbt `manifest.json` into cube files. A run of a pull,
+wherever it starts, is called a sync. The manifest reaches Cube from one of two
+sources:
 
-- **Git (default):** Cube creates a short-lived, isolated sandbox, clones the selected
-  branch, installs dependencies with `dbt deps`, and runs `dbt parse`. It converts the
-  resulting `target/manifest.json`, commits the cubes, and tears the sandbox down.
-- **Uploaded manifest:** Your pipeline runs `dbt parse`, `dbt compile`, `dbt run`, or
-  `dbt build`, then uploads the resulting `target/manifest.json` with the Cube CLI.
-  Cube validates and converts that artifact directly. It doesn't create a sandbox,
-  clone a repository, or run dbt, so this path usually takes seconds rather than
-  minutes.
+- **Git source.** Cube clones the branch in a
+  short-lived sandbox, runs `dbt deps` and `dbt parse`, and converts the
+  `target/manifest.json` that parsing produces. This needs the repository
+  connection described below.
+- **Manifest upload.** Your CI job runs `dbt parse`, `dbt compile`,
+  `dbt run` or `dbt build`, then uploads `target/manifest.json` with the
+  [Cube CLI](/docs/integrations/dbt/sync#trigger-from-your-cicd-pipeline). Cube
+  converts that exact file. It clones nothing and runs no dbt command, so it
+  needs no repository credential and usually takes seconds rather than minutes.
 
-**Cube doesn't build your dbt models during either kind of pull.** A Git-based pull
-uses `dbt parse`, which doesn't query the warehouse. A manifest pull doesn't run dbt
-at all, although the pipeline command that produced the manifest might. The generated
-cubes assume the underlying tables were already built by your production dbt job. The
-one Cube-side exception is [Infer column types from dbt catalog](#infer-column-types-from-dbt-catalog),
-an opt-in option for Git-based pulls that reads real column types from the warehouse.
+A pull never builds your dbt models. `dbt parse` doesn't query the warehouse, and a
+manifest upload runs no dbt at all. The generated cubes point at the tables your
+production dbt job builds, so those tables must exist before the cubes return
+data.
 
-dbt pull writes static cube files. To render cubes from one or more manifests when the
-data model compiles instead, see [Using Cube with dbt](/recipes/data-modeling/dbt),
-which uses the Python `cube_dbt` package. Ready-made Cube CLI pipelines for dbt pull,
-including several dbt projects in one deployment, are collected in
-[dbt pull with the Cube CLI](/recipes/data-modeling/dbt-cli).
+Where the generated files go depends on how the pull starts:
+
+| Started from | Writes the cubes to |
+| --- | --- |
+| The IDE | Your development branch |
+| `cube dbt sync`, the API, a repository webhook or Analytics Chat | A new review branch, named `dbt-sync/…` by default |
+| `cube dbt generate`, or the API with `"output": "files"` | Your own working copy, with no branch in Cube |
+
+dbt pull writes static cube files. To render cubes from a manifest each time the
+data model compiles instead, in Cube or Cube Core, see
+[Using Cube with dbt](/recipes/data-modeling/dbt).
 
 ## Prerequisites
 
-- **A supported data warehouse.** dbt pull supports **Snowflake**,
-  **Amazon Redshift**, **PostgreSQL**, **Google BigQuery**, **Databricks**,
-  **Amazon Athena**, and **ClickHouse**. If your deployment uses any other database
-  type, the pull dialog will tell you it's unsupported.
-- **A source for dbt metadata:** either a Git repository Cube can reach over HTTPS or
-  SSH, with a PAT or read-only deploy key; or a CI job that can produce and upload
-  `target/manifest.json` with the [Cube CLI](/reference/cli#dbt-sync). GitHub, GitLab,
-  Bitbucket, Azure DevOps, and self-hosted Git servers all work for the Git source.
-- For the generated cubes to return data, the dbt models must already be **built into
-  your warehouse** by your normal production `dbt run`. dbt pull generates cube
-  definitions that point at each model's relation; it does not create the underlying
-  tables. Models may live in **several schemas** — the schema is resolved per model
-  from your dbt project, not taken from a single setting (see
-  [Models in several schemas](#models-in-several-schemas)).
+- The deployment's default data source is **Snowflake**, **Amazon Redshift**,
+  **PostgreSQL**, **Google BigQuery**, **Databricks**, **Amazon Athena** or
+  **ClickHouse**.
+- The dbt models are built in your warehouse by your production dbt job.
+- To pull or push in the IDE: the **Manage deployments (account-wide)**
+  permission, which the Admin and Developer roles have.
+- For the Git source: a Git repository with your dbt project that Cube can reach
+  over HTTPS, with an access token, or over SSH, with a deploy key. Read access
+  is enough for pulls.
+- For manifest uploads: a CI job that can run the
+  [Cube CLI](/reference/cli/dbt) with an [API key](/admin/account-billing/api-keys).
+  The manifest must use dbt's manifest schema v7 or later.
 
 ## Connect your dbt repository
 
-The dbt connection is configured on your deployment's **default data source**.
+You connect dbt on the deployment's default data source, in the dbt project
+card. Pulls from the Git source need the connection. Manifest uploads don't, but
+they use the [pull settings](/docs/integrations/dbt/pull-settings) saved on the
+card, or the defaults when there are none.
 
 <iframe
   width="100%"
@@ -104,1181 +102,250 @@ The dbt connection is configured on your deployment's **default data source**.
   allowFullScreen
 />
 
-<Info>
-
-Skip this section if your CI pipeline uploads `manifest.json`. A manifest pull doesn't
-need a dbt Git integration or repository credential. When an integration is configured,
-its conversion settings still shape the generated cubes.
-
-</Info>
-
 <Steps>
 
-<Step title="Open the data source settings">
+<Step title="Open the dbt project card">
 
-Go to **Settings → Data Sources** and **edit** the default data source.
-Expand the **dbt project** section.
+Go to **Settings → Data sources**, click **Edit** on the default data source, and
+expand **dbt project (optional)**.
 
 </Step>
 
-<Step title="Fill in the connection fields">
+<Step title="Fill in the repository fields">
 
-| Field | Description |
+| Field | What to enter |
 | --- | --- |
-| **Repository URL** | The clone URL of the repo that contains your dbt project, e.g. `https://github.com/your-org/your-repo.git` or `git@github.com:your-org/your-repo.git`. |
-| **Project path** | The path to the dbt project inside the repository (the folder containing `dbt_project.yml`). Use `.` if the project is at the repository root. |
-| **Branch** | The branch of the dbt repository to sync. Defaults to the repository's default branch. |
-| **dbt target schema** | Your dbt **target schema** — the default for models that don't declare a schema of their own. Models that set a custom schema in dbt resolve to that schema instead; see [Models in several schemas](#models-in-several-schemas). |
-| **dbt target** | *Optional.* The dbt target name the pull runs as. Defaults to `dev`. It doesn't have to match anything in your repository — Cube generates its own `profiles.yml` for the pull — but it is what your project's `generate_schema_name` macro sees as `target.name`. Set it if your project picks schemas per environment; see [Models in several schemas](#models-in-several-schemas). |
+| **Repository URL** | The clone URL of the repository with your dbt project: `https://github.com/your-org/your-repo.git`, or `git@github.com:your-org/your-repo.git` for SSH. |
+| **Project path** | The folder with `dbt_project.yml`, relative to the repository root. Use `.` if it's the root. |
+| **Branch (optional)** | The branch Cube clones and webhooks track. Empty means the repository's default branch. |
+| **dbt target schema** | Required. The schema for models that don't declare one of their own. See [Models in several schemas](/docs/integrations/dbt/generated-cubes#models-in-several-schemas). |
+| **dbt target (optional)** | The dbt target name the pull runs as, `dev` by default. Set it to your production target if your project picks schemas by target. |
+
+Cube generates its own `profiles.yml` for each pull from the data source's
+connection, so the target name doesn't have to exist in your repository.
 
 </Step>
 
-<Step title="Choose an authentication method">
+<Step title="Add a credential">
 
-Two authentication methods are supported:
+Choose the tab for how Cube authenticates to your Git host:
 
-- **HTTPS + personal access token** — paste a PAT with read access to the
-  repository. Leave it unchanged on later edits to reuse the existing token.
-- **SSH deploy key** — Cube generates a key pair for you and shows you the
-  **public** key to register as a read-only deploy key on your Git host. The
-  private key is generated and stored server-side and never leaves Cube.
+- **HTTPS token:** paste a personal access token with read access to the
+  repository into **Access token (PAT)**. On later edits, leave it blank to keep
+  the stored token.
 
-Whichever method you use, the secret is stored encrypted and resolved server-side
-at pull time — your Git credentials never reach the browser.
+  <Frame>
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-light.png" alt="dbt project card in Settings → Data sources with the HTTPS token tab selected and the Repository URL, Access token and Project path fields" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-dark.png" alt="dbt project card in Settings → Data sources with the HTTPS token tab selected and the Repository URL, Access token and Project path fields" />
+  </Frame>
 
-<Frame>
-  <img
-    src="https://ucarecdn.com/4b82b61a-ff32-4483-999c-310f5a6907bb/42acfc1b-light.png"
-    alt="dbt project settings card with the SSH authentication method selected and the generated public deploy key"
-  />
-</Frame>
+- **SSH key:** click **Generate SSH key**, then add the public key from
+  **Deploy key** to the repository as a read-only deploy key. **Regenerate SSH key** replaces
+  the key pair, so you register the new public key afterwards.
 
-</Step>
+  {/* TODO: screenshot — dbt project card on the SSH key tab, with the Deploy key field and the Regenerate SSH key button */}
 
-<Step title="Test the connection">
-
-Click **Test connection**. Cube checks that the repository is reachable with your
-URL and credentials and reports the result:
-
-- **"Repository is reachable"** — you're good to save.
-- An error message identifying the problem (invalid/expired token, repository not
-  found, host unreachable, not a Git URL, etc.).
+Cube stores the credential encrypted and uses it only on the server.
 
 </Step>
 
-<Step title="Save">
+<Step title="Save and test the connection">
 
-Click **Save dbt settings**.
+Click **Save dbt settings**, then **Test connection**. Cube checks that it can
+reach the repository and the branch with your credential. If the test fails,
+see [Test connection fails](#test-connection-fails).
+
+With an HTTPS token you can test before saving. With an SSH key, save first.
+Saving doesn't restart the deployment.
 
 </Step>
 
 </Steps>
 
-Saving these settings does not restart your deployment.
-
-## Models in several schemas
-
-Generated cubes take their schema **per model**, from what dbt resolved for that
-model — so a project that builds into `analytics`, `reports` and `intermediate`
-produces cubes pointing at all three. **dbt target schema** is not applied to every
-model; it is the default for models that don't declare a schema of their own.
-
-dbt decides each model's schema at parse time by calling its `generate_schema_name`
-macro, so what you get depends on which macro your project uses:
-
-| Your dbt project | A model with `+schema: analytics` resolves to |
-| --- | --- |
-| dbt's **default** `generate_schema_name` | `<target schema>_analytics` — the custom name is **appended** to your target schema |
-| A `generate_schema_name` override that returns the custom name in production | `analytics` |
-
-The first row is dbt's documented default and is often not what people expect;
-the second is the common override
-([dbt: custom schemas](https://docs.getdbt.com/docs/build/custom-schemas)).
-
-<Warning>
-If your project overrides `generate_schema_name` and keys it on the environment —
-the widespread `{% if target.name == 'prod' %}` pattern — a Git-based pull **must**
-set **dbt target** to that production target name. Otherwise the macro takes its
-fallback branch and every model collapses onto the **dbt target schema** value, so
-every generated cube points at one schema. For a manifest upload, the target and
-resolved schemas are already baked into the artifact by your pipeline; Cube doesn't
-re-resolve them.
-</Warning>
-
-To see what a pull actually resolved, open any generated `.yml` and read its
-`sql_table` — the schema in it is the one dbt picked for that model. If every cube
-carries the same schema and your project expects several, that's the misconfigured
-target described in the warning above. (Cube support can also see a per-model
-declared-vs-resolved breakdown in the sync logs for a given pull.)
-
-## Configure pull settings
-
-Pull options are saved on the integration itself. Options that shape conversion apply
-to Git and uploaded-manifest pulls. A manifest pull without an integration uses the
-defaults below. Options that require Cube to run dbt apply only to the Git source.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/mPshbCILKpw"
-  title="dbt Pull Demo: Environment Variables, Type Inference, Primary Keys, and Reverse Joins"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-| Option | Default | Description |
-| --- | --- | --- |
-| **Output path** | `/model/cubes/dbt` | Directory in the repository where the generated cube files are written. Each pull replaces only the files directly in this folder, never its subfolders. See [Multiple dbt projects](#multiple-dbt-projects) to override it per run. |
-| **Name prefix** | `dbt_` | Prefix added to each generated cube's name and file name. A CLI or API sync can override it for one run. |
-| **Title prefix** | `(dbt) ` | Prefix added to each generated cube's display title. |
-| **Model selector** | _(empty)_ | **Git source only.** Optional dbt selector using `dbt ls --select` syntax to limit which models are pulled, e.g. `tag:cube` or `marts.*`. Leave empty to pull all models. |
-| **Only pull marts** | Off | When enabled, only pulls models whose path starts with the **Marts folder** value (e.g. `marts`). |
-| **Auto-detect primary keys from column names** | On | Falls back to a column-name guess when dbt declares no key. See [Primary key detection](#primary-key-detection). |
-| **Primary key column suffixes** | `_id` | Comma-separated suffixes treated as key columns, e.g. `_sk, _key`. The default `_id` also matches a column named `id`. Only shown when **Auto-detect primary keys from column names** is on. |
-| **Detect primary keys from `unique` + `not_null` tests** | On | Treats a column carrying both dbt tests as the cube's primary key. Outranks the column-name guess. |
-| **Add default measures** | On | Adds a `count` measure to every cube, and `sum` measures for additive numeric columns. |
-| **Include descriptions** | On | Carries dbt model and column descriptions into cubes and dimensions. |
-| **Generate joins** | On | Infers joins between cubes from dbt `relationships` tests and foreign-key constraints. |
-| **Also generate reverse joins** | Off | Adds a `one_to_many` join back to the referencing cube, so a query can start from either side. Only shown when **Generate joins** is on. |
-| **Mark pulled cubes as public** | On | Turn off to make every generated cube private (`public: false`) unless its dbt model declares its own visibility. See [Cube visibility](#cube-visibility). |
-| **Infer column types from dbt catalog** | Off | **Git source only.** Reads real warehouse column types from dbt's `catalog.json` instead of guessing from column names. See [below](#infer-column-types-from-dbt-catalog). |
-
-### Primary key detection
-
-A cube's `primary_key` states the model's grain, and Cube relies on it to aggregate
-correctly across joins. The pull looks for it in three tiers and uses the first one that
-yields a key:
-
-1. **dbt `primary_key` constraints** — both column-level and model-level (composite)
-   constraint blocks. Always honored, even when both detection options are off.
-2. **Strict `unique` + `not_null` tests** on the same column. Only tests that actually
-   guarantee uniqueness count — a test with `where:`, `severity: warn`, or a relaxed
-   `error_if` is ignored.
-3. **Column-name suffixes**, `_id` by default.
-
-Only tier 1 can produce a **composite** key, because it's the only place where your dbt
-project states the grain. Tiers 2 and 3 mark exactly one column: two independently unique
-columns are two candidate keys, not a composite key. When several columns qualify, the
-pull prefers the one named after the model — `stg_customers` → `customer_id`, with layer
-prefixes (`stg_`, `dim_`, `fct_`, …) stripped and plurals reduced — and deprioritizes
-columns dbt declares as foreign keys, unless that would leave no candidate at all (on a
-1:1 satellite table, the foreign key *is* the table's own key).
-
-Separately from the tiers, a column that another cube joins to is marked as a key on the
-**referenced** cube — Cube can't resolve the join otherwise. This is additive: it applies
-whether or not the tiers already found a key, so a cube can end up with a declared key
-*plus* a joined-to column. The cube on the other side — the one that owns the foreign
-key — gets no key from this, which is the usual reason a cube in a join ends up without
-one.
-
-To key a cube on something the pull wouldn't guess — a composite key, or a column your
-suffixes don't cover — declare it in dbt. Constraints require an
-[enforced model contract](https://docs.getdbt.com/reference/resource-configs/contract),
-which in turn requires a `data_type` on every column of the model:
-
-```yaml
-models:
-  - name: dim_accounts
-    config:
-      contract:
-        enforced: true
-    constraints:
-      - type: primary_key
-        columns: [account_sk, valid_from]
-    columns:
-      - name: account_sk
-        data_type: varchar
-      - name: valid_from
-        data_type: timestamp
-      # …every other column of the model needs a data_type too
-```
-
-Your warehouse doesn't have to enforce primary keys for this to work — most don't. A
-Git-based pull reads the declaration from the manifest produced by `dbt parse`; a
-manifest pull reads it from the artifact you upload.
-
-If your project doesn't use contracts, tier 2 is the way to declare a single-column key:
-add `unique` and `not_null` tests to it.
-
-A declared key is never overridden or widened by the guessing tiers — only a joined-to
-column can add to it. If a cube that participates in a join ends up with no key at all,
-the pull still writes the file, and what happens next depends on the cube's measures:
-
-- **With a `count`, `sum`, `avg`, or `number` measure** — including the `count` that
-  **Add default measures** adds to every cube — the data model fails to compile with
-  `primary key for '<cube>' is required when join is defined in order to make aggregates
-  work properly`.
-- **Without one**, there's no compile error, but the join is dropped: a query that touches
-  both cubes then fails with `Can't find join path to join '<cube>', '<cube>'`.
-
-Either way, the generated `.yml` is where to check what the pull decided — every key it
-detected is a dimension with `primary_key: true`.
-
-### Infer column types from dbt catalog
-
-<Warning>
-
-This option is currently in preview, and its behavior may still change. Reach out to the
-[Cube support team](/admin/account-billing/support) if you run into issues.
-
-</Warning>
-
-Without it, a dimension's type comes from a `data_type` declared in your dbt YAML, and —
-when none is declared — from a column-name heuristic (`*_id` → `number`, `created_at` →
-`time`, …). Enable this option and the pull additionally runs `dbt docs generate` to
-produce dbt's `catalog.json`, which carries the **actual warehouse column types**.
-
-This option is only available for the Git source. An uploaded-manifest pull never runs
-dbt and accepts only `manifest.json`, so it uses declared data types from that artifact
-and the column-name fallback.
-
-Type precedence becomes: **declared `data_type` → catalog type → column-name heuristic**.
-An explicit `data_type` in your dbt YAML still wins; the catalog only fills the gaps.
-
-- **This step connects to your warehouse** (`dbt docs generate` queries the warehouse
-  metadata), unlike the rest of the pull. The models must already be built.
-- **Supported on Snowflake, Amazon Redshift, PostgreSQL, and ClickHouse.** It's skipped
-  on Google BigQuery, Databricks, and Amazon Athena, whose sandbox profiles can't open a
-  connection.
-- **Best-effort.** If catalog generation or the catalog read fails — no connectivity,
-  unbuilt models, unreadable file — it's logged and skipped, and the pull completes on
-  declared and name-based types exactly as it would with the option off.
-
-### Cube visibility
-
-Generated cubes are [public](/reference/data-modeling/cube#public) by default. There
-are two ways to hide them, and both survive every pull.
-
-**Per model or column, in dbt.** Declare `public` under `meta.cube` in your dbt YAML:
-
-```yaml
-models:
-  - name: raw_orders
-    config:
-      meta:
-        cube:
-          public: false
-
-  - name: dim_customers
-    columns:
-      - name: customer_email
-        config:
-          meta:
-            cube:
-              public: false
-```
-
-- On a **model**, this sets the generated cube's `public`.
-- On a **column**, it hides that column's dimension and any `sum` measure built from it.
-  The cube's `count` measure stays visible.
-- The top-level `meta:` key works too, on models and columns. If one carries both,
-  `config.meta` wins.
-- A column's `config:` block needs dbt Core 1.10 or later. On older versions, declare
-  a column's `meta:` at the top level of the column instead.
-- Use a boolean. In dbt YAML the pull also accepts the strings `"true"` / `"false"` in
-  any casing and writes a real boolean to the generated cube. Any other value is
-  treated as not declared: a column stays public, and a model falls back to
-  **Mark pulled cubes as public**.
-
-**For the whole pull.** Turn off **Mark pulled cubes as public** to make every
-generated cube private unless its dbt model declares `meta.cube.public`. This also
-covers models added to dbt later, so a raw layer stays private without a `meta` block
-on each model. A model's own declaration always takes precedence, so you can still
-expose selected models with `public: true`. The option sets the cube's `public` only
-and leaves its dimensions and measures as they are.
-
-A common pattern is to keep the pulled layer private and expose it through
-[views](/reference/data-modeling/view), which can include members of private cubes.
-A cube that [`extends`](/reference/data-modeling/cube#extends) a private generated
-cube inherits `public: false`, so set `public: true` on it to expose it.
-
-<Warning>
-
-A view doesn't inherit member-level visibility. A column hidden with
-`meta.cube.public: false` becomes queryable again through a view that includes it,
-for example with `includes: "*"`. Use
-[`excludes`](/reference/data-modeling/view#includes-and-excludes) to keep such members
-out of the view.
-
-</Warning>
-
-## Pass environment variables to dbt
-
-This section applies only to Git-based pulls. A manifest pull runs no dbt process in
-Cube; provide any variables to the pipeline command that creates the manifest.
-
-Some dbt projects read environment variables while the sandbox runs — most
-commonly a token used to install a **private dbt package**. For example, a
-`packages.yml` that pulls a package from a private Git repository:
-
-```yaml
-packages:
-  - git: "https://x-access-token:{{ env_var('DBT_PACKAGES_TOKEN') }}@github.com/your-org/private-package.git"
-    revision: v1.0.1
-```
-
-Here `dbt deps` fails inside the sandbox unless `DBT_PACKAGES_TOKEN` is available
-to it. Data source connection variables (`CUBEJS_DB_*`) reach the sandbox automatically;
-any other variable does **not**, unless you select it.
-[`DBT_SANDBOX_VERSION`](#set-the-dbt-core-version) isn't selectable either — Cube reads
-it to decide which dbt Core to install.
-
-In the **dbt project** settings card, the **Environment variables** picker lets
-you choose which of the deployment's environment variables to pass into the
-sandbox. You select variables **by name** — their values stay in the deployment
-env, are resolved server-side at sync time, and never reach the browser.
-
-<Steps>
-
-<Step title="Define the variable on the deployment">
-
-In **Settings → Configuration**, add the environment variable (e.g.
-`DBT_PACKAGES_TOKEN`) with its value, if it isn't set already.
-
-</Step>
-
-<Step title="Select it in the dbt settings">
-
-Edit the default data source, expand the **dbt project** section, and under
-**Environment variables** select the variable(s) to pass — then **Save dbt
-settings**.
-
-</Step>
-
-<Step title="Reference it in dbt">
-
-Use the variable in your dbt project via `env_var('DBT_PACKAGES_TOKEN')`, as in the
-`packages.yml` example above. It's now available to `dbt deps`, `dbt parse`, and
-the rest of the pull.
-
-</Step>
-
-</Steps>
-
-<Note>
-
-`CUBEJS_DB_*` connection variables, `DBT_SANDBOX_VERSION`, and a few names reserved by
-the sync itself (schema, dbt profile, and Git internals), can't be selected. If a
-selected variable is later removed from the deployment env, it's skipped on the next
-sync and the settings card flags it.
-
-</Note>
-
-## Set the dbt Core version
-
-This section applies only to Git-based pulls. A manifest pull runs no dbt process in
-Cube — the artifact is produced by whatever dbt version your pipeline runs.
-
-The sandbox runs a pinned dbt Core version — currently **1.12.3** — together with the
-adapter for your deployment's warehouse. To run a pull on a different version — to match
-the version your dbt project is built against — set `DBT_SANDBOX_VERSION` on the
-deployment under **Settings → Configuration**:
-
-```text
-DBT_SANDBOX_VERSION=1.9.2
-```
-
-- The value must be an **exact, stable version**: `1.9.2`, not `latest`, `1.9`, `^1.9`, or
-  a prerelease such as `1.9.2rc1`. Any other value fails the pull immediately with a
-  message naming the variable.
-- Cube doesn't enforce a minimum version or check the one you pin against your warehouse
-  adapter. A version the adapter can't work with fails while the sandbox installs
-  dependencies.
-- Pinning a version other than the default installs dbt into a fresh environment on every
-  pull instead of reusing Cube's prebuilt one, so those pulls spend a few extra minutes
-  installing dependencies.
-
-## Run a pull manually
-
-Manual pulls from the Cube UI use the Git source. To upload a manifest, use the
-[Cube CLI](#trigger-from-your-cicd-pipeline).
+## Run a pull manually {#run-a-pull-manually}
+
+Run a pull from the [IDE](/docs/data-modeling/data-model-ide) to bring dbt models into your development
+branch, where you can check the cubes before anyone else sees them. A manual pull
+uses the Git source and your saved pull settings.
 
 <Steps>
 
 <Step title="Enter development mode">
 
-Open the deployment's **data model** page (the IDE) and enter **development mode**.
-The dbt integration is disabled outside dev mode — a manual pull lands on your dev
-branch, never directly on production.
+Open the IDE and [enter development mode](/docs/data-modeling/dev-mode).
+The dbt menu items are disabled outside it, so a manual pull never writes to
+production.
 
 </Step>
 
 <Step title="Open the pull dialog">
 
-Open the **Integrations** menu → **dbt** → **Pull**. The dialog shows what will be
-pulled using your saved settings.
+In the IDE header, open **Integrations → dbt → Pull**.
 
-<Warning>
+{/* TODO: screenshot — IDE header with the Integrations menu open on dbt, showing Push and Pull */}
 
-If the output path already contains files, the dialog shows a warning with the file
-count: a pull **overwrites** generated cube files and **deletes** files directly in
-that folder that no longer correspond to a dbt model. See
-[Re-running a pull](#re-running-a-pull).
+If the output folder already has files, the dialog warns you: the pull
+overwrites the generated cubes, including your edits to them, and deletes other
+files in that folder (see
+[Re-run a pull](/docs/integrations/dbt/generated-cubes#re-running-a-pull)).
 
-</Warning>
+{/* TODO: screenshot — Pull from dbt models dialog with the overwrite warning and the Start pull button */}
 
 </Step>
 
 <Step title="Start the pull">
 
-Click **Start pull**. A progress toast tracks the pull and ends with
-**"dbt pull completed (N cubes)"**. The generated files appear in your file tree
-under the output path, on your development branch.
+Click **Start pull**. When the pull finishes, the cube files appear in the file
+tree under the output folder.
 
 </Step>
 
 </Steps>
 
-Review the generated cubes in the **Changes** view, then commit and merge the branch
-through your normal workflow.
-
-## Keep Cube in sync automatically
-
-There are two ways to run this, and the difference is **who commits the generated
-cubes**:
-
-- **Cube commits them** — a sync creates a fresh review branch in your Cube data model,
-  so a person can approve the update before it reaches production. Repository webhooks
-  and Analytics Chat use this mode. Webhook syncs can
-  [skip the review branch when generated files are unchanged](#skip-unchanged-webhook-syncs).
-- **Your CI commits them** — [`cube dbt generate`](#generate-into-your-own-repository)
-  writes the cubes into your own working copy and commits nothing, so they go through
-  your repository's review, CODEOWNERS and branch protection like any other change.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/se4cvB6s2ds"
-  title="Automate dbt Pull Synchronization in Cube with Webhooks and API Triggers"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-Pick the second when your data model lives in your own Git repository and you want
-Cube to stay out of it. Everything else below applies to both.
-
-### Trigger from your CI/CD pipeline {#trigger-from-your-cicd-pipeline}
-
-Cube exposes a REST endpoint you can call at the end of your dbt deployment pipeline,
-right after `dbt run` or `dbt build`. As soon as your warehouse tables are rebuilt,
-your pipeline can upload the `target/manifest.json` that command produced and tell Cube
-to regenerate the matching cubes.
-
-The dbt settings card shows the exact REST endpoint for your deployment if your
-pipeline calls the API directly.
-
-<Frame>
-  <img
-    src="https://ucarecdn.com/2c278503-75cc-474b-920e-877ac5f530d7/2a32f0e7-light.png"
-    alt="API trigger section of the dbt settings card showing the sync endpoint URL"
-  />
-</Frame>
-
-The [Cube CLI](/reference/cli#dbt-sync) parses and uploads the manifest, then can
-**wait** for the sync to finish:
-
-```bash
-cube dbt sync DEPLOYMENT_ID --manifest target/manifest.json --wait
-```
-
-This is the preferred CI path: Cube converts the exact manifest the job validated,
-even if the remote branch moves before the sync starts. Cube needs no access to the
-dbt repository, and skips sandbox creation, cloning, dependency installation, and
-`dbt parse`. Use `--manifest -` to read the JSON from standard input. `--wait` exits
-non-zero if the sync fails.
-
-If Cube already has repository access and your job doesn't have a manifest, run a
-Git-based sync instead:
-
-```bash
-cube dbt sync DEPLOYMENT_ID --ref "$GITHUB_HEAD_REF" --wait
-```
-
-`--ref` syncs the branch being reviewed rather than the one saved on the integration.
-It can't be combined with `--manifest`. See [dbt sync as a CI test
-gate](/reference/cli#dbt-sync-as-a-ci-test-gate) for a complete manifest-based pipeline,
-including the compile and query steps.
-
-Each sync creates a fresh review branch named `dbt-sync/…` off your deploy branch.
-Pass `--branch NAME` (`branchName` in the API) to name it yourself; the branch must
-not exist yet, so a name that is already taken fails the sync before anything runs.
-
-### Sync from an uploaded manifest
-
-By default, a sync clones your dbt repository and runs `dbt parse` to produce a
-`manifest.json` before converting it. If your CI pipeline already produces one —
-via `dbt parse`, `dbt compile`, or `dbt build` — you can upload it directly and
-skip the repository clone entirely:
-
-```bash
-jq -n --arg source manifest --slurpfile manifest target/manifest.json \
-  '{source: $source, manifest: $manifest[0]}' | \
-  curl -X POST "https://your-tenant.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/dbt-sync" \
-    -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
-    --data-binary @-
-```
-
-Build the body with `jq` (or an equivalent JSON tool) rather than interpolating the
-file into a shell string — a real `manifest.json` is routinely tens of megabytes,
-past what a shell accepts as a single argument, and `--data-binary @-` streams it
-to `curl` instead of holding it in argv. The request body is capped at 50 MB.
-
-This is useful when your platform policy won't issue Cube a repository credential
-(a PAT, deploy key, or GitHub App install), or simply to skip the clone, dependency
-install, and `dbt parse` steps for a faster per-merge CI gate — Cube converts the
-manifest you already validated, with no re-parse of a branch tip that may have
-moved on. `source` defaults to `git`, so calls that omit it are unaffected.
-
-### Generate into your own repository
-
-`sync` hands the generated cubes to Cube, which commits them to a review branch.
-`generate` hands them back to you: Cube converts your manifest and the
-[Cube CLI](/reference/cli#generate-cubes-without-committing-them) writes the files into
-your working copy, creating no branch and writing nothing to the Cube data model.
-
-```bash
-dbt parse
-cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out .
-```
-
-`--out` is the **root of your data model project**. The generated paths are
-project-relative (`model/cubes/dbt/…`), so they land beneath it exactly as the
-deployment's **Output path** setting defines them — the CLI does not re-derive where
-cubes belong. To put one run's cubes somewhere else, pass `--output-path` (and
-usually `--name-prefix`) — see [Multiple dbt projects](#multiple-dbt-projects).
-
-A complete job, with the manifest arriving as an artifact from the dbt pipeline rather
-than from a dbt project checked out beside it:
-
-```yaml
-name: Sync dbt models into the data model
-on: [push]
-
-jobs:
-  generate:
-    runs-on: ubuntu-latest
-    # The job commits, so the default read-only GITHUB_TOKEN is not enough.
-    permissions:
-      contents: write
-    env:
-      CUBE_API_URL: https://your-tenant.cubecloud.dev
-      CUBE_API_KEY: ${{ secrets.CUBE_API_KEY }}
-      DEPLOYMENT_ID: ${{ vars.CUBE_DEPLOYMENT_ID }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install the Cube CLI
-        run: curl -fsSL https://raw.githubusercontent.com/cube-js/cube/master/install-cli.sh | sh
-
-      # The dbt project does not need to be here. Only its manifest does.
-      - uses: actions/download-artifact@v4
-        with:
-          name: dbt-manifest
-          path: /tmp
-
-      - run: cube dbt generate "$DEPLOYMENT_ID" --manifest /tmp/manifest.json --out .
-
-      - name: Commit the regenerated cubes
-        run: |
-          # The CLI writes only under the Output path (or --output-path), so `-A`
-          # avoids hard-coding it here.
-          git add -A
-          git diff --cached --quiet && echo "no changes" && exit 0
-          git -c user.name=ci -c user.email=ci@example.com \
-            commit -m "chore: regenerate dbt cubes"
-          git push
-```
-
-Cube needs no access to your dbt repository on this path, and no branch is created in
-your Cube data model.
-
-<Note>
-
-`generate` still needs a deployment id and an API key: the conversion runs in Cube using
-that deployment's saved [pull settings](#configure-pull-settings), which is what keeps
-its output identical to a managed pull's. It is the **dbt repository** Cube does not
-need.
-
-</Note>
-
-To gate a pull request instead of committing to it, add `--check`. It compares the
-generated cubes with what is committed and exits non-zero if any of them is missing or
-differs, without writing:
-
-```bash
-cube dbt generate "$DEPLOYMENT_ID" --manifest /tmp/manifest.json --out . --check
-```
-
-`--check` walks the files the run generated, so it catches a cube that is out of date or
-absent — but not one left behind by a dbt model that was deleted, which neither `--check`
-nor the write path removes.
-
-Because this variant commits nothing and creates no branch, the "dbt sync is ready for
-review" notification never fires — which is what makes it usable on every pull request,
-where a sync would mail your team once per run.
-
-If you call the REST API directly instead of using the CLI, pass `"output": "files"` in
-the `dbt-sync` request body — the default, `"branch"`, commits as usual — then poll the
-sync status and, once it reports `COMPLETED`, collect the files from
-`GET /api/v1/deployments/DEPLOYMENT_ID/dbt-sync/SYNC_JOB_ID/generated-files`. Each item
-carries a project-relative `path` and its `content`. They are held only briefly after
-the sync finishes, so read them in the same job.
-
-### Trigger on every push
-
-Register a webhook on your dbt repository so Cube syncs automatically whenever the
-tracked branch is updated. In the settings card, generate a signing secret and copy
-the callback URL into your Git host's webhook settings. Pushes are verified by
-signature, de-duplicated (redeliveries and no-op ref changes are ignored), and scoped
-to the branch you're syncing.
-
-<Frame>
-  <img
-    src="https://ucarecdn.com/aba67409-ac67-471a-b7b5-ed55b644a466/22806854-light.png"
-    alt="Webhook section of the dbt settings card with the signing secret and callback URL"
-  />
-</Frame>
-
-#### Skip unchanged webhook syncs
-
-By default, each webhook sync creates a review branch even when the generated cube
-files are identical to those on your Cube data model's default branch. To avoid empty
-reviews and their notification emails:
-
-1. Go to **Settings → Data Sources**, edit the **default data source**, and expand
-   **dbt project**.
-2. Expand [**Review notifications**](#review-notifications) and enable
-   **Skip unchanged webhook syncs**.
-3. Click **Save dbt settings**.
-
-When enabled, Cube still parses the dbt project and converts the selected models.
-It then compares the generated file paths and contents with the **default branch of
-your Cube data model**, using the configured output path.
-An added file, changed file content, or deletion of a file for a removed dbt model
-creates a review branch and sends the usual review notification. Files outside the
-output path and preserved cubes for models outside the pull's selection do not count
-as changes.
-
-If nothing changed, the run appears in [sync history](#review-sync-history) as **Completed**, without a
-review branch link or notification email — for example, after a push that only changes a README,
-CI configuration, or an unselected dbt model. While the generated changes remain
-unmerged, subsequent webhook syncs create another review branch and send another
-email because those changes are still absent from the default branch.
-
-The saved setting applies only to webhook syncs. Manual pulls write to your active
-development branch. Analytics Chat pulls and CLI/API syncs create review branches
-even when the generated files are unchanged. Files-only generation
-(`cube dbt generate` or `"output": "files"`) already creates no branch or notification.
-
-### Trigger from Analytics Chat
-
-Ask [the agent](/docs/explore-analyze/analytics-chat) to check for and pull dbt updates —
-for example, "check for dbt updates and pull them." The agent starts a sync, follows its
-progress, opens the review branch it produces, and summarizes the generated cubes. Ask
-"what happened with my recent dbt syncs?" to have it answer from
-[sync history](#review-sync-history) instead.
-
-### Review notifications
-
-When an automated sync produces a branch that's ready to review, Cube emails the
-recipients you configure — a comma-separated list in the settings card — with a link
-straight to the review. No one has to poll the UI to notice that dbt changed. Recipients
-who can edit the data model land on the branch in [development
-mode](/docs/data-modeling/dev-mode), ready to make changes; recipients without edit access
-see a read-only diff instead.
+Review the generated cubes in the **Changes** view, then merge your branch as
+usual.
 
 ## Review sync history
 
-Every sync appears in the deployment's sync history, however it started: a manual pull,
-the CLI or API, a webhook, or the agent. To see the history, go to **Settings → Data
-Sources**, edit the **default data source**, expand **dbt project**, and expand **Sync
-history**. It lists the last 20 syncs, newest first. Each row shows:
+Every sync appears in the sync history, however it started. Use it to
+see whether a scheduled or webhook sync ran, which branch it wrote, and why it
+failed.
 
-- **Status** — **Running**, **Completed**, **Failed**, **Cancelled**, or **Unknown**.
-  **Unknown** means Cube could not determine the outcome of the sync. It does not mean
-  that the sync failed.
-- **Trigger** — **Manual**, **API**, **Webhook**, **AI agent**, or **Unknown trigger**.
-- **Branch** — the Cube branch that the sync wrote the generated cubes to. It is empty
-  when the sync wrote no branch, for example a webhook sync that found no changes.
-- **Start time** and **duration**.
+To open it, edit the default data source in **Settings → Data sources** and
+expand **dbt project (optional) → Sync history**. It lists the last 20 syncs,
+newest first, each with its status, its trigger (**Manual**, **API**,
+**Webhook** or **AI agent** for Analytics Chat), the branch it wrote, its start time and its
+duration. A sync that wrote no branch, such as a webhook sync that found no
+changes, has none. **Unknown** status means Cube couldn't determine the outcome;
+it doesn't mean the sync failed.
 
-Click a row to see its details: the **dbt ref** of a sync pinned to a ref, the
-**Pushed branch** and **Commit** of a webhook sync, the **Failed step** and the error text of a
-failed sync, and the duration of each step.
+Click a row for its details: the **dbt ref** of a sync pinned to a ref, the
+**Pushed branch** and **Commit** of a webhook sync, the **Failed step** and error
+of a failed sync, and how long each step took.
 
 <Frame>
-  <img
-    src="https://static.cube.dev/docs/integrations/dbt/sync-history.png"
-    alt="Sync history section of the dbt settings card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations"
-  />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/sync-history-light.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/sync-history-dark.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations" />
 </Frame>
 
-To read the same history from the command line, run `cube dbt history DEPLOYMENT_ID`.
-To see the details of one sync, run `cube dbt logs DEPLOYMENT_ID SYNC_JOB_ID`. See
-[sync history and logs](/reference/cli#sync-history-and-logs) in the CLI reference.
+From a terminal, `cube dbt history` lists the same syncs, and `cube dbt logs`
+shows one sync's steps:
+
+```bash
+cube dbt history DEPLOYMENT_ID
+cube dbt logs DEPLOYMENT_ID SYNC_JOB_ID
+```
+
+See [Review sync history and logs](/reference/cli/dbt#sync-history-and-logs) in
+the CLI reference for filters and output.
+
+## Configure pull settings
+
+Pull options, such as the output folder, name prefix and primary key detection,
+are on [Pull settings](/docs/integrations/dbt/pull-settings).
+
+## Keep Cube in sync automatically
+
+Running pulls from CI, on every push to your dbt repository, or from Analytics
+Chat is on [Keep Cube in sync with dbt](/docs/integrations/dbt/sync).
+
+### Review notifications
+
+Who gets an email when a webhook sync is ready to review or fails is on
+[Keep Cube in sync with dbt](/docs/integrations/dbt/sync#review-notifications).
+
+### Skip unchanged webhook syncs
+
+By default, webhook syncs that change no cubes create no review branch. See
+[Skip unchanged webhook syncs](/docs/integrations/dbt/sync#skip-unchanged-webhook-syncs).
 
 ## Multiple dbt projects
 
-One deployment can hold cubes from several dbt projects. The saved integration describes
-one project — the one the Git source clones, webhooks watch, and manual pulls use — so
-bring each further project in as an uploaded manifest from that project's own CI.
-
-Give every project **its own output folder and its own name prefix** on each run:
-
-```bash
-cube dbt sync DEPLOYMENT_ID --manifest sales/target/manifest.json \
-  --output-path model/cubes/dbt/sales --name-prefix sales_ --wait
-
-cube dbt sync DEPLOYMENT_ID --manifest finance/target/manifest.json \
-  --output-path model/cubes/dbt/finance --name-prefix finance_ --wait
-```
-
-Both are needed:
-
-- **A folder per project** keeps one project's pull from deleting the other's cubes. A
-  pull deletes the files directly in its output folder that aren't models of the
-  manifest it converts, so two projects sharing a folder remove each other's cubes on
-  every run.
-- **A prefix per project** keeps cube names unique across the data model. Projects often
-  share model names such as `stg_customers`, and two cubes can't have the same name.
-  Letters, digits, and underscores, like `sales_`, keep cube and file names alike.
-
-The folders can sit inside the saved **Output path**: a pull only replaces files directly
-in its own folder, so a pull into `model/cubes/dbt` leaves `model/cubes/dbt/sales/` as
-it is, and the reverse.
-
-Each sync creates its own review branch. The branches change different folders, so they
-merge in any order. With the REST API, send the same overrides as `outputPath` and
-`namePrefix` in the `dbt-sync` request body. They apply to `cube dbt generate` and to
-Git-based syncs too.
-
-Keep in mind:
-
-- **Use the same folder and prefix on every run of a project.** See [Re-running a
-  pull](#re-running-a-pull) for what changing either one does.
-- **Every project goes through the deployment's default data source.** Generated cubes
-  don't set `data_source`, so the tables of all projects must be reachable through that
-  connection.
-
-[dbt pull with the Cube CLI](/recipes/data-modeling/dbt-cli#multiple-dbt-projects)
-has this as a complete CI job.
-
-## What gets generated
-
-dbt pull converts **models, their columns, and their relationships**. dbt
-**metrics and semantic models are not imported.**
-
-For each dbt model in your project:
-
-- **One cube** is created (one `.yml` file per model), named
-  `<name prefix><model name>` with title `<title prefix><model alias or name>`.
-- **`sql_table`** is set to the model's fully-qualified relation,
-  `database.schema.model` (empty parts are dropped, so e.g. Postgres and Athena
-  yield `schema.model`). The **`schema` is taken per model** from what dbt resolved
-  for it, so a project whose models build into several schemas produces cubes
-  pointing at several schemas — see [Models in several schemas](#models-in-several-schemas).
-  On Databricks, the first segment is the catalog: the
-  value of the deployment's `CUBEJS_DB_DATABRICKS_CATALOG` environment variable,
-  or `hive_metastore` if it isn't set. On ClickHouse, cubes also yield
-  `schema.model`: on ClickHouse a schema *is* a database, so `CUBEJS_DB_NAME`
-  doesn't affect the generated `sql_table` (it still sets the connection's default
-  database).
-- **Each column becomes a dimension.** The dimension type is inferred from the
-  column's `data_type` where available, then — if
-  [Infer column types from dbt catalog](#infer-column-types-from-dbt-catalog) is
-  enabled — from the warehouse type in `catalog.json`, and otherwise from the column
-  name:
-
-  | Column type | Cube dimension type |
-  | --- | --- |
-  | `varchar`, `text`, `string`, `char`, and non-scalar types (`json`, `variant`, `array`, …) | `string` |
-  | `integer`, `int`, `bigint`, `smallint`, `decimal`, `numeric`, `number`, `float`, `double`, `real` | `number` |
-  | `date`, `datetime`, `timestamp`, `timestamptz`, `time` | `time` |
-  | `boolean`, `bool` | `boolean` |
-
-  Vendor spellings and parameters are normalized, so `NUMBER(38,0)`,
-  `character varying(256)`, `TIMESTAMP_NTZ(9)`, `INT64`, and `double precision` all map
-  as expected.
-
-- **Model and column descriptions** from your dbt project are carried over to the
-  cubes and dimensions.
-- **A `count` measure** is added to every cube.
-- **`total_<column>` sum measures** are added for numeric columns whose names suggest
-  an additive metric (names containing `amount`, `price`, `cost`, `total`, or `value`).
-- **Visibility** (`public`) comes from `meta.cube.public` in dbt, then from the
-  **Mark pulled cubes as public** option — see [Cube visibility](#cube-visibility).
-- **Primary keys** are detected from dbt `primary_key` constraints, then `unique` +
-  `not_null` tests, then column-name suffixes — see
-  [Primary key detection](#primary-key-detection).
-- **Joins between cubes** are generated from dbt `relationships` tests and
-  foreign-key constraints — so the generated data model is queryable across cubes out of
-  the box. The foreign-key column is on the "many" side, so every generated join is
-  `many_to_one` from the cube that owns it. A dbt relationship describes the reference
-  from the referencing side only, so nothing points back — enable **Also generate reverse
-  joins** to emit a `one_to_many` join back to the referencing cube too.
-
-Models named `metricflow_time_spine` and any non-model resources (sources, seeds,
-snapshots, etc.) are skipped.
-
-Each generated file begins with a header noting that it's auto-generated and
-recommending you don't edit it by hand — see
-[Build on top of the generated cubes](#build-on-top-of-the-generated-cubes) for
-how to customize them instead.
-
-## Build on top of the generated cubes
-
-Think of the resulting data model as **layered**. The generated cubes are the base
-layer, not the finished semantic layer:
-
-- **The base layer** — the cubes in the output path — is owned by the integration.
-  It mirrors your dbt project and is regenerated on every pull, so treat it as
-  read-only: any manual edits to these files are lost on the next sync.
-- **The customization layer** is everything you build on top: hand-written cubes
-  that [`extends`](/reference/data-modeling/cube#extends) the generated ones, and
-  [views](/reference/data-modeling/view) that shape what's exposed to consumers.
-  This layer lives outside the output path and survives every pull.
-
-Because `extends` merges your definitions into the generated cube, you can add
-measures, joins, segments, pre-aggregations, or access control without touching
-the generated files:
-
-```yaml
-cubes:
-  - name: orders
-    extends: dbt_orders
-
-    measures:
-      - name: average_order_value
-        sql: amount
-        type: avg
-```
-
-When your dbt project changes — a column is added, a description is updated — the
-next pull refreshes the base layer, and your customizations automatically apply on
-top of the updated cubes. dbt stays the source of truth for the physical model,
-while the semantics you add in Cube accumulate in a layer the sync never touches.
-
-## Re-running a pull
-
-Pulling again refreshes the cubes to match your current dbt project:
-
-- Files for models that **still exist** in dbt are **overwritten** with freshly
-  generated definitions.
-- Files directly in the output folder whose models are **no longer in the dbt
-  project** are **deleted**.
-- Files directly in the output folder that correspond to a model **still present** in
-  dbt are preserved — so a scoped pull (using a model selector or "Only pull marts")
-  will **not** delete the cubes for models outside that scope.
-- Files in **subfolders** of the output folder, and everywhere else in the repository,
-  are never touched — which is what lets [several dbt
-  projects](#multiple-dbt-projects) pull into folders of their own.
-
-Changing the **Output path** leaves the files in the old folder where they are; delete
-them yourself. Changing the **Name prefix** renames every generated file, so the next
-pull deletes the old files and writes new ones.
-
-<Warning>
-
-Because generated files are overwritten, manual edits to them are lost on the next
-pull. Keep customizations in a separate cube that `extends` the generated one — see
-[Build on top of the generated cubes](#build-on-top-of-the-generated-cubes).
-
-</Warning>
+To bring several dbt projects into one deployment, see
+[Multiple dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects).
 
 ## Push cubes to dbt
 
-<Warning>
-
-dbt push is currently in preview, and its behavior may still change. If you run into
-issues, reach out to the [Cube support team](/admin/account-billing/support).
-
-</Warning>
-
-**dbt push** is the reverse direction: it promotes a cube back into your dbt project as a
-reviewed pull request. A cube you built in Cube on an inline `sql:` becomes a dbt model —
-a `<model>.sql` plus a per-model `<model>.yml` properties file — validated by a real
-`dbt parse` in Cube's sandbox **before** the PR is opened, so the change arrives green.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/Xtq-8HZUdww"
-  title="Push Cube models to dbt — auto-generate dbt models & open a PR [Preview]"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-This closes the modeling loop: prototype fast in Cube, then harden the logic in dbt where
-it's materialized, tested, and owned by analytics engineering. Once the pull request
-merges, your existing [pull](#keep-cube-in-sync-automatically) picks the new model back up.
-
-### Before you push
-
-- **Write access to the dbt repository.** Pull only needs read access; push needs a PAT
-  with write scope, or an SSH deploy key registered with write access. Cube verifies this
-  without pushing anything (see below).
-- Push is **off by default** and enabled per deployment.
-
-### Enable push
-
-<Steps>
-
-<Step title="Open the dbt settings">
-
-Edit the **default data source** under **Settings → Data Sources**, expand the
-**dbt project** section, and find **Push to dbt**.
-
-</Step>
-
-<Step title="Turn push on and verify write access">
-
-Enable **push**, then click **Verify write access**. Cube checks that the stored
-credential can write to the repository — a `git-receive-pack` probe for a PAT, a
-`push --dry-run` for SSH — without creating any branch or commit.
-
-</Step>
-
-<Step title="Choose where models land and how they're delivered">
-
-| Setting | Description |
-| --- | --- |
-| **Models path** | Directory in the dbt project where generated model files are written. Defaults to `models/marts/cube/`. |
-| **Delivery mode** | **Open a pull request** (default) pushes to a `cube/dbt-push/*` branch and opens a PR/MR. **Commit directly to a branch** commits straight to a branch you name — validation still runs. |
-
-Then **Save dbt settings**.
-
-</Step>
-
-</Steps>
-
-### Push a cube
-
-<Steps>
-
-<Step title="Enter development mode">
-
-Open the deployment's **data model** page and enter **development mode** — push runs from a
-dev branch, like a manual pull.
-
-</Step>
-
-<Step title="Open the push dialog">
-
-Open the **Integrations** menu → **dbt** → **Push**, pick the cube to promote, and give the
-dbt model a name. Only cubes defined in YAML with an inline `sql:` are eligible; a cube
-backed only by `sql_table` (nothing to materialize) or defined in JavaScript/Python is
-reported as ineligible.
-
-</Step>
-
-<Step title="Review the preview">
-
-Cube shows the generated `<model>.sql` and `<model>.yml` in an editable preview, along with
-any conversion warnings. **What you see is what ships** — edit either file here if you need
-to.
-
-</Step>
-
-<Step title="Push">
-
-Confirm. Cube clones the repo, writes the files (**create-only** — it never overwrites an
-existing model and never force-pushes), and runs `dbt deps` + `dbt parse`. If parse fails,
-the push stops with dbt's own output and **no pull request is opened**. On success, a
-progress toast ends with a link to the pull request — or, for SSH or non-GitHub/GitLab
-hosts, a prefilled compare link to open it yourself.
-
-</Step>
-
-</Steps>
-
-### What gets pushed
-
-Each push creates exactly two new files:
-
-- **`<model>.sql`** — the cube's `sql:` wrapped in a CTE that projects one column per
-  dimension, so every column the properties file documents exists by construction. Table
-  references that match a [pulled](#what-gets-generated) dbt model are rewritten to
-  `{{ ref('<model>') }}`, making the generated model a first-class node in your dbt DAG.
-- **`<model>.yml`** — a per-model properties file: model and column descriptions,
-  `unique` + `not_null` tests on primary-key dimensions, `relationships` tests synthesized
-  from the cube's joins (only to targets that originated in dbt), and the cube's measures
-  preserved under `meta.cube.measures` for context.
-
-## Limitations
-
-- **Supported warehouses:** Snowflake, Amazon Redshift, PostgreSQL, Google
-  BigQuery, Databricks, Amazon Athena, and ClickHouse.
-- **Imports models, columns, and relationships only** — not dbt metrics, semantic
-  models, or exposures. Data tests aren't converted into anything either; `unique`,
-  `not_null`, and `relationships` tests are only read as evidence for
-  [primary keys](#primary-key-detection) and joins.
-- **Pull is one-directional** — dbt pull never writes back to your dbt repository.
-  Promoting cubes into dbt is the [dbt push](#push-cubes-to-dbt) direction (in preview).
-- **No model build** — a pull doesn't trigger a `dbt run`; it assumes your tables are
-  already built. An uploaded-manifest pull never connects to the warehouse. The only
-  Cube-side warehouse connection is the Git source's opt-in
-  [Infer column types from dbt catalog](#infer-column-types-from-dbt-catalog) option
-  (in preview), which runs `dbt docs generate` on Snowflake, Amazon Redshift,
-  PostgreSQL, and ClickHouse.
-- **One saved dbt integration per deployment.** The Git source, webhooks, and manual
-  pulls cover one dbt project. Further projects come in as uploaded manifests, each
-  into its own folder — see [Multiple dbt projects](#multiple-dbt-projects).
+To turn a cube into a dbt model and open a pull request with it, see
+[Push cubes to dbt](/docs/integrations/dbt/push).
 
 ## Troubleshooting
 
-<AccordionGroup>
+### The dbt menu items are disabled
 
-<Accordion title="The dbt menu item is greyed out">
+You're not in development mode. Enter it in the IDE, then open
+**Integrations → dbt** again.
 
-You're not in development mode. Enter dev mode on the data model page — a manual
-pull only runs against a dev branch.
+### The dialog says you can't pull from dbt or push to dbt here
 
-</Accordion>
+Pulling and pushing in the IDE need the **Manage deployments (account-wide)**
+permission. Ask an admin to give you the Admin or Developer role or, on the
+Enterprise plan, a custom role with this permission (see
+[Global permissions](/admin/users-and-permissions/custom-roles#global-permissions)).
 
-<Accordion title="The pull dialog says the database type is unsupported">
+### The pull dialog says the database type is unsupported
 
-Your deployment uses a database other than Snowflake, Amazon Redshift, PostgreSQL,
-Google BigQuery, Databricks, Amazon Athena, or ClickHouse. dbt pull isn't available
-for it.
+The deployment's default data source isn't one of the
+[supported warehouses](#prerequisites), so dbt pull isn't available for it.
 
-</Accordion>
+### The pull dialog says dbt isn't configured
 
-<Accordion title="The pull dialog says dbt isn't configured">
+The default data source has no dbt repository or target schema. Add them in the
+dbt project card (see
+[Connect your dbt repository](#connect-your-dbt-repository)); **Configure in data
+sources** in the dialog takes you there. Only users with the **Manage
+deployments (account-wide)** permission see this message.
 
-The dbt connection settings are missing or incomplete on the default data source. An
-account administrator can add them under **Settings → Data Sources** (see
-[Connect your dbt repository](#connect-your-dbt-repository)). If you're not an
-administrator, ask someone who manages the deployment to set it up.
+### Test connection fails
 
-</Accordion>
+The error names the cause:
 
-<Accordion title="Test connection fails">
+- **Authentication failed:** the token is invalid, expired or can't read the
+  repository, or the deploy key isn't registered on it. Create a new token with
+  read access, or add the public key from **Deploy key**.
+- **The git host rejected the deploy key:** add the current public key from
+  **Deploy key** to the repository. After **Regenerate SSH key**, the old key no
+  longer works.
+- **Repository not found:** check the URL. For a private repository, it can also
+  mean the credential can't see it.
+- **Branch not found:** the repository is reachable, but the branch in **Branch
+  (optional)** isn't there.
+- **Unsupported protocol, or not a Git repository:** use the repository's HTTPS
+  or SSH clone URL.
+- **Could not resolve host, or the host isn't reachable from Cube:** check the
+  URL. The Git host must be reachable from the internet.
 
-The message identifies the cause:
+### A pull fails
 
-- *Authentication failed* — the token is invalid, expired, or lacks read access to
-  the repository (for HTTPS), or the deploy key isn't registered on the repository
-  (for SSH). Generate a new read-scoped token, or register the public deploy key
-  shown in the settings card.
-- *Repository not found* — check the URL; for private repos this can also mean the
-  credential can't see the repo.
-- *Unsupported protocol* — use the repository's HTTPS or SSH clone URL.
-- *Host unreachable / could not resolve host* — check the URL; the host must be
-  reachable over the public internet.
-
-</Accordion>
-
-<Accordion title="A pull fails partway through">
-
-The error message describes what failed. For a sync you didn't start, expand it in
-[sync history](#review-sync-history) to see the failed step and the error text. Common
+The error says which step failed. For a sync you didn't start, open it in
+[sync history](#review-sync-history) to see the failed step and its error. Common
 causes:
 
-- The dbt project doesn't exist at the configured **Project path** (no
-  `dbt_project.yml` there).
-- A failure in the dbt project itself — the same failure you'd see running dbt
-  locally.
+- There's no `dbt_project.yml` at the **Project path**.
+- The dbt project itself fails to install or parse, as it would when you run dbt
+  locally. If `dbt deps` needs a token for a private package, pass it as an
+  [environment variable](/docs/integrations/dbt/pull-settings#pass-environment-variables-to-dbt).
 
-Transient failures are retried automatically; persistent errors fail with a message
-describing the problem.
+Cube retries transient failures on its own.
 
-</Accordion>
+### The pull reports that no dbt models matched
 
-<Accordion title='The pull reports "no dbt models matched"'>
+**Model selector** or **Only pull marts** excluded every model. The pull fails
+rather than generating nothing and deleting the existing cubes, and its error
+names the filters. Check the selector with `dbt ls --select <selector>` in your
+dbt project, then adjust it in the
+[pull settings](/docs/integrations/dbt/pull-settings).
 
-Your **Model selector** and/or **Only pull marts** filters excluded every model. The
-pull fails (rather than generating nothing and deleting files) and names the active
-filters. Adjust the selector/marts folder and try again. Confirm the selector with
-`dbt ls --select <your selector>` locally.
+### The pull succeeded, but queries return no data
 
-</Accordion>
+The generated cubes point at the tables your production dbt job builds; the pull
+doesn't build them. Check that the models are built, and compare the `sql_table`
+of a generated cube with where the table is in your warehouse. If the schema is
+wrong, see
+[A generated cube points at the wrong schema](/docs/integrations/dbt/generated-cubes#a-generated-cube-points-at-the-wrong-schema).
 
-<Accordion title="A webhook push doesn't trigger a sync">
+## Limitations
 
-Check that:
-
-- The webhook is registered on the **dbt repository** with the callback URL and
-  signing secret from the settings card.
-- The push targets the **branch** configured in the dbt settings — pushes to other
-  branches are ignored.
-- The delivery isn't a redelivery or a no-op ref change — those are de-duplicated
-  and skipped.
-
-</Accordion>
-
-<Accordion title="A webhook sync completed but has no review branch or email">
-
-[Skip unchanged webhook syncs](#skip-unchanged-webhook-syncs) may have found no changes.
-Check [sync history](#review-sync-history), or run
-`cube dbt history DEPLOYMENT_ID --trigger webhook`: an unchanged run has completed
-status and no branch. If no matching run appears, follow
-**A webhook push doesn't trigger a sync** above.
-
-</Accordion>
-
-<Accordion title="The pull succeeded but Playground returns no data">
-
-dbt pull generates cube definitions that point at each model's relation, but it
-doesn't build the tables. Make sure your production `dbt run` has materialized the
-models, and that the schema each generated cube names is where they actually landed.
-Open a generated `.yml` and compare its `sql_table` against your warehouse — if the
-schema is wrong, see *A generated cube points at the wrong table or schema* below.
-
-</Accordion>
-
-<Accordion title="A generated cube has no primary key, or the wrong one">
-
-- **No key at all** — the model has no `primary_key` constraint, no strict `unique` +
-  `not_null` pair, and no column matching the configured suffixes. Either declare the key
-  in dbt, or set **Primary key column suffixes** to your project's convention (e.g. `_sk`).
-- **A declared key was ignored** — a `primary_key` constraint is applied all-or-nothing.
-  If it names a column the model's `columns:` block doesn't document, the whole
-  declaration is skipped (rather than emitting a narrower, wrong grain) and the pull falls
-  back to the guessing tiers. Check that every column the constraint lists is also
-  documented under `columns:`.
-- **Wrong column** — declare the key in dbt and the pull will use it verbatim.
-
-Open the generated `.yml` to see what the pull decided: the key is whichever dimensions
-carry `primary_key: true`. See [Primary key detection](#primary-key-detection).
-
-</Accordion>
-
-<Accordion title="A query can't join two cubes in one direction">
-
-Joins generated from dbt follow the direction dbt declares them, and Cube's join graph is
-directed — so a query rooted at the referenced cube can't reach the cube that references
-it. Enable **Also generate reverse joins** in the pull settings and re-run the pull.
-
-</Accordion>
-
-<Accordion title="A generated cube points at the wrong table or schema">
-
-The `sql_table` is whatever dbt resolved for that model, so start by asking which
-schema dbt picked rather than which one you typed.
-
-**Every cube points at the same schema, and it's the value you put in dbt target
-schema.** Your project almost certainly overrides `generate_schema_name` and keys it
-on the environment (`{% if target.name == 'prod' %}`), while the pull ran under the
-default `dev` target — so every model took the macro's fallback branch. Set **dbt
-target** to your production target name and re-run the pull. See
-[Models in several schemas](#models-in-several-schemas).
-
-**Every cube points at `<dbt target schema>_<something>`.** That's dbt's *default*
-`generate_schema_name`, which appends a model's custom schema to the target schema.
-It's working as dbt documents. If you want the bare custom names, override the macro
-in your dbt project — Cube uses whatever your project resolves.
-
-**One cube is wrong, the rest are fine.** Check that model's own `+schema` /
-`+database` config in dbt.
-
-On Databricks, the catalog segment comes from the deployment's
-`CUBEJS_DB_DATABRICKS_CATALOG` environment variable and defaults to
-`hive_metastore`. If your models live in a Unity Catalog catalog, set
-`CUBEJS_DB_DATABRICKS_CATALOG` to that catalog so generated cubes point at it.
-
-</Accordion>
-
-</AccordionGroup>
+- A deployment has one dbt project connection. The Git source, webhooks and
+  manual pulls use that project; bring other projects in as manifest uploads
+  (see [Multiple dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)).

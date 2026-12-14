@@ -183,6 +183,7 @@
     ]
   },
   "skip": [
+    "SQL API: BTRIM filters with default and explicit spaces",
     "---------------------------------------",
     "SKIPPED FOR ALL                        ",
     "---------------------------------------",
@@ -204,6 +205,7 @@
     "querying BigECommerce: rolling window by 2 week",
     "querying BigECommerce: rolling window by 2 month",
     "querying BigECommerce: rolling window YTD (month)",
+    "querying BigECommerce: rolling window YTD with reversed date range",
     "querying BigECommerce: rolling window YTD (month + week)",
     "querying BigECommerce: rolling window YTD (month + week + no gran)",
     "querying BigECommerce: rolling window YTD (month + week + day)",
@@ -242,6 +244,7 @@
     "---------------------------------------",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByUnbounded",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing",
+    "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing with reversed date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading",
 
     "---------------------------------------",
@@ -276,10 +279,10 @@
     "filtering ECommerce: equals several whole numbers beyond double precision",
     "filtering ECommerce: gt a fractional number on a whole-number column",
     "filtering ECommerce: lt a whole number beyond INT64",
-    "filtering ECommerce: gte a number in exponent notation",
-    "filtering ECommerce: equals a whole number with leading zeros"
+    "filtering ECommerce: gte a number in exponent notation"
   ],
   "tesseractSkip": [
+    "SQL API: BTRIM filters with default and explicit spaces",
     "---------------------------------------",
     "SKIPPED FOR ALL                        ",
     "---------------------------------------",
@@ -301,6 +304,7 @@
     "querying BigECommerce: rolling window by 2 week",
     "querying BigECommerce: rolling window by 2 month",
     "querying BigECommerce: rolling window YTD (month)",
+    "querying BigECommerce: rolling window YTD with reversed date range",
     "querying BigECommerce: rolling window YTD (month + week)",
     "querying BigECommerce: rolling window YTD (month + week + no gran)",
     "querying BigECommerce: rolling window YTD (month + week + day)",
@@ -311,6 +315,7 @@
     "---------------------------------------",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByUnbounded",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing",
+    "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing with reversed date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading without date range",
 
@@ -362,7 +367,6 @@
     "filtering ECommerce: equals several whole numbers beyond double precision",
     "filtering ECommerce: gt a fractional number on a whole-number column",
     "filtering ECommerce: lt a whole number beyond INT64",
-    "filtering ECommerce: gte a number in exponent notation",
-    "filtering ECommerce: equals a whole number with leading zeros"
+    "filtering ECommerce: gte a number in exponent notation"
   ]
 }

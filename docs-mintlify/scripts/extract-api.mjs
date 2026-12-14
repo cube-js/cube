@@ -29,36 +29,8 @@
 // `yarn generate:open-api:spec-public`.
 import fs from 'fs';
 import path from 'path';
-import { pathToFileURL } from 'url';
 import yaml from 'js-yaml';
-
-// Page slugs in the intro table must be byte-identical to the routes Mintlify
-// generates for the OpenAPI pages, so borrow Mintlify's own slugifier instead of
-// approximating it: it drops apostrophes ("dashboard's" -> "dashboards") and
-// percent-encodes non-ASCII and "/" — a hand-rolled kebab-case would silently
-// emit 404 links. The subpath is not in @mintlify/common's `exports`, so import
-// it by file URL, and fail loudly rather than fall back to a guess.
-const SLUGIFY_PATH = path.join(
-  import.meta.dirname, '..', 'node_modules', '@mintlify', 'common', 'dist', 'slugify.js'
-);
-let mintSlugify;
-try {
-  ({ slugify: mintSlugify } = await import(pathToFileURL(SLUGIFY_PATH).href));
-} catch (err) {
-  console.error(
-    `Aborting: could not load Mintlify's slugifier from\n  ${SLUGIFY_PATH}\n` +
-      `(${err.message})\n\nRun \`yarn install\` in docs-mintlify. If the Mintlify CLI moved the\n` +
-      `file, update SLUGIFY_PATH — page links are only correct when they use Mintlify's own rules.`
-  );
-  process.exit(1);
-}
-
-// Upstream summaries arrive with typographic punctuation, which Mintlify would
-// percent-encode into the page slug (`branch’s` -> `branch%E2%80%99s`). Fold it
-// to ASCII so titles read the same and slugs stay legible.
-function normalizeTypography(s) {
-  return s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
-}
+import { normalizeTypography, operationHref } from './mintlify-slug.mjs';
 
 // Load docs-mintlify/.env (SRC_SPEC etc.) if present. A real env var or CLI arg
 // still wins, since loadEnvFile does not clobber already-set process.env keys.
@@ -119,11 +91,6 @@ function writeOrCheck(file, content) {
   console.log('Wrote', path.relative(ROOT, file));
 }
 
-// Mintlify's route slug for a tag group / operation page — its own slugifier, so
-// the intro-table links resolve to the generated pages (see SLUGIFY_PATH above).
-function kebab(s) {
-  return mintSlugify(normalizeTypography(String(s).trim()));
-}
 // Longest shared path prefix (by segment) across a tag's paths — the "Resource"
 // column value. Falls back to the single path when a tag has just one. A `/*`
 // suffix marks a prefix that is not itself one of the tag's paths, so the row
@@ -149,6 +116,12 @@ const RESOURCE_PATH_OVERRIDES = {
     display: `${SNOWFLAKE_RESOURCE_ROOT}{pulls,syncs}`,
     prefixes: [`${SNOWFLAKE_RESOURCE_ROOT}pulls`, `${SNOWFLAKE_RESOURCE_ROOT}syncs`],
   },
+};
+
+// The intro table links each tag to its first operation. These tags link to the
+// operation their guides link to instead, by summary.
+const LINK_SUMMARY_OVERRIDES = {
+  Automations: 'List automations',
 };
 
 // The v1 REST API, on both path families it is served under: /api/v1/… on the
@@ -215,24 +188,17 @@ const EXCLUDE_OPERATIONS = new Set([
   'POST /api/v1/embed/dashboard/{publicId}/app-launch',
   // Flag-gated settings token exchange for agent evaluations.
   'POST /api/v1/ai-engineer/settings/console-server-token',
-  // Automations: flag-gated, and every operation's own description says "This is
-  // currently in preview". Remove once the feature ships.
-  'GET /api/v1/deployments/{deploymentId}/automations',
-  'POST /api/v1/deployments/{deploymentId}/automations',
-  'GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}',
-  'GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs',
-  'GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook',
-  'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook',
-  'DELETE /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook',
-  'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook/regenerate-secret',
-  'GET /api/v1/deployments/{deploymentId}/automation-runs',
-  'GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}',
-  'GET /api/v1/deployments/{deploymentId}/automation-templates',
-  'GET /api/v1/deployments/{deploymentId}/automation-triggers',
-  'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs',
-  // Automation settings: flag-gated with the rest of automations (assertAutomationsEnabled).
-  'GET /api/v1/automation-settings',
-  'PUT /api/v1/automation-settings',
+  // Inbox: flag-gated (the tenant's useNotificationInbox). Remove once it ships.
+  'POST /api/v1/deployments/{deploymentId}/inbox',
+  // Named Databricks Metric View publication targets: their descriptions say
+  // "This is currently in preview". Remove once they ship.
+  'DELETE /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}',
+  'GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/targets',
+  // Snowflake Semantic View push preview and access test: their descriptions say
+  // "This is currently in preview". Remove once they ship.
+  'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews',
+  'GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-previews/{previewId}',
+  'POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-access-test',
 ]);
 
 // Cube-staff-only operations (provisioning real cloud infrastructure — Regions,
@@ -251,6 +217,13 @@ const EXCLUDE_OPERATIONS = new Set([
 // loosely) is the real safety net if this ever stops matching.
 const SUPER_ADMIN_ONLY_MARKER = 'Cube super admin only';
 
+// Preview APIs: cubejs-enterprise's @PreviewApi() decorator marks every operation of
+// a preview controller with this OpenAPI extension. The operations stay in the public
+// spec (clients are typed from it) but must not be published until they ship. They
+// are dropped before anything else is derived, so their paths, tags, nav groups,
+// intro rows and schemas no other operation references disappear with them.
+const PREVIEW_MARKER = 'x-cube-preview';
+
 // Explicit display names for tags whose auto-cleaned form would be unclear or
 // collide. Everything else is cleaned by cleanTag() below.
 const TAG_MAP = {
@@ -260,6 +233,7 @@ const TAG_MAP = {
   // the controller, and kept distinct from the same-named /api/v1 tags so the
   // intro table's "Resource" column stays a real common path prefix.
   'Deployments Build Public': 'Deployment Creation',
+  'Change Requests Build Public': 'Change Request Merging',
   'Uploads Public': 'Data Model Uploads',
   'Git Hub Deployment Public': 'GitHub Connection',
   // Auto-cleaning title-cases the controller name into "Open Api Spec".
@@ -272,7 +246,7 @@ const TAG_ORDER = [
   'Data Model', 'Data Model Uploads', 'GitHub', 'GitHub Connection', 'dbt Sync',
   'Databricks Metric View Publication', 'Databricks Metric View Integration',
   'Snowflake Semantic View Sync',
-  'Folders', 'Reports', 'External Documents', 'Workbooks', 'Workbook Promotions', 'Dashboard Exports', 'Notifications', 'Scheduled Tasks', 'Workspace', 'Agents', 'Metadata',
+  'Folders', 'Reports', 'External Documents', 'Workbooks', 'Workbook Promotions', 'Dashboard Exports', 'Notifications', 'Email', 'Automations', 'Automation Capabilities', 'Automation Run Files', 'Automation Settings', 'Change Requests', 'Change Request Merging', 'Scheduled Tasks', 'Workspace', 'Agents', 'Metadata',
   'Users', 'Users Admin', 'Groups', 'User Groups', 'API Keys', 'Roles',
   'User Attributes', 'User Attribute Values', 'Resource Policies', 'Tenant Settings',
   'OAuth Integrations', 'User OAuth Tokens', 'OIDC Token Configs',
@@ -367,7 +341,7 @@ const src = yaml.load(fs.readFileSync(SRC, 'utf8'));
 }
 
 // Fields of flag-gated or preview features stay out of the reference until the
-// feature ships. Remove each line once its feature ships.
+// feature ships, and legacy fields stay out for good. Remove a preview line once its feature ships.
 const DROPPED_PROPS = {
   AppConfigResponse: [
     'dashboardAppServingEnabled',
@@ -375,13 +349,44 @@ const DROPPED_PROPS = {
     'chartDownloadSettingsEnabled',
     'createChartFromBuilderEnabled',
   ],
-  Dashboard: ['useCustomTimeGranularities'],
+  // certifiedAt and certifiedByName feed an app's certified marker in exports; apps are flag-gated.
+  Dashboard: ['useCustomTimeGranularities', 'certifiedAt', 'certifiedByName'],
   DashboardAppManifest: ['template'],
   DashboardAppManifestInput: ['template'],
-  DashboardConfig: ['parameters'],
-  Workbook: ['parameters'],
   UserSettingsInput: ['notificationEmail'],
+  // Apps are flag-gated: the dashboard kind only tells a classic dashboard from an app.
+  EmbedDashboardBySlugResponse: ['kind'],
+  // Named Databricks Metric View publication targets and promotion are preview.
+  DatabricksMetricViewIntegrationResponse: ['targetName'],
+  DatabricksMetricViewIntegrationWithBuildsResponse: ['targetName'],
+  DatabricksMetricViewPublicationPreviewInput: ['target', 'targetNamePrefix'],
+  DatabricksMetricViewSyncRunResponse: ['targetName', 'promotedFromRunId', 'runtime', 'sourceSha256', 'accessPolicyMode'],
+  // The Databricks Metric View access_policy mode is part of the preview integration.
+  DatabricksMetricViewIntegrationConfigurationResponse: ['accessPolicyMode'],
+  SaveDatabricksMetricViewIntegrationInput: ['accessPolicyMode'],
+  DatabricksMetricViewSyncStartResponse: ['targetName'],
+  StartDatabricksMetricViewSyncInput: ['promoteFromRunId'],
+  // Legacy fields: generate-session accepts them for backward compatibility and ignores them.
+  GenerateSession: ['groupDefinitions', 'userAttributeDefinitions', 'roles', 'isEphemeral'],
+  // The offset-paged envelope of OFFSET_PAGED_LISTS, which upstream marks deprecated.
+  DeploymentsListResponse: ['data', 'pagination', 'count', 'totalCount'],
+  DeploymentEnvironmentsListResponse: ['data', 'pagination'],
+  DeploymentEnvironmentTokensListResponse: ['data', 'pagination'],
 };
+// Query and path parameters of preview features, by path fragment. Remove once they ship.
+const DROPPED_PARAMS = [
+  // Named Databricks Metric View publication targets.
+  { pathIncludes: '/databricks-metric-view-integrations/', name: 'target' },
+];
+// GET lists, keyed as the source spec keys them, that still serve offset/limit paging next to
+// `first`/`after`. Upstream calls offset paging deprecated, and their entries don't say which to
+// use, so the docs keep only the cursor parameters (see "Pagination" in introduction.mdx).
+const OFFSET_PAGED_LISTS = [
+  '/api/v1/deployments/',
+  '/api/v1/deployments/{deploymentId}/environments',
+  '/api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens',
+];
+const OFFSET_PARAMS = ['offset', 'limit'];
 {
   const sch = src.components.schemas;
   const dropProps = (name, props) => {
@@ -394,8 +399,51 @@ const DROPPED_PROPS = {
     if (Array.isArray(def.required)) def.required = def.required.filter((r) => !props.includes(r));
   };
   for (const [name, props] of Object.entries(DROPPED_PROPS)) dropProps(name, props);
-  for (const name of ['WorkbookParameter', 'WorkbookParameterType', 'DashboardParameter', 'DashboardParameterType', 'NotificationEmailUserSettingsInput']) {
+  for (const name of ['NotificationEmailUserSettingsInput', 'EmbedDashboardBySlugResponseKind']) {
     delete sch[name];
+  }
+  for (const name of Object.keys(sch)) {
+    if (/^Databricks.*AccessPolicyMode$|^SaveDatabricks.*AccessPolicyMode$/.test(name)) delete sch[name];
+  }
+  // The preview access_policy mode is named in the integration's PUT description too.
+  const accessPolicySentence = ' Only an admin can change `accessPolicyMode` (403 otherwise).';
+  let accessPolicyStripped = 0;
+  for (const ops of Object.values(src.paths)) {
+    for (const m of METHODS) {
+      if (typeof ops[m]?.description === 'string' && ops[m].description.includes(accessPolicySentence)) {
+        ops[m].description = ops[m].description.replace(accessPolicySentence, '');
+        accessPolicyStripped++;
+      }
+    }
+  }
+  if (!accessPolicyStripped) {
+    console.error('Aborting: the accessPolicyMode sentence matched no description (reworded upstream?)');
+    process.exit(1);
+  }
+  for (const { pathIncludes, name } of DROPPED_PARAMS) {
+    let dropped = 0;
+    for (const [key, ops] of Object.entries(src.paths)) {
+      if (!key.includes(pathIncludes)) continue;
+      for (const m of METHODS) {
+        if (!Array.isArray(ops[m]?.parameters)) continue;
+        const before = ops[m].parameters.length;
+        ops[m].parameters = ops[m].parameters.filter((param) => param.name !== name);
+        dropped += before - ops[m].parameters.length;
+      }
+    }
+    if (!dropped) {
+      console.error(`Aborting: DROPPED_PARAMS ${name} under ${pathIncludes} matched nothing (renamed upstream?)`);
+      process.exit(1);
+    }
+  }
+  for (const p of OFFSET_PAGED_LISTS) {
+    const op = src.paths[p]?.get;
+    const missing = OFFSET_PARAMS.filter((name) => !op?.parameters?.some((param) => param.name === name));
+    if (missing.length) {
+      console.error(`Aborting: OFFSET_PAGED_LISTS GET ${p} has no ${missing.join(', ')} (dropped upstream?)`);
+      process.exit(1);
+    }
+    op.parameters = op.parameters.filter((param) => !OFFSET_PARAMS.includes(param.name));
   }
   if (Array.isArray(sch.CreateDeploymentInputStarterProject?.enum)) {
     sch.CreateDeploymentInputStarterProject.enum = sch.CreateDeploymentInputStarterProject.enum.filter((v) => v !== 'demo');
@@ -409,12 +457,285 @@ const DROPPED_PROPS = {
   }
   const stripProse = (text) =>
     text
+      .replace(/others' get `404`/g, 'others get `404`')
       .replace(/\s*`starterProject: demo` starts it on the sample e-commerce project instead, connected\s+and\s+ready\./, '')
-      .replace(/`sheets`, `memory` and `notificationEmail` merge field-by-field/, '`sheets` and `memory` merge field-by-field');
+      .replace(/`sheets`, `memory` and `notificationEmail` merge field-by-field/, '`sheets` and `memory` merge field-by-field')
+      .replace(/\s*Pass\s+`target`\s+to\s+create\s+or\s+update\s+another\s+named\s+publication\s+target[^.]*\./, '')
+      .replace(/for\s+one\s+publication\s+target\s+of\s+this\s+datasource/, 'for this datasource')
+      .replace(/One\s+run\s+per\s+target\s+at\s+a\s+time;\s+a\s+second\s+start\s+while\s+one\s+is\s+active\s+returns\s+409\.\s+`target`\s+picks[^.]*\./, 'One run per integration at a time; a second start while one is active returns 409.')
+      .replace(/\s*Any\s+target\s+of\s+the\s+datasource\s+answers,\s+so\s+no\s+`target`\s+is\s+needed\./, '')
+      .replace(/`publicId`,\s+title\s+and\s+`kind`\s+\(`CLASSIC`\s+or\s+`APP`\)/, '`publicId` and title');
   for (const ops of Object.values(src.paths)) {
     for (const m of METHODS) {
       if (typeof ops[m]?.description === 'string') ops[m].description = stripProse(ops[m].description);
     }
+  }
+  // Schema property descriptions to reword. The email schemas double as the AI agent's tool
+  // docs, so upstream words them as instructions to the agent ("tell the user"); reword them
+  // for an API caller.
+  const PROP_PROSE = [
+    ['AgentEmailRequest', 'groups', /Always\s+tell\s+the\s+user\s+about\s+anyone\s+in\s+`skipped`\./,
+      'Members not sent to are listed in `skipped`.'],
+    ['AgentEmailResponse', 'queued', /:\s*do\s+not\s+say\s+it\s+was\s+delivered\./, '. Delivery is not yet confirmed.'],
+    ['AgentEmailResponse', 'skipped', /\s*Tell\s+the\s+user;\s+never\s+resend\s+to\s+a\s+listed\s+group\./, ''],
+    ['AgentEmailSkipped', 'reason', /\s*Retry\s+only\s+failed\s+emails;\s+for\s+a\s+group,\s+tell\s+the\s+user\s+how\s+many\s+members\s+were\s+missed\s+and\s+never\s+resend\s+to\s+the\s+group\./,
+      ' To retry, resend only to the listed `email` entries. For a group, `count` is how many members were missed; resending to the group emails every member again.'],
+    ['AgentEmailSkipped', 'reason', /`deliveryFailed`:\s+that\s+copy\s+failed\s+and\s+the\s+rest\s+went\s+out\./,
+      '`deliveryFailed`: sending to this `email`, or to `count` members of this `group`, failed; the other copies went out.'],
+    // `embedTenantName` isn't required: see the generate-session entry in OP_PROSE.
+    ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
+      'GenerateSession', prop, /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`\./, 'Requires `creatorMode: true`.',
+    ]),
+  ];
+  for (const [name, prop, re, repl] of PROP_PROSE) {
+    const p = sch[name]?.properties?.[prop];
+    if (typeof p?.description !== 'string' || !re.test(p.description)) {
+      console.error(`Aborting: PROP_PROSE ${name}.${prop} matched nothing (reworded upstream?)`);
+      process.exit(1);
+    }
+    p.description = p.description.replace(re, repl);
+  }
+  // Operation descriptions to complete with rules stated only on the docs pages.
+  const OP_PROSE = [
+    // Scheduled is sunset: the refused operations replace their success-path prose
+    // instead of prefixing it, so no entry describes both the refusal and the old
+    // behaviour.
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post', /^Saves a prompt[\s\S]*$/,
+      'Scheduled tasks can no longer be created, so this operation returns `403`. Create an [automation](/docs/explore-analyze/automations/create) instead.'],
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}', 'put', /^Changes the fields sent[\s\S]*$/,
+      'Scheduled tasks can no longer be edited. Send `{"isEnabled": false}` to pause the task; any other body returns `403`. A paused task can\'t be resumed. Only the creator, an admin or a role granting `ScheduledTasksManage` on the deployment may pause it (`403` otherwise).'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries', 'post', /^In preview: ask Cube support to enable it\. Writes a report[\s\S]*$/,
+      'Report deliveries can no longer be created, so this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create) to create a delivery.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}', 'put', /^In preview: ask Cube support to enable it\. Omitted fields stay[\s\S]*$/,
+      'Report deliveries can no longer be edited or transferred, so this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a replacement.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}/pause', 'post', /Its\s+schedule stops firing until it is resumed;\s+a/,
+      'Its schedule stops firing, and the delivery can\'t be resumed. A'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume', 'post', /^In preview: ask Cube support to enable it\. Its schedule fires again[\s\S]*$/,
+      'Report deliveries can no longer be resumed, so this operation returns `403`. Use [Automations](/docs/explore-analyze/automations/create) to configure a replacement.'],
+    ['/api/v1/deployments/{deploymentId}/notifications', 'post', /Creates a scheduled notification[\s\S]*$/,
+      'Scheduled notifications can no longer be created, so this operation returns `403`. Create an [automation](/docs/explore-analyze/automations/create) instead.'],
+    ['/api/v1/deployments/{deploymentId}/notifications/{id}', 'put', /Updates a notification’s schedule definition[\s\S]*?(?=Returns `404` if the notification is not part of this deployment\.$)/,
+      'Scheduled notifications can no longer be edited. Send `{"isEnabled": false}` to pause the notification; any other body returns `403`. A paused notification can\'t be resumed. '],
+    ['/api/v1/deployments/{deploymentId}/notifications/{id}/recipients', 'post', /Subscribes one or more recipients[\s\S]*$/,
+      'Recipients can no longer be added to a scheduled notification, so this operation returns `403`.'],
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/pause', 'post', /Stops its schedule, events and webhook from starting runs; Run now still\s+works\./,
+      'Stops schedule, event, and webhook runs. **Run now** in Cube still works. The Platform API returns `409` if you request a run while the automation is paused.'],
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'get', / Runs of every\s+automation the caller sees\./, ''],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}', 'get', /`404` if the caller cannot see\s+its automation\. Only the automation's owner, admins and roles granting `AutomationsManage`\s+on the deployment;/,
+      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read the run;"],
+    ...['/change-requests', '/change-requests/count'].map((suffix) => [
+      `/api/v1/deployments/{deploymentId}${suffix}`, 'get',
+      /Only requests of\s+automations the caller owns, or every one for admins and roles granting\s+`AutomationsManage` on the deployment; others get `404`\./,
+      'Results include only requests for automations the caller owns. Admins and roles granting `AutomationsManage` see every request in the deployment.',
+    ]),
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post', / Only the automation's owner, an admin or a\s+role granting `AutomationsManage` on the deployment may do this; others\s+get `403`\./, ''],
+    ['/api/v1/deployments/{deploymentId}/automation-capabilities', 'get', /A run acts with its owner's\s+access, so this answers for the caller\./,
+      "The result describes capabilities for runs using the caller's access."],
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}', 'patch', /automation because runs act with the owner's access\./,
+      "automation. Schedule, event, and webhook runs use the owner's access."],
+    ['/api/v1/deployments/{deploymentId}/dashboard-exports', 'post', /omit\s+them\s+and\s+the\s+dashboard's\s+published\s+defaults\s+apply/,
+      "omit them and the dashboard's published defaults apply, or the draft's for a `workbookId` export"],
+    ['/api/v1/email', 'post', /Your\s+email\s+permissions\s+determine\s+who\s+you\s+can\s+send\s+to\./,
+      'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
+    // Deletion cascades from a thread root to its replies, so a deleted comment never comes back.
+    ['/api/v1/embed/dashboard/{publicId}/comments', 'get', /A comment whose author deleted it is returned with an empty `body` and `removedAt` set, so a thread keeps its shape and the\s+surviving replies stay readable\./,
+      "Deleted comments aren't returned: deleting a reply removes it from its thread's `replies`, and deleting a thread root removes the whole thread."],
+    ['/api/v1/embed/dashboard/{publicId}/comments/{commentId}/resolve', 'post', /\s*A thread whose root was deleted while replies survive is still resolvable, or it would sit in the\s+unresolved list forever\./, ''],
+    // Threads are listed by when they started, so the marker a deleted reply re-derives doesn't move them.
+    ['/api/v1/embed/dashboard/{publicId}/comments/{commentId}', 'delete', /\s*Deleting\s+a\s+reply\s+re-derives\s+its\s+thread's\s+last-activity\s+marker,\s+so\s+the\s+thread\s+does\s+not\s+keep\s+its\s+position\s+on\s+the\s+strength\s+of\s+a\s+message\s+that\s+is\s+gone\./, ''],
+    // Without `embedTenantName`, a session uses the default embed tenant, which takes tenant groups too.
+    ['/api/v1/embed/generate-session', 'post', /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`;/, 'Requires `creatorMode: true`;'],
+    // An enabled staging environment still suspends when idle.
+    ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /keeps its staging environment always active and accessible at/,
+      'lets its staging environment answer queries at any time at'],
+    ['/api/v1/deployments/{deploymentId}/folders', 'get', /A\s+folder\s+is\s+visible\s+when\s+the\s+user\s+owns\s+it,\s+has\s+been\s+granted\s+access\s+to\s+it\s+directly,\s+or\s+has\s+access\s+to\s+something\s+inside\s+it\s+\(a\s+sub-folder,\s+workbook,\s+or\s+dashboard\),\s+in\s+which\s+case\s+the\s+ancestor\s+folders\s+are\s+surfaced\s+as\s+navigation\./,
+      "A folder is visible when the user has been granted access to it or to a folder above it, created it or a folder above or inside it, or has been granted access to something inside it (a sub-folder, workbook, exploration, or dashboard), in which case the ancestor folders are surfaced as navigation. A workbook, exploration, or dashboard the user owns but hasn't been granted access to doesn't surface the folders above it."],
+  ];
+  for (const [p, m, re, repl] of OP_PROSE) {
+    const op = src.paths[p]?.[m];
+    if (typeof op?.description !== 'string' || !re.test(op.description)) {
+      console.error(`Aborting: OP_PROSE ${m.toUpperCase()} ${p} matched nothing (reworded upstream?)`);
+      process.exit(1);
+    }
+    op.description = op.description.replace(re, repl);
+  }
+  // Facts upstream lacks: appended to an operation, property or parameter description.
+  // Each aborts when its target is gone or upstream already states one of its sentences;
+  // then drop it.
+  const OP_APPEND = [
+    // The source spec keeps this path's trailing slash.
+    ['/api/v1/deployments/', 'get', 'Lists the deployments you can access.'],
+    ['/api/v1/deployments/{deploymentId}/environments', 'get',
+      'Lists the environments of a deployment: production, the staging environment of each shared branch that has one enabled, and your own development environment. Pass `type` to list one kind.'],
+    ['/api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens', 'post',
+      "Creates a JWT for querying the environment through its [REST (JSON) API](/reference/core-data-apis/rest-api), e.g., a branch's staging environment from CI. Take the environment's `id` from [Get deployment environments](/api-reference/environments/get-deployment-environments). The token carries the security context only if you can edit the deployment, as [Query an environment from a script](/admin/deployment/environments#query-an-environment-from-a-script) explains."],
+    ['/api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens', 'get',
+      "Lists the tokens you created for the environment that haven't expired yet."],
+    ...[
+      'Creates a JWT for the [Metadata API](/reference/core-data-apis/rest-api/reference#metadata-api), for integrations such as data catalogs and lineage tools that read the data model but don\'t query data. The token always carries the `meta` scope, which reads metadata but can\'t query data through the [REST (JSON) API](/reference/core-data-apis/rest-api).',
+      'The `security_context` selects the compiled data model under your multi-tenancy configuration, and [data access policies](/docs/data-modeling/data-access-policies) evaluate it to decide which members are visible. The token carries it only if you can edit the deployment.',
+      'To also read [private cubes, views, and members](/reference/core-data-apis/rest-api/reference#private-cubes-and-members) and call [model export](/reference/core-data-apis/rest-api/reference#model-export), pass `"scopes": ["meta-private"]`. The scope is granted to admins and, on an account that enforces [roles and permissions](/admin/users-and-permissions/roles-and-permissions), to users with the **View data model** permission on the deployment. For anyone else it is left out rather than refused, so check `scopes` in the response. Any other scope you request is ignored.',
+      "With an [API key](/admin/account-billing/api-keys), the token is issued for the key's owner. So a personal key gets `meta-private` only if its owner has **View data model** on the deployment, and data access policies hide from the token whatever they hide from that user. The key must be scoped to this deployment or to all deployments. A dedicated user for the integration keeps what the catalog sees independent of any one person's access.",
+    ].map((p) => ['/api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync', 'post', p]),
+    ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put',
+      'An enabled staging environment still suspends after 10 minutes without requests and resumes on the next one.'],
+    ['/api/v1/audit-logs/export', 'get',
+      'Use it to keep [audit log](/admin/monitoring/audit-log) events for compliance reviews or to send them to a SIEM tool. An API key [limited to specific endpoints](/admin/account-billing/api-keys#endpoint-scope) must include this one. For a SIEM integration, use a key limited to this endpoint only.'],
+    ['/api/v1/deployments/{deploymentId}/dashboard-exports', 'post',
+      "Passing none of `dashboardId`, `dashboardPublicId` and `workbookId`, or more than one, returns `400`. A print version larger than the export size limit ends `failed`, with an `error` that asks you to narrow the dashboard's filters."],
+    ['/api/v1/deployments/{deploymentId}/dashboard-exports', 'post',
+      'Use `renderAs` for scheduled per-recipient reports: one API key produces a file scoped to each person, in either layout.'],
+    ['/api/v1/embed/generate-session', 'post',
+      'With `internalId`, the Cube user\'s own groups, attributes and permissions apply. Then `groups`, `tenantGroups`, `tenantGroupDefinitions` and `userAttributes` must be empty or omitted, and `securityContext`, `userProfile` and `embedTenantProfile` must be omitted.'],
+    ['/api/v1/embed/generate-session', 'post', [
+      'Errors:',
+      '',
+      '- `400`: `deploymentId` is missing; both or neither of `externalId` and `internalId` are passed; `externalId` isn\'t lowercase and trimmed; a field isn\'t allowed with `internalId`; or the branch isn\'t being served.',
+      '- `400`: a name in `groups`, `tenantGroups` or `userAttributes` doesn\'t exist, or a value doesn\'t match its attribute\'s type.',
+      '- `400`: `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`; a name is passed twice in `userAttributes` or `tenantGroupDefinitions`; a group definition\'s name starts with `system:`; or `embedTenantName` doesn\'t match its pattern.',
+      '- `400`: a switch in `settings` is neither `true`, `false` nor `null`.',
+      '- `401`: the API key is missing or invalid.',
+      '- `403`: embedding isn\'t enabled for your account; the API key doesn\'t belong to an admin, is scoped to deployments that don\'t include `deploymentId`, or is limited to endpoints that don\'t include this one; or `creatorMode` is `true` and Creator Mode isn\'t activated for your account.',
+      '- `404`: `branchName` isn\'t a branch of the deployment, no Cube user has the `internalId` username, or `publicDashboardId` names no dashboard.',
+      '- `429`: the embed tenant reached its limit of 50,000 external users.',
+    ].join('\n')],
+    ['/api/v1/embed/dashboard/{publicId}/comments', 'get',
+      "Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`: on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come back empty while matching threads sit on later pages. A thread carries all of its replies, so keep `first` modest where threads run long."],
+  ];
+  const PROP_DESCRIBE = [
+    ['CreateDeploymentEnvironmentTokenInput', 'security_context', '[Security context](/docs/data-modeling/access-control/context) to sign into the token.'],
+    ['CreateDeploymentEnvironmentTokenInput', 'expires_in', 'Token lifetime in seconds, at most `3600`. Defaults to `3600`.'],
+    ['SetBranchStagingEnvironmentRequest', 'enabled', "`true` enables the branch's staging environment, `false` disables it."],
+    ['SetBranchStagingEnvironmentRequest', 'branchName', 'Name of the branch. Pass `branchName` or `branchId`.'],
+    ['SetBranchStagingEnvironmentRequest', 'branchId', 'ID of the branch, as `GET /build/api/v1/deployments/{deploymentId}/branches` returns it. Pass `branchName` or `branchId`.'],
+    ['UpdateDeploymentInput', 'releaseChannelVersion', 'A version that `GET /api/v1/deployments/{deploymentId}/versions` lists, as `1.7.20`, `v1.7.20` or `cubejs/cube:v1.7.20`.'],
+    ['GenerateSession', 'deploymentId', 'ID of the deployment the session grants access to.'],
+    ['GenerateSession', 'externalId', 'Stable ID of the user in your application. The first session for an `externalId` creates an embed user, and later sessions update it. Pass either `externalId` or `internalId`. Must be lowercase, with no leading or trailing spaces.'],
+    ['GenerateSession', 'internalId', "Username of an existing Cube user, to embed content with that user's own permissions. Pass either `externalId` or `internalId`."],
+    ['GenerateSession', 'email', 'Email of the embed user, saved when the user is created. Used only with `externalId`.'],
+    ['GenerateSession', 'userProfile', 'Display name and picture of the embed user. See [User profile](/reference/embed-apis/generate-session#user-profile).'],
+    ['GenerateSession', 'embedTenantName', 'Embed tenant the user belongs to. Omit it to use the default embed tenant, named after your account.'],
+    ['GenerateSession', 'embedTenantProfile', 'A readable `displayName` for the embed tenant, shown in the admin UI. Omit it to keep the saved one.'],
+    ['GenerateSession', 'creatorMode', '`true` creates a [Creator Mode](/embedding/iframe/creator-mode) session, in which the user can build their own workbooks and dashboards. Creator Mode must be activated for your account: reach out to the [Cube support team](/admin/account-billing/support).'],
+    ['GenerateSession', 'userAttributes', 'Attribute values for row-level security. See [User attributes](/reference/embed-apis/generate-session#user-attributes).'],
+    ['GenerateSession', 'securityContext', "Security context for the user's Cube queries. It's saved on the user: an object replaces the saved one, `{}` clears it, and omitting the field keeps it."],
+    ['GenerateSession', 'embedTheme', 'Colors of the AI chat. Cube keeps them for the user until the next Generate Session call for that user. A call without `embedTheme` resets them to the defaults. See [Set AI chat colors for a user](/embedding/iframe/customization#app-customization).'],
+    ['GenerateSession', 'publicDashboardId', '`publicId` of a dashboard, the one its [embed URL](/embedding/iframe/dashboards) carries. The session grants the embed user read access to that dashboard only. Omit it to grant read access to every dashboard. Grants add up and are never taken back: once any session for an `externalId` omits it, that embed user can read every dashboard. Used only with `externalId`.'],
+    ['GenerateSessionResponse', 'sessionId', 'Single-use session ID, valid for 5 minutes. Pass it to the embed, or exchange it for an embed token.'],
+    ['EmbedDashboardComment', 'id', 'ID of the comment. Pass it as `commentId`.'],
+    ['EmbedDashboardComment', 'dashboardId', "The dashboard's `publicId`."],
+    ['EmbedDashboardComment', 'userId', "ID of the author's embed user, not of a Cube user: the two are numbered independently. Resolve it with the list of mentionable users. `null` once that embed user is deleted, since the comment outlives them."],
+    ['EmbedDashboardComment', 'body', 'Comment text, up to 10,000 characters, stored and returned verbatim.'],
+    ['EmbedDashboardComment', 'editedAt', 'When the author last edited the comment, or `null` if never.'],
+    ['EmbedDashboardComment', 'removedAt', "`null` or absent: deleted comments aren't returned."],
+    ['EmbedDashboardComment', 'createdAt', 'When the comment was posted.'],
+    ['EmbedDashboardComment', 'isOwn', 'Whether the calling embed user wrote the comment. Use it to decide which controls to render.'],
+    ['EmbedDashboardCommentThread', 'root', "The thread's first comment."],
+    ['EmbedDashboardCommentThread', 'replies', 'Replies to the root, oldest first.'],
+    ['EmbedDashboardCommentThread', 'resolvedAt', 'When the thread was resolved. `null` or absent while it is open, so test with `== null`.'],
+    ['EmbedDashboardCommentThread', 'resolvedBy', 'ID of the embed user who resolved the thread. `null` or absent while it is open.'],
+    ['EmbedMentionableUser', 'id', "ID of the embed user, matching `userId` on a comment."],
+    ['CreateEmbedDashboardCommentBody', 'parentId', 'ID of the thread root to reply to. Omit it to start a thread.'],
+    ['SetEmbedDashboardCommentResolvedBody', 'resolved', '`true` resolves the thread, `false` re-opens it.'],
+  ];
+  const PARAM_DESCRIBE = [
+    ...['/api/v1/embed/dashboard/{publicId}/comments', '/api/v1/embed/dashboard/{publicId}/comments/mentionable-users'].flatMap((p) => [
+      [p, 'get', 'first', 'Page size. Defaults to `100`. A larger value than `200` returns 200 items.'],
+      [p, 'get', 'after', "The previous page's `pageInfo.endCursor`."],
+    ]),
+    ['/api/v1/embed/dashboard/{publicId}/comments', 'get', 'includeResolved', '`true` returns resolved threads as well as open ones.'],
+    ['/api/v1/embed/dashboard/{publicId}/comments', 'get', 'resolvedOnly', '`true` returns only resolved threads. Takes precedence over `includeResolved`.'],
+    ['/api/v1/embed/dashboard/{publicId}/comments/mentionable-users', 'get', 'search', 'Case-insensitive match on the username or email.'],
+  ];
+  // Operations specced as `200` that return `204 No Content`.
+  const NO_CONTENT_OPS = [
+    ['/api/v1/embed/dashboard/{publicId}/comments/{commentId}', 'delete', 'Comment deleted.'],
+  ];
+  const norm = (s) => s.replace(/\s+/g, ' ');
+  const addText = (node, text, where, sep = ' ') => {
+    // A nullable field keeps its description on the non-null `oneOf` branch until it is hoisted.
+    const branch = node.oneOf?.find((b) => b.type !== 'null' && typeof b.description === 'string');
+    const current = node.description ?? branch?.description;
+    const dup = typeof current === 'string' && text.split(/(?<=\.)\s+/).find((s) => norm(current).includes(norm(s)));
+    if (dup) {
+      console.error(`Aborting: ${where} already says "${dup}" upstream; drop the addition.`);
+      process.exit(1);
+    }
+    // Move the branch's text up only when it is the one extended, so a second upstream text survives.
+    if (node.description === undefined && branch) delete branch.description;
+    node.description = current ? `${current}${sep}${text}` : text;
+  };
+  for (const [p, m, text] of OP_APPEND) {
+    const op = src.paths[p]?.[m];
+    if (!op) {
+      console.error(`Aborting: OP_APPEND ${m.toUpperCase()} ${p} not found (renamed upstream?)`);
+      process.exit(1);
+    }
+    addText(op, text, `OP_APPEND ${m.toUpperCase()} ${p}`, '\n\n');
+  }
+  for (const [name, prop, text] of PROP_DESCRIBE) {
+    const node = sch[name]?.properties?.[prop];
+    if (!node) {
+      console.error(`Aborting: PROP_DESCRIBE ${name}.${prop} not found (renamed upstream?)`);
+      process.exit(1);
+    }
+    addText(node, text, `PROP_DESCRIBE ${name}.${prop}`);
+  }
+  for (const [p, m, name, text] of PARAM_DESCRIBE) {
+    const param = src.paths[p]?.[m]?.parameters?.find((x) => x.name === name);
+    if (!param) {
+      console.error(`Aborting: PARAM_DESCRIBE ${m.toUpperCase()} ${p} ${name} not found (renamed upstream?)`);
+      process.exit(1);
+    }
+    addText(param, text, `PARAM_DESCRIBE ${m.toUpperCase()} ${p} ${name}`);
+  }
+  for (const [p, m, description] of NO_CONTENT_OPS) {
+    const op = src.paths[p]?.[m];
+    if (!op?.responses?.['200'] || op.responses['204']) {
+      console.error(`Aborting: NO_CONTENT_OPS ${m.toUpperCase()} ${p} has no 200 or already has a 204 (fixed upstream?)`);
+      process.exit(1);
+    }
+    delete op.responses['200'];
+    op.responses['204'] = { description };
+  }
+  // The same refused Scheduled operations, past their prose. Their request fields and
+  // success responses describe the old behaviour (`true` resumes, the created task...),
+  // so an operation refusing every call publishes no body and only its `403`, and a
+  // pause-only update accepts just `{"isEnabled": false}`.
+  const REFUSED_OPS = [
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post', 'Scheduled tasks can no longer be created.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries', 'post', 'Report deliveries can no longer be created.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}', 'put', 'Report deliveries can no longer be edited or transferred.'],
+    ['/api/v1/deployments/{deploymentId}/report-deliveries/{id}/resume', 'post', 'Report deliveries can no longer be resumed.'],
+    ['/api/v1/deployments/{deploymentId}/notifications', 'post', 'Scheduled notifications can no longer be created.'],
+    ['/api/v1/deployments/{deploymentId}/notifications/{id}/recipients', 'post', 'Recipients can no longer be added to a scheduled notification.'],
+  ];
+  for (const [p, m, refusal] of REFUSED_OPS) {
+    const op = src.paths[p]?.[m];
+    if (!op?.responses?.['200']) {
+      console.error(`Aborting: REFUSED_OPS ${m.toUpperCase()} ${p} has no 200 response (changed upstream?)`);
+      process.exit(1);
+    }
+    delete op.requestBody;
+    op.deprecated = true;
+    op.responses = { 403: { description: refusal } };
+  }
+  for (const [name, noun] of [['UpdateScheduledTaskInput', 'task'], ['UpdateNotificationInput', 'notification']]) {
+    if (!sch[name]?.properties?.isEnabled) {
+      console.error(`Aborting: ${name}.isEnabled not found (renamed upstream?)`);
+      process.exit(1);
+    }
+    sch[name] = {
+      properties: {
+        isEnabled: {
+          type: 'boolean',
+          enum: [false],
+          description: `Send \`false\` to pause the ${noun}. Any other body returns \`403\`, and a paused ${noun} can't be resumed.`,
+        },
+      },
+      required: ['isEnabled'],
+      type: 'object',
+    };
   }
 }
 
@@ -425,6 +746,7 @@ const paths = {};
 const operationIds = new Map();
 const matchedExcludes = new Set();
 let autoExcludedCount = 0;
+let previewExcludedCount = 0;
 for (const [key, val] of Object.entries(src.paths)) {
   if (!INCLUDE_PREFIXES.some((prefix) => key.startsWith(prefix))) continue;
   let newKey = key.length > 1 ? key.replace(/\/$/, '') : key; // drop trailing slash
@@ -444,6 +766,13 @@ for (const [key, val] of Object.entries(src.paths)) {
       delete val[m];
       continue;
     }
+    // Drop preview operations — see PREVIEW_MARKER above.
+    if (val[m][PREVIEW_MARKER] === true) {
+      previewExcludedCount++;
+      delete val[m];
+      continue;
+    }
+    delete val[m][PREVIEW_MARKER];
     kept++;
     if (Array.isArray(val[m].tags)) {
       val[m].tags = val[m].tags.map(cleanTag);
@@ -638,32 +967,6 @@ function hoistNullableMeta(node) {
   }
   for (const v of Object.values(node)) hoistNullableMeta(v);
 }
-// Per-user OIDC subjects (`subjectType`, the `{user_*}` sub placeholders) are
-// gated behind the `useUserOidcTokens` tenant flag, not generally available.
-// Strip them from the generated schemas. Remove once the feature ships.
-{
-  for (const [name, def] of Object.entries(schemas)) {
-    if (/SubjectType$/.test(name) && Array.isArray(def.enum) && def.enum.includes('user')) {
-      delete schemas[name];
-      continue;
-    }
-    delete def.properties?.subjectType;
-    if (Array.isArray(def.required)) def.required = def.required.filter((r) => r !== 'subjectType');
-    for (const alt of def.properties?.subFormat?.oneOf ?? []) {
-      if (typeof alt.pattern === 'string') {
-        alt.pattern = alt.pattern.replace('|user_email|username|user_id', '').replace('.@+', '');
-      }
-    }
-  }
-}
-
-// Fail closed: abort if the flagged OIDC fields survive (upstream pattern changed)
-// or a `$ref` to a deleted `*SubjectType` schema is left dangling.
-if (/subjectType|SubjectType|user_email|\{user_|\.@\+/.test(JSON.stringify({ paths, schemas }))) {
-  console.error('Aborting: per-user OIDC fields survived stripping (did the upstream spec change?)');
-  process.exit(1);
-}
-
 // Fail closed: abort if a flag-gated field stripped above survives (upstream
 // renamed or reworded it).
 {
@@ -671,9 +974,19 @@ if (/subjectType|SubjectType|user_email|\{user_|\.@\+/.test(JSON.stringify({ pat
   const leaked = [
     /starterProject: demo|`demo`:/,
     /dashboardAppServingEnabled|customTimeGranularitiesEnabled|chartDownloadSettingsEnabled|createChartFromBuilderEnabled|useCustomTimeGranularities/,
-    /WorkbookParameter|DashboardParameter|notificationEmail|NotificationEmailUserSettingsInput/,
+    /notificationEmail|NotificationEmailUserSettingsInput/,
+    /named publication target|publication target of this datasource|One run per target|`target` picks|no `target` is needed|`CLASSIC` or `APP`/,
+    /promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
   ].filter((re) => re.test(json));
   if (schemas.CreateDeploymentInputStarterProject?.enum?.includes('demo')) leaked.push('CreateDeploymentInputStarterProject: demo');
+  for (const { pathIncludes, name } of DROPPED_PARAMS) {
+    for (const [p, ops] of Object.entries(paths)) {
+      if (!p.includes(pathIncludes)) continue;
+      for (const m of METHODS) {
+        if (ops[m]?.parameters?.some((param) => param.name === name)) leaked.push(`${m.toUpperCase()} ${p}: ${name}`);
+      }
+    }
+  }
   for (const [name, props] of Object.entries(DROPPED_PROPS)) {
     for (const p of props) if (schemas[name]?.properties?.[p]) leaked.push(`${name}.${p}`);
   }
@@ -780,7 +1093,7 @@ if (leakedLegacyLinks.length) {
 }
 
 // 5. Group operations by tag (pages in source order within a tag) and capture,
-//    per tag, its paths + the first operation's summary — used to build both the
+//    per tag, its paths + its operations' summaries — used to build both the
 //    docs.json nav and the intro-table rows.
 const byTag = {};
 const pathsForTag = {};
@@ -808,19 +1121,28 @@ for (const [tag, { prefixes }] of Object.entries(RESOURCE_PATH_OVERRIDES)) {
   }
 }
 
+for (const [tag, summary] of Object.entries(LINK_SUMMARY_OVERRIDES)) {
+  if (!summariesForTag[tag]?.includes(summary)) {
+    console.error(`Aborting: LINK_SUMMARY_OVERRIDES entry for ${tag} names no operation ("${summary}").`);
+    process.exit(1);
+  }
+}
+
 writeOrCheck(OUT, yaml.dump(out, { lineWidth: 100, noRefs: true }));
 console.log('paths:', Object.keys(paths).length, '| schemas:', Object.keys(schemas).length, '| tags:', orderedTags.length);
 if (autoExcludedCount) {
   console.log(`(${autoExcludedCount} Cube-staff-only operation(s) auto-excluded via SUPER_ADMIN_ONLY_MARKER)`);
 }
+if (previewExcludedCount) {
+  console.log(`(${previewExcludedCount} preview operation(s) excluded via ${PREVIEW_MARKER})`);
+}
 
-// The tag's representative page for the intro table: its first operation, unless
-// that summary contains a character Mintlify percent-encodes into the route
-// (typically "/"), in which case the first operation with a clean slug reads
-// better in the table. Both resolve; this just avoids `%2F` in the docs source.
-function linkSummaryForTag(tag) {
-  const summaries = summariesForTag[tag] || [''];
-  return summaries.find((s) => !kebab(s).includes('%')) ?? summaries[0];
+// The tag's intro-table page. Prefer a route without percent-encoding: it resolves
+// either way, but reads badly in the source.
+function linkHrefForTag(tag) {
+  if (LINK_SUMMARY_OVERRIDES[tag]) return operationHref(tag, LINK_SUMMARY_OVERRIDES[tag]);
+  const hrefs = (summariesForTag[tag] || ['']).map((s) => operationHref(tag, s));
+  return hrefs.find((h) => !h.includes('%')) ?? hrefs[0];
 }
 
 const groups = orderedTags
@@ -849,10 +1171,9 @@ platformGroup.pages = [...groups, ...nonApi];
 writeOrCheck(DOCS_JSON, JSON.stringify(docs, null, 2) + '\n');
 
 // 7. Regenerate the introduction's endpoint table between the AUTOGEN markers.
-//    The entity link mirrors Mintlify's page slug (/api-reference/{kebab tag}/
-//    {kebab summary}); the resource is the tag's common path prefix. The table
-//    is emitted whole (header + rows + SCIM tail) because the markers have to
-//    stay outside it — see INTRO_START above.
+//    The entity link is an operation page's route; the resource is the tag's
+//    common path prefix. The table is emitted whole (header + rows + SCIM tail)
+//    because the markers have to stay outside it — see INTRO_START above.
 const intro = fs.readFileSync(INTRO_MDX, 'utf8');
 const s = intro.indexOf(INTRO_START);
 const e = intro.indexOf(INTRO_END);
@@ -867,7 +1188,7 @@ if (s < 0 || e < 0 || e < s) {
 const rows = groups
   .map(
     (g) =>
-      `| [${g.group}](/api-reference/${kebab(g.group)}/${kebab(linkSummaryForTag(g.group))}) ` +
+      `| [${g.group}](${linkHrefForTag(g.group)}) ` +
       `| \`${RESOURCE_PATH_OVERRIDES[g.group]?.display ?? commonPathPrefix(pathsForTag[g.group])}\` | v1 |`
   )
   .join('\n');

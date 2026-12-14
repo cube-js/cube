@@ -1,56 +1,90 @@
 ---
 title: Scalability
-description: Tune Cube Cloud throughput and pre-aggregation capacity by scaling API instances and Cube Store workers.
+description: Scale a Dedicated deployment to serve more queries and store more pre-aggregations by setting API instance auto-scaling limits, the number of Cube Store workers, and higher tiers.
 ---
 
-Cube Cloud also allows adding additional infrastructure to your deployment to
-increase scalability and performance beyond what is available with each
-Dedicated deployment.
-
-## Auto-scaling of API instances
-
-With a Dedicated deployment, 2 Cube API Instances are included. That said, it
-is very common to use more, and [additional API instances][ref-limits] can be
-added to your deployment to increase the throughput of your queries. A rough
-estimate is that 1 Cube API Instance is needed for every 5-10
-requests-per-second served. Cube API Instances can also auto-scale as needed.
-
-To change how many Cube API instances are available in the Dedicated deployment,
-go to the deployment’s **Settings** screen, and open
-the **Configuration** tab. From this screen, you can set the minimum and
-maximum number of Cube API instances for a deployment:
+A [Dedicated or Multi-cluster deployment][ref-deployment-types] scales in two
+ways. It can run more instances: Cube API instances serve more requests at
+once, and Cube Store workers store more pre-aggregations and build and query
+them faster. It can also run a higher tier, which gives each instance more
+throughput. You set all of these under **Settings → Configuration**, in the
+**Configuration flags** section:
 
 <Frame>
-  <img src="https://ucarecdn.com/3b39c56f-d553-4612-b4f0-07084cc4b742/" alt="Cube Cloud Deployment Settings page showing auto-scaling configuration options" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/scalability/configuration-flags-light.png" alt="Configuration flags in Settings → Configuration with the Cube Store Workers drop-down and the Cube API autoscaling limits slider" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/scalability/configuration-flags-dark.png" alt="Configuration flags in Settings → Configuration with the Cube Store Workers drop-down and the Cube API autoscaling limits slider" />
 </Frame>
 
-## Sizing Cube Store workers
+Click **Apply** to save a change. On a Multi-cluster deployment, each setting
+applies to each cluster.
 
-Cube Store Workers are used to build and persist pre-aggregations. Each Worker
-has a **maximum of 150GB** of storage; [additional Cube Store
-workers][ref-limits] can be added to your deployment to both increase storage
-space and improve pre-aggregation performance. A **minimum of 2** Cube Store
-Workers is required for pre-aggregations; this can be adjusted. For a rough
-estimate, it will take approximately 2 Cube Store Workers per 4 GB of
-pre-aggregated data per day.
+A Shared deployment runs one API instance and has no Cube Store worker
+settings. On the Enterprise plan, you can [raise its deployment
+tier](#raise-throughput-with-a-higher-tier). To run more instances, [switch it
+to Dedicated][ref-switch-type].
 
-<Info>
+## Set API instance auto-scaling limits {#auto-scaling-of-api-instances}
 
-Idle workers will automatically hibernate after 10 minutes of inactivity, and
-will not consume CCUs until they are resumed. Workers are resumed automatically
-when Cube receives a query that should be accelerated by a pre-aggregation, or
-when a scheduled refresh is triggered.
+Cube API instances serve requests to the APIs. A Dedicated deployment adds API
+instances as the load grows and removes them as it falls, within the range you
+set with the **Cube API autoscaling limits** slider. The slider starts at 2 to
+10 instances, which is also the widest range you can set. On the Enterprise
+plan, you can [contact us][cube-contact-us] for more than 10.
 
-</Info>
+Plan for 1 API instance for every 5 to 10 requests per second at peak. For
+example, if your dashboards send up to 40 requests per second, set the maximum
+to at least 8. A higher minimum keeps more instances running before a spike
+arrives, and you pay for them while they run.
 
-To change the number of Cube Store Workers in a deployment, go to the
-deployment’s **Settings** screen, and open the **Configuration**
-tab. From this screen, you can set the number of Cube Store Workers from the
-dropdown:
+The Dedicated deployment rate includes 2 API instances. Each additional
+instance, whether you set it as the minimum or auto-scaling adds it, consumes
+CCUs at the [Cube API Instance rate][ref-pricing-deployment-tiers] for the
+deployment's tier.
 
-<Frame>
-  <img src="https://ucarecdn.com/3b39c56f-d553-4612-b4f0-07084cc4b742/" alt="Cube Cloud Deployment Settings page showing auto-scaling configuration options" />
-</Frame>
+## Size Cube Store workers {#sizing-cube-store-workers}
 
+Cube Store workers build and store [pre-aggregations][ref-pre-aggs] and run
+queries against them. Each worker stores up to 150 GB, so more workers give you
+more storage and spread builds and queries across more machines.
 
-[ref-limits]: /admin/deployment/limits#resources
+Pick the number in the **Cube Store Workers** drop-down: 2, 4, 8 (the default)
+or 16. Pick at least 4, the minimum the drop-down recommends. Beyond that, as
+a rough estimate, plan for 2 workers for every 4 GB of pre-aggregated data that
+you build per day. 32 workers are available in select
+regions; [contact us][cube-contact-us] for them.
+
+Idle workers hibernate after 10 minutes without activity and don't consume CCUs
+while they hibernate. A worker resumes when a query needs a pre-aggregation or
+when a scheduled refresh runs.
+
+More workers don't raise the deployment's [Cube Store data processing
+quota][ref-cube-store-quota]. A higher [Cube Store Worker tier](#raise-throughput-with-a-higher-tier) does.
+
+## Raise throughput with a higher tier
+
+A higher tier gives each instance more CPU and memory, so it processes more
+data in the same time. Pick a tier in the **Configuration flags** section of
+**Settings → Configuration**:
+
+- **Deployment Tier** sets the throughput of the deployment and its API
+  instances: **Standard** or **Performance M**, which has twice the throughput
+  and is required for the DAX API and MDX API.
+- **Cube Store Worker Tier** sets the throughput of each Cube Store worker:
+  **Standard** or **Performance M**, which has twice the throughput. Larger
+  tiers, up to **Performance XXXL** with 32 times the throughput, aren't
+  available on every account; [contact us][cube-contact-us] if you need one.
+
+{/* TODO: screenshot — Deployment Tier and Cube Store Worker Tier pickers in the Configuration flags section of Settings → Configuration */}
+
+Each tier consumes CCUs at its own rate, and the Performance M deployment tier
+is available on the Enterprise plan only. See [deployment
+tiers][ref-pricing-deployment-tiers] and [Cube Store Worker
+tiers][ref-cube-store-worker-tiers] for rates and plans.
+
+[ref-deployment-types]: /admin/deployment/deployment-types
+[ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
+[ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
+[ref-cube-store-worker-tiers]: /admin/account-billing/pricing#cube-store-worker-tiers
+[ref-cube-store-quota]: /admin/deployment/limits#cube-store-data-processing
+[ref-pricing-deployment-tiers]: /admin/account-billing/pricing#deployment-tiers
+[cube-contact-us]: https://cube.dev/contact
