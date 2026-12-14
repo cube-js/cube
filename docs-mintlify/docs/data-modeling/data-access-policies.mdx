@@ -5,8 +5,7 @@ description: Declares group-scoped policies that combine member access, row filt
 
 Access policies provide a holistic mechanism to manage [member-level](#member-level-access),
 [row-level](#row-level-access) security, and [data masking](#data-masking) for
-different user groups. You can define access control rules in data model files,
-allowing for an organized and maintainable approach to security.
+different user groups. You define access control rules in data model files.
 
 ## Policies
 
@@ -103,9 +102,8 @@ every region granted by every matching policy:
   queried member, the visible rows are the **union** of the row filters of the
   policies that grant that member (a policy with no row filter adds no
   restriction). A row of a cube or view is read only when it is visible for
-  **every** queried member of it. Each cube is filtered where the query reads
-  it, so a row filter on one cube hides only that cube's rows (see
-  [Row-level access](#row-level-access)).
+  **every** queried member of it. How a row filter on one cube affects the
+  other cubes of a query is described under [Row-level access](#row-level-access).
 - **A member is masked on a row** when some matching policy lists it under
   `member_masking` and no matching policy gives it full access on that row. A
   policy gives full access to the members in its `member_level`, or to every
@@ -114,10 +112,12 @@ every region granted by every matching policy:
   [Masking across multiple policies](#masking-across-multiple-policies), and
   for measures,
   [Conditional masking on measures](#conditional-masking-on-measures).
-- **Access is denied** (an empty result) when a queried member is granted by
-  no matching policy, or when the query joins through a cube that has policies
-  and none of them matches. A query can also return no rows when its members'
-  row filters don't overlap (see [Diagram and behavior](#diagram-and-behavior)).
+- **Access is denied** when a queried member is granted by no matching policy:
+  the query fails with a `You requested hidden member` error. When a cube the
+  query reads through a view, or joins through, has policies and none of them
+  matches, the query returns an empty result. A query can also return no rows
+  when its members' row filters don't overlap (see
+  [Diagram and behavior](#diagram-and-behavior)).
 
 #### Diagram and behavior
 
@@ -164,28 +164,14 @@ on _which_ members the query selects:
 | `count` | `US` ∪ `EU` | all rows |
 | `status`, `count`, `revenue` | `US` ∩ `EU` | none (empty result) |
 
-- Querying `status` and `count` returns only `US` rows: `status` is granted only
-  by the `support` policy, so records outside the US can never satisfy the query.
-- Querying `count` alone returns all rows: both policies grant `count`, so its
-  visible rows are the union of the two regions.
-- Querying `status`, `count`, and `revenue` returns nothing: `status` is visible
-  only on `US` rows and `revenue` only on `EU` rows, and no record is in both.
-  The result is empty rather than leaking US-only members onto EU rows.
-
-<Info>
-
-A policy without a `row_level` filter defaults to **all rows** (allow-all). So
-when every policy that grants the queried members is filter-less, there is no
-row restriction at all — the members are simply unioned and all rows are
-returned. Row filters only narrow the result when a granting policy defines them.
-
-</Info>
+Querying `status`, `count`, and `revenue` returns nothing: `status` is visible
+only on `US` rows and `revenue` only on `EU` rows, and no record is in both.
+The result is empty rather than leaking US-only members onto EU rows.
 
 ### Member-level access
 
 Member-level security rules in access policies are _combined together_
 with `public` parameters of cube and view members using the _AND_ semantics.
-Both will apply to the request.
 
 _When querying a view,_ member-level security rules defined in the view are _**not** combined together_
 with member-level security rules defined in relevant cubes.
@@ -203,10 +189,9 @@ columns in the table are public or not, the view will expose them anyway.
 
 Row-level filters in access policies are _combined together_ with filters defined
 using the `query_rewrite` configuration option.
-Both will apply to the request.
 
 _When querying a view,_ row-level filters defined in the view are _combined together_
-with row-level filters defined in relevant cubes. Both will apply to the request.
+with row-level filters defined in relevant cubes.
 
 <Info>
 
@@ -217,15 +202,18 @@ filtered by the row-level security rules of both views.
 </Info>
 
 A row filter applies to the rows of its cube, or of every cube read through its
-view, wherever the query reads them. It doesn't remove rows of other cubes: a
-measure whose cube fans out to a filtered cube still counts all of its own rows.
-For example, with a row filter on `line_items`, querying `orders.total` and
-`line_items.count` by `users.name` returns every user with orders, and
-`line_items.count` is empty for users whose line items are all hidden.
+view, wherever the query reads them. Rows of other cubes that join only to
+hidden rows drop out too: with a row filter on `users`, `orders.count` by
+`users.name` counts only the orders of visible users. A measure whose cube fans
+out to the filtered cube is computed apart from it and keeps all its rows: with
+a row filter on `line_items`, querying `orders.total` and `line_items.count` by
+`users.name` returns every user with orders, with `line_items.count` empty where
+all of a user's line items are hidden.
 
 A row filter can reference members of other cubes, for example a view policy
-that filters on `users_country`. Cube applies such a filter to each other cube
-by its [primary key][ref-ref-pk], so every cube it filters needs one.
+that filters on `users_country`. Each cube the filter applies to, other than the
+cube whose members it reads, is narrowed to the [primary keys][ref-ref-pk] of
+the rows the filter keeps, so each of those cubes needs a primary key.
 
 ### Data masking
 
