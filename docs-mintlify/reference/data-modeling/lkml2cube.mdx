@@ -85,10 +85,9 @@ view. The view's name is the explore's `label` in snake case, such as
 you convert have no explore, the command fails with `LookML explores are needed
 to generate Cube Views`.
 
-Before you query the generated views, fix their joins, join conditions and
-member names as [Limitations](#limitations) describes. Otherwise the data model
-fails to compile, or queries fail with [`Can't find join
-path`][ref-cant-find-join-path].
+Before you query the generated views, fix the problems listed under
+[Limitations](#limitations). Otherwise the data model fails to compile, or
+queries fail with [`Can't find join path`][ref-cant-find-join-path].
 
 ### Options
 
@@ -198,10 +197,12 @@ print(result['summary'])
 - Measure types other than those in [What gets converted](#what-gets-converted),
   such as `max`, are skipped, with a message that names each one. Add those
   measures to the cubes by hand.
-- Each join is added to the joined cube, pointing back at the explore's base
+- Each join is added to the joined cube and named after the explore's base
   view, with the LookML `relationship` copied as is. Queries to the generated
-  views then fail with [`Can't find join path`][ref-cant-find-join-path]. Move each join to the cube on the
-  other side of its `sql_on`, and keep its `relationship`.
+  views then fail with [`Can't find join path`][ref-cant-find-join-path]. Move
+  each join to the cube it's named after, rename it after the cube it was on,
+  and keep its `relationship`. For example, for an `orders` explore that joins
+  `users`, move the `orders` join from `users` to `orders` and name it `users`.
 - Join conditions keep LookML references, such as `${orders.user_id} =
   ${users.id}`, which produce invalid SQL. Replace `${` with `{` in them.
 - If `views` generates only one view, the view's file also holds every
