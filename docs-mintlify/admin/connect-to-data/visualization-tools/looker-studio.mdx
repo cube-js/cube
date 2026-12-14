@@ -63,7 +63,10 @@ allow the [IP addresses that Google lists for Data Studio][link-ds-ips].
 5. In the field list that opens, set the **Default aggregation** of each
    measure to match its [measure type][ref-aggregate-functions]: **Sum** for
    `sum` and `count`, **Average** for `avg`, **Count Distinct** for
-   `count_distinct`, **Min** or **Max** for `min` and `max`.
+   `count_distinct` and `count_distinct_approx`, **Min** for `min`, **Max**
+   for `max`. Leave **Sum** on `number` measures. Data Studio sets **Sum** on
+   every numeric field, and **Sum** doesn't work on the other measure types:
+   see [Troubleshooting](#troubleshooting).
 
 ## Build a report
 
@@ -82,16 +85,27 @@ can be served from Cube's cache and pre-aggregations.
 
 The chart aggregates a measure with a function that doesn't match the
 measure's type. Data Studio sets **Sum** as the default aggregation of every
-numeric field, and the SQL API accepts **Sum** only for `sum`, `count` and
-`number` measures. Open the data source and set the field's **Default
-aggregation** as in step 5 of [Create the data source in Data
-Studio](#create-the-data-source-in-data-studio).
+numeric field, and the SQL API rejects **Sum** on `count_distinct` and
+`count_distinct_approx` measures. With [query pushdown][ref-query-pushdown]
+turned off, it rejects **Sum** on `avg`, `min` and `max` measures too. Open
+the data source and set the field's **Default aggregation** as in step 5 of
+[Create the data source in Data Studio](#create-the-data-source-in-data-studio).
+
+### Charts show wrong numbers for `avg`, `min` or `max` measures
+
+The field still has Data Studio's default **Sum** aggregation. With query
+pushdown on, which is the default, the SQL API doesn't reject **Sum** on an
+`avg`, `min` or `max` measure: it adds up the values the measure is defined
+over, so the chart shows a total instead of an average, a minimum or a maximum.
+Set the field's **Default aggregation** as in step 5 of [Create the data
+source in Data Studio](#create-the-data-source-in-data-studio).
 
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
 [ref-sql-dialect]: /reference/core-data-apis/sql-api/query-format#sql-dialect
 [ref-aggregate-functions]: /reference/core-data-apis/sql-api/query-format#aggregate-functions
+[ref-query-pushdown]: /reference/core-data-apis/sql-api/query-format#query-pushdown
 [ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
 [link-ds-ips]: https://docs.cloud.google.com/looker/docs/studio/connect-to-postgresql#firewall_and_database_access
