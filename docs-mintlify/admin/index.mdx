@@ -51,13 +51,8 @@ per request. For example,
 [`query_rewrite`](/reference/configuration/config#query_rewrite) lets you
 inspect, modify, or restrict every query that Cube processes.
 
-Configuration options take precedence over environment variables. The exception is
-[`CUBEJS_DEV_MODE=false`](/reference/configuration/environment-variables#cubejs_dev_mode),
-which turns development mode off even when
-[`dev_server`](/reference/configuration/config#dev_server) is `true`. Separately, with
-`CUBEJS_DEV_MODE=true` the SQL API still listens on port `15432` when `dev_server` is
-`false`: see
-[`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port).
+Configuration options take precedence over environment variables, except where
+an option's reference entry says otherwise.
 
 ### `cube.py` and `cube.js` files
 
@@ -106,7 +101,7 @@ module.exports = {
 
 </CodeGroup>
 
-Both ways are equivalent; when in doubt, use Python.
+Both ways are equivalent. Use Python unless your project already uses JavaScript.
 
 A `cube.py` file must import the `config` object, so the smallest one is
 `from cube import config`. The smallest `cube.js` file is `module.exports = {}`.
@@ -120,6 +115,9 @@ for all options.
 Mount your project folder, with the configuration file and the [`model`
 folder][ref-folder-structure], to `/cube/conf` in the Docker container, as
 `.:/cube/conf` does in [Deploying Cube Core with Docker][ref-core-deployment].
+If your [custom Docker image][ref-custom-docker-image] runs `npm install`, mount
+the `model` folder and the configuration file separately instead, so the
+image's `node_modules` stays visible.
 
 ### Edit the configuration file in Cube
 
@@ -169,20 +167,28 @@ it builds the deployment.
 ## Development mode
 
 Run Cube Core in development mode on your machine to try queries in
-[Playground][link-dev-playground] while you build the data model. To turn it
-on, set the
+[Playground][link-dev-playground] while you build the data model. This is a
+different setting from the IDE's **Dev mode** in Cube.
+
+Set
 [`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode)
-environment variable to `true`. This is a different setting from the IDE's
-**Dev mode** in Cube.
+to `true`, or run `cubejs-server dev-server`, to turn it on. Set
+`CUBEJS_DEV_MODE` to `false` to keep it off, even when the
+[`dev_server`](/reference/configuration/config#dev_server) option is `true`.
 
 <DevModeWarning />
 
 Development mode does the following:
 
-- Disables [member-level security][ref-mls] when listing the data model.
+- Accepts requests to the REST (JSON) and GraphQL APIs with no token, as the
+  warning above explains.
+- Generates an API secret at startup if you don't set one.
+- Lists every cube and member in the data model, including ones hidden with
+  `public: false` or by [member-level security][ref-mls].
 - Starts a built-in Cube Store on port `3030`, unless you point Cube at your own
   with `CUBEJS_CUBESTORE_HOST`.
-- Enables Playground on `http://localhost:4000`.
+- Enables Playground, on port `4000` by default, and GraphiQL for the
+  [GraphQL API][ref-graphql-api].
 - Reloads the data model when its files change.
 - Returns stack traces in API error responses.
 - Writes logs as human-readable text instead of JSON.
@@ -195,13 +201,13 @@ Development mode does the following:
   If you don't set the schema, turning development mode on or off makes Cube
   build the pre-aggregations again in the other schema.
 
-Two other behaviors depend on `NODE_ENV`, not on development mode. When
+Some behaviors depend on `NODE_ENV`, not on development mode. For example, when
 `NODE_ENV` isn't `production`, Cube refreshes [scheduled
 pre-aggregations][link-scheduled-refresh] in the background by default and uses
-`memory` as the default cache and queue driver. The official Docker images set
-`NODE_ENV` to `production`. When development mode comes from
-`CUBEJS_DEV_MODE=true` or the `cubejs-server dev-server` command, Cube sets
-`NODE_ENV` to `development`, so both behaviors are on.
+`memory` as the default cache and queue driver. `cubejs-server` sets `NODE_ENV`
+to `production` whatever you set, and to `development` under
+`CUBEJS_DEV_MODE=true` or `cubejs-server dev-server`. The `dev_server` option
+alone leaves `NODE_ENV` at `production`.
 
 [ref-folder-structure]: /docs/data-modeling/concepts/syntax#folder-structure
 [link-config]: /reference/configuration/config
@@ -212,6 +218,7 @@ pre-aggregations][link-scheduled-refresh] in the background by default and uses
 [ref-custom-docker-image]: /cube-core/deployment#extend-the-docker-image
 [link-docker-env-vars]: https://docs.docker.com/compose/environment-variables/set-environment-variables/
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
 [link-current-python-version]: https://github.com/cube-js/cube/blob/master/packages/cubejs-docker/latest.Dockerfile#L31
 [link-current-nodejs-version]: https://github.com/cube-js/cube/blob/master/packages/cubejs-docker/latest.Dockerfile#L1
 [ref-data-model]: /docs/data-modeling/data-model-ide
