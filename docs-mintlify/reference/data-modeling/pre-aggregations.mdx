@@ -76,9 +76,9 @@ measures aggregated: a [roll-up operation on an OLAP cube][wiki-olap-ops]. It
 can include members of several cubes, joined by the usual [join
 rules][ref-joins].
 
-A rollup has fewer rows than the data it summarizes, so queries read less. A
-rollup whose measures are all _additive_ also serves queries that use only
-some of its dimensions, by aggregating its rows further. Additive measures use
+A rollup has fewer rows than the data it summarizes, so queries read less. It
+also serves queries that use only some of its dimensions, by aggregating its
+rows further, when every measure of the query is _additive_. Additive measures use
 [decomposable aggregate functions][wiki-composable-agg-fn]: `count`, `sum`,
 `min`, `max` and `count_distinct_approx`. See [how Cube matches queries with
 pre-aggregations][ref-caching-preaggs-target].
@@ -494,6 +494,7 @@ cube(`orders`, {
 
 </CodeGroup>
 
+`hot` ends at `NOW()`, so it serves the current day as of its last rebuild.
 The rules the referenced rollups follow are on the [lambda pre-aggregations
 page][ref-caching-lambda-preaggs-recent].
 
@@ -659,9 +660,10 @@ cube(`orders`, {
 The granularity that a `rollup` groups its [`time_dimension`][self-timedimension]
 by, required with it. An `original_sql` pre-aggregation doesn't accept it. With `week`, for
 example, the pre-aggregation stores one row per week for each combination of
-its dimensions. It serves queries at this granularity, and at coarser ones
-that its periods divide into: a `day` rollup serves `month` queries, but a
-`week` rollup serves only `week` queries. See [matching time
+its dimensions. It serves queries at this granularity. When every measure of
+the query is [additive][self-rollup], it also serves coarser granularities that
+its periods divide into: a `day` rollup serves `month` queries, but a `week`
+rollup serves only `week` queries. See [matching time
 dimensions][ref-matching-date-range].
 
 The value is one of `second`, `minute`, `hour`, `day`, `week`, `month`,
@@ -795,8 +797,9 @@ cube(`orders`, {
 ### `segments`
 
 The [segments][ref-schema-segments] that the pre-aggregation includes. A rollup
-stores each segment as a column, so it serves queries with the segment. When
-its measures are additive, it also serves queries without it:
+stores each segment as a column, so it serves queries with the segment. It
+also serves queries without the segment when every measure of the query is
+additive:
 
 <CodeGroup>
 
@@ -907,7 +910,9 @@ cube(`orders`, {
 
 A pre-aggregation has one partition for each `partition_granularity` period of
 its [build range][self-buildrange]. Cube builds this set of partitions for each
-time zone that queries use. It does so for each tenant too, when tenants get
+time zone in
+[`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones),
+`UTC` by default. It does so for each tenant too, when tenants get
 different SQL for the pre-aggregation.
 
 <Warning>
@@ -1182,7 +1187,9 @@ incremental refresh rebuilds only the last partition.
 
 In this example, Cube rebuilds the partitions of the last 7 days and today once
 a day. It doesn't rebuild an older partition after building it, unless the
-pre-aggregation's SQL changes.
+pre-aggregation's SQL changes, or its SQL reads [`WATERMARKS`][ref-watermarks]
+and a refresh group gets a new `watermark` value (see
+[`refresh_group`](#refresh_group)).
 
 <CodeGroup>
 
@@ -1239,13 +1246,14 @@ pre-aggregation. Defaults to `true` for `rollup` and `original_sql`. A
 On each run, the refresh worker checks the [`refresh_key`][self-refreshkey] of
 each partition, newest first, and rebuilds the partitions whose key changed.
 For a partitioned pre-aggregation, it covers the [build range][self-buildrange].
-In Cube, Dedicated and Multi-cluster deployments run a refresh worker. A
+Dedicated and Multi-cluster deployments in Cube run a refresh worker. A
 Shared deployment has none, so it builds a pre-aggregation only when a query
 needs it (see [deployment types][ref-deployment-types]). In Cube Core
 production, run a refresh worker with
 [`CUBEJS_REFRESH_WORKER`](/reference/configuration/environment-variables#cubejs_refresh_worker)
-set to `true` (see [Run a refresh worker][ref-refresh-worker]). Outside
-production, every Cube instance refreshes pre-aggregations by default.
+set to `true` (see [Run a refresh worker][ref-refresh-worker]). An instance
+without `CUBEJS_REFRESH_WORKER` refreshes pre-aggregations unless `NODE_ENV` is
+`production`, which the Cube Docker images set.
 
 Set `scheduled_refresh: false` to build the pre-aggregation in one of two
 other ways:
@@ -1383,13 +1391,15 @@ compile error. A cube that [extends][ref-cube-extends] another inherits its
 refresh groups. So an inherited pre-aggregation that names a group alone joins
 the extending cube's group of that name.
 
-A new `watermark` value rebuilds every partition built with the old one,
-including partitions outside [`update_window`](#update_window). That holds for
-any pre-aggregation whose SQL reads [`WATERMARKS`][ref-watermarks], in the
-group or not: see [When partitions are rebuilt][ref-refresh-groups-rebuilt].
+A new `watermark` value rebuilds every partition of a pre-aggregation whose
+SQL reads [`WATERMARKS`][ref-watermarks], in the group or not, including
+partitions outside [`update_window`](#update_window). Other partitions of the
+group are rebuilt only when their own refresh key changes: see [When partitions
+are rebuilt][ref-refresh-groups-rebuilt].
 
-A pre-aggregation in one group can read the watermark of another group. Then
-list both groups in its `refresh_group`. Otherwise, queries it would serve fail
+A pre-aggregation whose SQL reads another group's watermark, such as a rollup
+that joins a cube of that group, must list both groups in its `refresh_group`.
+Otherwise, queries it would serve fail
 with `Pre-aggregation '...' is built with the watermark of refresh group '...':
 add it to its refresh_group`.
 
@@ -1776,8 +1786,9 @@ cube(`orders`, {
 
 ### `indexes`
 
-The [indexes][ref-indexes] of the pre-aggregation's table in Cube Store, by
-name. Cube Store sorts a copy of the table by each index's `columns`, so a
+The [indexes][ref-indexes] of the pre-aggregation's table, by name: in Cube
+Store, or in the data source with [`external: false`](#external). Cube Store
+sorts a copy of the table by each index's `columns`, so a
 query that filters or groups by them reads fewer rows. Use them on
 pre-aggregations with many rows.
 
@@ -1924,7 +1935,7 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
   build range can depend on each other, so that the last partition never
   refreshes. This can happen with a small `update_window`, or with a refresh
   key that uses `FILTER_PARAMS`. End the range in the future instead, such as
-  with `SELECT NOW() + INTERVAL '1 day'`. The less often the refresh key
+  with `SELECT CURRENT_DATE + INTERVAL '1 day'`. The less often the refresh key
   changes, the further ahead the end needs to be.
 - Queries served through a `rollup_lambda` don't read from refresh groups, even
   when the rollups it references belong to one.
