@@ -174,9 +174,8 @@ With that threshold set and
 [`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build)
 at its default of `true`, a new table's partitions split only after all its files
 are loaded. Each partition then splits once, with no 16-partition cap, so rows aren't
-rewritten at each level of repeated splits. The split reads up to
-[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_rows)
-rows. Rows past that are moved into the new partitions afterwards and compacted the
+rewritten at each level of repeated splits. Rows past the build's row cap (see
+[Compaction](#compaction-in-detail)) are moved into the new partitions afterwards and compacted the
 regular way, which can split those partitions again. The split makes as many partitions as the
 larger of two numbers: the rows it merges divided by the table's row threshold, and
 the size of their chunk files divided by `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`.

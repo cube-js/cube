@@ -3663,8 +3663,9 @@ the same value on the router and on every worker.
 
 ### `CUBESTORE_JOB_ORDER_BY_TABLE`
 
-If `true`, jobs of tables that are still being created run in the order the
-tables were created. Tables created at the same time then become ready one
+If `true`, Cube Store runs the jobs of tables that are still being created in
+the order the tables were created, ahead of other jobs queued since then, such
+as compactions of tables that are already ready. Tables created at the same time then become ready one
 after another, so when jobs run slowly the oldest tables finish within the
 `CREATE TABLE` deadline instead of all of them timing out together. A job of
 such a table goes ahead of an older job only if it was queued less than twice
