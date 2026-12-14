@@ -82,9 +82,10 @@ queries to the cubes behind it, so [hide those cubes][ref-mls-hide-cubes] with
 ## Match users to policies {#custom-mapping}
 
 A policy's `group` matches the groups in the user's security context. In Cube,
-those are the user's [groups][ref-user-groups], which Cube puts in
-`cubeCloud.groups`. A JWT you sign can carry them in the same claim: see [Groups and user attributes
-in Core Data API requests][ref-recipe-cubecloud-claims].
+with the [authentication integration][ref-auth-integration] on, those are the
+user's [groups][ref-user-groups], which Cube puts in `cubeCloud.groups`. A JWT
+you sign can carry them in the same claim: see [Groups and user attributes in
+Core Data API requests][ref-recipe-cubecloud-claims].
 
 In Cube Core, requests have no groups until you map the security context to
 groups with [`context_to_groups`][ref-context-to-groups]. The example below
@@ -641,6 +642,7 @@ through a view: on a view, its own `member_level` decides.
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-mls-hide-cubes]: /docs/data-modeling/access-control/member-level-security#managing-member-level-access
 [ref-user-groups]: /admin/users-and-permissions/user-groups
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes

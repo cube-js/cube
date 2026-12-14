@@ -376,9 +376,9 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Note that access policies also respect [member-level security][ref-mls] restrictions
-configured via `public` parameters. See [how policies combine][ref-dap-evaluation] to
-learn more about policy evaluation.
+On a cube, `public` applies together with access policies: a user can query a
+member directly only when both allow it. A view includes members whatever their
+`public` setting. See [how policies combine][ref-dap-evaluation].
 
 ### `member_masking`
 
@@ -583,9 +583,8 @@ member, including one that comes from `userAttributes` or `securityContext`,
 must be a [decimal number][ref-rest-number-values]. For example, `"007"` is
 rejected.
 
-Note that access policies also respect [row-level security][ref-rls] restrictions
-configured via the `query_rewrite` configuration option. See [how policies combine][ref-dap-evaluation] to
-learn more about policy evaluation.
+Cube applies these filters together with the filters that
+[`query_rewrite`][ref-query-rewrite] adds. See [how policies combine][ref-dap-evaluation].
 
 ## Using securityContext
 
@@ -637,9 +636,8 @@ cube(`orders`, {
 [ref-dap-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-dap-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-dap-evaluation]: /docs/data-modeling/data-access-policies#policy-evaluation
+[ref-query-rewrite]: /docs/data-modeling/access-control/context#using-query_rewrite
 [ref-dap-custom-mapping]: /docs/data-modeling/data-access-policies#custom-mapping
-[ref-mls]: /docs/data-modeling/access-control/member-level-security
-[ref-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-core-data-apis]: /reference/core-data-apis

@@ -48,6 +48,8 @@ Access policies match users by their groups and read their attributes:
 
 * **In Cube,** you put users in [groups][ref-user-groups] and give them [user
   attributes][ref-user-attributes], such as their country, under **Admin**.
+  Policies use them when the [authentication integration][ref-auth-integration]
+  is on.
 * **In Cube Core,** you put groups and attributes in `cubeCloud.groups` and
   `cubeCloud.userAttributes` of the security context: as claims of the JWT, or in
   the `securityContext` that `check_sql_auth` returns. Then map the security context to groups with [`context_to_groups`][ref-ctx-to-groups].
@@ -70,6 +72,7 @@ viewer][ref-viewer].
 [ref-query-rewrite]: /docs/data-modeling/access-control/context#using-query_rewrite
 [ref-compile-context]: /docs/data-modeling/access-control/context#using-compile_context
 [ref-user-groups]: /admin/users-and-permissions/user-groups
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-ctx-to-groups]: /reference/configuration/config#context_to_groups
 [ref-viewer]: /docs/data-modeling/access-policies-viewer
