@@ -389,7 +389,8 @@ paths:
                     instead of the request staying open until the result is ready. Then send the
                     same request again, with the same span ID in `x-request-id`, until you get
                     the result, as with [`/v1/load`](/api-reference/data/json-query). The
-                    [JavaScript SDK](/reference/javascript-sdk) always sets it.
+                    [JavaScript SDK](/reference/javascript-sdk) sets it in `cubeSql()`, but not
+                    in `cubeSqlStream()`.
                 responseFormat:
                   type: string
                   enum: [default, columnar]
@@ -1187,7 +1188,8 @@ paths:
 
         ## Triggering jobs
 
-        Send `"action": "post"` with a `selector`. The response is an array of tokens, one for
+        Send `"action": "post"` with a `selector`. Leave out `preAggregations` and `dateRange`
+        to build every pre-aggregation in full. The response is an array of tokens, one for
         each job. A selector that matches no pre-aggregation returns `400`.
 
         Each security context in `selector.contexts` goes through
