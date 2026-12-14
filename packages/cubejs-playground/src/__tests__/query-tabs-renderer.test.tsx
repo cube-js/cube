@@ -44,6 +44,26 @@ vi.mock('../QueryBuilderV2/index', () => ({
 
 vi.mock('../components/Vizard/Vizard', () => ({ default: () => null }));
 
+// Node 25+ defines its own `localStorage` global, which stays undefined without
+// --localstorage-file and hides the jsdom one, so each test gets its own
+function createMemoryStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    key: (index) => Array.from(items.keys())[index] ?? null,
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => {
+      items.set(key, String(value));
+    },
+    removeItem: (key) => {
+      items.delete(key);
+    },
+    clear: () => items.clear(),
+  };
+}
+
 const firstTabQuery: Query = { measures: ['orders.count'] };
 const secondTabQuery: Query = { measures: ['line_items.count'] };
 const builtQuery: Query = {
@@ -56,7 +76,8 @@ describe('QueryTabsRenderer', () => {
   let root: Root;
 
   beforeEach(() => {
-    window.localStorage.setItem(
+    vi.stubGlobal('localStorage', createMemoryStorage());
+    localStorage.setItem(
       'queryTabs',
       JSON.stringify({
         activeId: '1',
@@ -74,7 +95,7 @@ describe('QueryTabsRenderer', () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
-    window.localStorage.clear();
+    vi.unstubAllGlobals();
     setRollupDesignerQuery.mockReset();
     onContainerQueryChange.mockReset();
     queryChangeHandlers.clear();
@@ -129,7 +150,7 @@ describe('QueryTabsRenderer', () => {
     emitQueryChange('orders.count', builtQuery);
     expect(setRollupDesignerQuery).toHaveBeenLastCalledWith(secondTabQuery);
     expect(onContainerQueryChange).not.toHaveBeenCalled();
-    expect(JSON.parse(window.localStorage.getItem('queryTabs')!)).toEqual({
+    expect(JSON.parse(localStorage.getItem('queryTabs')!)).toEqual({
       activeId: '2',
       tabs: [
         { id: '1', query: builtQuery },
