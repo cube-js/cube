@@ -155,9 +155,9 @@ grants.
 ## Hide cubes behind views {#managing-member-level-access}
 
 A view's access policies apply only to queries to that view. A user can still
-query the cubes behind it directly, with their own access policies or none. To
-make users query only views, set [`public: false`][ref-cube-public] on the
-cubes:
+query the cubes behind it directly, and only the cubes' own access policies, if
+they have any, apply. To make users query only views, set
+[`public: false`][ref-cube-public] on the cubes:
 
 <CodeGroup>
 
@@ -177,8 +177,8 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Users then can't query `orders` directly, but views can still include it. A
-view includes a cube's members whatever their `public` setting. On a cube or
+Users then can't query `orders` directly, but views still include its members,
+whatever their `public` setting. On a cube or
 member, `public` applies together with access policies, so a user can query a
 member directly only when both allow it.
 

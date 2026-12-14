@@ -19,29 +19,30 @@ features of Cube they can use, such as editing the data model or creating
 dashboards.
 
 Applications that call the REST (JSON) or GraphQL API of the [Core Data
-APIs][ref-core-data-apis] send a JSON Web Token (JWT) with each request. Cube
-verifies it and keeps its claims as the [security context][ref-sec-ctx], which
+APIs][ref-core-data-apis] usually send a JSON Web Token (JWT) with each request.
+Cube verifies it and keeps its claims as the [security context][ref-sec-ctx], which
 authorization then reads. To set up how Cube verifies tokens, see [JWT
 authentication][ref-jwt]. Tools that connect to the other Core Data APIs, such
 as BI tools on the SQL API, sign in with a user name and password or [another
-method][ref-auth-methods]. In Cube, tools on the SQL API can sign in as a Cube
-user with a [personal Core Data API token][ref-personal-token], which applies
-that user's groups and attributes. In Cube Core, [`check_sql_auth`][ref-sql-auth] verifies
-SQL API credentials and returns the security context.
+method][ref-auth-methods]. In Cube, tools on the SQL API or the REST (JSON) API
+can also sign in as a Cube user with a [personal Core Data API
+token][ref-personal-token], which applies that user's groups and attributes. In
+Cube Core, [`check_sql_auth`][ref-sql-auth] verifies SQL API credentials and
+returns the security context.
 
 ## Authorization
 
 [Access policies][ref-dap] in the data model decide which data each user gets.
-Each policy applies to a group of users, and you define them next to the cubes
-and views they protect:
+Each policy applies to a group of users, and you define it next to the cubes
+and views it protects. Pick the tool for your task:
 
 | To do this | Use |
 | --- | --- |
 | Show each user or customer only the rows they may see | [Row-level security][ref-rls] |
 | Hide cubes, views or members from some users | [Member-level security][ref-mls] |
 | Show masked values, such as `***`, instead of hiding a member | [Data masking][ref-masking] |
-| Check or change every query in code | [`query_rewrite`][ref-query-rewrite] |
-| Compile a separate data model for each tenant, such as when each has its own schema | [`COMPILE_CONTEXT`][ref-compile-context] |
+| Check or change every query in your configuration | [`query_rewrite`][ref-query-rewrite] |
+| Compile a separate data model for each tenant in your configuration, such as when each has its own schema | [`COMPILE_CONTEXT`][ref-compile-context] |
 
 Access policies match users by their groups and read their attributes:
 

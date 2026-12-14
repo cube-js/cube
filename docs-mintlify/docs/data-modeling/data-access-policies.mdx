@@ -487,8 +487,8 @@ view(`orders_view`, {
 If a masking policy also has a `row_level` filter, it returns only the rows that
 filter matches. On those rows, the dimensions it lists in both `member_level`
 and `member_masking` show real values. A measure it lists in both shows only its
-mask value when the query doesn't group by the filter's members, unless the
-query's own filters already limit rows to the row filter. See [Conditional
+mask value when the query doesn't group by the filter's members. Filtering the
+query to the row filter's rows also shows the real value. See [Conditional
 masking on measures](#conditional-masking-on-measures).
 
 To also return the rows outside the filter, with masked values, add a second
@@ -557,10 +557,7 @@ view(`orders_view`, {
 When the first policy grants only some members, through `member_level` or
 `member_masking`, list each of them in the second policy's `member_masking`
 instead of `"*"`. `"*"` would also return, masked, the members the first policy
-denies. The second policy masks the first policy's measures on the other rows
-too, so they show only their mask value when the query doesn't group by the
-filter's members, unless the query's own filters already limit rows to the row
-filter.
+denies.
 
 ### Masking across multiple policies
 
