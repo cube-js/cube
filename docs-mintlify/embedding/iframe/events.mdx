@@ -485,7 +485,9 @@ app saved.
 
 Each action replaces all filter parameters in the embed URL with the ones it
 sends. On a dashboard, a control whose filter a later action leaves out keeps
-its current value; to clear a control, send its filter with `{"value":[]}`.
+its current value; to clear a control, send its filter with `{"value":[]}`. A
+[required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters)
+goes back to its default instead.
 
 The same action filters an [app][ref-apps] embedded as a dashboard. Cube applies
 the filters to every report that the app reads, and a report that cannot take a

@@ -102,7 +102,8 @@ browser's time zone is.
 A run renders the published dashboard with the
 [control][ref-controls] values the schedule saved. A control with a saved
 value uses it, a cleared control stays unset, and every other control uses
-its published default. The saved values apply to the dashboard link and the
+its published default. A cleared [required filter][ref-required-filters]
+uses its default instead. The saved values apply to the dashboard link and the
 attachment of a notification, and to an alert's check. A refresh ignores the
 saved values and uses the published defaults.
 
@@ -408,3 +409,4 @@ schedules.
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-trash]: /docs/organize-content/trash
+[ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters

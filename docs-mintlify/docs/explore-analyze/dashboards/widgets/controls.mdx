@@ -46,6 +46,11 @@ A default resolved from the data, such as the newest value of a dimension, is
 looked up every time the dashboard opens. See [Defaults resolved from the
 data][ref-filters-defaults-from-data].
 
+### Required filters {#required-filters}
+
+A required filter always holds a value: viewers can change it but can't clear
+it. See [Required filters][ref-filters-required].
+
 ### When the value list fails to load
 
 A filter whose value list fails to load shows a warning sign with the reason.
@@ -167,7 +172,7 @@ Every control offers at most one of two actions in the control itself, beside it
 
 | Action | When it shows | What it does |
 |---|---|---|
-| **Clear** (✕) | The control has a value, and is neither a [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher), which carries no ✕, nor a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data), which cannot be changed by hand. | Stops applying the control: a cleared filter leaves its charts unfiltered, and a cleared time granularity switcher hands each chart back to the granularity it was built with. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) mid-session only deselects it: the parent stops driving, and each child keeps the value it is showing rather than reverting. |
+| **Clear** (✕) | The control has a value, and is not a [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher), which carries no ✕, a [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters), which viewers can't clear, or a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data), which cannot be changed by hand. | Stops applying the control: a cleared filter leaves its charts unfiltered, and a cleared time granularity switcher hands each chart back to the granularity it was built with. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) mid-session only deselects it: the parent stops driving, and each child keeps the value it is showing rather than reverting. |
 | **Reset to default** (↩) | The control has been changed, it has a value published in the last dashboard version, and the two differ — except on a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data), which cannot be changed by hand. | Puts the control back on that published value. |
 
 {/* TODO: screenshot — a filter with a changed value showing the ↩ Reset to default action, and its open dropdown with the Reset and Clear links */}
@@ -176,11 +181,13 @@ Every control offers at most one of two actions in the control itself, beside it
 This is the control's *own* published value, which is not always what a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) means by its **Reset to default** [child mapping](/docs/explore-analyze/dashboards/widgets/parent-controls#children): despite the shared label, that one returns the child to the value it opens on *for that viewer*.
 </Note>
 
-**Reset to default** takes the one action slot in the control whenever it applies, so a control that has drifted from its published value offers the way back rather than the way to empty. The dropdown header is not limited that way — whichever of the two apply are there as text links, **Reset** to the left of **Clear** — and neither closes the dropdown.
+**Reset to default** takes the one action slot in the control whenever it applies, so a control that has drifted from its published value offers the way back rather than the way to empty. The dropdown header is not limited that way — whichever of the two apply are there as text links, **Reset** to the left of **Clear** — and neither closes the dropdown. A [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters)'s header has **Reset** only, greyed out until it applies. With no published value to reset to, the header isn't there, and the dropdown starts at the search box.
+
+{/* TODO: screenshot — a required filter's open dropdown with Reset only in its header and no ✕ on the control */}
 
 On a published dashboard, clearing or resetting changes only what that viewer sees, and writes nothing back to the dashboard. Clearing a filter or a time granularity switcher is [recorded in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links), so a reload keeps it cleared, except in the cases listed under [Several filters on one field](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field). A parent control has no URL parameter, so a reload doesn't keep it cleared. A reset is not recorded either, so a reload reopens the control on whatever it opens on for that viewer. On a field with more than one filter, a clear or a reset on one filter also changes the other filters that share its value, as described in [Several filters on one field](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field). A control whose [visibility](#visibility) is **Disabled** greys out whichever action it shows, so a viewer can see the state without changing it.
 
-In the [dashboard builder][ref-workbooks] both write the draft. **Reset to default** returns the control to the published value, so that control has no unsaved change left on it. **Clear** removes the control's saved default, which viewers see once you publish; clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) removes the preset saved as its default and leaves the children's saved defaults alone.
+In the [dashboard builder][ref-workbooks] both write the draft. **Reset to default** returns the control to the published value, so that control has no unsaved change left on it. **Clear** removes the control's saved default, which viewers see once you publish. A required filter has no **Clear**: [Required filters](/docs/explore-analyze/dashboards/widgets/filters#required-filters) describes how to remove its saved default. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) removes the preset saved as its default and leaves the children's saved defaults alone.
 
 ## Sharing the current selection
 
@@ -240,6 +247,7 @@ names exactly one semantic view. See [Charts on advanced queries][ref-advanced-q
 [ref-filters-top-n]: /docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n
 [ref-filters-default-values]: /docs/explore-analyze/dashboards/widgets/filters#default-values
 [ref-filters-defaults-from-data]: /docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data
+[ref-filters-required]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
 [ref-filters-list-fails]: /docs/explore-analyze/dashboards/widgets/filters#when-the-value-list-fails-to-load
 [ref-filters-faceted]: /docs/explore-analyze/dashboards/widgets/filters#faceted-filters
 [ref-filters-calculated]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimensions

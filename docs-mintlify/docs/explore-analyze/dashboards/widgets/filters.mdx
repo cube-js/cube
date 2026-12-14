@@ -164,7 +164,7 @@ Empty, `null`, or unresolvable attribute values are skipped — the filter falls
 
 The user attribute default only seeds the filter's *initial* value. Viewers can't change the filter on the dashboard while its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**. A filter value passed in the URL still replaces the attribute value, so deep links keep working, unless this filter is **Disabled**: a link [never sets a Disabled filter](/docs/explore-analyze/dashboards/widgets/control-values-in-links). A filter doesn't limit what a viewer can see. To do that, use [row-level security](/docs/data-modeling/access-control/row-level-security).
 
-If a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) drives this filter, the preset the viewer is on decides it — unless the link they opened carries a value for this filter, which [wins at load](/docs/explore-analyze/dashboards/widgets/control-values-in-links). One that [keeps the filter as-is](/docs/explore-analyze/dashboards/widgets/parent-controls#children) lets the attribute seed it, and one set to **Reset to default** returns the filter to the value it opens on *for that viewer* — the attribute value when one resolves, otherwise its own static default; with neither, its default is no value, so the reset clears it. One set to **Clear** empties it and the attribute does *not* seed it back: the filter stays unfiltered until the viewer sets it or a value arrives [in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links).
+If a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) drives this filter, the preset the viewer is on decides it — unless the link they opened carries a value for this filter, which [wins at load](/docs/explore-analyze/dashboards/widgets/control-values-in-links). One that [keeps the filter as-is](/docs/explore-analyze/dashboards/widgets/parent-controls#children) lets the attribute seed it, and one set to **Reset to default** returns the filter to the value it opens on *for that viewer* — the attribute value when one resolves, otherwise its own static default; with neither, its default is no value, so the reset clears it. One set to **Clear** empties it and the attribute does *not* seed it back: the filter stays unfiltered until the viewer sets it or a value arrives [in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links). A [required filter](#required-filters) is the exception: a **Clear** puts it on its default, as **Reset to default** does.
 
 ### Defaults resolved from the data
 
@@ -219,6 +219,30 @@ In the dashboard builder, clicking the warning icon opens the filter's settings,
 {/* TODO: screenshot — a filter's edit sidebar with Default value on First value of dimension and its sort order dropdown, and the filter on the dashboard with the muted source note after its title */}
 
 {/* TODO: screenshot — a filter with a default resolved from the data showing No value applied and the warning icon on its title line */}
+
+## Required filters {#required-filters}
+
+Make a filter required when the dashboard only makes sense with a value applied, such as a **Status** filter on a dashboard whose charts would otherwise mix every status. Viewers can change a required filter's value, but the control offers no way to clear it. Turn it on with the **Required** switch, **Require a value**, in the filter's edit sidebar, below **Default value**.
+
+{/* TODO: screenshot — Configure filter sidebar with the Required switch on, below Default value */}
+
+On a required filter:
+
+- The control shows no **Clear** (✕), and its dropdown and value popover have no **Clear** link. **Reset to default** (↩) still shows once the viewer changes a published value, as described in [Clearing and resetting](/docs/explore-analyze/dashboards/widgets/controls#clearing-and-resetting).
+- A list that takes several values keeps its last ticked value. Pressing the selected value of a single-value list, or the only pressed button of a filter shown as buttons, leaves it selected.
+- In a value popover, such as a number filter's or a `contains` filter's, **Apply** is unavailable while the input is empty.
+- In the operator menu, an operator is unavailable when switching to it would leave the filter empty. On a **Status** filter at `is completed`, `is not null` stays available, since it applies without a value, and so do `top` / `bottom`, which pick a count. At `is not null`, `is` and the other operators that take a value are unavailable, since there is no value to keep. **Reset to default** brings back `is completed`. A required filter that is already empty offers every operator.
+
+  {/* TODO: screenshot — a required filter's operator menu at `is not null`, with `is` and the other operators that take a value unavailable */}
+- Every other way of emptying a filter puts a required one back on the value it opens on for that viewer: their [user attribute](#user-attribute-default) value, or, when none resolves, the value saved on the widget. That covers a link that [clears it](/docs/explore-analyze/dashboards/widgets/control-values-in-links), a clear on another filter on the [same field](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field), a [parent control's](/docs/explore-analyze/dashboards/widgets/parent-controls#children) preset set to **Clear**, a [dashboard delivery][ref-schedule-control-values] that clears it, and an embedding host's [`cube:action:set-filter`][ref-action-set-filter] with an empty value. Asked to clear the filters, the [Dashboard Agent][ref-dashboard-agent] leaves a required filter's value as it is.
+
+A parent preset and a download's [custom values][ref-downloads] don't offer **Clear** for a required filter. A preset that saved **Clear** for the filter before it became required keeps it, and on the published dashboard that **Clear** puts the filter on its default. Picking that preset in the dashboard builder is different: the builder saves the preset's result as each child's default, as [Default preset](/docs/explore-analyze/dashboards/widgets/parent-controls#default-option) describes, so the filter loses its saved value. To keep it, set that preset's row for the filter to another state before you pick the preset.
+
+You can make a filter required, and save it, without giving it a default. On **Saved widget value** with no value saved, it then opens empty. So does a [`top` or `bottom`](#top-n-and-bottom-n) filter with no count saved. On **From user attribute**, a viewer whose attribute resolves to nothing gets the value saved on the widget. With none saved, the filter opens empty for them. Once a viewer picks a value, they can't clear it. Because such a filter's default is no value, every other way of emptying a filter listed above does empty it, and so does a parent preset set to **Reset to default**. Only the Dashboard Agent keeps its value.
+
+Required applies only while viewers can change the filter. When the filter's [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**, or its default is [resolved from the data](#defaults-resolved-from-the-data), the switch keeps its setting but is unavailable. Such a filter can be emptied like any other, for example by a parent preset set to **Clear**. A link can empty it too, unless it is **Disabled**.
+
+In the dashboard builder, a required filter has no **Clear** either. To remove the value saved on the widget, turn **Required** off, which brings back **Clear**, then clear the filter, and turn **Required** back on if the filter should stay required. Controls that viewers [add](/docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control) themselves have no **Required** setting.
 
 ## The value list
 
@@ -410,6 +434,7 @@ after you change a default.
 
 A filter on a [`switch` dimension][ref-switch-dimensions] lists the values the data model declares, in the order it declares them, rather than alphabetically. The list doesn't depend on the data, so [faceting](#faceted-filters) doesn't narrow it, and under the **Database** order the first and last values are the first and last declared ones. This needs Cube v1.8.19 or later; on an older version, the values are listed alphabetically.
 
+[ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
 [ref-api-update-calculated-field]: /api-reference/workbooks/update-a-workbook-calculated-field
 [ref-auto-refresh]: /docs/explore-analyze/dashboards/presentation-mode#auto-refresh
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
@@ -426,6 +451,7 @@ A filter on a [`switch` dimension][ref-switch-dimensions] lists the values the d
 [ref-pre-aggregations]: /docs/pre-aggregations
 [ref-relative-date-values]: /reference/data-modeling/view#default_ui_filters
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
+[ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-small-llm]: /admin/ai/bring-your-own-model#small-llm
 [ref-sql-expression-parameters]: /docs/explore-analyze/workbooks/sql-parameters#sql-expression-parameters
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
