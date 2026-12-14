@@ -6013,7 +6013,9 @@ export class BaseQuery {
 
   public static emptyParametrizedContextSymbols(cubeEvaluator: CubeEvaluator, allocateParam: (param: unknown) => unknown) {
     return {
-      filterParams: BaseQuery.filterProxyFromAllFilters(null, cubeEvaluator, allocateParam, (filter) => new BaseGroupFilter(filter)),
+      filterParams: BaseQuery.filterProxyFromAllFilters(
+        null, cubeEvaluator, allocateParam, (filter) => new BaseGroupFilter(filter), getEnv('nativeSqlPlanner')
+      ),
       filterGroup: () => '1 = 1',
       sqlUtils: {
         convertTz: (field: string) => field,
@@ -6119,6 +6121,7 @@ export class BaseQuery {
       this.cubeEvaluator,
       this.paramAllocator.allocateParam.bind(this.paramAllocator),
       this.newGroupFilter.bind(this),
+      this.useNativeSqlPlanner,
     );
   }
 
@@ -6130,6 +6133,7 @@ export class BaseQuery {
       this.cubeEvaluator,
       this.paramAllocator.allocateParam.bind(this.paramAllocator),
       this.newGroupFilter.bind(this),
+      true,
     );
   }
 
@@ -6240,7 +6244,9 @@ export class BaseQuery {
     cubeEvaluator: CubeEvaluator,
     allocateParam: (param: unknown) => unknown,
     // `any`: called with the possibly null `allFilters` as group values
-    newGroupFilter: (filter: any) => any
+    newGroupFilter: (filter: any) => any,
+    // Paths through joins are a Tesseract feature; without it a path step reads as undefined.
+    followPathSteps: boolean,
   ) {
     return new Proxy({}, {
       get: (_target, name) => {
@@ -6284,7 +6290,7 @@ export class BaseQuery {
                 }
               });
             }
-            if (isFilterParamsPathStep(prop)) {
+            if (followPathSteps && isFilterParamsPathStep(prop)) {
               return memberProxy(`${propertyName}.${prop}`);
             }
             return Reflect.get(memberTarget, prop);

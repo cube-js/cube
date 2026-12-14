@@ -2048,6 +2048,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         // and do not check cube validity as it's part of compilation step.
         // @ts-ignore
         const cubeName = this.cubeNameFromPath(name);
+        const followPathSteps = getEnv('nativeSqlPlanner');
         // `propertyName` is the member, or a path to it through join aliases.
         const memberProxy = (propertyName: string): object => new Proxy({}, {
           get: (memberTarget, prop) => {
@@ -2062,7 +2063,8 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
                 }
               });
             }
-            if (isFilterParamsPathStep(prop)) {
+            // Paths through joins are a Tesseract feature; without it a path step reads as undefined.
+            if (followPathSteps && isFilterParamsPathStep(prop)) {
               return memberProxy(`${propertyName}.${prop}`);
             }
             return Reflect.get(memberTarget, prop);

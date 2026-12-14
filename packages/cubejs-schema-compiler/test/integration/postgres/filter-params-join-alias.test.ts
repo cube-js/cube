@@ -411,3 +411,46 @@ cubes:
     test.skip('FILTER_PARAMS paths inside cube instances', () => { expect(1).toBe(1); });
   }
 });
+
+describe('FILTER_PARAMS paths with steps without Tesseract', () => {
+  const compilers = prepareYamlCompiler(`
+cubes:
+  - name: products
+    sql: SELECT 1 AS id, 'apple' AS name
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: name
+        sql: name
+        type: string
+
+  - name: orders
+    sql: >
+      SELECT 1 AS id, 1 AS product_id
+      WHERE {FILTER_PARAMS.orders.products.name.filter('product_id::text')}
+    joins:
+      - name: products
+        relationship: many_to_one
+        sql: "{CUBE}.product_id = {products.id}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+`);
+
+  if (getEnv('nativeSqlPlanner')) {
+    test.skip('FILTER_PARAMS paths with steps without Tesseract', () => { expect(1).toBe(1); });
+  } else {
+    it('keeps a path with steps an error', async () => {
+      await compilers.compile();
+      const query = compilers.createQuery(PostgresQuery, { timezone: 'UTC', measures: ['orders.count'] });
+      expect(() => query.buildSqlAndParams()).toThrow("reading 'filter'");
+    });
+  }
+});
