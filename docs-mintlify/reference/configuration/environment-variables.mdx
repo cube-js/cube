@@ -24,7 +24,8 @@ in uppercase, e.g., `CUBEJS_DS_ANALYTICS_DB_HOST` for a data source named
 When the default depends on [development mode][ref-dev-mode], the table gives
 two:
 
-- **Default in development mode:** with `CUBEJS_DEV_MODE=true`.
+- **Default in development mode:** with development mode on (see
+  [`CUBEJS_DEV_MODE`](#cubejs_dev_mode)).
 - **Default outside development mode:** with development mode off.
 
 A few defaults depend on [`NODE_ENV`](#node_env) instead, and their tables say
@@ -392,16 +393,16 @@ option][ref-config-jwt] takes precedence over it.
 
 The key Cube verifies API token signatures with: a PEM-encoded public key for
 tokens signed with RSA or ECDSA algorithms, such as `RS256`, or a shared secret
-for HMAC algorithms, such as `HS256`. When it's set, Cube uses only this key, and
+for HMAC algorithms, such as `HS256`. When it's set, Cube ignores
 [`CUBEJS_API_SECRET`](#cubejs_api_secret) and
-[`CUBEJS_API_SECRETS`](#cubejs_api_secrets) are ignored.
+[`CUBEJS_API_SECRETS`](#cubejs_api_secrets).
 
 | Possible values                            | Default |
 | ------------------------------------------ | ------- |
 | A PEM-encoded public key, or a secret      | None    |
 
-A JSON Web Key isn't accepted: use [`CUBEJS_JWK_URL`](#cubejs_jwk_url) for a key
-set. [`CUBEJS_JWK_URL`](#cubejs_jwk_url) takes precedence over this variable.
+A JSON Web Key isn't accepted: for a key set, use
+[`CUBEJS_JWK_URL`](#cubejs_jwk_url), which takes precedence over this variable.
 
 The `key` property of the [`jwt` configuration
 option][ref-config-jwt] takes precedence over it.
@@ -469,8 +470,7 @@ cache. When the maximum is reached, the least recently used data models are
 dropped from the cache.
 
 This variable sizes two separate caches: the data model compiler cache and the
-[SQL API][ref-sql-api]'s own compiler cache. Setting it applies the same maximum
-to both. When it is unset, each falls back to its own default.
+[SQL API][ref-sql-api]'s own compiler cache.
 
 | Cache                     | Possible values                 | Default |
 | ------------------------- | ------------------------------- | ------- |
@@ -939,8 +939,7 @@ the data source:
   and Trino use TLS with the `CUBEJS_DB_SSL_*` variables below.
 - Microsoft SQL Server encrypts the connection and ignores the `CUBEJS_DB_SSL_*`
   variables.
-- ClickHouse, Druid, Dremio and Pinot connect over HTTPS. ClickHouse keeps port
-  `8123` unless you set [`CUBEJS_DB_PORT`](#cubejs_db_port).
+- ClickHouse, Druid, Dremio and Pinot connect over HTTPS.
 - Materialize uses TLS unless this variable is `false`. With `true`, it also
   verifies the server's certificate.
 
@@ -2116,7 +2115,7 @@ They accumulate in Cube Store and inflate its metastore, which slows metastore
 operations, degrades every query served from a pre-aggregation, and can
 eventually bring down the cluster. If partitions that are still in use are
 being dropped, raise
-[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](#cubejs_touch_pre_agg_timeout) and/or add
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](#cubejs_touch_pre_agg_timeout) or add
 refresh worker capacity so every partition is touched within the timeout,
 rather than setting it to `false`.
 
@@ -2347,6 +2346,9 @@ refresh worker refreshes at the same time.
 | ------------------------------- | ------- |
 | A whole number, `1` or greater  | `1`     |
 
+The `scheduled_refresh_batch_size` configuration option takes precedence over
+it.
+
 ### `CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`
 
 How many partitions the refresh worker refreshes at the same time for each
@@ -2357,6 +2359,9 @@ at once: see
 | Possible values                 | Default                                                                         |
 | ------------------------------- | ------------------------------------------------------------------------------- |
 | A whole number, `1` or greater  | The lowest pre-aggregation build queue concurrency (`1` on the first refresh run) |
+
+The `scheduled_refresh_concurrency` configuration option takes precedence over
+it.
 
 ### `CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`
 
@@ -2825,8 +2830,8 @@ hierarchy has the Year, Quarter, Month, Week and Day levels:
 - `datetrunc`: a "Calendar" hierarchy, whose levels are truncated dates, such
   as the first day of the month.
 
-`true` exposes both hierarchies, and `false` exposes neither. With any other
-value, the DAX API exposes both.
+`true` exposes both hierarchies, and `false` exposes neither. A value that isn't
+`true`, `false` or a list of `datepart` and `datetrunc` exposes both.
 
 | Possible values                                                                        | Default |
 | -------------------------------------------------------------------------------------- | ------- |
@@ -3249,9 +3254,7 @@ exchanges the token for temporary credentials with STS
 [`CUBESTORE_AWS_ACCESS_KEY_ID`](#cubestore_aws_access_key_id). It reads the
 file again on every exchange, so a rotated token is picked up. With
 [IRSA][aws-docs-irsa] on Amazon EKS, set these two to the token file and role
-that EKS provides in `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`. Only
-with these two set does Cube Store refresh the credentials before the STS
-session expires.
+that EKS provides in `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`.
 
 Cube Store calls the global STS endpoint. With `AWS_STS_REGIONAL_ENDPOINTS=regional`
 and `AWS_REGION` set, it calls the endpoint of that region instead.
@@ -4207,8 +4210,7 @@ read [`CUBEJS_LOG_LEVEL`](#cubejs_log_level).
 ### `CUBESTORE_METRICS_ADDRESS`
 
 The host of the StatsD collector that Cube Store sends its metrics to over
-UDP. Cube Store always sends them. For a collector on another host, also set
-[`CUBESTORE_METRICS_BIND_ADDRESS`](#cubestore_metrics_bind_address).
+UDP. Cube Store always sends them.
 
 | Possible values             | Default     |
 | --------------------------- | ----------- |
@@ -4216,9 +4218,7 @@ UDP. Cube Store always sends them. For a collector on another host, also set
 
 ### `CUBESTORE_METRICS_BIND_ADDRESS`
 
-The local IP address Cube Store sends metrics from. Set it to `0.0.0.0` when
-[`CUBESTORE_METRICS_ADDRESS`](#cubestore_metrics_address) is on another host:
-from the default, metrics reach only a collector on the same host.
+The local IP address Cube Store sends metrics from.
 
 | Possible values | Default     |
 | --------------- | ----------- |
@@ -4285,10 +4285,29 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
   `-----BEGIN CERTIFICATE-----`.
 - Cube reads a `CUBEJS_DB_SSL_*` value as a file path only when it includes a
   directory. Write `./ca.pem`, not `ca.pem`.
-- With `CUBEJS_DEV_MODE=true` and the [`dev_server`][ref-config-dev-server]
-  configuration option set to `false`, the SQL API still listens on port
-  `15432` by default, but checks the user name and password as it does outside
-  development mode.
+- The SQL API takes its defaults in development mode only with
+  `CUBEJS_DEV_MODE=true`:
+  - With `CUBEJS_DEV_MODE=true` and the [`dev_server`][ref-config-dev-server]
+    configuration option set to `false`, the SQL API still listens on port
+    `15432` by default, but checks the user name and password as it does
+    outside development mode.
+  - With development mode turned on only by `dev_server` or the
+    `cubejs-server dev-server` command, the SQL API starts only when
+    [`CUBEJS_PG_SQL_PORT`](#cubejs_pg_sql_port) is set, and it accepts only the
+    `cube` user with a generated password. Set `CUBEJS_DEV_MODE=true` as well.
+- With [`CUBEJS_DB_SSL=true`](#cubejs_db_ssl), ClickHouse still connects to port
+  `8123`. Set [`CUBEJS_DB_PORT`](#cubejs_db_port) to your server's HTTPS port,
+  e.g., `8443`.
+- With the default
+  [`CUBESTORE_METRICS_BIND_ADDRESS`](#cubestore_metrics_bind_address), Cube
+  Store's metrics reach only a collector on the same host. For a collector on
+  another host, set it to `0.0.0.0`.
+- With IRSA credentials from the standard `AWS_WEB_IDENTITY_TOKEN_FILE` and
+  `AWS_ROLE_ARN` variables, Cube Store refreshes them only every
+  [`CUBESTORE_AWS_CREDS_REFRESH_EVERY_MINS`](#cubestore_aws_creds_refresh_every_mins)
+  minutes, so they can expire before the refresh. Set
+  [`CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`](#cubestore_aws_web_identity_token_file)
+  and [`CUBESTORE_AWS_ROLE_ARN`](#cubestore_aws_role_arn) to the same values.
 - [`CUBESTORE_NO_UPLOAD`](#cubestore_no_upload) turns uploads off with any
   value, `false` included. To keep uploads on, leave it unset.
 
