@@ -445,7 +445,7 @@ cubes:
         build_range_start:
           sql: SELECT CURRENT_DATE - INTERVAL '16 days'
         build_range_end:
-          sql: SELECT NOW()
+          sql: SELECT CURRENT_DATE + INTERVAL '1 day'
         refresh_key:
           every: 10 minutes
 ```
@@ -482,7 +482,7 @@ cube(`orders`, {
         sql: `SELECT CURRENT_DATE - INTERVAL '16 days'`
       },
       build_range_end: {
-        sql: `SELECT NOW()`
+        sql: `SELECT CURRENT_DATE + INTERVAL '1 day'`
       },
       refresh_key: {
         every: `10 minutes`
@@ -494,7 +494,7 @@ cube(`orders`, {
 
 </CodeGroup>
 
-`hot` ends at `NOW()`, so it serves the current day as of its last rebuild.
+`hot` ends tomorrow, so it serves the current day as of its last rebuild.
 The rules the referenced rollups follow are on the [lambda pre-aggregations
 page][ref-caching-lambda-preaggs-recent].
 
@@ -1397,9 +1397,9 @@ partitions outside [`update_window`](#update_window). Other partitions of the
 group are rebuilt only when their own refresh key changes: see [When partitions
 are rebuilt][ref-refresh-groups-rebuilt].
 
-A pre-aggregation whose SQL reads another group's watermark, such as a rollup
-that joins a cube of that group, must list both groups in its `refresh_group`.
-Otherwise, queries it would serve fail
+A pre-aggregation in a refresh group whose SQL reads the watermark of another
+group, such as a rollup that joins a cube of that group, must list that group
+in its `refresh_group` too. Otherwise, queries it would serve fail
 with `Pre-aggregation '...' is built with the watermark of refresh group '...':
 add it to its refresh_group`.
 
@@ -1411,8 +1411,7 @@ pre-aggregation holds. By default, the range runs from the earliest to the
 latest value of the [`time_dimension`][self-timedimension]. They have no effect
 without [`partition_granularity`][self-partitiongranularity].
 
-Cube returns no data outside the build range: a query over other dates can
-return an empty result. To serve rows newer than `build_range_end`, use a
+Cube returns no data outside the build range. To serve rows newer than `build_range_end`, use a
 [`rollup_lambda`][self-rolluplambda].
 
 Cube runs these queries on the schedule of the pre-aggregation's
@@ -1492,8 +1491,8 @@ partitions allow:
 
 ### `union_with_source_data`
 
-Whether a [`rollup_lambda`][self-rolluplambda] adds rows newer than its rollup,
-read from the data source at query time. Use it when fresh data matters more
+Whether a [`rollup_lambda`][self-rolluplambda] adds rows newer than the last
+rollup in its `rollups`, read from the data source at query time. Use it when fresh data matters more
 than latency. Defaults to `false`.
 
 The last rollup in `rollups` must be defined in the same cube as the
@@ -1608,8 +1607,7 @@ cube(`orders`, {
 
 Whether a `rollup` is built from the cube's [`original_sql`][self-originalsql]
 pre-aggregation instead of running the cube's `sql` again. Use it when the
-cube's `sql` is expensive and several rollups are built from it. Without it,
-Cube runs the cube's `sql` for every rollup build.
+cube's `sql` is expensive and several rollups are built from it.
 
 <CodeGroup>
 
