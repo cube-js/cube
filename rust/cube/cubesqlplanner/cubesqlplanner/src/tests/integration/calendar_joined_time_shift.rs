@@ -165,6 +165,58 @@ async fn test_named_calendar_shift_by_calendar_pk_at_granularity() {
     .await;
 }
 
+fn view_day_query(view: &str) -> String {
+    formatdoc! {r#"
+        measures:
+          - {view}.total
+          - {view}.total_previous_peak
+        time_dimensions:
+          - dimension: {view}.date
+            granularity: day
+            dateRange:
+              - "2024-01-01"
+              - "2024-01-07"
+        order:
+          - id: {view}.date
+    "#}
+}
+
+fn named_peak_oracle() -> String {
+    oracle_sql(indoc! {"
+        SELECT c.date AS d, sum(s.amount) AS v
+        FROM jts_calendar c JOIN jts_sales s ON s.sale_date = c.prior_peak
+        GROUP BY 1
+    "})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_named_calendar_shift_through_a_view_over_a_granularity_join() {
+    assert_matches_oracle(
+        &view_day_query("jts_gran_view"),
+        Shape {
+            present: &[r#"= date_trunc('day', ("jts_cal_gran".prior_peak::timestamptz"#],
+            absent: &[r#""jts_cal_gran".prior_peak >="#],
+        },
+        &named_peak_oracle(),
+        NAMED_PEAK_EXPECTED,
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_named_calendar_shift_through_a_join_alias_at_granularity() {
+    assert_matches_oracle(
+        &view_day_query("jts_gran_alias_view"),
+        Shape {
+            present: &[r#".prior_peak::timestamptz AT TIME ZONE 'UTC'))"#],
+            absent: &[r#".prior_peak >="#],
+        },
+        &named_peak_oracle(),
+        NAMED_PEAK_EXPECTED,
+    )
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_named_calendar_shift_by_raw_column_joined_calendar() {
     let oracle = oracle_sql(indoc! {"
