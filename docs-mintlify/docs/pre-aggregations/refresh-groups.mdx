@@ -360,8 +360,15 @@ default. Grant it with
 [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes)
 or [`context_to_api_scopes`](/reference/configuration/config#context_to_api_scopes).
 Replace `TOKEN` with a [JWT](/reference/core-data-apis/rest-api#authentication)
-for the deployment, and the URL with the deployment's REST (JSON) API endpoint
-from **Settings → API credentials**.
+for the deployment, and `https://example.cubecloudapp.dev/cubejs-api/v1` with
+the deployment's REST (JSON) API endpoint from **Settings → API credentials**
+(see [Find an environment's
+endpoints](/admin/deployment/environments#find-an-environments-endpoints)).
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
 
 ```bash
 curl \
@@ -398,10 +405,10 @@ check it again.
 Between scheduled build jobs, you can switch queries to a new load by building
 the group's pre-aggregations with **Build all** on the **Pre-Aggregations**
 page, as below. Queries switch when the last of these builds finishes, once
-every partition of the group is current for the new value. They don't switch if
-you skip a pre-aggregation, or a time zone or security context listed after the
-steps, or if a build runs longer than about an hour (see
-[Limitations](#limitations)).
+every partition of the group is current for the new value. If you skip a
+pre-aggregation, or a build runs longer than about an hour (see
+[Limitations](#limitations)), they don't switch. Each time zone, and each
+security context with its own record, switches only once you build for it.
 
 <Steps>
 <Step title="Wait for the new value">
@@ -443,10 +450,11 @@ own record, any one of them will do.
 
 - Without a refresh worker, a build from the **Pre-Aggregations** page switches
   queries only if it ends within about an hour, on an API instance that doesn't
-  restart. If the build takes longer, wait until its partitions on the
-  **Partitions** tab no longer show **Queued...** or **Processing...**.
-  Then check the group with a build job for the same pre-aggregations, security
-  context and time zone (see [Keep the group's record without a refresh
+  restart. If the build takes longer, or the API instance restarts before it
+  ends, wait until its partitions on the **Partitions** tab no longer show
+  **Queued...** or **Processing...**. Then check the group with a build job for
+  the same pre-aggregations, security context and time zone (see [Keep the
+  group's record without a refresh
   worker](#keep-the-groups-record-without-a-refresh-worker)).
 - Queries served through a
   [`rollup_lambda`](/reference/data-modeling/pre-aggregations#rollup_lambda) read
