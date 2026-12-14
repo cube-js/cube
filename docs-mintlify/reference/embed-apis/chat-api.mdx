@@ -892,7 +892,9 @@ the turn.
 
 ## Retry a request
 
-Send a `messageId` with every message, so a retry doesn't run the turn twice:
+Send a `messageId` with every message, so a retry doesn't run the turn twice. Its
+format is `<timestamp>-message`, where `<timestamp>` is a Unix time in milliseconds,
+such as `1717500000000-message`. Any other `messageId` returns `400`.
 
 - If a request with the same `messageId` arrives while the message's turn is
   still streaming, the API attaches the new request to that stream instead of

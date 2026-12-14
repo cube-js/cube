@@ -2052,7 +2052,7 @@ paths:
 
           Pass `filters`, `timeGrains` and `memberSwitchers` to render the board with specific
           control values, exactly as a scheduled notification does; omit them and the dashboard's
-          published defaults apply.
+          published defaults apply, or the draft's for a `workbookId` export.
 
 
           `format` and `layout` are the Format and Layout of the dashboard's Download settings. The
@@ -2093,14 +2093,12 @@ paths:
 
 
           Passing none of `dashboardId`, `dashboardPublicId` and `workbookId`, or more than one,
-          returns `400`. Without `filters`, `timeGrains` and `memberSwitchers`, a `workbookId`
-          export uses the draft's defaults. A print version larger than the export size limit ends
-          `failed`, with an `error` that asks you to narrow the dashboard's filters.
+          returns `400`. A print version larger than the export size limit ends `failed`, with an
+          `error` that asks you to narrow the dashboard's filters.
 
 
           Use `renderAs` for scheduled per-recipient reports: one API key produces a file scoped to
-          each person, in either layout. Keep the number of jobs in flight bounded, since too many
-          for one identity return `429`.
+          each person, in either layout.
   /api/v1/deployments/{deploymentId}/dashboard-exports/{jobId}:
     get:
       operationId: getExportStatus
@@ -8071,6 +8069,8 @@ paths:
           a name is passed twice in `userAttributes` or `tenantGroupDefinitions`; a group
           definition's name starts with `system:`; or `embedTenantName` doesn't match its pattern.
 
+          - `400`: a switch in `settings` is neither `true`, `false` nor `null`.
+
           - `401`: the API key is missing or invalid.
 
           - `403`: embedding isn't enabled for your account; the API key doesn't belong to an admin,
@@ -8078,8 +8078,8 @@ paths:
           that don't include this one; or `creatorMode` is `true` and Creator Mode isn't activated
           for your account.
 
-          - `404`: `branchName` isn't a branch of the deployment, or no Cube user has the
-          `internalId` username.
+          - `404`: `branchName` isn't a branch of the deployment, no Cube user has the `internalId`
+          username, or `publicDashboardId` names no dashboard.
 
           - `429`: the embed tenant reached its limit of 50,000 external users.
   /api/v1/embed/session/revoke:
@@ -17946,9 +17946,9 @@ components:
               type: object
             - type: 'null'
           description: >-
-            Appearance of the embedded app for this session. Each call sets it anew, so a session
-            without it uses the default theme. See [App
-            customization](/embedding/iframe/customization#app-customization).
+            Colors of the AI chat. Cube keeps them for the user until the next Generate Session call
+            for that user. A call without `embedTheme` resets them to the defaults. See [Set AI chat
+            colors for a user](/embedding/iframe/customization#app-customization).
         externalId:
           oneOf:
             - type: string
@@ -18000,6 +18000,12 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+          description: >-
+            `publicId` of a dashboard, the one its [embed URL](/embedding/iframe/dashboards)
+            carries. The session grants the embed user read access to that dashboard only. Omit it
+            to grant read access to every dashboard. Grants add up and are never taken back: once
+            any session for an `externalId` omits it, that embed user can read every dashboard. Used
+            only with `externalId`.
         roles:
           oneOf:
             - items:
@@ -18026,10 +18032,9 @@ components:
         tenantGroupDefinitions:
           description: >-
             Idempotently create or update the per-embed-tenant groups referenced by `tenantGroups`,
-            before they are assigned. Requires `creatorMode: true` and `embedTenantName`. Use this
-            to declare a tenant’s groups in the same call that assigns them, so you do not need a
-            separate admin request. Applies only to per-embed-tenant groups; global groups must be
-            defined beforehand.
+            before they are assigned. Requires `creatorMode: true`. Use this to declare a tenant’s
+            groups in the same call that assigns them, so you do not need a separate admin request.
+            Applies only to per-embed-tenant groups; global groups must be defined beforehand.
           oneOf:
             - items:
                 $ref: '#/components/schemas/GroupDefinition'
@@ -18041,9 +18046,9 @@ components:
             `embedTenantName` — to assign this embed user to. Use `tenantGroups` for **content
             sharing and organization within one embed tenant**: for example, so a creator can share
             a workbook, dashboard, or folder with a group of that tenant’s users. These are the only
-            groups shown in the embed tenant’s Creator Mode UI. Requires `creatorMode: true` and
-            `embedTenantName`. Define the groups beforehand — or in the same request — via
-            `tenantGroupDefinitions`. In the Cube security context they appear namespaced as
+            groups shown in the embed tenant’s Creator Mode UI. Requires `creatorMode: true`. Define
+            the groups beforehand — or in the same request — via `tenantGroupDefinitions`. In the
+            Cube security context they appear namespaced as
             `system:tenant:{embedTenantName}:group:{groupName}`, so a tenant group can never collide
             with — or be mistaken for — a global `groups` entry of the same name. For
             organization-wide data-model access policies, use `groups`.

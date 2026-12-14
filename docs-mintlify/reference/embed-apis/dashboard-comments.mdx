@@ -3,13 +3,13 @@ title: Dashboard Comments
 description: Read and write comment threads on an embedded published dashboard on behalf of a signed-in embed user, for example to build your own comment UI.
 ---
 
-The Dashboard Comments API lets an embed viewer hold a conversation on an embedded [published dashboard](/embedding/iframe/dashboards): start a thread, reply to one, edit or delete their own message, and mark a thread resolved. Use it to build your own comment UI, or to read and post comments from your application.
-
 <Note>
 
 The Dashboard Comments API is available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
+
+The Dashboard Comments API lets an embed viewer hold a conversation on an embedded [published dashboard](/embedding/iframe/dashboards): start a thread, reply to one, edit or delete their own message, and mark a thread resolved. Use it to build your own comment UI, or to read and post comments from your application.
 
 ## Build your own comment UI
 
@@ -78,15 +78,15 @@ Threads are stored per embed tenant, and [listing the threads][ref-api-list] ret
 
 A thread is one root comment plus its replies, oldest first. To start a thread, [post a comment][ref-api-post]. To reply, post one with the thread root's ID as `parentId`. **Nesting is one level deep**: replying to a reply returns `400`. A `parentId` that names nothing, a deleted thread, or a comment on another dashboard returns `404`.
 
-An author can [edit][ref-api-edit] or [delete][ref-api-delete] their comment. **Nothing deleted comes back from the thread list.** **Deleting a reply** removes it from its thread's `replies`; the rest of the thread stands and keeps its position. **Deleting a thread root takes the whole thread with it**, replies included.
+An author can [edit][ref-api-edit] or [delete][ref-api-delete] their comment. **Nothing deleted comes back from the thread list.** Deleting a reply removes it from its thread's `replies`; the rest of the thread stands and keeps its position. Deleting a thread root takes the whole thread with it, replies included.
 
 To mark a thread resolved or re-open it, [resolve][ref-api-resolve] its root comment. Resolving applies to threads only: passing a reply's ID returns `400`, because a reply carries no resolve state of its own.
 
 ## Read the conversation {#thread-list}
 
-[List comment threads][ref-api-list] to read a dashboard's conversation. Threads are listed **newest-first by when they started**, so a thread holds its place while it is being replied to — a busy thread does not climb back to the top. Open threads are returned by default. Pass `includeResolved=true` to add resolved threads, or `resolvedOnly=true` to get only those; `resolvedOnly` wins when both are set. Filter with these parameters rather than filtering a page yourself: a client-side filter can come back empty while matching threads sit on later pages.
+[List comment threads][ref-api-list] to read a dashboard's conversation. Threads are listed newest-first by when they started, so a thread holds its place while it is being replied to — a busy thread does not climb back to the top. Open threads are returned by default. Pass `includeResolved=true` to add resolved threads, or `resolvedOnly=true` to get only those; `resolvedOnly` wins when both are set. Filter with these parameters rather than filtering a page yourself: a client-side filter can come back empty while matching threads sit on later pages.
 
-The list comes one page at a time, as [Pagination][ref-pagination] describes: up to 100 threads when you omit `first`, and at most 200. Only threads are paged: **a thread carries all of its replies**, so a page of 200 busy threads is a large response. Keep `first` modest where threads run long.
+The list comes one page at a time, as [Pagination][ref-pagination] describes: up to 100 threads when you omit `first`, and at most 200. Only threads are paged: a thread carries all of its replies, so a page of 200 busy threads is a large response. Keep `first` modest where threads run long.
 
 Each comment has an `isOwn` flag, set when the calling embed user wrote it. Use it to decide which controls to render, rather than comparing `userId` yourself.
 
@@ -94,7 +94,7 @@ Each comment has an `isOwn` flag, set when the calling embed user wrote it. Use 
 
 [List mentionable users][ref-api-mentionable] to back a mention autocomplete. Pass `search` to filter by username or email; results are ordered by username. Show `username` when a user has no other name: it is the only identity field an embed user always has. A user's `id` matches the `userId` on their comments, which is an embed user's ID, not a Cube user's.
 
-**The directory is scoped to the caller's own embed tenant, and to embed users only.** An embed user can mention their colleagues in the same embed tenant. They cannot mention a Cube user of the host account, and they never see another embed tenant's users.
+**The directory is scoped to the caller's own embed tenant, and to embed users only.** An embed user can't mention a Cube user of the host account.
 
 <Info>
 
@@ -106,7 +106,7 @@ notification. Choose whatever markup you like and render it yourself.
 
 ## Example: start a thread, reply, resolve
 
-This script starts a thread, replies to it and resolves it. The embed token identifies the commenting user, so every comment it creates is attributed to them: get it with [Exchange a session for an embed token][ref-session-token]. `PUBLIC_ID` is the dashboard's public ID, the one its [embed URL](/embedding/iframe/dashboards) carries.
+The embed token identifies the commenting user, so every comment it creates is attributed to them: get it with [Exchange a session for an embed token][ref-session-token]. `PUBLIC_ID` is the dashboard's public ID, the one its [embed URL](/embedding/iframe/dashboards) carries.
 
 ```javascript
 const ACCOUNT_NAME = "your-account";

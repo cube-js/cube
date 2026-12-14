@@ -7,23 +7,37 @@
 // this repo, so there is no hardcoded path — point the script at the spec via
 // the SRC_SPEC env var (a CLI path arg is also accepted):
 //
-//   SRC_SPEC=/path/to/ai-engineer/open-api-spec.yaml node scripts/extract-chat.js
-//   node scripts/extract-chat.js /path/to/ai-engineer/open-api-spec.yaml
+//   SRC_SPEC=/path/to/ai-engineer/open-api-spec.yaml node scripts/extract-chat.js --overwrite
+//   node scripts/extract-chat.js --overwrite /path/to/ai-engineer/open-api-spec.yaml
 //
 // The spec is generated in cubejs-enterprise/packages/ai-engineer via
 // `yarn generate:open-api:spec`.
+//
+// chat.yaml carries hand edits the source spec lacks (request and response field
+// rules, the error reference, examples), and the guide no longer repeats them. So
+// the script refuses to replace chat.yaml unless you pass --overwrite, after you
+// have carried those edits into the source spec.
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
 
-const srcArg = process.argv[2] || process.env.SRC_SPEC;
+const args = process.argv.slice(2);
+const OVERWRITE = args.includes('--overwrite');
+const srcArg = args.find((a) => !a.startsWith('--')) || process.env.SRC_SPEC;
 if (!srcArg) {
   console.error(
     'No source spec provided. Set the SRC_SPEC env var (or pass a path arg):\n' +
-      '  SRC_SPEC=/path/to/ai-engineer/open-api-spec.yaml node scripts/extract-chat.js\n' +
-      '  node scripts/extract-chat.js /path/to/ai-engineer/open-api-spec.yaml\n\n' +
+      '  SRC_SPEC=/path/to/ai-engineer/open-api-spec.yaml node scripts/extract-chat.js --overwrite\n' +
+      '  node scripts/extract-chat.js --overwrite /path/to/ai-engineer/open-api-spec.yaml\n\n' +
       'The spec is generated in cubejs-enterprise/packages/ai-engineer via\n' +
       '`yarn generate:open-api:spec` and is not committed to this repo.'
+  );
+  process.exit(1);
+}
+if (!OVERWRITE) {
+  console.error(
+    'Refusing to replace api-reference/chat.yaml: it carries hand edits the source spec lacks, and\n' +
+      'nothing else holds them. Carry them into the source spec first, then rerun with --overwrite.'
   );
   process.exit(1);
 }

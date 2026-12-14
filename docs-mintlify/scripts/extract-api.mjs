@@ -493,6 +493,10 @@ const DROPPED_PARAMS = [
       ' To retry, resend only to the listed `email` entries. For a group, `count` is how many members were missed; resending to the group emails every member again.'],
     ['AgentEmailSkipped', 'reason', /`deliveryFailed`:\s+that\s+copy\s+failed\s+and\s+the\s+rest\s+went\s+out\./,
       '`deliveryFailed`: sending to this `email`, or to `count` members of this `group`, failed; the other copies went out.'],
+    // `embedTenantName` isn't required: see the generate-session entry in OP_PROSE.
+    ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
+      'GenerateSession', prop, /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`\./, 'Requires `creatorMode: true`.',
+    ]),
   ];
   for (const [name, prop, re, repl] of PROP_PROSE) {
     const p = sch[name]?.properties?.[prop];
@@ -540,6 +544,8 @@ const DROPPED_PARAMS = [
       "The result describes capabilities for runs using the caller's access."],
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}', 'patch', /automation because runs act with the owner's access\./,
       "automation. Schedule, event, and webhook runs use the owner's access."],
+    ['/api/v1/deployments/{deploymentId}/dashboard-exports', 'post', /omit\s+them\s+and\s+the\s+dashboard's\s+published\s+defaults\s+apply/,
+      "omit them and the dashboard's published defaults apply, or the draft's for a `workbookId` export"],
     ['/api/v1/email', 'post', /Your\s+email\s+permissions\s+determine\s+who\s+you\s+can\s+send\s+to\./,
       'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
     // Deletion cascades from a thread root to its replies, so a deleted comment never comes back.
@@ -587,9 +593,9 @@ const DROPPED_PARAMS = [
     ['/api/v1/audit-logs/export', 'get',
       'Use it to keep [audit log](/admin/monitoring/audit-log) events for compliance reviews or to send them to a SIEM tool. An API key [limited to specific endpoints](/admin/account-billing/api-keys#endpoint-scope) must include this one. For a SIEM integration, use a key limited to this endpoint only.'],
     ['/api/v1/deployments/{deploymentId}/dashboard-exports', 'post',
-      "Passing none of `dashboardId`, `dashboardPublicId` and `workbookId`, or more than one, returns `400`. Without `filters`, `timeGrains` and `memberSwitchers`, a `workbookId` export uses the draft's defaults. A print version larger than the export size limit ends `failed`, with an `error` that asks you to narrow the dashboard's filters."],
+      "Passing none of `dashboardId`, `dashboardPublicId` and `workbookId`, or more than one, returns `400`. A print version larger than the export size limit ends `failed`, with an `error` that asks you to narrow the dashboard's filters."],
     ['/api/v1/deployments/{deploymentId}/dashboard-exports', 'post',
-      'Use `renderAs` for scheduled per-recipient reports: one API key produces a file scoped to each person, in either layout. Keep the number of jobs in flight bounded, since too many for one identity return `429`.'],
+      'Use `renderAs` for scheduled per-recipient reports: one API key produces a file scoped to each person, in either layout.'],
     ['/api/v1/embed/generate-session', 'post',
       'With `internalId`, the Cube user\'s own groups, attributes and permissions apply. Then `groups`, `tenantGroups`, `tenantGroupDefinitions` and `userAttributes` must be empty or omitted, and `securityContext`, `userProfile` and `embedTenantProfile` must be omitted.'],
     ['/api/v1/embed/generate-session', 'post', [
@@ -598,9 +604,10 @@ const DROPPED_PARAMS = [
       '- `400`: `deploymentId` is missing; both or neither of `externalId` and `internalId` are passed; `externalId` isn\'t lowercase and trimmed; a field isn\'t allowed with `internalId`; or the branch isn\'t being served.',
       '- `400`: a name in `groups`, `tenantGroups` or `userAttributes` doesn\'t exist, or a value doesn\'t match its attribute\'s type.',
       '- `400`: `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`; a name is passed twice in `userAttributes` or `tenantGroupDefinitions`; a group definition\'s name starts with `system:`; or `embedTenantName` doesn\'t match its pattern.',
+      '- `400`: a switch in `settings` is neither `true`, `false` nor `null`.',
       '- `401`: the API key is missing or invalid.',
       '- `403`: embedding isn\'t enabled for your account; the API key doesn\'t belong to an admin, is scoped to deployments that don\'t include `deploymentId`, or is limited to endpoints that don\'t include this one; or `creatorMode` is `true` and Creator Mode isn\'t activated for your account.',
-      '- `404`: `branchName` isn\'t a branch of the deployment, or no Cube user has the `internalId` username.',
+      '- `404`: `branchName` isn\'t a branch of the deployment, no Cube user has the `internalId` username, or `publicDashboardId` names no dashboard.',
       '- `429`: the embed tenant reached its limit of 50,000 external users.',
     ].join('\n')],
     ['/api/v1/embed/dashboard/{publicId}/comments', 'get',
@@ -623,7 +630,8 @@ const DROPPED_PARAMS = [
     ['GenerateSession', 'creatorMode', '`true` creates a [Creator Mode](/embedding/iframe/creator-mode) session, in which the user can build their own workbooks and dashboards. Creator Mode must be activated for your account: reach out to the [Cube support team](/admin/account-billing/support).'],
     ['GenerateSession', 'userAttributes', 'Attribute values for row-level security. See [User attributes](/reference/embed-apis/generate-session#user-attributes).'],
     ['GenerateSession', 'securityContext', "Security context for the user's Cube queries. It's saved on the user: an object replaces the saved one, `{}` clears it, and omitting the field keeps it."],
-    ['GenerateSession', 'embedTheme', 'Appearance of the embedded app for this session. Each call sets it anew, so a session without it uses the default theme. See [App customization](/embedding/iframe/customization#app-customization).'],
+    ['GenerateSession', 'embedTheme', 'Colors of the AI chat. Cube keeps them for the user until the next Generate Session call for that user. A call without `embedTheme` resets them to the defaults. See [Set AI chat colors for a user](/embedding/iframe/customization#app-customization).'],
+    ['GenerateSession', 'publicDashboardId', '`publicId` of a dashboard, the one its [embed URL](/embedding/iframe/dashboards) carries. The session grants the embed user read access to that dashboard only. Omit it to grant read access to every dashboard. Grants add up and are never taken back: once any session for an `externalId` omits it, that embed user can read every dashboard. Used only with `externalId`.'],
     ['GenerateSessionResponse', 'sessionId', 'Single-use session ID, valid for 5 minutes. Pass it to the embed, or exchange it for an embed token.'],
     ['EmbedDashboardComment', 'id', 'ID of the comment. Pass it as `commentId`.'],
     ['EmbedDashboardComment', 'dashboardId', "The dashboard's `publicId`."],
