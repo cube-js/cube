@@ -34,9 +34,13 @@ For the REST (JSON) API, you also need a token. The `curl` command on the
 **REST API** tab carries one that you can use to try the API. For a notebook,
 sign your own [JSON Web Token with your API secret][ref-jwt], so that you choose
 what it grants: its payload becomes the [security context][ref-security-context]
-of every query the notebook sends. For example, with Node.js and the
-`jsonwebtoken` package, this prints a token with an empty security context that
-expires in 7 days:
+of every query the notebook sends. Your API secret is the value of
+`CUBEJS_API_SECRET` in **Settings → Environment variables**, under **General
+variables** (see [Environment variables][ref-env-vars]). Only users who can
+manage the deployment's secrets see it; others ask an admin for a token.
+
+For example, with Node.js and the `jsonwebtoken` package, this prints a token
+with an empty security context that expires in 7 days:
 
 ```bash
 npm add jsonwebtoken
@@ -220,5 +224,6 @@ Plot.lineY(ordersByMonth, {
 [ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
 [ref-env-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-env-vars]: /admin/deployment#environment-variables
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-security-context]: /docs/data-modeling/access-control/context
