@@ -167,8 +167,9 @@ A Creator Mode session can put the embed user into two kinds of groups:
   A session that passes `tenantGroups` replaces the user's tenant group
   memberships with exactly those groups. It doesn't change their `groups`.
   `tenantGroups` and `tenantGroupDefinitions` need
-  `creatorMode: true`. They go into the session's embed tenant, or into the
-  default one when you omit `embedTenantName`.
+  `creatorMode: true`. Cube looks up `tenantGroups`, and creates or updates
+  `tenantGroupDefinitions`, in the session's embed tenant. Without
+  `embedTenantName`, that's the default one.
 
 ```json
 {
@@ -250,10 +251,10 @@ Embed users in Creator Mode can share the workbooks, explorations, dashboards, a
 
 ## Work in the workspace {#folders-and-workbook-actions}
 
-Embed users work in Creator Mode much as in the full Cube app, with the same
-permissions. The actions each user sees depend on their access to an item:
-**Can view**, **Can edit** or **Full access**. Creator Mode has no Trash:
-deleting a workbook, from its row or from its actions menu, can't be undone.
+Embed users work in Creator Mode much as in the full Cube app. The actions
+each user sees depend on their access to an item: **Can view**, **Can edit** or
+**Full access**. Creator Mode has no Trash: deleting a workbook, from its row or
+from its actions menu, can't be undone.
 
 The workspace home lists the user's workbooks and folders, and the items shared
 with them. Users can find an item with **Search**, start a workbook with
@@ -293,7 +294,7 @@ Click the workbook's name, or the chevron next to it, to open its actions menu:
 - **Unpublish dashboard**, with **Full access**, takes the published dashboard
   down: its link stops working, and its comments, reviews and schedules are
   deleted. The workbook and its draft stay, so it can be published again.
-- **Delete workbook**, with **Full access**. It can't be undone.
+- **Delete workbook**, with **Full access**.
 
 {/* TODO: screenshot — Creator Mode workbook header with the workbook actions menu open, showing Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook */}
 

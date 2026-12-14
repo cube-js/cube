@@ -138,12 +138,10 @@ dashboard. They work only on `/embed/*` URLs.
 | `theme=dark` | Sets the color scheme: `light`, `dark`, or `auto`, which follows the viewer's operating system or browser setting. See [Customization](/embedding/iframe/customization#color-scheme). | All |
 
 The dashboard header switches let you remove controls your own page already has,
-such as a second back button that goes somewhere else. They apply to a dashboard
-opened in Creator Mode. A published dashboard embedded on its own has no header,
-so only `showDashboardExportMenu` applies there. When you hide every control in
-the header, the header goes away too. The workbook header has only a back button
-switch, because the rest of it is for editing: the name, tabs, **Publish**, and
-**Share**.
+such as a second back button that goes somewhere else. When you hide every
+control in the header, the header goes away too. The workbook header has only a
+back button switch, because the rest of it is for editing: the name, tabs,
+**Publish**, and **Share**.
 
 To set a dashboard's filters, granularities, and tabs from the URL, see
 [Dashboards](/embedding/iframe/dashboards#pre-set-dashboard-filters-via-url). To
@@ -183,8 +181,8 @@ parameter, so a typo never grants something you didn't ask for:
 Most switches only remove an entry point from the UI. The exceptions and limits:
 
 - **Permissions still apply.** No switch grants more than the user's role
-  allows. Downloads are the exception: embeds ignore the **Download data** role
-  action, so `allowExport` and **Allow data downloads** decide them.
+  allows. Downloads are the exception: embeds ignore the **Download data**
+  permission, so `allowExport` and **Allow data downloads** decide them.
 - **Two session settings are enforced on the server.** With `allowAi: false`,
   the session can't get AI credentials. With `allowChatWorkspaceAuthoring: false`,
   the agent can't save content, even if the viewer asks it to.
@@ -192,8 +190,9 @@ Most switches only remove an entry point from the UI. The exceptions and limits:
   loaded. So `allowExport` decides whether the download is offered, not whether
   the viewer's browser has the rows: don't rely on it to keep data from the
   viewer.
-- **`allowExport` doesn't cover chat answers.** In every embed, viewers can
-  download and copy the results of an AI chat answer.
+- **`allowExport` doesn't cover chat answers.** Viewers can download and copy
+  the results of an AI chat answer without `allowExport`, while **Allow data
+  downloads** is on.
 - **Allow data downloads wins over `allowExport`.** With that account-wide switch
   off, no embed offers downloads, the Creator Mode report builder and chat answers
   included. See
