@@ -4,6 +4,8 @@ import traverse from '@babel/traverse';
 import * as t from '@babel/types';
 import YAML, { isMap, isSeq } from 'yaml';
 
+import { SchemaFormat } from '../../scaffolding/ScaffoldingTemplate';
+
 export type JsSet = {
   fileName: string;
   ast: t.File;
@@ -172,7 +174,7 @@ export class CubeSchemaConverter {
    * Returns the format of the file that defines the cube, or `undefined` when no `.js` or
    * non-templated YAML file defines it.
    */
-  public async getCubeSchemaFormat(cubeName: string): Promise<'js' | 'yaml' | undefined> {
+  public async getCubeSchemaFormat(cubeName: string): Promise<SchemaFormat | undefined> {
     await this.prepare(cubeName);
 
     const file = this.parsedFiles[cubeName];
@@ -180,7 +182,7 @@ export class CubeSchemaConverter {
       return undefined;
     }
 
-    return 'ast' in file ? 'js' : 'yaml';
+    return 'ast' in file ? SchemaFormat.JavaScript : SchemaFormat.Yaml;
   }
 
   public getSourceFiles() {
