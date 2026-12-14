@@ -6,7 +6,7 @@ description: Make a cube's SQL depend on the query's filters, the tenant or the 
 Use these context variables in a cube's definition:
 
 - [`CUBE`](#cube) references the columns and members of the current cube.
-- [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) push the query's filters down into the cube's SQL.
+- [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) push the query's filters down into the cube's SQL. `FILTER_PARAMS` also gives each pre-aggregation partition a refresh key of its own.
 - [`SQL_UTILS`](#sql_utils) converts a timestamp to the query's time zone.
 - [`QUERY_CONTEXT`](#query_context) picks the expression of a `case` measure by what the query contains.
 - [`WATERMARKS`](#watermarks) reads the watermark of one of the cube's [refresh groups][ref-refresh-group].
@@ -103,9 +103,11 @@ cube(`contacts`, {
 
 Use `FILTER_PARAMS` to put the [filter][ref-query-filter] values of a query into
 the cube's `sql`, so the database reads fewer rows: it can use an index, or skip
-the partitions or shards that your warehouse bills you for scanning. Keep it to
-this use: other transformations built on it make the data model hard to
-maintain, so do them upstream.
+the partitions or shards that your warehouse bills you for scanning. In the
+`sql` of a pre-aggregation's [`refresh_key`][ref-preagg-refresh-key-sql], it
+gives each partition a refresh key of its own, so Cube rebuilds only the
+partitions whose data changed. Keep it to these uses: other transformations
+built on it make the data model hard to maintain, so do them upstream.
 
 <CodeGroup>
 
@@ -450,7 +452,7 @@ every row.
   interval to the column. Cube can't apply the interval to a function: a
   function with fixed parameters returns an error, and one with a rest parameter
   narrows to the unshifted period, so the shifted measure comes back empty or
-  short. Pass a column for a member that a query can shift by an interval.
+  short.
 
 ## `FILTER_GROUP`
 
@@ -803,9 +805,9 @@ team](/admin/account-billing/support) to activate them for your account.
 
 </Warning>
 
-Use `WATERMARKS` to read source data as of the load that a [refresh
-group][ref-refresh-group] of the cube serves, for example to read a table as of
-the last finished load. `WATERMARKS.<group>` holds the value that the group's
+Use `WATERMARKS` to read a table as of the load that a [refresh
+group][ref-refresh-group] of the cube serves, such as the last finished load.
+`WATERMARKS.<group>` holds the value that the group's
 `watermark` query returned for the data a query reads.
 
 You can use it in the cube's `sql` and `sql_table`, and in the `sql` of its
@@ -978,6 +980,7 @@ cube(`orders`, {
   `str.join()` isn't available. Use the JavaScript form.
 
 [ref-refresh-group]: /docs/pre-aggregations/refresh-groups
+[ref-preagg-refresh-key-sql]: /reference/data-modeling/pre-aggregations#sql
 [ref-config-ext-ctx]: /reference/configuration/config#extend_context
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-syntax-references]: /docs/data-modeling/concepts/syntax#cube-variable
