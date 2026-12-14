@@ -215,12 +215,17 @@ with `{"isEnabled": false}`, or
 
 ### Replace a schedule with an automation
 
-To change a schedule, such as its recipients, time, or control values, create
-an [automation](/docs/explore-analyze/automations/create) from the **Refresh a
+To change a schedule, such as its recipients or time, create an
+[automation](/docs/explore-analyze/automations/create) from the **Refresh a
 dashboard**, **Deliver a dashboard**, or
 [**Alert when a metric changes**](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
 template. Then pause or delete the old schedule, so people don't get both
 notifications.
+
+An automation delivers the dashboard with the published defaults of its
+controls. To keep a schedule's control values, change those defaults or make a
+copy of the dashboard with its own (see
+[Send a dashboard on a schedule](/docs/explore-analyze/dashboards#send-on-a-schedule)).
 
 Cube moves some schedules for you and leaves the rest. It doesn't move alerts,
 or schedules that set control values, add an AI summary, email embed users, or

@@ -108,12 +108,11 @@ or off as the panel left it.
 
 ### Which charts Play shows
 
-**Play** steps through every chart on the dashboard, KPIs included, in reading
-order: top to bottom, then left to right. It shows every chart inside a
+**Play** steps through every chart on the dashboard, KPIs included, row by row
+from the top, and left to right within a row. It shows every chart inside a
 [container][ref-layout] before it goes on:
 
-- A grid's charts go top to bottom, then left to right, and a stack's in its
-  order.
+- A grid's charts go row by row, and a stack's in its order.
 - A tabs container's charts go tab by tab from the left, whichever tab the
   dashboard shows. A chart from a tab fills the screen without the tab strip.
 
@@ -168,7 +167,7 @@ same parameters, so a reload opens the presentation again.
 Live refresh refreshes the whole dashboard every few minutes while it's open, as
 **Refresh all charts** on the dashboard's [freshness][ref-data-freshness] leaf
 does. It also re-runs every [Analysis widget][ref-analysis] that has already
-run. It runs only in a browser tab that has the dashboard open. To refresh a
+run. To refresh a
 dashboard on Cube's servers whether anyone has it open or not, use the
 **Refresh a dashboard** template in [Automations][ref-automations].
 

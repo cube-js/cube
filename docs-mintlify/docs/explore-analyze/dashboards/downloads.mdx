@@ -66,8 +66,7 @@ its own [**Download** button](#download-a-single-chart).
   builder. **Default**, and a **Custom** row on **Use default**, take the
   draft's defaults.
 
-Users who can only view the workbook can download the draft they see. They need
-the **Download data** permission, as on the published dashboard.
+Users who can only view the workbook can download the draft they see.
 
 ## Download a single chart {#download-a-single-chart}
 
@@ -160,8 +159,8 @@ dashboard out again:
   with, which the **Control values** row picks. A dashboard with no control
   value and no cross-filter prints no such line. Neither the control widgets nor
   the [Dynamic controls][ref-dynamic-controls] widget prints.
-- **Every other widget prints at full page width,** one below another, in
-  reading order: top to bottom, then left to right. That includes charts,
+- **Every other widget prints at full page width,** one below another, row by
+  row from the top, and left to right within a row. That includes charts,
   tables, KPIs, text and Analysis widgets, and the widgets inside a [layout
   container][ref-layout]. A tabs container prints **every** tab, in tab order.
 - **Each tab opens with a heading** that names it, and a line with the values
@@ -239,7 +238,7 @@ Automations and the API print the whole dashboard only.
   one is being prepared, **Download** is unavailable for PNG and PDF on the
   dashboard and on its charts. CSV stays available.
 - A print version that is too large to export isn't downloaded: a message asks
-  you to narrow the dashboard's filters. Narrow them and download again.
+  you to narrow the dashboard's filters.
 
 [ref-automations]: /docs/explore-analyze/automations
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
