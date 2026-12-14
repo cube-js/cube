@@ -2964,6 +2964,27 @@ limit, increase that value too.
 | ------------------ | ---------------------- | --------------------- |
 | A positive integer | `128`                  | `128`                 |
 
+## `CUBESTORE_STATUS_BIND_ADDR`
+
+The address/port pair for Cube Store's health check endpoints, `/livez` and
+`/readyz`. Only the router and a single Cube Store instance serve them; workers
+don't.
+
+| Possible Values           | Default in Development | Default in Production |
+| ------------------------- | ---------------------- | --------------------- |
+| A valid address/port pair | `0.0.0.0:3031`         | `0.0.0.0:3031`        |
+
+## `CUBESTORE_STATUS_PORT`
+
+The port for Cube Store's health check endpoints, `/livez` and `/readyz`, such
+as for Kubernetes liveness and readiness probes. Only the router and a single
+Cube Store instance serve them. Ignored when
+[`CUBESTORE_STATUS_BIND_ADDR`](#cubestore_status_bind_addr) is set.
+
+| Possible Values     | Default in Development | Default in Production |
+| ------------------- | ---------------------- | --------------------- |
+| A valid port number | `3031`                 | `3031`                |
+
 ## `CUBESTORE_STREAMING_LAG_TIMEOUT_MS`
 
 The timeout, in milliseconds, for a request to a Kafka broker for the latest offset

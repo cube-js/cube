@@ -163,15 +163,17 @@ Store nodes listen on these ports:
 | --- | --- | --- | --- |
 | `3030` | Router | API instances and the refresh worker | [`CUBESTORE_HTTP_PORT`][ref-env-cubestore-http-port] on the router, and the same value in [`CUBEJS_CUBESTORE_PORT`][ref-env-cubestore-port] on every Cube instance |
 | `3306` | Router | MySQL clients, to [inspect pre-aggregations][ref-inspect] | [`CUBESTORE_PORT`][ref-env-cubestore-mysql-port] |
-| `3031` | Router | Health checks, such as Kubernetes liveness and readiness probes, on `/livez` and `/readyz` | `CUBESTORE_STATUS_PORT` |
+| `3031` | Router | Health checks, such as Kubernetes liveness and readiness probes, on `/livez` and `/readyz` | [`CUBESTORE_STATUS_PORT`][ref-env-status-port] |
 | No default; set it | Router | Workers, for metadata | [`CUBESTORE_META_PORT`][ref-env-meta-port] on the router, and its address in [`CUBESTORE_META_ADDR`][ref-env-meta-addr] on every worker |
 | No default; set it | Worker | The router and other workers | [`CUBESTORE_WORKER_PORT`][ref-env-worker-port] on the worker, and its address in [`CUBESTORE_WORKERS`][ref-env-workers] on every node |
 
 ## Development mode
 
-In [development mode][ref-dev-mode], a single Cube instance does all of this:
-it answers queries, builds pre-aggregations when a query needs them, and starts
-its own Cube Store on port `3030` unless you set `CUBEJS_CUBESTORE_HOST`.
+In [development mode][ref-dev-mode], a single Cube instance does all of this.
+It answers queries and builds pre-aggregations, both in the background and when
+a query needs one. It keeps the cache and queue in memory, and starts its own
+Cube Store for pre-aggregations on port `3030` unless you set
+`CUBEJS_CUBESTORE_HOST`.
 
 
 [ref-caching]: /docs/pre-aggregations
@@ -192,6 +194,7 @@ its own Cube Store on port `3030` unless you set `CUBEJS_CUBESTORE_HOST`.
 [ref-env-refresh-timezones]: /reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones
 [ref-config-refresh-timezones]: /reference/configuration/config#scheduled_refresh_time_zones
 [ref-env-refresh-worker]: /reference/configuration/environment-variables#cubejs_refresh_worker
+[ref-env-status-port]: /reference/configuration/environment-variables#cubestore_status_port
 [ref-env-worker-port]: /reference/configuration/environment-variables#cubestore_worker_port
 [ref-env-workers]: /reference/configuration/environment-variables#cubestore_workers
 [ref-no-partitions]: /docs/pre-aggregations/getting-started-pre-aggregations#no-pre-aggregation-partitions-were-built-yet
