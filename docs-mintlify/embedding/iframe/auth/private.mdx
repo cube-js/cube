@@ -33,8 +33,11 @@ embedding][ref-signed] instead.
 Private embedding doesn't need the **Allow signed embedding** switch: it
 controls only [signed embedding][ref-signed].
 
-To open the dashboard with preset filters, allow downloads or hide header
-controls, add parameters to the iframe URL: see [Dashboards][ref-dashboards].
+To open the dashboard with preset filters, allow downloads, keep it refreshing
+or set its language, add parameters to the iframe URL: see
+[Dashboards][ref-dashboards]. The URLs there start with
+`?session=YOUR_SESSION_ID`, which signed embedding needs. A private embed has
+no session, so leave that out and start the parameters with `?`.
 
 ## Embed Analytics Chat
 
