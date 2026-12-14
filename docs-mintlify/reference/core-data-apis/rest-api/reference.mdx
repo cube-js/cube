@@ -926,9 +926,10 @@ Each security context in `selector.contexts` goes through
 [`extend_context`][ref-config-extend-context], like that of any other request,
 both when jobs are triggered and when their statuses are retrieved.
 
-Builds run in the process that receives the request, even on an instance that
-doesn't build pre-aggregations while it serves queries. Restarting that instance
-stops its builds; see [Jobs of stopped builds](#jobs-of-stopped-builds).
+The instance that receives the request queues the builds and starts them, even
+if it doesn't build pre-aggregations while it serves queries. Any instance that
+processes the same queue can start a build that is still queued. Restarting an
+instance stops the builds it runs; see [Jobs of stopped builds](#jobs-of-stopped-builds).
 
 With `"force": false`, only partitions that lack their current version, or whose
 last build of it failed, are built. A job for an up-to-date partition reports
@@ -995,7 +996,7 @@ The `status` of each job is one of these:
 | `scheduled` | The job hasn't run yet |
 | `processing` | The job is running. A job whose build stopped can report `processing` for a while too, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
 | `stalled` | The instance running the build stopped. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
-| `orphaned` | The build waited in the queue for an hour without starting: its instance stopped, or too many builds were queued ahead of it. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
+| `orphaned` | The build waited in the queue for an hour without starting: no instance that processes the queue started it, or too many builds were queued ahead of it. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
 | `done` | The build finished and its data is in the pre-aggregation storage. A partition with no matching source data is built with zero rows and reported as `done` too |
 | `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the build hasn't finished within twice the build timeout, for example because its instance restarted; see [Jobs of stopped builds](#jobs-of-stopped-builds) |
 | `missing_partition` | No table exists for this partition, and Cube has no error for its build: the build stopped before it published the table, for example because its instance restarted. Trigger the job again |
@@ -1112,13 +1113,13 @@ partitions as it can build in an hour: with a concurrency of 2 and 10-minute
 builds, 12.
 
 Once Cube removes a build from its queue, its job reports `missing_partition`:
-trigger the job again. The two cases below are the exceptions.
+trigger the job again.
 
-A stopped build can leave an incomplete table behind in two cases: it builds a
-pre-aggregation stored in the data source (`external: false`, the default for
-`original_sql` pre-aggregations), or it uses the
-[simple build strategy][ref-build-strategies] and has started inserting rows
-into Cube Store. Its job reports `processing` after `stalled`. Twice the build
+Two kinds of build can leave an incomplete table behind when they stop: a build
+of a pre-aggregation stored in the data source (`external: false`, the default
+for `original_sql` pre-aggregations), and a
+[simple build strategy][ref-build-strategies] build that has started inserting
+rows into Cube Store. Its job reports `processing` after `stalled`. Twice the build
 timeout after the table build or the row insert started, the job reports
 `failure: the build has not completed`. Until then, a job triggered with
 `"force": false` doesn't rebuild the partition, so trigger it with
