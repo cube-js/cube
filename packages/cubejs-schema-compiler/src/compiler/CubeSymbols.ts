@@ -757,6 +757,18 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       } else if (cubeDefinition.sql && (parentCube.sqlTable || parentCube.sql_table)) {
         cubeObject.sqlTable = undefined;
       }
+
+      // The native planner deserializes CubeDefinitionStatic from a cube's own
+      // properties only, so a flag the child inherits through the prototype has
+      // to be copied onto it for the planner to see the same cube JS code does.
+      if (!cubeObject.isView && parentCube.calendar !== undefined &&
+          !Object.prototype.hasOwnProperty.call(cubeObject, 'calendar')) {
+        cubeObject.calendar = parentCube.calendar;
+      }
+      if (parentCube.isView !== undefined &&
+          !Object.prototype.hasOwnProperty.call(cubeObject, 'isView')) {
+        cubeObject.isView = parentCube.isView;
+      }
     }
 
     return cubeObject;
