@@ -14,12 +14,13 @@ Moving an item to the Trash, restoring it, and deleting it permanently need
 workbooks, which the Viewer role doesn't. See [Share content][ref-sharing].
 
 Deleting a folder on the **Workspace** page sends the workbooks in it and in
-its subfolders to the Trash. The folders and their explorations are deleted
-permanently.
-Workbooks and dashboards deleted in [Creator Mode](#creator-mode) don't go to
-the Trash either. The [Cube CLI and the Platform
-API](#deleting-with-the-cli-or-the-api) delete workbooks permanently unless you
-ask for the Trash. Cube also deletes [empty workbooks][ref-empty-workbooks]
+its subfolders to the Trash, but deletes the folders themselves permanently.
+Explorations don't go to the Trash: deleting one, on its own or in a folder, is
+permanent. Workbooks and dashboards deleted in [Creator Mode](#creator-mode)
+don't go to the Trash either. The [Cube CLI and the Platform
+API](#deleting-with-the-cli-or-the-api) delete workbooks permanently. To move
+one to the Trash instead, pass `trash=true` to the API, also through
+`cube api`. Cube also deletes [empty workbooks][ref-empty-workbooks]
 permanently, a day after anyone last opened them.
 
 This video shows moving a workbook to the Trash, finding it on the Trash page,
@@ -56,8 +57,7 @@ The item moves right away, with no confirmation, and a notification offers
 </Frame>
 
 You can also delete a folder or several selected items on the **Workspace**
-page. Their workbooks, including those in subfolders, go to the Trash, and a
-selected dashboard takes its whole workbook with it. See [Deleting
+page. A selected dashboard takes its whole workbook with it. See [Deleting
 folders][ref-folders-delete] and [Working with several
 items][ref-folders-several].
 
@@ -125,8 +125,9 @@ can't restore one while your account is at that limit.
 
 To delete an item for good, select **Delete permanently…** in its row menu
 (**⋮**), then confirm. To delete several items at once, select their rows and
-click **Delete permanently** in the bar at the bottom. To clear everything you
-can access, select every row with the checkbox in the column header first.
+click **Delete permanently** in the bar at the bottom. To delete every item the
+page lists, select all rows with the checkbox in the column header first. Some
+items may stay: see [Limitations](#limitations).
 
 <Warning>
 
@@ -138,8 +139,8 @@ comments, reviews, schedules, and alerts, and a workbook with its tabs.
 After you delete a dashboard permanently, its workbook stays in the workspace.
 Publishing the workbook again creates a new dashboard, with a new link.
 
-Anyone who can restore an item can delete it permanently, with one exception
-for dashboards: see [Limitations](#limitations).
+A dashboard in the Trash without its workbook can be deleted permanently only
+by its creator: see [Limitations](#limitations).
 
 ## Opening an item in the Trash
 
