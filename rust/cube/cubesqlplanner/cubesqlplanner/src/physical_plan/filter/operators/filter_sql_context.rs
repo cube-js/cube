@@ -335,6 +335,14 @@ pub trait FilterOperationSql {
     fn to_sql(&self, ctx: &FilterSqlContext) -> Result<String, CubeError>;
 }
 
+/// The member types a dialect may render IN lists of with its own `filters/<type>_in`
+/// templates, for values its plain IN mis-converts.
+pub fn typed_in_member_type(member_type: &Option<String>) -> Option<&str> {
+    member_type
+        .as_deref()
+        .filter(|member_type| matches!(*member_type, "time" | "boolean"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::FilterSqlContext;
@@ -370,12 +378,4 @@ mod tests {
         );
         assert_eq!(as_operand("amount -- note\n + 1"), "(amount -- note\n + 1)");
     }
-}
-
-/// The member types a dialect may render IN lists of with its own `filters/<type>_in`
-/// templates, for values its plain IN mis-converts.
-pub fn typed_in_member_type(member_type: &Option<String>) -> Option<&str> {
-    member_type
-        .as_deref()
-        .filter(|member_type| matches!(*member_type, "time" | "boolean"))
 }
