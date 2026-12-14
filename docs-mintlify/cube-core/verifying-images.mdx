@@ -37,7 +37,7 @@ LTS releases included, have none and fail verification.
 ## Verify an image
 
 Verify a version tag, such as `v1.8.41`: the check pins the Git tag the image was
-built from. Minor and major tags, `latest`, `jdk` and `non-avx` move as new releases
+built from. Minor tags, `latest`, `jdk` and `non-avx` move as new releases
 are published, so verify the version tag the image points to. Read that version from
 the label of the image you pulled:
 
@@ -54,8 +54,7 @@ image tag, but not to the Git ref: for `cubejs/cube:v1.8-jdk`, a label of `v1.8.
 means you verify `cubejs/cube:v1.8.41-jdk` with `--source-ref refs/tags/v1.8.41`.
 
 If it prints a v1.6 version, the image is an LTS patch release and has no
-attestations: major tags, `latest`, `jdk` and `non-avx` move to LTS patch releases
-too.
+attestations: `latest`, `jdk` and `non-avx` move to LTS patch releases too.
 
 <Tabs>
   <Tab title="GitHub CLI">
