@@ -285,9 +285,12 @@ policy, and add a federated credential or GCP binding for it. Then change the
 format, and keep the old `sub` for an hour: tokens issued before the change
 stay in use until they expire.
 
-A Snowflake user has only one `LOGIN_NAME`, so for a Snowflake config, create
-a second user whose `LOGIN_NAME` is the new `sub`, with the same default role.
-Then change the format, and drop the old user an hour later.
+A Snowflake user has only one `LOGIN_NAME`. So for a Snowflake config, create
+a new user for each deployment that uses it, like the one in
+[OIDC workload identity][ref-oidc-snowflake]: its `LOGIN_NAME` is the new
+`sub`, with the same `DEFAULT_ROLE` and `DEFAULT_WAREHOUSE`. Run
+`GRANT ROLE <role> TO USER <new-user>` too: a default role isn't a grant. Then
+change the format, and drop the old users an hour later.
 
 </Warning>
 
@@ -335,7 +338,9 @@ cloud:
   identity. Other data sources use their own credentials, except Snowflake,
   which uses a [custom token config](#custom-token-configs).
 - **Export buckets.** Cube reads the pre-aggregation data with this identity,
-  except from a Snowflake export bucket on GCS (see below). The table below shows what each data source needs to write it.
+  with two exceptions: Athena with `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` reads
+  with the assumed role, and Snowflake reads a GCS export bucket with a key
+  (see below). The table below shows what each data source needs to write it.
 - **Your code.** An AWS, GCP or Azure SDK client that you create with no
   credentials, in `driverFactory`, `checkAuth` or a dynamic data model, uses
   this identity.
