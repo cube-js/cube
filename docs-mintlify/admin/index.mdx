@@ -132,8 +132,8 @@ module.exports = {
 
 Both ways are equivalent; when in doubt, use Python.
 
-A configuration file can start empty: `from cube import config` in `cube.py`,
-or `module.exports = {}` in `cube.js`.
+A `cube.py` file must import the `config` object, so the smallest one is
+`from cube import config`. The smallest `cube.js` file is `module.exports = {}`.
 
 See the [`config` object reference][ref-cube-package-config] for how to set
 options in `cube.py`, and the [configuration options reference][link-config]
@@ -214,8 +214,8 @@ Development mode does the following:
   to `true`.
 - Uses `dev_pre_aggregations` instead of `prod_pre_aggregations` as the default
   [pre-aggregations schema](/reference/configuration/config#pre_aggregations_schema).
-  When you turn development mode on or off, Cube builds the pre-aggregations
-  again in the other schema.
+  If you don't set the schema, turning development mode on or off makes Cube
+  build the pre-aggregations again in the other schema.
 
 Two other behaviors depend on `NODE_ENV`, not on development mode. When
 `NODE_ENV` isn't `production`, Cube refreshes [scheduled
