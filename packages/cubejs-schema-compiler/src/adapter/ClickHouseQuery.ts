@@ -1,5 +1,6 @@
 import { escapeIdentifierBackslash, getEnv, parseSqlInterval, splitSqlInterval } from '@cubejs-backend/shared';
-import { BaseQuery } from './BaseQuery';
+import { BaseQuery, type BaseQueryOptions } from './BaseQuery';
+import type { Compilers } from '../compiler/PrepareCompiler';
 import { BaseFilter } from './BaseFilter';
 import type { QueryFilterTreeItem } from './QueryTypes';
 import type { EvaluatedPreAggregationDefinition } from './PreAggregations';
@@ -78,11 +79,11 @@ class ClickHouseFilter extends BaseFilter {
   }
 
   protected comparesValuesOneByOne(): boolean {
-    return this.parsesTimeValues() || (this.definition().type === 'boolean' && this.query.strictBooleanFilters());
+    return this.parsesTimeValues() || (this.definition().type === 'boolean' && this.query.strictBooleanFilters);
   }
 
   protected castsBooleanColumn(): boolean {
-    return this.definition().type === 'boolean' && !this.query.strictBooleanFilters() &&
+    return this.definition().type === 'boolean' && !this.query.strictBooleanFilters &&
       ['equals', 'notEquals', 'in', 'notIn'].includes(this.operator);
   }
 
@@ -92,8 +93,12 @@ class ClickHouseFilter extends BaseFilter {
 }
 
 export class ClickHouseQuery extends BaseQuery {
-  public strictBooleanFilters(): boolean {
-    return getEnv('clickhouseStrictBooleanFilters', { dataSource: this.dataSource });
+  public readonly strictBooleanFilters: boolean;
+
+  public constructor(compilers: Compilers, options: BaseQueryOptions) {
+    super(compilers, options);
+
+    this.strictBooleanFilters = getEnv('clickhouseStrictBooleanFilters', { dataSource: this.dataSource });
   }
 
   public newFilter(filter: QueryFilterTreeItem) {
@@ -381,7 +386,7 @@ export class ClickHouseQuery extends BaseQuery {
       '{% if not loop.last %} OR {% endif %}{% endfor %}){{ is_null_check }}';
     templates.filters.time_not_in = '({% for value in values %}({{ column }} < {{ value }} OR {{ column }} > {{ value }})' +
       '{% if not loop.last %} AND {% endif %}{% endfor %}){{ is_null_check }}';
-    if (this.strictBooleanFilters()) {
+    if (this.strictBooleanFilters) {
       templates.filters.boolean_in = templates.filters.time_in;
       templates.filters.boolean_not_in = templates.filters.time_not_in;
     } else {
