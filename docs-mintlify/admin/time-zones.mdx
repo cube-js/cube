@@ -30,16 +30,16 @@ The time zone a query runs in decides:
   including the date the agent works from when you ask about "today".
 - **Date range filters:** the boundaries you enter are read in that zone.
 
-A time dimension with [`local_time`](/reference/data-modeling/dimensions#local_time)
-set holds local time already, so its values fall into the same buckets in every
-time zone.
-
 This covers charts, drill-downs, subtotals and totals, sparklines and period
 comparison in Explore, workbooks and dashboards. It also covers
 [Analytics Chat](/docs/explore-analyze/analytics-chat), the
 [dashboard agent](/docs/explore-analyze/dashboards/dashboard-agent) and
 [embedded](/embedding/iframe/time-zones) content. A dashboard's charts and its agent use
 the same zone, so their answers about "today" match.
+
+A time dimension with [`local_time`](/reference/data-modeling/dimensions#local_time)
+set holds local time already, so its values fall into the same buckets in every
+time zone.
 
 A time zone changes how dates are read, never which rows a user can see. Access still
 comes from roles and the security context.

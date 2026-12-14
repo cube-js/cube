@@ -1,6 +1,6 @@
 import { FROM_PARTITION_RANGE, TO_PARTITION_RANGE } from '@cubejs-backend/shared';
 import { PostgresQuery } from '../../../src/adapter/PostgresQuery';
-import { prepareYamlCompiler } from '../../unit/PrepareCompiler';
+import { prepareJsCompiler, prepareYamlCompiler } from '../../unit/PrepareCompiler';
 import { dbRunner } from './PostgresDBRunner';
 
 // Business dates stored as DATE read the same for every viewer when the dimension
@@ -183,6 +183,50 @@ views:
     const utcBounds = params.map((p: unknown) => (typeof p === 'string' && partitionBounds[p]) || p);
 
     expect(await dbRunner.testQuery([sql, utcBounds])).toEqual([byDay[1]]);
+  });
+
+  // The callback form of FILTER_PARAMS gets the same local bounds as the column form.
+  it('builds a partition through a FILTER_PARAMS callback from its local day', async () => {
+    const callbackCompilers = prepareJsCompiler(`
+      cube('sales_callback', {
+        sql: \`
+          SELECT * FROM (VALUES
+            (1, '2025-01-01 03:00:00'::timestamp, 10),
+            (2, '2025-01-02 03:00:00'::timestamp, 20),
+            (3, '2025-01-03 03:00:00'::timestamp, 30)
+          ) AS t(id, sold_at, amount)
+          WHERE \${FILTER_PARAMS.sales_callback.soldAt.filter((from, to) => \`sold_at >= \${from} AND sold_at <= \${to}\`)}
+        \`,
+        dimensions: {
+          id: { sql: 'id', type: 'number', primaryKey: true },
+          soldAt: { sql: 'sold_at', type: 'time', localTime: true },
+        },
+        measures: {
+          total: { sql: 'amount', type: 'sum' },
+        },
+      })
+    `);
+    await callbackCompilers.compile();
+    const query = new PostgresQuery(callbackCompilers, {
+      measures: ['sales_callback.total'],
+      timeDimensions: [{
+        dimension: 'sales_callback.soldAt',
+        granularity: 'day',
+        dateRange: [FROM_PARTITION_RANGE, TO_PARTITION_RANGE],
+      }],
+      timezone,
+      preAggregationQuery: true,
+    });
+    const [sql, params] = query.buildSqlAndParams();
+    const partitionBounds: Record<string, string> = {
+      [FROM_PARTITION_RANGE]: '2025-01-02T08:00:00.000Z',
+      [TO_PARTITION_RANGE]: '2025-01-03T07:59:59.999Z',
+    };
+    const utcBounds = params.map((p: unknown) => (typeof p === 'string' && partitionBounds[p]) || p);
+
+    expect(await dbRunner.testQuery([sql, utcBounds])).toEqual([
+      { sales_callback__sold_at_day: '2025-01-02T00:00:00.000Z', sales_callback__total: '20' },
+    ]);
   });
 
   it('reads the build range as stored', async () => {
