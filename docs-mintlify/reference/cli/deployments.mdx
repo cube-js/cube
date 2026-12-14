@@ -94,7 +94,7 @@ cube github branches acme/analytics --installation INSTALLATION_ID
 cube deployments create --name from-repo --region aws-us-east-1-2 \
   -d '{"creationMethod":"github"}'
 cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.example.com
-cube github connect DEPLOYMENT_ID analytics --installation INSTALLATION_ID -d '{"deployBranchName":"main"}'
+cube github connect DEPLOYMENT_ID analytics --installation INSTALLATION_ID --branch main
 cube deployments advance-step DEPLOYMENT_ID ready
 cube deployments build-status DEPLOYMENT_ID --wait
 ```
@@ -471,14 +471,14 @@ owner. See [Import a project from GitHub](#import-a-project-from-github).
 
 ```bash
 cube github connect DEPLOYMENT_ID analytics --installation INSTALLATION_ID \
-  -d '{"deployBranchName":"main","deployProjectRoot":"cube"}'
+  --branch main -d '{"deployProjectRoot":"cube"}'
 ```
 
 | Option | Description |
 | --- | --- |
 | `--installation ID` | The installation the repository belongs to. Required. |
-| `--branch BRANCH` | Has no effect; see [Limitations](#limitations). |
-| `-d`, `--data JSON` | More fields of the request body of [Connect a deployment to a GitHub repository](/api-reference/github-connection/connect-a-deployment-to-a-github-repository-and-trigger-a-build), such as `deployBranchName`, the branch to import, and `deployProjectRoot`, the [project directory](/admin/deployment/continuous-deployment#project-directory) inside the repository. A key in `--data` wins over the option for the same field. |
+| `--branch BRANCH` | The branch to import, which becomes the deployment's deploy branch. Defaults to the repository's default branch. |
+| `-d`, `--data JSON` | More fields of the request body of [Connect a deployment to a GitHub repository](/api-reference/github-connection/connect-a-deployment-to-a-github-repository-and-trigger-a-build), such as `deployProjectRoot`, the [project directory](/admin/deployment/continuous-deployment#project-directory) inside the repository. `deployBranchName` in `--data` wins over `--branch`. |
 
 ### `environments list` {#environments-list}
 
@@ -635,8 +635,3 @@ FROM  (SELECT 1 AS id, 'completed' AS status UNION ALL SELECT 2 AS id, 'shipped'
 )  AS "orders"
 LIMIT 10000
 ```
-
-## Limitations
-
-- Cube ignores the branch that `github connect --branch` sends, so it imports the repository's
-  default branch. To import another branch, pass it as `deployBranchName` in `--data`.

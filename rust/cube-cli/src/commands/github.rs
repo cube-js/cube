@@ -84,6 +84,33 @@ fn split_repo(repo: &str) -> Result<(&str, &str)> {
         .ok_or_else(|| anyhow::anyhow!("repository must be in owner/repo form, got `{repo}`"))
 }
 
+/// Request body of `github connect`. Keys from `--data` win over the options.
+fn connect_body(
+    installation: i64,
+    repo: &str,
+    branch: &Option<String>,
+    data: Option<&str>,
+) -> Result<serde_json::Map<String, serde_json::Value>> {
+    // Accept either a plain repo name or owner/repo; the owner is
+    // implied by the installation, so only the name is sent.
+    let name = match repo.rsplit_once('/') {
+        Some((_, name)) => name,
+        None => repo,
+    };
+    let mut body = serde_json::Map::new();
+    body.insert("installationId".into(), serde_json::json!(installation));
+    body.insert("name".into(), serde_json::json!(name));
+    // The endpoint reads the branch to import only from `deployBranchName`, and its
+    // body whitelist drops any other key. A blank value imports the default branch.
+    if let Some(branch) = util::requested_branch(branch) {
+        body.insert("deployBranchName".into(), serde_json::json!(branch));
+    }
+    for (k, v) in util::parse_data(data)? {
+        body.insert(k, v);
+    }
+    Ok(body)
+}
+
 pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
     let api = ctx.api()?;
     match args.cmd {
@@ -137,19 +164,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             branch,
             data,
         } => {
-            // Accept either a plain repo name or owner/repo; the owner is
-            // implied by the installation, so only the name is sent.
-            let name = match repo.rsplit_once('/') {
-                Some((_, name)) => name,
-                None => repo.as_str(),
-            };
-            let mut body = serde_json::Map::new();
-            body.insert("installationId".into(), serde_json::json!(installation));
-            body.insert("name".into(), serde_json::json!(name));
-            util::set(&mut body, "branch", &branch);
-            for (k, v) in util::parse_data(data.as_deref())? {
-                body.insert(k, v);
-            }
+            let body = connect_body(installation, &repo, &branch, data.as_deref())?;
             let res = api
                 .post(
                     &format!("/build/api/v1/deployments/{deployment}/github/connect"),
@@ -160,4 +175,46 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn body(branch: Option<&str>, data: Option<&str>) -> serde_json::Value {
+        let branch = branch.map(str::to_string);
+        serde_json::Value::Object(connect_body(42, "acme/analytics", &branch, data).unwrap())
+    }
+
+    #[test]
+    fn connect_sends_branch_as_deploy_branch_name() {
+        assert_eq!(
+            body(Some("dev"), None),
+            json!({"installationId": 42, "name": "analytics", "deployBranchName": "dev"})
+        );
+    }
+
+    #[test]
+    fn connect_without_a_branch_leaves_it_to_the_server() {
+        let expected = json!({"installationId": 42, "name": "analytics"});
+        assert_eq!(body(None, None), expected);
+        assert_eq!(body(Some("  "), None), expected);
+    }
+
+    #[test]
+    fn connect_data_wins_over_branch() {
+        assert_eq!(
+            body(
+                Some("dev"),
+                Some(r#"{"deployBranchName":"main","deployProjectRoot":"cube"}"#)
+            ),
+            json!({
+                "installationId": 42,
+                "name": "analytics",
+                "deployBranchName": "main",
+                "deployProjectRoot": "cube"
+            })
+        );
+    }
 }
