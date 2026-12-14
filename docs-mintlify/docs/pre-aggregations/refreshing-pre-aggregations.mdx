@@ -119,15 +119,19 @@ another from the load before. Queries switch to a new load once every
 pre-aggregation in the group is current for it: rebuilt, or unaffected by the
 load.
 
-To set up a refresh group, define it in a cube's [`refresh_groups`][ref-cube-refresh-groups] with a
-`watermark` query that returns the latest load, such as the time it finished.
-Then add cubes to the group with [`refresh_group`][ref-cube-refresh-group]. [Refresh
-groups][ref-refresh-groups] shows a full example.
+To set up a refresh group, define it in a cube's
+[`refresh_groups`][ref-cube-refresh-groups] with a `watermark` query that returns
+the latest load, such as the time it finished. Add cubes to the group with
+[`refresh_group`][ref-cube-refresh-group], and read the load in each cube's `sql`
+with [`WATERMARKS`][ref-watermarks], so that their pre-aggregations rebuild for
+each new load. [Refresh groups][ref-refresh-groups] shows a full example.
 
 ## Tune the refresh worker {#configuration}
 
-These environment variables change how much the refresh worker builds at once
-and how it handles failures. Set them on the refresh worker:
+These environment variables change how much the refresh worker builds at once,
+how long a build can run, how it retries failed builds and when it drops unused
+tables. Set them on the refresh worker. In Cube, set the query timeout in [Model
+configuration][ref-model-config-timeout] instead.
 
 | Environment variable | What it controls | Default |
 | --- | --- | --- |
@@ -178,7 +182,8 @@ Over the dedicated connection, a build is still cancelled at
 Postgres, Presto, Redshift, Snowflake and Trino drivers, it's cancelled sooner
 if `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`
 (`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` for a named data source)
-is lower. Both default to `10m`, so to let builds run longer, raise both.
+is lower. Both default to `10m`, so to let builds run longer, raise both. In
+Cube, raise the query timeout in [Model configuration][ref-model-config-timeout].
 
 Cube runs the build queries over the dedicated connection. It still runs
 [`refresh_key`][ref-refresh-strategy] and build range queries over the data
@@ -260,3 +265,5 @@ To reduce the load:
 [ref-cube-refresh-groups]: /reference/data-modeling/cube#refresh_groups
 [ref-cube-refresh-group]: /reference/data-modeling/cube#refresh_group
 [ref-env-preagg-db]: /reference/configuration/environment-variables#cubejs_pre_aggregations_db_
+[ref-watermarks]: /reference/data-modeling/context-variables#watermarks
+[ref-model-config-timeout]: /docs/data-modeling/configuration#query-timeout
