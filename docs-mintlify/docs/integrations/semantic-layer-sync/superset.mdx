@@ -143,14 +143,20 @@ user, whoever builds it. That user has no groups and no user attributes.
 Cube checks access only on cubes and views that have
 [data access policies][ref-dap], so the others need nothing. In each cube or
 view that has policies, grant the members that Superset users may query in a policy
-with `group: "*"` whose conditions don't depend on the user. Such a policy grants
-these members to everyone who queries Cube, not only to Superset, so move members
-that only some groups may see to a separate view that Superset doesn't need.
+with `group: "*"` whose `conditions` and row-level filters don't use the
+security context or user attributes. Such a policy grants these members to
+everyone who queries Cube, not only to Superset, so move members that only some
+groups may see to a separate view that Superset doesn't need.
 
-Policies for named groups, or with conditions on user attributes, don't apply to
-the SQL API user, so a query to a member that only such policies grant is denied
-and returns no rows. The sync can still publish that member, as
-[Data access policies][ref-sls-dap] describes, so its charts come back empty.
+Policies for named groups, and conditions or row-level filters that use the
+security context or user attributes, don't work for the SQL API user:
+
+- A query to a member that only policies for named groups, or policies with
+  such conditions, grant is denied and returns no rows. The sync can still
+  publish that member, as [Data access policies][ref-sls-dap] describes, so its
+  charts come back empty.
+- A row-level filter that uses the security context or user attributes gets no
+  value for the SQL API user, so the charts don't return the rows you expect.
 
 To decide who can open the synced datasets, grant access to the database or its
 datasets with roles in Superset.
