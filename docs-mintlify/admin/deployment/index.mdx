@@ -375,10 +375,9 @@ To read the latest log lines of a deployment from a script:
 cube logs DEPLOYMENT_ID
 ```
 
-Without `--source`, the output merges the production instances and the
-development-mode worker. Pass `--source production` or `--source dev` to read
-one of them. `--pod` limits the output to one instance and `-c` to one
-container. See [`logs`][ref-cli-logs] in the CLI reference.
+By default, the output comes from the production instances. Pass `--source dev`
+to read the development-mode worker instead. `--pod` limits the output to one
+instance and `-c` to one container. See [`logs`][ref-cli-logs] in the CLI reference.
 
 </Tab>
 <Tab title="API">
