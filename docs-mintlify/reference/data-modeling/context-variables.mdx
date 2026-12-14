@@ -387,9 +387,10 @@ inside an `or` renders `1 = 1`.
 
 Don't join `FILTER_PARAMS` with `OR` in the cube's `sql` instead. The results
 stay correct, because Cube applies the filters to the outer query, but the cube
-reads more rows than the query needs. For a query that filters both members, it
-reads the rows that match either filter. For a query that filters one member,
-the other renders `1 = 1`, so it reads every row.
+reads more rows than the query needs. For a query that filters both members
+with `and`, it reads the rows that match either filter. For a query that filters
+them with `or`, or filters only one member, a `FILTER_PARAMS` renders `1 = 1`,
+so it reads every row.
 
 <CodeGroup>
 

@@ -65,8 +65,10 @@ environment variable in Cube Core.
 
 You can also use the `timezone` option with [REST (JSON) API][ref-rest-api-query-format-options]
 or [GraphQL API][ref-ref-graphql-api-args] to specify the time zone for a query.
-Also, you can use the [`SQL_UTILS` context variable][ref-sql-utils] to apply the
-time zone conversion to dimensions that are not used as time dimensions in a query.
+Cube converts `time` dimensions to the query's time zone, also when a query
+lists them as regular dimensions. To compute something else from a timestamp in
+the query's time zone, such as the hour of the day, use the
+[`SQL_UTILS` context variable][ref-sql-utils] in the member's SQL.
 
 Cube builds a separate copy of a rollup pre-aggregation for each time zone in
 [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]. In
