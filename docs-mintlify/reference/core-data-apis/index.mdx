@@ -83,7 +83,8 @@ verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-chec
 | Method | Supported in |
 | --- | --- |
 | User name and password | [MDX API][ref-auth-mdx]<br/>[SQL API][ref-auth-sql] |
-| Kerberos and NTLM | [MDX API][ref-auth-mdx] |
+| Kerberos | [MDX API][ref-auth-mdx]<br/>[DAX API][ref-auth-dax] |
+| NTLM, for Power BI | [DAX API][ref-auth-dax] |
 | Personal connection URL (preview), for Power BI Desktop | [DAX API][ref-personal-urls] |
 | Cube account sign-in | [Cube for Excel][ref-auth-excel]<br/>[Cube for Sheets][ref-auth-sheets] |
 | [JSON Web Token][ref-auth-jwt] | [REST (JSON) API][ref-rest-api]<br/>[GraphQL API][ref-graphql-api] |
@@ -105,6 +106,7 @@ verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-chec
 [ref-folders]: /reference/data-modeling/view#folders
 [ref-nested-folders]: /reference/data-modeling/view#nesting
 [ref-auth-mdx]: /reference/core-data-apis/mdx-api#authentication-and-authorization
+[ref-auth-dax]: /reference/core-data-apis/dax-api#authentication
 [ref-personal-urls]: /reference/core-data-apis/dax-api#personal-connection-urls
 [ref-auth-sql]: /reference/core-data-apis/sql-api/security
 [ref-auth-excel]: /docs/integrations/microsoft-excel#authentication

@@ -24,8 +24,7 @@ when your analysts work with PivotTables, slicers and other Excel features built
 Analysis Services connections. The API takes its name from [multidimensional
 expressions][link-mdx] (MDX), the query language Excel sends.
 
-The MDX API works only with Excel on Windows. For Excel on Mac or on the web, use
-[Cube for Excel][ref-cube-cloud-for-excel].
+For Excel on Mac or on the web, use [Cube for Excel][ref-cube-cloud-for-excel].
 
 ## Configuration
 
@@ -34,7 +33,7 @@ Once the MDX API is activated for your account, turn it on for a deployment: go 
 turns on the MDX API and the [DAX API][ref-dax-api] together. Both connect through the
 SQL API, so **Enable SQL API** must be on too.
 
-{/* TODO: screenshot — Enable DAX API and MDX API toggle under Settings → Configuration */}
+{/* TODO: screenshot — Settings → Configuration with Enable DAX API and MDX API, Token-based authentication in DAX API and MDX API, and Enable Cloud Auth Integration */}
 
 ## Connect Excel
 
@@ -48,7 +47,8 @@ Excel lists each public view as an Analysis Services cube. Data model cubes and 
 
 2. In Excel, on the **Data** tab of the ribbon, click **Get Data** and select **From
    Database → From Analysis Services**.
-3. Paste the XMLA endpoint as the **Server name**.
+3. Paste the XMLA endpoint as the **Server name**. If it ends in `?token=…`, remove
+   that part first.
 4. Under **Log on credentials**, select **Use the following User Name and Password**,
    enter the user name and password from the **MDX API** tab, and click **Next**.
 5. Select the `multidimensional` database, select the view to analyze, and click
@@ -63,9 +63,6 @@ account, not to a Cube user. To query with your own permissions, sign in as your
 instead (see [Authentication and authorization](#authentication-and-authorization)).
 
 ## Data model options
-
-These data model options change how the PivotTable Fields list looks and how values
-are formatted.
 
 ### Date hierarchies
 
@@ -253,6 +250,11 @@ The tab hides them when **Token-based authentication in DAX API and MDX API** in
 password when your role can't view secrets. In both cases, sign in with your Cube email
 and your personal Core Data API token (see [Authentication and
 authorization](#authentication-and-authorization)).
+
+With **Expire tokens after 24 hours** or **Expire tokens after 7 days**, the XMLA
+endpoint on the tab ends in `?token=…`. Remove that part before you paste the endpoint
+into Excel. While the endpoint carries a token, the MDX API ignores the user name and
+password you enter.
 
 ## Limitations
 
