@@ -117,7 +117,7 @@ token][ref-api-session-token] for the full reference.
 | `400` | `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`, a name is passed twice in `userAttributes` or `tenantGroupDefinitions`, a group definition's name starts with `system:`, or `embedTenantName` doesn't match its pattern. |
 | `401` | The API key is missing or invalid. |
 | `403` | Embedding isn't enabled for your account, the API key doesn't belong to an admin, is scoped to deployments that don't include `deploymentId` or is limited to endpoints that don't include Generate Session, or `creatorMode` is `true` and Creator Mode isn't activated for your account. |
-| `404` | `branchName` isn't a branch of the deployment, or no Cube user has the `internalId` username. |
+| `404` | `branchName` isn't a branch of the deployment, no Cube user has the `internalId` username, or `publicDashboardId` names no dashboard. |
 | `429` | The embed tenant reached its [limit of external users](#limitations). |
 
 ## Code example

@@ -23,8 +23,9 @@ UI into your application and call these endpoints from it.
 `externalId` can read and post comments on every dashboard its embed user can
 read. That is every dashboard, unless each session you have generated for that
 `externalId` passed [`publicDashboardId`][ref-generate-session-body]. Then the
-embed user can read only the dashboards those sessions named. A session without
-it grants read access to all dashboards, and later sessions don't take it back.
+embed user can read only the dashboards those sessions named. One session
+generated without `publicDashboardId` is enough to grant read access to every
+dashboard, and later sessions don't take that access back.
 To cut off a viewer who already holds a token, end their session with
 [Revoke an embed session][ref-revoke-session].
 Without that, the token keeps working until it expires, up to 24 hours later.
