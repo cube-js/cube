@@ -554,13 +554,13 @@ view(`orders_view`, {
 
 </CodeGroup>
 
-When the first policy lists only some members in `member_level` and
-`member_masking`, list those same members in the second policy's
-`member_masking` instead of `"*"`, which would also return the members the first
-policy denies, in masked form. The second policy masks the first policy's
-measures on the other rows too, so they show only their mask value when the
-query doesn't group by the filter's members, unless the query's own filters
-already limit rows to the row filter.
+When the first policy grants only some members, through `member_level` or
+`member_masking`, list each of them in the second policy's `member_masking`
+instead of `"*"`. `"*"` would also return, masked, the members the first policy
+denies. The second policy masks the first policy's measures on the other rows
+too, so they show only their mask value when the query doesn't group by the
+filter's members, unless the query's own filters already limit rows to the row
+filter.
 
 ### Masking across multiple policies
 
@@ -579,10 +579,6 @@ Otherwise, a member listed under `member_masking` is masked in one of two ways:
   real value, and other rows show the masked value. The generated SQL is roughly
   `CASE WHEN {rowFilter} THEN {value} ELSE {mask} END`. For measures, see
   [Conditional masking on measures](#conditional-masking-on-measures).
-
-This lets you combine a broad masking policy, such as the `*` group seeing
-masked values, with a narrower policy that shows real values only on the rows a
-group is entitled to.
 
 When the query's own filters already limit rows to the mask's row filter, such
 as a query filter `country = 'US'` for a mask filter `country = 'US'`, Cube shows
@@ -621,7 +617,7 @@ query the view instead. The query fails with HTTP status 500 rather than 403
 ([#11769](https://github.com/cube-js/cube/issues/11769)).
 
 In Cube Core development mode (`CUBEJS_DEV_MODE=true`), the same query returns
-an empty result, and the metadata API lists every member to every user.
+an empty result, and the `/v1/meta` endpoint lists every member to every user.
 
 ### A cube's measure returns no data although a policy grants it
 
@@ -637,8 +633,8 @@ through a view: on a view, its own `member_level` decides.
 
 - When the security context has no `cubeCloud.userAttributes`, a condition that
   reads `userAttributes` fails every query, to any cube or view, and the
-  metadata API. A row filter that reads it fails the queries of the users its
-  policy applies to. Read the claim through `securityContext` instead (see [Use
+  `/v1/meta` endpoint. A row filter that reads it fails the queries of the users
+  its policy applies to. Read the claim through `securityContext` instead (see [Use
   the security context](#using-securitycontext)), or put
   `cubeCloud.userAttributes` in every token.
 - A query whose only members are masked measures returns one row per row of the

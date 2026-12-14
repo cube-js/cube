@@ -483,7 +483,7 @@ as leaving `row_level` out. `row_level` must set exactly one of `filters` or
 
 In the following example, users in the `manager` group are allowed to access only
 rows whose `state` dimension matches their `state` [user attribute][ref-user-attributes].
-All other users are disallowed from accessing any rows at all.
+Users in other groups can't query `orders` at all: their queries fail.
 
 <CodeGroup>
 

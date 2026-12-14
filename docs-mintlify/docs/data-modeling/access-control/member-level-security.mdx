@@ -11,9 +11,9 @@ cubes and views are the tables, and dimensions and measures are the columns.
 Until you restrict them, every user can query every cube, view and member. You
 restrict them with `member_level` in an [access policy][ref-dap], which applies to
 a group of users. A cube or view with access policies is closed to every user
-who matches none of them. Members a user can't query don't appear in their data
-model, as the [metadata API][ref-meta] returns it, and their queries to those
-members [fail][ref-hidden-member].
+who matches none of them. Members a user can't query don't appear in the data
+model that the [`/v1/meta` endpoint][ref-meta] returns to them, and their
+queries to those members [fail][ref-hidden-member].
 
 ## Make a view available to some groups
 
@@ -190,7 +190,7 @@ To show a member's masked value, such as `***` or `-1`, instead of hiding it, us
 [data masking][ref-data-masking].
 
 [ref-dap]: /docs/data-modeling/data-access-policies
-[ref-meta]: /reference/core-data-apis/rest-api/reference#metadata-api
+[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-cube-public]: /reference/data-modeling/cube#public
 [ref-data-masking]: /docs/data-modeling/data-access-policies#data-masking
 [ref-dap-views]: /docs/data-modeling/data-access-policies#member-level-access
