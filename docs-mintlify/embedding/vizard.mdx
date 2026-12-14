@@ -4,10 +4,11 @@ description: Turn a query in Cube Core's Playground into a starter React app tha
 hidden: true
 ---
 
-In Cube Core, Chart Prototyping turns a query in [Playground][ref-playground]
-into the code of a front-end app that fetches the query's results from the
+Chart Prototyping turns a query in [Playground][ref-playground] into the code
+of a front-end app that fetches the query's results from the
 [REST (JSON) API][ref-rest-api] and charts them. Use it to bootstrap an
-embedded analytics app, or copy its code into an app you already have.
+embedded analytics app, or copy its code into an app you already have. This
+page covers Chart Prototyping in Cube Core.
 
 ## Open Chart Prototyping
 
@@ -72,12 +73,12 @@ your deployment.
 
 ## Troubleshooting
 
-### The app stops loading data after its token expires
+### The token in `.env.local` expires
 
 The token in `.env.local` expires 24 hours after Cube started. Playground runs
-only when [`CUBEJS_DEV_MODE`][ref-dev-mode] is `true`, and then the default
-[`check_auth`][ref-check-auth] accepts an expired token, so the app keeps
-working. A custom `check_auth` that rejects expired tokens refuses it.
+only when [`CUBEJS_DEV_MODE`][ref-dev-mode] is `true`. In that mode, the
+default [`check_auth`][ref-check-auth] still serves the app after the token
+expires. A custom `check_auth` that rejects expired tokens refuses it.
 
 To get a new token, restart Cube, reload Playground, and download **Config**
 again. Without a restart, **Config** gives you the same token.
