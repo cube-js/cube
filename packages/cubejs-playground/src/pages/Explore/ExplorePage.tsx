@@ -8,6 +8,7 @@ import {
   useLivePreviewContext,
   useSecurityContext,
 } from '../../hooks';
+import { getPlaygroundEndpoints } from '../../shared/api-endpoints';
 
 export function buildApiUrl(
   apiUrl: string,
@@ -33,10 +34,7 @@ export function ExplorePage() {
     ) {
       setContext({
         token: securityContextToken || cubejsToken,
-        apiUrl: buildApiUrl(
-          window.location.href.split('#')[0].replace(/\/$/, ''),
-          basePath
-        ),
+        apiUrl: getPlaygroundEndpoints(window.location.href, basePath).apiUrl,
       });
     } else if (
       livePreviewContext?.statusLivePreview.active

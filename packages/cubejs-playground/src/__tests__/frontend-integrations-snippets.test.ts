@@ -1,14 +1,16 @@
 import type { Cube } from '@cubejs-client/core';
-import { parse } from 'graphql';
 
 import {
-  getEndpoints,
   graphqlCurl,
+  initCubeApi,
+  loadResultSet,
   pickSnippetQuery,
   PLACEHOLDER_MEMBER,
+  reactResultSet,
   restCurl,
   toGraphQLQuery,
 } from '../pages/FrontendIntegrations/snippets';
+import { getPlaygroundEndpoints } from '../shared/api-endpoints';
 
 function makeCube(cube: Partial<Cube> & Pick<Cube, 'name'>): Cube {
   return {
@@ -70,10 +72,22 @@ describe('pickSnippetQuery', () => {
     expect(pickSnippetQuery(cubes)).toEqual({ measures: ['orders.count'] });
   });
 
-  it('uses a non-time dimension when the model has no measures', () => {
+  it('skips time members, which need a granularity in GraphQL', () => {
     const cubes = [
       makeCube({
         name: 'orders',
+        measures: [member('orders.last_order_at', 'time'), member('orders.count', 'number')],
+      }),
+    ];
+
+    expect(pickSnippetQuery(cubes)).toEqual({ measures: ['orders.count'] });
+  });
+
+  it('uses a non-time dimension when the model has no other measures', () => {
+    const cubes = [
+      makeCube({
+        name: 'orders',
+        measures: [member('orders.last_order_at', 'time')],
         dimensions: [member('orders.created_at', 'time'), member('orders.status', 'string')],
       }),
     ];
@@ -90,9 +104,9 @@ describe('toGraphQLQuery', () => {
   });
 });
 
-describe('getEndpoints', () => {
+describe('getPlaygroundEndpoints', () => {
   it('derives the endpoints from the page URL and base path', () => {
-    expect(getEndpoints('http://localhost:4000/', '/cubejs-api')).toEqual({
+    expect(getPlaygroundEndpoints('http://localhost:4000/#/frontend-integrations', '/cubejs-api')).toEqual({
       apiUrl: 'http://localhost:4000/cubejs-api/v1',
       restUrl: 'http://localhost:4000/cubejs-api/v1/load',
       graphqlUrl: 'http://localhost:4000/cubejs-api/graphql',
@@ -100,22 +114,21 @@ describe('getEndpoints', () => {
     });
   });
 
-  it('follows the host, a custom base path and HTTPS', () => {
-    expect(getEndpoints('https://cube.example.com:8443/?foo=bar', '/api')).toEqual({
-      apiUrl: 'https://cube.example.com:8443/api/v1',
-      restUrl: 'https://cube.example.com:8443/api/v1/load',
-      graphqlUrl: 'https://cube.example.com:8443/api/graphql',
+  it('follows the host, the page path, a custom base path and HTTPS', () => {
+    expect(getPlaygroundEndpoints('https://cube.example.com:8443/dev/?foo=bar#/build', '/api')).toEqual({
+      apiUrl: 'https://cube.example.com:8443/dev/api/v1',
+      restUrl: 'https://cube.example.com:8443/dev/api/v1/load',
+      graphqlUrl: 'https://cube.example.com:8443/dev/api/graphql',
       wsUrl: 'wss://cube.example.com:8443/',
     });
   });
 });
 
-describe('curl snippets', () => {
-  const { restUrl, graphqlUrl } = getEndpoints('http://localhost:4000/', '/cubejs-api');
-  const query = { measures: ['orders.count'] };
+describe('snippets', () => {
+  const { apiUrl, restUrl, graphqlUrl } = getPlaygroundEndpoints('http://localhost:4000/', '/cubejs-api');
 
   it('sends a REST (JSON) API query with the token', () => {
-    expect(restCurl({ token: 'abc', restUrl, query })).toBe(`curl \\
+    expect(restCurl({ token: 'abc', restUrl, query: { measures: ['orders.count'] } })).toBe(`curl \\
   -H "Authorization: abc" \\
   -G \\
   --data-urlencode 'query={"measures":["orders.count"]}' \\
@@ -123,19 +136,28 @@ describe('curl snippets', () => {
   });
 
   it('posts a GraphQL document to the GraphQL endpoint', () => {
-    const snippet = graphqlCurl({ token: 'abc', graphqlUrl, query });
-    const body = snippet.match(/-d '(.*)'/)?.[1];
+    expect(graphqlCurl({ token: 'abc', graphqlUrl, query: { measures: ['orders.count'] } })).toBe(`curl \\
+  -H "Authorization: abc" \\
+  -H "Content-Type: application/json" \\
+  -d '{"query":"{ cube { orders { count } } }"}' \\
+  http://localhost:4000/cubejs-api/graphql`);
+  });
 
-    expect(snippet).toContain('-H "Authorization: abc"');
-    expect(snippet).toContain('-H "Content-Type: application/json"');
-    expect(snippet).not.toContain('-G');
-    expect(snippet.trim().endsWith('http://localhost:4000/cubejs-api/graphql')).toBe(true);
-    expect(body).toBeDefined();
-
-    const payload = JSON.parse(body!);
-
-    expect(Object.keys(payload)).toEqual(['query']);
-    expect(() => parse(payload.query)).not.toThrow();
-    expect(payload.query).toBe('{ cube { orders { count } } }');
+  it('declares and uses the same client variable in the JavaScript snippets', () => {
+    expect(initCubeApi({ token: 'abc', apiUrl })).toBe(`import cube from '@cubejs-client/core';
+const cubeApi = cube(
+  'abc',
+  { apiUrl: 'http://localhost:4000/cubejs-api/v1' }
+);`);
+    expect(loadResultSet({ measures: ['orders.count'] })).toBe(`const resultSet = await cubeApi.load({
+  "measures": [
+    "orders.count"
+  ]
+});`);
+    expect(reactResultSet({ dimensions: ['orders.status'] })).toContain(`useCubeQuery({
+  "dimensions": [
+    "orders.status"
+  ]
+});`);
   });
 });

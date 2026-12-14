@@ -19,7 +19,9 @@ describe('FrontendIntegrationsPage', () => {
   let root: Root;
 
   beforeAll(() => {
-    // antd's responsive grid needs matchMedia, which jsdom lacks
+    // antd needs matchMedia, and rc-table getComputedStyle with a pseudo-element, which jsdom lacks
+    const getComputedStyle = window.getComputedStyle.bind(window);
+    window.getComputedStyle = (elt: Element) => getComputedStyle(elt);
     window.matchMedia = window.matchMedia || ((query: string) => ({
       matches: false,
       media: query,
