@@ -3894,8 +3894,8 @@ splits][ref-cubestore-partition-splits].
 ### `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`
 
 With [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build), the
-maximum number of chunks that a new table's partition reads in its first build
-after its imports, and in each merge of its chunks before that. While imports
+maximum number of chunks that a new table's partition reads in its first
+compaction after its imports, and in each merge of its chunks before that. While imports
 run, Cube Store merges a partition's smallest chunks once this many chunks of
 at most [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows
 pile up; after the last import, a partition with more than this many chunks
@@ -3910,9 +3910,9 @@ it on every worker. See [compaction][ref-cubestore-compaction].
 ### `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
 
 With [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build), the
-maximum number of rows that a new table's partition rewrites in its first split
-after its imports, and in each merge of its chunks before that. These
-compactions have no limit on bytes. Rows past it in that split are moved into
+maximum number of rows that a new table's partition rewrites in its first
+compaction after its imports, and in each merge of its chunks before that. These
+compactions have no limit on bytes. Rows past it in that compaction are moved into
 the new partitions afterwards and compacted the regular way, which can split
 those partitions again. Lower it if these compactions time out: each one is
 cancelled after [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
