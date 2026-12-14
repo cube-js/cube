@@ -60,6 +60,12 @@ export type PreAggregationLoaderOptions = {
    * answered with an older one, and without waiting for the build.
    */
   buildsJobTarget?: boolean;
+  /**
+   * A refresh worker's pass. Like a job, it builds its target again when the target's table holds
+   * a failed or abandoned build, such as one a restart killed: queries would read that table, and
+   * its build record keeps the refresh groups it's in from recording their tables.
+   */
+  scheduledRefresh?: boolean;
   waitForRenew?: boolean;
   forceBuild?: boolean;
   orphanedTimeout?: number;
@@ -117,6 +123,9 @@ export class PreAggregationLoader {
 
   protected readonly buildsJobTarget: boolean;
 
+  /** Builds its target again when the target's table holds a failed or abandoned build */
+  protected readonly rebuildsFailedTarget: boolean;
+
   private readonly waitForRenew: boolean;
 
   private readonly forceBuild: boolean;
@@ -151,6 +160,7 @@ export class PreAggregationLoader {
     this.isJob = !!options.isJob;
     this.dryRun = this.isJob && !!options.dryRun;
     this.buildsJobTarget = this.isJob && !!options.buildsJobTarget;
+    this.rebuildsFailedTarget = !!options.buildsJobTarget && (this.isJob || !!options.scheduledRefresh);
     this.waitForRenew = options.waitForRenew;
     this.forceBuild = options.forceBuild;
     this.orphanedTimeout = options.orphanedTimeout;
@@ -262,11 +272,12 @@ export class PreAggregationLoader {
       return this.dryRunResult(versionEntries, versionEntryByContentVersion, structureVersion, contentVersion);
     }
 
-    // A job's target whose last build failed is built again, even unforced
-    const builtTableFailed = async (entry: VersionEntry) => this.buildsJobTarget &&
+    // A job's or a refresh worker's target whose last build failed is built again, even unforced
+    const builtTableFailed = async (entry: VersionEntry) => this.rebuildsFailedTarget &&
       this.preAggregations.isBuildFailed(this.preAggregation.dataSource || 'default', this.targetTableName(entry));
 
-    if (versionEntryByContentVersion && !this.forceBuild && !await builtTableFailed(versionEntryByContentVersion)) {
+    const contentTableFailed = !!versionEntryByContentVersion && !this.forceBuild && await builtTableFailed(versionEntryByContentVersion);
+    if (versionEntryByContentVersion && !this.forceBuild && !contentTableFailed) {
       const targetTableName = this.targetTableName(versionEntryByContentVersion);
       // No need to block here
       this.updateLastTouch(targetTableName);
@@ -336,9 +347,16 @@ export class PreAggregationLoader {
     };
 
     // A job builds its target version whether forced or not: without `forceBuild`
-    // it only gets here when that version is not built yet.
-    if (this.forceBuild || this.buildsJobTarget) {
-      this.logger(this.forceBuild ? 'Force build pre-aggregation' : 'Build pre-aggregation for a job', {
+    // it only gets here when that version is not built yet. So does a refresh
+    // worker whose target's table holds a failed or abandoned build.
+    if (this.forceBuild || this.buildsJobTarget || contentTableFailed) {
+      let reason = 'Rebuild pre-aggregation after a failed build';
+      if (this.forceBuild) {
+        reason = 'Force build pre-aggregation';
+      } else if (this.buildsJobTarget) {
+        reason = 'Build pre-aggregation for a job';
+      }
+      this.logger(reason, {
         preAggregation: this.preAggregation,
         requestId: this.requestId,
         metadata: this.metadata,

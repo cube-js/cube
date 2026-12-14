@@ -52,6 +52,8 @@ export interface PreAggsPartitionRangeLoaderOpts {
   isJob?: boolean;
   dryRun?: boolean;
   buildsJobTarget?: boolean;
+  /** A refresh worker's pass: see `PreAggregationLoaderOptions.scheduledRefresh` */
+  scheduledRefresh?: boolean;
   compilerCacheFn?: <T>(subKey: string[], cacheFn: () => T) => T;
   /**
    * Renders WATERMARKS in the queries the loader runs itself. Its descriptions keep the param, so a

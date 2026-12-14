@@ -2,6 +2,7 @@ import type { DownloadTableData, IndexesSQL, TableStructure } from '@cubejs-back
 import { QueryOrchestrator, QueryOrchestratorOptions } from '../../src/orchestrator/QueryOrchestrator';
 import { PreAggregationDescription, PreAggregationQueryKey } from '../../src/orchestrator/PreAggregations';
 import { QueryWithParams } from '../../src/orchestrator/QueryCache';
+import { ContinueWaitError } from '../../src/orchestrator/ContinueWaitError';
 import { asDriver } from './mocks';
 
 class MockDriver {
@@ -556,6 +557,60 @@ describe('pre-aggregation build jobs', () => {
 
       expect(targetTableName).not.toEqual(built);
       expect(await pollUntilSettled('unforced job after failure', targetTableName, queryKey)).toEqual('done');
+    });
+
+    describe('a refresh worker\'s pass', () => {
+      const refresh = async (requestId: string): Promise<string> => {
+        for (let i = 0; i < 100; i++) {
+          try {
+            // A refresh worker's query for the pre-aggregation, as `RefreshScheduler` posts it
+            const { usedPreAggregations } = await orchestrator.fetchQuery({
+              ...jobQuery(requestId, { force: false }),
+              isJob: false,
+              scheduledRefresh: true,
+              cacheMode: 'must-revalidate',
+            });
+
+            return usedPreAggregations[PRE_AGGREGATION.tableName!].targetTableName;
+          } catch (e: unknown) {
+            if (!(e instanceof ContinueWaitError)) {
+              throw e;
+            }
+          }
+        }
+        throw new Error('The refresh did not finish');
+      };
+
+      test('builds again a table whose build was abandoned', async () => {
+        const built = await buildAndWait('build before a restart kills it');
+        // The table is there, but the process building it stopped before it recorded an outcome
+        await orchestrator.getPreAggregations().setPreAggregationBuildStatus(built, {
+          status: 'building',
+          startedAt: Date.now() - 120000,
+        });
+        // Table names carry the build time in seconds
+        mockDriver.now += 10000;
+        externalMockDriver.now += 10000;
+
+        const rebuilt = await refresh('refresh after an abandoned build');
+
+        expect(rebuilt).not.toEqual(built);
+        expect(await orchestrator.getPreAggregations().getPreAggregationBuildStatus(rebuilt)).toBeNull();
+        // And the next pass leaves it
+        expect(await refresh('refresh after the rebuild')).toEqual(rebuilt);
+      });
+
+      test('leaves a table whose build is still running', async () => {
+        const built = await buildAndWait('build before a refresh during another one');
+        await orchestrator.getPreAggregations().setPreAggregationBuildStatus(built, {
+          status: 'building',
+          startedAt: Date.now(),
+        });
+        mockDriver.now += 10000;
+        externalMockDriver.now += 10000;
+
+        expect(await refresh('refresh during a build')).toEqual(built);
+      });
     });
 
     test('an unforced job does not start a second build of a table being built', async () => {
