@@ -1,6 +1,6 @@
 ---
 title: Apache Ossie
-description: Convert Cube data models to and from Apache Ossie, the Open Semantic Interchange format.
+description: Hand a Cube data model to another tool as an Apache Ossie model, or turn an Ossie model into Cube data model files.
 ---
 
 <Warning>
@@ -11,12 +11,9 @@ Apache Ossie conversion is currently in preview. Reach out to the
 </Warning>
 
 [Apache Ossie (Open Semantic Interchange)](https://github.com/apache/ossie) is an open format
-for exchanging semantic models between tools. Cube converts models in both directions with the
-Apache Ossie Cube converter:
-
-- **Export** converts a Cube data model to one Ossie model: the YAML data model of a deployment's
-  latest successful build, or YAML files you upload, such as a local checkout.
-- **Import** converts an Ossie model to Cube data model files.
+for exchanging semantic models between tools. You can export your Cube data model as an Ossie
+model to hand it to another tool that reads Ossie, or import an Ossie model from such a tool as
+Cube data model files instead of rebuilding it by hand.
 
 <iframe
   width="100%"
@@ -28,181 +25,214 @@ Apache Ossie Cube converter:
   allowFullScreen
 />
 
-Conversion runs in Cube through the [Platform API](/api-reference/introduction). Through the API
-and the CLI, it does not change your deployment: an import returns files for you to add to your
-data model. In the [IDE](#import), an import saves them to your development branch.
+You can convert in the [IDE](/docs/data-modeling/data-model-ide), with the
+[Cube CLI](/reference/cli/ossie), or through the [Platform API](#convert-with-the-platform-api).
+Converting changes nothing by itself: an export gives you a file, and an import gives you Cube
+files to review before they reach your data model.
 
-## What converts
+## Prerequisites
 
-| Cube | Apache Ossie |
-| --- | --- |
-| Cube | Dataset |
-| Dimension | Field |
-| Measure | Metric |
-| Join | Relationship |
-| View, in an export with `view` | The model's name, description and AI context |
+- **View data model** (`SchemaRead`) or **Edit data model** (`SchemaUpdate`)
+  [access](/admin/users-and-permissions/custom-roles) to the deployment. The same applies to the
+  API key or [login](/reference/cli#log-in) that the CLI and the API use. In CI, log the CLI in
+  with an [API key](/admin/account-billing/api-keys).
+- To import in the IDE, access to [development mode](/docs/data-modeling/dev-mode).
+- To export [Jinja-templated](#jinja-templates) files, **Access SQL Runner** (`SqlRunnerRead`)
+  access too. Without it, the export skips them with a warning.
 
-An export with `view` converts only the public members of that view, under the names the view
-gives them. A whole-model export keeps its views in the Ossie model's Cube extensions.
+## Export a data model {#export}
 
-Cube features with no Ossie equivalent, such as segments, pre-aggregations, hierarchies, access
-policies and view curation, are kept in the Ossie model's Cube extensions, so importing the model
-back into Cube restores them. Other tools ignore them. On import, Ossie features with no Cube
-equivalent are kept under `meta.ossie` where Cube has room for them and reported as warnings where
-it does not.
+An export converts the YAML data model of the deployment's latest successful build to one Ossie
+model, `ossie.yaml`. JavaScript models are skipped. Export the whole data model to move it to another tool and back, or one view
+to publish what it exposes:
 
-## Issues
+- **The whole data model:** each cube becomes a dataset, and importing the Ossie model back into
+  Cube restores your views and Cube-only features. See [What converts](#what-converts).
+- **One view:** the Ossie model contains only the view's public members, under the names the view
+  gives them, and takes its name, description and AI context from the view.
 
-Every conversion returns a list of issues:
-
-- `ERROR`: the conversion failed and returned no files, for example a cube that uses `extends`.
-- `WARNING`: something was dropped or changed, for example a skipped Jinja-templated file or a
-  measure whose value can change when a join fans out. `CUBE_CONTEXT_IN_SQL` marks SQL that calls
-  `FILTER_PARAMS`, `FILTER_GROUP`, `SECURITY_CONTEXT`, `SQL_UTILS` or `COMPILE_CONTEXT`: only Cube
-  can fill these in, so other tools can't run that expression.
-- `INFO`: something was kept in another form, for example a `geo` dimension split into latitude
-  and longitude fields.
-
-A measure such as `sum` or `avg`, read through a join that fans out, converts with a warning, since
-an Ossie expression cannot carry Cube's fan-out correction. Set `strictFanout` to `true` in the
-conversion request to fail instead. It defaults to `true` for a view export and `false` otherwise.
-In the IDE, [**Export with warnings**](#export) exports a view again with `strictFanout` set to
-`false`.
-
-## Jinja templates
-
-An export of the deployment's data model renders its [Jinja-templated](/docs/data-modeling/dynamic/jinja)
-YAML files (`.yml`, `.yaml`, `.yml.jinja`, or `.yaml.jinja`) in the deployment, as Cube compiles
-them, and converts the result. A file that only defines macros is left out. Rendering requires
-all of these:
-
-- You have **Access SQL Runner** (`SqlRunnerRead`)
-  [access](/admin/users-and-permissions/custom-roles) to the deployment.
-- The deployment runs Cube v1.3.11 or later.
-- The request does not come from an embedded analytics session.
-
-Otherwise, the export skips templated files with a warning. Uploaded files, including the CLI's
-`--from-dir`, are never rendered.
-
-Templates render with the deployment's default context, so Jinja that branches on the security
-context or `COMPILE_CONTEXT` exports only one variant.
-
-If a file fails to render, the export fails and names the file. A rendered file can be up to 2 MiB,
-the rendered data model up to 20 MiB, and rendering can take up to 2 minutes.
-
-For a few minutes after a build succeeds, the deployment's Cube runtime can still serve the
-previous build while it rolls out the new one. Until the rollout finishes, an export that renders
-templates fails with `409` and names both builds, so that it never mixes files from the two. Try
-again once the rollout finishes.
-
-## Limits
-
-- JavaScript models are skipped. Jinja-templated files convert as described in
-  [Jinja templates](#jinja-templates).
-- An upload holds at most 512 `.yml` or `.yaml` files: each file up to 2 MiB, and 20 MiB in total.
-  An Ossie model is at most 2 MiB.
-- Each conversion has 60 seconds to run. Conversions and their results are kept for at most
-  one day.
-- Each user can run two conversions at a time and start six a minute. Over either limit, the API
-  answers `429` with a `Retry-After` header.
-
-## Convert in the IDE
-
-Open the deployment's **Data model** screen (the [IDE](/docs/data-modeling/data-model-ide)) and
-choose **Integrations** → **Apache Ossie**.
-
-### Export
-
-Choose **Export**. Pick a view to export only its public members, or leave it empty to export the
-whole data model, then click **Export**. The dialog shows the counts and issues, and on success lets
-you download `ossie.yaml`.
+In the IDE, choose **Integrations** → **Apache Ossie** → **Export**. Pick a view, or keep
+**Whole data model**, and click **Export**. Check the [issues](#issues), then download
+`ossie.yaml`. The export uses the latest successful build, so it doesn't include changes you made
+in development mode.
 
 A view export fails when one of its measures could over-count through a join that fans out (see
-[Issues](#issues)). The dialog then offers **Export with warnings**, which exports the view again
-and converts that measure with a warning.
+[Fan-out](#fan-out)). To export that view anyway, with a warning on the measure, click
+**Export with warnings**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/apache-ossie/export-with-warnings-light.png" alt="Export to Apache Ossie dialog with a fan-out error for a view and the Export and Export with warnings buttons" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/apache-ossie/export-with-warnings-dark.png" alt="Export to Apache Ossie dialog with a fan-out error for a view and the Export and Export with warnings buttons" />
 </Frame>
 
-The export uses the latest successful build, so changes in
-[development mode](/docs/data-modeling/data-model-ide#development-mode) are not included.
+<Tabs>
+  <Tab title="CLI">
 
-### Import
+```bash
+cube ossie export DEPLOYMENT_ID --wait
+cube ossie export DEPLOYMENT_ID --view orders --wait --out orders.ossie.yaml
+```
 
-Import saves files to your branch, so it is available only in
-[development mode](/docs/data-modeling/data-model-ide#development-mode).
+`--strict-fanout=false` exports a view with warnings instead of failing. See
+[`ossie export`](/reference/cli/ossie#ossie-export) for every option.
 
-Choose **Import**, upload an Ossie model as a YAML file, and click **Convert**. The dialog shows the
-counts and issues, then lists each file the import will save:
+  </Tab>
+  <Tab title="API">
 
-- **New**: no file exists at this path.
-- **Replaces existing**: the import overwrites a file at this path.
-- **Unsaved changes**: the file has unsaved edits in the editor. **Add to data model** stays
-  disabled until you save or discard them and import the file again.
+[Start a conversion](/api-reference/ossie-conversion/start-an-apache-ossie-conversion) with this
+body, then [collect the result](#convert-with-the-platform-api). Leave out `view` to export the
+whole data model. Add `"strictFanout": false` to export a view with warnings instead of failing.
 
-Click **Add to data model** to save the files to your development branch, inside the deployment's
-data model folder. They appear as uncommitted changes for you to
-[review](/docs/data-modeling/data-model-ide#reviewing-changes) and commit.
+```json
+{ "direction": "export", "view": "orders" }
+```
+
+  </Tab>
+</Tabs>
+
+### Export files you haven't deployed
+
+To convert your local project before you deploy it, such as a branch in CI, upload its files
+instead of reading the deployed build. Only the CLI and the API do this, and they skip
+[Jinja-templated](#jinja-templates) files in an upload.
+
+<Tabs>
+  <Tab title="CLI">
+
+Run the command from the root of your project, so the paths match the deployed ones
+(`model/...`):
+
+```bash
+cube ossie export DEPLOYMENT_ID --from-dir . --wait
+```
+
+  </Tab>
+  <Tab title="API">
+
+[Start a conversion](/api-reference/ossie-conversion/start-an-apache-ossie-conversion) with
+`"source": "files"` and `files`, a map of relative paths to YAML contents:
+
+```json
+{
+  "direction": "export",
+  "source": "files",
+  "files": {
+    "model/cubes/orders.yml": "cubes:\n  - name: orders\n    sql_table: public.orders\n"
+  }
+}
+```
+
+  </Tab>
+</Tabs>
+
+## Import an Ossie model {#import}
+
+An import converts an Ossie model to Cube data model files: one cube per dataset under
+`model/cubes/`, and a view under `model/views/`. A model that was exported from Cube gets back
+its original files, views and Cube-only features. Ossie features with no Cube equivalent are kept
+under `meta.ossie` where Cube has room for them, and reported as [warnings](#issues) where it
+doesn't.
+
+An Ossie model can hold each expression in several SQL dialects. An import takes the one for the
+deployment's data source (Snowflake, Databricks or BigQuery), and ANSI SQL for other data sources
+or where the model has none for that source.
+
+In the IDE, the import saves files to your development branch, so
+[enter development mode](/docs/data-modeling/dev-mode#enter-and-exit-development-mode) first.
+Then choose **Integrations** → **Apache Ossie** → **Import**, choose the Ossie model's YAML file,
+and click **Convert**. Check the [issues](#issues) and the files the import will save:
+
+- **New:** no file exists at this path.
+- **Replaces existing:** the import overwrites the file at this path.
+- **Unsaved changes:** you have unsaved edits to this file in the editor. **Add to data model**
+  stays disabled until you save or discard them.
+
+Click **Add to data model** to save the files in the deployment's data model folder. Then
+[review](/docs/data-modeling/data-model-ide#reviewing-changes) and commit them like any other
+change.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/apache-ossie/import-dialog-light.png" alt="Import from Apache Ossie dialog with the cube and view counts and the list of files to save, each marked New or Replaces existing" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/apache-ossie/import-dialog-dark.png" alt="Import from Apache Ossie dialog with the cube and view counts and the list of files to save, each marked New or Replaces existing" />
 </Frame>
 
-## Convert with the CLI
+The CLI writes the files into your local project, and the API returns them for you to add. Both
+let you pick the SQL dialect, and the cube to root the generated view at when the Ossie model's
+relationships don't determine one.
 
-The [Cube CLI](/reference/cli/ossie) runs a conversion through these endpoints, waits for
-it, prints its counts and issues, and writes the files:
+<Tabs>
+  <Tab title="CLI">
+
+Run the command from the root of your project, since the files' paths start at `model/`:
 
 ```bash
-cube ossie export DEPLOYMENT_ID --wait --out ossie.yaml
-cube ossie export DEPLOYMENT_ID --from-dir . --wait --out ossie.yaml
 cube ossie import DEPLOYMENT_ID --file ossie.yaml --out .
+cube ossie import DEPLOYMENT_ID --file ossie.yaml --dialect SNOWFLAKE --base-cube orders --out .
 ```
 
-`--from-dir` exports your local project instead of the deployed model, `--view` exports one view,
-and `--strict-fanout` sets `strictFanout`. `import --check` compares the files with what is on
-disk instead of writing them, and exits non-zero on any difference, for use in CI.
+See [`ossie import`](/reference/cli/ossie#ossie-import) for every option.
 
-## Convert with the Platform API
+  </Tab>
+  <Tab title="API">
 
-Use a [Platform API key](/api-reference/authentication) with `SchemaRead` or `SchemaUpdate`
-[access](/admin/users-and-permissions/custom-roles) to the deployment. The endpoints are under
-`/api/v1/deployments/{deploymentId}/ossie-conversions`. To export a data model with
-[Jinja templates](#jinja-templates), the key also needs `SqlRunnerRead`; without it, the export
-succeeds but skips the templated files with a warning.
+[Start a conversion](/api-reference/ossie-conversion/start-an-apache-ossie-conversion) with the
+Ossie model in `ossieYaml`, then [collect the files](#convert-with-the-platform-api). `dialect`
+(`ANSI_SQL`, `SNOWFLAKE`, `DATABRICKS` or `BIGQUERY`) and `baseCube` are optional.
 
-Start a conversion with `POST`. For an export of the deployment's data model, send
-`{"direction": "export"}`, and add `"view": "<name>"` to export one view. To export your own files,
-send `"source": "files"` and `files`, a map of relative paths to YAML. For an import, send
-`{"direction": "import", "ossieYaml": "<document>"}`. On import, `dialect` picks which warehouse SQL
-to take from the Ossie model, and defaults to the dialect of the deployment's default data source.
+```json
+{ "direction": "import", "ossieYaml": "<the Ossie model>", "dialect": "SNOWFLAKE" }
+```
 
-The response is `202` with a `conversionId`, a `statusUrl` and a `resultUrl`. An export that
-renders [Jinja templates](#jinja-templates) answers `409` instead while the deployment rolls out a
-new build; retry it until the rollout finishes. Poll `GET` on the
-`statusUrl` until the status is no longer `QUEUED` or `RUNNING`:
+  </Tab>
+</Tabs>
 
-- `COMPLETED`: the conversion produced a result. Its `outcome` is `success` or `failed`.
-- `FAILED`: the conversion ended without a result; `error` says why.
-- `CANCELLED`: the conversion was cancelled with `DELETE` on the `statusUrl`.
+### Check a project against an Ossie model in CI
 
-`GET` on the `resultUrl` returns the counts and issues, and `GET …/{conversionId}/files` returns
-the files: `ossie.yaml` for an export, or the Cube data model files for an import. Both answer
-`409` until the conversion's result is available, which can be a moment after the status first
-reads `COMPLETED`, so retry a `409` briefly.
+Gate a pipeline on your Cube files matching an Ossie model. With `--check`, the import compares the
+converted files with the ones on disk instead of writing them, and exits non-zero when a file is
+missing or differs:
 
-This example exports the deployment's data model and requires `curl` and `jq`. Set `CUBE_API_URL`
-to your tenant host without a trailing slash, `DEPLOYMENT_ID` to the deployment, and
-`CUBE_API_TOKEN` to the API key.
+```bash
+cube ossie import DEPLOYMENT_ID --file ossie.yaml --out . --check
+```
+
+An import writes files without comments, so `--check` reports hand-written files as different. Use
+it once your project holds the imported files.
+
+## Automate with the Platform API {#convert-with-the-platform-api}
+
+Use an [API key](/admin/account-billing/api-keys) with the access in
+[Prerequisites](#prerequisites). A conversion runs in the background, so a script starts it, waits
+for it, then fetches the result:
+
+1. [Start the conversion](/api-reference/ossie-conversion/start-an-apache-ossie-conversion) with
+   `POST /api/v1/deployments/{deploymentId}/ossie-conversions` and the body for an
+   [export](#export) or an [import](#import). The response is `202` with a `conversionId`, a
+   `statusUrl` and a `resultUrl`.
+2. [Get the status](/api-reference/ossie-conversion/get-an-apache-ossie-conversion-status) from
+   the `statusUrl` until it's no longer `QUEUED` or `RUNNING`. `COMPLETED` means the conversion
+   produced a result, whose `outcome` is `success` or `failed`. `FAILED` means it ended without a
+   result, and `error` gives the reason. `CANCELLED` means someone
+   [cancelled it](/api-reference/ossie-conversion/cancel-an-apache-ossie-conversion) with `DELETE`
+   on the `statusUrl`.
+3. [Get the result](/api-reference/ossie-conversion/get-an-apache-ossie-conversion-result) from the
+   `resultUrl` for the counts and [issues](#issues), and
+   [get the files](/api-reference/ossie-conversion/get-the-files-of-an-apache-ossie-conversion)
+   from `…/{conversionId}/files`: `ossie.yaml` for an export, or the Cube files for an import.
+   Both return `409` until the result is ready, so retry them briefly.
+
+An export that renders [Jinja templates](#jinja-templates) returns `409` while the deployment
+rolls out a new build, so retry it.
+
+This script exports the deployment's data model to `ossie.yaml`. It needs `curl` and `jq`. Set
+`CUBE_API_URL` to your tenant URL without a trailing slash, `DEPLOYMENT_ID` to the deployment, and
+`CUBE_API_KEY` to the API key.
 
 ```bash
 set -euo pipefail
 
 api="$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/ossie-conversions"
-auth="Authorization: Bearer $CUBE_API_TOKEN"
+auth="Authorization: Bearer $CUBE_API_KEY"
 
 for _ in {1..30}; do
   code=$(curl --silent --show-error -o conversion.json -w '%{http_code}' -X POST -H "$auth" \
@@ -241,3 +271,76 @@ fetch files
 content=$(jq -er '.items[0].content' files.json)
 printf '%s\n' "$content" > ossie.yaml
 ```
+
+## What converts
+
+Use this mapping to see what another tool gets from an export, and what an import builds:
+
+| Cube | Apache Ossie |
+| --- | --- |
+| Cube | Dataset |
+| Dimension | Field |
+| Measure | Metric |
+| Join | Relationship |
+| View, in a view export | The model's name, description and AI context |
+
+Cube features with no Ossie equivalent, such as segments, pre-aggregations, hierarchies, access
+policies and views, are kept in the Ossie model's Cube extensions. Importing the model back into
+Cube restores them, and other tools ignore them.
+
+## Issues
+
+Every conversion returns a list of issues, each with a severity, a code, the member or file it's
+about, and a message. The IDE lists them under **Errors**, **Warnings** and **Notes**:
+
+- `ERROR`: the conversion failed and returned no files, for example because a cube uses
+  `extends`.
+- `WARNING`: something was dropped or changed, for example a skipped Jinja-templated file, or a
+  measure whose value can change when a join fans out. `CUBE_CONTEXT_IN_SQL` marks SQL that uses
+  `FILTER_PARAMS`, `FILTER_GROUP`, `SECURITY_CONTEXT`, `SQL_UTILS` or `COMPILE_CONTEXT`: only Cube
+  can fill these in, so other tools can't run that expression.
+- `INFO`: something was kept in another form, for example a `geo` dimension split into latitude
+  and longitude fields.
+
+### Fan-out
+
+A measure such as `sum` or `avg`, read through a join that fans out, can over-count in another
+tool: an Ossie expression can't carry Cube's correction for rows a join repeats. By default, such
+a measure fails a view export and converts with a warning in a whole-model export. Set
+`strictFanout` (`--strict-fanout` in the CLI) to `true` to fail either one, or to `false` to
+convert either one with a warning.
+
+## Jinja templates
+
+An export of the deployed data model renders its
+[Jinja-templated](/docs/data-modeling/dynamic/jinja) YAML files (`.yml`, `.yaml`, `.yml.jinja` or
+`.yaml.jinja`) in the deployment, as Cube compiles them, and converts the result. A file that only
+defines macros is left out. The export skips templated files with a warning unless all of these are
+true:
+
+- You have **Access SQL Runner** (`SqlRunnerRead`)
+  [access](/admin/users-and-permissions/custom-roles) to the deployment.
+- The deployment runs Cube v1.3.11 or later.
+- The export reads the deployed build, not uploaded files such as the CLI's `--from-dir`.
+- The request doesn't come from an embedded analytics session.
+
+Templates render with the deployment's default context, so Jinja that branches on the security
+context or `COMPILE_CONTEXT` exports only one variant. If a file fails to render, the export fails
+and names the file.
+
+For a few minutes after a build succeeds, the deployment can still serve the previous build while
+it rolls out the new one. Until the rollout finishes, an export that renders templates fails with
+`409` and names both builds, so that it never mixes files from the two. Try again once the rollout
+finishes.
+
+## Limitations {#limits}
+
+- JavaScript models are skipped.
+- An upload has at most 512 `.yml` or `.yaml` files: each file up to 2 MiB, and 20 MiB in total.
+  An Ossie model is at most 2 MiB.
+- Rendering an export's [Jinja templates](#jinja-templates) can take up to 2 minutes, before the
+  conversion starts. A rendered file can be up to 2 MiB, and the rendered data model up to 20 MiB.
+- Each conversion has 60 seconds to run. Conversions and their results are kept for at most
+  one day.
+- Each user can run two conversions at a time and start six a minute. Over either limit, the API
+  returns `429` with a `Retry-After` header.
