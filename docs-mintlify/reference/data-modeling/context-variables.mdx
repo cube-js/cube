@@ -392,10 +392,10 @@ reaches the same binding.
 
 Every step after the cube must be a join or a join alias of the cube before it.
 Otherwise, the query fails with an error that names the step. Start the path at
-the cube that declares the join: a path that starts at the alias doesn't start
-at a cube. With no further steps, such as `FILTER_PARAMS.opened_on.date`, it
-matches no filter and always renders as `1 = 1`. With more steps, the query
-fails with an error that names the alias.
+the cube that declares the join, not at the alias. `FILTER_PARAMS.opened_on.date`
+matches no filter and always renders as `1 = 1`. A longer path that starts at
+the alias, such as `FILTER_PARAMS.opened_on.<join>.date`, fails with an error
+that names the alias.
 
 ### Example with a segment
 
