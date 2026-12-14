@@ -1715,8 +1715,9 @@ in `sales_db` (see [Limitations][ref-preagg-limitations]).
 | Same as the corresponding `CUBEJS_DB_*` variable | Not set                | Not set               |
 
 An unset variable falls back to the driver's default, not to its `CUBEJS_DB_*`
-counterpart. `CUBEJS_PRE_AGGREGATIONS_DB_TYPE` has no effect: the dedicated
-connection always uses the data source's driver.
+counterpart. The dedicated connection always uses the data source's driver, so
+`CUBEJS_PRE_AGGREGATIONS_DB_TYPE` doesn't change the driver. Like any variable
+with the segment, it still turns on the dedicated connection.
 
 Any variable with the segment turns on the dedicated connection. For the default
 data source, these variables share the prefix but don't turn it on:

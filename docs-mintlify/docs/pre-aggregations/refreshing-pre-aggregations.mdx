@@ -116,7 +116,8 @@ When several pre-aggregations read source tables that load in batches, put them
 in a [refresh group][ref-refresh-groups]. Queries then read all of them at the
 same load, so a dashboard never shows one rollup from the latest load next to
 another from the load before. Queries switch to a new load once every
-pre-aggregation in the group is built for it.
+pre-aggregation in the group is current for it: rebuilt, or unaffected by the
+load.
 
 To set up a refresh group, define it in a cube's [`refresh_groups`][ref-cube-refresh-groups] with a
 `watermark` query that returns the latest load, such as the time it finished.
@@ -169,8 +170,8 @@ The dedicated connection takes every connection variable of the data source
 with the segment added, such as `_DB_PORT` and `_DB_SSL`, and driver-specific
 ones such as `CUBEJS_PRE_AGGREGATIONS_JDBC_URL`,
 `CUBEJS_PRE_AGGREGATIONS_AWS_REGION` or the export bucket variables. It always
-uses the data source's driver, so `CUBEJS_PRE_AGGREGATIONS_DB_TYPE` has no
-effect. A build is still cancelled at `CUBEJS_DB_QUERY_TIMEOUT`. With the
+uses the data source's driver, so `CUBEJS_PRE_AGGREGATIONS_DB_TYPE` doesn't
+change the driver, though it still turns on the dedicated connection. A build is still cancelled at `CUBEJS_DB_QUERY_TIMEOUT`. With the
 Athena, BigQuery, ClickHouse, Dremio, Pinot, Postgres, Presto, Redshift,
 Snowflake and Trino drivers, it's cancelled sooner if
 `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` is lower. Both default to `10m`, so
