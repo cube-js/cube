@@ -28,6 +28,7 @@ test('passes AWS workload identity and the Snowflake user to the SDK without Sno
     workloadIdentityProvider: 'AWS',
     username: 'cube_service',
   });
+
   for (const key of ['password', 'privateKey', 'privateKeyPath', 'privateKeyPass', 'token']) {
     expect(options).not.toHaveProperty(key);
   }
