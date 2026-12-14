@@ -542,7 +542,14 @@ describe(`access policies (${planner})`, () => {
         measures: ['orders.total', 'line_items.count'],
         dimensions: ['users.name'],
         order: { 'users.name': 'asc' },
-      })).toEqual([
+      })).toEqual(planner === 'tesseract' ? [
+        { 'users.name': 'alice', 'orders.total': 300, 'line_items.count': 3 },
+        { 'users.name': 'bob', 'orders.total': 300, 'line_items.count': null },
+        { 'users.name': 'carol', 'orders.total': 400, 'line_items.count': 1 },
+        { 'users.name': 'dave', 'orders.total': 500, 'line_items.count': null },
+        { 'users.name': null, 'orders.total': 600, 'line_items.count': 1 },
+      ] : [
+        // The legacy planner filters the query's rows, so hidden line items hide their orders
         { 'users.name': 'alice', 'orders.total': 300, 'line_items.count': 3 },
         { 'users.name': 'carol', 'orders.total': 400, 'line_items.count': 1 },
         { 'users.name': null, 'orders.total': 600, 'line_items.count': 1 },

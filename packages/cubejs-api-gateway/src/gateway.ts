@@ -1785,6 +1785,10 @@ class ApiGateway {
         throw new UserError('userGroups cannot be provided in the query');
       }
 
+      if ((currentQuery as any).rowLevelFilter) {
+        throw new UserError('rowLevelFilter cannot be provided in the query');
+      }
+
       let normalizedQuery = await normalize(currentQuery, memberExpressions);
       if (hasExpressionsInQuery) {
         normalizedQuery = this.parseMemberExpressionsInQuery(normalizedQuery);
@@ -1827,6 +1831,7 @@ class ApiGateway {
 
           rewrittenQuery.maskedMembers = queryWithRlsFilters.maskedMembers;
           rewrittenQuery.userGroups = queryWithRlsFilters.userGroups;
+          rewrittenQuery.rowLevelFilter = queryWithRlsFilters.rowLevelFilter;
 
           // applyRowLevelSecurity may add new filters which may contain raw member expressions
           // if that's the case, we should run an extra pass of parsing here to make sure

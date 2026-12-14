@@ -1044,7 +1044,11 @@ export class CompilerApi {
     const rlsFilter = rlsConstraints.length > 0
       ? this.removeEmptyFilters({ and: rlsConstraints })
       : null;
-    if (rlsFilter) {
+    if (rlsFilter && getEnv('nativeSqlPlanner')) {
+      // Tesseract applies the policies itself where it reads each cube; a query it
+      // hands to the legacy planner adds this filter
+      query.rowLevelFilter = rlsFilter;
+    } else if (rlsFilter) {
       query.filters = query.filters || [];
       query.filters.push(rlsFilter);
     }

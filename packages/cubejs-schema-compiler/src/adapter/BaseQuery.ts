@@ -144,6 +144,8 @@ export type BaseQueryOptions = {
   maskedMembers?: MaskedMember[];
   /** The groups of the user the query runs for, set where access policies apply to it. */
   userGroups?: string[];
+  /** The row filter of access policies. Tesseract applies the policies itself and ignores it. */
+  rowLevelFilter?: any;
   memberToAlias?: Record<string, string>;
   joinHints?: (string | string[])[];
   /** Planned for the same options without the dialect, see `plan()` */
@@ -348,6 +350,10 @@ export class BaseQuery {
     this.cubeEvaluator = compilers.cubeEvaluator;
     this.joinGraph = compilers.joinGraph;
     this.options = options || {};
+    if (this.options.rowLevelFilter && !(this.options.useNativeSqlPlanner ?? getEnv('nativeSqlPlanner'))) {
+      const { rowLevelFilter, ...rest } = this.options;
+      this.options = { ...rest, filters: [...(rest.filters || []), rowLevelFilter] };
+    }
 
     this.orderHashToString = this.orderHashToString.bind(this);
     this.defaultOrder = this.defaultOrder.bind(this);

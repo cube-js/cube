@@ -230,6 +230,7 @@ const querySchema = Joi.object().keys({
     filter: Joi.object(),
   })),
   userGroups: Joi.array().items(Joi.string()),
+  rowLevelFilter: Joi.object(),
 });
 
 const memberOrExpression = (path: Joi.StringSchema) => Joi.alternatives(

@@ -151,7 +151,7 @@ describe('CompilerApi row level security with view shared dimensions', () => {
       measures: ['airport_traffic.arrivals_count'],
     });
     expect(denied).toBe(false);
-    expect(query.filters).toEqual([]);
+    expect(query.rowLevelFilter).toBeUndefined();
   });
 
   test('allows a remap within a cube without access policies', async () => {
@@ -169,7 +169,7 @@ describe('CompilerApi row level security with view shared dimensions', () => {
       dimensions: ['route_ends.airport'],
     });
     expect(denied).toBe(false);
-    expect(JSON.stringify(query.filters)).toContain('"member":"flights.origin","operator":"equals","values":["SFO"]');
+    expect(JSON.stringify(query.rowLevelFilter)).toContain('"member":"flights.origin","operator":"equals","values":["SFO"]');
   });
 
   test.each([
