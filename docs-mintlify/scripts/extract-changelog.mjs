@@ -33,8 +33,8 @@
 // / `### Fixed` / ... subsection names become the entry's tags.
 import fs from 'fs';
 import path from 'path';
-import { pathToFileURL } from 'url';
 import yaml from 'js-yaml';
+import { kebab } from './mintlify-slug.mjs';
 
 // Load docs-mintlify/.env (SRC_CHANGELOG etc.) if present. A real env var or CLI
 // arg still wins, since loadEnvFile does not clobber already-set process.env keys.
@@ -162,31 +162,8 @@ if (leaks.length) {
   process.exit(1);
 }
 
-// Link each endpoint an entry names to its API reference page, the first time
-// the release names it, outside `### Removed`. The npm copy keeps plain paths. An endpoint links only
-// when it resolves to exactly one operation in the source spec and api.yaml has
-// that operation; removed, excluded and ambiguous ones stay plain, and so do
-// operations whose summary has punctuation that makes the route unpredictable.
-// A path that starts with `…/` matches the operations whose path ends with the
-// rest of it.
-const SLUGIFY_PATH = path.join(
-  import.meta.dirname, '..', 'node_modules', '@mintlify', 'common', 'dist', 'slugify.js'
-);
-let mintSlugify;
-try {
-  ({ slugify: mintSlugify } = await import(pathToFileURL(SLUGIFY_PATH).href));
-} catch (err) {
-  console.error(
-    `Aborting: could not load Mintlify's slugifier from\n  ${SLUGIFY_PATH}\n(${err.message})\n` +
-      'Run `yarn install` in docs-mintlify. Endpoint links need the slugs extract-api.mjs uses.'
-  );
-  process.exit(1);
-}
-// The same slug rule as kebab() in extract-api.mjs, so links match the routes Mintlify serves.
-const kebab = (s) =>
-  mintSlugify(
-    String(s).trim().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/,/g, '')
-  );
+// Link an endpoint's first mention in each release, outside `### Removed`, only when
+// it resolves to exactly one operation in both the source spec and api.yaml.
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 // Compare paths with parameter names and trailing slashes dropped.
 const pathKey = (p) => p.replace(/\?.*$/, '').replace(/\{[^}]*\}/g, '{}').replace(/\/+$/, '');
@@ -217,6 +194,9 @@ function referenceHref(method, mention) {
   return `/api-reference/${kebab(op.tags?.[0] || 'Other')}/${kebab(op.summary)}`;
 }
 const ENDPOINT_RE = /`(GET|POST|PUT|PATCH|DELETE) ([^`\s]+)`/g;
+// Bare methods listed before an endpoint share its path: "`GET`, `PUT` and `DELETE …/{id}`".
+const SHARED_RE =
+  /((?:`(?:GET|POST|PUT|PATCH|DELETE)`(?:,\s*|\s+and\s+|\s*\/\s*))+)(\[?`(?:GET|POST|PUT|PATCH|DELETE) ([^`\s]+)`)/g;
 // Split a line so the odd parts are its existing links, which stay as they are.
 const LINK_RE = /(\[[^\]]*\]\([^)]*\))/;
 for (const r of releases) {
@@ -230,18 +210,18 @@ for (const r of releases) {
     if (heading) section = heading[1];
     // A removed endpoint that a later release added back would link to the live page.
     if (fenced || section === 'Removed' || /^\s*#/.test(l)) return l;
+    const link = (code, method, mention) => {
+      const href = referenceHref(method, mention);
+      if (!href || linked.has(href)) return code;
+      linked.add(href);
+      return `[${code}](${href})`;
+    };
     return l
-      .split(LINK_RE)
-      .map((part, i) =>
-        i % 2
-          ? part
-          : part.replace(ENDPOINT_RE, (code, method, mention) => {
-              const href = referenceHref(method, mention);
-              if (!href || linked.has(href)) return code;
-              linked.add(href);
-              return `[${code}](${href})`;
-            })
+      .replace(SHARED_RE, (_, methods, tail, mention) =>
+        methods.replace(/`(\w+)`/g, (code, method) => link(code, method, mention)) + tail
       )
+      .split(LINK_RE)
+      .map((part, i) => (i % 2 ? part : part.replace(ENDPOINT_RE, link)))
       .join('');
   });
 }

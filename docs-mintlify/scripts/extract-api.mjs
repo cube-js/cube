@@ -29,36 +29,8 @@
 // `yarn generate:open-api:spec-public`.
 import fs from 'fs';
 import path from 'path';
-import { pathToFileURL } from 'url';
 import yaml from 'js-yaml';
-
-// Page slugs in the intro table must be byte-identical to the routes Mintlify
-// generates for the OpenAPI pages, so borrow Mintlify's own slugifier instead of
-// approximating it: it drops apostrophes ("dashboard's" -> "dashboards") and
-// percent-encodes non-ASCII and "/" — a hand-rolled kebab-case would silently
-// emit 404 links. The subpath is not in @mintlify/common's `exports`, so import
-// it by file URL, and fail loudly rather than fall back to a guess.
-const SLUGIFY_PATH = path.join(
-  import.meta.dirname, '..', 'node_modules', '@mintlify', 'common', 'dist', 'slugify.js'
-);
-let mintSlugify;
-try {
-  ({ slugify: mintSlugify } = await import(pathToFileURL(SLUGIFY_PATH).href));
-} catch (err) {
-  console.error(
-    `Aborting: could not load Mintlify's slugifier from\n  ${SLUGIFY_PATH}\n` +
-      `(${err.message})\n\nRun \`yarn install\` in docs-mintlify. If the Mintlify CLI moved the\n` +
-      `file, update SLUGIFY_PATH — page links are only correct when they use Mintlify's own rules.`
-  );
-  process.exit(1);
-}
-
-// Upstream summaries arrive with typographic punctuation, which Mintlify would
-// percent-encode into the page slug (`branch’s` -> `branch%E2%80%99s`). Fold it
-// to ASCII so titles read the same and slugs stay legible.
-function normalizeTypography(s) {
-  return s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
-}
+import { kebab, normalizeTypography } from './mintlify-slug.mjs';
 
 // Load docs-mintlify/.env (SRC_SPEC etc.) if present. A real env var or CLI arg
 // still wins, since loadEnvFile does not clobber already-set process.env keys.
@@ -119,13 +91,6 @@ function writeOrCheck(file, content) {
   console.log('Wrote', path.relative(ROOT, file));
 }
 
-// Mintlify's route slug for a tag group / operation page — its own slugifier, so
-// the intro-table links resolve to the generated pages (see SLUGIFY_PATH above).
-// The slugifier percent-encodes a comma (`%2C`), but the routes Mintlify serves
-// drop it, so strip commas first.
-function kebab(s) {
-  return mintSlugify(normalizeTypography(String(s).trim()).replace(/,/g, ''));
-}
 // Longest shared path prefix (by segment) across a tag's paths — the "Resource"
 // column value. Falls back to the single path when a tag has just one. A `/*`
 // suffix marks a prefix that is not itself one of the tag's paths, so the row
