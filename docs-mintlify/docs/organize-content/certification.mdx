@@ -136,6 +136,11 @@ and says who certified the dashboard and when. Cube asks in all these places:
 - When you save a [drill-through][ref-drill-through] whose target is a
   certified dashboard, since saving republishes the target.
 
+The [Workbook Agent][ref-workbook-agent] doesn't show this dialog. When it adds
+a drill-through whose target lacks a filter, it asks in the chat before it
+publishes the target with the new filter, and says that publishing can remove
+the target's certification.
+
 <Frame>
   <img
     className="block dark:hidden"
@@ -264,6 +269,7 @@ there only if you can open the
 [ref-embedded-dashboards]: /embedding/iframe/dashboards
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
+[ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-apps]: /docs/explore-analyze/apps#certified-workbooks
 [ref-certified-queries]: /admin/ai/certified-queries
 [ref-broken-queries]: /admin/ai/certified-queries#finding-broken-and-unused-certified-queries
