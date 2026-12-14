@@ -354,7 +354,7 @@ A primary key dimension isn't [public][ref-dimension-public] unless you set
   join paths, e.g., `a.b.c.name` and `a.d.c.name`, all members of that cube
   read it through one of the paths, and some values are wrong. This also
   applies when the paths are spelled out in member `sql`. A view whose
-  `join_path` entries reach one cube by two paths from the same root cube
+  `join_path` entries reach one cube by two paths that one query can join
   fails to compile (see [`join_path`][ref-view-join-path]). To join the cube once
   per path, give the joins an [`alias`](#alias), and reference the cube's
   members through it.

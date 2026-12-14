@@ -1251,12 +1251,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     const queue = [from];
 
     while (queue.length) {
-      const joins = this.symbols[queue.shift()!]?.cubeObj?.()?.joins;
-      // A `joins` object the transpiler did not turn into an array is keyed by the joined cube.
-      const list = Array.isArray(joins) ? joins :
-        Object.entries(joins ?? {}).map(([name, join]) => ({ ...(join as object), name }));
-
-      for (const join of list as { name: string, alias?: string }[]) {
+      for (const join of this.symbols[queue.shift()!]?.cubeObj?.()?.joins ?? []) {
         if (join.alias || visited.has(join.name)) {
           continue;
         }

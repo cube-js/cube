@@ -367,8 +367,10 @@ of these ways:
 An entry that starts at a second root cube doesn't block the view on its own: its members are
 withheld.
 
-The view below compiles only with `CUBEJS_VALIDATE_VIEW_JOIN_PATHS` set to `false`: by default,
-Cube [rejects it](/reference/data-modeling/view#join_path) before publishing.
+By default, the view below fails to compile, along with the rest of the data model (see
+[`join_path`](/reference/data-modeling/view#join_path)). It reaches Preview only with
+[`CUBEJS_VALIDATE_VIEW_JOIN_PATHS`](/reference/configuration/environment-variables#cubejs_validate_view_join_paths)
+set to `false`.
 
 <CodeGroup>
 

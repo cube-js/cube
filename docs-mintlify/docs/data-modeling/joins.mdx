@@ -925,7 +925,7 @@ with an `alias` can't be redeclared this way.
   through different paths, such as `customer_country` and `warehouse_country`
   in the [diamond example](#diamond-subgraphs), all of them read the cube
   through one path, and some values are wrong. A view whose `join_path`
-  entries reach one cube by two paths from the same root cube, such as
+  entries reach one cube by two paths that one query can join, such as
   `orders.customers.countries` and `orders.warehouses.countries`, fails to
   compile (see [`join_path`][ref-view-join-path]). To join the cube once
   per path, give the joins to it
