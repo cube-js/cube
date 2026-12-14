@@ -78,7 +78,7 @@ A [control placed in a tab](/docs/explore-analyze/dashboards/widgets/controls-an
 The link carries the values of the tabs on screen, in the same format:
 
 - **Switching tabs rewrites the link.** Once you have changed a field, showing another tab with a filter on that field replaces the field's value in the link with that filter's, or drops the field while that filter is on its own default. A filter on the dashboard itself on that field takes the shown tab's value too, and is cleared when that tab's filter holds none. A field you haven't changed stays out of the link, so each filter keeps its own default.
-- **A link lands on the tabs it opens.** Each tabs container opens on the tab its `tab_` parameter names, or on its default tab, and the link's values land on the filters shown there. A filter in another tab opens on its own default.
+- **A link lands on the tabs it opens.** Each tabs container opens on the tab its [`tab_` parameter][ref-embed-url-filters] names, or on its default tab, and the link's values land on the filters shown there. A filter in another tab opens on its own default.
 - **Switchers follow the same rule.** Time granularity switchers and field switchers in different tabs keep their own values, and a `tg_` or `ms_` value lands on the switchers shown on the open tabs.
 
 [ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
