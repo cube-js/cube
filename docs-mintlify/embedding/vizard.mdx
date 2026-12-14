@@ -78,16 +78,17 @@ your deployment.
 The token in `.env.local` expires 24 hours after Cube started. Playground runs
 only when [`CUBEJS_DEV_MODE`][ref-dev-mode] is `true`. In that mode, the
 default [`check_auth`][ref-check-auth] still serves the app after the token
-expires. A custom `check_auth` that rejects expired tokens refuses it.
+expires. A custom `check_auth` that rejects expired tokens refuses the app's
+requests once the token expires.
 
 To get a new token, restart Cube, reload Playground, and download **Config**
 again. Without a restart, **Config** gives you the same token.
 
-A token made from a security context you set in Playground expires only when
-its payload sets `exp`, and restarting Cube doesn't replace it. Once that time
-passes, the default `check_auth` still serves the app, but without the security
-context. To get a new token, click **Edit Security Context**, change or remove
-`exp`, click **Save**, and download **Config** again.
+A token made from a security context you set in Playground is kept in your
+browser, so restarting Cube doesn't replace it. Once its `exp` passes, the
+default `check_auth` still serves the app, but without the security context. To
+get a new token, click **Edit Security Context**, change or remove `exp`, click
+**Save**, and download **Config** again.
 
 ## Limitations
 
