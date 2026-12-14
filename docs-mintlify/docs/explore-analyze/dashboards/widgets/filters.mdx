@@ -86,6 +86,8 @@ No tab offers a list of values: each field takes one, and a `between` filter's t
 
 In the filter's edit sidebar, **Viewers can rank by** lists the measures of the view the filter may rank by. At least one must stay checked. The filter itself has two settings: **Number of values** and, when more than one measure is allowed, **Ranked by**. It reads like "10 by Count". With a single allowed measure, viewers set only the number.
 
+{/* TODO: screenshot — a Top N filter's edit sidebar with the Viewers can rank by list, and the filter on the dashboard showing Number of values and Ranked by */}
+
 On a chart with a [Top N field][ref-top-n-field], a `top` or `bottom` filter applies only when it ranks the field's dimension and the field ranks across the whole report. Otherwise, the chart leaves that filter out and keeps every other filter. In the dashboard builder, the chart's [filter icon](/docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls) says why; on a published dashboard, the chart shows a notice that its Top N filter couldn't be applied.
 
 A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s **Set to** can set a filter to `top` or `bottom`, with a number and a measure. The measures it offers are the ones checked in the filter's **Viewers can rank by**, so each preset can rank the filter by a different one of them. A filter whose own condition is not `top` or `bottom`, such as `is` or `contains`, shows no **Viewers can rank by** in its edit sidebar and limits no measures, so **Set to** offers every measure of the view, starting on the first one. When a filter ranks by a measure that is no longer in the semantic view, it says so; pick another measure in the filter.
@@ -162,7 +164,7 @@ How the attribute value is matched to the filter:
 
 Empty, `null`, or unresolvable attribute values are skipped — the filter falls back to whatever static default it has, or no default if none is set. Saving the filter on **From user attribute** discards the value saved on the widget, as the warning above says, so a filter has this fallback only when you pick a value in it in the dashboard builder after that save.
 
-The user attribute default only seeds the filter's *initial* value. Viewers can still change the filter unless its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is set to **Disabled**, in which case the resolved attribute value is locked against their own edits. Values passed via URL parameters also take precedence over user attribute defaults, so deep links continue to work.
+The user attribute default only seeds the filter's *initial* value. Viewers can still change the filter unless its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**, in which case the resolved attribute value is locked against their own edits. Values passed via URL parameters also take precedence over user attribute defaults, so deep links continue to work.
 
 If a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) drives this filter, the preset the viewer is on decides it — unless the link they opened carries a value for this filter, which [wins at load](/docs/explore-analyze/dashboards/widgets/control-values-in-links). One that [keeps the filter as-is](/docs/explore-analyze/dashboards/widgets/parent-controls#children) lets the attribute seed it, and one set to **Reset to default** returns the filter to the value it opens on *for that viewer* — the attribute value when one resolves, otherwise its own static default; with neither, its default is no value, so the reset clears it. One set to **Clear** empties it and the attribute does *not* seed it back: the filter stays unfiltered until the viewer sets it or a value arrives [in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links).
 
@@ -215,6 +217,10 @@ When the data gives no value, the filter applies none: the note after its title 
 - A faceted filter's sibling condition has no matching dimension in the view of the measure you picked, so it cannot be carried over. The measure itself is fine; the sibling filter's dimension has no counterpart in that view.
 
 In the dashboard builder, clicking the warning icon opens the filter's settings, where you can pick another measure or option.
+
+{/* TODO: screenshot — a filter's edit sidebar with Default value on First value of dimension and its sort order dropdown, and the filter on the dashboard with the muted source note after its title */}
+
+{/* TODO: screenshot — a filter with a default resolved from the data showing No value applied and the warning icon on its title line */}
 
 ## The value list
 
@@ -314,6 +320,7 @@ A filter can also target a [workbook calculated dimension][ref-calculated-fields
 Such a filter works like any other, with these differences:
 
 - It applies only to charts on its own semantic view. It doesn't appear in the [Controls mapping](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping) of a chart on another view, and on its own view you can exclude a chart from it but not remap it to another member.
+- It doesn't offer the [`top` and `bottom`](#top-n-and-bottom-n) conditions.
 - It can't be [faceted](#faceted-filters) or be a facet source, and its **Default value** can't be [resolved from the data](#defaults-resolved-from-the-data).
 - Cube computes the field at query time, so the filter doesn't use [pre-aggregations][ref-pre-aggregations] and can be slower. The filter settings say so.
 

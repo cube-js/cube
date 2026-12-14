@@ -154,7 +154,7 @@ If the value matches no preset — or is empty, `null`, or unresolvable — the 
 The attribute is resolved for the viewer, not baked into the dashboard. Editing the attribute's value changes what that viewer opens on the next time the dashboard loads; it never rewrites the published dashboard, so the default you picked in the builder stays intact for everyone else.
 </Note>
 
-Viewers can still switch to another preset unless the control's [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is set to **Disabled**, and their own pick outranks the attribute for the rest of the session. A shared link never changes which preset the recipient opens on: a parent control has no parameter of its own, so they resolve their own attribute, or the [default preset](#default-option), exactly as they would without a link. What a link does carry is the children of a preset the sharer picked **by hand** — the values of the ones it **Set to**, and a clear for the ones it **Clear**s — and [those win at load](/docs/explore-analyze/dashboards/widgets/control-values-in-links) over what the recipient's own preset would have set. A preset that resolved from the sharer's own attribute puts [nothing in the link](/docs/explore-analyze/dashboards/widgets/control-values-in-links), children included, so the recipient's own preset decides every child it drives. A control the sharer set by hand still travels by the ordinary rules.
+Viewers can still switch to another preset unless the control's [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**, and their own pick outranks the attribute for the rest of the session. A shared link never changes which preset the recipient opens on: a parent control has no parameter of its own, so they resolve their own attribute, or the [default preset](#default-option), exactly as they would without a link. What a link does carry is the children of a preset the sharer picked **by hand** — the values of the ones it **Set to**, and a clear for the ones it **Clear**s — and [those win at load](/docs/explore-analyze/dashboards/widgets/control-values-in-links) over what the recipient's own preset would have set. A preset that resolved from the sharer's own attribute puts [nothing in the link](/docs/explore-analyze/dashboards/widgets/control-values-in-links), children included, so the recipient's own preset decides every child it drives. A control the sharer set by hand still travels by the ordinary rules.
 
 ## Adding the controls' values as a preset {#save-preset}
 
@@ -226,9 +226,13 @@ While an add is being saved, the button shows a spinner and can't be pressed. If
 
 A [cross-filter][ref-cross-filtering] is not a control value. It doesn't show the button and is never stored in a preset, and resetting, picking a preset or picking **Default** leaves it applied.
 
+{/* TODO: screenshot — the dashboard header's Control values changed button with its menu open on Reset to published defaults, Add to and Add to new Parent control */}
+
 ### Where they appear {#where-viewer-parent-controls-appear}
 
 On a dashboard with a [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget, the viewer's parent controls are its first cells, oldest first, followed by the controls they added and the add button. A widget that lets viewers add no control type shows them too, with no add button. On a dashboard without one, a strip across the full width of the dashboard appears at its very top, above every other widget, once the viewer has a parent control of their own, and the other widgets move down to make room. The strip is 2 rows tall and grows by 2 rows for each further line of cells. Deleting the viewer's last parent control removes it, and the widgets move back up. Nothing is reserved while the viewer's parent controls load, so the strip, or the cells in the widget, appear a moment after the dashboard does.
+
+{/* TODO: screenshot — a viewer's own parent controls as the first cells of the Dynamic controls widget, and the strip across the top of a dashboard without one */}
 
 ### Picking, editing and deleting {#using-viewer-parent-controls}
 
@@ -237,8 +241,10 @@ A viewer's parent control works like one you place: picking a preset applies its
 Hovering a viewer's parent control reveals its ⚙ menu, with **Edit control** and **Delete control**. **Edit control** opens the parent control's settings, as in the builder but without **Visibility** or **Default value**: its title, of up to 100 characters, a tab for each preset, which the viewer can add, rename and delete, and a row for every control on the dashboard, their added controls included. **Save** stores the changes for that viewer only, and **Cancel** discards them. If the save fails, the toast *Couldn't save your changes* appears, and the settings stay open with the changes in them.
 
 <Warning>
-**Cancel** in the confirmation dialog keeps the parent control and its presets. **Delete control** first opens that dialog, titled **Delete Parent control?**, whose text names the parent control and counts its presets, such as *Presets and its preset will be deleted for you. This can't be undone.* Its **Delete** button removes them for good, and the controls keep the values they hold. If the delete fails, the toast *Couldn't delete your Parent control* appears, and the parent control stays.
+**Delete control** opens a confirmation dialog, titled **Delete Parent control?**, whose text names the parent control and counts its presets, such as *Presets and its preset will be deleted for you. This can't be undone.* Its **Delete** button removes them for good, and the controls keep the values they hold; **Cancel** keeps the parent control and its presets. If the delete fails, the toast *Couldn't delete your Parent control* appears, and the parent control stays.
 </Warning>
+
+{/* TODO: screenshot — a viewer's parent control with its ⚙ menu open on Edit control and Delete control, and the Delete Parent control? dialog */}
 
 ### What's kept, and for whom {#viewer-parent-controls-storage}
 
