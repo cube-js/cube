@@ -46,7 +46,7 @@ Every message, in either direction, is an object of this shape:
   type: string,                          // e.g. "cube:event:download"
   payload: object,
   timestamp: number,
-  surface?: "dashboard" | "app" | "chat" // events only
+  surface?: "dashboard" | "app" | "chat"
 }
 ```
 
@@ -357,7 +357,7 @@ says which.
 | --- | --- | --- |
 | `message` | `string` | A human-readable message. |
 | `name` | `string` _(optional)_ | The error's name, such as `TypeError`. |
-| `context` | `"embed-render" \| "session-renewal"` | `embed-render`: the surface crashed while rendering. `session-renewal`: Cube rejected a session ID from the iframe URL or from `cube:action:set-session`. Its `name` is `EmbedSessionExchangeError`. |
+| `context` | `"embed-render" \| "session-renewal"` | `embed-render`: the surface crashed while rendering. `session-renewal`: Cube rejected a session ID from the iframe URL or from `cube:action:set-session`. In this context, `name` is `EmbedSessionExchangeError`. |
 | `fatal` | `boolean` | `true` when the embed can't show its surface anymore. A crash is always fatal. A rejected session ID is fatal only when the embed has no working session left. |
 
 ```json
@@ -410,8 +410,8 @@ color scheme, language or time zone.
 
 Switch the embed between light and dark mode, for example when the viewer
 switches your app's mode. Takes precedence over the `theme` parameter in the
-iframe URL. See [Customization](/embedding/iframe/customization) for the other
-ways to set it.
+iframe URL. See [Customization](/embedding/iframe/customization#color-scheme)
+for the other ways to set it.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -450,7 +450,7 @@ the other ways to set it.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `locale` | `string` | A full code (`es-ES`), a short code (`es`), or a regional variant. An unsupported language is ignored. |
+| `locale` | `string` | A full code (`es-ES`), a short code (`es`), or a regional variant. |
 
 ```js
 sendAction("cube:action:set-locale", { locale: "es" });
@@ -476,9 +476,9 @@ sendAction("cube:action:set-timezone", { timezone: "Asia/Tokyo" });
 
 #### `cube:action:set-filter` {#cube-action-set-filter}
 
-Push a filter into a published dashboard or an app. Dashboards in Creator Mode
-ignore it. The `filterUrlParameter` is the same
-`f_<semantic_view>.<dimension>=<JSON>` form used to
+Push a filter into a published dashboard. Dashboards in Creator Mode ignore it.
+The `filterUrlParameter` is the same `f_<semantic_view>.<dimension>=<JSON>` form
+used to
 [pre-set filters via URL](/embedding/iframe/dashboards#pre-set-dashboard-filters-via-url),
 so you can capture a viewer's filters and restore them later.
 
