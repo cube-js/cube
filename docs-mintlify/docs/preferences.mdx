@@ -1,11 +1,15 @@
 ---
 title: Preferences
-description: Customize your personal Cube experience — theme, language, and other per-user settings.
+description: Set your theme, language, time zone and notification emails, change your password, get a personal Core Data API token, and connect your own accounts to Cube.
 ---
 
-Each user can customize their Cube experience from the **Preferences** page
-(`/preferences`), accessible from the user menu. These settings are saved to your own
-account, apply across all devices, and don't affect other users in the account.
+The **Preferences** page holds the settings that apply only to you: how Cube
+looks, its language and time zone, which deployment it opens, which
+notifications also reach you by email, your password, and your personal token
+for connecting BI tools and scripts. To open it, click your name at the bottom
+of the sidebar and select **Preferences**. The settings sidebar on the left of
+the page also leads to [**Connected accounts**](#connected-accounts), where you
+connect your own accounts in other services.
 
 <iframe
   width="100%"
@@ -17,31 +21,43 @@ account, apply across all devices, and don't affect other users in the account.
   allowFullScreen
 />
 
+## Change how Cube looks and works
+
+Each setting applies as soon as you change it. Most are saved to your account
+and follow you to every browser and device. **Expand sidebar on hover**,
+**Use pointer cursors**, **New message scrolling** and **Dictation shortcut**
+are saved only in the browser you set them in, so set them again in each
+browser you use.
+
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/preferences-page-v2-light.png" alt="Preferences page with the Appearance section: Theme, Language, Default deployment, Expand sidebar on hover, Use pointer cursors and Alternating row colors" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/preferences-page-v2-dark.png" alt="Preferences page with the Appearance section: Theme, Language, Default deployment, Expand sidebar on hover, Use pointer cursors and Alternating row colors" />
 </Frame>
 
-| Preference | Description | Default |
-| --- | --- | --- |
-| Theme | Choose between System, Light, or Dark visual theme | System |
-| Language | Choose the language for the Cube interface | English (US) |
-| Time zone | Run your queries in this time zone, so dates like "today" match your local day | The account-wide time zone, or Deployment default |
-| Expand sidebar on hover | Slide the collapsed sidebar open while you hover it, instead of leaving it as icons | Off |
-| Pointer cursors | Use pointer cursors on interactive elements | On |
-| Code editor | Use the CodeMirror-based code editor for data models | Off |
-| New message scrolling | Automatically scroll to new messages in chat | On |
-| Alternating row colors | Highlight alternating rows in data tables | Off |
-| Default deployment | Open this deployment when you go to Cube without one in the URL | Account default |
-| Notifications | Choose whether alert, budget, comment, report delivery, automation, sharing, access-request, dashboard review, dbt sync, end-of-support and AI tokens notifications also arrive by email | On |
+| Setting | What it does | Default | Saved to |
+| --- | --- | --- | --- |
+| **Theme** | Shows Cube in the **Light** or **Dark** theme, or follows your system with **System** | **System** | Account |
+| [**Language**](#language) | Sets the language of the Cube interface and of the emails Cube sends you | **English (US)** | Account |
+| [**Time zone**](#time-zone) | Runs your queries in this time zone, so dates like "today" match your local day | The account-wide time zone, or the deployment's default | Account |
+| [**Default deployment**](#default-deployment) | Opens this deployment when you go to Cube without one in the URL | **Account default** | Account |
+| **Expand sidebar on hover** | Slides the collapsed sidebar open while you hover over it. When it's off, the collapsed sidebar stays as icons | On | Browser |
+| **Use pointer cursors** | Shows a pointer cursor over buttons, links and other controls | On | Browser |
+| **Alternating row colors** | Shades every other row in data tables | Off | Account |
+| **New message scrolling** | In a chat, scrolls to each new message as it arrives | On | Browser |
+| [**Dictation shortcut**](#voice-input) | Picks the key that starts voice input in a chat | Right Option on macOS, Right Ctrl on Windows and Linux | Browser |
 
-## Language
+**New message scrolling** is under **Chat behavior**, and **Dictation
+shortcut** under **Voice input**. Both sections appear only when AI features
+are on for your account. **Expand sidebar on hover** and **Voice input** don't
+appear on phones.
+
+### Language
 
 The Cube interface is available in 10 languages across 12 locales (Spanish and
-Portuguese each have two regional variants). Set your language from the
-**Language** picker in the **Appearance** section of the **Preferences** page. It also
-determines the language of transactional emails you receive from Cube, such as budget
-alerts.
+Portuguese each have two regional variants). Pick yours under **Language**. The
+emails Cube sends you, such as [notifications](#notifications) and budget
+alerts, use it too. If your browser prefers another language from this list,
+Cube offers once to switch to it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/language-picker-light.png" alt="Appearance section of the Preferences page with the Language picker open, listing languages with their locale codes" />
@@ -63,59 +79,69 @@ alerts.
 | Svenska (Sverige)          | `sv-SE`     |
 | Tiếng Việt (Việt Nam)      | `vi-VN`     |
 
-<Info>
+To set the language of embedded dashboards, Analytics Chat and Creator Mode
+for their viewers, see [embedding localization](/embedding/iframe/localization).
 
-To set the language of **embedded** Cube surfaces (dashboards, Analytics Chat, and
-Creator Mode) instead, see [embedding localization](/embedding/iframe/localization).
+### Time zone
 
-</Info>
-
-## Time zone
-
-While your admin allows personal time zones, pick your own under **Time zone**, so time
-dimensions bucket into your local day and `today` means your today. Until you do, your queries run in the account-wide time
-zone your admin set, or the deployment's
-[default time zone](/docs/data-modeling/configuration#default-time-zone) when there isn't
-one.
+Pick your own time zone under **Time zone**, in the **Appearance** section, so time dimensions split days at
+your midnight and `today` means your today. The picker appears only while your
+admin has [turned on user time zones](/admin/time-zones#turn-it-on) and allows
+[personal time zones](/admin/time-zones#personal-time-zone). Until you pick a
+time zone, your queries run in the account-wide time zone your admin set. If
+there's none, they run in the deployment's
+[default time zone](/docs/data-modeling/configuration#default-time-zone). The
+same applies while personal time zones aren't allowed. While user time zones
+are off, your queries run in the deployment's default time zone.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/time-zone-picker-light.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/time-zone-picker-dark.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
 </Frame>
 
-Cube never switches you to your device's zone on its own.
-If your device is in another zone, Cube suggests that zone, and you can accept or dismiss
-the suggestion.
+The first row of the picker clears your choice. It shows the account-wide time
+zone, marked **Set by your admin**, or **Deployment default** when your admin
+hasn't set one.
 
-The first row of the picker clears your choice. When your admin has set an account-wide
-time zone, that row shows it, marked **Set by your admin**. Otherwise it's **Deployment
-default**, the deployment's default time zone.
+Cube never switches you to your device's time zone on its own. When your device
+is in another time zone, Cube suggests it, and you can accept or dismiss the
+suggestion.
 
-The control is hidden while your admin hasn't turned on user time zones. Your queries
-then run in the deployment's default time zone. It's also hidden while personal time
-zones aren't allowed, and your queries then run in the account-wide time zone.
+See [Time zones](/admin/time-zones) for what a time zone changes and how
+dashboards keep their own.
 
-See [Time zones](/admin/time-zones) for what a zone changes and how dashboards carry their
-own.
+### Default deployment
 
-## Default deployment
+On an account with more than one deployment, **Default deployment** picks the
+one you land on when you open Cube without a deployment in the URL. With
+**Account default**, Cube opens the deployment you last switched to. If you
+haven't switched yet, it opens the account-wide
+[default deployment](/admin/deployment#set-the-default-deployment) an admin
+set. Without one, it opens your most recently created deployment. The setting doesn't
+appear when you can open only one deployment.
 
-On an account with more than one deployment, **Default deployment** on the **Preferences**
-page picks which one you land on when you open Cube without a deployment specified in the
-URL. Leaving it as **Account default** falls back, in order, to the deployment you last
-switched to, then the account-wide
-[default deployment](/admin/deployment#set-the-default-deployment) an admin sets, then your most recently created
-deployment. The control is hidden on accounts with only one reachable deployment.
+### Voice input
+
+**Dictation shortcut** picks the key you hold or double-tap to
+[dictate a message](/docs/explore-analyze/analytics-chat#keyboard-shortcut) in
+a chat. On macOS, choose Right Option (⌥) or Right Command (⌘). On Windows and
+Linux, choose Right Ctrl or Right Alt. Choose **Off** to stop the key from
+starting a recording; the microphone icon in the message input still works.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7b79e7f3-987a-429b-8e1f-47f0309340d5/-/format/auto/-/quality/smart/preferences-voice-input-light.png" alt="Voice input section of the Preferences page with the Dictation shortcut picker open on macOS: Right Option (default), Right Command and Off" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4574ae1a-153a-4b87-9030-9e210a0f4670/-/format/auto/-/quality/smart/preferences-voice-input-dark.png" alt="Voice input section of the Preferences page with the Dictation shortcut picker open on macOS: Right Option (default), Right Command and Off" />
+</Frame>
+
+The section doesn't appear when an admin has
+[turned voice input off](/docs/explore-analyze/analytics-chat#turning-voice-input-off).
 
 ## Notifications
 
-These switches control email only. Alerts, budgets, mentions, replies, report
-deliveries with **Inbox** or **Email** notifications on, automations whose
-failure settings notify you, shares, access requests, dashboard reviews, dbt
-syncs, end-of-support notices and AI tokens notices arrive in your
-[inbox][ref-inbox] whatever you choose here. In the **Notifications** section
-of the **Preferences** page, choose which of them also arrive by email. Only
-admins see the **End of support**, **Model syncs** and **AI tokens** switches:
+Every notification arrives in your [inbox][ref-inbox]. In the **Notifications**
+section, choose which ones also reach you by email. A switch saves as soon as
+you change it. Only admins see the **End of support**, **Model syncs** and **AI
+tokens** switches.
 
 {/* TODO: video — Preferences → Notifications, with the Skip email if already read switch and an email skipped after reading it in the Inbox (GTM-321) */}
 
@@ -126,40 +152,34 @@ admins see the **End of support**, **Model syncs** and **AI tokens** switches:
 
 | Switch | You get an email when | Default |
 | --- | --- | --- |
-| Alerts | An [alert][ref-alerts] that lists you as a recipient fires or resolves, or usage crosses a [budget][ref-budgets] threshold you get notifications for | On |
-| Mentions in comments | Someone [mentions you][ref-mentions] in a dashboard comment | On |
-| Replies to comments | Someone replies [in a comment thread][ref-replies] you wrote in | On |
-| End of support | A deployment's Cube version is about to reach end of support. Only admins see this switch | On |
-| Report deliveries | A [report delivery][ref-report-deliveries] you own fails or starts working again, and the delivery has **Email** notifications on. As an admin, also while a delivery's owner can't open its spreadsheet, at most once a day | On |
-| Automations | An automation fails, is paused, or works again, and its failure settings email you. | On |
-| Model syncs | A [dbt sync][ref-dbt-review] that a webhook started has changes ready to review and the dbt project has no notification list, or a webhook dbt sync starts failing, with or without a list. Only admins see this switch | On |
-| Shared with you | Someone [shares][ref-sharing] a workbook, a folder, or a chat with you, or approves your access request | On |
-| Access requests | Someone [requests access][ref-request-access] to an item you can share, or declines your request | On |
-| AI tokens | An automatic AI tokens top-up fails. Only admins see this switch | On |
-| Dashboard reviews | Someone [requests your review][ref-reviews] of a dashboard, or comments on, approves, requests changes to, or publishes a review you take part in | On |
-
-A switch saves as soon as you change it.
+| **Alerts** | A [monitoring alert][ref-alerts] that lists you as a recipient fires or resolves, or usage crosses a [budget][ref-budgets] threshold you get notifications for | On |
+| **Mentions in comments** | Someone [mentions you][ref-mentions] in a dashboard comment | On |
+| **Replies to comments** | Someone replies [in a comment thread][ref-replies] you wrote in | On |
+| **End of support** | A deployment's Cube version is about to reach end of support | On |
+| **Report deliveries** | A [report delivery][ref-report-deliveries] you own, with **Email** notifications on, fails or works again. Admins also get an email, at most once a day, while a delivery's owner can't open its spreadsheet | On |
+| **Automations** | An [automation][ref-automations] fails, is paused, or works again, and its failure settings email you | On |
+| **Model syncs** | A [dbt sync][ref-dbt-review] started by a webhook starts failing, or, in a dbt project without a notification list, has changes ready to review | On |
+| **Shared with you** | Someone [shares][ref-sharing] a workbook, a folder, or a chat with you, or approves your access request | On |
+| **Access requests** | Someone [requests access][ref-request-access] to an item you can share, or declines your request | On |
+| **AI tokens** | An [automatic AI tokens top-up][ref-ai-top-up] fails | On |
+| **Dashboard reviews** | Someone [requests your review][ref-reviews] of a dashboard, or comments on, approves, requests changes to, or publishes a review you take part in | On |
 
 You can also turn a switch off from the email itself. The link at the bottom of
 each email, such as **Unsubscribe from Mentions in comments emails**, turns off
 that one switch without signing in. Mail apps that support one-click
 unsubscribe offer the same action next to the sender. To get the emails again,
-turn the switch back on here. Users who aren't admins don't see the **Model
-syncs** switch, so they can't turn the dbt failure email back on after
-unsubscribing.
+turn the switch back on here.
 
-The email is in the language you set under [Language](#language) and links to
-what it is about, such as the comment, the item, the review, the changes, the
-automation, the deployment's **Settings** page or the **Billing** page. Cube
-doesn't email you about a comment, a shared item or a dashboard you can no
-longer open, or, once you're no longer an admin, about a dbt sync's changes in a
-project without a notification list. An email about a declined request doesn't name the item.
+Each email links to what it's about. Cube doesn't email you about a comment, a
+shared item or a dashboard you can no longer open, and an email about a declined
+access request doesn't name the item. In a dbt project without a notification
+list, the emails about a dbt sync's changes go only to admins.
 
-An email address on an alert or a budget that doesn't belong to a Cube user
-always gets its email, whatever the Alerts switch says.
-
-Scheduled tasks send their own email, as set up on each of them, and have no
-switch here.
+An email address on a monitoring alert or a budget that doesn't belong to a
+Cube user always gets its email, whatever the **Alerts** switch says. Scheduled
+tasks and dashboard schedules send their own email, as set up on each of them,
+and have no switch here. To stop a dashboard schedule's emails, see
+[Stop receiving a schedule's emails](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
 
 ### Skip email if already read
 
@@ -179,6 +199,99 @@ The switch is on by default. Turn it off to get each email as soon as the
 notification arrives. Unlike the other switches, it can't be turned off from
 the unsubscribe link in an email.
 
+## Change your password
+
+The **Password** section appears while an admin allows
+[password authentication](/admin/sso#choose-how-users-sign-in). If you've
+always signed in with Google or GitHub, your account has no password yet: set
+one with **Forgot password?** on the sign-in page first.
+
+To change the password you sign in with, click **Change password** in the
+**Password** section. Enter your **Current password**, then the new one in
+**New password** and **Confirm new password**, and click **Update password**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f247cec1-4947-4df8-8de3-996f2a385f88/-/format/auto/-/quality/smart/preferences-change-password-light.png" alt="Change password dialog with the Current password, New password and Confirm new password fields and the Update password button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ed6886af-42f5-4d6a-8cd9-75a40524ce2e/-/format/auto/-/quality/smart/preferences-change-password-dark.png" alt="Change password dialog with the Current password, New password and Confirm new password fields and the Update password button" />
+</Frame>
+
+The new password needs at least 8 characters, with an uppercase letter, a
+lowercase letter, a number and a special character. Once it's changed, Cube
+signs you out everywhere else, and you stay signed in where you made the
+change.
+
+## Get a personal Core Data API token
+
+A [personal Core Data API token][ref-personal-token] connects a BI tool, a
+notebook, a SQL client or a script to Cube as you, with your own data access.
+BI tools such as Tableau and SQL clients connect through the
+[SQL API][ref-sql-api]; scripts can also use the
+[REST (JSON) API][ref-rest-api]. To get a token:
+
+1. In the **Personal Core Data API token** section, click **Core Data API
+   token** to open the **Personal Core Data API token** page.
+2. Click **Generate token**.
+3. Click **Copy and hide**, and paste the token into your tool. Cube shows the
+   token only this once.
+
+Under **Connection instructions**, select a deployment to see what your tool
+needs: the host, port, database and user name for the SQL API, with a `psql`
+command to try, and a sample request for the REST (JSON) API. Use the token as
+the password or the bearer token.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+</Frame>
+
+You have one token at a time. It expires 365 days after you generate it. The
+page shows the token's last four characters and its expiry date, so you can
+tell which token your tools use and when to replace it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/aa6b075c-f1f2-4db8-8aa2-8b0128a0b9ac/-/format/auto/-/quality/smart/personal-core-data-api-token-light.png" alt="Token section of the Personal Core Data API token page with the current token's last characters, its expiry date, and the Regenerate token and Revoke buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d02b27f1-7402-4752-8aef-80d5ab164081/-/format/auto/-/quality/smart/personal-core-data-api-token-dark.png" alt="Token section of the Personal Core Data API token page with the current token's last characters, its expiry date, and the Regenerate token and Revoke buttons" />
+</Frame>
+
+<Warning>
+
+**Regenerate token** and **Revoke** stop the current token from working at
+once, and every tool that uses it loses access.
+
+</Warning>
+
+- To replace the token, before it expires or when it may have leaked, click
+  **Regenerate token** and confirm. Copy the new token and update every tool
+  that used the old one.
+- To delete the token, click **Revoke** and confirm. You can generate a new one
+  later.
+
+## Connect your accounts in other services {#connected-accounts}
+
+On the **Connected accounts** page, you connect your own accounts in other
+services, so that Cube can act there as you. To open it, go to
+**Preferences** and select **Connected accounts** below **Preferences** in the
+settings sidebar on the left. Each section appears only when it applies to you:
+
+| Section | What you connect | Appears when | Guide |
+| --- | --- | --- | --- |
+| **MCP connectors** | Your account in an external service, so the agent can call that MCP connector's tools on your behalf | Your role can use the agent. On plans without MCP connectors, it offers an upgrade instead | [Connect your own account](/admin/ai/mcp-connectors#connect-your-own-account) |
+| **Google Sheets** | The Google account that Cube writes your Google Sheets deliveries as | [Google Sheets deliveries](/docs/explore-analyze/report-deliveries) are active for your account | [Connect a Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account) |
+| **OAuth** | Your account in a data source that uses per-user OAuth, so your queries run under your own identity | Per-user OAuth is active for your account and your role has the **Issue OAuth tokens** permission | [Authorize the app](/admin/connect-to-data/oauth-authentication#authorize-the-app) |
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5eeb46b4-1c41-4e23-9a51-945e06c821a8/-/format/auto/-/quality/smart/connected-accounts-light.png" alt="Connected accounts page, listed below Preferences in the settings sidebar, with the MCP connectors, Google Sheets and OAuth sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1ab0255a-f46b-4917-a267-f7972cf7b486/-/format/auto/-/quality/smart/connected-accounts-dark.png" alt="Connected accounts page, listed below Preferences in the settings sidebar, with the MCP connectors, Google Sheets and OAuth sections" />
+</Frame>
+
+When none of these sections applies to you, the settings sidebar has no
+**Connected accounts** entry.
+
+## Limitations
+
+- Only admins see the **Model syncs** switch. If you aren't an admin and
+  unsubscribe from the dbt sync failure email, you can't turn it back on.
+
 [ref-inbox]: /docs/inbox
 [ref-mentions]: /docs/explore-analyze/dashboards/comments#mentions
 [ref-replies]: /docs/explore-analyze/dashboards/comments#reply-notifications
@@ -189,3 +302,8 @@ the unsubscribe link in an email.
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries#notifications
 [ref-alerts]: /admin/monitoring/alerts
 [ref-budgets]: /admin/account-billing/budgets
+[ref-automations]: /docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails
+[ref-ai-top-up]: /admin/account-billing/ai-tokens#automatic-top-up
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-rest-api]: /reference/core-data-apis/rest-api

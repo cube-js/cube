@@ -54,37 +54,25 @@ merges their members into the top-level folder; see [Nesting][ref-nested-folders
 A personal Core Data API token connects an external tool, such as a BI tool, a
 notebook, or a SQL client, to the [SQL API][ref-sql-api] or the [REST (JSON) API][ref-rest-api] as
 you. Queries made with the token apply your [groups][ref-groups], [user
-attributes][ref-user-attributes], and [data access policies][ref-dap].
+attributes][ref-user-attributes], and [data access policies][ref-dap]. Use one
+for tools that can't get a token from your identity provider.
 
-To get a token, go to **Preferences → Personal Core Data API token** and click
-**Generate token**. Copy the token right away: the page shows it only once.
+You generate, regenerate and revoke your token on the
+[**Preferences**](/docs/preferences#get-a-personal-core-data-api-token) page. The
+page also shows each deployment's connection details. Pass the token this way:
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
-</Frame>
-
-Under **Connection instructions**, select a deployment to see what your tool needs:
-
-* **SQL API:** the host, port, and database name. Sign in with your Cube email as the
-  user name and the token as the password.
-* **REST (JSON) API:** a sample request that sends the token as a bearer token:
+* **SQL API:** sign in with your Cube email as the user name and the token as the
+  password.
+* **REST (JSON) API:** send the token as a bearer token:
 
   ```bash
   curl <deployment-url>/cubejs-api/v1/meta \
     -H "Authorization: Bearer YOUR-CORE-DATA-API-TOKEN"
   ```
 
-You have one token at a time. It expires after 365 days, and the page shows its
-expiry date. To replace it, click **Regenerate token**: the old token stops working
-at once, so update every tool that uses it. To delete the token, click **Revoke**.
-
-{/* TODO: screenshot — the Token section after a token is generated, with its expiry date, Regenerate token and Revoke */}
-
 Personal tokens aren't JSON Web Tokens, and Cube checks them before the deployment's
 own [JWT verification][ref-auth-jwt] runs. So they work even when the deployment
 verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-check-auth].
-Use one for tools that can't get a token from your identity provider.
 
 ## Authentication methods
 
