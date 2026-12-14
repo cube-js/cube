@@ -333,4 +333,32 @@ granularity: day
       expect(e.toString()).toMatch(/Pre-aggregation 'existing_pre_agg' is already defined/);
     }
   });
+
+  describe('getCubeSchemaFormat', () => {
+    it.each([
+      ['single_cube', 'js'],
+      ['js_orders', 'js'],
+      ['yml_orders', 'yaml'],
+      ['orders', 'yaml'],
+    ])('returns the format of the file that defines %s', async (cubeName, expected) => {
+      const schemaConverter = new CubeSchemaConverter(repo, []);
+      expect(await schemaConverter.getCubeSchemaFormat(cubeName)).toBe(expected);
+    });
+
+    it('returns undefined for a cube no file defines', async () => {
+      const schemaConverter = new CubeSchemaConverter(repo, []);
+      expect(await schemaConverter.getCubeSchemaFormat('missing_cube')).toBeUndefined();
+    });
+
+    it('returns undefined for a cube from a templated YAML file', async () => {
+      const lRepo = {
+        localPath: () => __dirname,
+        dataSchemaFiles: () => Promise.resolve([
+          { fileName: 'templated.yml', content: '{% set t = "orders" %}\ncubes:\n  - name: templated_orders\n    sql_table: {{ t }}\n' },
+        ])
+      };
+      const schemaConverter = new CubeSchemaConverter(lRepo, []);
+      expect(await schemaConverter.getCubeSchemaFormat('templated_orders')).toBeUndefined();
+    });
+  });
 });

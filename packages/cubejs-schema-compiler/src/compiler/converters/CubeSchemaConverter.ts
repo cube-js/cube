@@ -168,6 +168,21 @@ export class CubeSchemaConverter {
     });
   }
 
+  /**
+   * Returns the format of the file that defines the cube, or `undefined` when no `.js` or
+   * non-templated YAML file defines it.
+   */
+  public async getCubeSchemaFormat(cubeName: string): Promise<'js' | 'yaml' | undefined> {
+    await this.prepare(cubeName);
+
+    const file = this.parsedFiles[cubeName];
+    if (!file) {
+      return undefined;
+    }
+
+    return 'ast' in file ? 'js' : 'yaml';
+  }
+
   public getSourceFiles() {
     return Object.entries(this.parsedFiles).map(([cubeName, file]) => {
       const source = 'ast' in file

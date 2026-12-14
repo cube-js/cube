@@ -615,6 +615,24 @@ export class DevServer {
       res.json({ token });
     }));
 
+    app.get('/playground/schema/format', catchErrors(async (req: Request, res: Response) => {
+      const { cubeName } = req.query;
+
+      if (typeof cubeName !== 'string' || !cubeName) {
+        return res.status(400).json({ error: 'cubeName is required' });
+      }
+
+      const schemaConverter = new CubeSchemaConverter(this.cubejsServer.repository, []);
+
+      try {
+        const format = await schemaConverter.getCubeSchemaFormat(cubeName);
+        return res.json({ format: format ?? null });
+      } catch (error) {
+        // A model file that fails to parse leaves the format unknown, not the request failed
+        return res.json({ format: null });
+      }
+    }));
+
     app.post('/playground/schema/pre-aggregation', catchErrors(async (req: Request, res: Response) => {
       const { cubeName, preAggregationName, code } = req.body;
 
