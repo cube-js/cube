@@ -45,9 +45,9 @@ lkml2cube cubes views/orders.view.lkml --outputdir model/
 ```
 
 If the files you convert contain explores, their joins are added to the cubes.
-Move them to the right cube before you query the cubes together (see
-[Limitations](#limitations)). Without explores, the cubes have no joins,
-because LookML defines joins in explores.
+Before you query the cubes together, fix the joins and their conditions as
+[Limitations](#limitations) describes. Without explores, the cubes have no
+joins, because LookML defines joins in explores.
 
 For example, `--printonly` prints this cube for a `users` view:
 
