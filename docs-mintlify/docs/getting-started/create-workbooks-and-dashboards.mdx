@@ -1,39 +1,161 @@
 ---
 title: Create workbooks and dashboards
-description: Workbooks are places to curate and organize your analysis. You can create multiple reports using tabs, each focusing on different aspects of your data.
+description: Create a workbook, build reports in its tabs by hand or with the agent, and publish a dashboard to share them with your team.
 ---
 
-## Create a new workbook
+A [workbook][ref-workbooks] is one analysis: a set of tabs, each with its own
+query and chart, and one [dashboard][ref-dashboards] built from them. Follow
+this guide to create your first workbook, build a few reports in it, and
+publish a dashboard that your team can open.
 
-You can create a new workbook in two ways:
+## Prerequisites
 
-- Click the **Create workbook** button on the home page or on the workbooks page
-- Open **Explore** from Analytics Chat, then convert that exploration into a workbook
+- The Explorer, Developer or Admin [role][ref-roles]. With the Viewer role, you
+  can open dashboards that others share with you, but you can't create
+  workbooks.
+- A deployed data model (see [Connect your data][ref-connect-your-data]).
+
+## Create a workbook
+
+Click **Workspace** in the sidebar, then click **Create workbook**. Cube creates
+an empty workbook named **Untitled** and opens it. If you open a folder first,
+the new workbook goes into that folder. Home has the same **Create workbook**
+button in its top-right corner, which creates the workbook outside any folder.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/create-workbooks-and-dashboards/create-workbook-button-light.png" alt="Home page with the Create workbook button in the top right corner" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/create-workbooks-and-dashboards/create-workbook-button-dark.png" alt="Home page with the Create workbook button in the top right corner" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e03a4c7c-a662-4bc6-afe4-60aefcc80e3d/-/format/auto/-/quality/smart/workspace-create-workbook-light.png" alt="Workspace page with the Create folder and Create workbook buttons above a list of a folder and three workbooks" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b161bb05-d090-4f07-aaa9-9c8ebbe0fac5/-/format/auto/-/quality/smart/workspace-create-workbook-dark.png" alt="Workspace page with the Create folder and Create workbook buttons above a list of a folder and three workbooks" />
 </Frame>
 
-## Organize analysis with tabs
+To rename the workbook, double-click its name in the header. Until you add a
+query, rename it or make another change, the workbook stays out of the
+workspace and search (see [Empty workbooks][ref-empty-workbooks]).
 
-Use tabs within a workbook to create different reports. Each tab can contain its own analysis, allowing you to explore various aspects of your data and organize multiple insights in one place. The AI agent can help you build analysis in workbook tabs, creating queries and visualizations based on your questions.
+To start from an answer in Analytics Chat instead, click **Explore** on the
+answer's result card, then **Convert to workbook**. Cube creates a workbook
+named after the query, with the result in its first tab (see [Keep working on
+an answer in Explore][ref-chat-explore]).
+
+## Build reports in tabs
+
+Each tab of a workbook is one report: a query and its chart. Use a tab for
+each angle of your analysis, such as revenue by month in one tab and orders by
+status in another.
+
+A new tab opens on the [new tab page][ref-new-tab-page]. Pick the view you want
+to report on, or search for it.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/create-workbooks-and-dashboards/workbook-tabs-v2-light.png" alt="Workbook with the Workspace / Sales / E-commerce Analytics path in the header and the Completed Count tab open: the members panel, a bar chart, and the tabs bar along the bottom" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/create-workbooks-and-dashboards/workbook-tabs-v2-dark.png" alt="Workbook with the Workspace / Sales / E-commerce Analytics path in the header and the Completed Count tab open: the members panel, a bar chart, and the tabs bar along the bottom" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a8cbaec8-d120-4186-942d-392a361cf53a/-/format/auto/-/quality/smart/new-tab-page-light.png" alt="New tab page with the search field, the Views, Workbooks and Source tables tabs, and a list of views" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1cb77dc5-27be-490e-b6b7-12b0f6b6e40f/-/format/auto/-/quality/smart/new-tab-page-dark.png" alt="New tab page with the search field, the Views, Workbooks and Source tables tabs, and a list of views" />
 </Frame>
 
-## Share with dashboards
+Then click measures and dimensions in the data pane on the left: Cube runs the
+query and names the tab after it. Click **Chart** in the toolbar and pick a
+chart type. Cube marks the type that suits the query as **Recommended**. See
+[Querying data][ref-querying-data] for filters, sorting and the other ways to
+shape a query.
 
-Once you're ready to share your work, you can turn workbooks into [dashboards][ref-dashboards] to organize reports into shareable artifacts. Dashboards let you select and organize reports from your workbooks into polished views for your team and stakeholders. The AI agent can help you create dashboards, manage layout, add filters, and more.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/23a693d4-115c-4c53-93c9-8f5012f4dc73/-/format/auto/-/quality/smart/chart-picker-light.png" alt="Workbook tab with Status and Count selected in the data pane and the Chart view open on the chart types, with Pie marked as recommended" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f279590d-97f1-43f6-902d-04a336ff687c/-/format/auto/-/quality/smart/chart-picker-dark.png" alt="Workbook tab with Status and Count selected in the data pane and the Chart view open on the chart types, with Pie marked as recommended" />
+</Frame>
 
+To add another tab, click **+** in the tab bar at the bottom.
 
-Dashboards can be published to make them accessible to your team. Published dashboards provide stakeholders with direct access to the insights that matter most.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/create-workbooks-and-dashboards/workbook-tabs-v2-light.png" alt="Workbook with the Workspace / Sales / E-commerce Analytics path in the header and the Completed Count tab open: the data pane, a bar chart, and the tab bar along the bottom" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/create-workbooks-and-dashboards/workbook-tabs-v2-dark.png" alt="Workbook with the Workspace / Sales / E-commerce Analytics path in the header and the Completed Count tab open: the data pane, a bar chart, and the tab bar along the bottom" />
+</Frame>
+
+You can also ask the agent in the workbook's chat to build a report, for
+example "Show the number of orders by status as a bar chart". It adds the query
+and the chart in a tab, which you can edit like any other (see [Workbook
+Agent][ref-workbook-agent]).
+
+## Publish a dashboard
+
+A dashboard shows the reports you choose from the workbook's tabs, laid out on
+one page for your team. To build it, switch the header from **Workbook** to
+**Builder**. In a workbook with no dashboard yet, pick **Dashboard**. To have
+the agent write a custom page in code instead, pick [**App**][ref-apps].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d3bdd674-b711-4705-bdca-d1af8431dd7f/-/format/auto/-/quality/smart/app-chooser-light.png" alt="Builder tab of a new workbook asking What do you want to build?, with the App and Dashboard buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cc14f508-ea29-4b78-a9fe-22db07a35d98/-/format/auto/-/quality/smart/app-chooser-dark.png" alt="Builder tab of a new workbook asking What do you want to build?, with the App and Dashboard buttons" />
+</Frame>
+
+In the builder, open **Charts** and pick a tab to add its chart, then drag and
+resize the charts on the canvas. You can also add [controls][ref-widgets] such
+as filters, or ask the agent in the builder's chat to lay out the dashboard for
+you.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/77fc4a3e-f3e9-4101-bb9c-b2117af8f4b3/-/format/auto/-/quality/smart/builder-charts-light.png" alt="Dashboard builder with the Charts menu open, listing Create in workbook and a checked tab, next to the Controls, Containers and Other menus and the Publish button in the header" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fd0977ee-4b07-440a-9352-988f19458acc/-/format/auto/-/quality/smart/builder-charts-dark.png" alt="Dashboard builder with the Charts menu open, listing Create in workbook and a checked tab, next to the Controls, Containers and Other menus and the Publish button in the header" />
+</Frame>
+
+Click **Publish** to publish the dashboard. Viewers see the published version,
+and your later edits stay a draft until you publish again (see [Publishing and
+versions][ref-publishing]).
+
+## Share the dashboard
+
+Publishing doesn't share the dashboard. By default, only people you invite and
+people with access to its folder can open it. After you publish, Cube opens the
+published dashboard. To change it later, click **Edit**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/create-workbooks-and-dashboards/published-dashboard-v2-light.png" alt="Published E-commerce Analytics dashboard with the Workspace / Sales path, the Edit and Share buttons in the header, and KPI tiles and charts of orders" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/create-workbooks-and-dashboards/published-dashboard-v2-dark.png" alt="Published E-commerce Analytics dashboard with the Workspace / Sales path, the Edit and Share buttons in the header, and KPI tiles and charts of orders" />
 </Frame>
 
+Click **Share** and add users or groups, or set **General access** to
+**Organization** to let everyone in your account open it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/sharing/organization-access-v2-light.png" alt="Share dialog with General access set to Organization and Can view at the top, while a group under Additional access has Can edit" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/sharing/organization-access-v2-dark.png" alt="Share dialog with General access set to Organization and Can view at the top, while a group under Additional access has Can edit" />
+</Frame>
+
+Then click **Copy link**, the link icon next to **Share**, and send the link to
+your team. See [Sharing][ref-sharing] for access levels and how folder access
+is inherited.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Develop in IDE" icon="code" href="/docs/getting-started/develop-in-ide">
+    Add the measures and dimensions your reports need to the data model.
+  </Card>
+  <Card title="Embed analytics" icon="app-window" href="/docs/getting-started/embed-analytics">
+    Show dashboards and chat in your own product.
+  </Card>
+</CardGroup>
+
+## Troubleshooting
+
+### Create workbook is disabled
+
+On the **Workspace** page, hover over **Create workbook** to see why:
+
+- **You don't have edit access to the folder.** Create the workbook in another
+  folder, or ask the folder's owner for edit access (see [Folder
+  permissions][ref-folder-permissions]).
+- **Your plan's workbook limit is reached.** Delete workbooks you don't need,
+  or ask an admin to upgrade the plan.
+
+[ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-connect-your-data]: /docs/getting-started/connect-your-data
+[ref-empty-workbooks]: /docs/explore-analyze/workbooks#empty-workbooks
+[ref-chat-explore]: /docs/getting-started/use-analytics-chat#keep-working-on-an-answer-in-explore
+[ref-new-tab-page]: /docs/explore-analyze/workbooks#new-tab-page
+[ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
+[ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
+[ref-apps]: /docs/explore-analyze/apps
+[ref-widgets]: /docs/explore-analyze/dashboards/widgets
+[ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
+[ref-sharing]: /docs/organize-content/sharing
+[ref-folder-permissions]: /docs/organize-content/folders#folder-permissions

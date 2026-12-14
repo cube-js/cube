@@ -1,23 +1,152 @@
 ---
-title: Use analytics chat
-description: "Once your initial semantic model is ready, you can start using Cube features: analytics chat, workbooks, dashboards, IDE and more."
+title: Use Analytics Chat
+description: Ask questions about your data in plain language, take an answer further in Explore, and have the agent save a new measure to your data model.
 ---
 
-## Ask analytics questions in chat
+Analytics Chat answers questions about your data in plain language. The agent
+turns each question into queries against your [data model][ref-data-model], runs
+them with your data access, and replies with text, tables and charts. Follow
+this guide once your first data model is deployed (see [Connect your
+data][ref-connect-your-data]): ask a first question, take an answer further in
+Explore, and save a metric the agent calculated as a measure that everyone can
+use.
 
-On the home page, you can ask AI questions about your data and receive answers as results tables and charts. You can type a question or [dictate it](/docs/explore-analyze/analytics-chat#voice-input).
+For the rest of what the chat can do, such as attaching files, sharing a chat or
+picking an agent, see [Analytics Chat][ref-analytics-chat].
+
+## Start from Home
+
+Home is the page you see when you open a deployment. To get back to it from
+anywhere, click **New chat**, the pencil icon at the top of the sidebar. From Home, you can ask a
+question, go back to recent work, or find anything in the deployment:
+
+- **Message input:** type a question and press Enter, or
+  [dictate it][ref-voice-input].
+- **Starter prompts:** the buttons under the input put a ready-made question in
+  it, which you can edit before you send it. They come from the agent's
+  `suggestions` setting in the data model (see [Suggestions][ref-suggestions]).
+- **For you:** up to six workbooks, certified ones first, then the ones you
+  viewed last. Click a card to open the workbook, or its dashboard if it's
+  published. Click the star on a card to add the workbook to **Favorites** in the
+  sidebar. **View all** opens the **Workspace** page with all your workbooks and
+  folders.
+- **Search:** find a chat, workbook or exploration by name. You can also press
+  ⌘K on macOS or Ctrl+K on Windows and Linux (see [Finding and renaming
+  chats][ref-search]).
+- **Create workbook:** creates an empty workbook and opens it (see [Create
+  workbooks and dashboards][ref-create-workbooks]).
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/use-analytics-chat/analytics-chat-light.png" alt="Analytics Chat answering a question about monthly revenue by order status with a stacked bar chart" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/use-analytics-chat/analytics-chat-dark.png" alt="Analytics Chat answering a question about monthly revenue by order status with a stacked bar chart" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/13872e9a-57f6-446c-9807-ee2d552351ea/-/format/auto/-/quality/smart/home-light.png" alt="Home with the Search and Create workbook buttons, the message input with the agent picker, three starter prompts, and For you workbook cards with a starred one and View all" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0793fa20-d27b-44ff-ade8-4356ba80c2b8/-/format/auto/-/quality/smart/home-dark.png" alt="Home with the Search and Create workbook buttons, the message input with the agent picker, three starter prompts, and For you workbook cards with a starred one and View all" />
 </Frame>
 
-## Explore more
+With the Viewer [role][ref-roles], Home has no **Create workbook**, and **For
+you** lists only workbooks with a published dashboard.
 
-When the AI agent returns a query result in Analytics Chat, click Explore to open that result in an exploration. This allows you to further analyze and visualize the data returned by the AI agent.
+## Ask a question
 
-## Make changes to data model
+Type a question about your data, such as "What was revenue by month last
+year?", and press Enter. The chat opens on its own page. The agent shows the
+steps it takes and replies with text and a result card for each query it runs.
+Use the switch on the card to see the result as a **Chart**, as a table under
+**Results**, or as the **SQL** the agent ran.
 
-The AI agent can create ad-hoc calculations using [Semantic SQL][ref-semantic-sql] directly in the analytics chat. These calculations leverage the full power of SQL to build derived metrics on top of your existing semantic model measures and dimensions. When you need to persist these calculations, simply ask the AI agent to save them to your data model, and it will add them as new measures or dimensions.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/use-analytics-chat/analytics-chat-light.png" alt="Analytics Chat answering a question about monthly revenue by order status with a stacked bar chart, and the Results, Chart, SQL, Certify, Download CSV and Explore controls on the result card" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/use-analytics-chat/analytics-chat-dark.png" alt="Analytics Chat answering a question about monthly revenue by order status with a stacked bar chart, and the Results, Chart, SQL, Certify, Download CSV and Explore controls on the result card" />
+</Frame>
 
-[ref-semantic-sql]: /docs/introduction#semantic-sql
+Ask follow-up questions in the same chat, such as "Only completed orders": the
+agent keeps the context of the conversation and builds on the last answer. To ask about
+something else, click **New chat**. See [Reading a query
+result][ref-query-result] for the other controls on the card.
+
+## Keep working on an answer in Explore
+
+To change a result yourself, for example to add a dimension, change a filter or
+pick another chart, click **Explore** on its result card. The [Explore
+dialog][ref-explore-dialog] opens on the agent's query, with the data pane on
+the left and a chat with the agent on the right.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/741a5160-9a44-4514-b16a-0d2d156ffa52/-/format/auto/-/quality/smart/chat-explore-dialog-light.png" alt="Explore dialog opened from a chat answer, with the data pane, date filters, a bar chart of revenue by month, the chat on the right, and the Convert to workbook button in the header" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/aea9783e-fd43-4a99-a190-0892e4f4202a/-/format/auto/-/quality/smart/chat-explore-dialog-dark.png" alt="Explore dialog opened from a chat answer, with the data pane, date filters, a bar chart of revenue by month, the chat on the right, and the Convert to workbook button in the header" />
+</Frame>
+
+Closing the dialog discards your changes, so click **Convert to workbook** to
+keep the result. Cube creates a workbook named after the query, with the result
+in its first tab, and opens it. From there, you can add more reports and build a
+dashboard (see [Create workbooks and dashboards][ref-create-workbooks]).
+
+With the Viewer role, you can't explore in the dialog. Ask an admin for the
+Explorer role.
+
+## Save a calculation to the data model
+
+The agent can calculate a metric that your data model doesn't define, such as
+average order value, with [Semantic SQL][ref-semantic-sql] in its query. To
+reuse that metric in workbooks, dashboards and other chats, ask the agent to save
+it to the data model, for example: "Save average order value as a measure in the
+data model." This needs a role that can edit the data model, such as Developer or
+Admin.
+
+The agent doesn't change the data model in production. It edits the model on a
+new branch and commits the change there, so everyone else keeps using the
+current model until you publish the branch. The chat shows the branch above the
+message input, with the number of lines added and removed.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/94dd0566-2d27-43bf-a95c-f440a4db1f3d/-/format/auto/-/quality/smart/chat-model-change-light.png" alt="Chat after the agent saved a measure, with the Committed to add-average-order-value card and its Switch to branch icon, and the branch with +12 lines and the View changes button above the message input" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b45b1e08-9eec-4b98-9690-0b0795aabd1e/-/format/auto/-/quality/smart/chat-model-change-dark.png" alt="Chat after the agent saved a measure, with the Committed to add-average-order-value card and its Switch to branch icon, and the branch with +12 lines and the View changes button above the message input" />
+</Frame>
+
+### Try the change before you publish
+
+To try the new measure in Explore and in workbooks, switch to the agent's
+branch. Expand **Ran … tools** above the agent's reply to find the **Committed
+to** card, then click **Switch to branch**, the branch icon at the right of the
+card. Explore, workbooks and the IDE then use the branch's model for you, while
+everyone else keeps the current one. To go back, pick the default branch in the
+branch picker at the top of the page.
+
+### Review and publish the change
+
+To review the change, click **View changes** on the branch bar above the
+message input. The **Changes** tab opens beside the chat with the diff of each
+file against the default branch.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7a396347-f6fa-4e20-abeb-ac14401130d7/-/format/auto/-/quality/smart/chat-view-changes-light.png" alt="Changes tab beside the chat, comparing the branch to master, with the diff that adds the average_order_value measure and the Publish to master button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bf389cd1-9e70-4146-aebd-8bf693d83914/-/format/auto/-/quality/smart/chat-view-changes-dark.png" alt="Changes tab beside the chat, comparing the branch to master, with the diff that adds the average_order_value measure and the Publish to master button" />
+</Frame>
+
+When the change looks right, click **Publish to …** in the **Changes** tab and
+confirm, or ask the agent to publish the branch. Production switches to the new
+model when its build finishes. For the other ways to ship a branch, such as
+merging it into another branch first, see [Commit, merge or publish
+changes][ref-publish].
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Create workbooks and dashboards" icon="layout-dashboard" href="/docs/getting-started/create-workbooks-and-dashboards">
+    Build reports in a workbook and share them as a dashboard.
+  </Card>
+  <Card title="Develop in IDE" icon="code" href="/docs/getting-started/develop-in-ide">
+    Review and extend the data model yourself.
+  </Card>
+</CardGroup>
+
+[ref-data-model]: /docs/data-modeling/overview
+[ref-connect-your-data]: /docs/getting-started/connect-your-data
+[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
+[ref-voice-input]: /docs/explore-analyze/analytics-chat#voice-input
+[ref-suggestions]: /admin/ai#suggestions
+[ref-search]: /docs/explore-analyze/analytics-chat#history
+[ref-create-workbooks]: /docs/getting-started/create-workbooks-and-dashboards
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-query-result]: /docs/explore-analyze/analytics-chat#reading-a-query-result
+[ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
+[ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql
+[ref-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
