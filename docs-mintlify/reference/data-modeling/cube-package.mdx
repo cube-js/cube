@@ -66,11 +66,9 @@ def repository_factory(ctx: dict) -> list[dict]:
 `file_repository(path)` takes a folder path relative to the root of the project.
 It returns a list with a `dict` for each `.yml`, `.yaml`, `.jinja`, `.js` and
 `.py` file in the folder and its subfolders. Each `dict` holds the file's
-`fileName`, without the folder, and its `content`. Because `fileName` has no
-folder, give every file in the folder a unique name: of two files with the same
-name, such as `cubes/products.yml` and `views/products.yml`, Cube compiles only
-one and reports no error. See [Load data models from a folder per
-tenant][ref-recipe-folder-per-tenant] for a complete setup.
+`fileName`, without the folder, and its `content`. See [Load data models from a
+folder per tenant][ref-recipe-folder-per-tenant] for a complete setup, and
+[Limitations](#limitations) for what the missing folder leads to.
 
 ### `TemplateContext` class
 
@@ -88,11 +86,9 @@ Cube reads only the instance named `template`, and only from `globals.py` at the
 root of the `model` folder. With [`repository_factory`][ref-repository-factory],
 it reads the first file named `globals.py` among the files the factory returns
 instead. For the [`file_repository`](#file_repository-function) example, that's
-`model/<tenant_id>/globals.py`, one for each tenant. If a tenant's folder has no
-`globals.py` at its root, Cube reads one from a subfolder instead. With any
-other name or file, templates fail with `unknown function` when they call its
-functions. See [Call Python from
-templates][ref-jinja-python] for how templates use them.
+`model/<tenant_id>/globals.py`, one for each tenant. With any other name or
+file, templates fail with `unknown function` when they call its functions. See
+[Call Python from templates][ref-jinja-python] for how templates use them.
 
 #### `add_variable`
 
@@ -228,6 +224,11 @@ def table_name(name: str) -> SafeString:
 
 ## Limitations
 
+- `file_repository` drops the folder from each file name. Of two files with the
+  same name in a tenant's folder, such as `cubes/products.yml` and
+  `views/products.yml`, Cube compiles only one and reports no error. When the
+  tenant's folder has no `globals.py` at its root, Cube reads one from a
+  subfolder instead. Give every file in the folder a unique name.
 - `add_function` and `@template.function` skip a callable that isn't a function
   defined with `def` or `lambda`, such as a built-in function (`str.upper`) or an
   object with `__call__`, without an error. Templates that call it then fail with
