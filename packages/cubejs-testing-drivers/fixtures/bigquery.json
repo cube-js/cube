@@ -142,6 +142,15 @@
         ]
       },
       {
+        "name": "RollingApproxByDay",
+        "internal_only": true,
+        "time_dimension": "CUBE.orderDate",
+        "granularity": "day",
+        "measures": [
+          "CUBE.rollingCountApproxBy7Day"
+        ]
+      },
+      {
         "name": "RetailPriorMonthByProductDay",
         "time_dimension": "RetailCalendar.retail_date",
         "granularity": "day",
