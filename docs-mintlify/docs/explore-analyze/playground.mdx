@@ -54,13 +54,24 @@ you to query and validate it.
 
 ### Switching the security context
 
-You can click on the **Security context** button in the top right corner to
-change the security context. Changing the security context can affect the contents
-of the sidebar that you see:
+Changing the security context can affect the contents of the sidebar that you
+see.
+
+In Cube, click **Security context** in the top right corner. Besides the claims,
+you can override groups and user attributes there, as [Testing a security
+context][ref-workbooks-sec-ctx] describes:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/security-context-dialog-light.png" alt="Security context dialog in Playground with the JSON editor, Groups, User attributes, and the Apply button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/security-context-dialog-dark.png" alt="Security context dialog in Playground with the JSON editor, Groups, User attributes, and the Apply button" />
+</Frame>
+
+In Cube Core, click **Add Security Context**, or **Edit Security Context** once
+a security context is set. Enter the claims as JSON and click **Save**, or paste
+a token on the **Token** tab:
+
+<Frame>
+  <img src="https://lgo0ecceic.ucarecd.net/e7e3ef12-de93-44cf-bb90-5d550b6e3e64/-/format/auto/-/quality/smart/playground-security-context-json.png" alt="Security Context dialog in Cube Core's Playground with the JSON and Token tabs and the Save button" />
 </Frame>
 
 ## Searching the data model
@@ -240,4 +251,5 @@ manually.
 [ref-where-each-part-runs]: /docs/explore-analyze/workbooks/semantic-sql#where-each-part-runs
 [ref-cache-type]: /docs/pre-aggregations#cache-type
 [ref-query-history]: /admin/monitoring/query-history
+[ref-workbooks-sec-ctx]: /docs/explore-analyze/workbooks/security-context
 [ref-add-a-pre-aggregation]: /cube-core/getting-started/add-a-pre-aggregation
