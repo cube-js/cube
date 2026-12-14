@@ -207,7 +207,7 @@ usual.
 
 Every sync appears in the sync history, however it started. Use it to
 see whether a scheduled or webhook sync ran, which branch it wrote, and why it
-failed.
+failed, and to get a sync's ID for the CLI or Cube support.
 
 To open it, edit the default data source in **Settings → Data sources** and
 expand **dbt project (optional) → Sync history**. It lists the last 20 syncs,
@@ -217,17 +217,22 @@ duration. A sync that wrote no branch, such as a webhook sync that found no
 changes, has none. **Unknown** status means Cube couldn't determine the outcome;
 it doesn't mean the sync failed.
 
-Click a row for its details: the **dbt ref** of a sync pinned to a ref, the
-**Pushed branch** and **Commit** of a webhook sync, the **Failed step** and error
-of a failed sync, and how long each step took.
+Click a row for its details: the **Sync ID** of every sync, the **dbt ref** of a
+sync pinned to a ref, the **Pushed branch** and **Commit** of a webhook sync, the
+**Failed step** and error of a failed sync, and how long each step took.
+
+When a sync fails, hangs or ends as **Unknown**, copy its **Sync ID** with the
+button next to it and send it to the
+[Cube support team](/admin/account-billing/support), so they can find the sync's
+logs.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/sync-history-light.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/sync-history-dark.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1ab7a2ae-6104-4285-bd34-35760a8b6e1f/-/format/auto/-/quality/smart/dbt-sync-history-light.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its sync ID with a copy button, commit, failed step, error text and step durations" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f84798a6-a50f-4095-8ac0-88ec10127ac5/-/format/auto/-/quality/smart/dbt-sync-history-dark.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its sync ID with a copy button, commit, failed step, error text and step durations" />
 </Frame>
 
 From a terminal, `cube dbt history` lists the same syncs, and `cube dbt logs`
-shows one sync's steps:
+shows one sync's steps. Pass the sync ID as `SYNC_JOB_ID`:
 
 ```bash
 cube dbt history DEPLOYMENT_ID
@@ -316,7 +321,9 @@ causes:
   locally. If `dbt deps` needs a token for a private package, pass it as an
   [environment variable](/docs/integrations/dbt/pull-settings#pass-environment-variables-to-dbt).
 
-Cube retries transient failures on its own.
+Cube retries transient failures on its own. If the error doesn't explain the
+failure, send the sync's [Sync ID](#review-sync-history) to the Cube support
+team.
 
 ### The pull reports that no dbt models matched
 
