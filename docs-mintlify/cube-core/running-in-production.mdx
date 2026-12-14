@@ -330,7 +330,10 @@ A refresh worker renews the touch of each pre-aggregation's table,
 renews the touch of each built partition in the build range. It renews them
 only during a run, and at most once per quarter of the timeout. So keep
 [`scheduled_refresh_timer`](/reference/configuration/config#scheduled_refresh_timer)
-well below the timeout. The worker covers only the security contexts and time zones it
+well below the timeout. A run that is still going when the next one is due delays it (see
+[`Refresh Scheduler Interval`](/docs/pre-aggregations/refreshing-pre-aggregations#refresh-scheduler-interval-error)).
+If your refresh runs take longer than the timeout, raise
+`CUBEJS_TOUCH_PRE_AGG_TIMEOUT` above how long they take. The worker covers only the security contexts and time zones it
 refreshes. For other ones, trigger build jobs
 as described under
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch).

@@ -2339,7 +2339,10 @@ tables lasts after it was last written.
 
 Keep [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer] well below
 this timeout, so that the refresh worker's touch pass reaches tables before
-their touches expire.
+their touches expire. A run that is still going when the next one is due delays it (see
+[`Refresh Scheduler Interval`](/docs/pre-aggregations/refreshing-pre-aggregations#refresh-scheduler-interval-error)).
+If your refresh runs take longer than this timeout, raise
+this timeout above how long they take.
 
 | Possible values     | Default |
 | ------------------- | ------- |
