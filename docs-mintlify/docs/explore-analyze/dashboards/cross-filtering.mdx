@@ -58,7 +58,7 @@ The point's values become the chart's cross-filter:
 - a map region filters by the region, and a point on a point map by its dimension values;
 - a table cell of a dimension column filters by that value, and a cell of a measure column by every dimension value in its row. In a pivot table, a value cell filters by its row's and its column's values.
 
-Every other chart that the cross-filter reaches re-runs its query with it. Most charts then show only the filtered numbers, including the totals of a table that filters and a KPI's comparison. Bar, pie and a few other charts [highlight](#highlighting) the filtered part of their data instead. The chart you clicked keeps all of its data: it shows the selected data at full strength and dims the rest. To pick another value of that chart instead, click the value and choose **Filter dashboard by this point** again.
+Every other chart that the cross-filter reaches re-runs its query with it. Most charts then show only the filtered numbers, including the totals of a table that filters and a KPI's comparison. Bar, pie and a few other charts [highlight](#highlighting) the filtered part of their data instead. The chart you clicked keeps all of its data: it shows the selected data at full strength and dims the rest. To pick another value of that chart instead, click the value, or open its cell's [menu][ref-cell-menu] on a table, and choose **Filter dashboard by this point** again.
 
 Bar, line, area, scatter, pie and composite charts, maps and tables can start a cross-filter, and the pointer turns into a hand over their data. Heatmaps, box plots, funnels, KPIs, Sankey charts and HTML charts can't start one, but they still take the other charts' cross-filters.
 
@@ -117,7 +117,7 @@ Some charts highlight a cross-filter instead of dropping the rest of their data,
 | Table with [inline bars][ref-inline-bars] on a measure | Each inline bar | It has [row grouping][ref-row-grouping], **Measures** in **Rows** of its [Pivot][ref-pivots] section, or a dimension in **Columns** |
 | Composite | Each bar, and each band of a stacked area | It draws a line or points, or an area that isn't stacked |
 
-Any chart in the table also filters instead when it has a period comparison, a Top N field or filter, or a filter on a measure, since the cross-filter could change which rows it shows. A chart in the table that has a row limit highlights while all of its rows fit under the limit, and filters once the limit cuts some of them. Every other chart filters, such as a line chart, a KPI, a region map or a table without inline bars.
+Any of these charts also filters instead when it has a period comparison, a Top N field or filter, or a filter on a measure, since the cross-filter could change which rows it shows. One with a row limit highlights while all of its rows fit under the limit, and filters once the limit cuts some of them. Every other chart filters, such as a line chart, a KPI, a region map or a table without inline bars.
 
 While a chart highlights, its data labels, a donut's center total and a table's totals keep showing the full numbers. A bar chart's axes and a point map's point sizes stay put.
 
@@ -189,7 +189,7 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
 
 ### Resetting from the menu
 
-You can also remove a chart's cross-filter from its menu: click one of its selected values and choose **Reset this filter**. If the cross-filter holds several values, a dragged range, or only some of the point's values, such as only a stacked segment's category, the menu also offers **Narrow filter to this point**. It replaces the cross-filter with the values of the point you clicked.
+You can also remove a chart's cross-filter from its menu: click one of its selected values, or open a selected table cell's [menu][ref-cell-menu], and choose **Reset this filter**. If the cross-filter holds several values, a dragged range, or only some of the point's values, such as only a stacked segment's category, the menu also offers **Narrow filter to this point**. It replaces the cross-filter with the values of the point you clicked.
 
 <Frame>
   <img
