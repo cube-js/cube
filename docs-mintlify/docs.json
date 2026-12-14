@@ -616,8 +616,7 @@
                 "group": "REST (JSON) API",
                 "root": "reference/core-data-apis/rest-api/index",
                 "pages": [
-                  "reference/core-data-apis/rest-api/query-format",
-                  "reference/core-data-apis/rest-api/reference"
+                  "reference/core-data-apis/rest-api/query-format"
                 ]
               },
               {
@@ -840,7 +839,22 @@
             "pages": [
               "POST /v1/load",
               "POST /v1/cubesql",
-              "GET /v1/meta"
+              "POST /v1/cubesql/params",
+              "GET /v1/meta",
+              "POST /v1/sql",
+              "POST /v1/dry-run",
+              "POST /v1/convert-query",
+              "GET /v1/sql-filters",
+              "POST /v1/sql-filters",
+              "DELETE /v1/running-query/{requestId}",
+              "POST /v1/pre-aggregations/jobs",
+              "GET /v1/data-sources",
+              "GET /v1/entities",
+              "GET /v1/entities/{name}",
+              "POST /v1/entities/all",
+              "POST /v1/model-export",
+              "GET /readyz",
+              "GET /livez"
             ]
           },
           {
@@ -1943,6 +1957,10 @@
     {
       "source": "/admin/connect-to-data/visualization-tools/unity-catalog",
       "destination": "/docs/integrations/databricks-metric-views"
+    },
+    {
+      "source": "/reference/core-data-apis/rest-api/reference",
+      "destination": "/reference/core-data-apis/rest-api"
     },
     {
       "source": "/configuration/overview",

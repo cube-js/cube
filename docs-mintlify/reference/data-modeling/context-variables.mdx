@@ -932,7 +932,7 @@ the cube isn't in is an error.
 Cube passes the watermark as a query parameter: a string, or `NULL` when the
 `watermark` query returns `NULL` or no rows. SQL that you get without running the
 query, such as from
-[`/v1/sql`](/reference/core-data-apis/rest-api/reference#base_path/v1/sql), shows
+[`/v1/sql`](/api-reference/data/generate-sql), shows
 the parameter as `__cube_watermark__:<cube>.<group>`.
 
 A query served by a pre-aggregation reads the watermark that the pre-aggregation

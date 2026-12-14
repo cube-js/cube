@@ -3,38 +3,30 @@ title: REST (JSON) API
 description: "Deliver data from Cube over HTTP to front-end apps, notebooks, low-code tools, and automated jobs."
 ---
 
-REST (JSON) API enables Cube to deliver data over the HTTP protocol to certain kinds of
-data applications, including but not limited to the following ones:
+REST (JSON) API delivers data from Cube over HTTP to:
 
 - Most commonly, front-end applications
 - Some [data notebooks][ref-notebooks], e.g., [Observable][ref-observable]
 - [Low-code tools][ref-low-code], e.g., [Retool][ref-retool]
 - Automated jobs
 
-Often, the REST (JSON) API is used to enable [embedded analytics][cube-ea] and
-[real-time analytics][cube-rta] use cases.
-
-See [REST (JSON) API reference][ref-ref-rest-api] for the list of supported API endpoints.
-Also, check [query format][ref-rest-query-format] for details about query syntax.
-
-<Info>
-
-You can find a mostly complete OpenAPI documentation for the REST (JSON) API in the
-linked [`openspec.yml` file][gh-cube-openspec] that you can use with tools like Swagger.
-
-</Info>
+The [API reference][ref-ref-rest-api] has an entry for each endpoint you call
+directly, with its parameters and request and response examples. `/v1/subscribe`
+is covered in the [`/v1/load`][ref-ref-load] entry, and `/graphql` in the
+[GraphQL API][ref-graphql-api] reference. Playground and Rollup Designer use
+`/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` internally, so they have
+no entry. For query syntax, see [query format][ref-rest-query-format].
 
 <Info>
 
-If you've chosen [GraphQL][graphql] as a query language for your front-end
-application, consider using the [GraphQL API][ref-graphql-api] that Cube also
-provides.
+The API reference is generated from an OpenAPI spec, [`core-data.yaml`][gh-cube-openspec],
+that you can use with tools like Swagger. Endpoint descriptions are in its `x-mint.content`
+extension, which only Mintlify renders, so other tools show the endpoints without them.
 
 </Info>
 
-REST (JSON) API also provides endpoints for [GraphQL API][ref-graphql-api] and
-[Orchestration API][ref-orchestration-api]. However, they target specific use
-cases and are not considered part of the REST (JSON) API.
+REST (JSON) API also serves the endpoints of the [GraphQL API][ref-graphql-api]
+and the [Orchestration API][ref-orchestration-api].
 
 ## Transport
 
@@ -106,8 +98,7 @@ from your JavaScript applications.
 
 ### WebSocket transport
 
-WebSocket transport can be used to provide real-time experience. You can configure it via
-the [`CUBEJS_WEB_SOCKETS`](/reference/configuration/environment-variables#cubejs_web_sockets) environment variable.
+You can configure the WebSocket transport via the [`CUBEJS_WEB_SOCKETS`](/reference/configuration/environment-variables#cubejs_web_sockets) environment variable.
 
 You can use the [`websocat` utility][link-websocat] to test the WebSocket transport:
 
@@ -155,8 +146,8 @@ data fetch using the WebSocket transport.
 REST (JSON) API is enabled by default and secured using [API scopes][self-api-scopes]
 and [CORS][self-cors].
 
-To find your REST (JSON) API endpoint in Cube, go to the **Status**
-page, click **API credentials**, and choose the **REST API** tab.
+To find your REST (JSON) API endpoint in Cube, open the **REST API** tab of the
+[**API credentials** page][ref-api-credentials].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
@@ -171,7 +162,8 @@ By default, all REST (JSON) API endpoints are prefixed with a base path of
 
 <Info>
 
-Exception: the [`/livez`][ref-ref-livez] and [`/readyz`][ref-ref-readyz] endpoints are not prefixed with a base path.
+Exception: the [`/livez`][ref-ref-livez] and [`/readyz`][ref-ref-readyz] health checks are not
+prefixed with a base path.
 
 </Info>
 
@@ -180,31 +172,30 @@ configuration option.
 
 ### API scopes
 
-Each REST (JSON) API endpoint belongs to an API scope, e.g., the `/v1/load` endpoint
-belongs to the `data` scope. API scopes allow to secure access to API endpoints
-by making them accessible to specific users only or disallowing access for
-everyone. By default, API endpoints in all scopes, except for `jobs`, are
+Most REST (JSON) API endpoints belong to an API scope, e.g., the `/v1/load` endpoint
+belongs to the `data` scope. The endpoints in the **No scope** row need none. Use API scopes to let only
+some users call an endpoint, or nobody. By default, API endpoints in all scopes, except for `jobs`, are
 accessible for everyone.
 
 | API scope | REST (JSON) API endpoints | Accessible by default? |
 | --- | --- | --- |
-| `meta`    | [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata], `/v1/graphql-to-json`, [`/v1/sql-filters`][ref-ref-sql-filters] (with `sql`), [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `data`) | ✅ Yes |
-| `data`    | [`/v1/load`][ref-ref-load], [`/v1/cubesql`][ref-ref-cubesql], [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `meta`) | ✅ Yes |
+| `meta`    | [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata], `/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` (internal), [`/v1/sql-filters`][ref-ref-sql-filters] (with `sql`), [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `data`) | ✅ Yes |
+| `data`    | [`/v1/load`][ref-ref-load], [`/v1/subscribe`][ref-ref-load], [`/v1/dry-run`][ref-ref-dry-run], [`/v1/cubesql`][ref-ref-cubesql], [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `meta`) | ✅ Yes |
 | `graphql` | `/graphql` | ✅ Yes |
-| `sql`     | [`/v1/sql`][ref-ref-sql], [`/v1/sql-filters`][ref-ref-sql-filters] (with `meta`) | ✅ Yes |
+| `sql`     | [`/v1/sql`][ref-ref-sql], [`/v1/convert-query`][ref-ref-convert-query], [`/v1/sql-filters`][ref-ref-sql-filters] (with `meta`) | ✅ Yes |
 | `jobs`    | [`/v1/pre-aggregations/jobs`][ref-ref-paj] | ❌ No |
-| No scope  | [`/livez`][ref-ref-livez], [`/readyz`][ref-ref-readyz] | ✅ Yes |
+| No scope  | [`/v1/running-query/{requestId}`][ref-ref-cancel], [`/livez`][ref-ref-livez], [`/readyz`][ref-ref-readyz] | ✅ Yes |
 
 You can set accessible API scopes _for all requests_ using the
 [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) environment variable. For example, to disallow
 access to the GraphQL API for everyone, set [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) to
-`meta,data`.
+`meta,data,sql`.
 
 You can also select accessible API scopes _for each request_ using the
 [`contextToApiScopes`][ref-conf-contexttoapiscopes] configuration option, based
 on the provided [security context][ref-security-context]. For example, to
 restrict access to the `/v1/meta` endpoint to service accounts only, you can set
-[`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) to `data,graphql` and use the following
+[`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) to `data,graphql,sql` and use the following
 configuration in the `cube.js` file, assuming that service accounts have
 `service: true` in their security context:
 
@@ -259,16 +250,17 @@ verification, runs with an empty security context. A valid token still sets
 the security context. Don't count on a [`check_auth`][ref-config-check-auth] function to reject
 requests in development mode either.
 
+## Requests
+
 ### Error handling
 
-Cube REST (JSON) API has basic errors and HTTP Error codes for all requests.
-
-| Status | Error response                 | Description                                                                                          |
-| ------ | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| 400    | Error message                  | General error. It may be a database error, timeout, or other issue. Check error message for details. |
-| 403    | Authorization header isn't set | You didn't provide an auth token. Send a valid API token in the `Authorization` header.             |
-| 403    | Invalid token                  | The auth token provided is not valid. It may be expired or have invalid signature.                   |
-| 500    | Error message                  | Cube internal server error. Check error message for details.                                         |
+| Status | Error response                  | Description                                                                                                                                                    |
+| ------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Error message                   | General error. It may be a database error, timeout, or other issue. Check error message for details.                                                           |
+| 403    | Authorization header isn't set  | You didn't provide an auth token. Send a valid API token in the `Authorization` header.                                                                        |
+| 403    | Invalid token                   | The auth token provided is not valid. It may be expired or have invalid signature.                                                                             |
+| 403    | API scope is missing: `<scope>` | The token's security context doesn't grant the [API scope](#api-scopes) the endpoint needs. Grant it with `CUBEJS_DEFAULT_API_SCOPES` or `contextToApiScopes`. |
+| 500    | Error message                   | Cube internal server error. Check error message for details.                                                                                                   |
 
 ### Request span annotation
 
@@ -354,19 +346,74 @@ waiting in the query queue until the previous ones are completed.
 
 [`continueWaitTimeout`][ref-conf-queue-opts] configuration option can be adjusted
 in order to change the time Cube waits before returning `Continue wait` message.
-However, it's recommended to address the root cause of the issue instead of
-increasing the timeout:
+Before you increase the timeout, address the root cause:
 - Switch from a [traditional database][ref-traditional-databases] to a [data
 warehouse][ref-data-warehouses].
 - Increase the [concurrency][ref-concurrency] if your database can handle it.
 - Implement [pre-aggregations][ref-pre-aggregations] to reduce the query time by using Cube Store.
+
+## Metadata API
+
+The Metadata API returns the data model with its data lineage: the source
+tables and columns of each cube and member, the members' SQL, and the joins.
+Data catalogs, lineage tools and other integrations use it. It's available in
+Cube, not in Cube Core.
+
+Its endpoints list the [data sources][ref-ref-data-sources] and the
+[cubes and views][ref-ref-entities], return [one][ref-ref-entity] or
+[several][ref-ref-entities-all] of them with their members and lineage, and
+[export the whole data model][ref-ref-model-export]. Authenticate with a token
+for the deployment from the [Platform API][ref-platform-api], such as one from
+[Create deployment environment token for meta sync][ref-cpa-meta-sync-token],
+with the `Bearer` prefix.
+
+### Private cubes and members
+
+By default, the entity endpoints return only the cubes, views, and members that
+are public (see `public` for [cubes][ref-cubes-public], [views][ref-views-public],
+[measures][ref-measures-public], and [dimensions][ref-dimensions-public]).
+References to anything they don't return are omitted: every entry in
+`member_references`, `cube_references`, and `joins` names a cube, view, or
+member that the entity endpoints return, though not necessarily in the same
+response.
+
+Data catalogs and lineage tools can set `include_private` to `true` to include
+private definitions that the token's data access policies permit. Private cubes,
+views, and members are then returned with their full definitions and `public`
+set to `false`. A view's `table_references`, and the `column_references` of its
+members, then include the tables and columns it reads through private cubes; by
+default, these are left out.
+
+`include_private` needs a token with the `meta-private` scope as well as
+`meta`. Without it, the request fails with `403`.
+
+To get such a token, call [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
+with a `security_context` and `"scopes": ["meta-private"]`; it always adds `meta`.
+Cube grants `meta-private` only to admins and to users whose
+[custom role][ref-custom-roles] has the **View data model** permission on the
+deployment. For anyone else, it leaves the scope out of the token without an
+error, so check the `scopes` property of the response. Tokens from the
+general-purpose [token endpoint][ref-cpa-create-token] never carry `meta-private`.
+
+`include_private` doesn't bypass [data access policies][ref-dap]. Whatever a data
+access policy hides from the token's security context is never returned by the
+entity endpoints, even with `include_private`. It never appears in
+`member_references`, `cube_references`, or `joins`, and `table_references` and
+`column_references` are never traced through it. Only
+[model export][ref-ref-model-export] includes it.
+
+```bash
+curl \
+  -H "Authorization: Bearer TOKEN" \
+  "https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/entities/customers?include_private=true"
+```
 
 [mdn-cors]: https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
 [ref-config-js]: /reference/configuration/config
 [ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
 [ref-conf-queue-opts]: /reference/configuration/config#orchestrator_options
 [ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format#query-properties
-[ref-ref-meta-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-ref-meta-endpoint]: /api-reference/data/load-metadata
 [ref-config-cors]: /reference/configuration/config#http-cors
 [ref-schema-ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
@@ -378,26 +425,25 @@ warehouse][ref-data-warehouses].
 [ref-retool]: /admin/connect-to-data/visualization-tools/retool
 [ref-conf-basepath]: /reference/configuration/config#base_path
 [ref-conf-contexttoapiscopes]: /reference/configuration/config#context_to_api_scopes
-[ref-ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
-[ref-ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
-[ref-ref-sql]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
-[ref-ref-sql-filters]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql-filters
-[ref-ref-cubesql]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql
-[ref-ref-cubesql-params]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql/params
-[ref-ref-paj]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
-[ref-ref-livez]: /reference/core-data-apis/rest-api/reference#livez
-[ref-ref-readyz]: /reference/core-data-apis/rest-api/reference#readyz
+[ref-ref-load]: /api-reference/data/json-query
+[ref-ref-meta]: /api-reference/data/load-metadata
+[ref-ref-sql]: /api-reference/data/generate-sql
+[ref-ref-sql-filters]: /api-reference/data/read-sql-filters
+[ref-ref-cubesql]: /api-reference/data/sql-query
+[ref-ref-cubesql-params]: /api-reference/data/sql-query-parameters
+[ref-ref-paj]: /api-reference/data/pre-aggregation-jobs
+[ref-ref-dry-run]: /api-reference/data/dry-run
+[ref-ref-convert-query]: /api-reference/data/convert-query
+[ref-ref-cancel]: /api-reference/data/cancel-a-query
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-orchestration-api]: /reference/orchestration-api
-[cube-ea]: https://cube.dev/use-cases/embedded-analytics
-[cube-rta]: https://cube.dev/use-cases/real-time-analytics
-[graphql]: https://graphql.org
 [self-api-scopes]: #api-scopes
 [self-cors]: #cors
-[ref-ref-rest-api]: /reference/core-data-apis/rest-api/reference
+[ref-api-credentials]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-ref-rest-api]: /api-reference/introduction#rest-json-api
 [link-jq-utility]: https://jqlang.github.io/jq/
-[gh-cube-openspec]: https://github.com/cube-js/cube/blob/master/packages/cubejs-api-gateway/openspec.yml
+[gh-cube-openspec]: https://github.com/cube-js/cube/blob/master/docs-mintlify/api-reference/core-data.yaml
 [link-websocket]: https://en.wikipedia.org/wiki/WebSocket
 [ref-concurrency]: /admin/connect-to-data/concurrency
 [ref-data-warehouses]: /admin/connect-to-data/data-sources#data-warehouses
@@ -407,4 +453,20 @@ warehouse][ref-data-warehouses].
 [ref-recipe-real-time-data-fetch]: /recipes/core-data-api/real-time-data-fetch
 [ref-in-memory-cache]: /docs/pre-aggregations#in-memory-cache
 [link-websocat]: https://github.com/vi/websocat
-[ref-ref-metadata]: /reference/core-data-apis/rest-api/reference#metadata-api
+[ref-ref-metadata]: #metadata-api
+[ref-ref-livez]: /api-reference/data/liveness-check
+[ref-platform-api]: /api-reference/introduction
+[ref-ref-readyz]: /api-reference/data/readiness-check
+[ref-ref-data-sources]: /api-reference/data/list-data-sources
+[ref-ref-entities]: /api-reference/data/list-entities
+[ref-ref-entity]: /api-reference/data/get-an-entity
+[ref-ref-entities-all]: /api-reference/data/get-entities
+[ref-ref-model-export]: /api-reference/data/export-the-data-model
+[ref-cpa-meta-sync-token]: /api-reference/environments/create-deployment-environment-token-for-meta-sync
+[ref-cpa-create-token]: /api-reference/environments/create-deployment-environment-token
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-cubes-public]: /reference/data-modeling/cube#public
+[ref-views-public]: /reference/data-modeling/view#public
+[ref-measures-public]: /reference/data-modeling/measures#public
+[ref-dimensions-public]: /reference/data-modeling/dimensions#public

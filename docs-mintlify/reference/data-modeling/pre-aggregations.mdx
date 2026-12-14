@@ -1267,7 +1267,7 @@ other ways:
   [Orchestration API](/reference/orchestration-api).
 
 When you use the Orchestration API, [trigger a build
-job](/reference/core-data-apis/rest-api/reference#triggering-jobs) with
+job](/api-reference/data/pre-aggregation-jobs) with
 `"force": false` in the `selector` for the pre-aggregation at least once per
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
 Such a job touches the table without rebuilding it when the table is current.

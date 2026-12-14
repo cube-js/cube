@@ -1,0 +1,2352 @@
+# Hand-authored part of the REST (JSON) API reference, merged by extract-core-data.js
+# into api-reference/core-data.yaml. Don't edit core-data.yaml by hand: edit this file or
+# packages/cubejs-api-gateway/openspec.yml, then run `node scripts/extract-core-data.js`.
+#
+# - `overlays` deep-merge into the operations extracted from openspec.yml, keyed by
+#   "METHOD path". `parameters` are appended; other arrays replace the upstream ones.
+# - `paths` holds the endpoints openspec.yml doesn't have. Move one to openspec.yml, and
+#   its path to PATHS in the extractor, to have the Rust cubeclient cover it too.
+# - `components` deep-merges into the components of the output.
+#
+# An operation's `description` is Markdown. The extractor moves it to `x-mint.content`,
+# which Mintlify renders as MDX, and escapes braces outside inline code. Keep fenced code
+# blocks out of it: put examples in `x-codeSamples` and response `examples` instead.
+
+overlays:
+  POST /v1/load:
+    summary: JSON query
+    description: |-
+      Runs a [query](/reference/core-data-apis/rest-api/query-format) and returns the result.
+      The endpoint needs the `data` [API scope](/reference/core-data-apis/rest-api#api-scopes).
+
+      `GET /v1/load` takes the same parameters in the query string, with `query` as
+      URL-encoded JSON. Use `POST` when the query is too long for a URL.
+
+      To choose the layout of `data`, set `responseFormat` inside the query object, e.g.,
+      `{"query": {"measures": ["orders.count"], "responseFormat": "compact"}}`. In an array of
+      queries, it's ignored, and every result has the default layout:
+
+      - `default`, the default, returns one object per row, keyed by member name.
+      - `compact` returns `{ members, dataset }`, with one array per row.
+      - `columnar` returns `{ members, columns }`, with one array per member.
+
+      If the query takes too long, the response is `{"error": "Continue wait"}`. Send the same
+      request again, with the same span ID in `x-request-id`, until you get the result (see
+      [`Continue wait`](/reference/core-data-apis/rest-api#continue-wait)).
+
+      `/v1/subscribe` takes `GET` and `POST` with the same parameters, needs the same scope, and
+      returns the same response. The [JavaScript SDK](/reference/javascript-sdk) uses it for
+      `subscribe()`.
+
+      ## Response
+
+      The response schema shows the response with `queryType` set to `multi`, which puts each
+      query's result in `results`. Without `queryType`, the response is one result, with these
+      properties:
+
+      | Property | Description |
+      | --- | --- |
+      | `query` | The query as Cube ran it, with defaults filled in, such as `limit` and `timezone` |
+      | `data` | The result rows. With the default `responseFormat`, each row is an object keyed by member name |
+      | `annotation` | Metadata for each member in the query, under `measures`, `dimensions`, `segments` and `timeDimensions` (see below) |
+      | `lastRefreshTime` | When the data was last refreshed, as an ISO 8601 timestamp |
+      | `usedPreAggregations` | The pre-aggregations that served the result, keyed by table name (see below). Absent when the query hit no pre-aggregation |
+      | `external` | `true` if the result came from a pre-aggregation in Cube Store |
+      | `dataSource` | The [data source](/admin/connect-to-data/multiple-data-sources) the query ran against |
+      | `dbType` | The type of that data source, e.g., `postgres` |
+      | `extDbType` | The type of the pre-aggregation storage, e.g., `cubestore` |
+      | `slowQuery` | `true` if the query was too slow to refresh during the request, so the result came from the cache. The [cache control](/reference/core-data-apis/rest-api#cache-control) strategy decides when that happens |
+      | `total` | Only when the query sets [`total: true`](/reference/core-data-apis/rest-api/query-format#query-properties): the number of rows the query returns without its `limit` and `offset`. Use it to paginate |
+
+      Each member in `annotation` has `title`, `shortTitle` and `type`. When the data model sets
+      them, it also has `description`, `format`, `currency` and `meta`. Measures have
+      `drillMembers`, the same list split into `dimensions` and `measures` as
+      `drillMembersGrouped`, and `drillQueries` when the measure has
+      [drill queries](/reference/data-modeling/measures#drill_queries). A time dimension with a
+      granularity is listed under `timeDimensions` both as itself and as
+      `<member>.<granularity>`, which carries the `granularity` with its `name`, `title` and
+      `interval`.
+
+      Each entry in `usedPreAggregations` has `preAggregationId`, the name in the data model
+      (e.g., `orders.main`), which stays the same across rebuilds, as well as `lastUpdatedAt`
+      and `type`. A `rollupJoin` or `rollupLambda` pre-aggregation is reported as the rollups
+      it reads, not as itself.
+
+      <Note>
+
+      `usedPreAggregations` names your pre-aggregations, and every API consumer gets it,
+      including a browser app that holds an API token. The table of one specific build
+      (`targetTableName`) and `refreshKeyValues` are returned only in
+      [development mode](/reference/configuration/environment-variables#cubejs_dev_mode) and to
+      the Playground.
+
+      </Note>
+
+      Numbers come back as the database driver returns them. Most drivers return strings, so
+      that no precision is lost. To get JavaScript numbers, use the `castNumerics` option of the
+      [JavaScript SDK](/reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions)
+      (see [Retrieving numeric values on the front-end](/recipes/core-data-api/cast-numerics)).
+
+      With `queryType` set to `multi`, the response is `{ queryType, results, pivotQuery,
+      slowQuery }`. `results` holds one response like the above for each query. `queryType` is
+      `regularQuery`, `compareDateRangeQuery` or `blendingQuery`, and `pivotQuery` is the query
+      that the [JavaScript SDK](/reference/javascript-sdk) uses to combine the results.
+    x-codeSamples:
+      - lang: bash
+        label: POST
+        source: |-
+          curl \
+            -X POST \
+            -H "Authorization: TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"query": {"measures":["orders.count"],"dimensions":["orders.status"]}}' \
+            http://localhost:4000/cubejs-api/v1/load
+      - lang: bash
+        label: GET
+        source: |-
+          curl \
+            -H "Authorization: TOKEN" \
+            -G \
+            --data-urlencode 'query={"measures":["orders.count"],"dimensions":["orders.status"]}' \
+            http://localhost:4000/cubejs-api/v1/load
+    responses:
+      '200':
+        content:
+          application/json:
+            examples:
+              result:
+                summary: A query with a pre-aggregation
+                value:
+                  query:
+                    measures: [orders.count]
+                    dimensions: [orders.status]
+                    timeDimensions: []
+                    limit: 10000
+                    timezone: UTC
+                    filters: []
+                    rowLimit: 10000
+                    order: [{ id: orders.count, desc: true }]
+                  lastRefreshTime: '2025-03-06T10:00:00.000Z'
+                  usedPreAggregations:
+                    prod_pre_aggregations.orders_main:
+                      preAggregationId: orders.main
+                      lastUpdatedAt: 1741255200000
+                      type: rollup
+                  annotation:
+                    measures:
+                      orders.count:
+                        title: Orders Count
+                        shortTitle: Count
+                        type: number
+                        drillMembers: [orders.id, orders.status, orders.created_at]
+                        drillMembersGrouped:
+                          measures: []
+                          dimensions: [orders.id, orders.status, orders.created_at]
+                    dimensions:
+                      orders.status:
+                        title: Orders Status
+                        shortTitle: Status
+                        type: string
+                    segments: {}
+                    timeDimensions: {}
+                  dataSource: default
+                  dbType: postgres
+                  extDbType: cubestore
+                  external: true
+                  slowQuery: false
+                  data:
+                    - { orders.status: completed, orders.count: '2' }
+                    - { orders.status: shipped, orders.count: '2' }
+                    - { orders.status: processing, orders.count: '1' }
+
+  GET /v1/meta:
+    summary: Load metadata
+    description: |-
+      Returns the cubes and views of the data model with their members. Use it to build a
+      query UI or to find out what can be queried. It leaves out cubes, views and members that
+      aren't [public](/reference/data-modeling/cube#public), except in
+      [development mode](/reference/configuration/environment-variables#cubejs_dev_mode) and to
+      the Playground. In the Cube cloud platform, the
+      [Metadata API](/reference/core-data-apis/rest-api#metadata-api) returns the data model
+      with its data lineage. The endpoint needs the `meta`
+      [API scope](/reference/core-data-apis/rest-api#api-scopes).
+
+      ## Response
+
+      The response schema lists `compilerId`, which this endpoint doesn't return, and leaves
+      out `viewGroups`, which it does. The response has these properties:
+
+      | Property | Description |
+      | --- | --- |
+      | `cubes` | The cubes and views (see below) |
+      | `viewGroups` | The top-level [view groups](/reference/data-modeling/view-group). Each has `name`, `title`, `description` when set, `views`, the views it lists directly, and `includes`, its views and nested groups in authoring order: a view as a string, a nested group as an object with these same fields. Views left out of `cubes` are left out here too, and so are groups with no views left. Absent when no group is left, or with `extended` |
+
+      Each cube or view has:
+
+      | Property | Description |
+      | --- | --- |
+      | `name` | The name in the data model |
+      | `type` | `cube` or `view` |
+      | `title` | The human-readable name |
+      | `description` | The description, when set |
+      | `meta` | The custom [metadata](/reference/data-modeling/cube#meta), when set |
+      | `public`, `isVisible` | Whether the cube or view is public. `false` only for a private one, returned in development mode or to the Playground |
+      | `viewGroups` | Views only: the names of the view groups that list the view directly. Absent for a view in no group |
+      | `connectedComponent` | Cubes only: an integer. Two cubes with the same value have at least one join path between them |
+      | `measures`, `dimensions`, `segments` | The members (see below) |
+      | `hierarchies` | The [hierarchies](/reference/data-modeling/hierarchies) |
+      | `folders`, `nestedFolders` | Views only: the flat and the nested [folders](/reference/data-modeling/view#folders) |
+
+      Each member has `name` (qualified with the cube or view name), `title`, `shortTitle` and
+      `type`, as well as `description`, `meta`, `format` and `currency` when the data model sets
+      them. Segments have no `type`. Like cubes and views, members have `public` and
+      `isVisible`. A view member also has `aliasMember`, the cube member it comes from. Beyond
+      that:
+
+      - **Measures** have `aggType`, the measure type in the data model (e.g., `count`), while
+        `type` is the type of the value (e.g., `number`). They also have `cumulative`,
+        `cumulativeTotal`, and the drill-down members as `drillMembers` and
+        `drillMembersGrouped`. A measure also has `formatDescription`, unless its `type` is
+        `string`, `boolean` or `time`, or its format is
+        [dynamic](/reference/data-modeling/measures#dynamic-format).
+      - A measure with [drill queries](/reference/data-modeling/measures#drill_queries) lists
+        them in `drillQueries`. Each has a `name`, a `title`, which defaults to the humanized
+        name, and `members` with the qualified names of the members to show, also split into
+        `dimensions` and `measures` as `membersGrouped`. `description`, `icon`, `order`, `limit`
+        and `filters` appear when set, in the query format.
+      - **Dimensions** have `primaryKey` and `suggestFilterValues`. A `number` dimension also
+        has `formatDescription`, unless its format is dynamic. A time dimension with
+        [custom granularities](/reference/data-modeling/dimensions#granularities) lists them
+        under `granularities`, each with `name`, `title` and `interval`, as well as `offset` or
+        `origin` when set. `order` and `links` appear when set. A
+        [`switch` dimension](/reference/data-modeling/dimensions#type) has `type: string` and
+        lists its declared values in order, under `values`.
+    parameters:
+      - in: query
+        name: onlyViews
+        required: false
+        description: Set to `true` to return views only.
+        schema:
+          type: boolean
+      - in: query
+        name: extended
+        required: false
+        allowEmptyValue: true
+        description: >-
+          A flag with no value. Adds the source of each cube and view: its file name, `sql`,
+          `extends` and `refreshKey`, the `sql` of each member, `joins` and `preAggregations`.
+          The response then has no top-level `viewGroups`.
+        schema:
+          type: string
+    x-codeSamples:
+      - lang: bash
+        label: cURL
+        source: |-
+          curl \
+            -H "Authorization: TOKEN" \
+            "http://localhost:4000/cubejs-api/v1/meta?onlyViews=true"
+    responses:
+      '200':
+        content:
+          application/json:
+            examples:
+              views:
+                summary: Views only
+                value:
+                  cubes:
+                    - name: orders_view
+                      type: view
+                      title: Orders View
+                      isVisible: true
+                      public: true
+                      viewGroups: [sales]
+                      measures:
+                        - name: orders_view.total_amount
+                          title: Orders View Total Amount
+                          description: Sum of order amounts
+                          shortTitle: Total Amount
+                          format: currency
+                          formatDescription:
+                            name: currency
+                            specifier: $,.2~f
+                          cumulativeTotal: false
+                          cumulative: false
+                          type: number
+                          aggType: sum
+                          drillMembers: []
+                          drillMembersGrouped:
+                            measures: []
+                            dimensions: []
+                          aliasMember: orders.total_amount
+                          isVisible: true
+                          public: true
+                      dimensions:
+                        - name: orders_view.status
+                          title: Orders View Status
+                          type: string
+                          shortTitle: Status
+                          suggestFilterValues: true
+                          isVisible: true
+                          public: true
+                          primaryKey: false
+                          aliasMember: orders.status
+                      segments: []
+                      hierarchies: []
+                      folders: []
+                      nestedFolders: []
+                  viewGroups:
+                    - name: sales
+                      title: Sales
+                      views: [orders_view]
+                      includes: [orders_view]
+
+paths:
+  /v1/cubesql:
+    post:
+      operationId: cubesqlV1
+      summary: SQL query
+      description: |-
+        Runs a [SQL API](/reference/core-data-apis/sql-api) query over HTTP and streams the
+        result. Use it when you want SQL API queries without a Postgres client. The endpoint
+        needs the `data` [API scope](/reference/core-data-apis/rest-api#api-scopes).
+
+        Unlike in [`/v1/load`](/api-reference/data/json-query), rows are arrays in both
+        layouts, never objects, and `compact` isn't accepted.
+
+        To list the parameters a query needs, use
+        [`/v1/cubesql/params`](/api-reference/data/sql-query-parameters).
+
+        <Warning>
+
+        `expr` values are SQL, not data: `{"name": "status", "value": "status", "type": "expr"}`
+        compares the column with itself. Send untrusted input with a literal `type`, e.g.,
+        `{"name": "status", "value": "O'Brien", "type": "string"}`.
+
+        </Warning>
+
+        ## Response
+
+        The response is a stream of newline-delimited JSON objects.
+
+        The first object has `schema`, with the `name` and `column_type` of each column. A column
+        also has `format` and `currency` when its member sets them. The first object also has
+        these properties, except for queries served in
+        [streaming mode](/reference/core-data-apis/sql-api#streaming), which records no result
+        metadata:
+
+        - `lastRefreshTime`, when the data was last refreshed;
+        - `external: true`, when the result came from a pre-aggregation in Cube Store;
+        - `usedPreAggregations`, the pre-aggregations the result came from, as in the
+          [`/v1/load`](/api-reference/data/json-query) response.
+
+        Each following object has a chunk of rows under `data`.
+        [`CUBESQL_CUBE_SCAN_MAX_BATCH_ROWS`](/reference/configuration/environment-variables#cubesql_cube_scan_max_batch_rows)
+        sets the most rows per chunk.
+
+        A query that fails after Cube starts it returns `200` with an `error` line, alone or
+        after some chunks, so check each line for `error`. A request that Cube rejects first,
+        such as one with an invalid body or without the `data` API scope, returns `400` or `403`
+        with an `error`.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Traceparent'
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -X POST \
+              -H "Authorization: TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{"query": "SELECT status, MEASURE(total_amount) AS total FROM orders GROUP BY 1 ORDER BY 2 DESC"}' \
+              http://localhost:4000/cubejs-api/v1/cubesql
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                  description: >-
+                    The SQL query, in the
+                    [Postgres dialect](/reference/core-data-apis/sql-api/query-format#sql-dialect).
+                timezone:
+                  type: string
+                  description: >-
+                    The [time zone](/reference/core-data-apis/queries#time-zone) of the query, as
+                    a [TZ Database Name](https://en.wikipedia.org/wiki/Tz_database), e.g.,
+                    `America/Los_Angeles`.
+                cache:
+                  $ref: '#/components/schemas/CacheMode'
+                throwContinueWait:
+                  type: boolean
+                  default: false
+                  description: >-
+                    Set to `true` to get `{"error": "Continue wait"}` when the query is slow,
+                    instead of the request staying open until the result is ready. Then send the
+                    same request again, with the same span ID in `x-request-id`, until you get
+                    the result, as with [`/v1/load`](/api-reference/data/json-query). The
+                    [JavaScript SDK](/reference/javascript-sdk) always sets it.
+                responseFormat:
+                  type: string
+                  enum: [default, columnar]
+                  default: default
+                  description: >-
+                    The layout of each `data` chunk: `default`, one array per row, or `columnar`,
+                    one array per column, in `schema` order.
+                params:
+                  type: array
+                  description: |-
+                    Values of the `:name` parameters in `query`, e.g.,
+                    `[{"name": "status", "value": "shipped", "type": "string"}]`.
+
+                    - `type` is `number`, `string`, `time` or `boolean`, with `value` a JSON
+                      number, a string, an ISO 8601 timestamp string or a boolean.
+                    - `type` can also be `expr`, with `value` a SQL expression in a string. It
+                      can't contain subqueries or parameters.
+                    - A `time` value with an offset is converted to UTC. One without an offset
+                      is taken as UTC.
+                    - A `null` value is SQL `NULL`, whatever the `type`.
+                    - Names are case-sensitive: `:Status` takes the `Status` value. Each name can
+                      appear in `params` only once.
+                    - Every parameter in `query` needs a value. A value that `query` doesn't use
+                      is ignored, but must still match its `type`.
+                  items:
+                    type: object
+                    required: [name, value, type]
+                    properties:
+                      name:
+                        type: string
+                      value:
+                        oneOf:
+                          - type: string
+                            nullable: true
+                          - type: number
+                            nullable: true
+                          - type: boolean
+                            nullable: true
+                      type:
+                        type: string
+                        enum: [number, string, time, boolean, expr]
+      responses:
+        '200':
+          description: >-
+            Newline-delimited JSON. The first line carries `schema`, and the following lines
+            carry `data` chunks.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  schema:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        column_type:
+                          type: string
+                        format:
+                          type: string
+                        currency:
+                          type: string
+                  lastRefreshTime:
+                    type: string
+                    format: date-time
+                  external:
+                    type: boolean
+                  usedPreAggregations:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        preAggregationId:
+                          type: string
+                        lastUpdatedAt:
+                          type: integer
+                        type:
+                          type: string
+                  data:
+                    type: array
+                    items:
+                      type: array
+                      items: {}
+                  error:
+                    type: string
+              examples:
+                schemaLine:
+                  summary: First line
+                  value:
+                    schema:
+                      - { name: status, column_type: String }
+                      - { name: total, column_type: Double, format: currency }
+                    lastRefreshTime: '2025-03-06T10:00:00.000Z'
+                    external: true
+                    usedPreAggregations:
+                      prod_pre_aggregations.orders_main:
+                        preAggregationId: orders.main
+                        lastUpdatedAt: 1741255200000
+                        type: rollup
+                dataLine:
+                  summary: Data chunk
+                  value:
+                    data: [[completed, '370.5'], [processing, '300'], [shipped, '175.25']]
+                columnarDataLine:
+                  summary: Data chunk with "responseFormat":"columnar"
+                  value:
+                    data: [[completed, processing, shipped], ['370.5', '300', '175.25']]
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /v1/cubesql/params:
+    post:
+      operationId: cubesqlParamsV1
+      summary: SQL query parameters
+      description: |-
+        Lists the `:name` parameters of a SQL API query in the order they first appear, with the
+        type each one should have. Use it to build the `params` of a
+        [`/v1/cubesql`](/api-reference/data/sql-query) request, or a form for them.
+
+        The endpoint needs both the `data` and the `meta`
+        [API scopes](/reference/core-data-apis/rest-api#api-scopes), because planning reads the
+        data model.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -X POST \
+              -H "Authorization: TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{"query": "SELECT status, MEASURE(count) FROM orders WHERE status = :status AND created_at >= :since GROUP BY 1 LIMIT :n"}' \
+              http://localhost:4000/cubejs-api/v1/cubesql/params
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                  description: The SQL query with `:name` parameters.
+      responses:
+        '200':
+          description: The parameters of the query.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  params:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        type:
+                          type: string
+                          enum: [number, string, time, boolean, unknown]
+                          description: >-
+                            `unknown` when nothing around the parameter implies one of the
+                            other types.
+              example:
+                params:
+                  - { name: status, type: string }
+                  - { name: since, type: time }
+                  - { name: n, type: number }
+        4XX:
+          description: An invalid query, or a request without the needed API scopes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V1Error'
+
+  /v1/sql:
+    post:
+      operationId: sqlV1
+      summary: Generate SQL
+      description: |-
+        Returns the SQL that Cube generates for a query, without running it. Use it to debug a
+        query, to see how Cube translates it, or to show the SQL to your users. Running that SQL
+        yourself skips Cube's cache, and when `external` is `true`, it reads a Cube Store table,
+        not your data source. The endpoint needs the `sql`
+        [API scope](/reference/core-data-apis/rest-api#api-scopes).
+
+        `GET /v1/sql` takes the same parameters in the query string. A REST (JSON) API query is
+        then URL-encoded JSON.
+
+        ## Response for a REST (JSON) API query
+
+        The response has `sql` and `dataSource`, the name of the
+        [data source](/admin/connect-to-data/multiple-data-sources) the query targets. For an
+        array of queries, or a query with `compareDateRange`, it's an array of such objects.
+        `sql` holds:
+
+        | Property | Description |
+        | --- | --- |
+        | `sql` | A two-element array: the generated query with parameter placeholders, and its parameters |
+        | `order` | The sort order of the query, as `{ member: "asc" \| "desc" }` |
+        | `external` | `true` if the query runs against a pre-aggregation in Cube Store |
+        | `preAggregations` | The pre-aggregations the query uses, with the SQL that builds each one |
+        | `dataSource` | The data source the query targets |
+
+        `sql` also carries other planning details. They help with debugging and may change
+        between releases.
+
+        ## Response for a SQL API query
+
+        The response has a `sql` object with these properties:
+
+        | Property | Description |
+        | --- | --- |
+        | `status` | `ok`, or `error` when the query needs post-processing: Cube returns no SQL for it |
+        | `sql` | A two-element array: the generated query with parameter placeholders, and its parameters. Absent on `error` |
+        | `query_type` | `regular` for a [regular query](/reference/core-data-apis/queries#regular-query), `post_processing` for a query with [post-processing](/reference/core-data-apis/queries#query-with-post-processing), `pushdown` for a query with [pushdown](/reference/core-data-apis/queries#query-with-pushdown) |
+        | `error` | Why the query can't be planned. Only on `error` |
+
+        Set `disable_post_processing` to `true` to plan such a query with pushdown instead. A
+        query that can't be pushed down still returns `error`.
+
+        In both formats, a [`WATERMARKS`](/reference/data-modeling/context-variables#watermarks)
+        parameter shows as `__cube_watermark__:<cube>.<group>`, because Cube sets its value only
+        when the query runs.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      x-codeSamples:
+        - lang: bash
+          label: REST (JSON) API query
+          source: |-
+            curl \
+              -H "Authorization: TOKEN" \
+              -G \
+              --data-urlencode 'query={"measures":["users.count"],"dimensions":["users.city"]}' \
+              http://localhost:4000/cubejs-api/v1/sql
+        - lang: bash
+          label: SQL API query
+          source: |-
+            curl \
+              -H "Authorization: TOKEN" \
+              -G \
+              --data-urlencode 'query=SELECT AVG(count) FROM (SELECT COUNT(*) AS count FROM orders) AS table' \
+              --data-urlencode 'format=sql' \
+              http://localhost:4000/cubejs-api/v1/sql
+        - lang: bash
+          label: SQL API query with pushdown
+          source: |-
+            curl \
+              -H "Authorization: TOKEN" \
+              -G \
+              --data-urlencode 'query=SELECT AVG(count) FROM (SELECT COUNT(*) AS count FROM orders) AS table' \
+              --data-urlencode 'format=sql' \
+              --data-urlencode 'disable_post_processing=true' \
+              http://localhost:4000/cubejs-api/v1/sql
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  description: >-
+                    A query in the
+                    [REST (JSON) API format](/reference/core-data-apis/rest-api/query-format),
+                    or an array of them as in [`/v1/load`](/api-reference/data/json-query), or a
+                    [SQL API](/reference/core-data-apis/sql-api) query.
+                  oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                    - type: string
+                format:
+                  type: string
+                  enum: [rest, sql]
+                  default: rest
+                  description: >-
+                    `rest` for a REST (JSON) API query, `sql` for a SQL API query.
+                disable_post_processing:
+                  type: boolean
+                  description: >-
+                    With `format` set to `sql`, set to `true` to plan the query as a query with
+                    [pushdown](/reference/core-data-apis/queries#query-with-pushdown) rather than
+                    [post-processing](/reference/core-data-apis/queries#query-with-post-processing).
+      responses:
+        '200':
+          description: The generated SQL.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sql:
+                    type: object
+                  dataSource:
+                    type: string
+              examples:
+                rest:
+                  summary: REST (JSON) API query, shortened
+                  value:
+                    sql:
+                      external: false
+                      sql:
+                        - "SELECT \"users\".city \"users__city\", count(\"users\".id) \"users__count\" \nFROM  public.users AS \"users\"\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+                        - []
+                      order:
+                        users.count: desc
+                      preAggregations: []
+                      dataSource: default
+                    dataSource: default
+                sqlError:
+                  summary: SQL API query that needs post-processing
+                  value:
+                    sql:
+                      status: error
+                      error: Provided query can not be executed without post-processing.
+                      query_type: post_processing
+                sqlPushdown:
+                  summary: The same query with disable_post_processing
+                  value:
+                    sql:
+                      status: ok
+                      sql:
+                        - "SELECT \"table\".\"avg_table_count_\" \"avg_table_count_\" \nFROM (\n  SELECT AVG(\"table\".\"count\") \"avg_table_count_\" \n  FROM (\n    SELECT count(\"orders\".id) \"count\" \n    FROM  public.orders AS \"orders\"\n  ) AS \"table\"\n) AS \"table\"\nLIMIT 50000"
+                        - []
+                      query_type: pushdown
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /v1/dry-run:
+    post:
+      operationId: dryRunV1
+      summary: Dry run
+      description: |-
+        Validates a query and returns it with the defaults Cube fills in, without running it.
+        Use it to check a query before you send it to [`/v1/load`](/api-reference/data/json-query).
+        The result is from before access policies and
+        [`query_rewrite`](/reference/configuration/config#query_rewrite) change the query. The
+        [JavaScript SDK](/reference/javascript-sdk) uses it for `dryRun()`. The endpoint needs
+        the `data` [API scope](/reference/core-data-apis/rest-api#api-scopes).
+
+        `GET /v1/dry-run` takes the same parameters in the query string, with `query` as
+        URL-encoded JSON.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -H "Authorization: TOKEN" \
+              -G \
+              --data-urlencode 'query={"measures":["orders.count"],"dimensions":["orders.status"]}' \
+              http://localhost:4000/cubejs-api/v1/dry-run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  description: >-
+                    A [query](/reference/core-data-apis/rest-api/query-format), or an array of
+                    queries as in [`/v1/load`](/api-reference/data/json-query).
+                  oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+      responses:
+        '200':
+          description: The queries with defaults filled in.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  queryType:
+                    type: string
+                    enum: [regularQuery, compareDateRangeQuery, blendingQuery]
+                  normalizedQueries:
+                    type: array
+                    description: The queries with defaults filled in.
+                    items:
+                      type: object
+                  queryOrder:
+                    type: array
+                    description: 'The sort order of each query, as `{ member: "asc" | "desc" }`.'
+                    items:
+                      type: object
+                  transformedQueries:
+                    type: array
+                    description: >-
+                      How each query is matched against pre-aggregations. It helps with debugging
+                      and may change between releases.
+                    items:
+                      type: object
+                  pivotQuery:
+                    type: object
+                    description: The query that the JavaScript SDK uses to combine the results.
+              examples:
+                result:
+                  summary: The response, with transformedQueries left out
+                  value:
+                    queryType: regularQuery
+                    normalizedQueries:
+                      - measures: [orders.count]
+                        dimensions: [orders.status]
+                        cacheMode: stale-if-slow
+                        timezone: UTC
+                        limit: 10000
+                        filters: []
+                        timeDimensions: []
+                        rowLimit: 10000
+                        queryType: regularQuery
+                    queryOrder:
+                      - orders.count: desc
+                    pivotQuery:
+                      measures: [orders.count]
+                      dimensions: [orders.status]
+                      cacheMode: stale-if-slow
+                      timezone: UTC
+                      limit: 10000
+                      filters: []
+                      timeDimensions: []
+                      rowLimit: 10000
+                      queryType: regularQuery
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /v1/convert-query:
+    post:
+      operationId: convertQueryV1
+      summary: Convert query
+      description: |-
+        Converts a [SQL API](/reference/core-data-apis/sql-api) query to a
+        [REST (JSON) API query](/reference/core-data-apis/rest-api/query-format) that you can run
+        with [`/v1/load`](/api-reference/data/json-query). The endpoint needs the `sql`
+        [API scope](/reference/core-data-apis/rest-api#api-scopes).
+
+        A query can't be converted when it needs post-processing beyond what a REST (JSON) API
+        query can do, or when it becomes more than one REST (JSON) API query.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -X POST \
+              -H "Authorization: TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{"input": "sql", "output": "rest", "query": "SELECT MEASURE(total_amount) FROM orders WHERE status = '\''shipped'\''"}' \
+              http://localhost:4000/cubejs-api/v1/convert-query
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [input, output, query]
+              properties:
+                input:
+                  type: string
+                  enum: [sql]
+                  description: The format of `query`.
+                output:
+                  type: string
+                  enum: [rest]
+                  description: The format to convert to.
+                query:
+                  type: string
+                  description: The query to convert.
+      responses:
+        '200':
+          description: The converted query, or why it can't be converted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok, error]
+                  query:
+                    type: object
+                    description: The converted query. Only on `ok`.
+                  error:
+                    type: string
+                    description: Why the query can't be converted. Only on `error`.
+              example:
+                status: ok
+                query:
+                  measures: [orders.total_amount]
+                  dimensions: []
+                  segments: []
+                  order: []
+                  filters:
+                    - member: orders.status
+                      operator: equals
+                      values: [shipped]
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /v1/sql-filters:
+    get:
+      operationId: getSqlFiltersV1
+      summary: Read SQL filters
+      description: |-
+        Returns the filters of a [SQL API](/reference/core-data-apis/sql-api) query, as the
+        query planner resolves them, in the
+        [REST (JSON) API filter format](/reference/core-data-apis/rest-api/query-format#filters-format).
+        Use it to show the filters of a SQL query in a UI. To change them, use
+        [`POST /v1/sql-filters`](/api-reference/data/edit-sql-filters).
+
+        The endpoint needs both the `sql` and the `meta`
+        [API scopes](/reference/core-data-apis/rest-api#api-scopes), because planning reads the
+        data model.
+
+        It reads the filters of the whole query, CTEs and subqueries included. Two bounds on a
+        time dimension come back as one `inDateRange` filter. A relative date, such as
+        `CURRENT_DATE - INTERVAL '7 days'`, comes back as the date it resolved to.
+
+        Some conditions aren't reported as filters:
+
+        - A filter the planner keeps above the Cube query, as over a `LIMIT` subquery, isn't
+          reported.
+        - [Segments](/reference/data-modeling/segments) aren't filters.
+        - Filters that access policies or
+          [`query_rewrite`](/reference/configuration/config#query_rewrite) add at run time aren't
+          part of the plan.
+
+        The query is planned under the caller's security context, so a member hidden from it is
+        reported as missing from the data model.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - in: query
+          name: query
+          required: true
+          description: The SQL API query to read the filters of.
+          schema:
+            type: string
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -H "Authorization: TOKEN" \
+              -G \
+              --data-urlencode "query=SELECT MEASURE(total_amount) FROM orders WHERE status = 'shipped'" \
+              http://localhost:4000/cubejs-api/v1/sql-filters
+      responses:
+        '200':
+          description: The filters of the query.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SqlFiltersResult'
+              example:
+                status: ok
+                filters:
+                  - member: orders.status
+                    operator: equals
+                    values: [shipped]
+        4XX:
+          $ref: '#/components/responses/SqlFiltersError'
+    post:
+      operationId: editSqlFiltersV1
+      summary: Edit SQL filters
+      description: |-
+        Rewrites the filters of a [SQL API](/reference/core-data-apis/sql-api) query and returns
+        the result. Filters are in the
+        [REST (JSON) API filter format](/reference/core-data-apis/rest-api/query-format#filters-format).
+        Use it to let users change the filters of a SQL query in a UI. To read them, use
+        [`GET /v1/sql-filters`](/api-reference/data/read-sql-filters). Send exactly one of
+        `add`, `set`, `delete` or `replace`.
+
+        The endpoint needs both the `sql` and the `meta`
+        [API scopes](/reference/core-data-apis/rest-api#api-scopes), because planning reads the
+        data model.
+
+        It edits only the outermost `SELECT`, and only members available there:
+
+        - A filter that exists only in a CTE or a subquery is reported, but can't be deleted or
+          replaced, and `set` leaves it in place.
+        - A query whose outermost body is a set operation (`UNION`, `INTERSECT`, `EXCEPT`) has no
+          outermost `SELECT`. The endpoint returns `400` when such a query has a filter to write
+          or remove.
+        - A filter the planner keeps above the Cube query, as over a `LIMIT` subquery, isn't
+          reported, so adding one there returns `400`.
+
+        `set` removes the filters that `GET` reports, where the outermost `SELECT` spells them
+        out, and then adds the new ones.
+
+        `replace` replaces every occurrence of an equal filter in `old`:
+
+        - One old filter that is a predicate of its own is replaced in place.
+        - One old filter in a clause with others is swapped for the new one in the same clause.
+        - Otherwise, the old filters are removed and the new ones are added.
+        - `old` can't be empty. An empty `new` removes the `old` filters.
+
+        A filter is a single filter or an `and`/`or` group, as in the
+        [REST (JSON) API query format](/reference/core-data-apis/rest-api/query-format#filters-format).
+        These rules apply to the filters in a request:
+
+        - At most 500 filters. Filters inside a group count, and a `contains`, `startsWith` or
+          `endsWith` filter, or its negation, counts once per value.
+        - At most 10,000 `values` in all.
+        - A number or a boolean in `values` is taken as its string form, as `/v1/load` does. The
+          SQL follows the member's type.
+        - `null` isn't accepted in `values`.
+        - Only a time dimension takes the date operators, such as `inDateRange` and
+          `afterDate`, and it takes them instead of `gt` and the like.
+
+        ## Response
+
+        The returned `sql` is the whole query rendered anew. Comments are dropped and formatting
+        is normalized, CTEs and subqueries included. A filter this endpoint writes is qualified
+        and quoted, such as `orders."status" = 'completed'` or `MEASURE(orders."count") > 5`,
+        whatever spelling the query used.
+
+        When the outermost `SELECT` doesn't spell a reported filter the way this endpoint writes
+        it, the filter is matched by its column. Its predicates are removed in two cases:
+
+        - it's the only reported filter on its member, and the only predicate on that column;
+        - it's the bounds of a date range on a time member.
+
+        Otherwise it's kept, so compare the returned `filters` with what you asked for.
+
+        When filters in one request overlap, such as an `and` group and a filter inside it, they
+        apply in the order given. A filter that an earlier filter in the same request already
+        removed or replaced counts as not present, and `replace` returns `400` for it.
+
+        These return `400` with an `error`:
+
+        - a query that can't be planned;
+        - a filter on a member missing from the data model;
+        - a filter to add on a member that isn't available in the outermost `SELECT`, or that
+          more than one relation in its `FROM` exposes;
+        - a filter to replace that isn't present;
+        - a filter to remove whose column predicate the outermost `SELECT` dropped, while a CTE
+          or a subquery still reports the filter.
+
+        Deleting these filters isn't an error, and the query comes back with the same filters:
+
+        - a filter that isn't there;
+        - a filter on a member that the outermost `SELECT` doesn't expose;
+        - a filter on a member that the outermost `SELECT` exposes through more than one
+          relation.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      x-codeSamples:
+        - lang: bash
+          label: Replace a status filter
+          source: |-
+            curl \
+              -X POST \
+              -H "Authorization: TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "query": "SELECT MEASURE(total_amount) FROM orders WHERE status = '\''shipped'\''",
+                "replace": {
+                  "old": [{"member": "orders.status", "operator": "equals", "values": ["shipped"]}],
+                  "new": [{"member": "orders.status", "operator": "equals", "values": ["completed"]}]
+                }
+              }' \
+              http://localhost:4000/cubejs-api/v1/sql-filters
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                  description: The SQL API query to rewrite.
+                add:
+                  type: array
+                  description: Filters to add to the outermost `SELECT`.
+                  items:
+                    type: object
+                set:
+                  type: array
+                  description: Filters to replace the query's filters with.
+                  items:
+                    type: object
+                delete:
+                  type: array
+                  description: Filters to remove. Every occurrence of an equal filter is removed.
+                  items:
+                    type: object
+                replace:
+                  type: object
+                  description: Filters to replace, and their replacements.
+                  required: [old, new]
+                  properties:
+                    old:
+                      type: array
+                      items:
+                        type: object
+                    new:
+                      type: array
+                      items:
+                        type: object
+      responses:
+        '200':
+          description: The rewritten query.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SqlFiltersResult'
+              example:
+                status: ok
+                sql: SELECT MEASURE(total_amount) FROM orders WHERE orders."status" = 'completed'
+                filters:
+                  - member: orders.status
+                    operator: equals
+                    values: [completed]
+        4XX:
+          $ref: '#/components/responses/SqlFiltersError'
+
+  /v1/running-query/{requestId}:
+    delete:
+      operationId: cancelRunningQueryV1
+      summary: Cancel a query
+      description: |-
+        Cancels running queries, in every query queue. Use it to stop a query that a user no
+        longer waits for. The endpoint needs no API scope.
+
+        It matches on the span ID, the part of the request ID before the last `-span-`.
+        Cancelling `…-span-1` also cancels the queries sent as `…-span-2` or as a plain `…`. Use
+        a new span ID for each query, and keep it across that query's retries: a retried query
+        keeps the request ID it was first queued with.
+
+        The request ID is the `x-request-id` header of the request that started the query, such
+        as a [`/v1/load`](/api-reference/data/json-query) or
+        [`/v1/cubesql`](/api-reference/data/sql-query) request.
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          description: The request ID of the query to cancel. Its span ID picks the queries.
+          schema:
+            type: string
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -X DELETE \
+              -H "Authorization: TOKEN" \
+              http://localhost:4000/cubejs-api/v1/running-query/0f8b6c7e-3d4a-4b8e-9c1f-2a5d6e7f8a9b-span-1
+      responses:
+        '200':
+          description: The cancelled queries.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: array
+                    description: The cancelled queries. Empty when no query with this span ID is running.
+                    items:
+                      type: object
+              example:
+                result:
+                  - queryHandler: query
+                    queryKey: '...'
+                    requestId: 0f8b6c7e-3d4a-4b8e-9c1f-2a5d6e7f8a9b-span-1
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /v1/pre-aggregations/jobs:
+    post:
+      operationId: preAggregationJobsV1
+      summary: Pre-aggregation jobs
+      description: |-
+        Starts pre-aggregation builds and returns their statuses. Use it to build
+        pre-aggregations from an orchestration tool, such as after your data pipeline loads new
+        data. It's part of the [Orchestration API](/reference/orchestration-api) and needs the
+        `jobs` [API scope](/reference/core-data-apis/rest-api#api-scopes), which no request has
+        by default.
+
+        ## Triggering jobs
+
+        Send `"action": "post"` with a `selector`. The response is an array of tokens, one for
+        each job. A selector that matches no pre-aggregation returns `400`.
+
+        Each security context in `selector.contexts` goes through
+        [`extend_context`](/reference/configuration/config#extend_context), like that of any
+        other request, both when jobs are triggered and when their statuses are retrieved.
+
+        The instance that receives the request queues the builds, even if it doesn't build
+        pre-aggregations while it serves queries. Restarting an instance stops the builds it
+        runs; see [Jobs of stopped builds](#jobs-of-stopped-builds).
+
+        With `"force": false`, only partitions that lack their current version, or whose last
+        build of it failed, are built. A job for an up-to-date partition reports `done` without
+        a rebuild.
+
+        With `"dryRun": true`, nothing is built and no jobs are created. The response lists every
+        partition the selector matches, in the format of job statuses without `token`, with one
+        of these statuses:
+
+        | Status | Description |
+        | --- | --- |
+        | `done` | The current version of the partition is built. A version whose build is running or failed doesn't count |
+        | `outdated` | An older version of the partition is built, but not the current one: its refresh key changed, or the current version's build is running or failed |
+        | `missing_partition` | No version of the partition is built |
+
+        The current version is the one the refresh key yields now, so a dry run evaluates
+        refresh keys in the data source, like a build does. `table` names the built table only
+        for `done`. For other statuses, it's a placeholder that a later build won't use.
+
+        ## Retrieving statuses of jobs
+
+        Send `"action": "get"` with the tokens you got when triggering the jobs. The `status` of
+        each job is one of these:
+
+        | Status | Description |
+        | --- | --- |
+        | `scheduled` | The job hasn't run yet |
+        | `processing` | The job is running. A job whose build stopped can report `processing` for a while too, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
+        | `stalled` | The instance running the build stopped. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
+        | `orphaned` | The build waited in the queue for an hour without starting: no instance that processes the queue started it, or too many builds were queued ahead of it. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
+        | `done` | The build finished and its data is in the pre-aggregation storage. A partition with no matching source data is built with zero rows and reported as `done` too |
+        | `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the build hasn't finished within twice the build timeout, for example because its instance restarted; see [Jobs of stopped builds](#jobs-of-stopped-builds) |
+        | `missing_partition` | No table exists for this partition, and Cube has no error for its build: the build stopped before it published the table, or it never started and Cube removed it from the queue as `orphaned`. Trigger the job again |
+        | `not_found` | The token is unknown, or the job record expired. Job records are kept for 24 hours |
+        | `pre_agg_not_found` | The data model no longer defines the pre-aggregation the job was triggered for |
+
+        For a pre-aggregation in [refresh groups](/reference/data-modeling/cube#refresh_groups),
+        each status also has a `refreshGroupSnapshots` property for the job's partition (see the
+        response examples):
+
+        - `servedTable` is the table queries read for the partition: the one every group's
+          record names. It is `null`, and queries read the partition's newest table, when the
+          groups' records disagree, or when a group has no `snapshot`. It is also `null` when
+          every group's record has the pre-aggregation but names no table for this partition.
+          Queries then return no rows for it.
+        - Each group's `snapshot` is its record of the tables it serves. It is missing until
+          every partition of the group is current for the same `watermark` value: before Cube
+          first records the group's tables, after the record expires, and after you change the
+          group (the `sql` or `every` of its `watermark`, which pre-aggregations it holds, or
+          their measures, dimensions, SQL or indexes). In each of these cases, queries read the
+          group's latest tables (see
+          [When queries read the latest tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)).
+
+        The `snapshot` has these fields:
+
+        - `watermark` is the value the tables were recorded for, or `null` when the `watermark`
+          query returned `NULL` or no rows.
+        - `updatedAt` is when Cube last wrote the record, in milliseconds since the Unix epoch.
+          Cube rewrites the record on each check that changes its `watermark` or one of its
+          tables. A check that changes neither rewrites it once half of
+          [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
+          has passed since the last write. So `updatedAt` can be later than when the group
+          switched to `watermark`.
+        - `table` is the partition's table in the record, or `null` when the record has none for
+          the partition, for example a partition added since the group's tables were last
+          recorded.
+
+        ### Jobs of stopped builds
+
+        When an instance restarts, the jobs of its running builds report `stalled` within a few
+        minutes. A build that hadn't started yet stays in the queue, where
+        [another instance that processes the queue](/docs/pre-aggregations/cube-store-cache-and-queue#how-instances-share-the-queue)
+        can start it. Otherwise its job reports `scheduled` until an hour after it was
+        triggered, then `orphaned`.
+
+        A build that waits in the queue for an hour reports `orphaned` even when nothing
+        restarted. The queue runs as many builds at once as its
+        [concurrency](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once)
+        allows, so trigger at most as many partitions as it can build in an hour: with a
+        concurrency of 2 and 10-minute builds, 12.
+
+        Once Cube removes a build from its queue, its job reports `missing_partition`, unless the
+        build is one of the two kinds below. Trigger the job again.
+
+        Two kinds of build that had started can leave an incomplete table behind when they stop:
+        a build of a pre-aggregation stored in the data source (`external: false`, the default
+        for `original_sql` pre-aggregations), and a
+        [simple build strategy](/docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies)
+        build that had started inserting rows into Cube Store. The job of such a build reports
+        `processing` after `stalled`, not `missing_partition`. Twice the build timeout after the
+        table build or the row insert started, the job reports
+        `failure: the build has not completed`. Until then, a job triggered with
+        `"force": false` doesn't rebuild the partition, so trigger it with `"force": true`, the
+        default, to rebuild it right away.
+
+        The build timeout is
+        [`orchestratorOptions.preAggregationsOptions.queueOptions.executionTimeout`](/reference/configuration/config#orchestrator_options),
+        or [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout)
+        when it isn't set, 10 minutes by default, so the job reports `failure` after 20 minutes.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      x-codeSamples:
+        - lang: bash
+          label: Trigger jobs
+          source: |-
+            curl \
+              -X POST \
+              -H "Authorization: TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "action": "post",
+                "selector": {
+                  "contexts": [{ "securityContext": { "tenant": "tenant_1" } }],
+                  "timezones": ["America/Los_Angeles"],
+                  "preAggregations": ["orders.main"],
+                  "dateRange": ["2025-01-01", "2025-02-28"]
+                }
+              }' \
+              http://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
+        - lang: bash
+          label: Get statuses
+          source: |-
+            curl \
+              -X POST \
+              -H "Authorization: TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "action": "get",
+                "tokens": [
+                  "e9a6a0c55885cea5371348500ce7d7dc",
+                  "d1329b6c8d152e734fc4dcf7307b1b58"
+                ]
+              }' \
+              http://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - title: Trigger jobs
+                  type: object
+                  required: [action, selector]
+                  properties:
+                    action:
+                      type: string
+                      enum: [post]
+                    selector:
+                      type: object
+                      required: [contexts, timezones]
+                      properties:
+                        contexts:
+                          type: array
+                          description: An array of objects, each with a `securityContext`.
+                          items:
+                            type: object
+                            properties:
+                              securityContext:
+                                type: object
+                        timezones:
+                          type: array
+                          description: An array of time zones.
+                          items:
+                            type: string
+                        dataSources:
+                          type: array
+                          description: Names of data sources with pre-aggregations.
+                          items:
+                            type: string
+                        cubes:
+                          type: array
+                          description: Names of cubes with pre-aggregations.
+                          items:
+                            type: string
+                        preAggregations:
+                          type: array
+                          description: Names of pre-aggregations, e.g., `orders.main`.
+                          items:
+                            type: string
+                        dateRange:
+                          type: array
+                          description: >-
+                            Build only the partitions in this range:
+                            `["2025-01-01", "2025-02-01"]`.
+                          items:
+                            type: string
+                        force:
+                          type: boolean
+                          default: true
+                          description: Set to `false` to skip partitions that are up to date.
+                        dryRun:
+                          type: boolean
+                          description: >-
+                            Set to `true` to build nothing and get the status of each partition.
+                - title: Get statuses
+                  type: object
+                  required: [action, tokens]
+                  properties:
+                    action:
+                      type: string
+                      enum: [get]
+                    tokens:
+                      type: array
+                      description: The tokens returned when triggering jobs.
+                      items:
+                        type: string
+                    resType:
+                      type: string
+                      enum: [object]
+                      description: >-
+                        Set to `object` to get an object keyed by token instead of an array.
+      responses:
+        '200':
+          description: The job tokens, or the job statuses.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - title: Job tokens
+                    type: array
+                    items:
+                      type: string
+                  - title: Job statuses
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        token:
+                          type: string
+                        table:
+                          type: string
+                        status:
+                          type: string
+                        selector:
+                          type: object
+                        refreshGroupSnapshots:
+                          type: object
+              examples:
+                tokens:
+                  summary: Trigger jobs
+                  value:
+                    - e9a6a0c55885cea5371348500ce7d7dc
+                    - d1329b6c8d152e734fc4dcf7307b1b58
+                statuses:
+                  summary: Get statuses
+                  value:
+                    - token: e9a6a0c55885cea5371348500ce7d7dc
+                      table: prod_pre_aggregations.orders_main20250101_hod0x3hf_03krd5ns_1hop3hn
+                      status: done
+                      selector:
+                        cubes: [orders]
+                        preAggregations: [orders.main]
+                        contexts: [{ securityContext: { tenant: tenant_1 } }]
+                        timezones: [America/Los_Angeles]
+                        dataSources: [default]
+                    - token: d1329b6c8d152e734fc4dcf7307b1b58
+                      table: prod_pre_aggregations.orders_main20250201_mzfp445f_r2h2isa5_1hop3hn
+                      status: processing
+                      selector:
+                        cubes: [orders]
+                        preAggregations: [orders.main]
+                        contexts: [{ securityContext: { tenant: tenant_1 } }]
+                        timezones: [America/Los_Angeles]
+                        dataSources: [default]
+                refreshGroups:
+                  summary: Status of a job in refresh groups
+                  value:
+                    - token: e9a6a0c55885cea5371348500ce7d7dc
+                      table: prod_pre_aggregations.orders_by_day20240101_hod0x3hf_03krd5ns_1hop3hn
+                      status: done
+                      selector:
+                        cubes: [orders]
+                        preAggregations: [orders.by_day]
+                        contexts: [{ securityContext: {} }]
+                        timezones: [UTC]
+                        dataSources: [default]
+                      refreshGroupSnapshots:
+                        servedTable: prod_pre_aggregations.orders_by_day20240101_hod0x3hf_03krd5ns_1hop3hn
+                        refreshGroups:
+                          - id: orders.etl
+                            snapshot:
+                              watermark: '2024-01-31 23:00:00.000 UTC'
+                              updatedAt: 1706742000000
+                              table: prod_pre_aggregations.orders_by_day20240101_hod0x3hf_03krd5ns_1hop3hn
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /v1/data-sources:
+    get:
+      operationId: metadataDataSourcesV1
+      summary: List data sources
+      description: |-
+        Lists the data sources the token can see, with their database and schema. Use it to map
+        the tables in `table_references` to the warehouse they live in. It's part of the
+        [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not
+        in Cube Core.
+
+        The keys in `properties` depend on `type`:
+
+        | Type | Property, type | Description |
+        | --- | --- | --- |
+        | `bigquery` | `project_id`, `string` | The Google Cloud project ID from [`CUBEJS_DB_BQ_PROJECT_ID`](/reference/configuration/environment-variables#cubejs_db_bq_project_id). Omitted if not set |
+
+        For data sources other than `default`, values are read from the
+        [prefixed variables](/admin/connect-to-data/multiple-data-sources#under-the-hood), e.g.,
+        `CUBEJS_DS_WAREHOUSE_DB_BQ_PROJECT_ID` for the `warehouse` data source.
+      security:
+        - metadataToken: []
+      servers: cloud
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -H "Authorization: Bearer TOKEN" \
+              https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/data-sources
+      responses:
+        '200':
+          description: The data sources.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      data_sources:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, type]
+                          properties:
+                            name:
+                              type: string
+                              description: >-
+                                The name of the
+                                [data source](/admin/connect-to-data/multiple-data-sources).
+                            type:
+                              type: string
+                              description: The database type, e.g., `postgres` or `bigquery`.
+                            database:
+                              type: string
+                              description: >-
+                                The database name from
+                                [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name).
+                                Omitted if not set.
+                            schema:
+                              type: string
+                              description: >-
+                                The schema from
+                                [`CUBEJS_DB_SCHEMA`](/reference/configuration/environment-variables#cubejs_db_schema).
+                                Omitted if not set.
+                            properties:
+                              type: object
+                              description: >-
+                                Values specific to the data source `type`. Only contains
+                                identifiers, never credentials. Omitted if empty.
+              example:
+                data:
+                  data_sources:
+                    - name: default
+                      type: postgres
+                      database: analytics
+                      schema: public
+                    - name: warehouse
+                      type: bigquery
+                      properties:
+                        project_id: acme-analytics-123
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /v1/entities:
+    get:
+      operationId: metadataEntitiesV1
+      summary: List entities
+      description: |-
+        Lists the cubes and views in the data model, so that a catalog can find what to import.
+        Results are sorted by type (cubes first), then by name. Each item contains only `type`,
+        `name`, and `public`; use [`/v1/entities/{name}`](/api-reference/data/get-an-entity) or
+        [`/v1/entities/all`](/api-reference/data/get-entities) for detailed metadata. It's part
+        of the [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in
+        Cube, not in Cube Core.
+      security:
+        - metadataToken: []
+      servers: cloud
+      parameters:
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/IncludePrivate'
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -H "Authorization: Bearer TOKEN" \
+              "https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/entities?limit=10"
+      responses:
+        '200':
+          description: The entities.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                          enum: [cube, view]
+                        name:
+                          type: string
+                        public:
+                          type: boolean
+                  pagination:
+                    $ref: '#/components/schemas/MetadataPagination'
+              example:
+                data:
+                  - { type: cube, name: orders, public: true }
+                  - { type: view, name: orders_view, public: true }
+                pagination:
+                  offset: 0
+                  limit: 10
+                  total: 2
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /v1/entities/{name}:
+    get:
+      operationId: metadataEntityV1
+      summary: Get an entity
+      description: |-
+        Returns one cube or view with its members and lineage. Use it to import or refresh a
+        single entity in a catalog. It's part of the
+        [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not
+        in Cube Core.
+
+        `sql` is the member's SQL expression as written in the data model, with any enclosing
+        quotes removed — for example `COUNT(*)`, `${CUBE}.status`, or
+        `${total_amount} - ${refunds}`. References to other members appear as `${member}`
+        interpolations, and `${CUBE}` refers to the cube's own table alias. Members of a view
+        carry the alias expression they resolve to, e.g. `${orders.total_amount}`.
+
+        For a cube defined with [`sql`](/reference/data-modeling/cube#sql) rather than
+        [`sql_table`](/reference/data-modeling/cube#sql_table), lineage is read from its SQL
+        statement:
+
+        - `table_references` lists every table the statement reads, including those in common
+          table expressions and subqueries
+        - Members get `column_references` only when the statement is a `SELECT *` over a single
+          table, e.g. `SELECT * FROM orders WHERE status = 'completed'`
+        - For any other statement, e.g. one that selects or renames specific columns, aggregates,
+          or uses joins or common table expressions, members have empty `column_references` and
+          contribute no columns to view members or other members that reference them
+      security:
+        - metadataToken: []
+      servers: cloud
+      parameters:
+        - in: path
+          name: name
+          required: true
+          description: The cube or view name.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IncludePrivate'
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -H "Authorization: Bearer TOKEN" \
+              https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/entities/orders
+      responses:
+        '200':
+          description: The entity.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MetadataEntity'
+              example:
+                data:
+                  type: cube
+                  name: orders
+                  public: true
+                  title: Orders
+                  description: Order transactions
+                  meta:
+                    ai_context: One row per order, including cancelled orders
+                  table_references:
+                    - { data_source: default, schema: public, table: orders }
+                  cube_references: []
+                  joins:
+                    - cube: customers
+                      relationship: many_to_one
+                      sql: ${CUBE}.customer_id = ${customers}.id
+                  measures:
+                    - name: total_amount
+                      public: true
+                      title: Total Amount
+                      description: ''
+                      type: sum
+                      sql: ${CUBE}.amount
+                      member_references: []
+                      column_references:
+                        - { data_source: default, schema: public, table: orders, column: amount }
+                  dimensions:
+                    - name: id
+                      public: true
+                      title: Id
+                      description: ''
+                      type: number
+                      sql: ${CUBE}.id
+                      is_primary_key: true
+                      member_references: []
+                      column_references:
+                        - { data_source: default, schema: public, table: orders, column: id }
+                    - name: status
+                      public: true
+                      title: Status
+                      description: ''
+                      type: string
+                      sql: ${CUBE}.status
+                      is_primary_key: false
+                      member_references: []
+                      column_references:
+                        - { data_source: default, schema: public, table: orders, column: status }
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /v1/entities/all:
+    post:
+      operationId: metadataEntitiesAllV1
+      summary: Get entities
+      description: |-
+        Returns several cubes and views with their members and lineage, in one request. Use it
+        to import the data model into a catalog. If neither `cubes` nor `views` is provided, all
+        cubes and views are returned. Each entity has the same format as in
+        [`/v1/entities/{name}`](/api-reference/data/get-an-entity), and `pagination` reports the
+        total number of matching entities before `offset` and `limit` are applied. It's part of
+        the [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube,
+        not in Cube Core.
+      security:
+        - metadataToken: []
+      servers: cloud
+      parameters:
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: include_private
+          required: false
+          description: >-
+            Same as the `include_private` request body property, which takes precedence when both
+            are set.
+          schema:
+            type: boolean
+            default: false
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -X POST \
+              -H "Authorization: Bearer TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{"cubes": ["orders"], "views": ["orders_view"]}' \
+              https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/entities/all
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cubes:
+                  type: array
+                  description: Cube names to retrieve.
+                  items:
+                    type: string
+                views:
+                  type: array
+                  description: View names to retrieve.
+                  items:
+                    type: string
+                include_private:
+                  type: boolean
+                  default: false
+                  description: >-
+                    Set to `true` to include
+                    [private cubes, views, and members](/reference/core-data-apis/rest-api#private-cubes-and-members).
+                    Requires the `meta-private` scope.
+      responses:
+        '200':
+          description: The entities.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MetadataEntity'
+                  pagination:
+                    $ref: '#/components/schemas/MetadataPagination'
+              example:
+                data:
+                  - type: cube
+                    name: orders
+                    public: true
+                    title: Orders
+                    description: Order transactions
+                    meta:
+                      ai_context: One row per order, including cancelled orders
+                    table_references:
+                      - { data_source: default, schema: public, table: orders }
+                    cube_references: []
+                    joins:
+                      - cube: customers
+                        relationship: many_to_one
+                        sql: ${CUBE}.customer_id = ${customers}.id
+                    measures:
+                      - name: total_amount
+                        public: true
+                        title: Total Amount
+                        description: ''
+                        type: sum
+                        sql: ${CUBE}.amount
+                        member_references: []
+                        column_references:
+                          - { data_source: default, schema: public, table: orders, column: amount }
+                    dimensions:
+                      - name: id
+                        public: true
+                        title: Id
+                        description: ''
+                        type: number
+                        sql: ${CUBE}.id
+                        is_primary_key: true
+                        member_references: []
+                        column_references:
+                          - { data_source: default, schema: public, table: orders, column: id }
+                      - name: status
+                        public: true
+                        title: Status
+                        description: ''
+                        type: string
+                        sql: ${CUBE}.status
+                        is_primary_key: false
+                        member_references: []
+                        column_references:
+                          - { data_source: default, schema: public, table: orders, column: status }
+                  - type: view
+                    name: orders_view
+                    public: true
+                    title: Orders View
+                    description: ''
+                    table_references:
+                      - { data_source: default, schema: public, table: orders }
+                    cube_references:
+                      - { type: upstream, cube: orders }
+                    measures:
+                      - name: total_amount
+                        public: true
+                        title: Total Amount
+                        description: ''
+                        type: sum
+                        sql: ${orders.total_amount}
+                        member_references:
+                          - { cube: orders, member: total_amount }
+                        column_references:
+                          - { data_source: default, schema: public, table: orders, column: amount }
+                    dimensions:
+                      - name: status
+                        public: true
+                        title: Status
+                        description: ''
+                        type: string
+                        sql: ${orders.status}
+                        is_primary_key: false
+                        member_references:
+                          - { cube: orders, member: status }
+                        column_references:
+                          - { data_source: default, schema: public, table: orders, column: status }
+                pagination:
+                  offset: 0
+                  limit: 2
+                  total: 2
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /v1/model-export:
+    post:
+      operationId: metadataModelExportV1
+      summary: Export the data model
+      description: |-
+        Exports the whole data model for catalog integrations that need lineage through base
+        cubes that data access policies hide. The request's security context selects the data
+        model. The export includes private definitions and those that
+        [data access policies](/docs/data-modeling/data-access-policies) hide from metadata
+        requests, with source-table and column lineage, member references, and join SQL. Data
+        access policies still apply to queries. It's part of the
+        [Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not
+        in Cube Core.
+
+        Model export requires a token issued by
+        [Create deployment environment token for meta sync](/api-reference/environments/create-deployment-environment-token-for-meta-sync)
+        with both `meta` and `meta-private`. Request `"scopes": ["meta-private"]` when minting
+        the token, as described in
+        [Private cubes and members](/reference/core-data-apis/rest-api#private-cubes-and-members).
+        Self-issued API-secret tokens and customer identity-provider tokens can't gain export
+        access by claiming scopes; the request returns `403`.
+
+        If neither `cubes` nor `views` is provided, all cubes and views are exported. The
+        response has the same `data` and `pagination` structure as
+        [`/v1/entities/all`](/api-reference/data/get-entities), with entities sorted by type
+        (cubes first), then by name.
+      security:
+        - metadataToken: []
+      servers: cloud
+      parameters:
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Limit'
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: |-
+            curl \
+              -X POST \
+              -H "Authorization: Bearer META_SYNC_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{}' \
+              "https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/model-export"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cubes:
+                  type: array
+                  description: Cube names to export.
+                  items:
+                    type: string
+                views:
+                  type: array
+                  description: View names to export.
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: The exported entities.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MetadataEntity'
+                  pagination:
+                    $ref: '#/components/schemas/MetadataPagination'
+        4XX:
+          $ref: '#/components/responses/Error'
+
+  /readyz:
+    get:
+      operationId: readyz
+      summary: Readiness check
+      description: |-
+        Reports whether the deployment has started and can serve queries. Use it as a readiness
+        probe, e.g., in Kubernetes. It has no base path and needs no `Authorization` header.
+
+        It tests the connection to the cache and queue storage, such as Cube Store, and, unless
+        the deployment runs in
+        [rollup-only mode](/reference/configuration/environment-variables#cubejs_rollup_only),
+        to the _default_ [data source](/admin/connect-to-data/multiple-data-sources). With
+        [`context_to_app_id`](/reference/configuration/config#context_to_app_id) set, it runs no
+        checks and always returns `200`.
+      security: []
+      servers: health
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: curl -i http://localhost:4000/readyz
+      responses:
+        '200':
+          $ref: '#/components/responses/Healthy'
+        '500':
+          $ref: '#/components/responses/Down'
+
+  /livez:
+    get:
+      operationId: livez
+      summary: Liveness check
+      description: |-
+        Reports whether the deployment is still healthy. Use it as a liveness probe, e.g., in
+        Kubernetes. It has no base path and needs no `Authorization` header.
+
+        It tests the open connections to every data source and to the cache and queue storage.
+        With Cube Store stopped, it returns `500`.
+      security: []
+      servers: health
+      x-codeSamples:
+        - lang: bash
+          label: cURL
+          source: curl -i http://localhost:4000/livez
+      responses:
+        '200':
+          $ref: '#/components/responses/Healthy'
+        '500':
+          $ref: '#/components/responses/Down'
+
+# Server lists. `default` is the spec's; an operation names another with `servers: <name>`.
+servers:
+  default:
+    - &cloudServer
+      url: https://{deployment}.{region}.cubecloudapp.dev/cubejs-api
+      description: >-
+        A Cube deployment's REST (JSON) API. Copy the Endpoint from the REST API tab of
+        Settings → API credentials and drop its trailing /v1. The /cubejs-api base path is
+        configurable.
+      variables:
+        deployment:
+          default: your-deployment
+          description: Your deployment's slug
+        region:
+          default: aws-us-east-1
+          description: The cloud region of your deployment, e.g., aws-us-east-1, aws-eu-central-1, gcp-us-central1
+    - url: http://localhost:4000/cubejs-api
+      description: Self-hosted Cube Core, with the default port and base path.
+  cloud:
+    - *cloudServer
+  health:
+    - url: https://{deployment}.{region}.cubecloudapp.dev
+      description: A Cube deployment. Health checks have no base path.
+      variables:
+        deployment:
+          default: your-deployment
+          description: Your deployment's slug
+        region:
+          default: aws-us-east-1
+          description: The cloud region of your deployment, e.g., aws-us-east-1, aws-eu-central-1, gcp-us-central1
+    - url: http://localhost:4000
+      description: Self-hosted Cube Core, with the default port.
+
+components:
+  securitySchemes:
+    apiToken:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: >-
+        A [JSON Web Token](/reference/core-data-apis/rest-api#authentication) or a personal Core
+        Data API token in the Authorization header, alone (`Authorization: <TOKEN>`) or after a
+        `Bearer` prefix (`Authorization: Bearer <TOKEN>`).
+    metadataToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        A token for the deployment from the [Platform API](/api-reference/introduction), such as one from
+        [Create deployment environment token for meta sync](/api-reference/environments/create-deployment-environment-token-for-meta-sync).
+  parameters:
+    RequestId:
+      description: >-
+        Your own ID for the request, `<span ID>-span-<n>`, so that you can
+        [cancel the query](/api-reference/data/cancel-a-query) or find it in logs. Make the span
+        ID a random UUID: anyone with a valid token who knows it can cancel the query. Keep the
+        same span ID for every retry of a query after `Continue wait`. Without it, Cube uses the
+        `traceparent` header, or else generates a random ID. See the
+        [request ID rules](/reference/core-data-apis/rest-api#request-span-annotation).
+    Offset:
+      in: query
+      name: offset
+      required: false
+      description: Pagination offset.
+      schema:
+        type: integer
+        default: 0
+    Limit:
+      in: query
+      name: limit
+      required: false
+      description: Maximum number of items to return. Defaults to all items.
+      schema:
+        type: integer
+    IncludePrivate:
+      in: query
+      name: include_private
+      required: false
+      description: >-
+        Set to `true` to include
+        [private cubes, views, and members](/reference/core-data-apis/rest-api#private-cubes-and-members).
+        Requires the `meta-private` scope.
+      schema:
+        type: boolean
+        default: false
+  responses:
+    Error:
+      description: The request could not be completed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/V1Error'
+    SqlFiltersError:
+      description: The query or its filters cause the failure, or Cube rejects the request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SqlFiltersResult'
+    Healthy:
+      description: Every check passed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Health'
+          example:
+            health: HEALTH
+    Down:
+      description: A check failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Health'
+          example:
+            health: DOWN
+  schemas:
+    V1LoadRequest:
+      properties:
+        query:
+          description: >-
+            A [query](/reference/core-data-apis/rest-api/query-format), or an array of queries.
+        queryType:
+          description: >-
+            Set to `multi` to send an array of queries or a query with
+            [`compareDateRange`](/reference/core-data-apis/rest-api/query-format#time-dimensions-format).
+            Each query in an array needs a time dimension with a granularity, and all of them
+            must use the same granularity.
+        cache:
+          default: stale-if-slow
+          description: >-
+            The [cache control](/reference/core-data-apis/rest-api#cache-control) strategy.
+    CacheMode:
+      type: string
+      enum: [stale-if-slow, stale-while-revalidate, must-revalidate, no-cache]
+      default: stale-if-slow
+      description: >-
+        The [cache control](/reference/core-data-apis/rest-api#cache-control) strategy.
+    Health:
+      type: object
+      properties:
+        health:
+          type: string
+          enum: [HEALTH, DOWN]
+    SqlFiltersResult:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+          description: >-
+            `ok`, or `error` when the query or its filters cause the failure. A request that Cube
+            rejects before planning (`400`, `403`), or a server fault, has `error` without
+            `status`.
+        sql:
+          type: string
+          description: The rewritten query. Only on `ok`, and only from `POST`.
+        filters:
+          type: array
+          description: The filters of the query. Only on `ok`.
+          items:
+            type: object
+        error:
+          type: string
+          description: The error message. Only on `error`.
+    MetadataPagination:
+      type: object
+      description: >-
+        `total` is the number of entities before `offset` and `limit` are applied.
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+    MetadataReference:
+      type: object
+      properties:
+        data_source:
+          type: string
+        schema:
+          type: string
+          description: Only if the table is qualified.
+        table:
+          type: string
+    MetadataColumnReference:
+      type: object
+      properties:
+        data_source:
+          type: string
+        schema:
+          type: string
+          description: Only if the table is qualified.
+        table:
+          type: string
+        column:
+          type: string
+    MetadataMember:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The member name, without the cube prefix.
+        public:
+          type: boolean
+          description: >-
+            Whether the member is public. Can only be `false` when
+            [private cubes and members](/reference/core-data-apis/rest-api#private-cubes-and-members)
+            are included, or in [model export](/api-reference/data/export-the-data-model).
+        title:
+          type: string
+        description:
+          type: string
+          description: Description from the data model, or an empty string.
+        type:
+          type: string
+          description: The member type, e.g. `count`, `sum`, or `string`.
+        sql:
+          type: string
+          description: The member's SQL definition. Omitted when it can't be resolved.
+        meta:
+          type: object
+          description: >-
+            Custom metadata from the data model (see `meta` for
+            [measures](/reference/data-modeling/measures#meta) and
+            [dimensions](/reference/data-modeling/dimensions#meta)). Omitted when not defined.
+        is_primary_key:
+          type: boolean
+          description: Whether the dimension is a primary key. Dimensions only.
+        member_references:
+          type: array
+          description: Upstream members the member is derived from.
+          items:
+            type: object
+            properties:
+              cube:
+                type: string
+              member:
+                type: string
+        column_references:
+          type: array
+          description: Source columns.
+          items:
+            $ref: '#/components/schemas/MetadataColumnReference'
+    MetadataEntity:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [cube, view]
+        name:
+          type: string
+          description: The cube or view name.
+        public:
+          type: boolean
+          description: >-
+            Whether the cube or view is public. Can only be `false` when
+            [private cubes and members](/reference/core-data-apis/rest-api#private-cubes-and-members)
+            are included, or in [model export](/api-reference/data/export-the-data-model).
+        title:
+          type: string
+        description:
+          type: string
+          description: Description from the data model, or an empty string.
+        meta:
+          type: object
+          description: >-
+            Custom metadata from the data model (see `meta` for
+            [cubes](/reference/data-modeling/cube#meta) and
+            [views](/reference/data-modeling/view#meta)). Omitted when not defined.
+        table_references:
+          type: array
+          description: Data lineage to source tables.
+          items:
+            $ref: '#/components/schemas/MetadataReference'
+        cube_references:
+          type: array
+          description: Relationships to other cubes.
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                enum: [upstream]
+              cube:
+                type: string
+        joins:
+          type: array
+          description: >-
+            Cubes only. The cube's [joins](/reference/data-modeling/joins) to other cubes, sorted
+            by `cube`. `sql` is the join condition in the same form as member `sql`. It's omitted
+            when a [data access policy](/docs/data-modeling/data-access-policies) governs either
+            cube, because the condition can name columns the policy hides, or when Cube can't tell
+            whether a policy applies. [Model export](/api-reference/data/export-the-data-model)
+            always includes it.
+          items:
+            type: object
+            properties:
+              cube:
+                type: string
+              relationship:
+                type: string
+                enum: [many_to_one, one_to_many, one_to_one]
+              sql:
+                type: string
+        measures:
+          type: array
+          description: Sorted by name.
+          items:
+            $ref: '#/components/schemas/MetadataMember'
+        dimensions:
+          type: array
+          description: Sorted by name.
+          items:
+            $ref: '#/components/schemas/MetadataMember'
+
+# Output order of paths in core-data.yaml and of pages in the docs.json group.
+order:
+  - POST /v1/load
+  - POST /v1/cubesql
+  - POST /v1/cubesql/params
+  - GET /v1/meta
+  - POST /v1/sql
+  - POST /v1/dry-run
+  - POST /v1/convert-query
+  - GET /v1/sql-filters
+  - POST /v1/sql-filters
+  - DELETE /v1/running-query/{requestId}
+  - POST /v1/pre-aggregations/jobs
+  - GET /v1/data-sources
+  - GET /v1/entities
+  - GET /v1/entities/{name}
+  - POST /v1/entities/all
+  - POST /v1/model-export
+  - GET /readyz
+  - GET /livez

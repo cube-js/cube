@@ -7,7 +7,7 @@ This reference covers three HTTP APIs:
 
 | API | What it's for | Authentication |
 | --- | --- | --- |
-| **REST (JSON) API** | Query your data model over HTTP — run queries (`/v1/load`, `/v1/cubesql`) and read metadata (`/v1/meta`). It's one of the [Core Data APIs](/reference/core-data-apis). | A JWT or a [personal Core Data API token](/reference/core-data-apis#personal-core-data-api-token) in the `Authorization` header, alone or with a `Bearer` prefix |
+| **REST (JSON) API** | Query your data model over HTTP — run queries (`/v1/load`, `/v1/cubesql`) and read metadata (`/v1/meta`). It's one of the [Core Data APIs](/reference/core-data-apis). | A JWT or a [personal Core Data API token](/reference/core-data-apis#personal-core-data-api-token) in the `Authorization` header, alone or with a `Bearer` prefix. The Metadata API takes a token for the deployment from the Platform API, such as one from the [Create deployment environment token for meta sync](/api-reference/environments/create-deployment-environment-token-for-meta-sync) endpoint, with the `Bearer` prefix |
 | **Chat API** | Stream conversations with agents (`/chat/stream-chat-state`) | Cube API key with the `Api-Key` prefix in `Authorization`, or a [Cube token](/reference/embed-apis/chat-api#cube-token-authentication) (a JWT with the `chat` scope) in `X-Cube-Auth-Token` |
 | **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | API key or OAuth access token with the `Bearer` prefix in `Authorization`; SCIM 2.0 endpoints take an API key the same way |
 
@@ -42,7 +42,27 @@ https://{deployment}.{region}.cubecloudapp.dev/cubejs-api
 | --- | --- |
 | [JSON query](/api-reference/data/json-query) | `POST /v1/load` |
 | [SQL query](/api-reference/data/sql-query) | `POST /v1/cubesql` |
-| [Metadata](/api-reference/data/load-metadata) | `GET /v1/meta` |
+| [SQL query parameters](/api-reference/data/sql-query-parameters) | `POST /v1/cubesql/params` |
+| [Load metadata](/api-reference/data/load-metadata) | `GET /v1/meta` |
+| [Generate SQL](/api-reference/data/generate-sql) | `POST /v1/sql` |
+| [Dry run](/api-reference/data/dry-run) | `POST /v1/dry-run` |
+| [Convert query](/api-reference/data/convert-query) | `POST /v1/convert-query` |
+| [Read SQL filters](/api-reference/data/read-sql-filters) | `GET /v1/sql-filters` |
+| [Edit SQL filters](/api-reference/data/edit-sql-filters) | `POST /v1/sql-filters` |
+| [Cancel a query](/api-reference/data/cancel-a-query) | `DELETE /v1/running-query/{requestId}` |
+| [Pre-aggregation jobs](/api-reference/data/pre-aggregation-jobs) | `POST /v1/pre-aggregations/jobs` |
+| [List data sources](/api-reference/data/list-data-sources) | `GET /v1/data-sources` |
+| [List entities](/api-reference/data/list-entities) | `GET /v1/entities` |
+| [Get an entity](/api-reference/data/get-an-entity) | `GET /v1/entities/{name}` |
+| [Get entities](/api-reference/data/get-entities) | `POST /v1/entities/all` |
+| [Export the data model](/api-reference/data/export-the-data-model) | `POST /v1/model-export` |
+| [Readiness check](/api-reference/data/readiness-check) | `GET /readyz` |
+| [Liveness check](/api-reference/data/liveness-check) | `GET /livez` |
+
+The health checks, `/readyz` and `/livez`, have no base path. The endpoints from
+`/v1/data-sources` to `/v1/model-export` make up the
+[Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not in
+Cube Core.
 
 ### Chat API
 

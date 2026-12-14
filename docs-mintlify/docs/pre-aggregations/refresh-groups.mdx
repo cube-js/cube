@@ -330,9 +330,9 @@ current for the group's recorded `watermark`.
 ## See which load queries read
 
 Read the `refreshGroupSnapshots` property of a [build job's
-status](/reference/core-data-apis/rest-api/reference#retrieving-statuses-of-jobs):
-it names the `watermark` and the table that queries read for each partition. A
-[dry run](/reference/core-data-apis/rest-api/reference#triggering-jobs) returns
+status](/api-reference/data/pre-aggregation-jobs):
+it names the `watermark` and the table that queries read for each partition.
+[Triggering jobs with `"dryRun": true`](/api-reference/data/pre-aggregation-jobs) returns
 it without building anything.
 
 ## Keep the group's record without a refresh worker {#keep-the-groups-record-without-a-refresh-worker}
@@ -349,7 +349,7 @@ expiring.
 <Step title="Trigger build jobs">
 More often than every 12 hours (half of `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`, 24
 hours by default), such as every 6 hours, [trigger build
-jobs](/reference/core-data-apis/rest-api/reference#triggering-jobs) for the
+jobs](/api-reference/data/pre-aggregation-jobs) for the
 group's pre-aggregations with `"force": false` in the `selector`. List every
 pre-aggregation of the group: a job rebuilds only the pre-aggregations it
 selects. List every security context your queries use in `contexts` and every
@@ -401,7 +401,7 @@ curl \
 </Step>
 <Step title="Request their statuses">
 [Request the jobs'
-statuses](/reference/core-data-apis/rest-api/reference#retrieving-statuses-of-jobs)
+statuses](/api-reference/data/pre-aggregation-jobs)
 until they're `done`. The first status request that finds a new job `done`
 checks the group in the background. Later requests for the same job don't
 check it again.

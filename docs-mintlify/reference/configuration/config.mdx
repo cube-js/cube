@@ -723,7 +723,7 @@ Takes an object, or a function that returns one for a request context.
 | --- | --- | --- |
 | `continueWaitTimeout` | Seconds a request waits for a query's result before the API answers `Continue wait` and the client asks again. From `1` to `90`: `0` counts as `10`. | `10` |
 | `rollupOnlyMode` | If `true`, a query that no pre-aggregation can serve fails instead of querying the data source. Can't be `true` on an API instance with `CUBEJS_PRE_AGGREGATIONS_BUILDER=true`: Cube rejects the combination, and every query fails with an error. | `CUBEJS_ROLLUP_ONLY`, `false` |
-| `testConnectionTimeout` | Milliseconds Cube waits for a connection test of a data source, as on the [`/readyz`](/reference/core-data-apis/rest-api/reference#readyz) probe. Values below `45000` count as `45000`. Cube passes it only to the drivers it creates from environment variables or from a `driver_factory` result that has only a `type`. | The driver's own timeout, at least `45000` |
+| `testConnectionTimeout` | Milliseconds Cube waits for a connection test of a data source, as on the [`/readyz`](/api-reference/data/readiness-check) probe. Values below `45000` count as `45000`. Cube passes it only to the drivers it creates from environment variables or from a `driver_factory` result that has only a `type`. | The driver's own timeout, at least `45000` |
 | `queryCacheOptions.refreshKeyRenewalThreshold` | Seconds Cube reuses the result of a [`refresh_key`][ref-schema-cube-ref-refresh-key] query before it runs it again. | With `sql` and `every`: the `every` interval. With `every` only: a tenth of it, at most `300`. Otherwise `10`, or `120` for Athena, BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino |
 | `queryCacheOptions.backgroundRenew` | If `true`, every query uses the `stale-while-revalidate` [cache mode][ref-cache-control]: Cube returns the cached result and refreshes it in the background. | `false` |
 | `queryCacheOptions.queueOptions` | The queue that runs queries against the data source. See the queue options below. | |
@@ -1796,9 +1796,9 @@ module.exports = {
 
 ### `base_path`
 
-The path prefix of the [REST (JSON) API](/reference/core-data-apis/rest-api/reference)
+The path prefix of the [REST (JSON) API](/reference/core-data-apis/rest-api)
 and the GraphQL API. The default is `/cubejs-api`, so the
-[`load`](/reference/core-data-apis/rest-api/reference#base_path/v1/load)
+[`load`](/api-reference/data/json-query)
 endpoint is at `/cubejs-api/v1/load`.
 
 <CodeGroup>
@@ -2145,7 +2145,7 @@ environment variable. The option takes precedence.
   [`context_to_pre_aggregation_orchestrator_id`](#context_to_pre_aggregation_orchestrator_id)
   with `CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`, a cleanup doesn't wait for an
   orchestrator that builds pre-aggregations only through the
-  [`/v1/pre-aggregations/jobs`](/reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs)
+  [`/v1/pre-aggregations/jobs`](/api-reference/data/pre-aggregation-jobs)
   endpoint. It can drop the tables that orchestrator built before a query uses
   them.
 - `web_sockets: false` doesn't turn off the WebSocket transport when
