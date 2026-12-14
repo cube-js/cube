@@ -194,6 +194,9 @@ Next, [query the data][ref-query-data].
 
 Inside the container, `localhost` is the container itself, not your computer.
 Enter `host.docker.internal` as the hostname instead, on any operating system.
+The tip next to the credentials form suggests `localhost` and host network mode
+on Linux. With this `docker-compose.yml`, use `host.docker.internal` as
+described below instead.
 
 On Linux, first map `host.docker.internal` to your computer in
 `docker-compose.yml`, then restart Cube Core with `docker compose up -d`:
