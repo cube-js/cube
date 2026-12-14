@@ -11,6 +11,7 @@
 //! transform classifies it; a transform that stamps a single field
 //! uses clone-and-mutate, so new fields flow through untouched.
 
+mod map_compiled_path;
 mod measure_over_reference;
 mod measures_as_state;
 mod multiplied;
