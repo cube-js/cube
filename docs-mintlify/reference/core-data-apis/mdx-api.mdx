@@ -21,8 +21,7 @@ Also requires the Performance M [deployment tier](/admin/account-billing/pricing
 The MDX API lets Excel on Windows query Cube [views][ref-views] in a native
 [PivotTable][link-pivottable], as it would query SQL Server Analysis Services. Use it
 when your analysts work with PivotTables, slicers and other Excel features built on
-Analysis Services connections. The API takes its name from [multidimensional
-expressions][link-mdx] (MDX), the query language Excel sends.
+Analysis Services connections.
 
 For Excel on Mac or on the web, use [Cube for Excel][ref-cube-cloud-for-excel].
 
@@ -41,18 +40,18 @@ Excel lists each public view as an Analysis Services cube. Data model cubes and 
 (`public: false`) don't appear.
 
 1. In Cube, go to **Settings → API credentials** and open the **MDX API** tab. Copy the
-   **XMLA endpoint**, the **Username** and the **Password**.
+   **XMLA endpoint**, and the **Username** and **Password** if the tab shows them.
 
    {/* TODO: screenshot — MDX API tab of Settings → API credentials with the server URL */}
 
 2. In Excel, on the **Data** tab of the ribbon, click **Get Data** and select **From
    Database → From Analysis Services**.
-3. Paste the XMLA endpoint as the **Server name**. If it ends in `?token=…`, remove
-   that part first: while it's there, the MDX API ignores the user name and password
-   you enter. In that case the tab shows no user name or password, so in step 4 enter
-   your Cube email and your [personal Core Data API token][ref-personal-token] instead.
+3. Paste the XMLA endpoint as the **Server name**, without any `?token=…` at its end:
+   while it's there, the MDX API ignores the user name and password you enter.
 4. Under **Log on credentials**, select **Use the following User Name and Password**,
-   enter the user name and password from the **MDX API** tab, and click **Next**.
+   enter the user name and password from the **MDX API** tab, and click **Next**. If
+   the tab doesn't show both, enter your Cube email and your [personal Core Data API
+   token][ref-personal-token] instead (see [Troubleshooting](#the-mdx-api-tab-shows-no-user-name-or-password)).
 5. Select the `multidimensional` database, select the view to analyze, and click
    **Next**, then **Finish**.
 6. In the **Import Data** dialog, select **PivotTable Report** and click **OK**.
@@ -203,7 +202,6 @@ view(`orders_view`, {
 
 Excel displays measure values in the [`format`][ref-measure-format] of each measure:
 `percent` as percentages, `currency` as amounts of money, and `number` as numbers.
-Excel shows other formats without formatting (see [Limitations](#limitations)).
 
 The currency symbol and the separators follow the locale in
 [`CUBE_XMLA_LANGUAGE`][ref-env-xmla-language], which is United States English by
@@ -252,8 +250,9 @@ Sign in with your Cube email and token instead.
 
 The tab hides them when **Token-based authentication in DAX API and MDX API** in
 **Settings → Configuration** is set to anything but **Disabled**. It also hides the
-password when your role can't view secrets. In both cases, sign in with your Cube email
-and your personal Core Data API token (see [Authentication and
+password when your role doesn't have the [**Manage secrets**][ref-manage-secrets]
+permission on the deployment. In both cases, sign in with your Cube email and your
+personal Core Data API token (see [Authentication and
 authorization](#authentication-and-authorization)).
 
 ## Limitations
@@ -272,8 +271,8 @@ authorization](#authentication-and-authorization)).
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-dap]: /docs/data-modeling/data-access-policies
+[ref-manage-secrets]: /admin/users-and-permissions/custom-roles#actions
 [ref-time-dimensions]: /docs/data-modeling/dimensions#time-dimensions
-[link-mdx]: https://learn.microsoft.com/en-us/analysis-services/multidimensional-models/mdx/multidimensional-model-data-access-analysis-services-multidimensional-data?view=asallproducts-allversions#bkmk_querylang
 [link-pivottable]: https://support.microsoft.com/en-us/office/create-a-pivottable-to-analyze-worksheet-data-a9a84538-bfe9-40a9-a8e9-f99134456576
 [ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-folders]: /reference/data-modeling/view#folders
