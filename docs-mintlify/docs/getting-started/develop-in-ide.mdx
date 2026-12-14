@@ -82,21 +82,6 @@ customers to the orders view", and send it. You don't need to start
 development mode first: on the deploy branch, the agent starts development mode
 on a new branch for the change.
 
-The agent edits the files on your branch, checks that the model compiles, and
-runs test queries. Sometimes it also reviews the data model in the background
-and posts the findings in the chat, so you can fix them before you publish.
-When the agent is done, the edited file shows **View changes**, **Reject** and
-**Accept**:
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-light.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
-</Frame>
-
-- **View changes** shows the file's diff in the **Changes** view. **Accept**
-  keeps the edit, and **Reject** restores the file as it was before.
-  **Edited files (N)** lists every file the agent changed, to review them one
-  by one or all at once (see [Semantic Model IDE][ref-ide]).
 - The file you have open goes with your message, shown as a chip above the
   input. Click the chip to leave the file out.
 - To add a file or an image, such as a screenshot of a report, click **+** and
@@ -110,6 +95,22 @@ When the agent is done, the edited file shows **View changes**, **Reject** and
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1b8221c2-5d17-4a87-99e9-9ef4a8abfb25/-/format/auto/-/quality/smart/chat-plus-menu-light.png" alt="Chat input in the IDE with the + menu open, showing Add files or images and Skills, and the microphone and send buttons" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7cf655d1-1b71-471c-a22e-b09686b8c92f/-/format/auto/-/quality/smart/chat-plus-menu-dark.png" alt="Chat input in the IDE with the + menu open, showing Add files or images and Skills, and the microphone and send buttons" />
 </Frame>
+
+The agent edits the files on your branch, checks that the model compiles, and
+runs test queries. Sometimes it also reviews the data model in the background
+and posts the findings in the chat, so you can fix them before you publish.
+When the agent is done, the edited file shows **View changes**, **Reject** and
+**Accept**:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-light.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+</Frame>
+
+**View changes** shows the file's diff in the **Changes** view. **Accept**
+keeps the edit, and **Reject** restores the file as it was before. **Edited
+files (N)** lists every file the agent changed, to review them one by one or
+all at once (see [Semantic Model IDE][ref-ide]).
 
 To add a workbook calculated field to the data model, [promote it from the
 workbook][ref-promote]: Cube opens the IDE with a prompt for the agent that

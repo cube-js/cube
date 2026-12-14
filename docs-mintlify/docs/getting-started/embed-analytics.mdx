@@ -62,8 +62,8 @@ First, get the dashboard ready in its **Share** dialog:
 - Open **Embed** and turn on **Allow signed embedding**. Without it, you can't
   pick the dashboard in the Preview, and sessions from your app can't load it.
 - Share it with **All embed users**, so you can pick it in the Preview.
-  Sessions from your app don't need this share, so remove it once you've
-  checked the preview.
+  Sessions from your app don't need it: generating a session gives the user
+  access to the dashboard. Remove the share once you've checked the preview.
 
 If your app embeds [Creator Mode][ref-creator-mode], a share with **All embed
 users** also lists the dashboard in every embed user's workspace, in every
@@ -114,18 +114,17 @@ with it. A session works only once, so generate a new one each time a user
 opens the embed.
 
 Once the Preview shows what you want, get the code for your app from the same
-form:
-
-- **Integration code** shows a complete example page that requests a session
-  with an API key and loads the embed with it. Create an admin's API key in
-  **Admin → API keys** (see [Get an API key][ref-api-key]), and move the
-  session request to your backend, so the key never reaches the browser.
-- **iframe code** generates a session and shows an iframe that uses it. Use it
-  for a quick test, not in production.
-
-{/* TODO: screenshot — iframe code dialog with the generated iframe and its copy button */}
+form. **Integration code** shows a complete example page that requests a
+session with an API key and loads the embed with it. Create an admin's API key
+in **Admin → API keys** (see [Get an API key][ref-api-key]), and move the
+session request to your backend, so the key never reaches the browser.
 
 {/* TODO: screenshot — Integration code dialog with the example page and the copy button, once the dialog names Admin → API keys */}
+
+**iframe code** generates a session and shows an iframe that uses it. Use it
+for a quick test, not in production.
+
+{/* TODO: screenshot — iframe code dialog with the generated iframe and its copy button */}
 
 For how sessions work, how long they last, and how to sign a user out, see
 [Signed embedding][ref-signed].
