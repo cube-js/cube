@@ -2440,10 +2440,10 @@ input order, so the merge is not necessary.
 
 If set, `CREATE TABLE ... LOCATION` for a table loaded from files returns only after
 every partition of the new table has at most this many chunks, so the first queries
-on the table don't read many unmerged chunks. Streaming tables don't wait. Setting it
-also turns on [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build),
-which is `true` by default, so a new table's partitions split only after all its
-imports finish. It must not be lower than
+on the table don't read many unmerged chunks. Streaming tables don't wait. With it
+set, [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) takes
+effect, so by default a new table's partitions split only after all its imports
+finish. It must not be lower than
 [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold): Cube Store
 fails to start if it is, because compaction would never get a partition below that
 many chunks. Set it on the router and every worker. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
