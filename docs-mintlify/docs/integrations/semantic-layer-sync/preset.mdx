@@ -135,11 +135,12 @@ The synced database connects to the SQL API as the user on the **SQL API** tab
 of **Settings → API credentials**. So every chart in Preset queries Cube as that
 user, whoever builds it. That user has no groups and no user attributes, so the
 only [data access policies][ref-dap] that apply to it are policies with
-`group: "*"` whose conditions don't depend on the user. Grant the members that
-Preset users may query in such a policy: a query to a member that no such policy
-grants is denied and returns no rows. The sync can still publish that member,
-as [Data access policies][ref-sls-dap] describes, so its charts come back
-empty.
+`group: "*"` whose conditions don't depend on the user. Cube checks access
+only on cubes and views that have access policies, so the others need nothing.
+In each one that has policies, grant the members that Preset users may query in
+such a policy. A query to a member that no such policy grants is denied and
+returns no rows. The sync can still publish that member, as
+[Data access policies][ref-sls-dap] describes, so its charts come back empty.
 
 {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
 
