@@ -2483,6 +2483,12 @@ cubes:
       { logger: testLogger, schemaVersion: () => 'other' }
     );
     expect(await otherSchemaVersion.dataModelHash()).not.toBe(await modelCompilerApi.dataModelHash());
+
+    // Another app can compile the same files into tables in another schema, which its own passes must touch
+    for (const schemas of [{ preAggregationsSchema: 'other_app' }, { cubeStorePreAggregationsSchema: 'other_app' }]) {
+      const otherApp = new CompilerApi(repositoryWithPreAggregations, async () => 'postgres', { logger: testLogger, ...schemas });
+      expect(await otherApp.dataModelHash()).not.toBe(await modelCompilerApi.dataModelHash());
+    }
     // A compile keeps its own version's hash when a recompile for a newer version starts before it finishes
     let schemaVersion = 'first';
     const switching = new CompilerApi(

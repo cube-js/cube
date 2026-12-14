@@ -1658,8 +1658,9 @@ export class CompilerApi {
   }
 
   /**
-   * Hash of the schema version and the data model files, read once per compile. Unlike `compilerId`, random
-   * for each compile, it stays the same across recompiles, restarts and processes serving the same model.
+   * Hash of the schema version, the data model files, read once per compile, and the schemas the pre-aggregation
+   * tables are in. Unlike `compilerId`, random for each compile, it stays the same across recompiles, restarts and
+   * processes serving the same model, and differs for apps that compile the same files into other tables.
    */
   public async dataModelHash(options: { requestId?: string } = {}): Promise<string> {
     const compilers = await this.getCompilers(options);
@@ -1667,7 +1668,12 @@ export class CompilerApi {
     let hash = this.dataModelHashes.get(compilers);
     if (!hash) {
       hash = this.repository.dataSchemaFiles()
-        .then(files => crypto.createHash('md5').update(JSON.stringify({ compilerVersion, files })).digest('hex'))
+        .then(files => crypto.createHash('md5').update(JSON.stringify({
+          compilerVersion,
+          files,
+          preAggregationsSchema: this.preAggregationsSchema,
+          cubeStorePreAggregationsSchema: this.cubeStorePreAggregationsSchema,
+        })).digest('hex'))
         .catch(e => {
           this.dataModelHashes.delete(compilers);
           throw e;
