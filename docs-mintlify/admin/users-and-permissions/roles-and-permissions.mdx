@@ -13,8 +13,9 @@ A role decides what a user can do in Cube. Cube has four built-in roles:
 | **Viewer** | Business users who read dashboards and ask the agent questions. |
 
 You give users a role when you [invite or edit them][ref-manage-users], through
-a [user group][ref-groups-roles], or through your identity provider when
-[SAML or SCIM][ref-sso-roles] creates the user. When no built-in role fits,
+a [user group][ref-groups-roles], or through your identity provider: SAML gives
+a role to the users it creates, and SCIM also when it adds a user to a mapped
+group (see [SAML and SCIM][ref-sso-roles]). When no built-in role fits,
 create a [custom role][ref-custom-roles] with exactly the permissions a user
 needs. Custom roles are available on the [Enterprise plan](https://cube.dev/pricing).
 
@@ -67,9 +68,10 @@ embedded dashboards too.
   />
 </Frame>
 
-**For some users:** [assign them a custom role][ref-assign-custom-role] that
-grants what they need without the **Download data** permission, and take away
-their built-in role, which grants it. For many users at once, see [Replacing a
+**For some users:** on the [Enterprise plan](https://cube.dev/pricing),
+[assign them a custom role][ref-assign-custom-role] that grants what they need
+without the **Download data** permission, and take away their built-in role,
+which grants it. For many users at once, see [Replacing a
 built-in role](#replacing-a-built-in-role). The **Download data** permission
 doesn't apply to admins: they can download unless **Allow data downloads** is
 off. In an embedded dashboard, the [`allowExport`][ref-embed-export] parameter
@@ -117,7 +119,9 @@ as well as `-3`: both IDs work with the calls below.
 
 Roles add up, so giving a user a custom role doesn't take away what their
 built-in role grants. To move many users from Explorer to a custom role with a
-script, assign the custom role first, then remove Explorer:
+script, assign the custom role first, then remove Explorer. Find the custom
+role's ID with `cube roles list`, and `USER_ID` as described in
+[Users][ref-cli-users]:
 
 <Tabs>
   <Tab title="CLI">
@@ -198,3 +202,4 @@ specific deployments gets `403`.
 [ref-api-user-roles]: /api-reference/users-admin/list-a-users-roles
 [ref-api-update-user]: /api-reference/users-admin/update-user
 [ref-cli]: /reference/cli/users-and-access#roles
+[ref-cli-users]: /reference/cli/users-and-access#users

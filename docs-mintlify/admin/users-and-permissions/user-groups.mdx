@@ -17,7 +17,9 @@ manage access for a team once instead of for each user:
 
 1. Go to **Admin → Groups**.
 2. Click **Create group**.
-3. Enter the group's **Name** and, optionally, a **Description**.
+3. Enter the group's **Name** and, optionally, a **Description**. `Admin`,
+   `Developer`, `Guest`, `None`, `All` and names that start with `system:` are
+   reserved.
 4. Click **Create**.
 
 <Frame>
@@ -37,8 +39,6 @@ You can't change a group's name later, and access policies refer to the group
 by its name. To rename a group, create one with the new name, move the members
 to it, and give it the old group's roles. Then point the access policies,
 shares, deliveries and agent rules that use the old group at the new one.
-`Admin`, `Developer`, `Guest`, `None`, `All` and names that start with
-`system:` are reserved.
 
 The new group has no members. Add them, and edit its **Description**, on the
 group's page. Cube saves the description when you leave the field.

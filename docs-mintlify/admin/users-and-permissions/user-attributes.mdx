@@ -94,7 +94,8 @@ use the API:
 cube attributes values get USER_ID
 ```
 
-See [`attributes values get`][ref-cli-values-get].
+See [`attributes values get`][ref-cli-values-get], and [Users][ref-cli-users]
+for where to find `USER_ID`.
 
   </Tab>
   <Tab title="API">
@@ -146,6 +147,7 @@ To edit an attribute from a script:
 cube attributes update ATTRIBUTE_ID --default-value "San Diego"
 ```
 
+`ATTRIBUTE_ID` is the ID that `cube attributes list` shows for the attribute.
 See [`attributes update`][ref-cli-update].
 
   </Tab>
@@ -212,6 +214,7 @@ Angeles orders. See [Row-level security][ref-rls] for more examples.
 [ref-cli-create]: /reference/cli/users-and-access#attributes-create
 [ref-cli-values-get]: /reference/cli/users-and-access#attributes-values-get
 [ref-cli-update]: /reference/cli/users-and-access#attributes-update
+[ref-cli-users]: /reference/cli/users-and-access#users
 [ref-api-create]: /api-reference/user-attributes/create-user-attribute
 [ref-api-update]: /api-reference/user-attributes/update-user-attribute
 [ref-api-upsert]: /api-reference/user-attribute-values/upsert-user-attribute-value
