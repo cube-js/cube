@@ -1214,31 +1214,55 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     });
   }
 
-  // A cube joined by name is joined once per join tree, whatever path reaches it,
-  // so two paths from one root reaching it would silently read the same rows.
+  // A cube joined by name is joined once per join tree, along one edge, so paths that
+  // join it from different cubes would read the same rows unless no tree can hold both.
   protected reportConflictingJoinPaths(view: CubeDefinition, plainJoinPaths: string[][], errorReporter: ErrorReporter) {
-    const routes = new Map<string, string>();
+    const seen = new Map<string, string[][]>();
     const reported = new Set<string>();
 
     for (const path of plainJoinPaths) {
       for (let i = 1; i < path.length; i++) {
         const cubeName = path[i];
-        const key = `${path[0]}.${cubeName}`;
-        const route = path.slice(0, i + 1).join('.');
-        const known = routes.get(key);
-        if (known === undefined) {
-          routes.set(key, route);
-        } else if (known !== route && !reported.has(key)) {
-          reported.add(key);
+        const route = path.slice(0, i + 1);
+        const routes = seen.get(cubeName) ?? [];
+        const conflict = routes.find(known => known[known.length - 2] !== path[i - 1] &&
+          (known[0] === path[0] || this.joinsReach(known[0], path[0]) || this.joinsReach(path[0], known[0])));
+
+        if (conflict && !reported.has(cubeName)) {
+          reported.add(cubeName);
           errorReporter.error(
-            `View '${view.name}' reaches cube '${cubeName}' through two join paths: '${known}' and '${route}'. ` +
+            `View '${view.name}' reaches cube '${cubeName}' through two join paths: '${conflict.join('.')}' and '${route.join('.')}'. ` +
             'A cube is joined only once per query, so both paths would read the same rows. ' +
             `Join '${cubeName}' under a distinct join alias on each path, ` +
             'or set CUBEJS_VALIDATE_VIEW_JOIN_PATHS=false to turn this check off.'
           );
         }
+        routes.push(route);
+        seen.set(cubeName, routes);
       }
     }
+  }
+
+  // Whether `to` can be joined into a tree rooted at `from` through joins without an alias.
+  protected joinsReach(from: string, to: string): boolean {
+    const visited = new Set<string>([from]);
+    const queue = [from];
+
+    while (queue.length) {
+      const joins = this.symbols[queue.shift()!]?.cubeObj?.()?.joins;
+
+      for (const join of Array.isArray(joins) ? joins : []) {
+        if (join.alias || visited.has(join.name)) {
+          continue;
+        }
+        if (join.name === to) {
+          return true;
+        }
+        visited.add(join.name);
+        queue.push(join.name);
+      }
+    }
+    return false;
   }
 
   // `type` is any member collection key; the collections are written without knowing their member shape.

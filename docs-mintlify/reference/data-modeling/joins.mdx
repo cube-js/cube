@@ -353,9 +353,10 @@ A primary key dimension isn't [public][ref-dimension-public] unless you set
 - A query joins each cube once. If it reaches the same cube through different
   join paths, e.g., `a.b.c.name` and `a.d.c.name`, all members of that cube
   read it through one of the paths, and some values are wrong. This also
-  applies when the paths are spelled out in member `sql` or in the `join_path`
-  of a [view][ref-views]. To join the cube once per path, give the joins an
-  [`alias`](#alias), and reference the cube's members through it.
+  applies when the paths are spelled out in member `sql`; a [view][ref-views]
+  whose `join_path` entries do this fails to compile. To join the cube once
+  per path, give the joins an [`alias`](#alias), and reference the cube's
+  members through it.
 - [Pre-aggregations][ref-pre-aggregations] defined in a joined cube don't
   serve queries that reach it through an alias, and a `rollup_join` can't
   reference a member through an alias.

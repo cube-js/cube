@@ -186,9 +186,28 @@ describe('View join paths that reach the same cube', () => {
     )).compile();
   });
 
-  it('allows paths from different roots to reach the same cube', async () => {
-    await prepareYamlCompiler(cubes(plainPlanJoin) + view(
+  it('rejects a path from a root that the other path\'s root joins', async () => {
+    const message = await compileError(cubes(plainPlanJoin) + view(
       currentPlan,
+      include('liability_party_primary.sponsor_plan', 'primary'),
+    ));
+
+    expect(message).toContain(
+      'View \'accounts_view\' reaches cube \'sponsor_plan\' through two join paths: ' +
+      '\'accounts.liability_party_current.sponsor_plan\' and \'liability_party_primary.sponsor_plan\''
+    );
+  });
+
+  it('allows a path from a joined root that follows the same join', async () => {
+    await prepareYamlCompiler(cubes(plainPlanJoin) + view(
+      include('accounts.liability_party_primary', 'party', 'id'),
+      include('liability_party_primary.sponsor_plan', 'primary'),
+    )).compile();
+  });
+
+  it('allows paths from roots that no join tree can hold together', async () => {
+    await prepareYamlCompiler(cubes(plainPlanJoin) + view(
+      include('liability_party_current.sponsor_plan', 'current'),
       include('liability_party_primary.sponsor_plan', 'primary'),
     )).compile();
   });

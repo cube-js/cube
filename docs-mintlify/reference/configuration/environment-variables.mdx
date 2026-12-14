@@ -689,9 +689,10 @@ from the number of CPU cores: one fewer than the cores, and with
 ### `CUBEJS_VALIDATE_VIEW_JOIN_PATHS`
 
 If `true`, a [view][ref-view-join-path] that reaches one cube by two join paths
-from the same root, such as `orders.users` and `orders.products.users`, fails to compile: a query
-that uses members from both paths would read the cube along one path only. Set
-it to `false` to compile such views, e.g., while you move them to join aliases.
+that one query could join together, such as `orders.users` and
+`orders.products.users`, fails to compile: a query that uses members from both
+paths would read the cube along one path only. Set it to `false` to compile such
+views, e.g., while you move them to join aliases.
 
 | Possible values | Default |
 | --------------- | ------- |

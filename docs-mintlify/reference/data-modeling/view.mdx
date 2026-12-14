@@ -559,9 +559,14 @@ The path from the view's root cube to the cube, in dot notation:
 `base_orders` above. A path follows joins by the name of the joined cube, or by
 the join's [alias][ref-join-alias].
 
-To reach one cube by two paths from the same root, such as `orders.users` and
-`orders.products.users`, give the join on one path an alias and use it in that
-path, such as `orders.products.owner` (see [Limitations](#limitations)).
+A view can't reach one cube by two paths that one query could join together,
+such as `orders.users` and `orders.products.users`: the query would join the
+cube once and read it along one path only. Such a view fails to compile. Give
+the join on one path an alias and use it in that path, such as
+`orders.products.owner`. With
+[`CUBEJS_VALIDATE_VIEW_JOIN_PATHS`][ref-env-validate-join-paths] set to
+`false`, the view compiles, and queries that use members from both paths
+return wrong values.
 
 #### `prefix`
 
@@ -1412,13 +1417,6 @@ roles and groups can see which members and rows of the view.
 
 ## Limitations
 
-- A view can't reach one cube by two join paths from the same root, such as `orders.users` and
-  `orders.products.users`: a query that uses members from both paths would read
-  the cube along one path only. The data model fails to compile with an error
-  that names both paths. Give the join on one path an alias, see
-  [`join_path`](#join_path). Set
-  [`CUBEJS_VALIDATE_VIEW_JOIN_PATHS`][ref-env-validate-join-paths] to `false` to
-  compile such views as before.
 - A `time` [shared view dimension](#shared) doesn't carry over granularities
   defined with `sql`, such as those of a [calendar cube][ref-calendar-cubes]. A
   query by such a granularity, such as `month`, gets the default one, with no
