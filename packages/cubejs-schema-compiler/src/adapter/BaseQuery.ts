@@ -126,6 +126,12 @@ export type QueryFrom = {
 // Marks a subquery's options, which come from a query that checked them. A symbol, so no request sets it
 const SUB_QUERY_OPTIONS = Symbol('subQueryOptions');
 
+export type SubQueryMemberAccesses = {
+  dimension: string;
+  accesses: { name: string; viaView: boolean }[];
+  nested: string[];
+};
+
 export type BaseQueryOptions = {
   measures?: any[];
   dimensions?: any[];
@@ -4250,21 +4256,22 @@ export class BaseQuery {
    * The members read by the sub-query of each `sub_query` dimension the query
    * reaches, nested ones included. The sub-query reads them apart from the
    * query, so access policies are applied to each sub-query on its own.
+   * `nested` lists the sub-query dimensions computed inside the dimension's own
+   * sub-query, which a restriction on any of them affects as well.
    */
-  public collectSubQueryMemberAccesses(): { dimension: string; accesses: { name: string; viaView: boolean }[] }[] {
-    return this.subQueryMemberAccesses(this.collectAllMemberAccesses(), false, new Set());
+  public collectSubQueryMemberAccesses(): SubQueryMemberAccesses[] {
+    return this.subQueryMemberAccesses(this.collectAllMemberAccesses(), false, []);
   }
 
   protected subQueryMemberAccesses(
     accesses: { name: string; viaView: boolean }[],
     parentViaView: boolean,
-    seen: Set<string>,
-  ): { dimension: string; accesses: { name: string; viaView: boolean }[] }[] {
-    const result: { dimension: string; accesses: { name: string; viaView: boolean }[] }[] = [];
+    path: string[],
+  ): SubQueryMemberAccesses[] {
+    const result: SubQueryMemberAccesses[] = [];
 
     for (const dimension of this.subQueryDimensions) {
-      if (!seen.has(dimension)) {
-        seen.add(dimension);
+      if (!path.includes(dimension)) {
         // A view grants the members its own members are built from
         const reads = accesses.filter(access => access.name === dimension);
         const viaView = parentViaView || (reads.length > 0 && reads.every(access => access.viaView));
@@ -4272,13 +4279,15 @@ export class BaseQuery {
         // The sub-query groups by the primary key only to be joined back by it
         const joinKeys = new Set(this.primaryKeyNames(cubeName));
         const subQueryAccesses = subQuery.collectAllMemberAccesses();
+        const nested = subQuery.subQueryMemberAccesses(subQueryAccesses, viaView, path.concat(dimension));
         result.push({
           dimension,
           accesses: subQueryAccesses
             .filter(access => !joinKeys.has(access.name))
             .map(access => ({ name: access.name, viaView: access.viaView || viaView })),
+          nested: R.uniq(nested.map(n => n.dimension)),
         });
-        result.push(...subQuery.subQueryMemberAccesses(subQueryAccesses, viaView, seen));
+        result.push(...nested);
       }
     }
     return result;
@@ -4286,11 +4295,18 @@ export class BaseQuery {
 
   /**
    * A rollup stores a sub-query dimension computed over all rows, so it can't
-   * serve one whose sub-query has to apply a filter of its own.
+   * serve one whose sub-query, or a sub-query nested in it, has to apply a
+   * filter of its own.
    */
-  public readsFilteredSubQueryDimension(): boolean {
+  public readsFilteredSubQueryDimension(path: string[] = []): boolean {
     const filtered = new Set((this.options.subQueryFilters || []).map(f => f.dimension));
-    return filtered.size > 0 && this.subQueryDimensions.some(d => filtered.has(d));
+    if (filtered.size === 0) {
+      return false;
+    }
+    return this.subQueryDimensions.some(d => filtered.has(d) || (
+      !path.includes(d) &&
+      this.subQueryDescription(d).subQuery.readsFilteredSubQueryDimension(path.concat(d))
+    ));
   }
 
   protected collectAllMemberValues<T>(collect: (fn: () => void) => T[], cacheKey: string, includeJoins = true): T[] {

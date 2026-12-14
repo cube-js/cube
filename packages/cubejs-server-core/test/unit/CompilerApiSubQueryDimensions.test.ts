@@ -284,6 +284,56 @@ describe.each([
     expect(subQuerySql(sql[0], 'products_total_sales_subquery')).toMatch(/tenant_id\s*=\s*\$1/);
   });
 
+  test('masks a sub-query dimension over a masked nested sub-query', async () => {
+    const { query, denied } = await applyRls({ dimensions: ['categories.name', 'categories.total_sales'] }, ['masked_user']);
+    expect(denied).toBe(false);
+    expect((query.maskedMembers || []).map(m => m.member).sort())
+      .toEqual(['categories.total_sales', 'products.total_sales']);
+
+    if (nativeSqlPlanner === 'false') {
+      const { sql } = await compilerApi.getSql(query);
+      expect(sql[0]).toMatch(/NULL "categories__total_sales"/);
+    }
+  });
+
+  test('a rollup storing a dimension over a filtered nested sub-query is not used', async () => {
+    const withRollup = model.replace(`      - name: total_sales
+        sql: "{products.sales_of_products}"
+        type: number
+        sub_query: true
+`, `      - name: total_sales
+        sql: "{products.sales_of_products}"
+        type: number
+        sub_query: true
+    pre_aggregations:
+      - name: by_sales
+        dimensions:
+          - name
+          - total_sales
+`);
+    expect(withRollup).not.toEqual(model);
+    await compilerApi.dispose();
+    compilerApi = new CompilerApi({
+      localPath: () => '/mock/path',
+      dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: withRollup }]),
+    }, dbType, {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async ({ securityContext }: any) => securityContext.groups,
+    });
+    const members = { dimensions: ['categories.name', 'categories.total_sales'] };
+
+    // Tesseract doesn't plan a sub-query dimension over a measure of another one
+    if (nativeSqlPlanner === 'false') {
+      const admin = await applyRls(members, ['admin']);
+      expect((await compilerApi.getSql(admin.query)).sql[0]).toContain('categories_by_sales');
+
+      const tenant = await applyRls(members);
+      const { sql } = await compilerApi.getSql(tenant.query);
+      expect(sql[0]).not.toContain('categories_by_sales');
+      expect(subQuerySql(sql[0], 'products_total_sales_subquery')).toMatch(/tenant_id\s*=\s*\$1/);
+    }
+  });
+
   test('denies a nested sub-query over a cube no policy grants', async () => {
     const { denied } = await applyRls({ dimensions: ['categories.name', 'categories.total_sales'] }, ['nobody']);
     expect(denied).toBe(true);

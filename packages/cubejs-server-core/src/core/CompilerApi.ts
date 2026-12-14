@@ -752,12 +752,22 @@ export class CompilerApi {
       }
       const filter = subQuery.rlsConstraints.length > 0 ?
         this.removeEmptyFilters({ and: subQuery.rlsConstraints }) : null;
-      if (filter) {
+      const filterKey = JSON.stringify(filter);
+      if (filter && !subQueryFilters.some(f => f.dimension === dimension && JSON.stringify(f.filter) === filterKey)) {
         subQueryFilters.push({ dimension, filter });
       }
       // The sub-query aggregates the masked member, so the mask can't be
       // rendered per row: the dimension is masked as a whole
       if (subQuery.maskedMembersSet.size > 0) {
+        maskedMembersSet.add(dimension);
+        delete memberMaskFiltersMap[dimension];
+      }
+    }
+    // A sub-query computed inside another one isn't masked there, so the mask
+    // is carried up to every dimension whose sub-query contains it
+
+    for (const { dimension, nested } of subQueryAccesses) {
+      if (nested.some(d => maskedMembersSet.has(d))) {
         maskedMembersSet.add(dimension);
         delete memberMaskFiltersMap[dimension];
       }
