@@ -564,16 +564,18 @@ cube(`order_facts`, {
 
 <Warning>
 
-Refresh groups are currently in preview, and their parameters may change.
-Reach out to the [Cube support team](/admin/account-billing/support) to
-activate them for your account.
+Refresh groups are currently in preview, and their data model parameters and
+behavior may still change. Reach out to the [Cube support
+team](/admin/account-billing/support) to activate this feature for your
+account.
 
 </Warning>
 
-Groups of pre-aggregations that queries read at a consistent state. Once every
-partition of a group is built for the same `watermark` value, a query doesn't
-mix tables built for different values. See
-[Refresh groups](/docs/pre-aggregations/refresh-groups)
+Groups of pre-aggregations that move to a new load together, so a dashboard
+never shows rollups from different loads. Queries read a group's tables as they
+were for one `watermark` value. They switch to a new value once every partition
+of the group is [current for](/docs/pre-aggregations/refresh-groups) it. See
+[When queries read the latest tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)
 for the exceptions.
 
 A cube joins a group with its [`refresh_group`](#refresh_group) parameter. A
@@ -584,12 +586,17 @@ defines the group can join it: the group's `watermark` query runs in that data
 source.
 
 Each group has a `name` and a `watermark`. The `name` is an identifier unique
-within the cube, and can't be `then`, `toJSON`, `toString`, `valueOf` or
-`_objectWithResolvedProperties`. The watermark's `sql` returns how far the
+within the cube (see [Limitations](#limitations) for the names it can't
+take). The watermark's `sql` returns how far the
 source data has got, such as the time of the last finished load. Give it a
 default with `COALESCE`, as in the example below, for when there's no load yet
 (see [Set up a refresh group](/docs/pre-aggregations/refresh-groups#set-up-a-refresh-group)
 for what the default costs).
+
+A cube that [extends](#extends) another inherits its groups, and a group it
+defines with the same name replaces the inherited one. The inherited groups
+belong to the extending cube: if `orders_eu` extends `orders`, its
+pre-aggregations join `orders_eu.nightly_load`, not `orders.nightly_load`.
 
 `watermark.every` is an optional [interval](#interval) that sets how often the
 `watermark` query runs; a cron string and `timezone` aren't accepted. Without
@@ -664,9 +671,10 @@ cube(`orders`, {
 
 <Warning>
 
-Refresh groups are currently in preview, and their parameters may change.
-Reach out to the [Cube support team](/admin/account-billing/support) to
-activate them for your account.
+Refresh groups are currently in preview, and their data model parameters and
+behavior may still change. Reach out to the [Cube support
+team](/admin/account-billing/support) to activate this feature for your
+account.
 
 </Warning>
 
@@ -683,6 +691,53 @@ to `false`. A pre-aggregation of the cube that sets its own
 The cube's SQL can read a group's watermark with [`WATERMARKS`][ref-watermarks]. A
 cube whose pre-aggregations join a group only through their own `refresh_group`
 can't read its watermark.
+
+In this example, the `returns` cube joins the `nightly_load` group of the
+`orders` cube and its own `refunds_sync` group. Its pre-aggregations join both
+groups. Queries read them at a consistent state only while both groups record
+the same tables for them; otherwise, queries read their latest tables:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: returns
+    sql_table: lake.returns
+    refresh_group:
+      - orders.nightly_load
+      - refunds_sync
+    # ...
+
+    refresh_groups:
+      - name: refunds_sync
+        watermark:
+          sql: >
+            SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
+            AS varchar) FROM refund_syncs
+```
+
+```javascript title="JavaScript"
+cube(`returns`, {
+  sql_table: `lake.returns`,
+  refresh_group: [`orders.nightly_load`, `refunds_sync`],
+  // ...
+
+  refresh_groups: [
+    {
+      name: `refunds_sync`,
+      watermark: {
+        sql: `SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
+          AS varchar) FROM refund_syncs`
+      }
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+See [Refresh groups](/docs/pre-aggregations/refresh-groups) for how to set up
+a group and what queries read while it refreshes.
 
 ### `calendar`
 
@@ -822,6 +877,9 @@ of people can query.
   `refresh_key`, `refresh_group` and `member_sets` to the cubes that extend it
   only when they're written in camelCase. Write them in camelCase (`sqlTable`)
   in such a cube, or set them in each cube that extends it.
+- A refresh group can't be named `then`, `toJSON`, `toString`, `valueOf` or
+  `_objectWithResolvedProperties`: the data model fails to compile. Use another
+  name.
 
 [ref-cubes]: /docs/data-modeling/cubes
 [ref-views]: /docs/data-modeling/views
