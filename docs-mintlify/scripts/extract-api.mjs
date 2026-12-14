@@ -537,12 +537,6 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "omit them and the dashboard's published defaults apply, or the draft's for a `workbookId` export"],
     ['/api/v1/email', 'post', /Your\s+email\s+permissions\s+determine\s+who\s+you\s+can\s+send\s+to\./,
       'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
-    // Deletion cascades from a thread root to its replies, so a deleted comment never comes back.
-    ['/api/v1/embed/dashboard/{publicId}/comments', 'get', /A comment whose author deleted it is returned with an empty `body` and `removedAt` set, so a thread keeps its shape and the\s+surviving replies stay readable\./,
-      "Deleted comments aren't returned: deleting a reply removes it from its thread's `replies`, and deleting a thread root removes the whole thread."],
-    ['/api/v1/embed/dashboard/{publicId}/comments/{commentId}/resolve', 'post', /\s*A thread whose root was deleted while replies survive is still resolvable, or it would sit in the\s+unresolved list forever\./, ''],
-    // Threads are listed by when they started, so the marker a deleted reply re-derives doesn't move them.
-    ['/api/v1/embed/dashboard/{publicId}/comments/{commentId}', 'delete', /\s*Deleting\s+a\s+reply\s+re-derives\s+its\s+thread's\s+last-activity\s+marker,\s+so\s+the\s+thread\s+does\s+not\s+keep\s+its\s+position\s+on\s+the\s+strength\s+of\s+a\s+message\s+that\s+is\s+gone\./, ''],
     // Without `embedTenantName`, a session uses the default embed tenant, which takes tenant groups too.
     ['/api/v1/embed/generate-session', 'post', /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`;/, 'Requires `creatorMode: true`;'],
     // An enabled staging environment still suspends when idle.
@@ -647,10 +641,6 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['/api/v1/embed/dashboard/{publicId}/comments', 'get', 'resolvedOnly', '`true` returns only resolved threads. Takes precedence over `includeResolved`.'],
     ['/api/v1/embed/dashboard/{publicId}/comments/mentionable-users', 'get', 'search', 'Case-insensitive match on the username or email.'],
   ];
-  // Operations specced as `200` that return `204 No Content`.
-  const NO_CONTENT_OPS = [
-    ['/api/v1/embed/dashboard/{publicId}/comments/{commentId}', 'delete', 'Comment deleted.'],
-  ];
   const norm = (s) => s.replace(/\s+/g, ' ');
   const addText = (node, text, where, sep = ' ') => {
     // A nullable field keeps its description on the non-null `oneOf` branch until it is hoisted.
@@ -688,15 +678,6 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       process.exit(1);
     }
     addText(param, text, `PARAM_DESCRIBE ${m.toUpperCase()} ${p} ${name}`);
-  }
-  for (const [p, m, description] of NO_CONTENT_OPS) {
-    const op = src.paths[p]?.[m];
-    if (!op?.responses?.['200'] || op.responses['204']) {
-      console.error(`Aborting: NO_CONTENT_OPS ${m.toUpperCase()} ${p} has no 200 or already has a 204 (fixed upstream?)`);
-      process.exit(1);
-    }
-    delete op.responses['200'];
-    op.responses['204'] = { description };
   }
   // The same refused Scheduled operations, past their prose. Their request fields and
   // success responses describe the old behaviour (`true` resumes, the created task...),
