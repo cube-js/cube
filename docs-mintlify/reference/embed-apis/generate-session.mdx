@@ -30,8 +30,9 @@ the request is rejected with `403 Forbidden`.
 
 Call [Generate an embed session][ref-api-generate-session] from your server with the
 `deploymentId` and the user's `externalId`, a stable ID of the user in your application.
-The first session for an `externalId` creates an embed user, and later sessions update
-it. To embed content with an existing Cube user's own groups, attributes and permissions
+The deployment ID is the number in the deployment's URL, such as `32` in
+`https://your-account.cubecloud.dev/d/32`. The first session for an `externalId`
+creates an embed user, and later sessions update it. To embed content with an existing Cube user's own groups, attributes and permissions
 instead, pass their username as `internalId`. The request then fails with `400` if it
 also passes `securityContext`, `userProfile` or `embedTenantProfile`, or a non-empty
 `groups`, `tenantGroups`, `tenantGroupDefinitions` or `userAttributes`.

@@ -680,7 +680,9 @@ error. If you sent neither, pass the zone the agent fell back to:
   default time zone, as the agent's queries did.
 
 `DEPLOYMENT_URL` is in the deployment's **Settings → API credentials**, e.g.
-`https://{deployment}.{region}.cubecloudapp.dev`.
+`https://{deployment}.{region}.cubecloudapp.dev`. `DEPLOYMENT_ID` is the number
+in the deployment's Cube URL, such as `32` in
+`https://your-account.cubecloud.dev/d/32`.
 
 <Tabs>
 <Tab title="Cube token authentication">
@@ -735,7 +737,7 @@ POST `sqlQuery` to `{DEPLOYMENT_URL}/cubejs-api/v1/cubesql` with
 ```javascript
 const CUBE_URL = 'https://{accountName}.cubecloud.dev';
 const DEPLOYMENT_URL = 'https://{deployment}.{region}.cubecloudapp.dev';
-const DEPLOYMENT_ID = 1;
+const DEPLOYMENT_ID = 32;
 
 async function postJson(url, body, headers = {}) {
   const response = await fetch(url, {
