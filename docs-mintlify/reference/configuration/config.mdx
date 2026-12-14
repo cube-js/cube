@@ -1,36 +1,69 @@
 ---
 title: Configuration options
-description: "Configure Cube in cube.py or cube.js: data model compilation, multitenancy, caching, pre-aggregations and APIs."
+description: "Set Cube's options in cube.py or cube.js: connect tenants to their own data sources, verify tokens, rewrite queries, refresh pre-aggregations, and configure the APIs and the server."
 ---
 
-<Info>
+The configuration file sets Cube's options in code, including the ones that
+environment variables can't express, such as functions that run on each
+request. You can use it to
+connect each tenant to its own data source, check custom tokens, rewrite
+queries for row-level security, or refresh pre-aggregations per tenant.
 
-Note that configuration options follow the [snake case][link-snake-case]
-convention in Python (`base_path`) and the [camel case][link-camel-case] convention in
-JavaScript (`basePath`).
+Put `cube.py` (Python) or `cube.js` (JavaScript) in the root of the project,
+next to the `model` folder. If both are there, Cube loads `cube.py`.
 
-</Info>
+In `cube.py`, set an option on the `config` object, or decorate a function with
+`@config('<option>')`. In `cube.js`, export an object. Option names are in
+[snake case][link-snake-case] in Python (`base_path`) and in
+[camel case][link-camel-case] in JavaScript (`basePath`). Keys of the objects
+that options take or return, such as `orchestrator_options` or `jwt`, are in
+camel case in both languages. The exceptions are the `security_context` field
+that [`check_auth`](#check_auth) returns and the tool-specific keys of a
+[`semantic_layer_sync`](#semantic_layer_sync) config, which its page lists.
 
-<Warning>
+<CodeGroup>
 
-A `cube.ts` configuration file is no longer supported — use `cube.js` or
-`cube.py` instead. A server that finds only `cube.ts` fails to start with
-`Configuration in cube.ts is no longer supported`.
+```python title="Python"
+from cube import config
 
-</Warning>
+config.base_path = '/cube-api'
 
-Every configuration option that is a function (e.g., `query_rewrite`)
-can be defined as either synchronous or asynchronous. Cube will await for
-the completion of asynchronous functions.
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
+```
 
-Keep functions that run on each request fast: cache what you can and compute
-outside them.
+```javascript title="JavaScript"
+module.exports = {
+  basePath: '/cube-api',
+
+  contextToAppId: ({ securityContext }) => {
+    return `CUBE_APP_${securityContext.tenant_id}`
+  }
+}
+```
+
+</CodeGroup>
+
+`cube.js` can also be an ES module that loads packages with `import` and exports
+the configuration with `export default`.
+
+A function option can be synchronous or asynchronous: Cube awaits it. The
+exception is [`dialectFactory`](#dialectfactory), which must return the class
+synchronously. Keep the
+functions that run on each request fast: compute what you can outside them, and
+cache the rest.
+
+Some options exist only in `cube.js`. Their headings use the JavaScript name.
+
+`cube.ts` isn't supported: a server that finds only `cube.ts` fails to start.
 
 ## Data model
 
 ### `schema_path`
 
-Path to data model files.
+The folder with the data model files, relative to the project root. The default
+is `model`.
 
 <CodeGroup>
 
@@ -48,41 +81,102 @@ module.exports = {
 
 </CodeGroup>
 
-This configuration option can also be set using the [`CUBEJS_SCHEMA_PATH`](/reference/configuration/environment-variables#cubejs_schema_path)
-environment variable. The default value is `model`.
+You can also set it with the
+[`CUBEJS_SCHEMA_PATH`](/reference/configuration/environment-variables#cubejs_schema_path)
+environment variable. The option takes precedence. To load a different data model
+for each tenant, use [`repository_factory`][self-repofactory].
 
-Use [`repository_factory`][self-repofactory] for [multitenancy][ref-multitenancy]
-or when a more flexible setup is needed.
+### `repository_factory`
+
+A function that returns the data model files for a request context. You can use
+it to give each tenant its own data model, or to load data model files from an
+API or a remote storage. See [multitenancy][ref-multitenancy].
+
+By default, Cube reads the files from [`schema_path`](#schema_path). Cube calls
+the function once per [app id][self-opts-ctx-to-appid], when it compiles that
+app's data model. So a per-tenant factory, like the one below, requires
+[`context_to_app_id`][self-opts-ctx-to-appid]. Without it, all tenants get the
+data model of the tenant whose request compiled it first.
+
+The `file_repository` helper in Python and the `FileRepository` class in
+JavaScript read the files from a folder:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config, file_repository
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
+
+@config('repository_factory')
+def repository_factory(ctx: dict) -> list[dict]:
+  return file_repository(f"model/{ctx['securityContext']['tenant_id']}")
+```
+
+```javascript title="JavaScript"
+const { FileRepository } = require('@cubejs-backend/server-core')
+
+module.exports = {
+  contextToAppId: ({ securityContext }) => {
+    return `CUBE_APP_${securityContext.tenant_id}`
+  },
+
+  repositoryFactory: ({ securityContext }) => {
+    return new FileRepository(`model/${securityContext.tenant_id}`)
+  }
+}
+```
+
+</CodeGroup>
+
+You can also return the files' contents directly. In Python, return a list of
+files. In JavaScript, return an object whose `dataSchemaFiles` function returns
+them. Each file has a `fileName` and a `content`:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('repository_factory')
+def repository_factory(ctx: dict) -> list[dict]:
+  return [
+    {
+      'fileName': 'orders.yml',
+      'content': 'cubes:\n  - name: orders\n    sql_table: orders\n    measures:\n      - name: count\n        type: count\n'
+    }
+  ]
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  repositoryFactory: ({ securityContext }) => {
+    return {
+      dataSchemaFiles: async () => [
+        {
+          fileName: 'orders.yml',
+          content: 'cubes:\n  - name: orders\n    sql_table: orders\n    measures:\n      - name: count\n        type: count\n'
+        }
+      ]
+    }
+  }
+}
+```
+
+</CodeGroup>
 
 ### `context_to_app_id`
 
-It's a [multitenancy][ref-multitenancy] option.
+A function that returns the app id for a request context. Each app id gets its
+own data model compilation, so this option is what makes
+[`COMPILE_CONTEXT`][ref-compile-context] and a per-tenant
+[`repository_factory`][self-repofactory] work. See
+[multitenancy][ref-multitenancy]. When it's unset, all requests share one app id
+and one data model compilation.
 
-`context_to_app_id` is a function to determine an app id which is used as the
-caching key for the compiled data model and other data model-related in-memory
-structures. Each distinct app id gets its own data model compilation, which is
-what enables [`COMPILE_CONTEXT`][ref-compile-context] and per-tenant
-[`repository_factory`][self-repofactory].
-
-<Warning>
-
-`context_to_app_id` enables multitenancy for data model compilation only. On its
-own, it leaves querying and caching shared across app ids. To isolate those per
-tenant as well:
-
-- [`pre_aggregations_schema`][self-pre-aggregations-schema] gives each tenant its
-  own pre-aggregation tables. It is resolved per app id, so a schema name derived
-  from the security context requires `context_to_app_id` to be defined as well. If
-  you set [`cube_store_pre_aggregations_schema`][self-cube-store-pre-aggregations-schema],
-  it must be per tenant too, since it names the tables in Cube Store.
-- [`context_to_orchestrator_id`][self-orchestrator-id] gives each tenant its own
-  database connections, query queues, and query results cache.
-
-See [multitenancy][ref-multitenancy] for details.
-
-</Warning>
-
-Called once per request.
+Cube calls it once per request.
 
 <CodeGroup>
 
@@ -104,128 +198,66 @@ module.exports = {
 
 </CodeGroup>
 
-### `repository_factory`
+<Warning>
 
-This option allows to customize the repository for Cube data model files.
-It is a function, which accepts a context object and can dynamically provide
-data model files. Learn more about it in [multitenancy][ref-multitenancy].
+`context_to_app_id` separates only the data model compilation. Data source
+connections, query queues, the query cache and pre-aggregation tables stay
+shared across app ids. To isolate them per tenant as well:
 
-Called only once per [`app_id`][self-opts-ctx-to-appid].
+- Set [`context_to_orchestrator_id`][self-orchestrator-id] to give each tenant
+  its own data source connections, query queues and query cache.
+- Set [`pre_aggregations_schema`][self-pre-aggregations-schema] to give each
+  tenant its own pre-aggregation tables. If you set
+  [`cube_store_pre_aggregations_schema`][self-cube-store-pre-aggregations-schema],
+  make it per tenant too.
 
-You can use convenient `file_repository` implementation to read files
-from a specified path:
+</Warning>
 
-<CodeGroup>
-
-```python title="Python"
-from cube import config, file_repository
-
-@config('repository_factory')
-def repository_factory(ctx: dict) -> list[dict]:
-  return file_repository(f"model/{ctx['securityContext']['tenant_id']}")
-
-
-```
-
-```javascript title="JavaScript"
-const { FileRepository } = require("@cubejs-backend/server-core")
-
-module.exports = {
-  repositoryFactory: ({ securityContext }) => {
-    return new FileRepository(`model/${securityContext.tenant_id}`)
-  }
-}
-```
-
-</CodeGroup>
-
-You can also provide file contents directly, e.g., after fetching them
-from a remote storage or via an API:
-
-<CodeGroup>
-
-```python title="Python"
-from cube import config, file_repository
-
-@config('repository_factory')
-def repository_factory(ctx: dict) -> list[dict]:
-  context = ctx['securityContext']
-
-  return [
-    {
-      'fileName': 'file.js',
-      'content': 'contents of file'
-    }
-  ]
-
-```
-
-```javascript title="JavaScript"
-module.exports = {
-  repositoryFactory: ({ securityContext }) => {
-    return {
-      dataSchemaFiles: async () =>
-        await Promise.resolve([
-          {
-            fileName: 'file.js',
-            content: 'contents of file'
-          }
-        ])
-    }
-  }
-}
-```
-
-</CodeGroup>
+Also define [`scheduled_refresh_contexts`][self-scheduled-refresh-contexts], so
+that the refresh worker builds the pre-aggregations of each tenant.
 
 ### `schema_version`
 
-`schema_version` can be used to tell Cube that the data model should be recompiled
-in case it depends on dynamic definitions fetched from some external database or
-API.
+A function that returns the version of the data model for a request context.
+When the returned string changes for an app id, Cube recompiles that app's data
+model. Use it when the data model depends on something outside its files, such
+as a list of tables that you read from a database or an API.
 
-This method is called on each request however `RequestContext` parameter is
-reused per application ID as determined by
-[`context_to_app_id`][self-opts-ctx-to-appid]. If the returned string is different,
-the data model will be recompiled. It can be used in both multi-tenant and
-single tenant environments.
+Cube calls it on each request. The [app id][self-opts-ctx-to-appid] decides
+which compiled data model the version belongs to. A function that returns a new
+value on every request makes Cube recompile on every request.
+
+In this example, a dynamic data model is generated from `tenants.json`, and Cube
+recompiles it when the file changes:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
-import random
+import os
 
 @config('schema_version')
 def schema_version(ctx: dict) -> str:
-  # Don't do this!
-  # Data model would be recompiled on each request
-  context = ctx['securityContext']
-
-  return random.random()
+  return str(os.path.getmtime('tenants.json'))
 ```
 
 ```javascript title="JavaScript"
+const fs = require('fs')
+
 module.exports = {
-  schemaVersion: ({ securityContext }) => {
-    // Don't do this!
-    // Data model would be recompiled on each request
-    return Math.random()
+  schemaVersion: () => {
+    return String(fs.statSync('tenants.json').mtimeMs)
   }
 }
-
-
-
 ```
 
 </CodeGroup>
 
 ### `compiler_cache_size`
 
-Maximum number of compiled data models to persist with in-memory cache. Defaults
-to 250, but optimum value will depend on deployed environment. When the max is
-reached, will start dropping the least recently used data models from the cache.
-Must be a positive integer; the cache can not be disabled.
+The maximum number of compiled data models that Cube keeps in memory. When the
+cache is full, Cube drops the least recently used data model. Takes a positive
+integer, `250` by default. The cache can't be turned off.
 
 <CodeGroup>
 
@@ -243,21 +275,21 @@ module.exports = {
 
 </CodeGroup>
 
-This configuration option can also be set using the [`CUBEJS_COMPILER_CACHE_SIZE`](/reference/configuration/environment-variables#cubejs_compiler_cache_size)
-environment variable, and takes precedence over it. Note that the environment
-variable also sizes the SQL API's compiler cache, which this option does not
-affect.
+You can also set it with the
+[`CUBEJS_COMPILER_CACHE_SIZE`](/reference/configuration/environment-variables#cubejs_compiler_cache_size)
+environment variable. The option takes precedence. The environment variable also
+sizes the SQL API's compiler cache, which this option doesn't affect.
 
 ### `max_compiled_members`
 
-Maximum number of compiled members — measures, dimensions and segments across
-every cube and view — to keep in the compiler cache. Least recently used data
-models are dropped until the total fits; the model that was just compiled, and
-the last one left in the cache, are never dropped.
-Bounds the same cache as [`compiler_cache_size`](#compiler_cache_size) by size
-rather than by count, and whichever limit is reached first evicts. Unset by
-default, leaving only the count bound. The SQL API's own compiler cache is not
-covered.
+The maximum number of compiled members (measures, dimensions and segments, across
+every cube and view) that Cube keeps in the compiler cache. It bounds the same
+cache as [`compiler_cache_size`](#compiler_cache_size), by size rather than by
+count, and the limit reached first evicts. Cube drops the least recently used
+data models until the total fits. It never drops the data model it has just
+compiled, nor the last one left. Takes a positive integer. Unset by default.
+
+The SQL API's own compiler cache isn't covered.
 
 <CodeGroup>
 
@@ -275,25 +307,26 @@ module.exports = {
 
 </CodeGroup>
 
-This configuration option can also be set using the [`CUBEJS_MAX_COMPILED_MEMBERS`](/reference/configuration/environment-variables#cubejs_max_compiled_members)
-environment variable, and takes precedence over it.
+You can also set it with the
+[`CUBEJS_MAX_COMPILED_MEMBERS`](/reference/configuration/environment-variables#cubejs_max_compiled_members)
+environment variable. The option takes precedence.
 
 ### `max_compiler_cache_keep_alive`
 
-Maximum length of time in ms to keep compiled data models in memory. Default
-keeps data models in memory indefinitely.
+The number of milliseconds a compiled data model stays in memory. Unset by
+default, so compiled data models stay until the cache evicts them.
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
 
-config.max_compiler_cache_keep_alive = 10000
+config.max_compiler_cache_keep_alive = 3600000
 ```
 
 ```javascript title="JavaScript"
 module.exports = {
-  maxCompilerCacheKeepAlive: 10000
+  maxCompilerCacheKeepAlive: 3600000
 }
 ```
 
@@ -301,9 +334,9 @@ module.exports = {
 
 ### `update_compiler_cache_keep_alive`
 
-Setting `update_compiler_cache_keep_alive` to `True` keeps frequently used data models
-in memory by reseting their `max_compiler_cache_keep_alive` every time they are
-accessed.
+If `true`, each use of a compiled data model restarts its
+[`max_compiler_cache_keep_alive`](#max_compiler_cache_keep_alive) period, so
+data models in use stay in memory. `false` by default.
 
 <CodeGroup>
 
@@ -323,9 +356,10 @@ module.exports = {
 
 ### `allow_js_duplicate_props_in_schema`
 
-Boolean to enable or disable a check duplicate property names in all objects of
-a data model. The default value is `false`, and it is means the compiler would
-use the additional transpiler for check duplicates.
+By default, Cube fails to compile a JavaScript data model file in which a
+`cube()` or `view()` definition has the same property twice, such as two
+measures with one name. If `true`, Cube skips this check, and the property
+defined last wins. `false` by default. YAML data model files aren't affected.
 
 <CodeGroup>
 
@@ -343,12 +377,135 @@ module.exports = {
 
 </CodeGroup>
 
-## Query cache & queue
+## Data sources and query queues
+
+### `driver_factory`
+
+A function that returns the configuration of the data source driver for a request
+context. Use it to connect each tenant to its own data source in
+[multitenancy][ref-multitenancy]. When the data sources are known in advance,
+configure [multiple data sources][ref-multiple-data-sources] with
+[`CUBEJS_DATASOURCES`](/reference/configuration/environment-variables#cubejs_datasources)
+and a set of `CUBEJS_DS_<NAME>_*` environment variables for each data source
+instead.
+
+Cube calls it once per [`data_source`][ref-schema-ref-datasource] for each
+[orchestrator id][self-orchestrator-id]. The context has the `securityContext`
+and the `dataSource`. So a per-tenant factory, like the one below, requires
+[`context_to_orchestrator_id`][self-orchestrator-id]. Without it, all tenants
+share one orchestrator and connect to the data source of the tenant whose
+request came first. Also give each tenant its own
+[`pre_aggregations_schema`][self-pre-aggregations-schema], which needs
+[`context_to_app_id`][self-opts-ctx-to-appid]. Otherwise, the tenants'
+pre-aggregation tables overwrite each other.
+
+Return an object with the data source `type` and the driver's options. You can
+find the options of each driver in its [source code][link-github-cube-drivers].
+By default, Cube configures the driver from the `CUBEJS_DB_*` environment
+variables.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_orchestrator_id')
+def context_to_orchestrator_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
+
+@config('driver_factory')
+def driver_factory(ctx: dict) -> dict:
+  tenant_id = ctx['securityContext']['tenant_id']
+
+  return {
+    'type': 'postgres',
+    'host': 'db.example.com',
+    'user': 'cube',
+    'password': 'password',
+    'database': f"tenant_{tenant_id}_{ctx['dataSource']}"
+  }
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  contextToOrchestratorId: ({ securityContext }) => {
+    return `CUBE_APP_${securityContext.tenant_id}`
+  },
+
+  driverFactory: ({ securityContext, dataSource }) => {
+    return {
+      type: 'postgres',
+      host: 'db.example.com',
+      user: 'cube',
+      password: 'password',
+      database: `tenant_${securityContext.tenant_id}_${dataSource}`
+    }
+  }
+}
+```
+
+</CodeGroup>
+
+In JavaScript, you can also return a driver instance, such as a custom driver:
+
+```javascript
+const MyCustomDriver = require('my-custom-driver')
+
+module.exports = {
+  driverFactory: ({ securityContext, dataSource }) => {
+    return new MyCustomDriver({
+      /* options */
+    })
+  }
+}
+```
+
+If `CUBEJS_DATASOURCES` is set, list in it every data source the factory serves:
+Cube rejects queries to a data source that isn't listed.
+
+A custom `driver_factory` takes precedence over the [`CUBEJS_PRE_AGGREGATIONS_*`
+environment variables][ref-preagg-data-source] for every data source, not only
+the ones it handles. If both are set, Cube builds pre-aggregations over the
+`driver_factory` connection and logs a `Pre-aggregation driver conflict`
+warning. The factory can't tell a pre-aggregation connection from a regular one,
+so it can't return a separate connection for pre-aggregation builds. To use one,
+configure it with the `CUBEJS_PRE_AGGREGATIONS_*` environment variables and
+don't set `driver_factory`.
+
+### `dialectFactory`
+
+Only in `cube.js`. A function that returns the SQL dialect class for a data
+source, such as `PostgresQuery`. Use it with a custom driver whose class doesn't
+provide a dialect: for example, a driver for a Postgres-compatible database can
+use the Postgres dialect. By default, Cube uses the dialect of the data source's
+driver.
+
+Cube calls it with the request context, the `dataSource` and its `dbType`. It
+must return the class synchronously: Cube doesn't await it.
+
+```javascript
+const { PostgresQuery } = require('@cubejs-backend/schema-compiler')
+const MyCustomDriver = require('my-custom-driver')
+
+module.exports = {
+  driverFactory: ({ securityContext, dataSource }) => {
+    return new MyCustomDriver({
+      /* options */
+    })
+  },
+
+  dialectFactory: ({ dataSource, dbType }) => {
+    return PostgresQuery
+  }
+}
+```
 
 ### `cache_and_queue_driver`
 
-The cache and queue driver to use for the Cube deployment. Defaults to
-`cubestore` when `NODE_ENV` is `production`, otherwise `memory`.
+Where Cube keeps the query cache and the query queues: `cubestore` or `memory`.
+The default is `cubestore` when `NODE_ENV` is `production`, otherwise `memory`.
+With `memory`, each Cube instance has its own cache and queues, so use
+`cubestore` when you run more than one instance.
 
 <CodeGroup>
 
@@ -366,28 +523,19 @@ module.exports = {
 
 </CodeGroup>
 
-This configuration option can also be set using the [`CUBEJS_CACHE_AND_QUEUE_DRIVER`](/reference/configuration/environment-variables#cubejs_cache_and_queue_driver)
-environment variable.
+You can also set it with the
+[`CUBEJS_CACHE_AND_QUEUE_DRIVER`](/reference/configuration/environment-variables#cubejs_cache_and_queue_driver)
+environment variable. The option takes precedence.
 
 ### `context_to_orchestrator_id`
 
-`context_to_orchestrator_id` is a function used to determine a caching key for the
-query orchestrator instance. The query orchestrator holds database connections,
-execution queues, pre-aggregation table caches. By default, the same instance is
-used for **all** tenants; override this property in situations where each tenant
-requires their own Query Orchestrator.
+A function that returns the orchestrator id for a request context. Each
+orchestrator id gets its own query orchestrator: data source connections, query
+queues and query cache. By default, all requests share one. Use it when each
+tenant needs its own data source connections, such as with a per-tenant
+[`driver_factory`](#driver_factory).
 
-<Warning>
-
-Override
-[`pre_aggregations_schema`][self-pre-aggregations-schema] (and
-[`cube_store_pre_aggregations_schema`][self-cube-store-pre-aggregations-schema], if
-you set it) if you override `context_to_orchestrator_id`. Otherwise, you end up with
-table name clashes for your pre-aggregations.
-
-</Warning>
-
-Called once per request.
+Cube calls it once per request.
 
 <CodeGroup>
 
@@ -417,28 +565,39 @@ module.exports = {
 
 </CodeGroup>
 
+<Warning>
+
+If you set `context_to_orchestrator_id`, also set
+[`pre_aggregations_schema`][self-pre-aggregations-schema] per tenant (and
+[`cube_store_pre_aggregations_schema`][self-cube-store-pre-aggregations-schema],
+if you set it). Otherwise, the pre-aggregation tables of different tenants get
+the same names and overwrite each other.
+
+</Warning>
+
 ### `context_to_cube_store_router_id`
 
-`context_to_cube_store_router_id` is a function used to determine which Cube Store
-router a request is routed to. It returns a string id that is used as a routing
-key: requests that resolve to the same id share the same Cube Store router, and
-distinct ids get separate routers, up to the number of routers the deployment
-runs. In Cube, that is **Number Of Clusters**. Once an API instance has seen
-more distinct ids than that, it sends all requests to a shared router; see
-[Limitations][ref-multi-router-limitations].
+A function that returns the Cube Store router id for a request context. Requests
+with the same id go to the same Cube Store router, and different ids go to
+different routers. Use it when [tenants][ref-multitenancy] are spread across
+several Cube Store routers to isolate their pre-aggregation storage and query
+load. When it's unset, the router id is the
+[`context_to_orchestrator_id`][self-orchestrator-id] result.
 
-This is only relevant for deployments running multiple Cube Store routers (for
-example, when [tenants][ref-multitenancy] are partitioned across routers to
-isolate their pre-aggregation storage and query load). When this function is
-not set, all requests use the same Cube Store router. The exception is a
-Multi-cluster deployment in Cube with [Multi-router Cube
-Store][ref-multi-router-cube-store] turned on, where the router id comes from
-[`context_to_orchestrator_id`][self-orchestrator-id].
+It requires `context_to_orchestrator_id`: Cube calls the function when an
+orchestrator connects to Cube Store, so it picks one router per orchestrator id.
+On the Cube cloud platform, Cube fails to start if this function is set without
+`context_to_orchestrator_id`.
 
-`context_to_cube_store_router_id` requires
-[`context_to_orchestrator_id`][self-orchestrator-id] to also be defined.
+To get several routers, turn on [Multi-router Cube
+Store][ref-multi-router-cube-store] on a Multi-cluster deployment. It has as
+many routers as the deployment's **Number Of Clusters**, so return at most that
+many distinct ids.
 
-Called once per request.
+This example maps tenants onto three router ids. As with any per-tenant
+orchestrator id, also give each tenant its own
+[`pre_aggregations_schema`][self-pre-aggregations-schema], which needs
+[`context_to_app_id`][self-opts-ctx-to-appid]:
 
 <CodeGroup>
 
@@ -448,17 +607,9 @@ import zlib
 
 NUMBER_OF_CLUSTERS = 3
 
-@config('context_to_app_id')
-def context_to_app_id(ctx: dict) -> str:
-  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
-
 @config('context_to_orchestrator_id')
 def context_to_orchestrator_id(ctx: dict) -> str:
   return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
-
-@config('pre_aggregations_schema')
-def pre_aggregations_schema(ctx: dict) -> str:
-  return f"pre_aggregations_{ctx['securityContext']['tenant_id']}"
 
 @config('context_to_cube_store_router_id')
 def context_to_cube_store_router_id(ctx: dict) -> str:
@@ -472,15 +623,10 @@ const zlib = require('zlib')
 const NUMBER_OF_CLUSTERS = 3
 
 module.exports = {
-  contextToAppId: ({ securityContext }) => {
-    return `CUBE_APP_${securityContext.tenant_id}`
-  },
   contextToOrchestratorId: ({ securityContext }) => {
     return `CUBE_APP_${securityContext.tenant_id}`
   },
-  preAggregationsSchema: ({ securityContext }) => {
-    return `pre_aggregations_${securityContext.tenant_id}`
-  },
+
   contextToCubeStoreRouterId: ({ securityContext }) => {
     const tenantId = `${securityContext.tenant_id}`
     return `CUBE_ROUTER_${zlib.crc32(tenantId) % NUMBER_OF_CLUSTERS}`
@@ -490,60 +636,47 @@ module.exports = {
 
 </CodeGroup>
 
-The example maps tenants onto a fixed set of router ids. In Cube, multiple Cube
-Store routers are available on Multi-cluster deployments with
-[Multi-router Cube Store][ref-multi-router-cube-store] enabled, and the number
-of distinct ids should stay at or below **Number Of Clusters**, or requests
-fall back to a shared router: set `NUMBER_OF_CLUSTERS` to the deployment's
-**Number Of Clusters**, or lower.
-
 ### `context_to_pre_aggregation_orchestrator_id`
 
-`context_to_pre_aggregation_orchestrator_id` is a function used to determine the
-id that keys an orchestrator's pre-aggregation queues and caches: builds, refresh
-key results, table versions, and the touches that decide which tables a cleanup
-keeps. Orchestrators that resolve to the same id share them. Any of them can run
-a pre-aggregation build that another one queued, they share its concurrency, and
-the cleanup of one keeps the tables that the others use. With
-[`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch),
-a cleanup drops untouched tables only once every orchestrator that ran a
-[scheduled refresh](/docs/pre-aggregations/refreshing-pre-aggregations) under the id within
-[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
-has finished its own refresh.
+A function that returns the id that keys an orchestrator's pre-aggregation
+queues and caches: builds, refresh key results, table versions, and the record
+of which tables were used recently, which decides what a cleanup keeps. Use it
+to let the orchestrators of several tenants share pre-aggregation builds, such
+as tenants that read the same data source.
 
-When the id differs from the orchestrator id, pre-aggregation refresh key
-queries run in a queue of their own, so each Cube instance can open up to
-[`concurrency`](#orchestrator_options) more connections to a data source, and
-the orchestrators that share the id share that queue's concurrency.
-
-When this function is not set, the id comes from
+When this option is unset, the id comes from
 [`context_to_orchestrator_id`][self-orchestrator-id], and each orchestrator has
 its own queues and caches. If
 [`CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_orchestrator_id_from_router)
-is `true`, the id comes from
-[`context_to_cube_store_router_id`](#context_to_cube_store_router_id) instead,
-when that function is set.
+is `true` and [`context_to_cube_store_router_id`](#context_to_cube_store_router_id)
+is set, the id comes from the router id instead.
 
-<Warning>
+Orchestrators that return the same id share these queues and caches:
 
-Builds and refresh key queries run with the [`driver_factory`](#driver_factory)
-of the orchestrator that picks them up, and their results are shared. Return the
-same id only for orchestrators that build pre-aggregations from the same data
-sources.
+- Any of them can run a pre-aggregation build that another one queued, and they
+  share the build queue's concurrency.
+- A cleanup keeps the tables that any of them uses. With
+  [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch),
+  it also waits until each of them that runs a [scheduled
+  refresh](/docs/pre-aggregations/refreshing-pre-aggregations) has finished it.
 
-An orchestrator that builds pre-aggregations only through the
-[`/v1/pre-aggregations/jobs`](/reference/core-data-apis/rest-api/reference) endpoint
-isn't waited for. With `CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`, another orchestrator's
-cleanup can drop its tables until they are used or touched under the id.
+When the id differs from the orchestrator id, refresh key queries run in a queue
+of their own, so each Cube instance can open up to
+[`concurrency`](#orchestrator_options) more connections to a data source.
 
-</Warning>
-
-Called once per orchestrator, when it is created.
+Cube calls the function once per orchestrator, when it creates the orchestrator.
+So it needs [`context_to_orchestrator_id`][self-orchestrator-id], which gives
+each tenant its own orchestrator. Without it, all tenants share one
+orchestrator, and there are no other orchestrators to share builds with.
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
+
+@config('context_to_orchestrator_id')
+def context_to_orchestrator_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
 
 @config('context_to_pre_aggregation_orchestrator_id')
 def context_to_pre_aggregation_orchestrator_id(ctx: dict) -> str:
@@ -552,6 +685,10 @@ def context_to_pre_aggregation_orchestrator_id(ctx: dict) -> str:
 
 ```javascript title="JavaScript"
 module.exports = {
+  contextToOrchestratorId: ({ securityContext }) => {
+    return `CUBE_APP_${securityContext.tenant_id}`
+  },
+
   contextToPreAggregationOrchestratorId: ({ securityContext }) => {
     return `CUBE_REGION_${securityContext.region}`
   }
@@ -560,140 +697,49 @@ module.exports = {
 
 </CodeGroup>
 
-### `driver_factory`
+<Warning>
 
-A function to provide a custom configuration for the data source driver.
+A build or a refresh key query runs with the [`driver_factory`](#driver_factory)
+of the orchestrator that picks it up, and its result is shared. Return the same
+id only for orchestrators that build pre-aggregations from the same data
+sources.
 
-Called once per [`data_source`][ref-schema-ref-datasource] for every
-[orchestrator id][self-orchestrator-id].
-
-Should be used to configure data source connections **dynamically** in
-[multitenancy][ref-multitenancy].
-
-When [multiple data sources][ref-multiple-data-sources] can be configured
-statically, use [`CUBEJS_DATASOURCES`](/reference/configuration/environment-variables#cubejs_datasources)
-and decorated environment variables instead.
-
-If `CUBEJS_DATASOURCES` is set, it must list every data source the factory serves: Cube rejects
-queries to a data source missing from the list, even though `driver_factory` serves it.
-
-In Python, should return a dictionary; in JavaScript, should return an object.
-It should contain the `type` element corresponding to data source type and other
-options that will be passed to a data source driver. You can lookup supported options
-in the drivers' [source code][link-github-cube-drivers]. 
-
-<Info>
-
-A custom `driver_factory` takes precedence over the [`CUBEJS_PRE_AGGREGATIONS_*`
-environment variables][ref-preagg-data-source], for every data source rather than only the
-ones it handles. If both are configured, the `driver_factory` connection is used for
-pre-aggregations as well and a `Pre-aggregation driver conflict` warning is logged.
-
-The factory can't return a different connection for pre-aggregations either, since it
-receives no signal distinguishing a pre-aggregation connection request from a regular one.
-To use a dedicated connection for pre-aggregation builds, define it entirely through the
-`CUBEJS_PRE_AGGREGATIONS_*` environment variables and don't configure a custom
-`driver_factory`.
-
-</Info>
-
-<CodeGroup>
-
-```python title="Python"
-from cube import config
-
-@config('driver_factory')
-def driver_factory(ctx: dict) -> None:
-  context = ctx['securityContext']
-  data_source = ctx['dataSource']
- 
-  return {
-    'type': 'postgres',
-    'host': 'demo-db-examples.cube.dev',
-    'user': 'cube',
-    'password': '12345',
-    'database': data_source
-  }
-```
-
-```javascript title="JavaScript"
-module.exports = {
-  driverFactory: ({ securityContext, dataSource }) => {
-    return {
-      type: 'postgres',
-      host: 'demo-db-examples.cube.dev',
-      user: 'cube',
-      password: '12345',
-      database: dataSource
-    }
-  }
-}
-
-
-
-```
-
-</CodeGroup>
-
-In JavaScript, custom driver implementations can also be loaded:
-
-```javascript
-const VeryCustomDriver = require('cube-custom-driver')
-
-module.exports = {
-  driverFactory: ({ securityContext, dataSource }) => {
-    return new VeryCustomDriver({
-      /* options */
-    })
-  }
-}
-```
-
-Cube's own drivers can also be loaded with a named ESM import instead of `require`:
-
-```javascript
-import { PostgresDriver } from '@cubejs-backend/postgres-driver'
-```
+</Warning>
 
 ### `orchestrator_options`
 
-You can pass this object to set advanced options for the query orchestrator.
-
-| Option                                         | Description                                                                                                                                                                                                                                                                                                                                                                                       | Default Value           |
-|------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------|
-| `continueWaitTimeout`                          | Long polling interval in seconds, maximum is 90                                                                                                                                                                                                                                                                                                                                                   | `10`                    |
-| `rollupOnlyMode`                               | When enabled, an error will be thrown if a query can't be served from a pre-aggregation (rollup)                                                                                                                                                                                                                                                                                                  | `false`                 |
-| `queryCacheOptions`                            | Query cache options for DB queries                                                                                                                                                                                                                                                                                                                                                                | `{}`                    |
-| `queryCacheOptions.refreshKeyRenewalThreshold` | Time in seconds to cache the result of [`refresh_key`][ref-schema-cube-ref-refresh-key] check                                                                                                                                                                                                                                                                                                     | `defined by DB dialect` |
-| `queryCacheOptions.backgroundRenew`            | Controls whether to wait in foreground for refreshed query data if `refresh_key` value has been changed. Refresh key queries or pre-aggregations are never awaited in foreground and always processed in background unless cache is empty. If `true` it immediately returns values from cache if available without [`refresh_key`][ref-schema-cube-ref-refresh-key] check to renew in foreground. | `false`                 |
-| `queryCacheOptions.queueOptions`               | Query queue options for DB queries                                                                                                                                                                                                                                                                                                                                                                | `{}`                    |
-| `preAggregationsOptions`                       | Query cache options for pre-aggregations                                                                                                                                                                                                                                                                                                                                                          | `{}`                    |
-| `preAggregationsOptions.maxPartitions`         | The maximum number of partitions each pre-aggregation in a cube can use.                                                                                                                                                                                                                                                                                                                          | `10000`                 |
-| `preAggregationsOptions.queueOptions`          | Query queue options for pre-aggregations                                                                                                                                                                                                                                                                                                                                                          | `{}`                    |
-| `preAggregationsOptions.externalRefresh`       | If `true`, the instance only reads tables that a refresh worker built: it doesn't check or build pre-aggregations while it serves a query. To let an API instance build them, set [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder) to `true` on it                                                                                                                           | `true` on API instances; `false` in development mode, on the refresh worker, or with `CUBEJS_PRE_AGGREGATIONS_BUILDER` set to `true` |
-
-`queryCacheOptions` are used while querying database tables, while
-`preAggregationsOptions` settings are used to query pre-aggregated tables.
-
-<Info>
-
-Leave these system-level options at their defaults. Use the
-[`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only),
+Advanced options of the query orchestrator: its query queues, query cache and
+pre-aggregation builds. For the common settings, use the
+[`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency),
 [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout),
+[`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only)
+and
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
-and [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency)
-[environment variables][ref-environment-variables] instead.
+environment variables instead.
 
-</Info>
+Takes an object, or a function that returns one for a request context.
 
-Timeout and interval options' values are in seconds.
+| Option | Description | Default |
+| --- | --- | --- |
+| `continueWaitTimeout` | Seconds a request waits for a query's result before the API answers `Continue wait` and the client asks again. From `1` to `90`: `0` counts as `10`. | `10` |
+| `rollupOnlyMode` | If `true`, a query that no pre-aggregation can serve fails instead of querying the data source. Can't be `true` on an API instance with `CUBEJS_PRE_AGGREGATIONS_BUILDER=true`: Cube rejects the combination, and every query fails with an error. | `CUBEJS_ROLLUP_ONLY`, `false` |
+| `testConnectionTimeout` | Milliseconds Cube waits for a connection test of a data source, as on the [`/readyz`](/reference/core-data-apis/rest-api/reference#readyz) probe. Values below `45000` count as `45000`. Cube passes it only to the drivers it creates from environment variables or from a `driver_factory` result that has only a `type`. | The driver's own timeout, at least `45000` |
+| `queryCacheOptions.refreshKeyRenewalThreshold` | Seconds Cube reuses the result of a [`refresh_key`][ref-schema-cube-ref-refresh-key] query before it runs it again. | With `sql` and `every`: the `every` interval. With `every` only: a tenth of it, at most `300`. Otherwise `10`, or `120` for Athena, BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino |
+| `queryCacheOptions.backgroundRenew` | If `true`, every query uses the `stale-while-revalidate` [cache mode][ref-cache-control]: Cube returns the cached result and refreshes it in the background. | `false` |
+| `queryCacheOptions.queueOptions` | The queue that runs queries against the data source. See the queue options below. | |
+| `preAggregationsOptions.queueOptions` | The queue that runs pre-aggregation builds against the data source. See the queue options below. | |
+| `preAggregationsOptions.externalRefresh` | If `true`, the instance doesn't check or build pre-aggregations while it serves a query: it reads only the tables that a refresh worker built. | `false` in development mode, on a refresh worker, and with `CUBEJS_PRE_AGGREGATIONS_BUILDER=true`; otherwise `true` |
+| `preAggregationsOptions.maxPartitions` | The maximum number of partitions each pre-aggregation can have. | `CUBEJS_MAX_PARTITIONS_PER_CUBE`, `10000` |
 
-| Option              | Description                                                                                                                                                                                                                        | Default Value |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `concurrency`       | Maximum number of queries to be processed simultaneously. For drivers with connection pool [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) should be adjusted accordingly. Typically pool size should be at least twice of total concurrency among all queues. | `2`           |
-| `executionTimeout`  | Total timeout of single query                                                                                                                                                                                                      | `600`         |
-| `orphanedTimeout`   | Query will be marked for cancellation if not requested during this period.                                                                                                                                                         | `120`         |
-| `heartBeatInterval` | Worker heartbeat interval. If `4*heartBeatInterval` time passes without reporting, the query gets cancelled.                                                                                                                       | `30`          |
+Each queue takes these options. Times are in seconds:
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `concurrency` | The maximum number of items the queue runs at once, across all Cube instances that share it. For a driver with a connection pool, keep [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) at least twice the total concurrency of all queues. | See [concurrency][ref-queue-concurrency] |
+| `executionTimeout` | The maximum time a query may run. | `CUBEJS_DB_QUERY_TIMEOUT`, `600` |
+| `orphanedTimeout` | A queued query that no client has asked for within this time is removed from the queue. | `120` |
+| `heartBeatInterval` | How often the instance that runs a query reports that it's still running. A query with no heartbeat for four intervals is removed from the queue as [stalled][ref-stalled-queries]. | `30` |
+| `continueWaitTimeout` | Seconds this queue waits for a query's result before it answers `Continue wait`. A request still gets `Continue wait` after the top-level `continueWaitTimeout`, so only a lower value has any effect. From `1` to `90`: `0` counts as `10`. | The top-level value |
 
 <CodeGroup>
 
@@ -701,26 +747,15 @@ Timeout and interval options' values are in seconds.
 from cube import config
 
 config.orchestrator_options = {
-  'continueWaitTimeout': 10,
-  'rollupOnlyMode': False,
   'queryCacheOptions': {
-    'refreshKeyRenewalThreshold': 30,
-    'backgroundRenew': True,
     'queueOptions': {
-      'concurrency': 3,
-      'executionTimeout': 1000,
-      'orphanedTimeout': 1000,
-      'heartBeatInterval': 1000
+      'concurrency': 4,
+      'executionTimeout': 300
     }
   },
   'preAggregationsOptions': {
-    'externalRefresh': False,
-    'maxPartitions': 100,
     'queueOptions': {
-      'concurrency': 3,
-      'executionTimeout': 1000,
-      'orphanedTimeout': 1000,
-      'heartBeatInterval': 1000
+      'concurrency': 2
     }
   }
 }
@@ -729,26 +764,15 @@ config.orchestrator_options = {
 ```javascript title="JavaScript"
 module.exports = {
   orchestratorOptions: {
-    continueWaitTimeout: 10,
-    rollupOnlyMode: false,
     queryCacheOptions: {
-      refreshKeyRenewalThreshold: 30,
-      backgroundRenew: true,
       queueOptions: {
-        concurrency: 3,
-        executionTimeout: 1000,
-        orphanedTimeout: 1000,
-        heartBeatInterval: 1000
+        concurrency: 4,
+        executionTimeout: 300
       }
     },
     preAggregationsOptions: {
-      externalRefresh: false,
-      maxPartitions: 100,
       queueOptions: {
-        concurrency: 3,
-        executionTimeout: 1000,
-        orphanedTimeout: 1000,
-        heartBeatInterval: 1000
+        concurrency: 2
       }
     }
   }
@@ -757,61 +781,80 @@ module.exports = {
 
 </CodeGroup>
 
-## Pre-aggregations
-
-### `pre_aggregations_schema`
-
-Database schema name to use for storing pre-aggregations.
-
-Either string or function can be passed. Providing a function allows to set
-the schema name dynamically depending on the security context.
-
-Defaults to `dev_pre_aggregations` in [development mode][ref-development-mode]
-and `prod_pre_aggregations` in production.
-
-<Info>
-
-In the Cube cloud platform, all [environments][ref-environments] of a deployment
-share the same pre-aggregations schema and Cube Store. This allows reusing
-pre-aggregations across environments, saving both time and cost. See [Deployment
-environments → Pre-aggregations][ref-environments-preaggs] for what to expect
-when a branch changes a pre-aggregation.
-
-</Info>
-
-This configuration option can also be set using the [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema)
-environment variable.
-
-<Warning>
-
-In Cube Core, use different pre-aggregation schemas in development and
-production, so their tables don't clash.
-
-</Warning>
-
-<Warning>
-
-Cube drops the tables it doesn't recognise in this schema. Use a schema that
-nothing else writes to.
-
-</Warning>
-
-Called once per [`app_id`][self-opts-ctx-to-appid].
-
-<Warning>
-
-Because this option is evaluated once per app id, deriving the schema name from
-the security context requires [`context_to_app_id`][self-opts-ctx-to-appid] to be
-defined as well. Otherwise all tenants share a single app id, and every one of
-them ends up pinned to the schema name resolved for whichever tenant triggered
-the first data model compilation.
-
-</Warning>
+With a function, each tenant's orchestrator can get its own options:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
+
+@config('context_to_orchestrator_id')
+def context_to_orchestrator_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
+
+@config('orchestrator_options')
+def orchestrator_options(ctx: dict) -> dict:
+  concurrency = 8 if ctx['securityContext'].get('plan') == 'premium' else 2
+
+  return {
+    'queryCacheOptions': {
+      'queueOptions': {
+        'concurrency': concurrency
+      }
+    }
+  }
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  contextToOrchestratorId: ({ securityContext }) => {
+    return `CUBE_APP_${securityContext.tenant_id}`
+  },
+
+  orchestratorOptions: ({ securityContext }) => {
+    const concurrency = securityContext.plan === 'premium' ? 8 : 2
+
+    return {
+      queryCacheOptions: {
+        queueOptions: {
+          concurrency
+        }
+      }
+    }
+  }
+}
+```
+
+</CodeGroup>
+
+Cube calls the function once per orchestrator id, so a per-tenant function, like
+the one above, requires [`context_to_orchestrator_id`][self-orchestrator-id].
+Without it, all tenants share the options of the tenant whose request came
+first.
+
+## Pre-aggregations
+
+### `pre_aggregations_schema`
+
+The database schema for pre-aggregation tables. Takes a string, or a function
+that returns one for a request context, so that each tenant gets its own
+schema. The default is `dev_pre_aggregations` in [development
+mode][ref-development-mode] and `prod_pre_aggregations` otherwise.
+
+Cube calls the function once per [app id][self-opts-ctx-to-appid]. So a schema
+derived from the security context requires
+[`context_to_app_id`][self-opts-ctx-to-appid]. Without it, all tenants share
+one app id, and all of them get the schema of the tenant whose request compiled
+the data model first.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
 
 @config('pre_aggregations_schema')
 def pre_aggregations_schema(ctx: dict) -> str:
@@ -820,6 +863,10 @@ def pre_aggregations_schema(ctx: dict) -> str:
 
 ```javascript title="JavaScript"
 module.exports = {
+  contextToAppId: ({ securityContext }) => {
+    return `CUBE_APP_${securityContext.tenant_id}`
+  },
+
   preAggregationsSchema: ({ securityContext }) => {
     return `pre_aggregations_${securityContext.tenant_id}`
   }
@@ -828,45 +875,38 @@ module.exports = {
 
 </CodeGroup>
 
+You can also set it with the
+[`CUBEJS_PRE_AGGREGATIONS_SCHEMA`](/reference/configuration/environment-variables#cubejs_pre_aggregations_schema)
+environment variable. The option takes precedence.
+
+<Warning>
+
+Cube drops the tables it doesn't recognize in this schema. Use a schema that
+nothing else writes to. In Cube Core, use different schemas for development and
+production, so their tables don't clash.
+
+</Warning>
+
+On the Cube cloud platform, all [environments][ref-environments] of a deployment
+share the pre-aggregations schema and Cube Store, so they can reuse each other's
+pre-aggregations. See [Deployment environments →
+Pre-aggregations][ref-environments-preaggs] for what happens when a branch
+changes a pre-aggregation.
+
 ### `cube_store_pre_aggregations_schema`
 
-Database schema name for the pre-aggregation tables stored in Cube Store
-(pre-aggregations with `external` set to `true`, the default for rollups).
+The schema for the pre-aggregation tables stored in Cube Store: pre-aggregations
+with `external` set to `true`, the default for rollups. Use it to keep Cube
+Store tables in a different schema from the tables that Cube builds in the data
+source.
 
-By default, Cube Store uses the
-[`pre_aggregations_schema`][self-pre-aggregations-schema]. Set this option to
-use a different schema in Cube Store. The tables Cube builds in the data source,
-such as the temporary tables that external pre-aggregations are exported from
-and pre-aggregations not stored in Cube Store, keep using
-`pre_aggregations_schema`.
+By default, Cube Store uses [`pre_aggregations_schema`][self-pre-aggregations-schema].
+The tables that Cube builds in the data source keep using
+`pre_aggregations_schema`. These are the temporary tables that pre-aggregations
+are exported from, and pre-aggregations not stored in Cube Store.
 
-Either a string or a function can be passed, like for `pre_aggregations_schema`,
-and it is also called once per [`app_id`][self-opts-ctx-to-appid].
-
-This configuration option can also be set using the
-[`CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`][ref-env-cubestore-preagg-schema]
-environment variable.
-
-<Warning>
-
-When this option is set, it, not `pre_aggregations_schema`, separates tenants'
-tables in Cube Store. If `pre_aggregations_schema` is a function of the security
-context, either leave this option unset or pass a function as well: Cube refuses
-to start with a string, such as the one the environment variable sets, because
-it would put the external pre-aggregations of all tenants in one schema.
-
-</Warning>
-
-<Warning>
-
-Cube drops the tables it does not recognise in this schema, as it does in
-`pre_aggregations_schema`. Use a schema in Cube Store that nothing else writes
-to.
-
-Changing this option changes the names of the pre-aggregation tables in Cube
-Store, so all external pre-aggregations are rebuilt in the new schema.
-
-</Warning>
+Takes a string, or a function that returns one, like `pre_aggregations_schema`.
+Cube calls the function once per [app id][self-opts-ctx-to-appid].
 
 <CodeGroup>
 
@@ -886,36 +926,42 @@ module.exports = {
 
 </CodeGroup>
 
-### `scheduled_refresh_timer`
-
-`scheduled_refresh_timer` turns the refresh worker on or off (`true` or
-`false`), or sets the seconds between its runs (a number). A number also turns
-the refresh worker on, unless `CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY` is
-`true`. The interval doesn't set how fresh pre-aggregations are: with `30`, the refresh
-worker checks refresh keys every 30 seconds, and rebuilds a pre-aggregation only
-when its refresh key changes. See the [cube
-`refresh_key`][ref-schema-cube-ref-refresh-key] and [pre-aggregation
-`refresh_key`][ref-pre-aggregations-refresh-key] documentation to set refresh
-intervals.
+You can also set it with the
+[`CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`][ref-env-cubestore-preagg-schema]
+environment variable. The option takes precedence.
 
 <Warning>
 
-Setting this option to `true`, or to a number without
-`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`, turns the refresh worker on in
-every instance that loads this configuration, API instances included. Refresh
-workers on API instances race each other and can run out of memory. If API
-instances share this file, set the option to a number, not `true`, and set
-[`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
-to `true` on every instance.
-Alternatively, set the option from the instance's environment, so that only the
-refresh worker gets `true` or a number.
+When this option is set, it, not `pre_aggregations_schema`, separates tenants'
+tables in Cube Store. If `pre_aggregations_schema` is a function, make this
+option a function as well, or leave it unset. Cube fails to start if it's a
+string, such as the one the environment variable sets, because all tenants'
+tables would land in one schema.
+
+Cube drops the tables it doesn't recognize in this schema. Changing it renames
+the pre-aggregation tables in Cube Store, so Cube rebuilds all of them in the
+new schema.
 
 </Warning>
 
-Outside production (`NODE_ENV` other than `production`), Cube runs the refresh
-worker by default. In production, set
+### `scheduled_refresh_timer`
+
+Turns the [refresh worker][ref-refreshing-preaggs] on or off for this instance,
+or sets how often it runs. Takes `true`, `false` or a number of seconds:
+
+- `true` turns it on, running every 30 seconds.
+- A number turns it on, running every that many seconds. `0` turns it off.
+- `false` turns it off.
+
+A run checks the refresh keys and rebuilds the pre-aggregations whose refresh
+key changed. So the interval doesn't set how fresh pre-aggregations are: the
+[cube `refresh_key`][ref-schema-cube-ref-refresh-key] and the
+[pre-aggregation `refresh_key`][ref-pre-aggregations-refresh-key] do.
+
+When the option is unset, the
 [`CUBEJS_REFRESH_WORKER`](/reference/configuration/environment-variables#cubejs_refresh_worker)
-to `true` on the instance that should refresh pre-aggregations.
+environment variable decides. If it's unset too, the refresh worker runs when
+`NODE_ENV` isn't `production`. The option takes precedence.
 
 <CodeGroup>
 
@@ -933,89 +979,76 @@ module.exports = {
 
 </CodeGroup>
 
-You may also need to configure
-[`scheduled_refresh_time_zones`](#scheduled_refresh_time_zones) and
-[`scheduled_refresh_contexts`](#scheduled_refresh_contexts).
+<Warning>
+
+`true`, or a number other than `0`, turns the refresh worker on in every
+instance that loads this file, API instances included. Refresh workers on API
+instances race each other and can run out of memory. If API instances share this file, set the
+option to a number and set
+[`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
+to `true` on every instance. The number then only sets the interval, and only
+an instance with `CUBEJS_REFRESH_WORKER=true` runs the refresh worker.
+
+</Warning>
 
 ### `scheduled_refresh_time_zones`
 
-This option lists the time zones that the refresh worker builds
-pre-aggregations for, `UTC` by default. In production, a query that a rollup
-serves fails with *No pre-aggregation partitions were built yet* if its time
-zone isn't listed, because API instances don't build pre-aggregations by
-default. See [Matching time dimensions][ref-matching-preaggs-time-dimensions].
+The time zones that the refresh worker builds pre-aggregations for, in the [TZ
+Database Name][link-wiki-tz] format, e.g., `America/Los_Angeles`. The default is
+`UTC`. Cube fails to start if a name isn't valid.
 
-Either an array or function returning an array can be passed. Providing a function
-allows to set the time zones dynamically depending on the security context.
+Outside development mode, API instances don't build pre-aggregations by default.
+So a query in a time zone that isn't listed fails with *No pre-aggregation
+partitions were built yet*. See [Matching time
+dimensions][ref-matching-preaggs-time-dimensions].
 
-Time zones should be specified in the [TZ Database Name][link-wiki-tz] format,
-e.g., `America/Los_Angeles`.
+Takes a list, or a function that returns a list for a request context, so that
+each tenant gets its own time zones:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
 
-# An array of time zones
-config.scheduled_refresh_time_zones = [
-  'America/Vancouver',
-  'America/Toronto'
-]
-
-# Alternatively, a function returning an array of time zones
 @config('scheduled_refresh_time_zones')
 def scheduled_refresh_time_zones(ctx: dict) -> list[str]:
   time_zones = {
     'tenant_1': ['America/New_York'],
-    'tenant_2': ['America/Chicago'],
-    'tenant_3': ['America/Los_Angeles']
+    'tenant_2': ['America/Chicago', 'America/Los_Angeles']
   }
-  default_time_zones = ['UTC']
-  tenant_id = ctx['securityContext']['tenant_id']
-  return time_zones.get(tenant_id, default_time_zones)
+  return time_zones.get(ctx['securityContext'].get('tenant_id'), ['UTC'])
 ```
 
 ```javascript title="JavaScript"
 module.exports = {
-  // An array of time zones
-  scheduledRefreshTimeZones: [
-    'America/Vancouver',
-    'America/Toronto'
-  ],
-
-  // Alternatively, a function returning an array of time zones
   scheduledRefreshTimeZones: ({ securityContext }) => {
-    let time_zones = {
-      'tenant_1': ['America/New_York'],
-      'tenant_2': ['America/Chicago'],
-      'tenant_3': ['America/Los_Angeles']
+    const timeZones = {
+      tenant_1: ['America/New_York'],
+      tenant_2: ['America/Chicago', 'America/Los_Angeles']
     }
-    let default_time_zones = ['UTC']  
-    let tenant_id = securityContext.tenant_id
-    return time_zones[tenant_id] || default_time_zones
+    return timeZones[securityContext.tenant_id] || ['UTC']
   }
 }
 ```
 
 </CodeGroup>
 
-This configuration option can also be set using the
-[`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones) environment variable.
+You can also set a list with the
+[`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones)
+environment variable. The option takes precedence.
 
 ### `scheduled_refresh_contexts`
 
-When trying to configure scheduled refreshes for pre-aggregations that use the
-`securityContext` inside `context_to_app_id` or `context_to_orchestrator_id`, you must
-also set up `scheduled_refresh_contexts`. This will allow Cube to generate the
-necessary security contexts prior to running the scheduled refreshes.
+A function that returns the security contexts the refresh worker refreshes
+pre-aggregations for. Set it when the security context decides the data model,
+the data source or the pre-aggregation schema, as in
+[multitenancy][ref-multitenancy-refresh]: the refresh worker has no request to
+take a security context from.
 
-<Warning>
-
-Leaving `scheduled_refresh_contexts` unconfigured will lead to issues where the
-security context will be `undefined`. This is because there is no way for Cube
-to know how to generate a context without the required input.
-
-</Warning>
+On each run, the refresh worker refreshes the pre-aggregations of each returned
+context. Without this option, it refreshes once, with an empty security context.
+Cube logs a warning when [`context_to_app_id`][self-opts-ctx-to-appid] is set
+without this option.
 
 <CodeGroup>
 
@@ -1023,18 +1056,16 @@ to know how to generate a context without the required input.
 from cube import config
 
 @config('scheduled_refresh_contexts')
-def scheduled_refresh_contexts() -> list[object]:
+def scheduled_refresh_contexts() -> list[dict]:
   return [
     {
       'securityContext': {
-        'tenant_id': 123,
-        'bucket': 'demo'
+        'tenant_id': 'tenant_1'
       }
     },
     {
       'securityContext': {
-        'tenant_id': 456,
-        'bucket': 'demo_2'
+        'tenant_id': 'tenant_2'
       }
     }
   ]
@@ -1045,35 +1076,86 @@ module.exports = {
   scheduledRefreshContexts: () => [
     {
       securityContext: {
-        tenant_id: 123,
-        bucket: 'demo'
+        tenant_id: 'tenant_1'
       }
     },
     {
       securityContext: {
-        tenant_id: 456,
-        bucket: 'demo_2'
+        tenant_id: 'tenant_2'
       }
     }
   ]
 }
-
-
 ```
 
 </CodeGroup>
+
+### `scheduled_refresh_concurrency`
+
+The number of pre-aggregation partitions the refresh worker refreshes at once for
+each security context that
+[`scheduled_refresh_contexts`][self-scheduled-refresh-contexts] returns. The
+pre-aggregation build queue's [`concurrency`](#orchestrator_options) still
+limits how many builds run at once. By default, this option is the lowest
+concurrency of the pre-aggregation build queues, or `1` before any queue
+exists.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.scheduled_refresh_concurrency = 4
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  scheduledRefreshConcurrency: 4
+}
+```
+
+</CodeGroup>
+
+You can also set it with the
+[`CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_queries_per_app_id)
+environment variable. The option takes precedence.
+
+### `scheduled_refresh_batch_size`
+
+The number of security contexts from
+[`scheduled_refresh_contexts`](#scheduled_refresh_contexts) that the refresh
+worker refreshes at once. `1` by default, so it refreshes one tenant after
+another. Raise it to refresh many tenants faster, at the cost of more load on
+the data sources.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.scheduled_refresh_batch_size = 5
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  scheduledRefreshBatchSize: 5
+}
+```
+
+</CodeGroup>
+
+You can also set it with the `CUBEJS_SCHEDULED_REFRESH_BATCH_SIZE` environment
+variable. The option takes precedence.
 
 ## Querying
 
 ### `query_rewrite`
 
-This is a security hook to check your query just before it gets processed and
-rewrite it.
+A function that receives each query before Cube runs it and returns the query to
+run. Use it to add filters for row-level security, or to reject a query. The
+function gets the query and the request context.
 
-Called on each request.
-
-For example, you can use `query_rewrite` to add row-level security filter, if
-needed:
+Cube calls it for each query, from every API.
 
 <CodeGroup>
 
@@ -1084,11 +1166,11 @@ from cube import config
 def query_rewrite(query: dict, ctx: dict) -> dict:
   context = ctx['securityContext']
 
-  if 'filter_by_region' in context:
+  if 'region' in context:
     query['filters'].append({
-      'member': 'regions.id',
+      'member': 'orders.region',
       'operator': 'equals',
-      'values': [context['region_id']],
+      'values': [context['region']]
     })
 
   return query
@@ -1097,23 +1179,23 @@ def query_rewrite(query: dict, ctx: dict) -> dict:
 ```javascript title="JavaScript"
 module.exports = {
   queryRewrite: (query, { securityContext }) => {
-    if (securityContext.filter_by_region) {
+    if (securityContext.region) {
       query.filters.push({
-        member: 'regions.id',
+        member: 'orders.region',
         operator: 'equals',
-        values: [securityContext.region_id]
+        values: [securityContext.region]
       })
     }
+
     return query
   }
 }
-
-
 ```
 
 </CodeGroup>
 
-Raising an exception would prevent a query from running:
+To reject a query, raise an exception. The API returns its message as the
+error:
 
 <CodeGroup>
 
@@ -1122,51 +1204,600 @@ from cube import config
 
 @config('query_rewrite')
 def query_rewrite(query: dict, ctx: dict) -> dict:
-  raise Exception('You shall not pass! 🧙')
+  if 'region' not in ctx['securityContext']:
+    raise Exception('A region is required')
+
+  return query
 ```
 
 ```javascript title="JavaScript"
 module.exports = {
   queryRewrite: (query, { securityContext }) => {
-    throw new Error('You shall not pass! 🧙')
+    if (!securityContext.region) {
+      throw new Error('A region is required')
+    }
+
+    return query
   }
 }
 ```
 
 </CodeGroup>
 
-### `allow_ungrouped_without_primary_key`
+### `sql_cache`
 
-Setting `allow_ungrouped_without_primary_key` to `True` disables the primary
-key inclusion check for [ungrouped queries][ref-ungrouped-query].
+If `true`, Cube caches the SQL it generates for a query, for each compiled data
+model, so that a repeated query isn't planned again. `true` by default.
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
 
-config.allow_ungrouped_without_primary_key = True
+config.sql_cache = False
 ```
 
 ```javascript title="JavaScript"
 module.exports = {
-  allowUngroupedWithoutPrimaryKey: true
+  sqlCache: false
 }
 ```
 
 </CodeGroup>
 
-This option matters only when the
+### `allowUngroupedWithoutPrimaryKey` {#allow_ungrouped_without_primary_key}
+
+Only in `cube.js`. Set it to `true` to let an [ungrouped
+query][ref-ungrouped-query] leave out the primary keys of the cubes it uses when
 [`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`](/reference/configuration/environment-variables#cubejs_allow_ungrouped_without_primary_key)
-environment variable is `false`. The variable takes the value of
-`CUBESQL_SQL_PUSH_DOWN`, which is `true` by default, so the check is off unless
-you turn it on.
+is `false`. The variable defaults to the value of `CUBESQL_SQL_PUSH_DOWN`,
+which is `true` unless you set it.
+
+```javascript
+module.exports = {
+  allowUngroupedWithoutPrimaryKey: true
+}
+```
+
+## Authentication and access control
+
+### `api_secret`
+
+The secret that Cube verifies the JSON Web Tokens of the [REST (JSON)
+API][ref-rest-api], the GraphQL API and the WebSocket transport with. See
+[generating JWTs][ref-jwt-generation]. Cube verifies tokens another way when
+[`check_auth`](#check_auth) is set, when [`jwt`](#jwt) sets a `key` or a
+`jwkUrl`, or when [`apiSecrets`](#apisecrets) or `CUBEJS_API_SECRETS` lists
+secrets.
+
+Cube fails to start without a secret, even with `check_auth` or `jwt.key`. Only
+`jwt.jwkUrl` makes it optional. In [development mode][ref-development-mode],
+Cube generates a secret and prints it at startup.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+import os
+
+config.api_secret = os.environ['MY_API_SECRET']
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  apiSecret: process.env.MY_API_SECRET
+}
+```
+
+</CodeGroup>
+
+You can also set it with the
+[`CUBEJS_API_SECRET`](/reference/configuration/environment-variables#cubejs_api_secret)
+environment variable. The option takes precedence.
+
+### `apiSecrets`
+
+Only in `cube.js`. A list of secrets that Cube accepts when it verifies JSON Web
+Tokens: a token is valid if any of them verifies it. Use it to rotate
+[`api_secret`](#api_secret) without rejecting valid tokens. List the outgoing and
+the incoming secret until every client signs with the new one, then remove the
+outgoing one. Unless `check_auth` is set or `jwt` sets a `key` or a `jwkUrl`,
+Cube verifies tokens with these secrets only and ignores `api_secret`. Keep
+[`api_secret`](#api_secret) or `CUBEJS_API_SECRET` set as well: Cube fails to
+start without it.
+
+```javascript
+module.exports = {
+  apiSecrets: [
+    process.env.OUTGOING_API_SECRET,
+    process.env.INCOMING_API_SECRET
+  ]
+}
+```
+
+You can also set it with the
+[`CUBEJS_API_SECRETS`](/reference/configuration/environment-variables#cubejs_api_secrets)
+environment variable. The option takes precedence.
+
+### `jwt`
+
+How Cube verifies the JSON Web Tokens of the REST (JSON) API, the GraphQL API and
+the WebSocket transport. Use it to accept tokens from an identity provider, such
+as Auth0 or Okta, signed with its keys, and to check their claims. Each option
+in the table takes precedence over its environment variable.
+
+| Option | Description | Environment variable |
+| --- | --- | --- |
+| `jwkUrl` | The URL of the JSON Web Key Set (JWKS) to verify tokens with, or a function that receives the decoded token (`header`, `payload` and `signature`) and returns the URL. Tokens must have a `kid` header. | [`CUBEJS_JWK_URL`](/reference/configuration/environment-variables#cubejs_jwk_url) |
+| `key` | The key to verify tokens with: a PEM-encoded public key, or the shared secret for `HS256` tokens. It takes precedence over [`api_secret`](#api_secret) and [`apiSecrets`](#apisecrets). | [`CUBEJS_JWT_KEY`](/reference/configuration/environment-variables#cubejs_jwt_key) |
+| `algorithms` | The accepted signing algorithms, such as `RS256`, out of the [algorithms that `jsonwebtoken` supports][gh-jsonwebtoken-algs]. | [`CUBEJS_JWT_ALGS`](/reference/configuration/environment-variables#cubejs_jwt_algs) |
+| `issuer` | The accepted values of the [`iss` claim][link-jwt-ref-iss], a list. | [`CUBEJS_JWT_ISSUER`](/reference/configuration/environment-variables#cubejs_jwt_issuer) |
+| `audience` | The required value of the [`aud` claim][link-jwt-ref-aud]. | [`CUBEJS_JWT_AUDIENCE`](/reference/configuration/environment-variables#cubejs_jwt_audience) |
+| `subject` | The required value of the [`sub` claim][link-jwt-ref-sub]. | [`CUBEJS_JWT_SUBJECT`](/reference/configuration/environment-variables#cubejs_jwt_subject) |
+| `claimsNamespace` | A claim of the token whose contents become the security context that the `SECURITY_CONTEXT` variable of the data model reads. If the claim is missing, that context is empty. Everything else that receives the security context gets the whole payload (see [Limitations](#limitations)). | [`CUBEJS_JWT_CLAIMS_NAMESPACE`](/reference/configuration/environment-variables#cubejs_jwt_claims_namespace) |
+| `jwkRetry` | How many times Cube tries to fetch the JWKS, from `1` to `5`. Defaults to `3`. | |
+| `jwkDefaultExpire` | Seconds Cube caches the JWKS when its response has no `Cache-Control: max-age`. Defaults to `300`. | |
+| `jwkRefetchWindow` | When a token's `kid` isn't in the cached JWKS, Cube fetches the JWKS again if the cached copy is older than this many milliseconds. This picks up rotated keys without fetching on every bad token. Defaults to `60000`. | |
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.jwt = {
+  'jwkUrl': 'https://example.us.auth0.com/.well-known/jwks.json',
+  'algorithms': ['RS256'],
+  'issuer': ['https://example.us.auth0.com/'],
+  'audience': 'https://cube.example.com'
+}
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  jwt: {
+    jwkUrl: 'https://example.us.auth0.com/.well-known/jwks.json',
+    algorithms: ['RS256'],
+    issuer: ['https://example.us.auth0.com/'],
+    audience: 'https://cube.example.com'
+  }
+}
+```
+
+</CodeGroup>
+
+### `check_auth`
+
+A function that authenticates each request to the [REST (JSON) API][ref-rest-api],
+the GraphQL API and the WebSocket transport, and sets its [security
+context][ref-sec-ctx]. Use it to accept tokens that aren't JSON Web Tokens signed
+as [`jwt`](#jwt) describes, such as opaque tokens that you check against your
+own service.
+
+The function receives the request and the token: the value of the
+`x-cube-authorization` header, or of the `Authorization` header if it isn't set,
+without a `Bearer` prefix. Return an object with a `security_context` field, in
+snake case in both languages, to set the security context. Raise an exception to
+reject the request.
+
+By default, Cube verifies the token as a JSON Web Token (see
+[`api_secret`](#api_secret) and [`jwt`](#jwt)), and its payload becomes the
+security context.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('check_auth')
+def check_auth(req: dict, token: str) -> dict:
+  if token == 'my_secret_token':
+    return {
+      'security_context': {
+        'user_id': 42
+      }
+    }
+
+  raise Exception('Access denied')
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  checkAuth: (req, token) => {
+    if (token === 'my_secret_token') {
+      return {
+        security_context: {
+          user_id: 42
+        }
+      }
+    }
+
+    throw new Error('Access denied')
+  }
+}
+```
+
+</CodeGroup>
+
+### `extend_context`
+
+A function that adds data to the request context of each API request. Use it to
+add data that the token doesn't carry, such as the user's organization from your
+user service, to the security context. The function receives the request, with
+its `securityContext` and `headers`. The returned object is merged into the
+request context, which other options, such as `context_to_app_id`, receive.
+
+Cube calls it on each API request, but not for the refresh worker: use
+[`scheduled_refresh_contexts`][self-scheduled-refresh-contexts] for that. If the
+data model reads the added data from [`COMPILE_CONTEXT`][ref-compile-context],
+also define [`context_to_app_id`][self-opts-ctx-to-appid], so that each value
+gets its own app id.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+# For example, loaded from your user service
+ORGANIZATIONS = {
+  'alice': 'org_1',
+  'bob': 'org_2'
+}
+
+@config('extend_context')
+def extend_context(req: dict) -> dict:
+  security_context = req['securityContext']
+
+  return {
+    'securityContext': {
+      **security_context,
+      'organization_id': ORGANIZATIONS.get(security_context.get('user_id'), 'default')
+    }
+  }
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['organization_id']}"
+```
+
+```javascript title="JavaScript"
+// For example, loaded from your user service
+const ORGANIZATIONS = {
+  alice: 'org_1',
+  bob: 'org_2'
+}
+
+module.exports = {
+  extendContext: ({ securityContext }) => {
+    return {
+      securityContext: {
+        ...securityContext,
+        organization_id: ORGANIZATIONS[securityContext.user_id] ?? 'default'
+      }
+    }
+  },
+
+  contextToAppId: ({ securityContext }) => {
+    return `CUBE_APP_${securityContext.organization_id}`
+  }
+}
+```
+
+</CodeGroup>
+
+To give the data model values that don't depend on the request, see the
+[execution environment][ref-exec-environment-globals].
+
+### `context_to_api_scopes`
+
+A function that returns the [API scopes][ref-rest-scopes] a request may use,
+which allow or deny groups of API endpoints. Use it to give users different
+access based on the [security context][ref-sec-ctx]. The scopes are `meta`,
+`data`, `graphql`, `sql` and `jobs`.
+
+The function receives the security context and the default scopes. The default
+scopes come from
+[`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes),
+or are `meta`, `data`, `graphql` and `sql` when it's unset. Cube fails the
+request if the function returns a scope that doesn't exist.
+
+Cube calls it on each request.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_api_scopes')
+def context_to_api_scopes(security_context: dict, default_scopes: list[str]) -> list[str]:
+  if security_context.get('role') == 'admin':
+    return default_scopes + ['jobs']
+
+  return default_scopes
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  contextToApiScopes: (securityContext, defaultScopes) => {
+    if (securityContext.role === 'admin') {
+      return [...defaultScopes, 'jobs']
+    }
+
+    return defaultScopes
+  }
+}
+```
+
+</CodeGroup>
+
+### `context_to_groups`
+
+A function that returns the groups a user belongs to, from the [security
+context][ref-sec-ctx]. [Access policies][ref-dap] match these groups. See
+[custom mapping][ref-dap-roles]. When it's unset in Cube Core, users have no
+groups, so only the policies for all groups (`*`) apply to them.
+
+On the Cube cloud platform, this option replaces the groups that Cube takes from
+`cubeCloud.groups`. Return `cubeCloud.groups`, as the example does, to keep the
+groups of Cube users:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_groups')
+def context_to_groups(ctx: dict) -> list[str]:
+  security_context = ctx.get('securityContext') or {}
+  return (security_context.get('cubeCloud') or {}).get('groups', [])
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  contextToGroups: ({ securityContext }) => {
+    return securityContext?.cubeCloud?.groups ?? []
+  }
+}
+```
+
+</CodeGroup>
+
+### `check_sql_auth`
+
+A function that authenticates connections to the [SQL API][ref-sql-api] and sets
+their security context. Use it to give each SQL user their own password and
+security context. By default, Cube accepts the user name and the password from
+[`sql_user`](#sql_user) and [`sql_password`](#sql_password), with an empty
+security context. See those options for development mode.
+
+The function receives the request, the user name and the password. Raise an
+exception to reject the user. Return an object with these fields:
+
+| Field | Description |
+| --- | --- |
+| `password` | The user's password. Cube compares it with the password the client sent (over NTLM, Cube checks the client's NTLM response against it). If you can't get the clear-text password, return the `password` argument once you have validated it. |
+| `securityContext` | The security context of the connection. |
+| `superuser` | If `true`, the user can switch to any other user, and sees all sessions in system views such as `pg_stat_activity`. |
+| `skipPasswordCheck` | If `true`, Cube doesn't compare passwords, so any password is accepted. |
+
+Cube calls it on each new SQL API connection. It also calls it when a session
+changes its user, with `SET USER` or the `__user` field, and every
+[`CUBESQL_AUTH_EXPIRE_SECS`](/reference/configuration/environment-variables#cubesql_auth_expire_secs)
+seconds. In those calls, the `password` argument is empty. Cube uses only the
+returned security context and doesn't check the returned `password`.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('check_sql_auth')
+def check_sql_auth(req: dict, user_name: str, password: str) -> dict:
+  if user_name == 'my_user':
+    return {
+      'password': 'my_password',
+      'securityContext': {
+        'region': 'us'
+      }
+    }
+
+  raise Exception('Access denied')
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  checkSqlAuth: (req, user_name, password) => {
+    if (user_name === 'my_user') {
+      return {
+        password: 'my_password',
+        securityContext: {
+          region: 'us'
+        }
+      }
+    }
+
+    throw new Error('Access denied')
+  }
+}
+```
+
+</CodeGroup>
+
+The request has the `protocol` and the authentication `method`. For example,
+the DAX API sends `xmla` and `ntlm` for NTLM authentication, such as from Power
+BI with the `runas` command or from the Power BI gateway. Over NTLM, the
+function gets no password, and the user name can be a Windows user name. Cube
+checks the client's NTLM response against the `password` the function returns.
+This example accepts any user name over NTLM whose client authenticates with
+`CUBEJS_SQL_PASSWORD`:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+import os
+
+@config('check_sql_auth')
+def check_sql_auth(req: dict, user_name: str, password: str) -> dict:
+  if req['protocol'] == 'xmla' and req['method'] == 'ntlm':
+    return {
+      'password': os.environ['CUBEJS_SQL_PASSWORD'],
+      'securityContext': {}
+    }
+
+  raise Exception('Access denied')
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  checkSqlAuth: (req, user_name, password) => {
+    if (req.protocol === 'xmla' && req.method === 'ntlm') {
+      return {
+        password: process.env.CUBEJS_SQL_PASSWORD,
+        securityContext: {}
+      }
+    }
+
+    throw new Error('Access denied')
+  }
+}
+```
+
+</CodeGroup>
+
+### `sql_user`
+
+The user name that the default [`check_sql_auth`](#check_sql_auth) accepts. The
+default is `cube`. In development mode turned on with `CUBEJS_DEV_MODE=true`,
+any user name is accepted unless you set one.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.sql_user = 'analyst'
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  sqlUser: 'analyst'
+}
+```
+
+</CodeGroup>
+
+You can also set it with the
+[`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user)
+environment variable. The option takes precedence.
+
+### `sql_password`
+
+The password that the default [`check_sql_auth`](#check_sql_auth) accepts. By
+default, Cube generates a password and prints it in a warning at startup. In
+development mode turned on with `CUBEJS_DEV_MODE=true`, any password is accepted
+unless you set one.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+import os
+
+config.sql_password = os.environ['MY_SQL_PASSWORD']
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  sqlPassword: process.env.MY_SQL_PASSWORD
+}
+```
+
+</CodeGroup>
+
+You can also set it with the
+[`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password)
+environment variable. The option takes precedence.
+
+### `sql_super_user`
+
+The user that the default [`can_switch_sql_user`](#can_switch_sql_user) lets
+switch to any other user. Unset by default, so only the sessions whose
+[`check_sql_auth`](#check_sql_auth) returned `superuser: true` can switch.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.sql_super_user = 'admin'
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  sqlSuperUser: 'admin'
+}
+```
+
+</CodeGroup>
+
+You can also set it with the
+[`CUBEJS_SQL_SUPER_USER`](/reference/configuration/environment-variables#cubejs_sql_super_user)
+environment variable. The option takes precedence.
+
+### `can_switch_sql_user`
+
+A function that decides whether a [SQL API][ref-sql-api] session can switch to
+another user, with `SET USER` or the `__user` field in a query. It receives the
+current user and the new user, and returns `true` to allow the switch. Cube
+then calls [`check_sql_auth`](#check_sql_auth) for the new user to get its
+security context. See [virtual user filter][ref-sql-api-virtual-user].
+
+Cube calls it on each switch, except for sessions whose `check_sql_auth`
+returned `superuser: true`: they can always switch. By default, a session can
+switch only if its user is [`sql_super_user`](#sql_super_user).
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('can_switch_sql_user')
+def can_switch_sql_user(current_user: str, new_user: str) -> bool:
+  if current_user == 'admin':
+    return True
+
+  if current_user == 'service':
+    return new_user != 'admin'
+
+  return False
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  canSwitchSqlUser: (current_user, new_user) => {
+    if (current_user === 'admin') {
+      return true
+    }
+
+    if (current_user === 'service') {
+      return new_user !== 'admin'
+    }
+
+    return false
+  }
+}
+```
+
+</CodeGroup>
 
 ## APIs
 
 ### `base_path`
 
-The base path for the [REST (JSON) API](/reference/core-data-apis/rest-api/reference).
+The path prefix of the [REST (JSON) API](/reference/core-data-apis/rest-api/reference)
+and the GraphQL API. The default is `/cubejs-api`, so the
+[`load`](/reference/core-data-apis/rest-api/reference#base_path/v1/load)
+endpoint is at `/cubejs-api/v1/load`.
 
 <CodeGroup>
 
@@ -1184,12 +1815,14 @@ module.exports = {
 
 </CodeGroup>
 
-The default value is `/cubejs-api`.
-
 ### `http.cors`
 
-CORS settings for the Cube REST (JSON) API can be configured by providing an object
-with options [from here][link-express-cors-opts]:
+The CORS settings of the REST (JSON) and GraphQL APIs. Use them to let web
+applications on other origins call the APIs. Takes the [options of the `cors`
+package][link-express-cors-opts]. By default, any origin may call the APIs, and
+the allowed headers are `authorization`, `content-type` and `x-request-id`. If
+your client sends other headers, such as `x-cube-authorization`, add them to
+`allowedHeaders`.
 
 <CodeGroup>
 
@@ -1198,10 +1831,8 @@ from cube import config
 
 config.http = {
   'cors': {
-    'origin': '*',
-    'methods': 'GET,HEAD,PUT,PATCH,POST,DELETE',
-    'preflightContinue': False,
-    'optionsSuccessStatus': 204,
+    'origin': 'https://app.example.com',
+    'allowedHeaders': 'authorization,content-type,x-request-id,x-cube-authorization',
     'maxAge': 86400,
     'credentials': True
   }
@@ -1212,10 +1843,8 @@ config.http = {
 module.exports = {
   http: {
     cors: {
-      origin: '*',
-      methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-      preflightContinue: false,
-      optionsSuccessStatus: 204,
+      origin: 'https://app.example.com',
+      allowedHeaders: 'authorization,content-type,x-request-id,x-cube-authorization',
       maxAge: 86400,
       credentials: true
     }
@@ -1225,9 +1854,61 @@ module.exports = {
 
 </CodeGroup>
 
+### `pg_sql_port`
+
+The port of the [SQL API][ref-sql-api], which takes Postgres-compatible
+connections. By default, the SQL API listens on `15432` with
+`CUBEJS_DEV_MODE=true`, and isn't served otherwise.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.pg_sql_port = 5432
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  pgSqlPort: 5432
+}
+```
+
+</CodeGroup>
+
+You can also set it with the
+[`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port)
+environment variable. The option takes precedence.
+
+### `web_sockets`
+
+If `true`, Cube serves the [WebSocket transport][ref-websockets] on the port of
+the REST (JSON) API. Clients use it to subscribe to queries and get new results
+in real time. The default comes from the
+[`CUBEJS_WEB_SOCKETS`](/reference/configuration/environment-variables#cubejs_web_sockets)
+environment variable, `false` if it's unset (see
+[Limitations](#limitations) for `false`).
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.web_sockets = True
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  webSockets: true
+}
+```
+
+</CodeGroup>
+
 ### `web_sockets_base_path`
 
-The base path for the [WebSocket server][ref-websockets].
+The path that the [WebSocket transport][ref-websockets] accepts connections on.
+Unset by default, so it accepts them on any path.
 
 <CodeGroup>
 
@@ -1245,12 +1926,11 @@ module.exports = {
 
 </CodeGroup>
 
-The default value is `/` (the root path).
-
 ### `process_subscriptions_interval`
 
-This property controls how often WebSocket client subscriptions are refreshed.
-Defaults to `5000` (milliseconds).
+How often, in milliseconds, Cube runs the queries that [WebSocket][ref-websockets]
+clients subscribe to again. Cube sends a client the new result only when it
+changes. `5000` by default.
 
 <CodeGroup>
 
@@ -1268,388 +1948,27 @@ module.exports = {
 
 </CodeGroup>
 
-### `context_to_api_scopes`
+### `semantic_layer_sync`
 
-This function is used to select accessible [API scopes][ref-rest-scopes]
-and effectively allow or disallow access to REST (JSON) API endpoints, based on
-the [security context][ref-sec-ctx].
+A function that returns the syncs that publish the data model to BI tools. See
+[Semantic Layer Sync][ref-sls-config] for the keys of each sync and the
+examples. Syncs run on the Cube cloud platform.
 
-Security context is provided as the first argument. An array of scopes that
-was set via [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) is provided as the second argument.
-
-Called on each request.
-
-<CodeGroup>
-
-```python title="Python"
-from cube import config
-
-@config('context_to_api_scopes')
-def context_to_api_scopes(context: dict, default_scopes: list[str]) -> list[str]:
-  return ['meta', 'data', 'graphql', 'sql']
-```
-
-```javascript title="JavaScript"
-module.exports = {
-  contextToApiScopes: (securityContext, defaultScopes) => {
-    return ['meta', 'data', 'graphql', 'sql']
-  }
-}
-```
-
-</CodeGroup>
-
-### `extend_context`
-
-This function is used to extend the security context with additional data.
-
-Called on each request.
-
-It should return an object which gets appended to the *request context*,
-an object that contains `securityContext` and that is passed as an argument to
-other functions like `context_to_app_id` or `repository_factory`.
-
-<Info>
-
-When using `extend_context`, you should also define [`context_to_app_id`][self-opts-ctx-to-appid]
-so that all possible values of the extended context are reflected in the app id.
-
-</Info>
-
-<CodeGroup>
-
-```python title="Python"
-from cube import config
- 
-@config('extend_context')
-def extend_context(req: dict) -> dict:
-  req.setdefault('securityContext', {}).update({'active_organization': 123})
-  # req.setdefault('securityContext', {}).update({'active_organization': req['headers']['active_organization']})
-  return req
- 
-@config('context_to_app_id')
-def context_to_app_id(ctx: dict) -> dict:
-  return f"CUBE_APP_{ctx['securityContext']['active_organization']}"
- 
- 
- 
-
-```
-
-```javascript title="JavaScript"
-module.exports = {
-  extendContext: (req) => {
-    return {
-      securityContext: {
-        ...req.securityContext,
-        active_organization: 123
-        // active_organization: req.headers.active_organization
-      }
-    }
-  },
-
-  contextToAppId: ({ securityContext }) => {
-    return `CUBE_APP_${securityContext.active_organization}`
-  }
-}
-```
-
-</CodeGroup>
-
-You can use the custom value from extend context in your data model like this:
-
-<CodeGroup>
-
-```yaml title="YAML"
-{% set securityContext = COMPILE_CONTEXT['securityContext'] %}
-
-cubes:
-  - name: users
-    sql: |
-      SELECT *
-      FROM users
-      WHERE organization_id={{ securityContext['active_organization'] }}
-
-```
-
-```javascript title="JavaScript"
-const { securityContext } = COMPILE_CONTEXT
-
-cube(`users`, {
-  sql: `
-    SELECT *
-    FROM users
-    WHERE organization_id=${securityContext.active_organization}
-  `
-})
-```
-
-</CodeGroup>
-
-<Info>
-
-`extend_context` is applied only to requests that go through APIs. It isn't
-applied to refresh worker execution. If you're looking for a way to provide
-global environment variables for your data model, see the [execution
-environment documentation][ref-exec-environment-globals].
-
-</Info>
-
-### `check_auth`
-
-Used in the [REST (JSON) API][ref-rest-api]. Default implementation parses the [JSON
-Web Token][link-jwt] in the `Authorization` header, verifies it, and sets its
-payload to the `securityContext`. [Read more][ref-jwt-generation] about generating JWTs.
-
-Called on each request.
-
-You can return an object with the `security_context` field if you want to
-customize the [security context][ref-sec-ctx].
-
-You can use empty `check_auth` function to disable built-in security or
-raise an exception to fail the authentication check.
-
-<CodeGroup>
-
-```python title="Python"
-from cube import config
-
-@config('check_auth')
-def check_auth(ctx: dict, token: str) -> None:
-  if token == 'my_secret_token':
-    return {
-      'security_context': {
-        'user_id': 42
-      }
-    }
-
-  raise Exception('Access denied')
-```
-
-```javascript title="JavaScript"
-module.exports = {
-  checkAuth: (ctx, token) => {
-    if (token === 'my_secret_token') {
-      return {
-        security_context: {
-          user_id: 42
-        }
-      }
-    }
-
-    throw new Error('Access denied')
-  }
-}
-
-```
-
-</CodeGroup>
-
-### `jwt`
-
-```typescript
-  jwt: {
-    jwkUrl?: ((payload: any) => string) | string;
-    key?: string;
-    algorithms?: string[];
-    issuer?: string[];
-    audience?: string;
-    subject?: string;
-    claimsNamespace?: string;
-  };
-```
-
-| Option | Description | Environment variable |
-| ------ | ----------- | -------------------- |
-| `jwkUrl` | URL from which JSON Web Key Sets (JWKS) can be retrieved | Can also be set using [`CUBEJS_JWK_URL`](/reference/configuration/environment-variables#cubejs_jwk_url) |
-| `key` | JSON string that represents a cryptographic key. Similar to [`CUBEJS_API_SECRET`](/reference/configuration/environment-variables#cubejs_api_secret) | Can also be set using [`CUBEJS_JWT_KEY`](/reference/configuration/environment-variables#cubejs_jwt_key) |
-| `algorithms` | [Any supported algorithm for decoding JWTs][gh-jsonwebtoken-algs] | Can also be set using [`CUBEJS_JWT_ALGS`](/reference/configuration/environment-variables#cubejs_jwt_algs) |
-| `issuer` | Issuer value which will be used to enforce the [`iss` claim from inbound JWTs][link-jwt-ref-iss] | Can also be set using [`CUBEJS_JWT_ISSUER`](/reference/configuration/environment-variables#cubejs_jwt_issuer) |
-| `audience` | Audience value which will be used to enforce the [`aud` claim from inbound JWTs][link-jwt-ref-aud] | Can also be set using [`CUBEJS_JWT_AUDIENCE`](/reference/configuration/environment-variables#cubejs_jwt_audience) |
-| `subject` | Subject value which will be used to enforce the [`sub` claim from inbound JWTs][link-jwt-ref-sub] | Can also be set using [`CUBEJS_JWT_SUBJECT`](/reference/configuration/environment-variables#cubejs_jwt_subject) |
-| `claimsNamespace` | Namespace within the decoded JWT under which any custom claims can be found | Can also be set using [`CUBEJS_JWT_CLAIMS_NAMESPACE`](/reference/configuration/environment-variables#cubejs_jwt_claims_namespace) |
-
-### `check_sql_auth`
-
-Used in the [SQL API][ref-sql-api]. Default
-implementation verifies user name and password from environment variables:
-[`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user) and [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password).
-In [development mode][ref-development-mode] with `CUBEJS_DEV_MODE=true`, an unset
-`CUBEJS_SQL_USER` accepts any user name, and an unset `CUBEJS_SQL_PASSWORD` accepts any
-password. Otherwise, an unset `CUBEJS_SQL_USER` means the user name `cube`, and an unset
-`CUBEJS_SQL_PASSWORD` means a random password that Cube prints in a warning at startup.
-
-Cube calls it on each new SQL API connection, when the user changes through `SET USER` or the `__user` field, and every `CUBESQL_AUTH_EXPIRE_SECS` seconds.
-
-Always return `password`: Cube compares it with the password the client sent.
-If you can't get the clear-text password, return the `password` argument once you have validated it.
-Cube passes `password` only for a new connection, so handle a missing `password`. On a user change or re-authentication, Cube uses only the returned security context and doesn't check the returned `password`.
-`check_sql_auth` can also return `superuser: true` to let the user switch to any other user and see details of all sessions in system views such as `pg_stat_activity`.
-
-<CodeGroup>
-
-```python title="Python"
-from cube import config
-
-@config('check_sql_auth')
-def check_sql_auth(req: dict, user_name: str, password: str) -> dict:
-  if user_name == 'my_user':
-    return {
-      'password': 'my_password',
-      'securityContext': {
-        'some': 'data'
-      }
-    }
-
-  raise Exception('Access denied')
-
-```
-
-```javascript title="JavaScript"
-module.exports = {
-  checkSqlAuth: (req, user_name, password) => {
-    if (user_name === 'my_user') {
-      return {
-        password: 'my_password',
-        securityContext: {
-          some: 'data'
-        }
-      }
-    }
-
-    throw new Error('Access denied')
-  }
-}
-```
-
-</CodeGroup>
-
-You can also check for the protocol and the authentication method as follows. This can
-be useful for handling the NTLM authentication in the DAX API:
-
-<CodeGroup>
-
-```python title="Python"
-from cube import config
-import os
-
-@config('check_sql_auth')
-def check_sql_auth(req: dict, user_name: str, password: str) -> dict:
-  # Handle NTLM authentication:
-  # - for Power BI `runas` command
-  # - for Power BI gateway
-  # Power BI can send a Windows user name, so this accepts any user name
-  # and checks only the password
-  if req['protocol'] == 'xmla' and req['method'] == 'ntlm':
-    return {
-      'password': os.environ.get('CUBEJS_SQL_PASSWORD'),
-      'securityContext': {}
-    }
-
-  raise Exception('Access denied')
-```
-
-```javascript title="JavaScript"
-module.exports = {
-  checkSqlAuth: (req, user_name, password) => {
-    // handle ntlm auth scenarios (PBI "runas" command + PBI gateway auth)
-    // Power BI can send a Windows user name, so this accepts any user name
-    // and checks only the password
-    if (req.protocol === 'xmla' && req.method === 'ntlm') {
-      return {
-        password: process.env.CUBEJS_SQL_PASSWORD,
-        securityContext: {}
-      }
-    }
-
-    throw new Error('Access denied')
-  }
-}
-```
-
-</CodeGroup>
-
-### `can_switch_sql_user`
-
-Used in the [SQL API][ref-sql-api]. Default implementation depends on
-[`CUBEJS_SQL_SUPER_USER`](/reference/configuration/environment-variables#cubejs_sql_super_user) and returns `true` when it's equal to session's user.
-
-Called on each change request from Cube SQL API.
-
-For example, you can use `can_switch_sql_user` to define your custom logic:
-
-<CodeGroup>
-
-```python title="Python"
-from cube import config
-
-@config('can_switch_sql_user')
-def can_switch_sql_user(current_user: str, new_user: str) -> dict:
-  if current_user == 'admin':
-    return True
-
-  if current_user == 'service':
-    return new_user != 'admin'
-
-  return False
-
-
-```
-
-```javascript title="JavaScript"
-module.exports = {
-  canSwitchSqlUser: (current_user, new_user) => {
-    if (current_user === "admin") {
-      return true
-    }
-
-    if (current_user === "service") {
-      return new_user !== "admin"
-    }
-
-    return false
-  }
-}
-```
-
-</CodeGroup>
-
-### `context_to_groups`
-
-Used by [access policies][ref-dap]. This option is used to derive a list of groups that
-the user belongs to from the [security context][ref-sec-ctx]. These groups can then be
-used to match [access policies][ref-dap-roles].
-
-<CodeGroup>
-
-```python title="Python"
-from cube import config
-
-@config('context_to_groups')
-def context_to_groups(ctx: dict) -> list[str]:
-  return ctx['securityContext'].get('groups', ['default'])
-```
-
-```javascript title="JavaScript"
-
-module.exports = {
-  contextToGroups: ({ securityContext }) => {
-    return securityContext.groups || ['default']
-  }
-}
-```
-
-</CodeGroup>
-
-## Utility
+## Server
 
 ### `dev_server`
 
-Turns [development mode][ref-development-mode] on (`true`) or off (`false`) for this
-instance. Development mode makes the REST (JSON) and GraphQL APIs accept requests with a
-missing or invalid token, unless a custom [`check_auth`](#check_auth) rejects them. It also
-serves Playground with no authentication, so never set it to `true` where anyone else can
-reach the instance.
+Turns [development mode][ref-development-mode] on (`true`) or off (`false`) for
+this instance. In development mode, the REST (JSON) and GraphQL APIs accept
+requests without a token or with an invalid one, with an empty security
+context, unless [`check_auth`](#check_auth) is set: then it decides, as outside
+development mode. Playground needs no authentication. Never set it to
+`true` where anyone else can reach the instance.
+
+By default,
+[`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode)
+decides. If it's unset too, development mode is off, except under the
+`cubejs-server dev-server` and `cubejs-dev-server` commands.
 
 <CodeGroup>
 
@@ -1667,32 +1986,93 @@ module.exports = {
 
 </CodeGroup>
 
-It takes precedence over
-[`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode),
-except that an explicit `CUBEJS_DEV_MODE=false` turns development mode off even when this
-option is set to `true`. When this option is unset, `CUBEJS_DEV_MODE` decides. If the variable is unset as
-well, development mode is on only under `cubejs-server dev-server` or the
-`cubejs-dev-server` command.
+The option takes precedence over `CUBEJS_DEV_MODE`, except that
+`CUBEJS_DEV_MODE=false` turns development mode off even when the option is
+`true`.
 
-With `CUBEJS_DEV_MODE=true`, the SQL API still listens on port `15432` when this option
-is `false`. It then checks the user name and password: those set in `CUBEJS_SQL_USER` and
-`CUBEJS_SQL_PASSWORD`, or `cube` and a password Cube prints at startup when they are unset. Set
-[`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port)
-to `false` to not serve it.
+With `CUBEJS_DEV_MODE=true` and this option set to `false`, the SQL API still
+listens on port `15432`, but it checks the user name and the password (see
+[`sql_user`](#sql_user) and [`sql_password`](#sql_password)). To not serve it,
+set [`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port)
+to `false`.
+
+### `graceful_shutdown`
+
+The number of seconds Cube waits for running requests to finish when it gets a
+`SIGTERM` or `SIGINT` signal. Use it so that a restart or a scale-in doesn't cut
+off queries in progress. While it waits, Cube accepts no new connections, and
+answers requests on connections that are already open with status `503` and a
+`Retry-After` header. If the requests don't finish in time, Cube stops one second
+after the timeout.
+
+Unset by default, so Cube exits right away when it gets the signal.
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+config.graceful_shutdown = 30
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  gracefulShutdown: 30
+}
+```
+
+</CodeGroup>
+
+You can also set it with the `CUBEJS_GRACEFUL_SHUTDOWN` environment variable.
+The option takes precedence.
+
+### `serverHeadersTimeout`
+
+Only in `cube.js`. The number of milliseconds the HTTP server waits to receive
+the complete headers of a request. When the time runs out, the server answers
+with status `408` and closes the connection. By default, it's the Node.js
+default.
+
+```javascript
+module.exports = {
+  serverHeadersTimeout: 65000
+}
+```
+
+You can also set it with the
+[`CUBEJS_SERVER_HEADERS_TIMEOUT`](/reference/configuration/environment-variables#cubejs_server_headers_timeout)
+environment variable. The option takes precedence.
+
+### `serverKeepAliveTimeout`
+
+Only in `cube.js`. The number of milliseconds the HTTP server keeps an idle
+connection open after it sends a response. Behind a load balancer, set it higher
+than the load balancer's idle timeout, so the server doesn't close connections
+that the load balancer still sends requests on. By default, it's the Node.js
+default.
+
+```javascript
+module.exports = {
+  serverKeepAliveTimeout: 65000
+}
+```
+
+You can also set it with the
+[`CUBEJS_SERVER_KEEP_ALIVE_TIMEOUT`](/reference/configuration/environment-variables#cubejs_server_keep_alive_timeout)
+environment variable. The option takes precedence.
 
 ### `logger`
 
-A function to define a custom logger.
+A function that receives Cube's log messages, so you can send them to your own
+logging system. It receives the `message` and an object with its `params`.
+By default, Cube prints log messages to the standard output.
 
-Accepts the following arguments:
-- `message`: the message to be logged
-- `params`: additional parameters
-
-Filter values, SQL parameters, and string literals in SQL API statements in `params`
-arrive as `redacted` when
+Filter values, SQL parameters, and string literals in SQL API statements arrive
+in `params` as `redacted` when
 [`CUBEJS_LOG_REDACTION`](/reference/configuration/environment-variables#cubejs_log_redaction)
-is on (the default outside development mode); error messages from a data source arrive as
-returned, and a SQL API error that quotes the statement has it redacted.
+is on, which is the default outside development mode. Error messages from a data
+source arrive as the data source returned them. A SQL API error that quotes the
+statement has it redacted.
 
 <CodeGroup>
 
@@ -1714,21 +2094,23 @@ module.exports = {
 
 </CodeGroup>
 
-See also the [`CUBEJS_LOG_LEVEL`](/reference/configuration/environment-variables#cubejs_log_level) environment variable.
+To set how much Cube logs, use the
+[`CUBEJS_LOG_LEVEL`](/reference/configuration/environment-variables#cubejs_log_level)
+environment variable.
 
 ### `telemetry`
 
-Cube sends anonymous high-level usage statistics in both development and production
-mode. They contain no credentials, data model contents or query results, and are used to
-improve the product. When a SQL API query fails, Cube sends the error message and the
+If `false`, Cube doesn't send usage statistics. `true` by default.
+
+Cube sends anonymous usage statistics, in and outside development mode, to
+improve the product. They contain no credentials, data model contents or query
+results. Outside development mode, Cube sends server starts, the number of
+queries it served, and SQL API errors. In development mode, Cube also sends
+errors from the REST (JSON) and GraphQL APIs, unredacted, with the stack trace
+for internal errors. With a SQL API error, Cube sends the error message and the
 statement, with string literals redacted. While
 [`CUBEJS_LOG_REDACTION`](/reference/configuration/environment-variables#cubejs_log_redaction)
-is on, it also redacts the statement where the error message quotes it. In development
-mode, Cube also sends errors from the REST (JSON) and GraphQL APIs, unredacted, with the
-stack trace for internal errors.
-
-To opt out, set `telemetry` to `False` in `cube.py` or `false` in `cube.js`, or set
-[`CUBEJS_TELEMETRY=false`](/reference/configuration/environment-variables#cubejs_telemetry).
+is on, it also redacts the statement where the error message quotes it.
 
 <CodeGroup>
 
@@ -1746,8 +2128,32 @@ module.exports = {
 
 </CodeGroup>
 
+You can also set it with the
+[`CUBEJS_TELEMETRY`](/reference/configuration/environment-variables#cubejs_telemetry)
+environment variable. The option takes precedence.
+
 ## Limitations
 
+- [`allowUngroupedWithoutPrimaryKey`](#allow_ungrouped_without_primary_key) has
+  no `cube.py` form: Cube ignores it there. Set
+  `CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY` to `true` instead. This turns
+  the check off for every query.
+- Under a shared
+  [`context_to_pre_aggregation_orchestrator_id`](#context_to_pre_aggregation_orchestrator_id)
+  with `CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`, a cleanup doesn't wait for an
+  orchestrator that builds pre-aggregations only through the
+  [`/v1/pre-aggregations/jobs`](/reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs)
+  endpoint. It can drop the tables that orchestrator built before a query uses
+  them.
+- `web_sockets: false` doesn't turn off the WebSocket transport when
+  `CUBEJS_WEB_SOCKETS` is `true`. Set the environment variable to `false`
+  instead.
+- [`jwt.claimsNamespace`](#jwt) applies only to the `SECURITY_CONTEXT` variable
+  of the data model. `query_rewrite`, access policies, `COMPILE_CONTEXT` and
+  `context_to_app_id` get the whole token payload, with the claims still under
+  the namespace. To read them at the top level, move them there in
+  [`extend_context`][self-extend-context], as in [Use claims from a
+  namespace](/embedding/authentication/jwt#use-claims-from-a-namespace).
 - `query_rewrite` can't read the data model metadata. Use the
   [workaround](https://github.com/cube-js/cube/issues/4118#issuecomment-2317925444)
   in [#4118](https://github.com/cube-js/cube/issues/4118).
@@ -1758,42 +2164,47 @@ module.exports = {
   https://github.com/auth0/node-jsonwebtoken#algorithms-supported
 [link-express-cors-opts]:
   https://expressjs.com/en/resources/middleware/cors.html#configuration-options
-[link-jwt]: https://jwt.io/
 [link-jwt-ref-iss]: https://tools.ietf.org/html/rfc7519#section-4.1.1
 [link-jwt-ref-sub]: https://tools.ietf.org/html/rfc7519#section-4.1.2
 [link-jwt-ref-aud]: https://tools.ietf.org/html/rfc7519#section-4.1.3
 [link-wiki-tz]: https://en.wikipedia.org/wiki/Tz_database
-[ref-development-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[link-snake-case]: https://en.wikipedia.org/wiki/Snake_case
+[link-camel-case]: https://en.wikipedia.org/wiki/Camel_case
+[link-github-cube-drivers]: https://github.com/cube-js/cube/tree/master/packages
+[ref-development-mode]: /admin#development-mode
 [ref-multitenancy]: /embedding/multitenancy
+[ref-multitenancy-refresh]: /embedding/multitenancy#refresh-pre-aggregations-for-every-tenant
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
+[ref-refreshing-preaggs]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-virtual-user]: /reference/core-data-apis/sql-api/security#virtual-user-filter
 [ref-pre-aggregations-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-schema-cube-ref-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-jwt-generation]: /embedding/authentication/jwt#generating-json-web-tokens
-[self-pre-aggregations-schema]: #pre_aggregations_schema
-[self-cube-store-pre-aggregations-schema]: #cube_store_pre_aggregations_schema
-[self-opts-ctx-to-appid]: #context_to_app_id
 [ref-schema-ref-datasource]: /reference/data-modeling/cube#data_source
-[self-repofactory]: #repository_factory
 [ref-exec-environment-globals]: /docs/data-modeling/dynamic/schema-execution-environment#nodejs-globals-processenv-consolelog-and-others
-[ref-environment-variables]: /reference/configuration/environment-variables
 [ref-rest-scopes]: /reference/core-data-apis/rest-api#api-scopes
-[self-orchestrator-id]: #context_to_orchestrator_id
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
+[ref-queue-concurrency]: /docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once
+[ref-stalled-queries]: /docs/pre-aggregations/cube-store-cache-and-queue#stalled-and-orphaned-queries
 [ref-multi-router-cube-store]: /admin/deployment/deployment-types#multi-router-cube-store
-[ref-multi-router-limitations]: /admin/deployment/deployment-types#limitations
 [ref-compile-context]: /reference/data-modeling/context-variables#compile_context
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
-[ref-websockets]: /recipes/core-data-api/real-time-data-fetch
+[ref-websockets]: /reference/core-data-apis/rest-api#websocket-transport
 [ref-matching-preaggs-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
-[link-snake-case]: https://en.wikipedia.org/wiki/Snake_case
-[link-camel-case]: https://en.wikipedia.org/wiki/Camel_case
-[link-github-cube-drivers]: https://github.com/cube-js/cube/tree/master/packages
 [ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
 [ref-dap]: /docs/data-modeling/data-access-policies
-[ref-dap-roles]: /docs/data-modeling/data-access-policies#data-access-roles
-[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
+[ref-dap-roles]: /docs/data-modeling/data-access-policies#custom-mapping
 [ref-environments]: /admin/deployment/environments
 [ref-environments-preaggs]: /admin/deployment/environments#pre-aggregations
 [ref-env-cubestore-preagg-schema]: /reference/configuration/environment-variables#cubejs_cubestore_pre_aggregations_schema
+[ref-sls-config]: /docs/integrations/semantic-layer-sync#configuration
+[self-pre-aggregations-schema]: #pre_aggregations_schema
+[self-cube-store-pre-aggregations-schema]: #cube_store_pre_aggregations_schema
+[self-opts-ctx-to-appid]: #context_to_app_id
+[self-repofactory]: #repository_factory
+[self-orchestrator-id]: #context_to_orchestrator_id
+[self-extend-context]: #extend_context
+[self-scheduled-refresh-contexts]: #scheduled_refresh_contexts
