@@ -90,10 +90,10 @@ container](/docs/explore-analyze/dashboards/widgets/layout#tabs) opens on:
 | Widget | Parameter | Example |
 |---|---|---|
 | Filter | `f_<semantic_view>.<dimension>=<JSON>` | `f_orders_transactions.users_country={"value":"USA"}` |
-| [Filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/controls#filling-a-sql-parameter) | `p_<parameter>=<value>` | `p_min_orders=100` |
+| [Filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter) | `p_<parameter>=<value>` | `p_min_orders=100` |
 | Time granularity switcher | `tg_<semantic_view>.<dimension>=<granularity>` | `tg_orders_transactions.created_at=week` |
 | Field switcher | `ms_<semantic_view>.<replaced_member>=<selected_member>` | `ms_orders_transactions.status=users_city` |
-| Control added to the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls) widget | `dc_<key>=<JSON>` | `dc_h87irx={"type":"FILTER","config":{"dimension":"orders_transactions.users_country"}}` |
+| Control added to the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget | `dc_<key>=<JSON>` | `dc_h87irx={"type":"FILTER","config":{"dimension":"orders_transactions.users_country"}}` |
 | Tabs container | `tab_<widget_id>=<tab_id>` | `tab_tabs_container_widget_1737045120000=tab_1737045187000` |
 
 The quickest way to get these parameters is to copy them. On a published
@@ -113,11 +113,11 @@ https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sess
 dashboard builder and on a published dashboard. A `tg_` or `ms_` that no
 control can take is ignored, and so is a granularity or member that the
 switcher doesn't offer. Write the semantic view and member by their names in
-the data model, not their display titles. [Controls → Sharing the current
-selection](/docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection)
+the data model, not their display titles. [Control values in
+links](/docs/explore-analyze/dashboards/widgets/control-values-in-links)
 describes the filter JSON, the `p_` value format, the granularity values, and how a value lands on a
 field with [several
-filters](/docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field),
+filters](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field),
 with **Disabled** filters, or with no filter at all.
 
 A pre-set value sets what the dashboard opens on. It doesn't restrict the data
@@ -312,7 +312,7 @@ and dashboard export](#allow-csv-export).
 `showDashboardHeader=false` overrides the other four.
 `showDashboardEditButton` can only hide the Edit action. It never shows Edit to
 a viewer without edit permission. In Creator Mode, it also hides the [Dynamic
-controls](/docs/explore-analyze/dashboards/widgets/controls#promoting-added-controls)
+controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls)
 widget's **Promote to dashboard** button.
 
 The Creator Mode workbook header, with the workbook name, tabs, **Publish** and
