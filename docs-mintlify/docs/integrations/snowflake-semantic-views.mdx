@@ -52,7 +52,7 @@ A push also needs:
 
 - **Enable DDL operations in SQL**, a [configuration flag][ref-config-flags]
   under **Settings → Configuration**. Until you turn it on, **Push** is disabled
-  in the menu.
+  in the menu, and a push request through the API returns HTTP `400`.
 - These privileges for the role: `CREATE SEMANTIC VIEW` on the schema you push
   to, and `SELECT` on the tables the views read. If a pushed view includes a
   [cube defined with `sql`](#cubes-defined-with-sql), the role also needs
@@ -81,11 +81,12 @@ Snowflake schema, and adds them to your development branch.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/pull-dialog-dark.png" alt="Pull from Snowflake semantic views dialog with the Schema, Views, Path, Name prefix and Title prefix fields and the Start pull button" />
 </Frame>
 
-The pull runs in the background. Each semantic view becomes one file, named with the **Name prefix**, the
-view's name in lower case and `_view`: `ORDERS` becomes
-`snow_sv_orders_view.yml`, with a cube for each of its tables, joined as its
-relationships say, and a view over them titled with the **Title prefix**.
-Pulling the same semantic view again overwrites its file.
+The pull runs in the background. Each semantic view becomes one file, named
+from the **Name prefix**, the view's name in lower case and `_view`: `ORDERS`
+becomes `snow_sv_orders_view.yml`. The file holds a cube for each of the
+semantic view's tables, joined as its relationships say, and a view over them
+titled with the **Title prefix**. Pulling the same semantic view again
+overwrites its file.
 
 When **Views** is empty, Cube skips any semantic view it can't describe or
 convert, and pulls the rest. To see which ones it skipped, list the pull's runs
@@ -125,16 +126,15 @@ schema you chose.
 
 ### Cubes defined with `sql`
 
-When a cube in a pushed view reads from a SQL query rather than a table, such
-as `sql: SELECT id, status FROM raw.orders`, Cube creates a Snowflake view from
-that query in the schema you push to. Its name is `CUBE_SV_SRC_` and the cube's
-name in upper case. The semantic view reads from it. A `sql` that only names a
-table, such as `raw.orders`, is read as that table, with no helper view.
+When a cube in a pushed view reads from a SQL query, such as `sql: SELECT id,
+status FROM raw.orders`, Cube creates a Snowflake view from that query in the
+schema you push to. Its name is `CUBE_SV_SRC_` and the cube's name in upper
+case. The semantic view reads from it. A cube that reads a table with
+`sql_table`, such as `sql_table: raw.orders`, needs no helper view.
 
 ### What can be pushed
 
-Cube's data model can express more than a Snowflake semantic view, so not every
-view converts. The views below are marked not valid when you click **Next**.
+The views below are marked not valid when you click **Next**.
 They keep working in Cube: change them, or leave them out of the push.
 
 - **JavaScript models.** The view and its cubes must be defined in YAML files.
@@ -144,10 +144,11 @@ They keep working in Cube: change them, or leave them out of the push.
   cube with `=`, as in `{orders}.user_id = {users}.id`. Function calls, other
   operators, `OR` and constant conditions such as `1 = 1` don't convert.
 - **Some measures.** A measure converts when its type is `count`,
-  `count_distinct`, `count_distinct_approx`, `sum`, `avg`, `min` or `max`, or
-  when its `sql` aggregates or references other measures of the same cube.
-  Multi-stage measures, references to another cube's measures, and other types
-  don't convert. A `count` measure without `sql` needs a primary key on a plain
+  `count_distinct`, `count_distinct_approx`, `sum`, `avg`, `min` or `max`. A
+  `number`, `string`, `time` or `boolean` measure converts when its `sql`
+  aggregates columns or references other measures of the same cube.
+  Multi-stage measures and references to another cube's measures don't
+  convert. A `count` measure without `sql` needs a primary key on a plain
   column.
 - **Dimensions that reference a measure.** Only measures can reference
   measures.
@@ -182,7 +183,9 @@ data model** (see [custom roles][ref-custom-roles]).
 
 A push or pull start request runs against `branchName`, which defaults to the
 deployment's deploy branch. A pull commits its files to that branch, so set
-`branchName` to a review branch to check the files before they're deployed.
+`branchName` to an existing review branch to check the files before they're
+deployed. The pull doesn't create the branch: a name that matches none fails
+the request.
 To retry a request safely, send the same UUID `idempotencyKey` with the same
 inputs: you get the original run back instead of a new one.
 
@@ -251,10 +254,9 @@ of the final statuses in [Run history](#run-history). When `run.status` is
 ### Run history
 
 Cube records every push and pull as a run, including the ones started in the
-IDE. The status endpoint returns the run as `run`, and the list endpoints return
-the deployment's runs, newest first, as `items`. To page through them, pass
-`first` (25 by default, at most 100) and the previous page's
-`pageInfo.endCursor` as `after`. A run has these fields:
+IDE. The list endpoints return the deployment's runs, newest first, as
+`items`. To page through them, pass `first` (25 by default, at most 100) and
+the previous page's `pageInfo.endCursor` as `after`. A run has these fields:
 
 - `status`: `QUEUED`, `RUNNING` or `CANCELLING` while it's active; `COMPLETED`,
   `PARTIAL`, `FAILED` or `CANCELLED` once it ends. `PARTIAL` is a whole-schema
