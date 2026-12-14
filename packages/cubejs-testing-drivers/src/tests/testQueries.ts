@@ -2125,6 +2125,20 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
       expect(response.rawData()).toMatchSnapshot();
     });
 
+    execute('querying BigECommerce: rolling window YTD with reversed date range', async () => {
+      const response = await client.load({
+        measures: [
+          'BigECommerce.rollingCountYTD',
+        ],
+        timeDimensions: [{
+          dimension: 'BigECommerce.orderDate',
+          granularity: 'day',
+          dateRange: ['2020-03-01', '2020-02-01'],
+        }],
+      });
+      expect(response.rawData()).toEqual([]);
+    });
+
     execute('querying BigECommerce: rolling window YTD without date range', async () => {
       const response = await client.load({
         measures: [
@@ -2677,6 +2691,20 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
         }],
       });
       expect(response.rawData()).toMatchSnapshot();
+    });
+
+    execute('querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing with reversed date range', async () => {
+      const response = await client.load({
+        measures: [
+          'ECommerce.rollingCountByTrailing',
+        ],
+        timeDimensions: [{
+          dimension: 'ECommerce.customOrderDateNoPreAgg',
+          granularity: 'two_mo_by_feb',
+          dateRange: ['2020-12-31', '2020-01-01'],
+        }],
+      });
+      expect(response.rawData()).toEqual([]);
     });
 
     execute('querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading', async () => {

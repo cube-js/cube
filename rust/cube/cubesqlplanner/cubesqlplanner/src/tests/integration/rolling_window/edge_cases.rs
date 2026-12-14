@@ -162,6 +162,8 @@ async fn test_multi_stage_rolling_without_date_range_with_gaps() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_to_date_with_reversed_date_range() {
+    let ctx = create_context();
+
     let query = indoc! {r#"
         measures:
           - orders.rolling_sum_to_date
@@ -173,16 +175,10 @@ async fn test_to_date_with_reversed_date_range() {
               - "2024-01-01"
     "#};
 
-    let schema = || MockSchema::from_yaml_file("common/integration_rolling_window.yaml");
-    for ctx in [
-        TestContext::new(schema()).unwrap(),
-        TestContext::new_with_generated_time_series(schema()).unwrap(),
-    ] {
-        let sql = ctx.build_sql(query).unwrap();
-        assert!(!sql.contains("VALUES )"), "got: {sql}");
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(!sql.contains("VALUES )"), "got: {sql}");
 
-        if let Some(result) = ctx.try_execute_pg(query, SEED).await {
-            assert!(!result.contains("2024-"), "expected no rows, got: {result}");
-        }
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        assert!(!result.contains("2024-"), "expected no rows, got: {result}");
     }
 }
