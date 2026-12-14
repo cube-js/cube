@@ -24,8 +24,8 @@ what a time zone changes and for the account-wide settings.
 - **User time zones are turned on** in [Admin → Settings](/admin/time-zones#turn-it-on).
   While they're off, embeds ignore every setting on this page and run their queries in
   the deployment's default time zone.
-- **Pre-aggregations are built for each zone you use.** Add every zone you pass to an
-  embed to
+- **Pre-aggregations are built for each zone you use.** Add every zone your embeds run
+  in, including the embed default and zones pinned on dashboards, to
   [`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones).
   Otherwise, queries in that zone that use pre-aggregations
   [fail in production](/docs/pre-aggregations/matching-pre-aggregations#common-pitfalls).

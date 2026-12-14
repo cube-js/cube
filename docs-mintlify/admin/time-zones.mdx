@@ -50,7 +50,7 @@ These controls apply to every user in the account:
 | Control | What it does |
 | --- | --- |
 | **Enable user time zones** | Turns the feature on for the account. Off by default. |
-| **Tenant time zone** | The account-wide time zone: queries run in it unless a personal time zone, or a dashboard's or saved exploration's own time zone, applies (see [How Cube picks the time zone](#how-the-zone-is-resolved)). **Deployment default** keeps each deployment's default time zone. |
+| **Tenant time zone** | The account-wide time zone: queries run in it unless a more specific zone applies, such as a personal time zone, a dashboard's or saved exploration's own time zone, or the [embed default](/embedding/iframe/time-zones#account-wide-default) in embedded content (see [How Cube picks the time zone](#how-the-zone-is-resolved)). **Deployment default** keeps each deployment's default time zone. |
 | **Allow personal time zones** | Lets users pick their own time zone on the **Preferences** page. On by default. |
 
 <Frame>
@@ -92,7 +92,7 @@ applies the time zone of a user's device on its own. When the device is in anoth
 zone, Cube suggests it.
 
 When you turn **Allow personal time zones** off, personal time zones stop applying.
-Unsaved explorations, workbook reports and Analytics Chat then run in the account-wide time zone for
+In the Cube app, unsaved explorations, workbook reports and Analytics Chat then run in the account-wide time zone for
 everyone, and so do dashboards and saved explorations set to **Viewer time zone**.
 
 ## Set a dashboard's time zone {#dashboard-time-zone}
