@@ -6,6 +6,7 @@ import type { Request as ExpressRequest } from 'express';
 import { CacheMode } from '@cubejs-backend/shared';
 import { NativeQueryResultRef, ResultWrapper } from './ResultWrapper';
 import { ColumnarChunkBuilder } from './ColumnarChunkBuilder';
+import { pipeToWriter } from './pipe-to-writer';
 
 export * from './ResultWrapper';
 
@@ -373,10 +374,7 @@ function wrapNativeFunctionWithStream(
             callback(null);
           },
         });
-        response.stream.pipe(writable);
-        response.stream.on('error', (err: any) => {
-          writable.destroy(err);
-        });
+        pipeToWriter(response.stream, writable);
       } else if (response.error) {
         writerOrChannel.reject(errorString(response));
       } else if (response.isWrapper) { // Native wrapped result
