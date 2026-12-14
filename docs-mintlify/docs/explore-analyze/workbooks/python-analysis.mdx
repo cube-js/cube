@@ -218,12 +218,9 @@ opening a dashboard again usually doesn't wait for the script.
 
 {/* TODO: screenshot — a published dashboard with a filter applied and a Python forecast chart showing the filtered forecast */}
 
-When Cube can't apply the dashboard's filters to a Python report's input SQL,
-the widget shows the result saved with the report instead, and a crossed-out
-filter icon marks that the filters aren't applied. Click the icon to fix the
-chart's controls mapping, as [Incompatible
-controls](/docs/explore-analyze/dashboards/widgets/controls#incompatible-controls)
-shows.
+If Cube can't apply the dashboard's filters to the input SQL, the widget shows
+the result saved with the report instead (see [A Python chart ignores the
+dashboard's filters](#filters-not-applied)).
 
 **Explore** on a Python chart opens the report's saved result, without the
 dashboard's filters. If you can edit the workbook, you can click **Run** there.
@@ -300,6 +297,18 @@ traceback. Besides an error the script raises, a run fails when:
 The script or the input SQL changed during the run, so Cube didn't save the
 result: it would describe a script that's no longer on the report. Click **Run**
 again.
+
+### A Python chart ignores the dashboard's filters {#filters-not-applied}
+
+When Cube can't apply the dashboard's filters to a Python report's input SQL,
+the chart shows the result saved with the report, and a crossed-out filter icon
+marks that the filters aren't applied. Clicking **Run** in the workbook doesn't
+help: it never applies dashboard filters.
+
+To apply the filters again, open the chart's
+[Controls mapping](/docs/explore-analyze/dashboards/widgets/controls#controls-mapping)
+from its settings menu. Then remap each filter that doesn't fit the report's
+input SQL to a compatible member, or disable it for this chart.
 
 ## Limitations
 
