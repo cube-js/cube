@@ -204,8 +204,9 @@ You need to be an admin.
 ## Token configs
 
 A token config tells Cube which audience to issue tokens for and what their
-`sub` claim looks like. A deployment config gives every deployment in your
-account a token for its audience, and a [per-user](#per-user-tokens) config
+`sub` claim looks like. A deployment token config (**Token subject** set to
+**Deployment (workload)**) gives every deployment in your account a token for
+its audience, and a [per-user](#per-user-tokens) config
 gives a token to each user who queries. You can have one config each of type `AWS`, `GCP` and
 `Azure`, and any number of `Custom` configs, such as one for Snowflake.
 
@@ -221,7 +222,7 @@ The token config dialog has these fields:
 | **WIF provider audience** | `GCP` only: your Workload Identity Federation provider, such as `//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`. |
 | **Custom audience**      | `Custom` only: the audience your system expects, such as your Snowflake account URL.               |
 | **Subject claim format** | The template for the `sub` claim. See [Subject claim format](#subject-claim-format), or [Per-user tokens][ref-per-user-tokens] for a per-user config. |
-| **Target env var**       | `Custom` deployment configs only: the environment variable that gets the path to the token. See [Custom token configs](#custom-token-configs). |
+| **Target env var**       | `Custom` deployment token configs only: the environment variable that gets the path to the token. See [Custom token configs](#custom-token-configs). |
 | **Custom claims**        | Extra claims in every token. See [Custom claims](#custom-claims).                                  |
 
 ### Subject claim format
@@ -229,7 +230,7 @@ The token config dialog has these fields:
 AWS trust policies, Azure federated credentials, GCP bindings to a
 `subject/<sub>` member and Snowflake users decide which tokens to accept by
 their `sub` claim. Snowflake maps it to a user's `LOGIN_NAME`. The
-subject claim format sets that claim. For a deployment config, the dialog
+subject claim format sets that claim. For a deployment token config, the dialog
 fills in `cube:deployment:{deployment_id}`, which identifies the deployment
 only. To admit only part of a deployment, such as Cube Store,
 choose one of the **Common templates** that add more:
@@ -246,7 +247,7 @@ choose one of the **Common templates** that add more:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-dark.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
 </Frame>
 
-A deployment config's template takes these placeholders. Outside them, it
+A deployment token config's template takes these placeholders. Outside them, it
 may contain only letters, digits, `:`, `_` and `-`.
 
 | Placeholder       | Value                                                                               |
@@ -279,9 +280,10 @@ To change the format from the command line or the API, set `subFormat`:
 
 Trust policies, federated credentials and GCP bindings to a `subject/<sub>`
 member that match the old `sub` stop accepting tokens when you change the
-format. Add the new `sub` to them first,
-then change the format, and keep the old `sub` for an hour: tokens issued
-before the change stay in use until they expire.
+format. Before you change it, accept the new `sub` too: add it to each trust
+policy, and add a federated credential or GCP binding for it. Then change the
+format, and keep the old `sub` for an hour: tokens issued before the change
+stay in use until they expire.
 
 A Snowflake user has only one `LOGIN_NAME`, so for a Snowflake config, create
 a second user whose `LOGIN_NAME` is the new `sub`, with the same default role.
@@ -304,7 +306,7 @@ they expire, within an hour.
 
 ### Custom token configs
 
-A system behind a `Custom` deployment config, such as the Snowflake driver, reads the
+A system behind a `Custom` deployment token config, such as the Snowflake driver, reads the
 token from a file. Its path differs between deployments, development mode
 and **Test connection**, so don't write it by hand. Set **Target env var** to
 the environment variable that the system reads, and Cube sets it to the right
@@ -332,8 +334,8 @@ cloud:
 - **Data sources.** Athena and Redshift use the AWS role, and BigQuery the GCP
   identity. Other data sources use their own credentials, except Snowflake,
   which uses a [custom token config](#custom-token-configs).
-- **Export buckets.** Cube reads the pre-aggregation data with this identity.
-  The table below shows what each data source needs to write it.
+- **Export buckets.** Cube reads the pre-aggregation data with this identity,
+  except from a Snowflake export bucket on GCS (see below). The table below shows what each data source needs to write it.
 - **Your code.** An AWS, GCP or Azure SDK client that you create with no
   credentials, in `driverFactory`, `checkAuth` or a dynamic data model, uses
   this identity.
@@ -354,9 +356,10 @@ page.
 On GCS, Cube Store downloads the export bucket through signed URLs, which
 only a service account can sign. So a GCS export bucket that Cube reads
 without a key needs service account impersonation, with
-**Service Account Token Creator** on the service account itself. The grants
-are the same for every data source (see
-[GCS export bucket][ref-gcs-export-bucket]).
+**Service Account Token Creator** on the service account itself (see
+[GCS export bucket][ref-gcs-export-bucket]). Snowflake is the exception: Cube
+reads its GCS export bucket only with a service account key, set in
+`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`.
 
 Athena and Redshift can take one more step: with a role in
 `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` or `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`,

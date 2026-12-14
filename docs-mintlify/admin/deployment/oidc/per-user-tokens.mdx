@@ -97,7 +97,8 @@ front. You'll set it as the config's **Custom audience**:
 ```
 
 Each user signs in as a member with their `sub` at the end, such as
-`principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/subject/jane@example.com`.
+`principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/subject/jane@example.com`,
+which BigQuery [row access policies][link-bq-rls] accept as a grantee.
 Let each member run jobs in the project that runs the queries:
 
 ```bash
@@ -230,18 +231,14 @@ module.exports = {
 };
 ```
 
-Without a `role`, Snowflake uses the role that the token's `scp` claim allows:
-the user's default role with `session:role-any`, or the role in their user
-attribute.
-
 Each new token, about every 30 minutes, starts the user on a new orchestrator
 with an empty cache and new connections. The old orchestrator keeps its
 connections until Cube evicts it from the orchestrator cache.
 
 <Warning>
 
-Avoid these mistakes. The first fails queries for every user, and the others
-run queries with the deployment's access instead of the user's:
+The first of these mistakes fails queries for every user, and the others run
+queries with the deployment's access instead of the user's:
 
 - Don't throw from `driverFactory`. Cube also calls it with the context of an
   earlier request to learn the data source type.
@@ -299,10 +296,6 @@ module.exports = {
 };
 ```
 
-Google exchanges the token for the principal
-`principal://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/subject/<sub>`,
-which BigQuery [row access policies][link-bq-rls] accept as a grantee.
-
 ## Work without a user
 
 The refresh worker builds [pre-aggregations][ref-pre-aggs] as the deployment.
@@ -311,8 +304,8 @@ example uses. For Snowflake, set the config's **Target env var** to
 `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`. For BigQuery, use the `GCP` token
 config and set up the deployment as the [GCP guide][ref-gcp-bigquery] shows.
 [Shared deployments][ref-deployment-types] and
-[staging and development environments][ref-environments] have no refresh
-worker, so there a user's query builds a missing or stale pre-aggregation with
+[staging and development environments][ref-environments] have no scheduled
+refresh, so there a user's query builds a missing or stale pre-aggregation with
 that user's token. All environments of a deployment share pre-aggregation
 tables, so the production environment can serve a table that a user's query
 built in another environment.
@@ -329,8 +322,9 @@ pre-aggregation's builder could see, whoever runs it. Protect that data with
 - With BigQuery, users can't build pre-aggregations through a GCS export
   bucket. Cube Store downloads it through signed URLs, and only a service
   account can sign them. Where users build pre-aggregations (see
-  [Work without a user](#work-without-a-user)), leave
-  `CUBEJS_DB_EXPORT_BUCKET` unset.
+  [Work without a user](#work-without-a-user)), return
+  `exportBucket: undefined` from the per-user branch of `driverFactory`. The
+  refresh worker keeps the export bucket.
 
 [ref-support]: /admin/account-billing/support
 [ref-oidc]: /admin/deployment/oidc
