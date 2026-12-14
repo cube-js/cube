@@ -615,8 +615,8 @@ match, for example in the [Access Policies viewer][ref-viewer], and grant the
 member in one of them. If it's a cube you [hid behind views][ref-mls-hide-cubes],
 query the view instead.
 
-In Cube Core development mode (`CUBEJS_DEV_MODE=true`), the same query returns
-an empty result, and the [`/v1/meta` endpoint][ref-meta] lists every member to
+In Cube Core development mode (`CUBEJS_DEV_MODE=true`), a query to a member that
+no policy grants returns an empty result, and the [`/v1/meta` endpoint][ref-meta] lists every member to
 every user.
 
 ### A cube's measure returns no data although a policy grants it

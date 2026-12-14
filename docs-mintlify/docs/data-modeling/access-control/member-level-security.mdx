@@ -14,9 +14,8 @@ restrict them with `member_level` in an [access policy][ref-dap], which applies 
 a group of users. A cube or view with access policies is closed to every user
 who matches none of them. Members a user can't query don't appear in the data
 model that the [`/v1/meta` endpoint][ref-meta] returns to them, and their
-queries to those members [fail][ref-hidden-member]. In development mode,
-`/v1/meta` lists every member to every user, and those queries return an empty
-result.
+queries to those members [fail][ref-hidden-member]. In Cube Core development
+mode (`CUBEJS_DEV_MODE=true`), `/v1/meta` lists every member to every user.
 
 ## Make a view available to some groups
 
