@@ -1,0 +1,157 @@
+# Time-shift measures stored in rollups that group by a dimension on the many
+# side of a one_to_many join, so each stored row counts a sale once per line
+# item it has.
+cubes:
+  - name: retail_calendar
+    calendar: true
+    sql_table: ssm_dates
+
+    dimensions:
+      - name: date_val
+        sql: "{CUBE}.date_val"
+        type: time
+        primary_key: true
+
+      - name: retail_date
+        sql: "{CUBE}.date_val"
+        type: time
+        granularities:
+          - name: week
+            sql: "{CUBE}.week_begin"
+        time_shift:
+          - interval: 1 year
+            type: prior
+            sql: "{CUBE}.prev_year_date"
+
+  - name: sales
+    sql_table: ssm_sales
+
+    joins:
+      - name: retail_calendar
+        sql: "{CUBE}.sale_date = {retail_calendar.date_val}"
+        relationship: many_to_one
+      - name: line_items
+        sql: "{CUBE}.id = {line_items.sale_id}"
+        relationship: one_to_many
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: store
+        sql: store
+        type: string
+
+      - name: sale_date
+        sql: sale_date
+        type: time
+
+    measures:
+      - name: amount
+        type: sum
+        sql: amount
+
+      # Shifted through the calendar.
+      - name: amount_ly
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+
+      # Shifted over a time dimension of the fact itself.
+      - name: amount_prev_year
+        type: sum
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - time_dimension: sale_date
+            interval: 1 year
+            type: prior
+
+      # A proxy of a proxy, and a plain measure over a proxy.
+      - name: amount_2ly
+        type: number
+        multi_stage: true
+        sql: "{amount_ly}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+
+      - name: amount_ly_doubled
+        type: number
+        sql: "{amount_ly} * 2"
+
+    pre_aggregations:
+      - name: fact_shift_by_sku
+        type: rollup
+        measures:
+          - amount
+          - amount_prev_year
+        dimensions:
+          - line_items.sku
+        time_dimension: sale_date
+        granularity: month
+
+      - name: calendar_shift_by_store_and_sku
+        type: rollup
+        measures:
+          - amount
+          - amount_ly
+        dimensions:
+          - store
+          - line_items.sku
+        time_dimension: retail_calendar.retail_date
+        granularity: week
+
+      - name: shift_of_a_shift_by_store_and_sku
+        type: rollup
+        measures:
+          - amount_2ly
+        dimensions:
+          - store
+          - line_items.sku
+        time_dimension: retail_calendar.retail_date
+        granularity: week
+
+      - name: calendar_shift_only_by_store_and_sku
+        type: rollup
+        measures:
+          - amount_ly
+        dimensions:
+          - store
+          - line_items.sku
+        time_dimension: retail_calendar.retail_date
+        granularity: week
+
+  - name: line_items
+    sql_table: ssm_line_items
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: sale_id
+        sql: sale_id
+        type: number
+
+      - name: sku
+        sql: sku
+        type: string
+
+views:
+  - name: sales_view
+    cubes:
+      - join_path: sales
+        includes:
+          - amount
+          - amount_prev_year
+          - sale_date
+      - join_path: sales.line_items
+        includes:
+          - sku
