@@ -175,9 +175,11 @@ users][ref-saml-default-role].
 
 If you set up [Map roles by group][ref-saml-map-roles-by-group], Cube also gives
 a role to each user that Entra adds to a listed group. Cube matches the group's
-`displayName`, ignoring case, so map groups by name: a mapping by group object
-ID applies only at SAML sign-in. Cube only adds roles this way: removing a user
-from the group in Entra keeps the role, so remove it on **Admin → Users**.
+display name in Entra, ignoring case, so map each group by that name. A
+mapping by group object ID, or by an `sAMAccountName` that differs from the
+display name, applies only at SAML sign-in. Cube only adds roles this way:
+removing a user from the group in Entra keeps the role, so remove it on
+**Admin → Users**.
 
 Neither setting can make a user an admin. To make someone an admin, change
 their role on **Admin → Users**.
