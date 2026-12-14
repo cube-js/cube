@@ -159,6 +159,25 @@ partitions:
 
 Any other partition is current for the new value without a rebuild.
 
+```mermaid actions={false}
+flowchart TB
+  accTitle: Which partitions a new watermark value rebuilds
+  accDescr: When the group's watermark returns a new value, a partition is rebuilt if its pre-aggregation's SQL reads WATERMARKS, directly or through the sql or sql_table of its cube or a joined cube. Otherwise, it is rebuilt if its pre-aggregation is a rollup built from an original_sql pre-aggregation whose SQL reads WATERMARKS. Otherwise, it is rebuilt if its refresh key reads WATERMARKS and returns a new value. Any other partition is current for the new value without a rebuild.
+  A(["<b>The group's <code>watermark</code><br/>returns a new value</b>"]):::start
+  Q1{{"Does the partition's pre-aggregation SQL<br/>read <code>WATERMARKS</code>, directly or through<br/>the <code>sql</code> or <code>sql_table</code> of its cube<br/>or a joined cube?"}}:::ask
+  Q2{{"Is that pre-aggregation a rollup built<br/>from an <code>original_sql</code> pre-aggregation<br/>whose SQL reads <code>WATERMARKS</code>?"}}:::ask
+  Q3{{"Does the partition's refresh key<br/>read <code>WATERMARKS</code> and<br/>return a new value?"}}:::ask
+  R["<b>Rebuild the partition</b>"]:::out
+  C["<b>The partition is current<br/>for the new value</b>"]:::out
+  A -.-> Q1
+  Q1 -.->|<b class=yes>Yes</b>| R
+  Q1 -.->|<b class=no>No</b>| Q2
+  Q2 -.->|<b class=yes>Yes</b>| R
+  Q2 -.->|<b class=no>No</b>| Q3
+  Q3 -.->|<b class=yes>Yes</b>| R
+  Q3 -.->|<b class=no>No</b>| C
+```
+
 A pre-aggregation outside the group whose SQL reads the group's watermark
 through `WATERMARKS`, such as a
 rollup of another cube that joins a grouped cube, is rebuilt the same way, but
@@ -191,6 +210,25 @@ Queries read the recorded tables as follows:
 - Once the group's `watermark` returns a new value, queries keep reading the
   tables recorded for its previous value until every partition is current for
   the new one.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: How a refresh group moves to a new watermark value
+  accDescr: When the group's watermark returns a new value, the partitions that need it are rebuilt, while queries keep reading the tables the group last recorded. At each check, if every partition is current for the same value, queries switch to all of the group's tables at once. If not, and the watermark has returned a newer value in the meantime, the partitions that need it are rebuilt for that value. Otherwise, the rebuilds go on until the next check.
+  A(["<b>The group's <code>watermark</code><br/>returns a new value</b>"]):::start
+  R["<b>Rebuild the partitions that need it</b><br/>Queries keep reading the tables<br/>the group last recorded"]:::tile
+  C{{"At a check: is every partition<br/>current for the same value?"}}:::ask
+  W{{"Has the <code>watermark</code> returned<br/>a newer value meanwhile?"}}:::ask
+  K["<b>Rebuilds go on</b><br/>until the next check"]:::tile
+  S["<b>Queries switch to all of<br/>the group's tables at once</b>"]:::out
+  A -.-> R
+  R -.-> C
+  C -.->|<b class=yes>Yes</b>| S
+  C -.->|<b class=no>No</b>| W
+  W -.->|<b class=yes>Yes</b>| R
+  W -.->|<b class=no>No</b>| K
+  K -.-> C
+```
 
 Keep each `watermark` value for longer than it takes to rebuild every
 partition that a new value rebuilds (see

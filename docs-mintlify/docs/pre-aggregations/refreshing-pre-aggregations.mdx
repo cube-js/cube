@@ -102,6 +102,30 @@ also set
 to `true` on every instance. Otherwise, a number in `scheduled_refresh_timer`
 makes each of them a refresh worker too.
 
+When the configuration file sets `scheduled_refresh_timer`, it decides whether
+an instance refreshes pre-aggregations, together with these environment
+variables:
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Whether scheduled_refresh_timer makes an instance refresh pre-aggregations
+  accDescr: If the configuration file sets scheduled_refresh_timer to true, the instance refreshes pre-aggregations. If it sets false or 0, it doesn't. If it sets another number and CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY isn't true, the instance refreshes them. With CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY set to true, it refreshes them only if CUBEJS_REFRESH_WORKER is true.
+  A(["<b>The configuration file sets</b><br/><code>scheduled_refresh_timer</code>"]):::start
+  Q0{{"What is it set to?"}}:::ask
+  Q1{{"Is <code>CUBEJS_SCHEDULED_REFRESH_</code><br/><code>TIMER_INTERVAL_ONLY</code> <code>true</code>?"}}:::ask
+  Q2{{"Is <code>CUBEJS_REFRESH_WORKER</code><br/><code>true</code>?"}}:::ask
+  Y["<b>The instance refreshes<br/>pre-aggregations</b>"]:::out
+  N["<b>The instance doesn't refresh<br/>pre-aggregations</b>"]:::out
+  A -.-> Q0
+  Q0 -.->|<code>true</code>| Y
+  Q0 -.->|another number| Q1
+  Q0 -.->|<code>false</code> or <code>0</code>| N
+  Q1 -.->|<b class=no>No</b>| Y
+  Q1 -.->|<b class=yes>Yes</b>| Q2
+  Q2 -.->|<b class=yes>Yes</b>| Y
+  Q2 -.->|<b class=no>No</b>| N
+```
+
 ## Build missing pre-aggregations on API instances
 
 To let an API instance build missing pre-aggregations on demand, set
