@@ -933,9 +933,8 @@ export class PreAggregations {
 
       return results;
     };
-    // The table `PreAggregationLoader.dryRunResult` picks as `latestBuilt`: the newest of the
-    // structure with no build record. A table, with the group's values recorded, exists from the
-    // moment its build starts, and stays when the build fails.
+    // As the snapshot check falls back to: the newest table with no build record, as a table exists,
+    // with the group's values recorded, from the moment its build starts and stays if it fails
     const newestTables = await inBatches(partitions, async ({ structureVersion, versionEntries }) => {
       const entries = R.sortBy(
         entry => -entry.last_updated_at,
@@ -1483,7 +1482,6 @@ export class PreAggregations {
             dryRun: queryBody.dryRun,
             // Dependencies (rollupJoin, rollupLambda) come first, the job's target last
             buildsJobTarget: i === preAggregations.length - 1,
-            scheduledRefresh: queryBody.scheduledRefresh,
             waitForRenew,
             // TODO workaround to avoid continuous waiting on building pre-aggregation dependencies
             forceBuild: i === preAggregations.length - 1 ? queryBody.forceBuildPreAggregations : false,
