@@ -13,13 +13,13 @@ A role decides what a user can do in Cube. Cube has four built-in roles:
 | **Viewer** | Business users who read dashboards and ask the agent questions. |
 
 You give users a role when you [invite or edit them][ref-manage-users], through
-a [user group][ref-groups-roles], or through your identity provider when users
-sign in with [SAML][ref-sso]. When no built-in role fits, create a [custom
-role][ref-custom-roles] with exactly the permissions a user needs. Custom roles
-are available on the [Enterprise plan](https://cube.dev/pricing).
+a [user group][ref-groups-roles], or through your identity provider when
+[SAML or SCIM][ref-sso-roles] creates the user. When no built-in role fits,
+create a [custom role][ref-custom-roles] with exactly the permissions a user
+needs. Custom roles are available on the [Enterprise plan](https://cube.dev/pricing).
 
-Each active user counts as one seat at their role's tier, and admins count as
-Developer seats (see [How are seats counted?][ref-seats]).
+Each active user counts as one seat, at the highest tier among their roles.
+Admins count as Developer seats (see [How are seats counted?][ref-seats]).
 
 ## Permissions matrix
 
@@ -70,10 +70,10 @@ embedded dashboards too.
 **For some users:** [assign them a custom role][ref-assign-custom-role] that
 grants what they need without the **Download data** permission, and take away
 their built-in role, which grants it. For many users at once, see [Replacing a
-built-in role](#replacing-a-built-in-role). Admins can
-always download while downloads are allowed for everyone. In an embedded
-dashboard, the [`allowExport`][ref-embed-export] parameter decides instead of
-the user's role.
+built-in role](#replacing-a-built-in-role). The **Download data** permission
+doesn't apply to admins: they can download unless **Allow data downloads** is
+off. In an embedded dashboard, the [`allowExport`][ref-embed-export] parameter
+decides instead of the user's role.
 
 Both controls hide the download controls only. Users still see the query
 results on screen.
@@ -182,7 +182,7 @@ specific deployments gets `403`.
 
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 [ref-groups-roles]: /admin/users-and-permissions/user-groups#assign-roles-to-a-group
-[ref-sso]: /admin/sso
+[ref-sso-roles]: /admin/sso#advanced-settings
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-assign-custom-role]: /admin/users-and-permissions/custom-roles#assigning-roles-to-users
 [ref-support]: /admin/account-billing/support
