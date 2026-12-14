@@ -274,7 +274,7 @@ The rows they get depend on the members they query:
 | --- | --- | --- |
 | `status`, `count` | `US` ∩ (`US` ∪ `EU`) | `US` rows |
 | `count`, `revenue` | (`US` ∪ `EU`) ∩ `EU` | `EU` rows |
-| `count` | `US` ∪ `EU` | all rows |
+| `count` | `US` ∪ `EU` | `US` and `EU` rows |
 | `status`, `count`, `revenue` | `US` ∩ `EU` | none |
 
 The last query returns no rows rather than showing `status`, which the user may
@@ -285,7 +285,7 @@ see only on US rows, next to EU rows.
 When a user queries a view, the view's `member_level` decides which of its
 members they can query. The `member_level` of the cubes behind the view doesn't
 apply, but each of those cubes that has access policies still requires the user
-to match one of them.
+to match one of them. When the user matches none, the query returns no rows.
 
 On a cube, `public` and access policies both apply: a user can query a member
 only when both allow it. A view includes a cube's members whatever their
@@ -625,6 +625,11 @@ so a `count` shows `0`.
 
 Add those members to the policy's `member_level`, or query the cube's members
 through a view: on a view, its own `member_level` decides.
+
+A query to a view also returns no data when a cube behind the view has access
+policies and the user matches none of them. The view stays listed for the user
+in the [`/v1/meta` endpoint][ref-meta]. Add a policy for the user's group to
+that cube.
 
 ## Limitations
 

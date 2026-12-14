@@ -306,7 +306,7 @@ In the following example, member-level access is configured this way:
 | --- | --- |
 | `manager` | All members except for `count` |
 | `observer` | All members except for `count` and `count_7d` |
-| `guest` | Only the `count_30d` measure |
+| `guest` | Only the `count_30d` measure and the `id` primary key it counts |
 | All other groups | No access to this cube at all |
 
 <CodeGroup>
@@ -331,10 +331,11 @@ cubes:
             - count_7d
       
       - group: guest
-        # Includes only `count_30d`, excludes all other members
+        # Includes only `count_30d` and the primary key it counts
         member_level:
           includes:
             - count_30d
+            - id
 ```
 
 ```javascript title="JavaScript"
@@ -363,10 +364,11 @@ cube(`orders`, {
     },
     {
       group: `guest`,
-      // Includes only `count_30d`, excludes all other members
+      // Includes only `count_30d` and the primary key it counts
       member_level: {
         includes: [
-          `count_30d`
+          `count_30d`,
+          `id`
         ]
       }
     }
@@ -375,6 +377,9 @@ cube(`orders`, {
 ```
 
 </CodeGroup>
+
+A `count` measure reads the cube's primary key, so a policy that grants it must
+grant the primary key too, or the measure returns `0`.
 
 On a cube, `public` applies together with access policies: a user can query a
 member directly only when both allow it. A view includes members whatever their
@@ -440,8 +445,9 @@ When a [conditional mask][ref-dap-masking-multi] applies and the query's own
 filters already limit rows to the mask's row filter, every returned row would
 show the real value, so Cube unmasks the member. This requires a query filter
 on the same member that is equal to or narrower than the mask's: for example,
-the query filters `country = 'US'` and the mask's filter is `country = 'US'`. A conditionally masked measure then shows its real value even
-when the query doesn't group by the filter's member.
+the query filters `country = 'US'` and the mask's filter is `country = 'US'`.
+A conditionally masked measure then shows its real value even when the query
+doesn't group by the filter's member.
 
 Every conditional mask in the query stays when the query reads, directly or
 through another member, a member that reads rows outside the query's filters:
@@ -457,10 +463,11 @@ So in a prior-period comparison or an all-time total, the conditional mask
 applies as usual, even when the query's filters match the mask's row filter.
 
 A range filter (`gt`, `gte`, `lt`, `lte`) with the same operator and bound as
-the mask's lifts it on any member. Any other range filter in the same direction
-lifts the mask only on a dimension with `type: number`, when both bounds are
-plain decimals and the query's bound is equal or narrower. An inclusive query bound (`gte`, `lte`) never lifts a mask with an
-exclusive bound (`gt`, `lt`).
+the mask's lifts the mask, whatever the type of the filtered member. Any other
+range filter in the same direction lifts the mask only on a dimension with
+`type: number`, when both bounds are plain decimals and the query's bound is
+equal or narrower. An inclusive query bound (`gte`, `lte`) never lifts a mask
+with an exclusive bound (`gt`, `lt`).
 
 <Warning>
 

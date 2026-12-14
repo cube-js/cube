@@ -64,14 +64,16 @@ policy** on the **All groups** row. If there's no **All groups** row, any row's
 **Default policy** lists just those.
 
 Every user can query a cube with no access policy in full. Once a cube or view
-has a policy for some group, groups with no matching policy can't query it, even
-through a view. A view with no access policy exposes all its members, but the
-row filters and masking of the cubes behind it still apply.
+has a policy for some group, groups with no matching policy can't query it.
+Through a view, such a cube returns no rows. A view with no access policy
+exposes all its members, but the row filters and masking of the cubes behind
+it still apply.
 
 A group that no policy names has no row. Users in that group get the **All
-groups** policies and the cubes and views with no access policy. Through a view, the row
-filters and masking of the cubes' **All groups** policies still apply, and a
-cube that has policies but no **All groups** policy denies the query.
+groups** policies and the cubes and views with no access policy. Through a view,
+the row filters and masking of the cubes' **All groups** policies still apply,
+and a cube that has policies but no **All groups** policy makes the query return
+no rows.
 
 If no cube or view in the data model has an access policy, the list is empty.
 

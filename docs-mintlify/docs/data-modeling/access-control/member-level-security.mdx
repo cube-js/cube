@@ -182,8 +182,8 @@ member, `public` applies together with access policies, so a user can query a
 member directly only when both allow it.
 
 A cube's `member_level` doesn't apply to queries through a view, but a cube with
-access policies still requires the user to match one of them. See [Member access
-through views][ref-dap-views].
+access policies still requires the user to match one of them, or the query
+returns no rows. See [Member access through views][ref-dap-views].
 
 ## Show masked values instead
 
