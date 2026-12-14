@@ -1,14 +1,13 @@
 ---
 title: Environment variables
-description: "To see a complete list of environment variables for a specific data source, please check the relevant page on Connecting to Data Sources."
+description: "Configure Cube with `CUBEJS_*` environment variables: data sources, APIs, caching, pre-aggregations and the refresh worker."
 ---
 
-import DevModeWarning from '/snippets/dev-mode-warning.mdx';
 
 <Info>
 
 To see a complete list of environment variables for a specific data source,
-please check the relevant page on [Connecting to Data Sources][ref-config-db].
+check the relevant page on [Connecting to Data Sources][ref-config-db].
 
 </Info>
 
@@ -157,9 +156,9 @@ tables loaded during data model generation.
 
 The cache and queue driver to use for the Cube deployment.
 
-| Possible Values       | Default in Development | Default in Production |
-| --------------------- | ---------------------- | --------------------- |
-| `cubestore`, `memory` | `memory`               | `cubestore`           |
+| Possible Values       | Default when `NODE_ENV` isn't `production` | Default when `NODE_ENV` is `production` |
+| --------------------- | ------------------------------------------ | --------------------------------------- |
+| `cubestore`, `memory` | `memory`                                   | `cubestore`                             |
 
 It can be also set using the [`cache_and_queue_driver` configuration
 option](/reference/configuration/config#cache_and_queue_driver).
@@ -260,9 +259,11 @@ model in these ways:
 
 ## `CUBEJS_CONCURRENCY`
 
-How many queries run at once on each data source, for each orchestrator ID,
-across all Cube instances that use the same value. It also sets this for
-pre-aggregation builds unless `CUBEJS_REFRESH_WORKER_CONCURRENCY` is set.
+How many queries run at once on the default data source, for each
+orchestrator ID, across all Cube instances that use the same value. It also
+sets this for pre-aggregation builds unless `CUBEJS_REFRESH_WORKER_CONCURRENCY`
+is set. With multiple data sources, set `CUBEJS_DS_<NAME>_CONCURRENCY` for each
+named data source.
 See [How many queries run on a data source at
 once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once).
 
@@ -273,9 +274,6 @@ once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-
 It can be also set as `concurrency` in the [`orchestrator_options` configuration
 option](/reference/configuration/config#orchestrator_options).
 
-To set the concurrency of pre-aggregation builds separately, use
-[`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency).
-
 ## `CUBEJS_REFRESH_WORKER_CONCURRENCY`
 
 How many pre-aggregation builds run at once on each data source for each
@@ -283,9 +281,9 @@ orchestrator ID, across all Cube instances that use the same value. See [How
 many queries run on a data source at
 once](/docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once).
 
-| Possible Values | Default in Development       | Default in Production        |
-| --------------- | ---------------------------- | ---------------------------- |
-| A valid number  | Same as [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | Same as [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) |
+| Possible Values | Default in Development | Default in Production |
+| --------------- | ---------------------- | --------------------- |
+| A valid number  | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) (or `CUBEJS_DS_<NAME>_CONCURRENCY`) for the data source, then the driver's default | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) (or `CUBEJS_DS_<NAME>_CONCURRENCY`) for the data source, then the driver's default |
 
 ## `CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`
 
@@ -297,9 +295,9 @@ Note that this parameter doesn't override the overall refresh worker concurrency
 configured via the [`CUBEJS_REFRESH_WORKER_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_refresh_worker_concurrency) environment variable, and
 it should be adjusted accordingly.
 
-| Possible Values                      | Default in Development | Default in Production |
-| ------------------------------------ | ---------------------- | --------------------- |
-| A valid number of concurrent queries | 10                     | 10                    |
+| Possible Values                      | Default in Development                                                       | Default in Production                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| A valid number of concurrent queries | The lowest pre-aggregation build queue concurrency (1 on the first refresh run) | The lowest pre-aggregation build queue concurrency (1 on the first refresh run) |
 
 ## `CUBEJS_CUBESTORE_HOST`
 
@@ -853,7 +851,13 @@ The path to a Unix socket that is used to connect to a data source, e.g.,
 
 ## `CUBEJS_DB_MAX_POOL`
 
-The maximum number of concurrent database connections to pool.
+The maximum number of connections in the data source driver's pool. Unless
+[`driver_factory`](/reference/configuration/config#driver_factory) returns
+options other than `type`, Cube computes the pool size itself, twice the sum of
+the query and pre-aggregation build queue concurrency, and passes it to the
+driver, which then ignores this variable. The Vertica driver reads this
+variable in every case. See [Connection
+pooling](/admin/connect-to-data/concurrency#connection-pooling).
 
 | Possible Values | Default in Development                      | Default in Production                       |
 | --------------- | ------------------------------------------- | ------------------------------------------- |
@@ -975,12 +979,11 @@ is set to `CDH`.
 
 ## `CUBEJS_DB_KAFKA_HOST`
 
-Kafka broker host(s) for [Kafka streams mode](/admin/connect-to-data/data-sources/ksqldb#kafka-streams-mode).
-Multiple brokers can be comma-separated.
+Kafka brokers for [Kafka streams mode](/admin/connect-to-data/data-sources/ksqldb#kafka-streams-mode).
 
-| Possible Values          | Default in Development | Default in Production |
-| ------------------------ | ---------------------- | --------------------- |
-| A valid Kafka broker URL | N/A                    | N/A                   |
+| Possible Values                                    | Default in Development | Default in Production |
+| -------------------------------------------------- | ---------------------- | --------------------- |
+| One or more `host:port` addresses, comma-separated | N/A                    | N/A                   |
 
 ## `CUBEJS_DB_KAFKA_USER`
 
@@ -1000,8 +1003,10 @@ Password for Kafka broker authentication (SASL PLAIN).
 
 ## `CUBEJS_DB_KAFKA_USE_SSL`
 
-If `true`, enables TLS for the Kafka connection. The username and password
-are used only when it is enabled.
+If `true`, Cube Store connects to the Kafka brokers over TLS, and only then
+sends the [`CUBEJS_DB_KAFKA_USER`](#cubejs_db_kafka_user) and
+[`CUBEJS_DB_KAFKA_PASS`](#cubejs_db_kafka_pass) credentials. Cube's connection
+test sends them whenever they're set.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -1194,11 +1199,12 @@ The authentication token for StarTree to be passed as HTTP headers.
 
 ## `CUBEJS_DB_SSL`
 
-If `true`, enables SSL encryption for database connections from Cube.
+If `true`, enables SSL encryption for database connections from Cube. For
+Materialize, SSL is on unless you set this variable to `false`.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
-| `true`, `false` | N/A                    | N/A                   |
+| `true`, `false` | `false`                | `false`               |
 
 ## `CUBEJS_DB_SSL_CA`
 
@@ -1341,36 +1347,53 @@ option](/reference/configuration/config#context_to_api_scopes).
 
 ## `CUBEJS_DEV_MODE`
 
-If `true`, enables [development mode](/docs/data-modeling/dev-mode). Otherwise
-development mode is off, and `NODE_ENV` is ignored — except that the `cubejs-server dev-server`
-command and the `cubejs-dev-server` bin turn it on for themselves when this variable is
-unset, and code that embeds `@cubejs-backend/server-core` directly can do the same with
-the `devServer` option it passes to `CubejsServerCore`. Setting this variable to `false`
-overrides both commands; the `devServer` option takes precedence over it.
+Turns [development mode](/admin#development-mode) on or off. It is for working with
+Playground on a local machine.
 
-| Possible Values | Default   |
-| --------------- | --------- |
-| `true`, `false` | `false`   |
+- `true`: development mode is on, unless the [`dev_server`](/reference/configuration/config#dev_server) configuration option
+  (`devServer` in `cube.js`) is set to `false`.
+- `false`: development mode is off, even under `cubejs-server dev-server`, the
+  `cubejs-dev-server` command or a `dev_server` option set to `true`.
+- Unset: a `dev_server` option, if present, decides. Without one, development mode is off,
+  unless Cube runs under `cubejs-server dev-server` or the `cubejs-dev-server` command.
+
+| Possible Values | Default |
+| --------------- | ------- |
+| `true`, `false` | Unset   |
 
 <Note>
 
-`NODE_ENV` used to enable development mode whenever it was anything but `production`,
-which put an instance with no `NODE_ENV` at all into development mode. That is
-deprecated and no longer happens; Cube prints a warning if it sees a non-production
-`NODE_ENV` with `CUBEJS_DEV_MODE` unset. Set `CUBEJS_DEV_MODE=true` instead.
+`NODE_ENV` doesn't turn development mode on or off. When `CUBEJS_DEV_MODE` is unset and
+`NODE_ENV` isn't `production`, Cube prints a warning at startup, except under
+`cubejs-server dev-server` or the `cubejs-dev-server` command. Set `CUBEJS_DEV_MODE=true`
+if the instance should run in development mode, otherwise `false`.
 
 </Note>
 
-<DevModeWarning />
+<Warning>
+
+Development mode is an authentication bypass: see [development mode](/admin#development-mode)
+for what it exposes. Use it only on a local development machine, never in production.
+
+</Warning>
 
 ## `CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`
 
-If `true`, it enables dropping pre-aggregations that Refresh Worker doesn't
-touch within [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
-Pre-aggregations are touched whenever they are rebuilt or a Refresh Worker
-checks its freshness. The first drop will be initiated when the Refresh Worker
-is able to check freshness for every `scheduledRefresh: true` pre-aggregation.
-If you have multiple Refresh Workers with different data model versions sharing
+If `true`, Cube drops pre-aggregation tables that nothing touched within
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
+A table is touched when it is rebuilt, when a refresh worker checks its
+freshness, when a build job with `"force": false` finds it current, and when an
+instance that builds pre-aggregations, such as one with
+`CUBEJS_PRE_AGGREGATIONS_BUILDER` set to `true`, queries it. A query on an
+instance that only reads pre-aggregations, the default for API instances (see
+[`externalRefresh`](/reference/configuration/config#orchestrator_options)),
+doesn't touch it. Such a query keeps the table from being dropped only for
+[`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout).
+Cube keeps the tables a [refresh group](/docs/pre-aggregations/refresh-groups)
+records for as long as its record lasts.
+The first drop will be initiated when the refresh worker
+is able to check freshness for every `scheduled_refresh: true` pre-aggregation.
+If you have multiple refresh workers with different data model versions sharing
 the same Cube Store cluster, then touches from both refresh workers are
 respected.
 
@@ -1391,7 +1414,7 @@ served from a pre-aggregation, and can eventually bring down the cluster.
 
 If partitions that are still in use are being dropped, raise
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
-and/or add Refresh Worker capacity so every partition is touched within the
+and/or add refresh worker capacity so every partition is touched within the
 timeout, rather than disabling this option.
 
 </Warning>
@@ -1558,10 +1581,8 @@ original spacing are not kept. Every string argument is redacted, a granularity 
 as it was received. A statement Cube could not redact at all, such as a malformed request
 body or a SQL API error raised before the statement was read, is logged as `redacted`.
 
-It is off by default in development mode — whether that comes from
-[`CUBEJS_DEV_MODE`](#cubejs_dev_mode), from a dev server command, or from the
-`devServer` option an embedder passes to `CubejsServerCore` — so runnable SQL
-statements can be read from the console.
+It is off by default in [development mode](#cubejs_dev_mode), so runnable SQL statements
+can be read from the console.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -1624,9 +1645,15 @@ error instead of returning truncated data.
 The port used by the [SQL API][ref-sql-api] to listen to Postgres-compatible
 connections on.
 
-| Possible Values     | Default in Development | Default in Production |
-| ------------------- | ---------------------- | --------------------- |
-| A valid port number | N/A                    | N/A                   |
+`false` turns the SQL API off. Without a value, the SQL API listens on `15432` when
+`CUBEJS_DEV_MODE=true`, even if a `dev_server` option turns development mode off.
+
+| Possible Values              | Default                                                    |
+| ---------------------------- | ---------------------------------------------------------- |
+| A valid port number, `false` | `15432` with `CUBEJS_DEV_MODE=true`, otherwise not served |
+
+These are Cube Core defaults. On the Cube cloud platform, the SQL API listens on port
+`5432`; see [SQL API](/reference/core-data-apis/sql-api#cube-cloud).
 
 ## `CUBEJS_PRE_AGGREGATIONS_BUILDER`
 
@@ -1681,30 +1708,36 @@ This allows reusing pre-aggregations across environments, saving both time and c
 
 ## `CUBEJS_PRE_AGGREGATIONS_DB_*`
 
-Connection variables for a dedicated data source used to build and store the default
-data source's pre-aggregations, instead of its own connection. They mirror the regular
-`CUBEJS_DB_*` connection variables — for example `CUBEJS_PRE_AGGREGATIONS_DB_HOST`,
-`CUBEJS_PRE_AGGREGATIONS_DB_PORT`, `CUBEJS_PRE_AGGREGATIONS_DB_USER`,
-`CUBEJS_PRE_AGGREGATIONS_DB_PASS`, and `CUBEJS_PRE_AGGREGATIONS_DB_SSL`. For a [named data source][ref-config-multiple-ds-decorating-env],
-use the decorated form `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_*`.
-
-Driver-specific connection variables take the same segment, so the dedicated connection
-is not limited to the `_DB_*` family — for example `CUBEJS_PRE_AGGREGATIONS_JDBC_URL`,
-`CUBEJS_PRE_AGGREGATIONS_AWS_REGION`, and `CUBEJS_PRE_AGGREGATIONS_FIREBOLT_ENGINE_NAME`.
-In the decorated form for a named data source, the `DB_`, `JDBC_`, `AWS_`, `DATABASE`,
-and `FIREBOLT_` variable families are supported.
+Connection variables for a dedicated connection that Cube uses to build the
+default data source's pre-aggregations. They mirror the `CUBEJS_DB_*` connection
+variables, such as `CUBEJS_PRE_AGGREGATIONS_DB_HOST`,
+`CUBEJS_PRE_AGGREGATIONS_DB_USER` and `CUBEJS_PRE_AGGREGATIONS_DB_PASS`, and
+driver-specific ones, such as `CUBEJS_PRE_AGGREGATIONS_JDBC_URL` and
+`CUBEJS_PRE_AGGREGATIONS_AWS_REGION`. For a [named data
+source][ref-config-multiple-ds-decorating-env], use
+`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_*`: the segment goes before the `DB_`,
+`JDBC_`, `AWS_`, `DATABASE` or `FIREBOLT_` part of the variable's name. A data
+source can't have a dedicated connection when a part of its name after an
+underscore is `db`, `jdbc`, `aws` or `firebolt`, or starts with `database`, as
+in `sales_db` (see [Limitations][ref-preagg-limitations]).
 
 | Possible Values                                  | Default in Development | Default in Production |
 | ------------------------------------------------ | ---------------------- | --------------------- |
 | Same as the corresponding `CUBEJS_DB_*` variable | Not set                | Not set               |
 
-Setting any one of these variables switches the data source's pre-aggregations onto the
-dedicated connection. Configure it in full: an unset variable falls back to the driver's
-default rather than to its `CUBEJS_DB_*` counterpart. `CUBEJS_PRE_AGGREGATIONS_DB_TYPE` is
-ignored — the dedicated connection always uses the data source's driver. A custom
-[`driver_factory`][ref-config-driver-factory] takes precedence over these variables.
+An unset variable falls back to the driver's default, not to its `CUBEJS_DB_*`
+counterpart. The dedicated connection always uses the data source's driver, so
+`CUBEJS_PRE_AGGREGATIONS_DB_TYPE` doesn't change the driver.
 
-See [pre-aggregation data source][ref-preagg-data-source] for details and examples.
+Any variable with the segment turns on the dedicated connection. For the default
+data source, these variables share the prefix but don't turn it on:
+`CUBEJS_PRE_AGGREGATIONS_SCHEMA`, `CUBEJS_PRE_AGGREGATIONS_BUILDER`,
+`CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME`,
+`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH` and
+`CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`.
+
+See [Build pre-aggregations over a dedicated connection][ref-preagg-data-source]
+for how to configure it.
 
 ## `CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`
 
@@ -1752,7 +1785,7 @@ override, local keys are computed from the current time on every check.
 
 <Warning>
 
-Cube now trusts each machine's clock, so they all have to agree. Set this variable to the
+Cube trusts each machine's clock, so they all have to agree. Set this variable to the
 same value on **every** API instance and refresh worker and keep them synchronized with
 NTP. Instances on opposite sides of an interval boundary compute different refresh keys,
 which can build the same pre-aggregation twice.
@@ -1761,11 +1794,13 @@ which can build the same pre-aggregation twice.
 
 ## `CUBEJS_REFRESH_WORKER`
 
-If `true`, this instance of Cube will **only** refresh pre-aggregations.
+If `true`, this instance is a
+[refresh worker](/docs/pre-aggregations/refreshing-pre-aggregations): it builds
+pre-aggregations and refreshes them in the background.
 
-| Possible Values | Default in Development | Default in Production |
-| --------------- | ---------------------- | --------------------- |
-| `true`, `false` | `false`                | `false`               |
+| Possible Values | Default when `NODE_ENV` isn't `production` | Default when `NODE_ENV` is `production` |
+| --------------- | ------------------------------------------ | --------------------------------------- |
+| `true`, `false` | `true`                                     | `false`                                 |
 
 ## `CUBEJS_ROLLUP_ONLY`
 
@@ -1783,10 +1818,10 @@ option](/reference/configuration/config#orchestrator_options).
 ## `CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`
 
 If `true`, a numeric [`scheduled_refresh_timer`](/reference/configuration/config#scheduled_refresh_timer)
-only sets the refresh worker's heartbeat interval and no longer turns the
-instance into a refresh worker by itself: the refresh worker then runs only
-when [`CUBEJS_REFRESH_WORKER`](/reference/configuration/environment-variables#cubejs_refresh_worker)
-is explicitly set to `true`.
+only sets the seconds between the refresh worker's runs and doesn't make the
+instance a refresh worker: the refresh worker then runs only when
+[`CUBEJS_REFRESH_WORKER`](/reference/configuration/environment-variables#cubejs_refresh_worker)
+is set to `true`.
 Use it to keep a shared configuration file from starting refresh workers on API
 instances.
 
@@ -1797,11 +1832,11 @@ instances.
 ## `CUBEJS_SCHEDULED_REFRESH_TIMEZONES`
 
 A comma-separated [list of timezones to schedule refreshes
-for][ref-config-sched-refresh-timer].
+for][ref-config-sched-refresh-time-zones].
 
 | Possible Values                                           | Default in Development | Default in Production |
 | --------------------------------------------------------- | ---------------------- | --------------------- |
-| [A valid timezone from the tz database][wiki-tz-database] | N/A                    | N/A                   |
+| [A valid timezone from the tz database][wiki-tz-database] | `UTC`                  | `UTC`                 |
 
 <Warning>
 
@@ -1863,9 +1898,11 @@ and WebSocket message payload limits. Must be between `100kb` and `64mb`.
 
 A username required to access the [SQL API][ref-sql-api].
 
-| Possible Values | Default in Development | Default in Production |
-| --------------- | ---------------------- | --------------------- |
-| A valid string  | N/A                    | N/A                   |
+| Possible Values | Default in Development                                      | Default in Production |
+| --------------- | ----------------------------------------------------------- | --------------------- |
+| A valid string  | Any user name with `CUBEJS_DEV_MODE=true`, otherwise `cube` | `cube`                |
+
+These are Cube Core defaults. For the Cube cloud platform, see [SQL API](/reference/core-data-apis/sql-api#cube-cloud).
 
 See also the [`check_sql_auth` configuration
 option](/reference/configuration/config#check_sql_auth).
@@ -1876,7 +1913,9 @@ A password required to access the [SQL API][ref-sql-api].
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
-| A valid string  | N/A                    | N/A                   |
+| A valid string  | Any password with `CUBEJS_DEV_MODE=true`, otherwise generated and printed at startup | Generated, printed at startup |
+
+These are Cube Core defaults. For the Cube cloud platform, see [SQL API](/reference/core-data-apis/sql-api#cube-cloud).
 
 See also the [`check_sql_auth` configuration
 option](/reference/configuration/config#check_sql_auth).
@@ -1900,17 +1939,12 @@ If `true`, disables the primary key inclusion check for
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
-| `true`, `false` | `false`                | `false`               |
+| `true`, `false` | The value of [`CUBESQL_SQL_PUSH_DOWN`](#cubesql_sql_push_down), `true` by default | The value of [`CUBESQL_SQL_PUSH_DOWN`](#cubesql_sql_push_down), `true` by default |
 
-It can be also set using the [`allow_ungrouped_without_primary_key` configuration
-option](/reference/configuration/config#allow_ungrouped_without_primary_key).
-
-<Info>
-
-When query push-down in the SQL API is enabled via the `CUBESQL_SQL_PUSH_DOWN`
-environment variable, this option is enabled as well for the best user experience.
-
-</Info>
+So the check is off by default. Set this variable to `false` to turn it on. The
+check stays off if the [`allow_ungrouped_without_primary_key` configuration
+option](/reference/configuration/config#allow_ungrouped_without_primary_key) is
+`true`.
 
 ## `CUBESQL_SQL_PUSH_DOWN`
 
@@ -2200,15 +2234,17 @@ Required port to send where collector server accept UDP connections.
 
 <Warning>
 
-If the refresh worker’s throughput isn’t sufficient and the Cube Refresh Worker can’t refresh every partition, Cube will start dropping partitions once the timeout is reached.
-For externally refreshed pre-aggregations, make sure each pre-aggregation is refreshed at least once within the specified timeout period.
+If the refresh worker’s throughput isn’t sufficient and the refresh worker can’t refresh every partition, Cube will start dropping partitions once the timeout is reached.
+For pre-aggregations you build through the Orchestration API, trigger a build job with `"force": false` in the `selector` for each one at least once within this timeout: it touches a current table without rebuilding it.
 
 </Warning>
 
 The number of seconds without a touch before pre-aggregation is considered
-orphaned and marked for removal. Please see
+orphaned and marked for removal. See
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch) to
-learn more.
+learn more. It also sets how long a [refresh
+group](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)'s
+record of its tables lasts after it was last written.
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
@@ -2275,7 +2311,9 @@ to joins.
 
 ## `CUBESTORE_AWS_ACCESS_KEY_ID`
 
-The Access Key ID for AWS. Required when using AWS S3.
+The Access Key ID for AWS. Required when using AWS S3, unless Cube Store gets
+credentials from an AWS role (see [Use AWS roles instead of access
+keys](/cube-core/running-in-production#aws)).
 
 | Possible Values                             | Default in Development | Default in Production |
 | ------------------------------------------- | ---------------------- | --------------------- |
@@ -2283,7 +2321,9 @@ The Access Key ID for AWS. Required when using AWS S3.
 
 ## `CUBESTORE_AWS_SECRET_ACCESS_KEY`
 
-The Secret Access Key for AWS. Required when using AWS S3.
+The Secret Access Key for AWS. Required when using AWS S3, unless Cube Store
+gets credentials from an AWS role (see [Use AWS roles instead of access
+keys](/cube-core/running-in-production#aws)).
 
 | Possible Values                                 | Default in Development | Default in Production |
 | ----------------------------------------------- | ---------------------- | --------------------- |
@@ -2292,9 +2332,10 @@ The Secret Access Key for AWS. Required when using AWS S3.
 ## `CUBESTORE_AWS_CREDS_REFRESH_EVERY_MINS`
 
 The number of minutes after which Cube Store should refresh AWS credentials.
-Required when using an AWS instance role. In web identity mode, the default is a
-30-second poll, any override is capped at 5 minutes, and `0` disables the refresh
-(STS credentials then expire after one session).
+Cube Store refreshes instance metadata credentials on this interval, regardless
+of their expiration time. In web identity mode, the default is a 30-second poll,
+any override is capped at 5 minutes, and `0` disables the refresh (STS
+credentials then expire after one session).
 
 | Possible Values           | Default in Development | Default in Production |
 | ------------------------- | ---------------------- | --------------------- |
@@ -2313,11 +2354,12 @@ a single attempt.
 
 ## `CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`
 
-The path to an AWS web identity token file. When `CUBESTORE_AWS_ACCESS_KEY_ID` is
-not set and this variable is present, Cube Store authenticates to S3 using AWS Web
-Identity (for example, [IRSA](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html)
-on Amazon EKS): it exchanges the token for
-temporary credentials via STS `AssumeRoleWithWebIdentity` and re-exchanges them
+The path to an AWS web identity token file. When this variable and
+[`CUBESTORE_AWS_ROLE_ARN`](#cubestore_aws_role_arn) are both set, Cube Store
+authenticates to S3 with AWS web identity, such as
+[IRSA](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html)
+on Amazon EKS, even if `CUBESTORE_AWS_ACCESS_KEY_ID` is set. It exchanges the
+token for temporary credentials via STS `AssumeRoleWithWebIdentity` and re-exchanges them
 before they expire or when the token file changes.
 
 | Possible Values | Default in Development | Default in Production |
@@ -2345,10 +2387,10 @@ The address/port pair for Cube Store's MySQL-compatible interface.
 
 <Warning>
 
-This is a system setting, and changing it is strongly discouraged. The default
-keeps small entries that hold state, such as records of when each
-pre-aggregation was last used, from being evicted; other values can lead to
-pre-aggregations being dropped or to a lower cache hit rate.
+Leave this system setting at its default: it keeps small entries that hold
+state, such as records of when each pre-aggregation was last used, from being
+evicted. Other values can lead to pre-aggregations being dropped or to a lower
+cache hit rate.
 
 </Warning>
 
@@ -2474,10 +2516,21 @@ worker. See
 | ------------------ | ---------------------- | --------------------- |
 | A positive integer | `250000000`            | `250000000`           |
 
+## `CUBESTORE_DUMP_DIR`
+
+A directory with a metastore backup, such as the `metastore-backup` directory
+that [`DUMP`](/reference/cubestore/sql-commands#dump) writes. If a node has no
+local metastore, Cube Store restores it from this backup on start instead of
+from persistent storage. Use it to inspect a dump offline. Optional.
+
+| Possible Values                                             | Default in Development | Default in Production |
+| ----------------------------------------------------------- | ---------------------- | --------------------- |
+| A valid path on the local filesystem with read/write access | N/A                    | N/A                   |
+
 ## `CUBESTORE_GCP_CREDENTIALS`
 
 A Base64-encoded JSON key for connecting to Google Cloud. Required when
-using Google Cloud Storage.
+using Google Cloud Storage, unless `CUBESTORE_GCP_KEY_FILE` is set.
 
 | Possible Values                                                                 | Default in Development | Default in Production |
 | ------------------------------------------------------------------------------- | ---------------------- | --------------------- |
@@ -2486,7 +2539,7 @@ using Google Cloud Storage.
 ## `CUBESTORE_GCP_KEY_FILE`
 
 The path to a JSON key file for connecting to Google Cloud. Required when using
-Google Cloud Storage.
+Google Cloud Storage, unless `CUBESTORE_GCP_CREDENTIALS` is set.
 
 | Possible Values                                           | Default in Development | Default in Production |
 | --------------------------------------------------------- | ---------------------- | --------------------- |
@@ -2794,7 +2847,7 @@ The name of the bucket that you want to use MinIO. Required when using MinIO.
 
 ## `CUBESTORE_MINIO_SUB_PATH`
 
-The name of sub path (folder) inside the bucket that you want to use. Required when using MinIO.
+The name of sub path (folder) inside the bucket that you want to use. Optional.
 
 | Possible Values     | Default in Development | Default in Production |
 | ------------------- | ---------------------- | --------------------- |
@@ -2949,9 +3002,11 @@ The region of a bucket in AWS S3. Required when using AWS S3.
 ## `CUBESTORE_S3_SSE`
 
 When set, Cube Store sends the `x-amz-server-side-encryption` header with this
-value on every AWS S3 request. Optional. Useful when an AWS Organizations
+value when it uploads files to AWS S3. Optional. Useful when an AWS Organizations
 service control policy denies `s3:PutObject` requests that lack this header,
-even if the bucket has default encryption enabled.
+even if the bucket has default encryption enabled. Cube Store doesn't send a KMS
+key ID, so with `aws:kms` or `aws:kms:dsse`, S3 uses the AWS managed key
+(`aws/s3`), not the bucket's default key.
 
 | Possible Values                   | Default in Development | Default in Production |
 | --------------------------------- | ---------------------- | --------------------- |
@@ -3005,6 +3060,27 @@ limit, increase that value too.
 | Possible Values    | Default in Development | Default in Production |
 | ------------------ | ---------------------- | --------------------- |
 | A positive integer | `128`                  | `128`                 |
+
+## `CUBESTORE_STATUS_BIND_ADDR`
+
+The address/port pair for Cube Store's health check endpoints, `/livez` and
+`/readyz`. Only the router and a single Cube Store instance serve them; workers
+don't.
+
+| Possible Values           | Default in Development | Default in Production |
+| ------------------------- | ---------------------- | --------------------- |
+| A valid address/port pair | `0.0.0.0:3031`         | `0.0.0.0:3031`        |
+
+## `CUBESTORE_STATUS_PORT`
+
+The port for Cube Store's health check endpoints, `/livez` and `/readyz`, such
+as for Kubernetes liveness and readiness probes. Only the router and a single
+Cube Store instance serve them. Ignored when
+[`CUBESTORE_STATUS_BIND_ADDR`](#cubestore_status_bind_addr) is set.
+
+| Possible Values     | Default in Development | Default in Production |
+| ------------------- | ---------------------- | --------------------- |
+| A valid port number | `3031`                 | `3031`                |
 
 ## `CUBESTORE_STREAMING_LAG_TIMEOUT_MS`
 
@@ -3182,12 +3258,12 @@ The port for a Cube deployment to listen to API connections on.
 [motherduck-docs-svc-token]:
   https://motherduck.com/docs/authenticating-to-motherduck/#authentication-using-a-service-token
 [ref-config-db]: /admin/connect-to-data/data-sources
-[ref-config-driver-factory]: /reference/configuration/config#driver_factory
 [ref-config-query-cache-options]: /reference/configuration/config#orchestrator_options
 [ref-config-multiple-ds-cloud]: /admin/connect-to-data/multiple-data-sources
 [ref-config-multiple-ds-decorating-env]: /admin/connect-to-data/multiple-data-sources#under-the-hood
+[ref-preagg-limitations]: /docs/pre-aggregations/refreshing-pre-aggregations#limitations
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
-[ref-config-sched-refresh-timer]: /reference/configuration/config#scheduled_refresh_timer
+[ref-config-sched-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
 [ref-rest-scopes]: /reference/core-data-apis/rest-api#api-scopes
 [snowflake-docs-account-id]:
   https://docs.snowflake.com/en/user-guide/admin-account-identifier.html

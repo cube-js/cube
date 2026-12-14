@@ -1,12 +1,10 @@
 ---
 title: View groups
-description: View groups organize views into named collections, making it easier for data consumers to navigate and discover related views.
+description: Reference for view group parameters — the name, title, description, included views and nested groups that sort views for people in workbooks, Explore and your apps.
 ---
 
-View groups let you organize [views][ref-views] into named collections.
-When a data model contains many views, grouping them by domain or purpose
-helps downstream consumers — including AI agents, embedded analytics, and
-visualization tools — discover the right dataset faster.
+View groups organize [views][ref-views] into named collections. Workbooks and
+Explore show them as folders.
 
 View groups are returned as a top-level `viewGroups` array in the
 [`/v1/meta`][ref-meta-endpoint] response, alongside the `cubes` array.
@@ -59,7 +57,8 @@ view_group(`sales`, {
 
 ### `description`
 
-This parameter provides a human-readable description of the view group.
+The `description` says what the group is for. People see it under the group's
+title.
 
 <CodeGroup>
 
@@ -108,7 +107,8 @@ view_group(`sales`, {
 
 View groups can be nested, similar to [nested folders][ref-view-nesting]. The
 `includes` parameter can contain not only references to views but also other
-view groups, each with its own `title`, `description`, and `includes`.
+view groups. A nested view group needs a `name` and `includes`, and can have a
+`title` and `description`.
 
 <CodeGroup>
 
@@ -145,12 +145,7 @@ view_group(`sales`, {
 
 </CodeGroup>
 
-## Assigning views to groups
-
-To associate a view with a view group, list its name in the
-[`includes`](#includes) parameter on the view group.
-
-### Example
+## Example
 
 The following model defines two view groups. The `sales` group lists
 `orders_overview` and `revenue` in its `includes` parameter, while the
@@ -355,22 +350,26 @@ With this model, the `/v1/meta` response includes a `viewGroups` array:
       "name": "sales",
       "title": "Sales",
       "description": "Revenue and order views for the sales team",
+      "views": ["orders_overview", "revenue"],
       "includes": ["orders_overview", "revenue"]
     },
     {
       "name": "people",
       "title": "People",
       "description": "Customer and user views",
+      "views": ["customers_view"],
       "includes": ["customers_view"]
     }
   ]
 }
 ```
 
-Each view group carries an `includes` array that preserves the authoring order
-and contains the group's views as well as any nested view groups.
+Each view group carries a `views` array with the views it lists directly, and an
+`includes` array that preserves the authoring order and contains the group's
+views as well as any nested view groups. A nested view group has the same
+fields.
 
 [ref-views]: /docs/data-modeling/views
 [ref-view-nesting]: /reference/data-modeling/view#nesting
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
-[ref-meta-endpoint]: /reference/core-data-apis/rest-api/reference
+[ref-meta-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta

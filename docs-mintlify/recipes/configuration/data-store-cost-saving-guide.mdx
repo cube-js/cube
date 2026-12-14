@@ -22,11 +22,16 @@ A [pre-aggregation][ref-pre-aggs] stored in Cube Store serves queries without
 reaching your data source.
 
 To find the queries that still reach your data source, open [Query
-History][ref-query-history] and set the **Cache** filter to **No cache**. Then
-[add pre-aggregations][ref-getting-started-pre-aggs] that match them. Queries served
-by **Pre-aggregations in the data source** reach it too, because these
-pre-aggregations are stored there.
+History][ref-query-history] and look for the crossed-out bolt next to a
+request's **Duration**: it marks the **No cache** [cache type][ref-cache-type].
+[Add pre-aggregations][ref-getting-started-pre-aggs] that match those queries.
+Queries served by **Pre-aggregations in the data source** reach the data source
+too, because these pre-aggregations are stored there.
+On [Premium and above plans](https://cube.dev/pricing), the **Requests by cache
+type** chart in [Performance Insights][ref-performance-cache-type] shows how many
+requests each cache type served over time.
 
+{/* TODO: screenshot — Query History list without the Cache filter, with a No cache bolt icon */}
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-light.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-dark.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
@@ -48,8 +53,8 @@ Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggrega
 stored in the data source serves them: a streamed query can't read pre-aggregations
 in Cube Store.
 
-Turn the mode on only when Query History shows no **No cache** queries that your
-users rely on: once it's on, those queries fail.
+Turn the mode on only when Query History shows no **No cache** requests that
+your users rely on: once it's on, those queries fail.
 
 In Cube, turn on **Rollup Only mode** in **Settings → Configuration**, under
 **Configuration flags**:
@@ -199,7 +204,9 @@ In Cube, you can see each partition, when it was built, and its size on the
 [ref-pre-aggs]: /docs/pre-aggregations
 [ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
 [ref-getting-started-pre-aggs]: /docs/pre-aggregations/getting-started-pre-aggregations
-[ref-query-history]: /admin/monitoring/query-history#filtering
+[ref-query-history]: /admin/monitoring/query-history#exploring-queries
+[ref-cache-type]: /docs/pre-aggregations#cache-type
+[ref-performance-cache-type]: /admin/monitoring/performance#cache-type
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
 [ref-deploy-refresh-wrkr]: /cube-core/architecture#refresh-worker

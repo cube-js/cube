@@ -16,6 +16,7 @@ import {
   PreAggregationDefinition,
   PreAggregationDefinitionOriginalSql,
   PreAggregationDefinitionRollup,
+  type RefreshGroupDefinition,
   type SqlDefinition,
   type SqlFn,
   type ToString,
@@ -305,6 +306,7 @@ export type EvaluatedCube = {
   includedMembers?: ViewIncludedMember[];
   defaultFilters?: ViewDefaultValueFilter[];
   refreshKey?: CubeRefreshKey;
+  refreshGroups?: RefreshGroupDefinition[];
   joinMap?: string[][];
   rewriteQueries?: boolean;
   sqlAlias?: string;
@@ -352,6 +354,12 @@ const hasRelativeDateValue = (item: any): boolean => {
 export class CubeEvaluator extends CubeSymbols {
   public evaluatedCubes: Record<string, EvaluatedCube> = {};
 
+  /** `cube.group` of each grouped cube's refresh group */
+  protected cubeRefreshGroups: Record<string, string[]> = {};
+
+  /** The pre-aggregations of each refresh group, built on first use */
+  protected refreshGroupMembersByPath: Record<string, { cube: string, preAggregationName: string }[]> | null = null;
+
   public primaryKeys: Record<string, string[]> = {};
 
   public byFileName: Partial<Record<string, CubeDefinitionExtended[]>> = {};
@@ -375,6 +383,8 @@ export class CubeEvaluator extends CubeSymbols {
 
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
+    this.cubeRefreshGroups = {};
+    this.refreshGroupMembersByPath = null;
     super.compile(cubes, errorReporter);
     const validCubes = this.cubeList.filter(
       cube => this.cubeValidator.isCubeValid(cube) && !this.failedCubes.has(cube.name)
@@ -395,6 +405,16 @@ export class CubeEvaluator extends CubeSymbols {
         // A thrown message does not name the cube, and a file can define several
         this.reportThrown(e, errorReporter.inContext(`${cube.name} cube`, cube.fileName));
       }
+    }
+
+    // A group can be defined in any cube, so references resolve once every cube is prepared
+    // A cube that failed to prepare already has its error, and its groups resolve to nothing
+    for (const cube of validCubes.filter(c => this.evaluatedCubes[c.name])) {
+      this.prepareRefreshGroupReferences(cube, errorReporter.forFile(cube.fileName));
+    }
+
+    for (const cube of validCubes.filter(c => this.evaluatedCubes[c.name])) {
+      this.warnOfGroupedLambdaRollups(cube, errorReporter.forFile(cube.fileName));
     }
 
     if (this.options.internStrings) {
@@ -1259,6 +1279,178 @@ export class CubeEvaluator extends CubeSymbols {
         );
       }
     }
+  }
+
+  /**
+   * Checks the cube's refresh groups and rewrites each pre-aggregation's `refreshGroup` into the
+   * list of `cube.group` paths of the groups it names.
+   */
+  protected prepareRefreshGroupReferences(cube: any, errorReporter: ErrorReporter) {
+    const groupNames = new Set<string>();
+
+    for (const group of (cube.refreshGroups || []) as RefreshGroupDefinition[]) {
+      if (groupNames.has(group.name)) {
+        errorReporter.error(`Refresh group '${cube.name}.${group.name}' is defined more than once`);
+      }
+      groupNames.add(group.name);
+    }
+
+    const cubeGroups = this.validRefreshGroupPaths(
+      cube,
+      this.refreshGroupPaths(cube.name, cube.refreshGroup),
+      `Cube '${cube.name}'`,
+      errorReporter
+    );
+    if (cubeGroups.length) {
+      this.cubeRefreshGroups[cube.name] = cubeGroups;
+    }
+
+    for (const [preAggregationName, preAggregation] of Object.entries(cube.preAggregations || {}) as [string, any][]) {
+      // Pre-aggregations of a grouped cube are built and served with its groups
+      if (cubeGroups.length && !preAggregation.refreshGroup && (preAggregation.type === 'rollup' || preAggregation.type === 'originalSql') &&
+        preAggregation.scheduledRefresh) {
+        cube.preAggregations[preAggregationName] = { ...preAggregation, refreshGroup: cubeGroups };
+      }
+    }
+
+    const grouped = (Object.entries(cube.preAggregations || {}) as [string, any][])
+      .filter(([, preAggregation]) => preAggregation.refreshGroup);
+
+    for (const [preAggregationName, preAggregation] of grouped) {
+      const paths = this.refreshGroupPaths(cube.name, preAggregation.refreshGroup);
+      const preAggregationId = `${cube.name}.${preAggregationName}`;
+      const missingCubeGroup = cubeGroups.find(path => !paths.includes(path));
+
+      if (missingCubeGroup) {
+        errorReporter.error(
+          `Pre-aggregation '${preAggregationId}' isn't in refresh group '${missingCubeGroup}' of its cube: ` +
+          'a pre-aggregation of a grouped cube is in each of the cube\'s groups'
+        );
+      } else if (preAggregation.type !== 'rollup' && preAggregation.type !== 'originalSql') {
+        errorReporter.error(
+          `Pre-aggregation '${preAggregationId}' of type ${preAggregation.type} can't have a refresh_group: ` +
+          'only rollup and original_sql pre-aggregations are built, put the rollups it references in the group instead'
+        );
+      } else if (!preAggregation.scheduledRefresh) {
+        errorReporter.error(
+          `Pre-aggregation '${preAggregationId}' has a refresh_group but no scheduled_refresh: ` +
+          'the refresh worker records which tables a refresh group serves'
+        );
+      } else {
+        const valid = this.validRefreshGroupPaths(cube, paths, `Pre-aggregation '${preAggregationId}'`, errorReporter);
+        if (!R.equals(valid, preAggregation.refreshGroup)) {
+          // An inherited pre-aggregation is shared with the parent cube
+          cube.preAggregations[preAggregationName] = { ...preAggregation, refreshGroup: valid.length ? valid : undefined };
+        }
+      }
+    }
+  }
+
+  /**
+   * Warns of a lambda over grouped rollups: it unions them with live data, so it reads their
+   * newest tables. Run once every cube's group references are resolved.
+   */
+  protected warnOfGroupedLambdaRollups(cube: any, errorReporter: ErrorReporter) {
+    const lambdas = (Object.entries(cube.preAggregations || {}) as [string, any][])
+      .filter(([, preAggregation]) => preAggregation.type === 'rollupLambda' && preAggregation.rollupReferences);
+
+    for (const [lambdaName, lambda] of lambdas) {
+      const groupedRollups = this.lambdaRollups(cube, lambda).filter(path => {
+        const separator = path.lastIndexOf('.');
+        return this.evaluatedCubes[path.substring(0, separator)]?.preAggregations?.[path.substring(separator + 1)]?.refreshGroup;
+      });
+
+      if (groupedRollups.length) {
+        errorReporter.warning({
+          message: `Rollup lambda '${cube.name}.${lambdaName}' reads the newest tables of ${groupedRollups.join(', ')}, ` +
+            'not the tables of their refresh group: queries it serves may mix values of the group\'s refresh key',
+          loc: null,
+        });
+      }
+    }
+  }
+
+  protected lambdaRollups(cube: any, lambda: any): string[] {
+    try {
+      return ([] as string[]).concat(this.evaluateReferences(cube.name, lambda.rollupReferences, { originalSorting: true }));
+    } catch {
+      // Reported where the lambda is resolved
+      return [];
+    }
+  }
+
+  protected refreshGroupPath(cubeName: string, group: string): string {
+    return group.includes('.') ? group : `${cubeName}.${group}`;
+  }
+
+  // `refresh_group` names one group or a list of them
+  protected refreshGroupPaths(cubeName: string, groups: string | string[] | undefined): string[] {
+    return R.uniq((groups === undefined ? [] : ([] as string[]).concat(groups)).map(group => this.refreshGroupPath(cubeName, group)));
+  }
+
+  /**
+   * `cube.group` of each refresh group the cube is in: `WATERMARKS.<group>` in its SQL reads
+   * any of them.
+   */
+  public cubeRefreshGroupIds(cubeName: string): string[] {
+    return this.cubeRefreshGroups[cubeName] || [];
+  }
+
+  // The paths that name a defined group of the cube's data source, reporting the others
+  protected validRefreshGroupPaths(cube: any, paths: string[], subject: string, errorReporter: ErrorReporter): string[] {
+    return paths.filter(path => {
+      const group = this.refreshGroupByPath(path);
+      if (!group) {
+        if (!this.refreshGroupCubeFailed(path)) {
+          errorReporter.error(`${subject} references refresh group '${path}', which is not defined`);
+        }
+        return false;
+      }
+      if ((cube.dataSource || 'default') !== this.cubeDataSource(group.cube)) {
+        // The watermark query runs alongside the queries of the cube and its pre-aggregations
+        errorReporter.error(`${subject} references refresh group '${path}' of another data source`);
+        return false;
+      }
+      return true;
+    });
+  }
+
+  /**
+   * Whether the cube that would define the group exists but failed to compile: its own error
+   * covers the references to its groups.
+   */
+  protected refreshGroupCubeFailed(path: string): boolean {
+    const cubeName = path.substring(0, path.lastIndexOf('.'));
+    return !this.evaluatedCubes[cubeName] && this.cubeList.some(cube => cube.name === cubeName);
+  }
+
+  /**
+   * The pre-aggregations in the refresh group, of any cube, sorted by cube and name.
+   */
+  public refreshGroupMembers(path: string): { cube: string, preAggregationName: string }[] {
+    if (!this.refreshGroupMembersByPath) {
+      const byPath: Record<string, { cube: string, preAggregationName: string }[]> = {};
+
+      for (const cube of Object.keys(this.evaluatedCubes).sort()) {
+        const preAggregations = this.evaluatedCubes[cube].preAggregations || {};
+
+        for (const preAggregationName of Object.keys(preAggregations).sort()) {
+          for (const groupPath of ([] as string[]).concat(preAggregations[preAggregationName].refreshGroup || [])) {
+            (byPath[groupPath] = byPath[groupPath] || []).push({ cube, preAggregationName });
+          }
+        }
+      }
+      this.refreshGroupMembersByPath = byPath;
+    }
+    return this.refreshGroupMembersByPath[path] || [];
+  }
+
+  public refreshGroupByPath(path: string): (RefreshGroupDefinition & { cube: string, id: string }) | undefined {
+    const separator = path.lastIndexOf('.');
+    const cubeName = path.substring(0, separator);
+    const groupName = path.substring(separator + 1);
+    const group = (this.evaluatedCubes[cubeName]?.refreshGroups || []).find(g => g.name === groupName);
+    return group && { ...group, cube: cubeName, id: `${cubeName}.${groupName}` };
   }
 
   protected prepareMembers(members: any, cube: any, errorReporter: ErrorReporter) {

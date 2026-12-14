@@ -1,22 +1,18 @@
 ---
 title: Integration with Dagster
-description: "Dagster is a popular open-source data pipeline orchestrator. Dagster Cloud is a fully managed service for Dagster."
+description: Trigger Cube queries and pre-aggregation builds from Dagster pipelines with `dagster_cube`.
 ---
 
-[Dagster][dagster] is a popular open-source data pipeline orchestrator. [Dagster
+[Dagster][dagster] is an open-source data pipeline orchestrator. [Dagster
 Cloud][dagster-cloud] is a fully managed service for Dagster.
 
-This guide demonstrates how to setup Cube and Dagster to work together so that
-Dagster can push changes from upstream data sources to Cube via the
-[Orchestration API][ref-orchestration-api].
+Set up Cube and Dagster so that Dagster can push changes from upstream data
+sources to Cube through the [Orchestration API][ref-orchestration-api].
 
 ## Resources
 
-In Dagster, each workflow is represented by jobs, Python functions decorated
-with a `@job` decorator. Jobs include calls to ops, Python functions decorated
-with an `@op` decorator. Ops represent distinct pieces of work executed within a
-job. They can perform various jobs: poll for some precondition, perform
-extract-load-transform (ETL), or trigger external systems like Cube.
+The sample below defines each workflow as a Dagster asset: a Python function
+decorated with `@asset`.
 
 Integration between Cube and Dagster is enabled by the
 [`dagster_cube`][github-dagster-cube] package.
@@ -37,8 +33,7 @@ The package provides the `CubeResource` class:
   [`/v1/pre-aggregations/jobs`][ref-ref-jobs-endpoint] endpoint of the
   [Orchestration API][ref-orchestration-api].
 
-Please refer to the [package documentation][github-dagster-cube-docs] for
-details and options reference.
+See the [package documentation][github-dagster-cube-docs] for all options.
 
 ## Installation
 
@@ -54,22 +49,72 @@ cd cube-dagster
 Install the integration package:
 
 ```bash
-pip install dagster_cube
+pip install dagster_cube PyJWT
 ```
 
 ## Configuration
 
-Create a new file named `cube.py` with the following contents:
+Pre-aggregation builds need the `jobs` API scope, which no request has by
+default. Grant it only to your orchestrator: put a marker, such as
+`"orchestrator": true`, in the security context of the orchestrator's token,
+and return `jobs` for it from
+[`context_to_api_scopes`][ref-context-to-api-scopes] in the configuration file
+of your Cube deployment:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_api_scopes')
+def context_to_api_scopes(context: dict, default_scopes: list[str]) -> list[str]:
+  if context.get('orchestrator'):
+    return [*default_scopes, 'jobs']
+  return default_scopes
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  contextToApiScopes: (securityContext, defaultScopes) => {
+    return securityContext.orchestrator
+      ? [...defaultScopes, 'jobs']
+      : defaultScopes
+  }
+}
+```
+
+</CodeGroup>
+
+Don't add `jobs` to [`CUBEJS_DEFAULT_API_SCOPES`][ref-env-api-scopes]. That
+grants it to every token, including the ones in browsers, and lets any holder
+start builds that query your data source.
+
+The assets below [sign their tokens][ref-jwt] with
+[`CUBEJS_API_SECRET`][ref-env-api-secret], read from the environment, and the
+build asset puts the marker in the payload of its token. The marker goes in the
+token, not in `contexts` of the selector, which sets the security context of
+each build.
+
+Create a new file named `cube_assets.py` with the following contents:
 
 ```python
+import os
+import time
+import jwt
 from dagster import asset
 from dagster_cube.cube_resource import CubeResource
+
+CUBE_API_SECRET = os.environ["CUBEJS_API_SECRET"]
 
 @asset
 def cube_query_workflow():
   my_cube_resource = CubeResource(
     instance_url="https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v1/",
-    api_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjEwMDAwMDAwMDAsImV4cCI6NTAwMDAwMDAwMH0.OHZOpOBVKr-sCwn8sbZ5UFsqI3uCs6e4omT7P6WVMFw"
+    api_key=jwt.encode(
+      {"exp": int(time.time()) + 300},
+      CUBE_API_SECRET,
+      algorithm="HS256"
+    )
   )
 
   response = my_cube_resource.make_request(
@@ -89,7 +134,11 @@ def cube_query_workflow():
 def cube_build_workflow():
   my_cube_resource = CubeResource(
     instance_url="https://awesome-ecom.gcp-us-central1.cubecloudapp.dev/cubejs-api/v1/",
-    api_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjEwMDAwMDAwMDAsImV4cCI6NTAwMDAwMDAwMH0.OHZOpOBVKr-sCwn8sbZ5UFsqI3uCs6e4omT7P6WVMFw"
+    api_key=jwt.encode(
+      {"orchestrator": True, "exp": int(time.time()) + 300},
+      CUBE_API_SECRET,
+      algorithm="HS256"
+    )
   )
 
   response = my_cube_resource.make_request(
@@ -107,25 +156,21 @@ def cube_build_workflow():
   return response
 ```
 
-As you can see, the `make_request` method for the `load` endpoint accepts a Cube
-query via the `query` option and the `make_request` method for the
-`pre-aggregations/jobs` endpoint accepts a pre-aggregation selector via the
-`selector` option.
+## Running workflows
 
-## Running jobs
-
-Now, you can load these jobs to Dagster:
+Set `CUBEJS_API_SECRET` to the API secret of your Cube deployment, then load the
+assets into Dagster:
 
 ```bash
-dagster dev -f cube.py
+export CUBEJS_API_SECRET=SECRET
+dagster dev -f cube_assets.py
 ```
 
-Navigate to [Dagit UI][dagster-docs-dagit] at
-[localhost:3000](http://localhost:3000) and click **Materialize all** to
-run both jobs:
+Open the [Dagster UI][dagster-docs-dagit] at
+[localhost:3000](http://localhost:3000) and click **Materialize all**:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/reference/orchestration-api/dagster/948e700f.png" />
+  <img src="https://static.cube.dev/docs/reference/orchestration-api/dagster/948e700f.png" alt="The cube_build_workflow and cube_query_workflow assets, both materialized, in the Dagster UI" />
 </Frame>
 
 [dagster]: https://dagster.io
@@ -135,7 +180,11 @@ run both jobs:
 [github-dagster-cube]: https://github.com/discursus-data/dagster-cube
 [github-dagster-cube-docs]:
   https://github.com/discursus-data/dagster-cube/blob/main/README.md
-[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#v1load
+[ref-load-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-ref-jobs-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-orchestration-api]: /reference/orchestration-api
+[ref-env-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
+[ref-context-to-api-scopes]: /reference/configuration/config#context_to_api_scopes
+[ref-env-api-secret]: /reference/configuration/environment-variables#cubejs_api_secret
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens

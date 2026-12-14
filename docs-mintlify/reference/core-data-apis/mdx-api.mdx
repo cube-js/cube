@@ -18,232 +18,259 @@ Also requires the Performance M [deployment tier](/admin/account-billing/pricing
 
 </Note>
 
-The MDX API enables Cube to connect to [Microsoft Excel][ref-excel]. It derives
-its name from [multidimensional data expressions][link-mdx], a query language
-for OLAP in the Microsoft ecosystem.
+The MDX API lets Excel on Windows query Cube [views][ref-views] in a native
+[PivotTable][link-pivottable], as it would query SQL Server Analysis Services. Use it
+when your analysts work with PivotTables, slicers and other Excel features built on
+Analysis Services connections.
 
-Unlike [Cube for Excel][ref-cube-cloud-for-excel], it only works with Excel
-on Microsoft Windows. However, it allows using the data from the MDX API with the
-native [PivotTable][link-pivottable] in Excel.
+For Excel on Mac or on the web, use [Cube for Excel][ref-cube-cloud-for-excel].
 
 ## Configuration
 
-Once the MDX API is activated for your account, you can turn it on or off for a
-specific deployment: go to **Settings** in the sidebar, then
-**Configuration**, and toggle the **Enable MDX API** option.
+Once the MDX API is activated for your account, turn it on for a deployment: go to
+**Settings → Configuration** and turn on **Enable DAX API and MDX API**. The toggle
+turns on the MDX API and the [DAX API][ref-dax-api] together. Both connect through the
+SQL API, so **Enable SQL API** must be on too.
 
-{/* TODO: screenshot — Enable MDX API toggle under Settings → Configuration */}
+{/* TODO: screenshot — Settings → Configuration with Enable DAX API and MDX API, Token-based authentication in DAX API and MDX API, and Enable Cloud Auth Integration */}
 
-### Performance considerations
+## Connect Excel
 
-For Excel to stay responsive, the MDX API needs to respond to requests with
-subsecond latency. To get there:
+Excel lists each public view as an Analysis Services cube. Data model cubes and private views
+(`public: false`) don't appear.
 
-- Create the [deployment][ref-deployment] in the region closest to your users.
-- Serve queries from [pre-aggregations][ref-pre-aggregations]. Turn on the
-[rollup-only mode][ref-rollup-only-mode] to disallow queries that go directly to the
-upstream data source.
-- If some queries still go to the upstream data source, it needs to respond with
-subsecond latency too. Tune the [querying concurrency][ref-concurrency] to get there.
+1. In Cube, go to **Settings → API credentials** and open the **MDX API** tab. Copy the
+   **XMLA endpoint**, and the **Username** and **Password** if the tab shows them.
+
+   {/* TODO: screenshot — MDX API tab of Settings → API credentials with the server URL */}
+
+2. In Excel, on the **Data** tab of the ribbon, click **Get Data** and select **From
+   Database → From Analysis Services**.
+3. Paste the XMLA endpoint as the **Server name**, without any `?token=…` at its end:
+   while it's there, the MDX API ignores the user name and password you enter.
+4. Under **Log on credentials**, select **Use the following User Name and Password**,
+   enter one of these, and click **Next**:
+   * To query with your own permissions, your Cube email and your [personal Core Data
+     API token][ref-personal-token].
+   * To query as the deployment's [XMLA service account][ref-ntlm-verify], the user
+     name and password from the **MDX API** tab. If the tab doesn't show them, see
+     [Troubleshooting](#the-mdx-api-tab-shows-no-user-name-or-password).
+5. Select the `multidimensional` database, select the view to analyze, and click
+   **Next**, then **Finish**.
+6. In the **Import Data** dialog, select **PivotTable Report** and click **OK**.
+
+The PivotTable Fields list shows the view's measures under **Measures**, and its
+dimensions grouped by the data model cube each one comes from.
+
+## Data model options
 
 ### Date hierarchies
 
-By default, the MDX API creates additional hierarchies for all [time dimensions][ref-time-dimensions] and organizes them in a separate folder called "Calendar" for each dimension.
-The following hierarchies are created:
+For each [time dimension][ref-time-dimensions], the MDX API creates four hierarchies,
+so analysts can drill from year to day or filter by a period. They sit in a folder
+named `<title> Calendar`, after the dimension's title. For a `created_at` dimension
+titled **Created At**, the hierarchies are:
 
 ```text
-- Dimension Calendar:
-  - Year
-  - Quarter
-  - Month
-  - Day
-- Dimension Calendar Weeks:
-  - Year
-  - Week
-- Dimension Calendar Quarter of Year:
-  - Quarter
-- Dimension Calendar Year:
-  - Year
+Created At Calendar (folder)
+  Created At Calendar: Year, Quarter, Month, Day
+  Created At Calendar Weeks: Year, Week
+  Created At Calendar Quarter of Year: Quarter
+  Created At Calendar Year: Year
 ```
 
-The **Calendar Quarter of Year** and **Calendar Year** hierarchies are particularly useful in Excel because they allow you to filter your data without needing to drill down or expand all levels.
-You can use them as slicers while placing other dimensions on the axes.
+Use **Created At Calendar Quarter of Year** or **Created At Calendar Year** as a slicer
+to filter by quarter or year without drilling down. The time dimension itself is also
+listed on its own, with the dates as its only level.
 
-You can set the `CUBE_MDX_CREATE_DATE_HIERARCHIES` environment variable to `false` to disable this behavior.
+To skip the four hierarchies, set
+[`CUBE_MDX_CREATE_DATE_HIERARCHIES`][ref-env-create-date-hierarchies] to `false`.
+
+### Hierarchies
+
+Excel shows the [hierarchies][ref-hierarchies] of the data model, so analysts can drill
+down from one level to the next, such as from country to state to city. Define a
+hierarchy on a cube and include it in the view. Its level dimensions are included with
+it:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    hierarchies:
+      - name: geography
+        title: Geography
+        levels:
+          - country
+          - state
+          - city
+
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes:
+          - total_amount
+          - geography
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  hierarchies: {
+    geography: {
+      title: `Geography`,
+      levels: [
+        country,
+        state,
+        city
+      ]
+    }
+  }
+})
+
+view(`orders_view`, {
+  cubes: [
+    {
+      join_path: orders,
+      includes: [
+        `total_amount`,
+        `geography`
+      ]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+### Folders
+
+Excel shows the [folders][ref-folders] of a view as display folders in the PivotTable
+Fields list, for measures and dimensions alike. Use them to group a long list of fields.
+[Nested folders][ref-nested-folders] appear as nested display folders.
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: orders_view
+    # ...
+
+    folders:
+      - name: Revenue
+        includes:
+          - total_amount
+          - average_order_value
+      - name: Fulfillment
+        includes:
+          - completed_count
+          - completed_percentage
+```
+
+```javascript title="JavaScript"
+view(`orders_view`, {
+  // ...
+
+  folders: [
+    {
+      name: `Revenue`,
+      includes: [
+        `total_amount`,
+        `average_order_value`
+      ]
+    },
+    {
+      name: `Fulfillment`,
+      includes: [
+        `completed_count`,
+        `completed_percentage`
+      ]
+    }
+  ]
+})
+```
+
+</CodeGroup>
 
 ### Measure format
 
-The MDX API respects the [`format` parameter][ref-measure-format] of measures so that the
-values are displayed accordingly in Excel, e.g., `percent` formats values as percentages
-and `currency` formats values as monetary values.
+Excel displays measure values in the [`format`][ref-measure-format] of each measure:
+`percent` as percentages, `currency` as amounts of money, and `number` as numbers.
 
-Currency formatting is locale-aware and responds to the language configuration set via
-the `CUBE_XMLA_LANGUAGE` environment variable.
+The currency symbol and the separators follow the locale in
+[`CUBE_XMLA_LANGUAGE`][ref-env-xmla-language], which is United States English by
+default.
 
-## Using MDX API with Excel
+## Keep Excel responsive
 
-<Info>
+Excel waits for the MDX API on every change to a PivotTable, so aim for answers in
+under a second:
 
-The MDX API works only with [views][ref-views], not cubes.
-
-</Info>
-
-To connect, go to the **Data** tab of the ribbon in Excel, click **Get Data**, and
-select **From Database → From Analysis Services**. As the server name, enter the full
-MDX API URL, including the `/cubejs-api/v2/mdx` path. You can copy it from the
-**MDX API** tab of **Integrations → API credentials**.
-
-{/* TODO: screenshot — MDX API tab of Integrations → API credentials with the server URL */}
-
-Then, under **Log on credentials**, enter the user name and password from the same
-**MDX API** tab. Do this on a deployment that uses NTLM too: NTLM checks connections
-against the shared XMLA service account, not your own Windows credentials. On a
-deployment that uses [Kerberos][ref-kerberos], you can choose **Use Windows
-Authentication** instead.
-
-The rest of this section describes Excel-specific data model options. Define
-hierarchies and measure groups on a view, and dimension keys, labels and custom
-properties on a dimension of a cube that the view includes.
-
-### Dimension hierarchies
-
-MDX API supports dimension hierarchies. You can define multiple hierarchies.
-Each level in the hierarchy is a dimension from the view.
-
-```yaml
-views:
-  - name: orders_view
-    description: "Data about orders, amount, count and breakdown by status and geography."
-    meta:
-      hierarchies:
-        - name: "Geography"
-          levels:
-            - country
-            - state
-            - city
-```
-
-<Info>
-
-The syntax shown above differs from how [hierarchies][ref-hierarchies] are defined in the
-data model.
-
-</Info>
-
-### Dimension keys
-
-You can define a member that will be used as a key for a dimension in the cube's model file.
-
-```yaml
-cubes:
-  - name: users
-    sql_table: USERS
-    public: false
-
-    dimensions:
-      - name: id
-        sql: "{CUBE}.ID"
-        type: number
-        primary_key: true
-
-      - name: first_name
-        sql: FIRST_NAME
-        type: string
-        meta:
-          key_member: users_id
-```
-
-### Dimension labels
-
-You can define a member that will be used as a label for a dimension in the cube's model file.
-
-```yaml
-cubes:
-  - name: users
-    sql_table: USERS
-    public: false
-
-    dimensions:
-      - name: id
-        sql: "{CUBE}.ID"
-        type: number
-        meta:
-          label_member: users_first_name
-```
-
-### Custom properties
-
-You can define custom properties for dimensions in the cube's model file.
-
-```yaml
-cubes:
-  - name: users
-    sql_table: USERS
-    public: false
-
-    dimensions:
-      - name: id
-        sql: "{CUBE}.ID"
-        type: number
-        meta:
-          properties:
-            - name: "Property A"
-              column: users_first_name
-            - name: "Property B"
-              value: users_city
-```
-
-### Measure groups
-
-MDX API supports organizing measures into groups (folders). You can define measure groups in the view's model file.
-
-```yaml
-views:
-  - name: orders_view
-    description: "Data about orders, amount, count and breakdown by status and geography."
-    meta:
-      folders:
-          - name: "Folder A"
-            members:
-              - total_amount
-              - average_order_value
-          - name: "Folder B"
-            members:
-              - completed_count
-              - completed_percentage
-```
-
-<Info>
-
-The syntax shown above differs from how [folders][ref-folders] are defined in the
-data model.
-
-</Info>
+- Create the [deployment][ref-deployment] in the region closest to your users.
+- Serve queries from [pre-aggregations][ref-pre-aggregations]. Turn on the
+[rollup-only mode][ref-rollup-only-mode] to refuse queries that would go to the
+upstream data source.
+- Without rollup-only mode, queries that miss pre-aggregations go to the upstream data
+source. Raise the [querying concurrency][ref-concurrency] so that they don't queue
+behind each other.
 
 ## Authentication and authorization
 
-The MDX API supports user name and password, Kerberos, and NTLM authentication. You
-set up Kerberos and NTLM on the **Settings → Power BI** page of your deployment. See
-[Kerberos][ref-kerberos] and [NTLM][ref-ntlm] for the service account, SPN and keytab
-steps.
+What you enter in Excel's **Log on credentials** decides whose permissions queries run
+with:
+
+| Log on credentials | Queries run as |
+| --- | --- |
+| The user name and password from the **MDX API** tab | The deployment's XMLA service account, with no Cube user's [groups][ref-groups] or [user attributes][ref-user-attributes] |
+| Your Cube email as the user name and your [personal Core Data API token][ref-personal-token] as the password | You, with your groups, user attributes and [data access policies][ref-dap] |
+| **Use Windows Authentication**, on a deployment set up for [Kerberos][ref-kerberos] | The Cube user that matches your Windows account |
+
+Use your own credentials or Kerberos when analysts should see only the data their
+permissions allow. Signing in with your Cube email and token needs **Enable Cloud Auth
+Integration** in **Settings → Configuration**, which is on by default.
+
+You set up Kerberos on the **Settings → Power BI** page of the deployment. The same
+page sets the XMLA service account and sets up [NTLM][ref-ntlm] for Power BI. Without
+Kerberos, **Use Windows Authentication** signs in over NTLM, which never accepts your
+Windows password. Sign in with your Cube email and token instead.
 
 {/* TODO: screenshot — Settings → Power BI page with the XMLA service account settings */}
 
-To connect Power BI Desktop as yourself, with your own Cube permissions, save a [personal
-credential in Windows][ref-ntlm-desktop] or use a [personal connection URL][ref-personal-urls].
-The **Connect Power BI Desktop** panel is also on the **MDX API** tab of **Integrations →
-API credentials**. Both options are in preview: reach out to the [Cube support
-team](/admin/account-billing/support) to activate them for your account.
+## Troubleshooting
 
-[ref-excel]: https://www.microsoft.com/en-us/microsoft-365/excel
-[ref-ntlm-desktop]: /reference/core-data-apis/dax-api/ntlm#power-bi-desktop
+### The MDX API tab shows no user name or password
+
+The tab hides them when **Token-based authentication in DAX API and MDX API** in
+**Settings → Configuration** is set to anything but **Disabled**. It also hides the
+password when your role doesn't have the [**Manage secrets**][ref-manage-secrets]
+permission on the deployment. In both cases, sign in with your Cube email and your
+personal Core Data API token (see [Authentication and
+authorization](#authentication-and-authorization)).
+
+## Limitations
+
+- Excel shows measures with a `format` other than `number`, `percent` or `currency`,
+  such as `currency_2`, `abbr`, `accounting` or a d3-format specifier, without
+  formatting. Use `number`, `percent` or `currency` instead.
+- Excel ignores a measure's [`currency`][ref-measure-currency] parameter. Set the
+  currency through the locale in [`CUBE_XMLA_LANGUAGE`][ref-env-xmla-language].
+
+[ref-cube-cloud-for-excel]: /docs/integrations/microsoft-excel
 [ref-kerberos]: /reference/core-data-apis/dax-api/kerberos
 [ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
-[ref-personal-urls]: /reference/core-data-apis/dax-api#personal-connection-urls
+[ref-ntlm-verify]: /reference/core-data-apis/dax-api/ntlm#verifying-the-credentials
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-groups]: /admin/users-and-permissions/user-groups
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-manage-secrets]: /admin/users-and-permissions/custom-roles#actions
 [ref-time-dimensions]: /docs/data-modeling/dimensions#time-dimensions
-[link-mdx]: https://learn.microsoft.com/en-us/analysis-services/multidimensional-models/mdx/multidimensional-model-data-access-analysis-services-multidimensional-data?view=asallproducts-allversions#bkmk_querylang
 [link-pivottable]: https://support.microsoft.com/en-us/office/create-a-pivottable-to-analyze-worksheet-data-a9a84538-bfe9-40a9-a8e9-f99134456576
-[ref-cube-cloud-for-excel]: /docs/integrations/microsoft-excel
 [ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-folders]: /reference/data-modeling/view#folders
 [ref-views]: /docs/data-modeling/views
@@ -252,3 +279,8 @@ team](/admin/account-billing/support) to activate them for your account.
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-concurrency]: /admin/connect-to-data/concurrency
 [ref-measure-format]: /reference/data-modeling/measures#format
+[ref-measure-currency]: /reference/data-modeling/measures#currency
+[ref-nested-folders]: /reference/data-modeling/view#nesting
+[ref-dax-api]: /reference/core-data-apis/dax-api
+[ref-env-create-date-hierarchies]: /reference/configuration/environment-variables#cube_mdx_create_date_hierarchies
+[ref-env-xmla-language]: /reference/configuration/environment-variables#cube_xmla_language

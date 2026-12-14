@@ -1,6 +1,6 @@
 ---
 title: Drilldowns
-description: Define the rows a user sees when they drill into a measure, and build the drill-down query in your front-end app with `ResultSet.drillDown()`.
+description: Define the rows a user sees when they drill into a measure, and build the drilldown query in your front-end app with `ResultSet.drillDown()`.
 ---
 
 A drilldown shows the rows behind an aggregate value: a user clicks the number
@@ -108,9 +108,9 @@ cube(`orders`, {
 
 </CodeGroup>
 
-A primary key isn't [public][ref-public] by default, and the API doesn't
-query members that aren't public. Set `public: true` on `id` so the drilldown
-can show it.
+A primary key isn't [public][ref-public] by default, and the API rejects a
+query that selects a member that isn't public as a dimension or measure. Set
+`public: true` on `id`, or the drilldown query fails.
 
 Workbooks and dashboards in Cube use the same drill members: a measure with
 `drill_members` gets **Drill down** in the [menu of a clicked
@@ -151,18 +151,22 @@ const drillDownResultSet = await cubeApi.load(drillDownQuery)
 ```
 
 Take `yValues` from the clicked series in
-[`resultSet.seriesNames()`][ref-series-names], not the measure name: when the
-query groups by a time dimension with a granularity, the series also carries
-the query's dimensions. If you pass a [`pivotConfig`][ref-pivot-config] to lay
-out the chart, pass the same one to `chartPivot()` and `seriesNames()`, and to
-`drillDown()` as its second argument. `drillDown()` returns `null` when the measure has no drill
-members.
+[`resultSet.seriesNames()`][ref-series-names], not the measure name. `yValues`
+holds the values of the dimensions that split the chart into series, in the order of
+the `y` axis, then the measure. For a chart split by `users.city`, it's
+`["Berlin", "orders.count"]`. By default, the query's
+dimensions split series only when the query groups by a time dimension with a
+granularity. If you pass a [`pivotConfig`][ref-pivot-config] to lay out the
+chart, pass the same one to `chartPivot()` and `seriesNames()`, and to
+`drillDown()` as its second argument. Without a drill query, `drillDown()`
+returns `null` when the measure has no drill members.
 
 ### Offer several drilldowns on one measure
 
-`drill_members` is the default drilldown. To let users choose among several,
-each with its own members, sort, limit and filters, add [drill
-queries][ref-drill-queries] to the measure:
+The drilldown from `drill_members` is the default. To let users choose among
+several, add [drill queries][ref-drill-queries] to the measure, then pass the
+name of the one the user picks as the `drillQuery` option of `drillDown()`.
+Each drill query has its own members, sort, limit and filters:
 
 <CodeGroup>
 
@@ -219,12 +223,11 @@ cube(`orders`, {
 </CodeGroup>
 
 Each measure in a query result carries its drill queries in the response
-annotation. List their titles in your UI, and pass the name of the one the
-user picks as `drillQuery` in the third argument of `drillDown()`:
+annotation. List their titles in your UI:
 
 ```javascript
 // [{ name: "latest_orders", title: "Latest orders", ... },
-//  { name: "by_city", title: "By City", ... }]
+//  { name: "by_city", title: "By City", ... }]  (a title made from the name)
 const { drillQueries } = resultSet.annotation().measures["orders.count"]
 
 const byCityQuery = resultSet.drillDown(
@@ -271,19 +274,39 @@ For a click on March 2025, `drillDown()` returns this query:
 }
 ```
 
-The query lists the drill members and keeps the chart's filters. The clicked
-month becomes a date range. The `measureFilter` filter applies the measure's
-own [`filters`][ref-measure-filters], so the drilldown shows only the rows
-the measure counts. The drill members don't include `count`, so the query has
-no measures and returns one row per order.
+The query lists the drill members and selects the rows behind the clicked
+value:
+
+- The `measureFilter` filter applies the measure's own
+  [`filters`][ref-measure-filters], so the drilldown shows only the rows the
+  measure counts.
+- The chart's filters and segments carry over as they are.
+- The clicked time value replaces the chart's time dimension with the date
+  range of its period, here March 2025, without a granularity. The range
+  is cut to fit the date range of the chart's first time dimension.
+- If the chart's time dimension has no granularity, the query keeps it and
+  its date range as is.
+- Each other value of the clicked point becomes an `equals` filter, or a
+  `notSet` filter when the value is `null`.
+
+The drill members don't include `count`, so the query has no measures and
+returns one row per order.
 
 With `drillQuery: "by_city"`, the query has `users.city` and `orders.count`,
-the drill query's `order` and `limit`, and the same filters and date range.
+and the drill query's `order` and `limit`. Its filters are the drill query's
+own `filters`, if it has any, followed by the same filters as above. The
+date range is the same too.
 
 ## Limitations
 
 - `drillDown()` doesn't support [compare date range][ref-compare-date-range]
   queries or data blending queries, and throws an error for them.
+- When the chart has more than one time dimension, the drilldown query keeps
+  only some of their date ranges. It keeps the clicked periods, or the chart's
+  first time dimension if no period was clicked, and drops the rest. Each
+  clicked period is also cut to the first time dimension's date range, so a
+  period outside it gives an empty range and no rows. Put the date ranges you
+  need in `filters` with the `inDateRange` operator, so they carry over.
 
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-drill-members]: /reference/data-modeling/measures#drill_members

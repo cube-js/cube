@@ -1,0 +1,103 @@
+---
+title: Eval commands
+description: Run agent evals on a branch from the command line or CI, and read their results.
+---
+
+<Warning>
+
+Running evals with the `evals` commands is currently in preview. Reach out to the
+[Cube support team](/admin/account-billing/support) to activate it for your account.
+
+</Warning>
+
+With these commands you can run [evals](/admin/ai/evals) to benchmark the agent on a branch, for
+example as a CI gate before you merge a data model change.
+
+## Run evals on a branch
+
+Run the agent's eval questions against a branch and wait for the verdict:
+
+```bash
+cube evals run DEPLOYMENT_ID --branch my-branch --wait
+```
+
+The command prints each question's verdict. It exits non-zero when the eval run fails, when it
+returns no question results, or when any question's verdict isn't `pass`, so you can use it as a
+CI gate. It also fails when Cube doesn't return the complete set of results, rather than pass on
+part of them. See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
+Actions recipes and the access an API key needs.
+
+With `--json`, the command prints one document with the eval run (`evalRun`) and its per-question
+results (`results`), also when a question fails. Each result holds its grading details, such as
+`verdict`, `scoreReasons`, `analysis`, `agentSql` and `groundTruthSql`; see
+[Reading the results](/admin/ai/evals#reading-the-results).
+
+Without `--wait`, the command starts the run and prints its id. Follow the run later, or find its
+id with `evals list`:
+
+```bash
+cube evals list DEPLOYMENT_ID
+cube evals status DEPLOYMENT_ID EVAL_RUN_ID --wait
+cube evals results DEPLOYMENT_ID EVAL_RUN_ID
+```
+
+## Commands
+
+### `evals run` {#evals-run}
+
+Starts an eval run of the agent's questions on a branch. With `--wait`, it waits for the verdict
+and sets the exit code; see [Run evals on a branch](#run-evals-on-a-branch).
+
+```bash
+cube evals run DEPLOYMENT_ID --branch my-branch --agent sales \
+  --file eval_questions/revenue.yml --wait --timeout 45m
+```
+
+| Option | Description |
+| --- | --- |
+| `--branch BRANCH` | Branch whose data model and agent configuration to evaluate. Required. |
+| `--agent NAME` | Agent to evaluate, by its name in the `agents` list of `agents/config.yml` (see [Multi-agent](/admin/ai/multi-agent#agents)). Default: the **Auto** agent. |
+| `--file PATH` | Run only the questions in this file, relative to `agents/`, such as `eval_questions/revenue.yml`. Default: all questions. |
+| `--security-context JSON` | [Security context](/docs/data-modeling/access-control/context) to evaluate under, as a JSON object inline, `@file`, or `-` for standard input. It's merged over your own. It applies only to agents in the `agents` list: the **Auto** agent, including a single agent at the root of `agents/config.yml`, runs its queries under your own context, so only the ground truth would run under this one. Pass `--agent` with an agent from the `agents` list. See [Running an eval under a security context](/admin/ai/evals#running-an-eval-under-a-security-context) for the access it requires. |
+| `--wait` | Wait for the run, and exit non-zero unless every question passes. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | With `--wait`: how long to wait for the run (default `30m`) and how often to check it (default `5s`). Fetching the results of a run that finishes at the deadline can take up to 5 seconds more. |
+
+### `evals list` {#evals-list}
+
+Lists a deployment's eval runs, newest first, with each run's id, status, branch, agent and start
+time. Use it to find the id of an earlier run.
+
+```bash
+cube evals list DEPLOYMENT_ID --first 20
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the runs: 100 per page by default, at most 200. |
+
+### `evals status` {#evals-status}
+
+Shows an eval run's status, branch and agent. With `--wait`, it waits for the run, prints its
+results, and exits non-zero unless every question passes, like `evals run --wait`.
+
+```bash
+cube evals status DEPLOYMENT_ID EVAL_RUN_ID --wait --timeout 45m
+```
+
+| Option | Description |
+| --- | --- |
+| `--wait` | Wait for the run, and exit non-zero unless every question passes. |
+| [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | With `--wait`: how long to wait for the run (default `30m`) and how often to check it (default `5s`). Fetching the results of a run that finishes at the deadline can take up to 5 seconds more. |
+
+### `evals results` {#evals-results}
+
+Shows an eval run's per-question results: each question's verdict and score. Add `--json` for each
+result's grading details.
+
+```bash
+cube evals results DEPLOYMENT_ID EVAL_RUN_ID --json
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the results. Without `--first`, the command returns all of them; with it, at most 200 per page. |

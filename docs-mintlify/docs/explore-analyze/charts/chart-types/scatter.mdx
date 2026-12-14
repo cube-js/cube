@@ -1,9 +1,11 @@
 ---
 title: Scatter
-description: Plot two measures against each other to find correlations, clusters, and outliers.
+description: Plot two measures against each other to find correlations, clusters and outliers.
 ---
 
-Scatter charts plot individual data points using two measures as X and Y coordinates. Use them to explore relationships between measures, identify clusters, and spot outliers across a population of entities.
+A scatter chart draws one point for each row or category, placed by two measures: one along the
+X axis and one up the Y axis. Use it to see whether two measures move together, such as order count
+and average price per city, and to spot clusters and outliers.
 
 <iframe
   width="100%"
@@ -15,67 +17,100 @@ Scatter charts plot individual data points using two measures as X and Y coordin
   allowFullScreen
 />
 
-## Variants
+## Build a scatter chart
 
-### Basic scatter
-
-Two measures on the X and Y axes. By default, each row in your result set becomes one point. See [Points](#points) to plot one point per dimension value.
+1. Add at least two measures to the query, such as `Count` and `Line Items Avg Price`, and the
+   dimension whose values become the points, such as `Users City`. **Scatter** is unavailable in
+   the chart type picker until the query has two measures.
+2. On the **Chart** tab, pick **Scatter** in the chart type picker. If the chart already has a type,
+   click **Design** to open the configuration panel, then click the chart type button at the top
+   of it to open the picker.
+3. On the **Fields** tab, check the measures Cube picked: the one in **Measure** goes up the
+   Y axis, and the one in **Other measure** goes along the X axis. A third measure in the query
+   goes in **Size**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/basic-light.png" alt="Scatter chart of order count against average line item price, one point per city" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/basic-dark.png" alt="Scatter chart of order count against average line item price, one point per city" />
 </Frame>
 
-### With color grouping
+Every measure on a scatter chart is drawn as points, so its mark type menu is unavailable. To
+change the measures, see [series mapping](/docs/explore-analyze/charts/configuration/series-mapping).
 
-Map a dimension to the **Color** channel to assign each point a color by category. Use this to compare how different groups distribute across the same two measures.
+## Color the points by a dimension
+
+To compare groups, such as the cities of each state, add the dimension to the query, such as
+`Users State`. Then pick it in the measure's **Break down by** field on the **Fields** tab. Each
+value gets its own color and a legend entry.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/color-light.png" alt="Scatter chart of order count against average line item price, with points colored by user state" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/color-dark.png" alt="Scatter chart of order count against average line item price, with points colored by user state" />
 </Frame>
 
-### With size encoding
+## Choose what each point stands for {#points}
 
-Map a third numeric measure to the **Size** channel to scale each point's radius by value. Use this to encode a third variable without adding a new axis.
+In the **Points** section of the **Fields** tab, **One point per** sets what each point stands for:
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/size-light.png" alt="Scatter chart with points colored by user state and sized by line item revenue, beside the Fields tab with Line Items Sum Price in Size" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/size-dark.png" alt="Scatter chart with points colored by user state and sized by line item revenue, beside the Fields tab with Line Items Sum Price in Size" />
-</Frame>
+- **Each row**: each row of the results is one point. This is the default.
+- One or more dimensions: the rows with the same values of these dimensions combine into one point.
+  Measures that add up, such as counts and sums, are added up.
 
-## Points
+When you pick dimensions in **One point per** and leave out a dimension of the query, measures such
+as averages and distinct counts can't be combined, and the chart shows a notice instead of points.
+To fix it, pick that dimension in **One point per** too, or remove it from the query.
 
-In the **Points** section of the Fields tab, **One point per** sets what each point stands for:
-
-- **Each row** — each row of the result set is one point. This is the default.
-- One or more dimensions — the rows that have the same values of these dimensions combine into one point. Values of `count` and `sum` measures are summed, and values of `min` and `max` measures take the smallest or largest value. Other measures, such as averages or distinct counts, can't be combined: the chart shows a notice that asks you to remove the extra dimensions from the query or add them to the chart.
-
-A dimension set as a measure's **Break down by** field (see [Series configuration](/docs/explore-analyze/charts/configuration/series-configuration)) always splits the points. It stays selected in **One point per** while you pick other dimensions.
+The dimension in **Break down by** always splits the points, so it stays selected in
+**One point per**. To combine its values, clear **Break down by** first.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/points-light.png" alt="Scatter chart with one point per city, beside the Points section of the Fields tab with the One point per list open" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/points-dark.png" alt="Scatter chart with one point per city, beside the Points section of the Fields tab with the One point per list open" />
 </Frame>
 
-Every measure on a scatter chart is drawn as points. Its mark type is always **Point**.
+## Size the points by a third measure
 
-## Size encoding
+To show a third measure without another axis, pick it in the **Size** section of the **Fields**
+tab, such as `Line Items Sum Price`. A point with a larger value gets a larger radius. To change
+the range of sizes, see [style the points](#style-the-points).
 
-Assign a measure to the **Size** channel in the Fields tab. Points scale proportionally to the measure value.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/size-light.png" alt="Scatter chart with points colored by user state and sized by line item revenue, beside the Fields tab with Line Items Sum Price in Size" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/size-dark.png" alt="Scatter chart with points colored by user state and sized by line item revenue, beside the Fields tab with Line Items Sum Price in Size" />
+</Frame>
 
-In the **Size** section of the Style tab:
+## Style the points
 
-- **Smallest point radius** and **Largest point radius** set the radius range, in pixels.
-- **Size legend** shows or hides the legend for point sizes. It is available only while the chart legend is on.
+To make points bigger or smaller, set the **Size** section of the **Style** tab:
+
+- **Smallest point radius** and **Largest point radius** set the range of radii, in pixels.
+- **Size legend** shows or hides the legend of point sizes. It's unavailable while the chart's
+  **Legend** is off.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/size-style-light.png" alt="Scatter chart with sized points, beside the Style tab with the Size section: Size legend and the smallest and largest point radius" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/scatter/size-style-dark.png" alt="Scatter chart with sized points, beside the Style tab with the Size section: Size legend and the smallest and largest point radius" />
 </Frame>
 
-## Tooltips
+Each measure also has a row of settings under its axis: its palette or color, a **Shape** picker
+with **Circle**, **Square** and **Triangle**, and a trend line toggle. By default, the shape
+depends on the measure's place in the order of measures on the **Fields** tab. See
+[series configuration](/docs/explore-analyze/charts/configuration/series-configuration) for colors
+and trend lines.
 
-All mapped fields appear in the tooltip by default. Add or remove fields in the **Tooltips** section of the Fields tab.
+## More settings
 
-See [Tooltips](/docs/explore-analyze/charts/configuration/tooltips) for details.
+Bar, line, area and scatter charts share these settings:
+
+- [Series mapping](/docs/explore-analyze/charts/configuration/series-mapping): measures and
+  breakdowns.
+- [Series configuration](/docs/explore-analyze/charts/configuration/series-configuration): the
+  color and trend line of each measure.
+- [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking): palettes
+  and the legend.
+- [Axes](/docs/explore-analyze/charts/configuration/axes): axis titles, scale, reference lines and
+  reference bands.
+- [Data labels](/docs/explore-analyze/charts/configuration/data-labels),
+  [number formatting](/docs/explore-analyze/charts/configuration/number-formatting),
+  [tooltips](/docs/explore-analyze/charts/configuration/tooltips) and
+  [small multiples](/docs/explore-analyze/charts/configuration/small-multiples).

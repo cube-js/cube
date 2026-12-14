@@ -1,0 +1,339 @@
+---
+title: Refresh groups
+description: Keep several pre-aggregations at a consistent state across a batch load, so a dashboard never mixes rollups from different loads, and read the load they serve with WATERMARKS.
+---
+
+<Warning>
+
+Refresh groups are currently in preview, and their data model parameters and
+behavior may still change. Reach out to the [Cube support
+team](/admin/account-billing/support) to activate this feature for your
+account.
+
+</Warning>
+
+A [refresh group](/reference/data-modeling/cube#refresh_groups) makes queries
+read its pre-aggregations at a consistent state. Use one when several
+pre-aggregations read source tables that load in batches, so a dashboard never
+shows one rollup from the latest load next to another from the load before.
+Each group has a `watermark`: a SQL query that returns how far its source data
+has got, such as the time of the last finished load. A *check* is when Cube
+compares the group's partitions against the `watermark` value and updates its record of the tables the group serves (see [Which tables queries
+read](#which-tables-queries-read)). A partition is *current for* a `watermark`
+value once its newest table was built for that value, or a check found that the
+value doesn't require rebuilding it.
+
+## Set up a refresh group
+
+Define the group and its `watermark` query in a cube's
+[`refresh_groups`](/reference/data-modeling/cube#refresh_groups), put the cube in
+it with [`refresh_group`](/reference/data-modeling/cube#refresh_group), and read
+the load the group is at in the cube's `sql` with
+[`WATERMARKS`](/reference/data-modeling/context-variables#watermarks). Another
+cube joins the group as `cube_name.group_name`. In this example, the `orders` and
+`returns` cubes read Iceberg tables on Trino as of the last finished load, and
+their pre-aggregations join the `nightly_load` group with them, so both rollups
+move to a new load together:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # Reads the table as of the last finished load
+    sql: >
+      SELECT * FROM lake.orders
+      FOR TIMESTAMP AS OF CAST({WATERMARKS.nightly_load} AS timestamp(6) with time zone)
+    refresh_group: nightly_load
+    # ...
+
+    refresh_groups:
+      - name: nightly_load
+        watermark:
+          sql: >
+            SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
+            AS varchar) FROM etl_runs
+          every: 5 minutes
+
+    pre_aggregations:
+      - name: orders_by_day
+        measures:
+          - CUBE.count
+        time_dimension: CUBE.created_at
+        granularity: day
+
+  - name: returns
+    sql: >
+      SELECT * FROM lake.returns
+      FOR TIMESTAMP AS OF CAST({WATERMARKS.nightly_load} AS timestamp(6) with time zone)
+    # The group the orders cube defines
+    refresh_group: orders.nightly_load
+    # ...
+
+    pre_aggregations:
+      - name: returns_by_day
+        measures:
+          - CUBE.count
+        time_dimension: CUBE.returned_at
+        granularity: day
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // Reads the table as of the last finished load
+  sql: `
+    SELECT * FROM lake.orders
+    FOR TIMESTAMP AS OF CAST(${WATERMARKS.nightly_load} AS timestamp(6) with time zone)
+  `,
+  refresh_group: `nightly_load`,
+  // ...
+
+  refresh_groups: [
+    {
+      name: `nightly_load`,
+      watermark: {
+        sql: `SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
+          AS varchar) FROM etl_runs`,
+        every: `5 minutes`
+      }
+    }
+  ],
+
+  pre_aggregations: {
+    orders_by_day: {
+      measures: [CUBE.count],
+      time_dimension: CUBE.created_at,
+      granularity: `day`
+    }
+  }
+})
+
+cube(`returns`, {
+  sql: `
+    SELECT * FROM lake.returns
+    FOR TIMESTAMP AS OF CAST(${WATERMARKS.nightly_load} AS timestamp(6) with time zone)
+  `,
+  // The group the orders cube defines
+  refresh_group: `orders.nightly_load`,
+  // ...
+
+  pre_aggregations: {
+    returns_by_day: {
+      measures: [CUBE.count],
+      time_dimension: CUBE.returned_at,
+      granularity: `day`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+The `COALESCE` gives the `watermark` a value before the first load: without it,
+the query returns `NULL`, and most databases can't read a table as of `NULL`.
+With `CURRENT_TIMESTAMP` as the fallback, queries read the latest data until the
+first load. Until then, the `watermark` returns a new value each time it runs,
+as often as its `every` sets. Each time, every pre-aggregation that reads
+`WATERMARKS` rebuilds all of its partitions.
+The group gets its first record only when a full rebuild finishes within
+`every`. Until then, queries read each pre-aggregation's latest tables. So set
+`every` longer than a full rebuild, or record a first load before you deploy the
+group.
+
+## When partitions are rebuilt
+
+A pre-aggregation of the group is refreshed when its own refresh key changes.
+When the group's `watermark` returns a new value, the refresh worker compares
+every partition of the group against that value and rebuilds only these
+partitions:
+
+- Every partition of a pre-aggregation whose SQL reads
+  [`WATERMARKS`](/reference/data-modeling/context-variables#watermarks), directly
+  or through the `sql` or `sql_table` of its cube or of a cube it joins. This
+  includes partitions outside an incremental pre-aggregation's
+  [`update_window`](/reference/data-modeling/pre-aggregations#update_window).
+- Every partition of a rollup built with
+  [`use_original_sql_pre_aggregations`](/reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations)
+  from an `original_sql` pre-aggregation whose SQL reads `WATERMARKS`.
+- A partition whose refresh key reads `WATERMARKS` and returns a new value.
+
+Any other partition is current for the new value without a rebuild.
+
+A pre-aggregation outside the group whose SQL reads the group's watermark
+through `WATERMARKS`, such as a
+rollup of another cube that joins a grouped cube, is rebuilt the same way, but
+queries read its latest tables.
+A pre-aggregation in another refresh group whose SQL reads this group's
+watermark must list both groups in its `refresh_group`. Otherwise, Cube returns
+an error for queries it would serve.
+
+## Which tables queries read
+
+After each run of the [refresh worker](/docs/pre-aggregations/refreshing-pre-aggregations), Cube records which tables the group serves
+in the [cache and queue
+store](/docs/pre-aggregations/cube-store-architecture#cache-and-queue-store). A
+run that ends while a build is still in progress records them at most once a
+minute. A build you start with **Build all** or **Build N selected** on the
+**Pre-Aggregations** page (see [Rebuild
+partitions](/admin/monitoring/pre-aggregations#rebuild-partitions)) checks the group
+when it finishes. Builds through the [Orchestration
+API](/reference/orchestration-api) check the group when you request the status of
+their jobs (see [Keep the group's record without a refresh
+worker](#keep-the-groups-record-without-a-refresh-worker)).
+Queries read the recorded tables as follows:
+
+- Queries switch to all of the group's tables at once when every partition of
+  every pre-aggregation is current for the same `watermark` value. A new value
+  that rebuilds nothing switches them at the end of the check that finds it.
+- While the group's `watermark` keeps its value, a table rebuilt by its own
+  refresh key is served from the end of the first check that finds its build
+  finished.
+- Once the group's `watermark` returns a new value, queries keep reading the
+  tables recorded for its previous value until every partition is current for
+  the new one.
+
+Keep each `watermark` value for longer than it takes to rebuild every
+partition that a new value rebuilds (see
+[When partitions are rebuilt](#when-partitions-are-rebuilt)). Otherwise, queries
+never switch to the newer tables.
+
+A pre-aggregation can be in several groups, and each group records its tables
+apart. Tenants whose security contexts render the group's SQL differently have
+separate records too, and so does each time zone.
+
+## See which load queries read
+
+Read the `refreshGroupSnapshots` property of a [build job's
+status](/reference/core-data-apis/rest-api/reference#retrieving-statuses-of-jobs):
+it names the `watermark` and the table that queries read for each partition. A
+[dry run](/reference/core-data-apis/rest-api/reference#triggering-jobs) returns
+it without building anything.
+
+## When queries read the latest tables
+
+Queries read a pre-aggregation's latest tables, as if it weren't in a group, in
+these cases:
+
+| Case | Which tables queries read | What `WATERMARKS` reads | Until |
+| --- | --- | --- | --- |
+| The group's tables aren't recorded yet, its record expired, or you changed the group: added or removed a pre-aggregation, changed a pre-aggregation's measures, dimensions, SQL or indexes, or changed the `sql` or `every` of its `watermark` | The latest tables of every pre-aggregation of the group | The group's current `watermark` | Every partition of the group is current for the same `watermark` value |
+| A pre-aggregation is in several groups, and they record different tables for it | That pre-aggregation's latest tables | The `watermark` in each group's own record | The groups record the same tables for it |
+
+A change to a pre-aggregation's `refresh_key` or build range alone doesn't make
+queries read its latest tables.
+
+The group's record lasts
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
+from when a check last wrote it. A check that changes nothing writes it again
+once half of that time has passed. Without a refresh worker, see
+[Keep the group's record without a refresh worker](#keep-the-groups-record-without-a-refresh-worker).
+
+## New partitions
+
+Rows of a new partition of a pre-aggregation the group has recorded, such as a
+new day or month, are left out of query results, with no error. So a query never
+pairs a partition built for a newer `watermark` with tables recorded for an older
+one.
+
+A new partition stays out of results until it is built and a check finds it
+current for the group's recorded `watermark`.
+
+## Keep the group's record without a refresh worker
+
+Without a refresh worker, as on a Shared deployment, only builds you start from
+the **Pre-Aggregations** page or with build jobs check the group. Builds that
+queries trigger don't. Trigger Orchestration API build jobs on a schedule: each
+run rebuilds the partitions that a new `watermark` value changes, checks the group,
+and keeps its record from expiring (see [When queries read the latest
+tables](#when-queries-read-the-latest-tables)).
+
+<Steps>
+<Step title="Trigger build jobs">
+More often than once per half of `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`, [trigger build
+jobs](/reference/core-data-apis/rest-api/reference#triggering-jobs) for the
+group's pre-aggregations with `"force": false` in the `selector`. List every
+pre-aggregation of the group: a job rebuilds only the pre-aggregations it
+selects. List every security context your queries use in `contexts` and every
+time zone in `timezones`.
+
+```bash
+curl \
+  -d '{
+    "action": "post",
+    "selector": {
+      "contexts": [{ "securityContext": {} }],
+      "timezones": ["UTC"],
+      "preAggregations": ["orders.orders_by_day", "returns.returns_by_day"],
+      "force": false
+    }
+  }' \
+  -H "Authorization: TOKEN" \
+  -H "Content-Type: application/json" \
+  -X POST \
+  http://localhost:4000/cubejs-api/v1/pre-aggregations/jobs
+```
+</Step>
+<Step title="Request their statuses">
+[Request the jobs'
+statuses](/reference/core-data-apis/rest-api/reference#retrieving-statuses-of-jobs)
+until they're `done`. The first status request that finds a new job `done`
+checks the group in the background. Later requests for the same job don't
+check it again.
+</Step>
+</Steps>
+
+### Switch to a new load before the next run
+
+Between scheduled build jobs, you can switch queries to a new load from the
+**Pre-Aggregations** page:
+
+<Steps>
+<Step title="Wait for the new value">
+Wait until the `every` of the group's `watermark` has passed since the load
+finished, so that the build reads the new value. Without `every`, that's 10
+seconds, or 2 minutes on the data sources listed under
+[`refresh_key`](/reference/data-modeling/cube#refresh_key).
+</Step>
+<Step title="Pick a security context">
+If your data model depends on the security context, pick one with **Security
+context** in the header of the **Pre-Aggregations** page. Each security context
+that renders the group's SQL differently has its own record (see [Which tables
+queries read](#which-tables-queries-read)), so repeat the next step for each one.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page with the Security context picker in its header" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-dark.png" alt="Pre-Aggregations page with the Security context picker in its header" />
+</Frame>
+</Step>
+<Step title="Build each pre-aggregation">
+Open each pre-aggregation of the group that the new value rebuilds (see [When
+partitions are rebuilt](#when-partitions-are-rebuilt)) and click **Build all**
+(see [Rebuild partitions](/admin/monitoring/pre-aggregations#rebuild-partitions)).
+If the deployment builds pre-aggregations for more than one time zone, do this
+for each time zone your queries use, picking it with **Timezone** in the header.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64bc4571-3e9f-4854-a5b9-d345f5de1702/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f51281d0-6488-4030-bf21-dee484d168fe/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+</Frame>
+</Step>
+</Steps>
+
+## Limitations
+
+- Without a refresh worker, a build you start with **Build all** or **Build N
+  selected** switches queries only if it ends within an hour of starting. If it
+  takes longer, or the deployment stops before it ends, check the group with a
+  build job. Once the build's partitions no longer show **Queued...** or
+  **Processing...** on the **Partitions** tab, [trigger a build
+  job](/reference/core-data-apis/rest-api/reference#triggering-jobs) with
+  `"force": false` for the same pre-aggregations, security context and time
+  zone. Then request its status until it's `done`: the first request that finds
+  it `done` checks the group.
+- Queries served through a
+  [`rollup_lambda`](/reference/data-modeling/pre-aggregations#rollup_lambda) read
+  the latest tables of the rollups it references, even when those rollups are in
+  a refresh group.
+- Rollups in different data sources need separate refresh groups, so a
+  [`rollup_join`](/reference/data-modeling/pre-aggregations#rollup_join) across
+  data sources can pair tables refreshed at different times.

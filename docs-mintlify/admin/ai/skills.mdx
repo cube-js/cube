@@ -1,14 +1,13 @@
 ---
 title: Skills
-description: Package reusable, named agent workflows in your data model repository that users can run on demand from chat.
+description: Write skills in your data model repository so users can run your team's agent workflows from chat.
 ---
 
-Skills are reusable, named instruction packages for the agent — saved workflows a user
-can run on demand wherever they work with the agent, including
-[Analytics Chat](/docs/explore-analyze/analytics-chat), Workbooks, dashboards, and the
-IDE. Instead of re-typing the same multi-step request ("produce a weekly revenue report,
-broken down by region, with week-over-week trends…"), a user picks a skill and the agent
-follows the workflow you've defined.
+Skills are named workflows that you write for the agent in your data model
+repository. Users run them from chat instead of typing the same multi-step
+request every time, such as "produce a weekly revenue report, broken down by
+region, with week-over-week trends". The agent follows your steps, so everyone
+gets the same report.
 
 <iframe
   width="100%"
@@ -20,59 +19,101 @@ follows the workflow you've defined.
   allowFullScreen
 />
 
-Skills are configured as code in your [data model repository](/admin/ai#agent-configuration),
-alongside your cubes and views, so they're versioned, reviewed, and deployed like the rest
-of your Cube project.
+Skills live in the [`agents/` directory](/admin/ai#agent-configuration) next to
+your cubes and views, so you change, review and ship them like the rest of the
+data model. To learn how users run skills, see
+[Agent skills](/docs/explore-analyze/skills).
 
-<Note>
-A skill guides what the agent does using the same data access the agent already has. The
-first version of skills is instructions-only — `title`, `description`, and instructions.
-There is no per-skill data scoping or external actions yet.
-</Note>
+A skill is instructions only. It runs with the access of the user who runs
+it, and gives the agent no data or tools it doesn't already have.
 
-## Defining skills
+## Adding a skill {#defining-skills}
 
-Skills are defined as Markdown files under `agents/skills/`. Each skill lives in its own
-file: the YAML frontmatter holds metadata, and the Markdown body is the instructions the
-agent follows.
+Create a Markdown file under `agents/skills/`, one file per skill. The
+frontmatter between the `---` lines sets the skill's title and when to use it,
+and the body is the instructions:
 
-```markdown
-<!-- agents/skills/weekly-revenue-report.md -->
+```markdown agents/skills/weekly-revenue-report.md
 ---
 title: "Weekly revenue report"
 description: "Use when the user asks for a weekly revenue summary, a weekly revenue report, or week-over-week revenue trends."
 ---
-Produce a weekly revenue report:
+Produce a weekly revenue report from `orders_view`:
 
-1. Report total revenue for the requested week, alongside the prior week and the
-   week-over-week percentage change.
-2. Break revenue down by region, sorted from highest to lowest.
-3. Highlight any region whose revenue changed by more than 10% week over week.
-4. If the user names a region or a time range, scope the report accordingly.
+1. Total `orders_view.total_amount` for the requested week, next to the prior
+   week and the week-over-week percentage change. Default to the last full week
+   when no week is named.
+2. Break the week's revenue down by `orders_view.region`, sorted from highest
+   to lowest.
+3. Call out any region that moved more than 10% week over week.
+4. If the user named a region or a time range, scope every step to it.
+5. Answer with a short summary, then one table.
 ```
 
-Files placed under a `skills/` directory are treated as skills automatically — no `kind`
-property is required. The `name` is inferred from the file name (e.g.,
-`weekly-revenue-report.md` → `weekly-revenue-report`). Nested folders are allowed for
-organization but do not namespace the skill — skill names must be unique across the
-entire `skills/` directory.
+By default, the file name is the skill's name and its command in chat:
+`weekly-revenue-report.md` defines `/weekly-revenue-report`. Use letters,
+digits, hyphens and underscores, starting with a letter or digit. Two skills of
+one agent can't have the same name, and subfolders don't change the name.
 
-### Frontmatter properties
+### Testing a skill on a branch {#deploying-and-testing}
 
-| Property        | Type   | Required | Description                                                                       |
-|-----------------|--------|:--------:|-----------------------------------------------------------------------------------|
-| `title`         | string | Yes      | User-facing label shown on the skill button and in the `/` menu.                  |
-| `description`   | string | Yes      | What the agent matches free-text requests against to auto-select the skill.       |
-| `name`          | string | No       | Unique identifier. Inferred from the file name if omitted.                        |
+Save the skill in [development mode](/docs/data-modeling/dev-mode) and chat with
+the agent while you are on that branch: chat offers the skills from the branch
+you're on, so you can run the skill before your users see it. Open a new chat
+to load the branch's current skills. Merge the branch to your production branch
+to give the skill to everyone.
 
-The Markdown body is the skill's instructions.
+Testing on a branch also catches mistakes in the file: an invalid file under
+`agents/` stops the data model from compiling (see
+[Troubleshooting](#a-skill-doesnt-show-up-in-chat)).
 
-### Inlining skills in YAML
+{/* TODO: screenshot — Analytics Chat in development mode, with a skill from the branch as a button under the message input */}
 
-You can also inline skills directly in `agents/config.yml` under a `skills` key:
+## How users run a skill {#how-skills-are-surfaced}
 
-```yaml
-# agents/config.yml
+Each skill shows up in chat by its `title`: as a button on a new chat, in the
+`/` menu, and in the **+** menu. Users can type details after the command, such
+as `/weekly-revenue-report for EMEA, last 6 weeks`. They can also describe what
+they want in their own words: when a request matches a skill's `description`,
+the agent runs that skill on its own. See
+[Agent skills](/docs/explore-analyze/skills) for each way.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-light.png"
+    alt="Chat empty state with the Order status check and Weekly revenue report skill buttons under the message input"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-dark.png"
+    alt="Chat empty state with the Order status check and Weekly revenue report skill buttons under the message input"
+  />
+</Frame>
+
+The agent knows each skill only by its name, title and description until the
+skill runs. Then it loads the instructions and follows them. If the skill has
+an `input` question and the user hasn't answered it in the request, the agent
+asks it first. The instructions never reach the browser: users see only a
+skill's command, title and description.
+
+A skill you write with the same name as a skill built into Cube replaces the
+built-in one. The `/` menu lists the built-in skills together with yours, so
+check their commands there.
+
+Skills also run in the [Microsoft Excel](/docs/integrations/microsoft-excel) and
+[Google Sheets](/docs/integrations/google-sheets) add-ins, whose chat offers
+them the same ways as Analytics Chat, and in the [Cube connector](/docs/integrations/mcp-server)
+for MCP clients, where users run a skill by asking for it. In the add-ins and
+the connector, the agent can't build workbooks or dashboards or change the data
+model. It does the steps it can and tells the user which steps need Cube.
+
+## Inlining skills in YAML
+
+You can also list skills in `agents/config.yml` under a `skills` key. An inline
+skill needs a `name`, and its steps go in `instructions`:
+
+```yaml agents/config.yml
 skills:
   - name: weekly-revenue-report
     title: "Weekly revenue report"
@@ -84,62 +125,71 @@ skills:
       3. Highlight any region that moved more than 10% week over week.
 ```
 
-Inline skills use the same `name`, `title` (required), and `description` (required) as
-Markdown skills. Since there is no Markdown body in YAML, provide the instructions inline
-via the `instructions` key.
+Skills at the root of `agents/config.yml` belong to the agent of a single-agent
+setup, the [**Auto**](/admin/ai/multi-agent#default-agent-and-auto) agent. In a
+[multi-agent setup](/admin/ai/multi-agent), list them under the `skills` key of
+a space instead.
 
-<Note>
-Skills inlined at the root of `agents/config.yml` are attached to the implicit `auto`
-space and applied to the default agent in a [single-agent setup](/admin/ai). In a
-[multi-agent setup](/admin/ai/multi-agent), attach skills to a specific space by inlining
-them under that space's `skills` key (or by placing Markdown files under
-`agents/skills/<space-name>/`).
-</Note>
+## Who can write and run skills {#permissions}
 
-## How skills are surfaced
+Writing a skill means editing the data model, so it takes the **Admin** or
+**Developer** [role](/admin/users-and-permissions/roles-and-permissions), or a
+[custom role](/admin/users-and-permissions/custom-roles) with the
+**Edit data model** permission. **Edit data model on dev branches** lets a role
+write and test a skill on a branch, but not merge it to the production branch.
 
-Skills use **progressive disclosure**. The agent is given a compact catalog of every
-available skill — just the `name`, `title`, and `description` — so it knows what each
-skill is for without carrying the full instructions. When a skill is run, the agent loads
-its complete instructions on demand.
-
-- The chat UI only ever receives a skill's `name`, `title`, and `description`. The full
-  instruction body stays server-side and is never sent to the browser.
-- Skills are surfaced through a viewer-accessible deployment endpoint, so they work for
-  any configured agent as well as the default `auto` agent.
-- Because the agent matches against `description`, a well-written description makes
-  automatic matching more reliable.
-
-For how skills appear and run in chat — buttons, the `/` menu, and automatic matching —
-see [Agent skills](/docs/explore-analyze/skills).
-
-## Deploying and testing
-
-Skills ship through the normal Cube development flow: author the skill on a development
-branch, commit, and merge to your production branch. Because skills live on the branch, a
-skill on a development branch is testable before it reaches production — open chat against
-the dev branch and run the skill to confirm it behaves as intended.
-
-## Permissions
-
-Authoring skills requires data-model edit access — the same access needed to define
-[rules](/admin/ai/rules) and [certified queries](/admin/ai/certified-queries). In Cube
-Cloud's built-in roles, that means the **Admin** or **Developer**
-[roles](/admin/users-and-permissions/roles-and-permissions), or a custom role with
-semantic-model edit access.
-
-Running skills is available to anyone with chat access, including **Explorer** and
-**Viewer** roles. In-product tips that promote authoring skills, rules, and certified
-queries are role-aware and shown only to developers.
+Anyone who can chat with the agent can run its skills, including users with
+the **Explorer** and **Viewer** roles.
 
 ## Writing effective skills
 
-- **Phrase `description` as a "use when…" statement.** This is what the agent matches
-  against incoming requests, so describe the situations the skill applies to.
-- **Write instructions as an explicit workflow.** Number the steps and state the output
-  you expect, the same way you'd brief an analyst.
-- **Account for added context.** Users can add specifics after selecting a skill (e.g.,
-  `/weekly-revenue-report for EMEA, last 6 weeks`), so instruct the agent to honor a
-  named region or time range when provided.
-- **Keep each skill focused.** One skill should cover one well-defined workflow; create
-  separate skills for distinct tasks.
+- **Write `description` as a "Use when…" statement** that lists the phrasings
+  users would use. The agent matches requests against it, so it's a trigger,
+  not a summary of the steps.
+- **Write the instructions as numbered steps,** the way you'd brief an analyst.
+  Name views and members exactly, state the time window relative to the run
+  ("the last full week"), and say what the answer looks like.
+- **Leave what varies out of the steps.** Tell the agent to honor a region or a
+  time range that the user adds after the command, and give it a default, as
+  the example does. Add an `input` question only for a value with no sensible
+  default, such as the customer to review: the agent asks it whenever the
+  request leaves it out.
+- **Keep each skill to one workflow.** Write separate skills for distinct
+  tasks.
+
+## Frontmatter properties
+
+| Property      | Type   | Required | Description |
+|---------------|--------|:--------:|-------------|
+| `title`       | string | Yes      | The label on the skill button and in the `/` and **+** menus. |
+| `description` | string | Yes      | When to use the skill. Users see it on hover, and the agent matches requests against it. |
+| `input`       | string | No       | A question the agent asks before it runs the skill, when the user's request doesn't answer it. |
+| `space`       | string | No       | In a [multi-agent setup](/admin/ai/multi-agent), the space the skill belongs to. Must name a space defined in a YAML file under `agents/`, such as `agents/config.yml`. |
+| `name`        | string | No       | The skill's name and its command in chat. Defaults to the file name. |
+
+Instead of `space`, you can place the file in a folder named after the space,
+such as `agents/skills/sales-analytics/`.
+
+## Troubleshooting
+
+### A skill doesn't show up in chat {#a-skill-doesnt-show-up-in-chat}
+
+- **The file is invalid.** Cube validates the files under `agents/` together
+  with the data model, so an invalid skill file is a data model error: the data
+  model on that branch doesn't compile until you fix it, and the agent there
+  can't load any of the files under `agents/`, so chat offers only built-in
+  skills. The error names the file, and you see it
+  where you see other data model errors, such as in the IDE. Check that the
+  frontmatter starts with `---` on the first line and ends with `---`, that
+  `title` and `description` are set, that no other skill of the same agent has
+  the same name, and that it has no other keys than the ones above.
+- **The skill belongs to another agent.** A file in a folder whose name matches
+  no space belongs to the [**Auto**](/admin/ai/multi-agent#default-agent-and-auto)
+  agent. Set `space` in the
+  frontmatter instead: a misspelled `space` fails validation, so you find it
+  at once.
+- **You're on another branch.** Chat offers the skills of the branch you're on.
+  A skill reaches users on the production branch only after you merge it.
+- **The menus haven't caught up.** On the production branch, a new or changed
+  skill can take a few minutes to appear. Open a new chat to load the list
+  again.

@@ -36,27 +36,25 @@ HAVING MEASURE(count) > :min_orders
 
 ## Creating a parameter
 
-Parameters belong to the workbook, so every report in it can use them. To
-create one in a workbook report:
+To create a parameter in a workbook report:
 
-- Open the "…" menu in the semantic view's header in the left pane and choose
+- Open the "…" menu in the semantic view's header in the data pane and choose
   **Create parameter**.
 - Or, once the workbook has a parameter or the report's SQL uses a `:name`,
-  click **+** in the **Parameters** section of the left pane.
+  click **+** in the **Parameters** section of the data pane.
 
 The **Create parameter** panel has these fields:
 
 | Field | Description |
 |---|---|
 | **Identifier** | The name you write in SQL after a colon, such as `start_date`. Letters, digits and underscores, not starting with a digit, up to 63 characters. Two parameters can't have identifiers that differ only in case. |
-| **Title** | Optional. Shown instead of `:name` in the left pane, on the report's chip and in a dashboard filter. |
-| **Description** | Optional. Shown on the chip's popover. |
+| **Title** | Optional. Shown instead of `:name` on the report's chip and in a dashboard filter, and next to `:name` in the **Parameters** section. |
+| **Description** | Optional. Shown when you hover the parameter in the **Parameters** section. |
 | **Type** | **String**, **Number**, **Date**, **Boolean** or **SQL expression**. See [Types](#types). |
 | **Default value** | The value a report uses until it sets its own. Up to 1000 characters. Only a **String** default can be empty. |
 
 Click **Create** to save it. **Create** stays disabled while the default isn't
-a valid value for the type, or is longer than 1000 characters (*Must be 1000
-characters or fewer*).
+a valid value for the type.
 
 <Frame>
   <img
@@ -73,35 +71,40 @@ characters or fewer*).
 
 If a report's SQL uses a `:name` that the workbook doesn't have, the
 **Parameters** section lists it as a muted `:name` row. Click the row to open
-**Create parameter** with that identifier filled in. The report doesn't run
-until the parameter exists: instead of an error, it shows *Create a parameter
-to run this query* (or *Create parameters to run this query* when several are
-missing) with a **Create :name** button for the first one. With
-[auto-run][ref-auto-run] on, the report runs as soon as you create the last
-missing parameter.
+**Create parameter** with that identifier filled in. Until the parameter
+exists, the report shows a notice with a **Create :name** button instead of
+running. With [auto-run][ref-auto-run] on, the report runs as soon as you
+create the last missing parameter.
+
+{/* TODO: screenshot — Parameters section of the data pane with a parameter, a muted :name row for a missing parameter and the + button, next to the report's Create :name notice */}
 
 You can also [list][ref-api-list-parameters],
 [create][ref-api-create-parameter], [update][ref-api-update-parameter] and
 [delete][ref-api-delete-parameter] a workbook's parameters through the Platform
-API. Access and naming work as in the UI: listing needs **Can view** access to
-the workbook and the other operations need **Can edit** access, a create or a
-rename returns `400` when the identifier is already taken (ignoring case), and
-renaming or deleting a parameter doesn't update the reports and dashboard
-filters that use it. [Types](#types) covers where the API differs.
+API. Listing needs **Can view** access to the workbook, and the other
+operations need **Can edit** access. Identifiers follow the same rules as in
+the UI: a create or a rename returns `400` when the identifier is taken.
+[Types](#types) covers where the API differs.
 
 ### Types
 
-The type decides what the default and every value must be, and how Cube writes
-the value into the SQL:
+The type decides what the default and every value must be:
 
-| Type | API `type` | Value | Written into the SQL as |
-|---|---|---|---|
-| **String** | `string` | Any text | A quoted string, such as `'completed'`. Single quotes in the value are escaped. |
-| **Number** | `number` | A finite number | The number, such as `100`. A negative number is wrapped in parentheses, such as `(-1)`. |
-| **Date** | `date` | A fixed date, or a relative one such as `7 days ago` | A date, such as `CAST('2026-01-31' AS DATE)` |
-| **Date and time** | `timestamp` | A fixed date and time, such as `2026-01-31 08:30`, or a relative one | A timestamp, such as `CAST('2026-01-31 08:30' AS TIMESTAMP)` |
-| **Boolean** | `boolean` | `true` or `false` | `TRUE` or `FALSE` |
-| **SQL expression** | `expr` | One SQL expression, such as `DATE_TRUNC('month', created_at)` or `status IN ('completed', 'shipped')` | The expression as written, in parentheses. See [SQL expression parameters](#sql-expression-parameters). |
+| Type | API `type` | Value |
+|---|---|---|
+| **String** | `string` | Any text |
+| **Number** | `number` | A finite number |
+| **Date** | `date` | A fixed date, such as `2026-01-31`, or a relative one, such as `7 days ago` |
+| **Date and time** | `timestamp` | A fixed date and time, such as `2026-01-31 08:30`, or a relative one. A bare date, such as `2026-01-31`, is that day's midnight. |
+| **Boolean** | `boolean` | `true` or `false` |
+| **SQL expression** | `expr` | One SQL expression, such as `DATE_TRUNC('month', created_at)` or `status IN ('completed', 'shipped')`. See [SQL expression parameters](#sql-expression-parameters). |
+
+When the report runs, Cube sends **String**, **Number**, **Boolean** and fixed
+**Date and time** values with the query as bound parameters, apart from the SQL
+text, so a value can't change the SQL around it. A fixed **Date** value goes
+into the SQL as a cast, such as `CAST('2026-01-31' AS DATE)`. A relative
+**Date** or **Date and time** value goes in as an expression that the query
+resolves when it runs. A **SQL expression** goes in as written, in parentheses.
 
 A parameter holds a single value. There is no list type, so a parameter can't
 stand for the values of an `IN (…)` list. A **SQL expression** parameter can
@@ -109,7 +112,7 @@ hold the whole condition instead, such as `status IN ('completed', 'shipped')`.
 
 In the UI, **Type** lists **Date and time** only when you edit a parameter
 that already has that type, so only the [API][ref-api-create-parameter] can
-create one. A bare date, such as `2026-01-31`, is that day's midnight.
+create one.
 
 In the UI, changing the type resets the default. Through the
 [API][ref-api-update-parameter], the default stays as it was, and the update
@@ -118,10 +121,17 @@ that fits the new `type` in the same request.
 
 ### Relative date defaults
 
-The **Default value** of a **Date** parameter opens the same popover as a
-[date filter][ref-time-filter-values], with the **Presets**, **Relative** and
-**Fixed** tabs. Pick a fixed date, or a relative one such as **Today**,
-**7 days ago** or **Start of last month**.
+To make a report open on a moving date, such as the start of last month, give
+a **Date** parameter a relative default. Its **Default value** opens the same
+popover as a [date filter][ref-time-filter-values]:
+
+- **Presets** offers common dates, such as **Today**, **7 days ago** and
+  **Start of last month**.
+- **Relative** builds a date from a number and a unit, such as 3 months ago or
+  the start of next quarter.
+- **Fixed** takes a specific date.
+
+{/* TODO: screenshot — Default value popover of a Date parameter in the Create parameter panel, open on the Presets tab with Today, 7 days ago and Start of last month */}
 
 <iframe
   width="100%"
@@ -139,9 +149,8 @@ A relative default is resolved again on every run, so a report that opens on
 ### SQL expression parameters
 
 A **SQL expression** parameter stands for a piece of SQL instead of a literal
-value: a condition, a calculation or a function call. Cube puts the expression
-in place of `:name`, wrapped in parentheses. With the `finished_orders`
-parameter below, `WHERE :finished_orders` runs as
+value: a condition, a calculation or a function call. With the
+`finished_orders` parameter below, `WHERE :finished_orders` runs as
 `WHERE (status IN ('completed', 'shipped'))`.
 
 <iframe
@@ -158,12 +167,9 @@ Write the **Default value** in the SQL editor in the panel. Cube stores the
 expression on one line, without comments, and shows it formatted when you open
 the parameter again.
 
-The editor completes functions as you type. While the cursor is inside a call,
-a hint shows the function's signature. To browse the functions, click **Insert
-function** next to the **Default value** label and pick one to insert its call
-at the cursor. [Function reference][ref-function-reference] describes completion,
-the signature hint and the **Insert function** list.
-Unlike the Semantic SQL editor, this editor doesn't complete semantic views or
+The editor completes functions as you type, and **Insert function** next to
+the **Default value** label lists them, as [Function
+reference][ref-function-reference] describes. Unlike the Semantic SQL editor, this editor doesn't complete semantic views or
 members: a parameter belongs to the workbook, not to one semantic view.
 
 <Frame>
@@ -191,19 +197,23 @@ a single SQL expression, with no subquery or semicolon*, when the default has:
 
 Only users who can edit the workbook can set a SQL expression, in this panel
 or through the API. Reports, [dashboard
-filters](#filling-parameters-from-a-dashboard) and `?p_<name>=` URL values
-can't change it, so a viewer can't put SQL into a report.
+filters](#filling-parameters-from-a-dashboard) and
+[`?p_<name>=` URL values][ref-filter-parameter] can't change it, so a viewer
+can't put SQL into a report.
 
 ### Editing and deleting a parameter
 
 Open a parameter's "…" menu in the **Parameters** section and choose **Edit
-parameter** or **Delete parameter**. Users who can't edit the workbook see its
-parameters but can't create, change or delete them.
+parameter** or **Delete parameter**. In the panel, change the fields and click
+**Save**. Users who can't edit the workbook see its parameters but can't
+create, change or delete them.
 
-Changing the **Identifier** doesn't change the SQL that uses it. Reports that
-still use the old name stop running until you update their SQL or create a
-parameter with that name again. The same happens to reports that use a deleted
-parameter.
+Changing the **Identifier** doesn't change the SQL or the dashboard filters
+that use it, in the UI or through the API. Reports that still use the old name
+stop running until you update their SQL or create a parameter with that name
+again. The same happens to reports that use a deleted parameter. A dashboard
+filter on the old name shows that the workbook has no such parameter until you
+pick another one or create it again.
 
 ## Using a parameter in SQL
 
@@ -226,7 +236,7 @@ LIMIT :top_customers
 - The name is case-sensitive: `:Start` doesn't match a parameter named `start`.
 - A `:name` inside a string literal, a quoted identifier or a comment is left as
   it is. So is the second colon of a `::type` cast.
-- Before the query runs, Cube replaces each placeholder with its value, as
+- When the query runs, Cube fills each placeholder with its value, as
   [Types](#types) describes. The **Generated SQL** tab shows the database SQL
   that Cube generates from the filled query. There, a value can appear as a
   literal or as a `?` placeholder that the database fills.
@@ -260,34 +270,37 @@ The list offers only the parameters whose type fits the member and the
 operator. The **contains**, **starts with** and **ends with** family takes
 **String** parameters only. **SQL expression** parameters aren't offered: write
 `:name` in the SQL instead, such as `WHERE :finished_orders`. Filters on
-calculated fields and buckets can't take a parameter. If the chosen parameter is
-deleted or no longer fits, the filter shows *The :name parameter can't be used
-for this filter*.
+calculated fields, including bins and value groups, can't take a parameter. If
+the chosen parameter is deleted or no longer fits, the filter shows *The :name
+parameter can't be used for this filter*.
 
 The filter writes `:name` into the Semantic SQL where its value would go, so
 the parameter behaves as if you had typed it.
 
 ## Setting a report's value {#setting-a-reports-value}
 
-Each parameter that the report's SQL uses has a chip in the filter row, ahead
-of the filter chips. The chip shows the parameter's title, or `:name`, and its
-current value. In an advanced semantic query, the parameter chips are the only
-chips in the row.
+Each parameter that the report's SQL uses has a chip in the filter row, ahead of
+the filter chips. A parameter the SQL no longer uses keeps its chip while the
+report has its own value for it. The chip shows the parameter's title, or
+`:name`, and its current value. In an advanced semantic query, the parameter
+chips are the only chips in the row.
 
-Click the chip to set the report's own value:
+Click the chip, or the parameter in the **Parameters** section, to set the
+report's own value:
 
 - For a **String**, **Number** or **Boolean** parameter, enter the value and
   click **Apply**, or press Enter.
-- For a **Date** parameter, the chip opens the date popover with the **Presets**,
-  **Relative** and **Fixed** tabs. Its footer shows *Default: …*.
+- For a **Date** or **Date and time** parameter, the chip opens the date
+  popover with the **Presets**, **Relative** and **Fixed** tabs. Its footer
+  shows *Default: …*. A relative date is resolved again on every run, like a
+  relative default.
 - A **SQL expression** parameter's chip shows the default and is read-only. It
   has no **Apply** or **Reset to default**. To change the expression, [edit the
   parameter](#editing-and-deleting-a-parameter).
 
 The report saves the value and runs again. **Reset to default** removes the
 report's value, so the report uses the parameter's default again. A chip with
-the report's own value also has a ⋮ menu with **Reset to default**. A report
-uses its own value if it has one, and the default otherwise.
+the report's own value also has a ⋮ menu with **Reset to default**.
 
 <Frame>
   <img
@@ -310,10 +323,27 @@ filtering a member. In **Configure filter**, switch from **Member** to
 fill an **End of range** parameter, so one date range control sets both
 `:start_date` and `:end_date`.
 
-The filter fills every chart whose SQL uses the parameter, whatever semantic
-view the chart is built on, and its value wins over the report's own value. A
-chart can [opt out][ref-parameter-filters] in **Controls mapping**. A filter
-can't fill a [SQL expression parameter](#sql-expression-parameters).
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-v2-light.png"
+    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields and Applies to charts listing Orders by status, next to a date range filter on the dashboard"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-v2-dark.png"
+    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields and Applies to charts listing Orders by status, next to a date range filter on the dashboard"
+  />
+</Frame>
+
+The filter fills every chart it reaches whose SQL uses the parameter, whatever
+semantic view the chart is built on. A filter placed in a
+[tab][ref-controls-in-a-tab] reaches only that tab's charts. Its value wins
+over the report's own value.
+Until a viewer picks a value, the filter fills the value set in the builder, or
+the parameter's default. A chart can [opt out][ref-parameter-filters] in
+**Controls mapping**. A filter can't fill a [SQL expression
+parameter](#sql-expression-parameters).
 
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
 [ref-edit-sql]: /docs/explore-analyze/workbooks/querying-data#editing-semantic-sql-by-hand
@@ -324,6 +354,7 @@ can't fill a [SQL expression parameter](#sql-expression-parameters).
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis#running-and-refreshing
 [ref-filter-parameter]: /docs/explore-analyze/dashboards/widgets/controls#filling-a-sql-parameter
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls#parameter-filters
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
 [ref-api-list-parameters]: /api-reference/workbooks/list-workbook-parameters
 [ref-api-create-parameter]: /api-reference/workbooks/create-a-workbook-parameter
 [ref-api-update-parameter]: /api-reference/workbooks/update-a-workbook-parameter

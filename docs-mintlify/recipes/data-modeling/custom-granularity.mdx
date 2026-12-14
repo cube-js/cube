@@ -1,39 +1,45 @@
 ---
 title: Implementing custom time dimension granularities
-description: "This recipe shows examples of commonly used custom granularities."
+description: Group time dimensions by weeks that start on Sunday, or by a fiscal year and fiscal quarters, with custom granularities.
 ---
 
 ## Use case
 
-Sometimes, you might need to group the result set by units of time that are
-different from [default granularities][ref-default-granularities] such as `week`
-(starting on Monday) or `year` (starting on January 1).
+The [default granularities][ref-default-granularities] follow the calendar: a
+`week` starts on Monday, and a `year` starts on January 1. Your reports may need
+other periods, such as:
 
-Below, we explore the following examples of custom granularities:
-* *Week starting on Sunday*, commonly used in the US and some other countries. A
-*fiscal week* that starts on any other day is defined the same way.
-* *[Fiscal year][wiki-fiscal-year]* and *fiscal quarter*, commonly used in
-accounting and financial reporting.
+- a week that starts on Sunday, as is common in the US;
+- a [fiscal year][wiki-fiscal-year] and fiscal quarters, as in accounting and
+  financial reporting. In this recipe, it's the US federal fiscal year, which
+  starts on October 1 and is named after the year it ends in.
+
+A [custom granularity][ref-custom-granularities] defines such a period on a time
+dimension: `interval` sets the length of each period, and `offset` shifts where
+periods start. For periods that follow no regular interval, such as the months
+of a 4-5-4 retail calendar, see the [custom calendar recipe][ref-recipe-custom-calendar].
 
 ## Data modeling
 
-Consider the following data model. `interval` and `offset` parameters are used to
-configure each custom granularity in `granularities`.
+The `timestamp` dimension below has three custom granularities:
 
-`interval` is the only way to define a granularity under a name of your own. It builds
-periods of a regular interval, moved with `offset` or `origin`. A period that follows no
-regular interval, such as a month of a 4-5-4 retail calendar, is read from a
-pre-calculated column instead — see [overriding
-granularities][ref-calendar-cubes] and the [custom calendar
-recipe][ref-recipe-custom-calendar].
+- `sunday_week` is `1 week` long. `offset: -1 day` moves its start from Monday to
+  Sunday.
+- `fiscal_year` is `1 year` long. `offset: -3 months` moves its start from
+  January 1 to October 1.
+- `fiscal_quarter` is `1 quarter` long, with the same offset, so the first fiscal
+  quarter starts on October 1.
 
-Note that each custom granularity is also exposed via a [proxy
-dimension][ref-proxy-granularity]. This is not just a convenience: while the
-[REST API][ref-rest-api] can query custom granularities by name, the [SQL
-API][ref-sql-api] and the [GraphQL API][ref-graphql-api] can only address the
-default granularities, so a proxy dimension is the way to query a custom
-granularity from those APIs or from a BI tool. Proxy dimensions can also be used
-in further calculations, like rendering `fiscal_quarter_label` below.
+Define a [proxy dimension][ref-proxy-granularity] for each granularity, e.g.,
+`fiscal_year` with `sql: "{timestamp.fiscal_year}"`. The [SQL API][ref-sql-api],
+the [GraphQL API][ref-graphql-api] and BI tools group a time dimension only by the
+default granularities, so they query these proxy dimensions instead.
+
+The `fiscal_quarter_label` dimension uses the same references to build a label
+such as `FY2024-Q2`. It adds 1 to the start year to get the fiscal year's name.
+It adds 3 months to the quarter's start, so that the quarter that starts on
+October 1 is numbered 1. The model is for Postgres; adapt the SQL of the inline
+data and the label to your database:
 
 <CodeGroup>
 
@@ -73,15 +79,15 @@ cubes:
             title: Federal fiscal quarter in the United States
             interval: 1 quarter
             offset: -3 months
-      
+
       - name: sunday_week
         sql: "{timestamp.sunday_week}"
         type: time
-      
+
       - name: fiscal_year
         sql: "{timestamp.fiscal_year}"
         type: time
-      
+
       - name: fiscal_quarter
         sql: "{timestamp.fiscal_quarter}"
         type: time
@@ -134,7 +140,7 @@ cube(`custom_granularities`, {
         }
       }
     },
-    
+
     sunday_week: {
       sql: `${timestamp.sunday_week}`,
       type: `time`
@@ -144,7 +150,7 @@ cube(`custom_granularities`, {
       sql: `${timestamp.fiscal_year}`,
       type: `time`
     },
-      
+
     fiscal_quarter: {
       sql: `${timestamp.fiscal_quarter}`,
       type: `time`
@@ -152,8 +158,8 @@ cube(`custom_granularities`, {
 
     fiscal_quarter_label: {
       sql: `
-          'FY' || (EXTRACT(YEAR FROM {timestamp.fiscal_year}) + 1) ||
-          '-Q' || EXTRACT(QUARTER FROM {timestamp.fiscal_quarter} + INTERVAL '3 MONTHS')
+        'FY' || (EXTRACT(YEAR FROM ${timestamp.fiscal_year}) + 1) ||
+        '-Q' || EXTRACT(QUARTER FROM ${timestamp.fiscal_quarter} + INTERVAL '3 MONTHS')
       `,
       type: `string`
     }
@@ -163,9 +169,60 @@ cube(`custom_granularities`, {
 
 </CodeGroup>
 
+`interval` and `offset` accept other values too, and `origin` can anchor the
+periods on a date instead of `offset`. See [`granularities`][ref-custom-granularities]
+for the values they accept and the data sources that support custom granularities.
+
+## Query
+
+Group by fiscal quarters. In the [REST (JSON) API][ref-rest-api], name the custom
+granularity in the query, like a default one. In the [SQL API][ref-sql-api], select
+the `fiscal_quarter` proxy dimension:
+
+<CodeGroup>
+
+```json title="JSON"
+{
+  "dimensions": [
+    "custom_granularities.fiscal_quarter_label"
+  ],
+  "timeDimensions": [
+    {
+      "dimension": "custom_granularities.timestamp",
+      "granularity": "fiscal_quarter"
+    }
+  ],
+  "order": {
+    "custom_granularities.timestamp": "asc"
+  }
+}
+```
+
+```sql title="SQL"
+SELECT fiscal_quarter, fiscal_quarter_label
+FROM custom_granularities
+GROUP BY 1, 2
+ORDER BY 1;
+```
+
+</CodeGroup>
+
 ## Result
 
-Querying this data modal would yield the following result:
+Each fiscal quarter starts on the first day of January, April, July or October.
+October 2024 starts the first quarter of fiscal year 2025:
+
+| fiscal_quarter | fiscal_quarter_label |
+| -------------- | -------------------- |
+| 2024-01-01     | FY2024-Q2            |
+| 2024-04-01     | FY2024-Q3            |
+| 2024-07-01     | FY2024-Q4            |
+| 2024-10-01     | FY2025-Q1            |
+
+To see which period each date falls into, query the proxy dimensions by
+`timestamp` with the `day` granularity, e.g., in [Playground][ref-playground].
+Each `sunday_week` starts on the Sunday on or before the date, and each
+`fiscal_year` starts on October 1:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/data-modeling/custom-granularity/result-light.png" alt="Playground results for the custom_granularities cube with sunday_week, fiscal_year, fiscal_quarter, and fiscal_quarter_label for each timestamp" />
@@ -179,6 +236,6 @@ Querying this data modal would yield the following result:
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
+[ref-playground]: /docs/explore-analyze/playground
 [ref-proxy-granularity]: /docs/data-modeling/dimensions#time-dimension-granularity-references
-[ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes#overriding-granularities
 [ref-recipe-custom-calendar]: /recipes/data-modeling/custom-calendar

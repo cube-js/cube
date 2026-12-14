@@ -1,36 +1,68 @@
 ---
 title: Data labels
-description: Display totals directly on stacked bar charts with configurable positioning and formatting.
+description: Print each bar's total or each point's value on bar, line, area and scatter charts.
 ---
 
-Data labels show the aggregate total value above each full stack on stacked bar charts. They let users read exact values without cross-referencing the Y axis.
+Data labels print the values on the chart, so readers see exact numbers without reading them off
+the axis. On bar, line, area and scatter charts, turn on **Show data labels** in the
+**Data labels** section of the Style tab.
+
+Pie, funnel, sankey and heatmap charts have their own label settings: see
+[Pie](/docs/explore-analyze/charts/chart-types/pie),
+[Funnel](/docs/explore-analyze/charts/chart-types/funnel),
+[Sankey](/docs/explore-analyze/charts/chart-types/sankey) and
+[Heatmap](/docs/explore-analyze/charts/chart-types/heatmap).
+
+## Label bars with their totals
+
+A bar gets one label at its end, with the bar's whole value. On a stacked bar, that is the total
+of the stack, which you don't get from the [tooltip](/docs/explore-analyze/charts/configuration/tooltips)
+of a single segment. Side-by-side bars each get their own label.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/data-labels-light.png" alt="Stacked bar chart with a total above each stack, beside the Style tab with data labels on and the Outside the bar end position" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/data-labels-dark.png" alt="Stacked bar chart with a total above each stack, beside the Style tab with data labels on and the Outside the bar end position" />
 </Frame>
 
-## Enabling data labels
+## Label each point on lines, areas and scatter charts
 
-Open the **Style** tab and enable the **Data labels** toggle.
+A line, an area, or the points of a scatter chart get a label above each point. A measure broken
+down into several series gets a label on each point of each series. On a chart that combines bars
+and lines, each bar gets its total and each point of the line its value.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/18412d48-0ca0-4c50-b5b0-45b3963d6b2b/-/format/auto/-/quality/smart/data-labels-line-light.png"
+    alt="Line chart of monthly order count with a label above each point, beside the Data labels section of the Style tab with no position setting"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/d2880ec5-26f0-44c4-8cce-357c0fb1ac80/-/format/auto/-/quality/smart/data-labels-line-dark.png"
+    alt="Line chart of monthly order count with a label above each point, beside the Data labels section of the Style tab with no position setting"
+  />
+</Frame>
 
 ## Label settings
 
 | Setting | Description |
 |---|---|
-| **Format** | **Auto** by default: each label uses its measure's number format from the data model, such as a percentage. Pick **Number**, **Percentage** or **Currency** to override it, and **Auto** to go back |
-| **Font size** | Size of the label text |
-| **Position** | On bar charts, **Inside the bar end** or **Outside the bar end** |
+| **Show data labels** | Turns the labels on for every measure on the chart. Off by default. |
+| **Data label position** | **Outside the bar end** (default) or **Inside the bar end**. Available only on a chart with a bar: labels on lines, areas and points always sit above the point. |
+| **Label format** | The number format of the labels. **Auto** by default: each label uses its measure's format from the data model, or the format set on its column in the **Results** table, and the option names it, such as **Auto: percentage**, or **Auto: each measure's format** when the measures differ. Pick **Number**, **Percentage** or **Currency** to format every label that way. See [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting). |
+| **Font size** | The size of the label text, in pixels. 11 by default. |
+
+**Reset** in the section header returns the labels to these defaults.
 
 <Frame>
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/charts/data-labels/format-picker-auto-light.png"
-    alt="Style tab with the Data labels section and the Format picker open on Auto: percentage, next to a bar chart with percent labels"
+    alt="Style tab with the Data labels section and the Label format picker open on Auto: percentage, next to a bar chart with percent labels"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/charts/data-labels/format-picker-auto-dark.png"
-    alt="Style tab with the Data labels section and the Format picker open on Auto: percentage, next to a bar chart with percent labels"
+    alt="Style tab with the Data labels section and the Label format picker open on Auto: percentage, next to a bar chart with percent labels"
   />
 </Frame>

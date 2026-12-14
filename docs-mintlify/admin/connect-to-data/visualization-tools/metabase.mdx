@@ -1,98 +1,127 @@
 ---
 title: Metabase
-description: Let Metabase query Cube through the SQL API by treating the semantic layer like a Postgres database in Cloud or Core.
+description: Connect Metabase to Cube to query your cubes and views with SQL or Metabase's question builder through the SQL API.
 hidden: true
 ---
 
-[Metabase][metabase-oss] is an open-source way to help everyone in your company
-to ask questions and learn from data. There's also a fully-managed [cloud
-service][metabase] for Metabase.
+Connect [Metabase][metabase] to Cube to query your cubes and views with SQL or
+Metabase's question builder through the [SQL API][ref-sql-api]. Metabase treats
+Cube as a PostgreSQL database, so you need the SQL API credentials first.
 
-<Info>
+## Prerequisites
 
-Webinar recording: [Instant Insights Unlocked with Cube & Metabase](https://cube.dev/events/cube-metabase-webinar)
+* A Metabase admin account, to add a database in Metabase.
 
-</Info>
+## Connect from Cube
 
-<Warning>
+Click **API credentials** on the deployment's **Status** page, or go to
+**Settings → API credentials**, and open the **SQL API** tab. It shows the
+**Host**, **Port**, **Database**, **User** and **Password** that you enter in
+Metabase. The database name differs for each [environment][ref-environments],
+so copy it from the environment you want Metabase to query. Only users who can
+[manage the deployment's secrets][ref-custom-roles] see the password; others
+ask an admin for it.
+If the tab shows no credentials, see
+[Troubleshooting][ref-sql-api-no-credentials].
 
-[Semantic Layer Sync][ref-sls] with Metabase is deprecated. Consider moving to
-Cube's built-in [workbooks][ref-workbooks], [dashboards][ref-dashboards], and
-[Analytics Chat][ref-analytics-chat] instead. Connecting Metabase to Cube via
-the SQL API, as described below, is still supported.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
 
-</Warning>
-
-## Connect from Cube Cloud
-
-You can connect Cube Cloud to Metabase using the [SQL API][ref-sql-api].
-
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Metabase** to get
-detailed instructions.
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
 
 ## Connect from Cube Core
 
-You can connect a Cube deployment to Metabase using the [SQL API][ref-sql-api].
+In Cube Core, the SQL API is off by default. Turn it on and set its
+credentials with the `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and
+`CUBEJS_SQL_PASSWORD` environment variables (see [SQL API
+configuration][ref-sql-api-config]). Metabase must be able to reach the host
+where Cube runs. If you use Metabase Cloud, allow
+[its IP addresses][metabase-cloud-ips] to connect to that host.
 
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to Metabase.
+## Create the connection in Metabase
 
-## Connecting from Metabase
+1. In Metabase, click the grid icon in the top-right corner and go to
+   **Admin → Databases → Add a database**.
+2. Set **Database type** to **PostgreSQL**, and enter a **Display name**.
+3. Fill in the connection fields:
 
-Metabase connects to Cube as to a Postgres database.
+   | Metabase field | Cube | Cube Core |
+   | --- | --- | --- |
+   | **Host** | **Host** | Host where Cube runs |
+   | **Port** | **Port** | `CUBEJS_PG_SQL_PORT` |
+   | **Database name** | **Database** | Any name, such as `cube` |
+   | **Username** | **User** | `CUBEJS_SQL_USER` |
+   | **Password** | **Password** | `CUBEJS_SQL_PASSWORD` |
 
-### Creating a connection
+4. Set **Use a secure connection (SSL)**. On Cube, turn it on. On Cube Core,
+   turn it off: the Cube Core SQL API doesn't accept SSL connections.
+5. If Metabase reaches Cube Core through a bastion host, turn on **Use an SSH
+   tunnel** and enter the tunnel's details.
+6. Click **Save changes**. Metabase reads the data model: each cube and view
+   becomes a table, and its measures, dimensions and segments become columns.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/metabase/15722cdb.png"
-    style={{ border: "none" }}
-    width="80%"
-  />
-</div>
+## Query Cube with SQL
 
-### Querying data
+Click **+ New → SQL query** and pick the database you added. Write the query
+in the SQL API's [dialect][ref-sql-api-query-format], wrapping each measure in
+`MEASURE`:
 
-Your cubes will be exposed as tables, where both your measures and dimensions
-are columns.
+```sql
+SELECT
+  DATE_TRUNC('month', created_at) AS month,
+  MEASURE(count) AS orders
+FROM orders
+GROUP BY 1
+ORDER BY 1
+```
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/metabase/e25bff7f.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+Click **Run query**, then **Visualization** to chart the result, and **Save** to
+keep it as a question.
 
-You can write SQL in Metabase that will be executed in Cube. Learn more about
-Cube SQL syntax on the [reference page][ref-sql-api]. You can also create a
-visualization of the executed SQL query.
+<Frame>
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/metabase/c2740434.png" alt="Metabase SQL editor with a query on the Cube database that groups orders by month, and a bar chart of the result." />
+</Frame>
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/metabase/c2740434.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+## Explore with the question builder
 
-If you prefer using the UI interface to "Ask a question", you can do that as
-well.
+Use Metabase's question builder to aggregate measures by dimensions without
+writing SQL. Click **+ New → Question** and pick a cube or view from the
+database you added. In the **Summarize** step, pick the function that matches
+the measure's type:
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/metabase/aac8591f.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+| Measure type | Metabase function |
+| --- | --- |
+| `count`, `sum` | **Sum of** |
+| `avg` | **Average of** |
+| `min` | **Minimum of** |
+| `max` | **Maximum of** |
+| `count_distinct`, `count_distinct_approx` | **Number of distinct values of** |
+| `boolean`, `string`, `time` | **Minimum of** or **Maximum of**, if Metabase offers them for the column |
+| `number` | Any of these |
+
+A function that doesn't match doesn't always fail. With query pushdown on (the
+default), **Sum of**, **Average of**, **Minimum of** or **Maximum of** on a
+`sum`, `avg`, `min` or `max` measure runs on the measure's `sql` in place of
+its own aggregation, so **Average of** on a `sum` measure charts an average,
+not the measure's value. Any other function that doesn't match the measure's
+type fails with a `Measure aggregation type doesn't match` error. See
+[Aggregate functions][ref-sql-api-aggregate-functions].
+
+Then pick a dimension to group by, and click **Visualize**.
+
+<Frame>
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/metabase/aac8591f.png" alt="Metabase bar chart of Sum of Count by CreatedAt by month from the Orders view, with the Summarize sidebar." />
+</Frame>
+
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
-[ref-sls]: /docs/integrations/semantic-layer-sync
-[ref-workbooks]: /docs/explore-analyze/workbooks
-[ref-dashboards]: /docs/explore-analyze/dashboards
-[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
-[metabase-oss]: https://github.com/metabase/metabase
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
+[ref-sql-api-query-format]: /reference/core-data-apis/sql-api/query-format
+[ref-sql-api-aggregate-functions]: /reference/core-data-apis/sql-api/query-format#aggregate-functions
+[ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [metabase]: https://www.metabase.com
+[metabase-cloud-ips]: https://www.metabase.com/docs/latest/cloud/ip-addresses-to-whitelist

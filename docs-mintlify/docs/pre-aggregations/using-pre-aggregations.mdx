@@ -412,8 +412,14 @@ subscribes to the data source and ingests new rows, instead of rebuilding the
 pre-aggregation on a schedule. The data source decides whether a
 pre-aggregation is streaming. Every pre-aggregation on a
 [ksqlDB](/admin/connect-to-data/data-sources/ksqldb) data source is streaming,
-and ksqlDB is the only data source that supports it. To combine streaming data
-with batch data, use [lambda pre-aggregations][ref-lambda-preaggs].
+and ksqlDB is the only data source that supports it. A ksqlDB rollup without
+the cube's primary key dimension or `read_only: true` makes Cube create a ksqlDB
+table on each build, so Cube needs permission to create and drop tables in
+ksqlDB. With the primary key dimension, Cube creates nothing in ksqlDB, but Cube
+Store keeps one row per event instead of one per group (see [Streaming
+pre-aggregations](/admin/connect-to-data/data-sources/ksqldb#streaming-pre-aggregations)).
+To combine streaming data with batch data, use [lambda
+pre-aggregations][ref-lambda-preaggs].
 
 ## Troubleshooting
 
@@ -476,10 +482,12 @@ To fit under the limit, store less:
   on by default).
 
 The space comes free once Cube has rebuilt the changed pre-aggregations and
-dropped their old versions; Cube Store notices it within a few minutes. When
-you run Cube Store yourself, you can also raise the limit or add workers.
-[Storage limits][ref-cubestore-storage-limits] explains what counts toward the
-limit.
+dropped their old versions; Cube Store notices it within a few minutes. In
+Cube, you can also add Cube Store workers to a Dedicated or Multi-cluster
+deployment, so that partitions are spread over more of them. When you run
+Cube Store yourself, you can raise the limit, too. [Storage limits][ref-cubestore-storage-limits]
+explains what counts toward the limit, and [Limits][ref-limits-storage] lists
+the fixes in Cube.
 
 [ref-config-db]: /admin/connect-to-data/data-sources
 [ref-schema-ref-preaggs]: /reference/data-modeling/pre-aggregations
@@ -512,8 +520,9 @@ limit.
 [ref-cube-store-storage]: /cube-core/running-in-production#storage
 [ref-cubestore-auto-partitioning]: /docs/pre-aggregations/cube-store-architecture#auto-partitioning
 [ref-cubestore-storage-limits]: /docs/pre-aggregations/cube-store-architecture#storage-limits
+[ref-limits-storage]: /admin/deployment/limits#pre-aggregation-storage
 [ref-cubestore-sql-commands]: /reference/cubestore/sql-commands
-[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#data-sources
+[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs#checking-pre-aggregations-in-cube-store
 [ref-cubestore-sql-commands-explain]: /reference/cubestore/sql-commands#explain
 [ref-member-sql]: /reference/data-modeling/dimensions#sql
 [ref-incremental-refresh-recipe]: /recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range

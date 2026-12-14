@@ -1,72 +1,77 @@
 ---
 title: Apache Pinot
-description: Broker-level connection details and required Pinot SQL features for wiring Cube to an Apache Pinot cluster via environment variables.
+description: Connect Cube to an Apache Pinot or StarTree broker, and attribute Cube's queries to Pinot quotas and workloads.
 ---
 
-[Apache Pinot][link-pinot] is a real-time distributed OLAP datastore purpose-built
-for low-latency, high-throughput analytics, and perfect for user-facing analytical
-workloads. [StarTree][link-startree] is a fully-managed platform for Pinot.
+[Apache Pinot][link-pinot] is a real-time distributed OLAP datastore for
+low-latency analytics, and [StarTree][link-startree] is a fully managed platform
+for Pinot. Cube sends SQL to a Pinot broker, so you can build a data model on
+top of Pinot tables and query them through Cube's APIs.
 
 ## Prerequisites
 
-- The hostname for the [Pinot][pinot] broker
-- The port for the [Pinot][pinot] broker
-
-Apache Pinot 1.4.0 is the minimum supported version. Cube is tested against it;
-compatibility with older versions is not guaranteed.
-
-Note that the following features should be enabled in your Pinot cluster:
-- [Multi-stage query engine][link-pinot-msqe].
-- [Advanced null value support][link-pinot-nvs].
+- The host name and port of a [Pinot][pinot] broker
+- Apache Pinot 1.4.0 or later
+- The [multi-stage query engine][link-pinot-msqe] enabled in your Pinot cluster
+- For a cluster with authentication: a user name and password, or an
+  authentication token. StarTree also needs the database name.
 
 ## Setup
 
-<Note>
+### Cube
 
-Currently, Apache Pinot is not shown in the list of available data sources in the UI.
-However, you can still [configure](https://github.com/cube-js/cube/issues/8579#issuecomment-2453545048)
-it using environment variables.
+Pinot isn't in the list of data sources in Cube's connection form. To connect a
+Cube deployment to Pinot, add the variables from the [Cube Core](#cube-core)
+example to the **Data source configuration** list on the deployment's
+[**Settings → Environment variables**][ref-deployment-env-vars] page.
 
-</Note>
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
-### Manual
+### Cube Core
 
 Add the following to a `.env` file in your Cube project:
 
 ```dotenv
 CUBEJS_DB_TYPE=pinot
-CUBEJS_DB_HOST=http[s]://pinot.broker.host
+CUBEJS_DB_HOST=pinot.broker.host
 CUBEJS_DB_PORT=8099
+CUBEJS_DB_SSL=true
 CUBEJS_DB_USER=pinot_user
 CUBEJS_DB_PASS=**********
 ```
 
-## Environment Variables
+For StarTree, set `CUBEJS_DB_PINOT_AUTH_TOKEN` and `CUBEJS_DB_NAME` instead of
+`CUBEJS_DB_USER` and `CUBEJS_DB_PASS`.
 
-| Environment Variable            | Description                                           | Possible Values     | Required |
-|---------------------------------|-------------------------------------------------------|---------------------|:--------:|
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host)                | The host URL for your Pinot broker                    | A valid host URL    |    ✅    |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port)                | The port for the database connection                  | A valid port number |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)                | The username used to connect to the broker            | A valid username    |    ❌    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)                | The password used to connect to the broker            | A valid password    |    ❌    |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)                | The database name for StarTree                        | A valid name        |    ❌    |
-| [`CUBEJS_DB_PINOT_NULL_HANDLING`](/reference/configuration/environment-variables#cubejs_db_pinot_null_handling) | If `true`, enables null handling. Default is `false`  | `true`, `false`     |    ❌    |
-| [`CUBEJS_DB_PINOT_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_pinot_auth_token)    | The authentication token for StarTree                 | A valid token       |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+## Environment variables
 
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the Pinot broker. It can start with `http://` or `https://`. | A valid host name or URL | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the Pinot broker. | A valid port number | ✅ |
+| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects to the broker over HTTPS. Ignored when `CUBEJS_DB_HOST` starts with a scheme. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name for HTTP basic authentication. | A valid user name | ❌ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password for HTTP basic authentication. Cube sends basic authentication only when this variable is set. | A valid password | ❌ |
+| [`CUBEJS_DB_PINOT_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_pinot_auth_token) | A token that Cube sends as `Authorization: Bearer <token>`, as StarTree requires. When it's set, Cube doesn't send `CUBEJS_DB_USER` and `CUBEJS_DB_PASS`. | A valid token | ❌ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The StarTree database name. Cube sends it only together with `CUBEJS_DB_PINOT_AUTH_TOKEN`. | A valid database name | ❌ |
+| [`CUBEJS_DB_PINOT_NULL_HANDLING`](/reference/configuration/environment-variables#cubejs_db_pinot_null_handling) | If `true`, Cube turns on Pinot's null handling for its queries. It needs [advanced null value support][link-pinot-nvs] in your Pinot cluster. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query may run before Pinot stops it. Cube also waits this long for each page of a [batched](#batching) or [streamed](#streaming) result. Default: `10m`. | A number in seconds or a duration string | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10`. | A valid number | ❌ |
 
 ## Query tagging
 
-Queries Cube runs on behalf of an API request are sent with that request's ID
-as the [`clientQueryId`][link-pinot-query-options] query option, so they can be
-matched to the request in Pinot.
+You can find the Pinot queries that Cube ran for an API request by its request
+ID. Cube sends the ID as the [`clientQueryId`][link-pinot-query-options] query
+option.
 
 ## Application and workload names
 
-The driver can also send the `applicationName` and `workloadName`
-[query options][link-pinot-query-options]. Neither is sent by default; set them
-as driver options with [`driver_factory`][ref-config-driver-factory]:
+Set the `applicationName` and `workloadName` driver options with
+[`driver_factory`][ref-config-driver-factory]. Cube sends them as [query
+options][link-pinot-query-options]; neither is sent by default.
 
 <CodeGroup>
 
@@ -94,42 +99,42 @@ module.exports = {
 
 </CodeGroup>
 
-- `applicationName` makes Cube queries count against the
+- `applicationName` makes Cube's queries count against the
   [QPS quota][link-pinot-app-quota] of that application.
-- `workloadName` charges Cube queries to the CPU and memory budget of that
+- `workloadName` charges Cube's queries to the CPU and memory budget of that
   workload when [query workload isolation][link-pinot-workload] is enabled.
 
 <Warning>
 
-Queries without `applicationName` are exempt from application quotas. Once it
-is set, they are limited by the quota of that application, or by the default
-application quota of the cluster if the application has none, and Pinot rejects
+Queries without `applicationName` are exempt from application quotas. Once you
+set it, Cube's queries are limited by the quota of that application, or by the
+cluster's default application quota if the application has none. Pinot rejects
 the queries that exceed it.
 
 </Warning>
 
 ## Streaming
 
-Queries in the [streaming mode][ref-sql-api-streaming] of the SQL API are
-supported. Their results are read the same way as with
+You can run queries in the [streaming mode][ref-sql-api-streaming] of the SQL
+API. Cube reads their results page by page, as with
 [batching][self-preaggs-batching].
 
-## Pre-Aggregation Feature Support
+## Pre-aggregation feature support
 
-### count_distinct_approx
+### `count_distinct_approx`
 
 Measures of type
-[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] can
-be used in pre-aggregations when using Pinot as a source database. To learn more
-about Pinot support for approximate aggregate functions, [click
-here][pinot-docs-approx-agg-fns].
+[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
+can't be used in pre-aggregations when Pinot is the source database. In queries
+that don't use a pre-aggregation, Cube computes them with Pinot's
+[`DISTINCTCOUNTHLLPLUS`][pinot-docs-approx-agg-fns] function.
 
 ## Pre-aggregation build strategies
 
 <Info>
 
-To learn more about pre-aggregation build strategies, [head
-here][ref-caching-using-preaggs-build-strats].
+Learn more about [pre-aggregation build
+strategies][ref-caching-using-preaggs-build-strats].
 
 </Info>
 
@@ -138,38 +143,56 @@ here][ref-caching-using-preaggs-build-strats].
 | Batching      |             ✅             |      ✅     |
 | Export bucket |             -              |      -      |
 
-By default, Pinot uses [batching][self-preaggs-batching] to build
-pre-aggregations.
-
 ### Batching
 
-No extra configuration is required to configure batching for Pinot.
+Batching needs no extra configuration. Cube reads the results page by page
+through [Pinot cursors][link-pinot-cursors].
 
-Cube reads the results page by page through [Pinot cursors][link-pinot-cursors].
-A Pinot version without cursors returns the whole result in a single response.
-
-<Note>
-
-A cursor is stored on the broker that ran the query. If several brokers share
-one address and a follow-up request lands on another broker, Cube repeats it
-against the host and port that the owning broker reports. When the brokers are
-not reachable from Cube directly, the load balancer in front of them has to
-route follow-up requests to the same broker.
-
-</Note>
+Pinot keeps a cursor on the broker that ran the query, and Cube remembers that
+broker's host and port. When several brokers share one address and a follow-up
+request lands on another broker, Cube resends it to the broker that ran the
+query.
 
 ### Export bucket
 
-Pinot does not support export buckets.
+Pinot doesn't support export buckets.
 
 ## SSL
 
-Cube does not require any additional configuration to enable SSL as Pinot connections are made over HTTPS.
+Cube connects to the broker over HTTP by default. To use HTTPS, set
+`CUBEJS_DB_SSL=true`, or start `CUBEJS_DB_HOST` with `https://`.
+
+If the server certificate is signed by a private CA, set
+[`NODE_EXTRA_CA_CERTS`][ref-env-node-extra-ca-certs] to the path of a PEM file
+with the CA certificate, and restart Cube. In Cube, commit the file to your
+data model's repository, e.g., as `certs/ca.pem`, and set the variable to
+`/cube/conf/certs/ca.pem`.
+
+## Limitations
+
+- Cube can't send a client certificate to Pinot, so it can't connect to a
+  broker that requires one.
+- Cube doesn't use the `CUBEJS_DB_SSL_*` certificate variables for Pinot, but
+  they can still fail the connection while `CUBEJS_DB_SSL` or
+  `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. Any value in
+  `CUBEJS_DB_SSL_PASSPHRASE`, `CUBEJS_DB_SSL_SERVERNAME` or
+  `CUBEJS_DB_SSL_CIPHERS` fails it. So does a value in `CUBEJS_DB_SSL_CA`,
+  `CUBEJS_DB_SSL_CERT` or `CUBEJS_DB_SSL_KEY` that isn't a PEM certificate or
+  key, or a path to one (see [Using SSL connections to a data
+  source][ref-recipe-ssl-limitations]). Leave them all unset.
+- If several brokers share one address and Cube can't reach them directly,
+  batched and streamed results can fail when a follow-up request lands on
+  another broker.
+  Configure the load balancer in front of the brokers to route follow-up
+  requests to the same broker.
 
 [link-pinot]: https://pinot.apache.org/
 [link-pinot-cursors]: https://docs.pinot.apache.org/build-with-pinot/querying-and-sql/query-execution-controls/query-using-cursors
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-env-node-extra-ca-certs]: /reference/configuration/environment-variables#node_extra_ca_certs
+[ref-recipe-ssl-limitations]: /recipes/configuration/using-ssl-connections-to-data-source#limitations
 [self-preaggs-batching]: #batching
 [pinot]: https://docs.pinot.apache.org/
 [link-pinot-msqe]: https://docs.pinot.apache.org/reference/multi-stage-engine
@@ -181,4 +204,5 @@ Cube does not require any additional configuration to enable SSL as Pinot connec
 [link-pinot-app-quota]: https://docs.pinot.apache.org/build-with-pinot/querying-and-sql/query-execution-controls/query-quotas
 [link-pinot-workload]: https://docs.pinot.apache.org/operate-pinot/tuning/workload-query-isolation
 [ref-config-driver-factory]: /reference/configuration/config#driver_factory
+[ref-deployment-env-vars]: /admin/deployment#environment-variables
 [link-startree]: https://startree.ai

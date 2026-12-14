@@ -1,18 +1,43 @@
 ---
 title: Microsoft SQL Server
-description: Connect Cube to SQL Server with database host credentials, optional domain-scoped login, and SSL or pool tuning as needed.
+description: Connect Cube to Microsoft SQL Server with a SQL Server login or a Windows account, and encrypt the connection if your server requires it.
 ---
+
+Connect Cube to [Microsoft SQL Server][mssql] to query its tables from your
+data model. Cube logs in with a SQL Server login or with a Windows (Active
+Directory) account.
 
 ## Prerequisites
 
-- The hostname for the [Microsoft SQL Server][mssql] database server
-- The username/password for the [Microsoft SQL Server][mssql] database server
-- The name of the database to use within the [Microsoft SQL Server][mssql]
-  database server
+- The host name of the server, and its port if it isn't `1433`
+- The name of the database to use
+- A SQL Server login and password, or a Windows account with its domain name
 
 ## Setup
 
-### Manual
+### Connection form
+
+In Cube, the **MS SQL** form is the same in the deployment wizard's **Set up a
+database connection** step and in **Settings → Data sources**. Fill in every
+field except **Domain Name**, which is optional:
+
+- **Hostname:** the host name or IP address of the server, without a scheme or
+  a port.
+- **Port:** the server's port. The form fills in `1433`.
+- **Database:** the database to query.
+- **Username** and **Password:** the SQL Server login, or the Windows account,
+  that Cube logs in with.
+- **Domain Name:** the Windows domain of the account. Leave it empty to log in
+  with a SQL Server login. See [Windows authentication](#windows-authentication).
+- **SSL:** check it to encrypt the connection. See [SSL](#ssl).
+
+{/* TODO: screenshot — MS SQL connection form with Hostname, Port, Database, Username, Password, Domain Name and SSL */}
+
+If your server only accepts connections from known addresses, add Cube's IPs
+to its allowlist. You can copy them under **Allow queries from these IPs** on
+**Settings → Data sources**.
+
+### Cube Core
 
 Add the following to a `.env` file in your Cube project:
 
@@ -24,52 +49,45 @@ CUBEJS_DB_USER=mssql_user
 CUBEJS_DB_PASS=**********
 ```
 
-<Warning>
+## Environment variables
 
-In SQL API pushdown, use explicit comparisons for boolean dimensions backed by
-`BIT` columns:
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name of the server | A valid host name or IP address | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the server. Default: `1433`. | A valid port number | ❌ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The database to connect to | A valid database name | ✅ |
+| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The SQL Server login or Windows account that Cube logs in with | A valid user name | ✅ |
+| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password Cube logs in with | A valid password | ✅ |
+| [`CUBEJS_DB_DOMAIN`](/reference/configuration/environment-variables#cubejs_db_domain) | The Windows domain of the account. When set, Cube logs in with [Windows authentication](#windows-authentication). | A valid domain name | ❌ |
+| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, encrypts the connection. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long a query can run before Cube cancels it. Default: `10m`. | A number in seconds or a duration string | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections to the server that Cube keeps in its pool. Default: `8`. | A valid number | ❌ |
+| `CUBEJS_DB_MIN_POOL` | The minimum number of connections that Cube keeps open in its pool. Default: `0`. | A valid number | ❌ |
+| [`CUBEJS_DB_MSSQL_USE_NAMED_TIMEZONES`](/reference/configuration/environment-variables#cubejs_db_mssql_use_named_timezones) | If `true`, the generated SQL converts time zones by name with `AT TIME ZONE`, which accounts for daylight saving time. If `false`, it uses numeric offsets. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
-```sql
-WHERE completed = TRUE
-WHERE completed = FALSE
-SUM(CASE WHEN completed = TRUE THEN 1 ELSE 0 END)
+## Windows authentication
+
+You can log Cube in with a Windows (Active Directory) account instead of a SQL
+Server login. Put the account's domain in **Domain Name**, or in
+`CUBEJS_DB_DOMAIN`, and its user name and password in **Username** and
+**Password**. Cube then authenticates with NTLM.
+
+```dotenv
+CUBEJS_DB_DOMAIN=CORP
+CUBEJS_DB_USER=cube_service
+CUBEJS_DB_PASS=**********
 ```
 
-Bare `WHERE completed`, `NOT completed`, and `CASE WHEN completed THEN ...` are
-unsupported for these dimensions. Both comparisons preserve unknown for `NULL`.
-Existing conditions on predicate-backed dimensions, such as `amount > 50`, remain
-supported.
-A predicate-backed boolean dimension such as `big` cannot be used as a scalar
-value: `SELECT big` and `COUNT(DISTINCT big)` are unsupported.
-
-</Warning>
-
-## Environment Variables
-
-| Environment Variable | Description                                                                         | Possible Values                                            | Required |
-| -------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------- | :------: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host)     | The host URL for a database                                                         | A valid database host URL                                  |    ✅    |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port)     | The port for the database connection                                                | A valid port number                                        |    ❌    |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)     | The name of the database to connect to                                              | A valid database name                                      |    ✅    |
-| [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user)     | The username used to connect to the database                                        | A valid database username                                  |    ✅    |
-| [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)     | The password used to connect to the database                                        | A valid database password                                  |    ✅    |
-| [`CUBEJS_DB_DOMAIN`](/reference/configuration/environment-variables#cubejs_db_domain)   | A domain name within the database to connect to                                     | A valid domain name within a Microsoft SQL Server database |    ❌    |
-| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl)      | If `true`, enables SSL encryption for database connections from Cube                | `true`, `false`                                            |    ❌    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Default is `8`       | A valid number                                             |    ❌    |
-| [`CUBEJS_DB_MSSQL_USE_NAMED_TIMEZONES`](/reference/configuration/environment-variables#cubejs_db_mssql_use_named_timezones) | The flag to use time zone names (with DST-aware conversion) or numeric offsets for time zone conversion. Default is `false` | `true`, `false` |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
-
-[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
-## Pre-Aggregation Feature Support
+## Pre-aggregation feature support
 
 ### count_distinct_approx
 
 Measures of type
-[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox] can
-not be used in pre-aggregations when using Microsoft SQL Server as a source
-database.
+[`count_distinct_approx`][ref-schema-ref-types-formats-countdistinctapprox]
+can't be used in pre-aggregations with SQL Server as the data source.
 
-## Pre-Aggregation Build Strategies
+## Pre-aggregation build strategies
 
 <Info>
 
@@ -78,53 +96,56 @@ here][ref-caching-using-preaggs-build-strats].
 
 </Info>
 
-| Feature       | Works with read-only mode? | Is default? |
-| ------------- | :------------------------: | :---------: |
-| Simple        |             ✅             |     ✅      |
-| Batching      |             -              |      -      |
-| Export Bucket |             -              |      -      |
+| Feature | Works with read-only mode? | Is default? |
+| --- | :---: | :---: |
+| Batching | ✅ | ✅ |
+| Export bucket | - | - |
 
-By default, Microsoft SQL Server uses a [simple][self-preaggs-simple] strategy
-to build pre-aggregations.
-
-### Simple
-
-No extra configuration is required to configure simple pre-aggregation builds
-for Microsoft SQL Server.
+By default, SQL Server uses [batching](#batching) to build pre-aggregations.
 
 ### Batching
 
-Microsoft SQL Server does not support batching.
+Batching needs no extra configuration for SQL Server.
 
-### Export Bucket
+### Export bucket
 
-Microsoft SQL Server does not support export buckets.
+SQL Server doesn't support export buckets.
 
 ## SSL
 
-To enable SSL-encrypted connections between Cube and Microsoft SQL Server, set
-the [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) environment variable to `true`. For more information on how
-to configure custom certificates, please check out [Enable SSL Connections to
-the Database][ref-recipe-enable-ssl].
+To encrypt the connection between Cube and SQL Server, check **SSL** in the
+connection form, or set `CUBEJS_DB_SSL` to `true`. Cube then verifies the
+server's certificate against the certificate authorities that Node.js trusts.
+Cube ignores certificate variables, such as `CUBEJS_DB_SSL_CA`, for SQL Server.
 
-## Additional Configuration
+## Limitations
 
-### Windows Authentication
+- With the default [`driver_factory`](/reference/configuration/config#driver_factory),
+  or one that returns only `type`, Cube ignores `CUBEJS_DB_MAX_POOL` and sizes the pool at
+  twice the sum of the query and pre-aggregation queue concurrency. To set the pool size,
+  return `maxPoolSize` from `driver_factory`.
+- The driver reads `CUBEJS_DB_QUERY_TIMEOUT` only without the data source
+  prefix, so one query timeout applies to every SQL Server data source and to
+  pre-aggregation builds. `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` has no effect.
+- With **SSL** on, a server whose certificate isn't signed by a certificate
+  authority that Node.js trusts, such as one with a self-signed certificate,
+  fails the connection.
+- In the SQL API, queries pushed down to SQL Server can't use a boolean
+  dimension backed by a `BIT` column as a bare condition: `WHERE completed`,
+  `NOT completed` and `CASE WHEN completed THEN ...` aren't supported. Compare
+  it explicitly instead. `= TRUE` and `= FALSE` keep `NULL` values unknown:
 
-To connect to a Microsoft SQL Server database using Windows Authentication (also
-sometimes known as `trustedConnection`), instantiate the driver with
-`trustedConnection: true` in your `cube.js` configuration file:
+  ```sql
+  WHERE completed = TRUE
+  WHERE completed = FALSE
+  SUM(CASE WHEN completed = TRUE THEN 1 ELSE 0 END)
+  ```
 
-```javascript
-const { MSSqlDriver } = require("@cubejs-backend/mssql-driver")
-module.exports = {
-  driverFactory: ({ dataSource }) =>
-    new MSSqlDriver({ database: dataSource, trustedConnection: true })
-}
-```
+- In the same queries, a boolean dimension backed by a predicate, such as
+  `big` with the SQL `amount > 50`, works in conditions but can't be used as a
+  value: `SELECT big` and `COUNT(DISTINCT big)` aren't supported.
 
-[mssql]: https://www.microsoft.com/en-gb/sql-server/sql-server-2019
+[mssql]: https://www.microsoft.com/en-us/sql-server
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
-[ref-recipe-enable-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
-[self-preaggs-simple]: #simple

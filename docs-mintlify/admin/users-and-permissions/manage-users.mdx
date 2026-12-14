@@ -94,19 +94,14 @@ To change a user's role:
 1. Navigate to **Admin → Users** and click on the user.
 2. Select a new role from the **Role** dropdown. The change is saved right away.
 
-Alternatively, you can change a user's role directly from the user list
-using the role dropdown.
-
-<Info>
-
-Admin roles are billed at the developer rate.
-
-</Info>
+Admins are billed as [Developer seats][ref-seats].
 
 ## Deactivating and reactivating users
 
 Deactivating a user revokes their access to Cube without permanently
 removing their account. The user's active sessions are terminated immediately.
+Deactivated users aren't billed as
+[seats][ref-seats].
 
 To deactivate a user:
 
@@ -114,11 +109,7 @@ To deactivate a user:
 2. Click the actions menu for the user.
 3. Select **Deactivate**.
 
-<Warning>
-
-You cannot deactivate yourself or the last active Admin user.
-
-</Warning>
+You can't deactivate yourself or the last active admin.
 
 To reactivate a deactivated user, follow the same steps and select
 **Activate**. The user can then log in again with their existing credentials.
@@ -143,7 +134,7 @@ You cannot delete your own account. Deleting a user is irreversible.
 
 If your organization uses an identity provider such as [Okta][ref-okta] or
 [Microsoft Entra ID][ref-entra-id], you can automate user provisioning and
-deprovisioning through SCIM. See the [SSO & Identity Providers][ref-sso]
+deprovisioning through SCIM. See the [Authentication and SSO][ref-sso]
 documentation for setup instructions.
 
 Users created via SCIM — and users auto-provisioned on first SAML
@@ -160,3 +151,4 @@ configuration. The setting is shared between SAML and SCIM.
 [ref-sso]: /admin/sso
 [ref-okta]: /admin/sso/okta/scim
 [ref-entra-id]: /admin/sso/microsoft-entra-id/scim
+[ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted

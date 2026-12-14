@@ -157,6 +157,7 @@ export function hasPreAggregationsEnvVars(dataSource: string = 'default'): boole
       'CUBEJS_PRE_AGGREGATIONS_BUILDER',
       'CUBEJS_PRE_AGGREGATIONS_BACKOFF_MAX_TIME',
       'CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH',
+      'CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER',
     ]);
 
     for (const key of Object.keys(process.env)) {
@@ -348,12 +349,27 @@ const devMode = () => {
   return enabled;
 };
 
+/**
+ * Dev mode for an instance whose config may carry `devServer`. The option beats the env
+ * var, except that an explicit CUBEJS_DEV_MODE=false beats `devServer: true`: the
+ * operator pins production from outside, and a committed `cube.js` must not undo that.
+ */
+export const resolveDevMode = (devServer?: boolean): boolean => {
+  // A blank value says nothing, so it keeps `devServer: true` working as before rather than
+  // failing startup on asBoolStrict; anything else that is not true/false still fails it
+  const raw = process.env.CUBEJS_DEV_MODE;
+  if (devServer === true && raw !== undefined && raw.trim() !== '' && !devMode()) {
+    return false;
+  }
+
+  return devServer ?? devMode();
+};
+
 const variables: Record<string, (...args: any) => any> = {
   devMode,
   logLevel: () => get('CUBEJS_LOG_LEVEL').asString(),
   // Off in development mode: there the console is the log sink and runnable SQL is wanted.
-  // Callers that resolved dev mode themselves (CreateOptions.devServer beats the env var)
-  // pass it in, so the default cannot disagree with the instance it is describing
+  // Callers pass their resolved dev mode, so the default cannot disagree with the instance
   logRedaction: (resolvedDevMode?: boolean) => get('CUBEJS_LOG_REDACTION')
     .default((resolvedDevMode ?? devMode()) ? 'false' : 'true')
     .asBoolStrict(),

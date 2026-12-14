@@ -1,151 +1,266 @@
 ---
 title: SCIM provisioning with Okta
 sidebarTitle: SCIM
-description: With SCIM (System for Cross-domain Identity Management) enabled, you can automate user provisioning in Cube Cloud and keep user groups synchronized with Okta.
+description: Create, update and deactivate Cube users from Okta, and keep Cube groups in sync with your Okta groups.
 ---
 
 <Note>
 
-Available on [Enterprise plan](https://cube.dev/pricing).
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
+With SCIM provisioning, you manage who can use Cube from Okta. When you assign
+someone to the Cube app in Okta, Okta creates their Cube user. When their
+profile changes, Okta updates it. When you unassign or deactivate them, Okta
+deactivates their Cube user. Okta also pushes the groups you choose, so you can
+give their members a role in Cube.
+
 ## Prerequisites
 
-Before proceeding, ensure you have the following:
+- SAML sign-in with Okta is set up. If not, follow the [SAML guide][ref-saml]
+  first: SCIM provisioning works only while SAML is on.
+- You're an admin in Cube.
+- You can manage app integrations in Okta.
 
-- Okta SAML authentication already configured. If not, complete
-  the [SAML setup][ref-saml] first.
-- Admin permissions in Cube Cloud.
-- Admin permissions in Okta to manage application integrations.
+## Turn on SCIM provisioning in Cube
 
-## Enable SCIM provisioning in Cube Cloud
+1. Go to **Admin → Settings**.
+2. In the **SCIM provisioning** section, below the **SAML** section, turn on
+   **SCIM provisioning**. The section appears only while **Enable SAML** is on.
+3. Copy the **SCIM base URL**. Okta sends its requests there.
 
-Before configuring SCIM in Okta, you need to enable SCIM
-provisioning in Cube Cloud:
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/e47506eb-c411-4f9a-b38c-bce9aceaf84f/-/format/auto/-/quality/smart/scim-provisioning-section-light.png"
+    alt="SCIM provisioning section with the SCIM provisioning toggle turned on, the SCIM base URL with its copy button, and the Authentication note that links to API keys"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/b217641d-fcc6-46ae-a0a7-de492d48ed11/-/format/auto/-/quality/smart/scim-provisioning-section-dark.png"
+    alt="SCIM provisioning section with the SCIM provisioning toggle turned on, the SCIM base URL with its copy button, and the Authentication note that links to API keys"
+  />
+</Frame>
 
-1. In Cube, navigate to **Admin → Settings**.
-2. In the **SAML** section, enable **SCIM provisioning**.
+The SCIM base URL is your account's address followed by `/api/scim/v2`, such
+as `https://your-account.cubecloud.dev/api/scim/v2`. It's the same for every
+deployment in the account. The [SCIM API reference][ref-scim-api] lists the
+endpoints that the identity provider calls.
 
-## Generate an API key in Cube Cloud
+## Create an API key for Okta
 
-To allow Okta to communicate with Cube Cloud via SCIM, you'll need to
-create a dedicated API key:
+Okta authenticates its requests with a Cube API key. The key acts with your
+permissions, so provisioning works only while you're an active admin.
 
-1. In Cube Cloud, navigate to **Settings → API Keys**.
-2. Create a new API key. Give it a descriptive name such as **Okta SCIM**.
-3. Copy the generated key and store it securely — you'll need it in the
-   next step.
+1. Go to **Admin → API keys** and click **Create API key**.
+2. Enter a **Name** that says what uses the key, such as `okta-scim`.
+3. Leave **Deployments** and **Endpoints** on **All**. SCIM rejects a key
+   that is limited to specific deployments, or to specific endpoints that
+   leave out the SCIM ones.
+4. Click **Create**, then copy the key. Cube shows it only once.
 
-## Enable SCIM provisioning in Okta
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/5c635d15-2d8d-4ed7-ba44-1a160b72a8ed/-/format/auto/-/quality/smart/api-keys-page-light.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/f894f1bc-49c0-4b7f-9e9c-137c6201fe5a/-/format/auto/-/quality/smart/api-keys-page-dark.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+  />
+</Frame>
 
-This section assumes you already have a Cube Cloud SAML app integration
-in Okta. If you haven't created one yet, follow the
-[SAML setup guide][ref-saml] first.
+You can also create the key from the CLI or the API. Leave out
+`deploymentIds` and `allowedEndpoints`: a key without them has the **All**
+scope that SCIM needs.
 
-1. In the Okta Admin Console, go to **Applications → Applications**
-   and open your Cube Cloud application.
-2. On the **General** tab, click **Edit** in the
-   **App Settings** section.
-3. Set the **Provisioning** field to **SCIM** and click
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube api-keys create --name okta-scim
+```
+
+Copy the key from `token` in the output.
+
+</Tab>
+<Tab title="API">
+
+Send `POST /api/v1/api-keys` ([Create API key](/api-reference/api-keys/create-api-key)):
+
+```json
+{
+  "name": "okta-scim"
+}
+```
+
+The response carries the key in `token`.
+
+</Tab>
+</Tabs>
+
+See [API keys][ref-api-keys] for how keys work.
+
+## Connect Okta to Cube
+
+1. In the Okta Admin Console, go to **Applications → Applications** and open
+   your Cube app.
+2. On the **General** tab, click **Edit** in **App Settings**, set
+   **Provisioning** to **SCIM**, and click **Save**.
+3. On the **Provisioning** tab, go to **Settings → Integration** and click
+   **Edit**.
+4. Fill in the fields:
+   - **SCIM connector base URL:** the **SCIM base URL** from Cube.
+   - **Unique identifier field for users:** `userName`.
+   - **Supported provisioning actions:** **Push New Users**, **Push Profile
+     Updates** and **Push Groups**.
+   - **Authentication Mode:** **HTTP Header**. Paste the API key into
+     **Authorization**.
+5. Click **Test Connector Configuration**. Once the test passes, click
    **Save**.
 
-## Configure SCIM connection in Okta
+## Choose what Okta changes in Cube
 
-1. Navigate to the **Provisioning** tab of your Cube Cloud application.
-2. In the **Settings → Integration** section, click **Edit**.
-3. Fill in the following fields:
-   - **SCIM connector base URL** — Your Cube Cloud deployment URL with
-     `/api/scim/v2` appended. For example:
-     `https://your-deployment.cubecloud.dev/api/scim/v2`
-   - **Unique identifier field for users** — `userName`
-   - **Supported provisioning actions** — Select **Push New Users**,
-     **Push Profile Updates**, and **Push Groups**.
-   - **Authentication Mode** — Select **HTTP Header**.
-4. In the **HTTP Header** section, paste the API key you generated
-   earlier into the **Authorization** field.
-5. Click **Test Connector Configuration** to verify that Okta can
-   reach Cube Cloud. Proceed once the test is successful.
-6. Click **Save**.
+On the **Provisioning** tab, go to **Settings → To App**, click **Edit**, turn
+on the actions you want, and click **Save**:
 
-## Configure provisioning actions
+- **Create Users:** Okta creates a Cube user for each person you assign to the
+  app. New users get the [default role](#roles-for-provisioned-users).
+- **Update User Attributes:** when a person's profile changes in Okta, Okta
+  updates their name in Cube, and the [user attributes and alternate
+  username](#sync-user-attributes-and-an-alternate-username) you map.
+- **Deactivate Users:** when you unassign or deactivate a person in Okta, Okta
+  deactivates their Cube user. A deactivated user can't sign in, keeps their
+  content, and isn't billed as a [seat][ref-seats]. Assigning them again
+  reactivates the user.
 
-After saving the SCIM connection, configure which provisioning actions
-are enabled for your application:
+## Match Okta users to Cube users
 
-1. On the **Provisioning** tab, go to **Settings → To App**.
-2. Click **Edit** and enable the actions you want:
-   - **Create Users** — Automatically create users in Cube Cloud when
-     they are assigned in Okta.
-   - **Update User Attributes** — Synchronize profile changes from Okta
-     to Cube Cloud.
-   - **Deactivate Users** — Deactivate users in Cube Cloud when they are
-     unassigned or deactivated in Okta.
-3. Click **Save**.
+When Okta provisions a person who already has a Cube user, such as someone you
+invited or who signed in with SAML, Okta finds that user by email and takes it
+over. It doesn't create a second user.
+
+For this, Cube identifies each user by the `userName` that Okta sends, and it
+must be the user's email address: the same address that SAML sends in the
+`email` attribute. Okta sends the user's application username as `userName`.
+On the app's **Sign On** tab, set **Application username format** to **Email**.
+Use **Okta username** only when every user's Okta username is the same as their
+primary email, which SAML sends as `email`.
 
 ## Assign users and groups
 
-For users and groups to be provisioned in Cube Cloud, you need to assign
-them to your Cube Cloud application in Okta. This is also required for
-group memberships to be correctly synchronized — pushing a group alone
-does not assign its members to the application.
+Okta provisions only the people assigned to the app. Pushing a group doesn't
+assign its members, so assign the group too.
 
-1. In your Cube Cloud application, navigate to the **Assignments** tab.
-2. Click **Assign** and choose **Assign to Groups** (or
-   **Assign to People** for individual users).
-3. Select the groups or users you want to provision and click **Assign**,
-   then click **Done**.
+1. In your Cube app, go to the **Assignments** tab.
+2. Click **Assign**, then **Assign to Groups**, or **Assign to People** for
+   individual users.
+3. Select the groups or people, click **Assign**, then click **Done**.
 
-<Warning>
+## Push groups to Cube
 
-If users were assigned to the application before SCIM provisioning was enabled,
-Okta will show the following message in the **Assignments** tab:
-*"User was assigned this application before Provisioning was enabled and not
-provisioned in the downstream application. Click Provision User."*
+Push an Okta group to see it with its members on **Admin → Groups**, or to give
+its members a role through [Map roles by group](#roles-for-provisioned-users). See [user
+groups][ref-user-groups] for what you can do with them.
 
-To resolve this, click **Provision User** next to each affected user.
-This will trigger SCIM provisioning for them without needing to remove and
-re-add their assignment.
+1. In your Cube app, go to the **Push Groups** tab.
+2. Click **Push Groups** and find your groups by name or by rule.
+3. Select the groups and click **Save**.
 
-</Warning>
+## Roles for provisioned users
 
-## Push groups to Cube Cloud
+Users that Okta creates get the **Default role** set in the **Advanced
+settings** of the **SAML** section, which is **Viewer** unless you change it.
+SAML and SCIM share this setting. See [Choose the role of new
+users][ref-saml-default-role].
 
-To synchronize groups from Okta to Cube Cloud, you need to select which
-groups to push:
+If you set up [Map roles by group][ref-saml-map-roles-by-group], Cube also gives
+a role to each user that Okta adds to a listed group. Cube matches the name of
+the pushed group, ignoring case. Cube only adds roles this way: removing a user
+from the group in Okta keeps the role, so remove it on **Admin → Users**.
 
-1. In your Cube Cloud application, navigate to the **Push Groups** tab.
-2. Click **Push Groups** and choose how to find your groups — you can
-   search by name or rule.
-3. Select the groups you want to push to Cube Cloud and click **Save**.
+Neither setting can make a user an admin. To make someone an admin, change
+their role on **Admin → Users**.
 
-## Default role for SCIM-provisioned users
+## Sync user attributes and an alternate username
 
-Users created through SCIM receive the same default role configured for
-SAML auto-provisioning — there is no separate SCIM control. By default
-this is the **Viewer** role; to choose a different default role (including
-[custom roles][ref-custom-roles]), see
-[Default role for new users][ref-saml-default-role] on the SAML setup page.
+Okta can fill in a user's [user attributes][ref-user-attributes], such as
+their country, so you can use them in access policies without setting them by
+hand. It can also sync an alternate username, which Cube accepts as another
+way to identify the user. An
+alternate username lets a user connect through the [DAX API with
+Kerberos][ref-kerberos-scim], which sends a principal name such as
+`alice@INTERNAL.REALM` instead of their email. A user's alternate username
+appears under **User aliases** on their page in **Admin → Users** (see
+[Manage users][ref-manage-users]).
 
-The default role only applies to users created by SCIM (`POST
-/api/scim/v2/Users`). Existing users are not modified by subsequent SCIM
-profile updates.
+1. For a user attribute, go to **Admin → Attributes** in Cube, click **Create
+   user attribute**, and note its **Name**. Cube rejects an update that carries
+   an attribute it doesn't have.
 
-## Map roles by SCIM group
+   <Frame>
+     <img
+       className="block dark:hidden"
+       src="https://static.cube.dev/docs/admin/users-and-permissions/user-attributes/create-attribute-dialog-light.png"
+       alt="Create user attribute dialog with the Name, Display name, Type, Description, and Default value fields"
+     />
+     <img
+       className="hidden dark:block"
+       src="https://static.cube.dev/docs/admin/users-and-permissions/user-attributes/create-attribute-dialog-dark.png"
+       alt="Create user attribute dialog with the Name, Display name, Type, Description, and Default value fields"
+     />
+   </Frame>
 
-If you have configured [Map roles by group][ref-saml-map-roles-by-group]
-on the SAML setup page, the same mapping is applied when SCIM pushes
-group memberships from Okta — when Okta adds a user to a pushed group,
-Cube Cloud assigns the mapped role to that user. Role assignment is
-**additive**: removing a user from an Okta group does not strip the
-corresponding role; adjust the user's roles in Cube Cloud manually.
+2. In Okta, go to **Directory → Profile Editor**, open the Cube app's user
+   profile, and click **Add Attribute**.
+3. Pick the **Data type**: the attribute's type in Cube for a user attribute,
+   or `string` for the alternate username. Then set **External name** and
+   **External namespace**:
 
-No separate configuration is required on the SCIM side — once the
-mapping is defined on the SAML page, it drives both SAML SSO and SCIM
-group sync. Match is on the group **display name** Okta pushes
-(case-insensitive).
+   | What Okta syncs | External name | External namespace |
+   | --- | --- | --- |
+   | A user attribute | The attribute's **Name** in Cube, such as `country` | `urn:cube:params:1.0:UserAttribute` |
+   | The alternate username | `alternateUserName` | `urn:cube:params:1.0:UserAliases` |
+
+4. On the app's **Provisioning** tab, go to **To App**, find the new attribute
+   under the attribute mappings, and map an Okta attribute to it.
+
+Cube stores the alternate username in lowercase. It must not match another
+user's email or alternate username: Cube rejects such an update with
+`409 Conflict`.
+
+## Troubleshooting
+
+### Okta asks you to provision users assigned before SCIM
+
+People assigned to the app before you turned on provisioning aren't created in
+Cube. Okta marks them on the **Assignments** tab. Click **Provision User** next
+to each one.
+
+### The connection test fails with 403 Forbidden
+
+The error message names the cause:
+
+- SCIM provisioning or SAML is off in **Admin → Settings**. Turn them on.
+- The API key is limited to specific deployments. Create a key with **All**
+  deployments.
+- The API key is limited to specific endpoints that leave out the SCIM ones.
+  Create a key with **All** endpoints.
+- The key's owner isn't an admin, or was deactivated. Create a key as an admin.
+- SCIM isn't turned on for your account. Contact the [Cube support
+  team][ref-support].
 
 [ref-saml]: /admin/sso/okta/saml
 [ref-saml-default-role]: /admin/sso/okta/saml#default-role-for-new-users
 [ref-saml-map-roles-by-group]: /admin/sso/okta/saml#map-roles-by-group
-[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
+[ref-user-groups]: /admin/users-and-permissions/user-groups
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-manage-users]: /admin/users-and-permissions/manage-users
+[ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
+[ref-support]: /admin/account-billing/support
+[ref-scim-api]: /api-reference/scim-users/list-users

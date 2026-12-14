@@ -24,6 +24,7 @@ import {
   memoizeByObject,
   pinPreAggregationsSchema,
   releasePreAggregationsSchemaPin,
+  resolveDevMode,
   track,
   FileRepository,
   SchemaFileRepository,
@@ -210,10 +211,7 @@ export class CubejsServerCore {
   ) {
     this.coreServerVersion = version;
 
-    // Same resolution the gateway and OptsHandler do, so a `devServer: true` embedder
-    // gets the dev logger and unredacted SQL, and a `devServer: false` one gets neither
-    // from the env var alone
-    const devMode = opts.devServer ?? getEnv('devMode');
+    const devMode = resolveDevMode(opts.devServer);
 
     const logger = opts.logger || createLogger(
       !devMode,
@@ -985,8 +983,14 @@ export class CubejsServerCore {
     );
   };
 
+  protected refreshScheduler: RefreshScheduler | undefined;
+
+  // One per server: the scheduler keeps refresh group throttles and caches across passes
   protected getRefreshScheduler() {
-    return new RefreshScheduler(this);
+    if (!this.refreshScheduler) {
+      this.refreshScheduler = new RefreshScheduler(this);
+    }
+    return this.refreshScheduler;
   }
 
   /**

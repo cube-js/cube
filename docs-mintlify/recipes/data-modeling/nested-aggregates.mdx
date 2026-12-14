@@ -1,64 +1,57 @@
 ---
 title: Calculating nested aggregates
-description: Express aggregates-of-aggregates—such as a median of per-group sums—by splitting inner and outer rollups across joined cubes and subquery dimensions.
+description: Aggregate the results of another aggregation, such as the median of per-product sales in each store, with a multi-stage measure.
 ---
 
 ## Use case
 
-Sometimes, there's a need to calculate a double aggregation over a fact
-table. For example, if you have a `line_items` table that has `store_id`,
-`order_id`, and `sales` columns, you might wonder what is the median of
-_sales per product_ for each store.
-
-With an ad-hoc SQL query, this double aggregation would probably
-be expressed as follows:
+Some metrics aggregate values that are aggregates themselves. For example, you
+want the median of sales per product in each store. You sum the sales by store
+and product first, then take the median of those sums for each store. In SQL,
+that's two aggregations, one over the result of the other:
 
 ```sql
 WITH sales_per_store_product AS (
-  SELECT store_id, product_id, SUM(sales) AS sales
+  SELECT store_id, product_id, SUM(amount) AS sales
   FROM line_items
   GROUP BY 1, 2
 )
 
-SELECT store_id, PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY sales) AS sales_median
+SELECT
+  store_id,
+  PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY sales) AS median_product_sales
 FROM sales_per_store_product
 GROUP BY 1
-``` 
+```
+
+A [multi-stage measure][ref-multi-stage] runs the outer aggregation over a
+regular measure computed at a finer grain, so the median works for any
+dimensions in the query.
 
 ## Data modeling
 
-<Tip>
+The `line_items` table has a row for each sale:
 
-A single [multi-stage measure][ref-nested-multi-stage] can also express this
-aggregate, without a second cube: use `PERCENTILE_CONT` over `{sales}` in its
-`sql`, set its type to `number_agg`, and include `product_id` in its `grain`.
+| id | store_id | product_id | amount |
+|---:|---------:|-----------:|-------:|
+|  1 |        1 |          1 |     10 |
+|  2 |        1 |          1 |     20 |
+|  3 |        1 |          2 |     30 |
+|  4 |        1 |          2 |     40 |
+|  5 |        2 |          1 |     50 |
+|  6 |        2 |          1 |     60 |
+|  7 |        2 |          2 |     70 |
+|  8 |        2 |          2 |     80 |
 
-</Tip>
+Define the inner aggregate as a regular measure, `sales`. Then define the median
+as a multi-stage measure that references it:
 
-In Cube, [measures][ref-measures] are used to define aggregates. However,
-a regular measure can only contain a single aggregation, e.g., `SUM`,
-`APPROX_COUNT_DISTINCT`, or `PERCENTILE_CONT`.
+<CodeGroup>
 
-If you'd like to define a double aggregation, e.g., a median of a sum of
-values, the _outer_ aggregation would need to be defined in a separate
-[cube][ref-cube] and the _inner_ aggregation (measure) would need to be
-brought to that cube as a [subquery dimension][ref-subquery-dimension].
-Also, these cubes would need to have a join definition between them.
-
-Consider the following data model:
-
-```yaml
+```yaml title="YAML"
 cubes:
-  - name: nested_agg_sales
-    sql: |
-      SELECT 1 AS id, 1 AS store_id, 1 AS product_id, 10 AS sales UNION ALL
-      SELECT 2 AS id, 1 AS store_id, 1 AS product_id, 20 AS sales UNION ALL
-      SELECT 3 AS id, 1 AS store_id, 2 AS product_id, 30 AS sales UNION ALL
-      SELECT 4 AS id, 1 AS store_id, 2 AS product_id, 40 AS sales UNION ALL
-      SELECT 5 AS id, 2 AS store_id, 1 AS product_id, 50 AS sales UNION ALL
-      SELECT 6 AS id, 2 AS store_id, 1 AS product_id, 60 AS sales UNION ALL
-      SELECT 7 AS id, 2 AS store_id, 2 AS product_id, 70 AS sales UNION ALL
-      SELECT 8 AS id, 2 AS store_id, 2 AS product_id, 80 AS sales
+  - name: line_items
+    sql_table: line_items
 
     dimensions:
       - name: id
@@ -74,87 +67,109 @@ cubes:
         sql: product_id
         type: number
 
-      - name: store_product_id
-        sql: "CONCAT({store_id}, '-', {product_id})"
-        type: string
-
     measures:
       - name: sales
-        sql: sales
+        sql: amount
         type: sum
 
-  - name: nested_agg_stores_orders
-    sql: |
-      SELECT store_id, product_id
-      FROM (
-        SELECT 1 AS id, 1 AS store_id, 1 AS product_id, 10 AS sales UNION ALL
-        SELECT 2 AS id, 1 AS store_id, 1 AS product_id, 20 AS sales UNION ALL
-        SELECT 3 AS id, 1 AS store_id, 2 AS product_id, 30 AS sales UNION ALL
-        SELECT 4 AS id, 1 AS store_id, 2 AS product_id, 40 AS sales UNION ALL
-        SELECT 5 AS id, 2 AS store_id, 1 AS product_id, 50 AS sales UNION ALL
-        SELECT 6 AS id, 2 AS store_id, 1 AS product_id, 60 AS sales UNION ALL
-        SELECT 7 AS id, 2 AS store_id, 2 AS product_id, 70 AS sales UNION ALL
-        SELECT 8 AS id, 2 AS store_id, 2 AS product_id, 80 AS sales
-      ) AS raw
-      GROUP BY 1, 2
-
-    joins:
-      - name: nested_agg_sales
-        sql: "{nested_agg_stores_orders.store_product_id} = {nested_agg_sales.store_product_id}"
-        relationship: one_to_many
-
-    dimensions:
-      - name: store_id
-        sql: store_id
-        type: number
-
-      - name: product_id
-        sql: product_id
-        type: number
-
-      - name: store_product_id
-        sql: "CONCAT({store_id}, '-', {product_id})"
-        type: string
-        primary_key: true
-
-      - name: sales_sum
-        sql: "{nested_agg_sales.sales}"
-        type: number
-        sub_query: true
-
-    measures:
-      - name: median_sales
-        sql: "PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY {sales_sum})"
-        type: number
+      - name: median_product_sales
+        multi_stage: true
+        sql: "PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY {sales})"
+        type: number_agg
+        grain:
+          include:
+            - product_id
 ```
 
-As you can see, the sum of sales for per store and per product is defined
-in the `nested_agg_sales` cube as the `sales` measure. Then, it is brought
-to the `nested_agg_stores_orders` cube as `sales_sum` that is defined as
-a subquery dimension. Also, a join is defined between both cubes.
+```javascript title="JavaScript"
+cube(`line_items`, {
+  sql_table: `line_items`,
 
-Then, the median of sales is defined as the `median_sales` measure in the
-`nested_agg_stores_orders` cube. It’s OK to reference `sales_sum` in this
-measure because now it's a dimension; referencing a measure from another
-cube here would not work.
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    store_id: {
+      sql: `store_id`,
+      type: `number`
+    },
+
+    product_id: {
+      sql: `product_id`,
+      type: `number`
+    }
+  },
+
+  measures: {
+    sales: {
+      sql: `amount`,
+      type: `sum`
+    },
+
+    median_product_sales: {
+      multi_stage: true,
+      sql: `PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ${sales})`,
+      type: `number_agg`,
+      grain: {
+        include: [product_id]
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+Cube computes `median_product_sales` in two stages:
+
+- [`grain`][ref-grain] with `include` makes the inner stage compute `sales` by
+  the query's dimensions plus `product_id`.
+- The `number_agg` [type][ref-type] makes the outer stage run the aggregate
+  written in `sql` over the inner values, grouped by the query's dimensions. No
+  built-in type computes a median, so `sql` calls `PERCENTILE_CONT`, as in the
+  [percentiles recipe][ref-percentiles].
+
+## Query
+
+To get the median by store, send this query to the [`/v1/load`
+endpoint][ref-load] of the REST (JSON) API:
+
+```json
+{
+  "dimensions": ["line_items.store_id"],
+  "measures": ["line_items.median_product_sales"]
+}
+```
 
 ## Result
 
-Querying the `median_sales` measure would give the expected result:
+| line_items.store_id | line_items.median_product_sales |
+|--------------------:|--------------------------------:|
+|                   1 |                              50 |
+|                   2 |                             130 |
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/data-modeling/nested-aggregates/median-by-store-light.png" alt="Playground results with median_sales by store_id: 50 for store 1 and 130 for store 2" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/data-modeling/nested-aggregates/median-by-store-dark.png" alt="Playground results with median_sales by store_id: 50 for store 1 and 130 for store 2" />
-</Frame>
+{/* TODO: screenshot — Playground results of line_items.median_product_sales by line_items.store_id: 50 for store 1 and 130 for store 2 */}
 
-We can verify that it's correct by adding one more dimension to the query:
+To check the result, query `line_items.sales` by `store_id` and `product_id`:
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/data-modeling/nested-aggregates/median-by-store-product-light.png" alt="Playground results with median_sales by store_id and product_id" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/data-modeling/nested-aggregates/median-by-store-product-dark.png" alt="Playground results with median_sales by store_id and product_id" />
-</Frame>
+| line_items.store_id | line_items.product_id | line_items.sales |
+|--------------------:|----------------------:|-----------------:|
+|                   1 |                     1 |               30 |
+|                   1 |                     2 |               70 |
+|                   2 |                     1 |              110 |
+|                   2 |                     2 |              150 |
 
-[ref-measures]: /reference/data-modeling/measures
-[ref-cube]: /reference/data-modeling/cube
-[ref-subquery-dimension]: /docs/data-modeling/dimensions#subquery-dimensions
-[ref-nested-multi-stage]: /docs/data-modeling/measures#nested-aggregates
+The products of store 1 sold 30 and 70, so their median is 50. The products of
+store 2 sold 110 and 150, so their median is 130.
+
+With no dimensions in the query, the measure returns 180: the median of 140
+for product 1 and 220 for product 2, their sales across all stores.
+
+[ref-multi-stage]: /docs/data-modeling/measures#nested-aggregates
+[ref-grain]: /reference/data-modeling/measures#grain
+[ref-type]: /reference/data-modeling/measures#type
+[ref-percentiles]: /recipes/data-modeling/percentiles
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load

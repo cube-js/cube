@@ -68,8 +68,12 @@ or [GraphQL API][ref-ref-graphql-api-args] to specify the time zone for a query.
 Also, you can use the [`SQL_UTILS` context variable][ref-sql-utils] to apply the
 time zone conversion to dimensions that are not used as time dimensions in a query.
 
-Time zones affect [pre-aggregation
-matching][ref-matching-preaggs-time-dimensions].
+Cube builds a separate copy of a rollup pre-aggregation for each time zone in
+[`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]. In
+production, a query that a rollup serves fails with *No pre-aggregation
+partitions were built yet* if its time zone isn't listed there, because API
+instances don't build pre-aggregations by default. See [Matching time
+dimensions][ref-matching-preaggs-time-dimensions].
 
 In the Cube cloud platform, queries run from the interface, dashboards, and Analytics Chat
 can resolve a time zone per account, per user, or per dashboard — see
@@ -88,8 +92,8 @@ each type.
 | [Query with post-processing](#query-with-post-processing) | [SQL API][ref-sql-api] only | ❌ No |
 | [Query with pushdown](#query-with-pushdown) | [SQL API][ref-sql-api] only | ❌ No |
 | [Compare date range query](#compare-date-range-query) | [REST (JSON) API][ref-rest-api] only | ❌ No |
-| [Total query](#total-query) | [REST (JSON) API][ref-rest-api] only | ❌ No |
-| [Ungrouped query](#ungrouped-query) | [SQL API][ref-sql-api], [REST (JSON) API][ref-rest-api], [GraphQL API][ref-graphql-api] | ❌ No |
+| [Total query](#total-query) | [REST (JSON) API][ref-rest-api] only | ✅ Yes |
+| [Ungrouped query](#ungrouped-query) | [SQL API][ref-sql-api], [REST (JSON) API][ref-rest-api], [GraphQL API][ref-graphql-api] | ✅ Yes |
 
 ### Regular query
 
@@ -370,10 +374,12 @@ You can make a regular query ungrouped by using the `ungrouped` option with
 For the [SQL API][ref-sql-api], you can omit the `GROUP BY` statement from the
 SQL API query.
 
-By default, for security purposes, ungrouped queries require [primary
-keys][ref-primary-key] of all cubes involved in a query to be added as
-dimensions. You can use the [`allow_ungrouped_without_primary_key` configuration
-option][ref-conf-allow-ungrouped] to override this.
+By default, ungrouped queries don't have to include [primary
+keys][ref-primary-key]. To require the primary keys of all cubes in a query as
+dimensions, set
+[`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`][ref-env-allow-ungrouped] to
+`false` and leave the [`allow_ungrouped_without_primary_key` configuration
+option][ref-conf-allow-ungrouped] unset.
 
 Ungrouped queries have extra requirements for
 [pre-aggregation matching][ref-matching-preaggs-ungrouped].
@@ -413,7 +419,7 @@ called `count` to be defined in the cube or view. Add one to resolve this issue.
 [ref-sql-api-qpp]: /reference/core-data-apis/sql-api/query-format#query-post-processing
 [ref-sql-api-qpd]: /reference/core-data-apis/sql-api/query-format#query-pushdown
 [ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-rest-api-load]: /reference/core-data-apis/rest-api/reference#v1load
+[ref-rest-api-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-rest-api-query-format-options]: /reference/core-data-apis/rest-api/query-format#query-properties
@@ -421,6 +427,8 @@ called `count` to be defined in the cube or view. Add one to resolve this issue.
 [ref-ref-graphql-api-args]: /reference/core-data-apis/graphql-api/reference#cubequeryargs
 [ref-sql-utils]: /reference/data-modeling/context-variables#sql_utils
 [ref-matching-preaggs-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
+[ref-conf-scheduled-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
+[ref-env-allow-ungrouped]: /reference/configuration/environment-variables#cubejs_allow_ungrouped_without_primary_key
 [ref-matching-preaggs-ungrouped]: /docs/pre-aggregations/matching-pre-aggregations#matching-ungrouped-queries
 [ref-pagination-recipe]: /recipes/core-data-api/pagination
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key

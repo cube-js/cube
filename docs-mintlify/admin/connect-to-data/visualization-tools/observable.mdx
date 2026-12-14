@@ -1,187 +1,299 @@
 ---
 title: Observable
-description: Observable is a collaborative data notebook.
+description: Connect an Observable notebook to Cube to query cubes and views with SQL through the SQL API, or with JavaScript through the REST (JSON) API.
 hidden: true
 ---
 
-Here's a short video guide on how to connect Observable to Cube.
+Connect an [Observable][link-observable] notebook to Cube to query your cubes
+and views and chart the results. A SQL cell queries Cube's [SQL API][ref-sql-api]
+as it would a Postgres database. A JavaScript cell can also send queries to the
+[REST (JSON) API][ref-rest-api] with `fetch`.
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.loom.com/embed/969ddf03e90e406eb7d63ca4a77ee7c7"
-  title="Loom video"
-  frameBorder="0"
-  allowFullScreen
-/>
+This page covers notebooks on observablehq.com, and notebooks you run on your
+computer with [Observable Desktop or Notebook Kit][link-notebook-kit]. Its
+JavaScript cells use plain JavaScript, which classic notebooks, Observable's
+original format, don't run. On observablehq.com, create a notebook that isn't a
+classic one.
 
-## Connect from Cube Cloud
+## Get the credentials in Cube
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Observable** to get
-detailed instructions.
+In Cube, go to **Settings → API credentials** of your deployment. Each
+environment has its own database name and endpoint, so copy the credentials of
+the environment your notebook should query (see [Find an environment's
+endpoints][ref-env-endpoints]).
 
-## Connect from Cube Core
+The **SQL API** tab shows the host, port and database for a database connection
+in Observable.
 
-You can connect a Cube deployment to Observable using the [SQL API][ref-sql-api]
-or the [REST (JSON) API][ref-rest-api].
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
 
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to Observable.
-
-## Connecting from Observable
-
-### Connecting via SQL API
-
-Observable connects to Cube as to a Postgres database.
+The **REST API** tab shows the endpoint for `fetch`, which ends in
+`/cubejs-api/v1`.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/observable/2f0577f5.png" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
-### Querying data with SQL API
+### Query as yourself
 
-Your cubes will be exposed as tables, where both your measures and dimensions
-are columns.
+Sign in with a [personal Core Data API token][ref-personal-token] to query as
+yourself: your [groups][ref-groups] and user attributes, and the [data access
+policies][ref-dap] that use them, apply to your queries. Go to **Preferences →
+Personal Core Data API token** and click **Generate token**. Copy the token
+right away: the page shows it only once. In the database connection, use your
+Cube email as the user and the token as the password. On observablehq.com,
+your JavaScript cells send the same token in the `Authorization` header, from a
+secret (see [Query data with the REST (JSON)
+API](#query-data-with-the-rest-json-api)). The token works even when the
+deployment verifies tokens with a [JSON Web Key Set][ref-jwks].
 
-Make sure to add a database to your notebook, and select **Database query** when
-adding a new block.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+</Frame>
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/observable/83b5f0ec.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+On observablehq.com, the database connection and the secret belong to your
+workspace, so everyone in the workspace queries Cube as you from their private
+notebooks. In a workspace you share with others, use the deployment's
+credentials instead (see
+[Query with the deployment's credentials](#query-with-the-deployments-credentials)).
 
-You can write SQL in Observable that will be executed in Cube. Learn more about
-Cube SQL syntax on the [reference page][ref-sql-api].
+### Query with the deployment's credentials {#query-with-the-deployments-credentials}
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/observable/5a4705c2.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+The **SQL API** tab also shows a user and password for the deployment. Queries
+made with them run with an empty [security context][ref-security-context], with
+no groups or user attributes, so policies that grant access by group deny them
+(see [Groups and user attributes in Core Data API requests][ref-groups-recipe]).
+Only users who can [manage the deployment's secrets][ref-custom-roles] see the
+password.
 
-You can also create a visualization of the executed SQL query.
+For the REST (JSON) API, sign your own [JSON Web Token with your API
+secret][ref-jwt] to choose the security context of the notebook's queries: the
+token's payload becomes that context. Your API secret is the value of
+`CUBEJS_API_SECRET` in **Settings → Environment variables**: under **General
+variables**, click **Show variables**, then **Reveal all values** (see
+[Environment variables][ref-env-vars]). Only users who can manage the
+deployment's secrets see it.
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/observable/a61ec062.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
-### Connecting via REST (JSON) API
+For example, with Node.js and the `jsonwebtoken` package, this prints a token
+with an empty security context that expires in 7 days:
 
-For a Cube instance publicly available at a specific `HOST`, the REST (JSON) API URL
-would be `HOST/cubejs-api/v1`. Please refer to the
-[REST (JSON) API page](/reference/core-data-apis/rest-api) for details.
-
-You will also need to generate a JSON Web Token that would be used to
-authenticate requests to Cube.
-
-Please check the [Security page](/embedding/authentication/jwt#generating-json-web-tokens)
-to learn how to generate a token. We suggest generating a long-lived JWT that
-won't expire soon.
-
-### Querying data with REST (JSON) API
-
-First, add two generic **JavaScript** cells:
-
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/observable/2384bda2.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
-Next, copy Cube's REST (JSON) API URL and the Authorization token and paste them into
-their respective cells.
-
-```javascript
-cubeRestApi =
-  "https://thirsty-raccoon.aws-eu-central-1.cubecloudapp.dev/cubejs-api/v1/load";
+```bash
+npm add jsonwebtoken
+CUBEJS_API_SECRET=<api-secret> node -e \
+  'console.log(require("jsonwebtoken").sign({}, process.env.CUBEJS_API_SECRET, {expiresIn: "7d"}))'
 ```
 
-Because the Cube REST (JSON) API has the format of `HOST/cubejs-api/v1`, don't forget
-to add the `/load` endpoint to the end of the data source API.
+To apply group-based policies, put groups and user attributes in the payload's
+`cubeCloud` claim, as the [recipe][ref-groups-recipe] shows. Anyone who holds
+the token can query Cube with that access until it expires. A deployment that
+verifies tokens with a JSON Web Key Set rejects tokens signed with the API
+secret.
 
-```javascript
-cubeRestApiJwtToken =
-  "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE2NTgzMzM3OTZ9.gUOoDgo_RJka_ZANdwSw3v8GkM4ZzH9LjxrxKxkGAk0";
-```
+## Get the credentials in Cube Core
 
-Also make sure to add the token next to the Bearer part of the Authorization
-header.
+In Cube Core, the SQL API is disabled by default. Enable it and set its user
+and password as described in [SQL API configuration][ref-sql-api-config]. Your
+notebook connects to the host you run Cube on, at the port set in
+`CUBEJS_PG_SQL_PORT` (`15432` in development mode if you don't set it), with
+any string as the database name. Turn SSL off for this connection: Cube Core's
+SQL API doesn't accept SSL connections.
 
-Get your Cube query in the JSON
-[query format](/reference/core-data-apis/rest-api/query-format) ready. You can
-copy it from Cube's Playground or compose manually.
+The REST (JSON) API endpoint is `http://<host>:4000/cubejs-api/v1`. Sign its
+token with the secret in `CUBEJS_API_SECRET`, as shown above. On
+observablehq.com, the browser blocks requests to an `http://` endpoint, so
+serve Cube Core's REST (JSON) API over HTTPS, for example behind a reverse
+proxy that terminates TLS.
 
-Paste the JSON query in another JavaScript cell as an object literal and give it
-a name, I chose `jsonBody` for simplicity. Make sure to add a `query` parameter
-for your JSON query.
+## Create the connection in Observable
 
-```javascript
-jsonQuery = {
-  query: {
-    measures: ["orders.count"],
-    timeDimensions: [
-      {
-        dimension: "orders.created_at",
-        granularity: "month"
-      }
-    ],
-    order: {
-      "orders.created_at": "asc"
-    }
+### On observablehq.com
+
+You configure database connections in your workspace settings, which are in
+Observable's previous interface at [old.observablehq.com][link-old-observable]:
+
+1. Go to **Settings → Databases** of your workspace and click **New database**.
+2. Choose **PostgreSQL** as the type and give the connection a name, such as
+   `cube`. Your SQL cells select the database by this name.
+3. Enter the host, port, user, password and database from Cube. Check
+   **Require SSL/TLS** for Cube, and leave it unchecked for Cube Core.
+4. Save the connection. Observable tests it when you save it.
+
+Only private notebooks in your workspace can query the database: sharing or
+publishing a notebook revokes its access (see [Observable's database
+docs][link-observable-databases]).
+
+### In Observable Desktop and Notebook Kit
+
+Add the connection to `.observable/databases.json` in the folder that holds your
+notebooks, creating the file if it doesn't exist. Set `ssl` to `true` for Cube,
+as below, and to `false` for Cube Core.
+
+```json title=".observable/databases.json"
+{
+  "cube": {
+    "type": "postgres",
+    "host": "<host>",
+    "port": <port>,
+    "database": "<database>",
+    "username": "<user>",
+    "password": "<password>",
+    "ssl": true
   }
 }
 ```
 
-Next, create another JavaScript cell with a POST request. Paste this POST
-request in the cell. Don't forget to put the `jsonBody` object inside the
-`JSON.stringify` call.
+Keep the `.observable` folder out of version control, because this file holds
+the password. Observable Desktop comes with the Postgres driver. With Notebook
+Kit, install it next to Notebook Kit:
 
-```javascript
-orders_over_time = fetch(cubeRestApi, {
-  method: "POST",
-  headers: {
-    Authorization: cubeRestApiJwtToken,
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify(jsonQuery),
-})
-  .then((response) => response.json())
-  .then((json) => json.data);
+```bash
+npm add @observablehq/notebook-kit postgres
 ```
 
-Next, click the play button on the top right of the cell.
+## Query data with SQL
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/observable/60eb940c.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+Cubes and views appear as tables, and their measures and dimensions as columns.
+Wrap a measure in `MEASURE()` to aggregate it; see [query
+format][ref-sql-query-format] for the SQL that Cube accepts.
 
-You can also create a visualization of the executed REST (JSON) API request.
+Add a SQL cell, set its **database** to the connection name, `cube`, and set its
+**output** to a name for the result, such as `ordersByStatus`. In a Notebook
+Kit file, these are the `database` and `output` attributes of the cell's
+`<script type="application/sql">` element. This query counts orders by status;
+replace the `orders` cube and its members with your own:
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/observable/2f414e15.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+```sql
+SELECT status, MEASURE(count) AS orders_count
+FROM orders
+GROUP BY status
+```
 
+To chart the result, use the output in a JavaScript cell. The Postgres driver
+returns counts as strings, so convert them with `Number()`:
+
+```javascript
+Plot.barY(ordersByStatus, {x: "status", y: (d) => Number(d.orders_count)}).plot()
+```
+
+Observable Desktop and Notebook Kit cache each result in `.observable/cache`.
+To get fresh data from Cube, re-run the cell in Desktop. With Notebook Kit,
+delete the cell's file in `.observable/cache`, which starts with the database
+name.
+
+## Query data with the REST (JSON) API
+
+A JavaScript cell can send a query in the JSON [query format][ref-rest-query-format]
+to the [`/v1/load` endpoint][ref-rest-load]. Use it when you'd rather build
+queries as JavaScript objects than write SQL.
+
+On observablehq.com, keep the token in a secret, not in a cell. In your
+workspace settings on [old.observablehq.com][link-old-observable], go to
+**Settings → Secrets** and add a secret named `CUBE_API_TOKEN` with the token
+as its value. Only private notebooks can read secrets, and Observable asks for
+your permission the first time a notebook reads one (see [Observable's secrets
+docs][link-observable-secrets]).
+
+Add the endpoint and the token to a cell. Use the endpoint from the **REST
+API** tab, or Cube Core's endpoint (see [Get the credentials in Cube
+Core](#get-the-credentials-in-cube-core)):
+
+```javascript
+const cubeApiUrl = "<endpoint>";
+const cubeApiToken = Secret("CUBE_API_TOKEN");
+```
+
+Observable Desktop and Notebook Kit have no secrets, so put the token in the
+cell instead: `const cubeApiToken = "<token>";`. The token is then part of the
+notebook file and of any site you build from it. Use a JSON Web Token that
+expires soon, not your personal Core Data API token, which lasts 365 days. On a
+deployment that verifies tokens with a JSON Web Key Set, use a short-lived token
+from your identity provider. If you can't see the API secret, create a token
+that lasts up to an hour with the Cube CLI, using the deployment and environment
+IDs (see [Query an environment from a script][ref-env-token]):
+
+```bash
+cube environments create-token <deployment-id> <environment-id> \
+  --security-context '{}' --expires-in 3600
+```
+
+With `'{}'`, the token has no security context, so policies that grant access
+by group deny its queries. If you're an admin or a developer, or a [custom
+role][ref-custom-roles] lets you edit the deployment, pass the context the
+notebook's queries need instead. Otherwise, Cube issues the token without one.
+
+Add a function that sends a query and returns its rows. When a query takes
+long, `/v1/load` holds the request for a while and then responds with
+[`Continue wait`][ref-continue-wait] instead of the data. The function then
+sends the same query again, until the result is ready:
+
+```javascript
+async function loadFromCube(query) {
+  while (true) {
+    const response = await fetch(`${cubeApiUrl}/load`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${cubeApiToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({query})
+    });
+    const json = await response.json();
+    if (json.error === "Continue wait") continue;
+    if (json.error) throw new Error(json.error);
+    return json.data;
+  }
+}
+```
+
+Then query Cube from another cell. This query counts orders by month; replace
+the members with your own:
+
+```javascript
+const ordersByMonth = await loadFromCube({
+  measures: ["orders.count"],
+  timeDimensions: [{dimension: "orders.created_at", granularity: "month"}],
+  order: {"orders.created_at": "asc"}
+});
+```
+
+Each row has a key per member, such as `orders.created_at.month` and
+`orders.count`. Measure values usually arrive as strings, so convert them with
+`Number()` to chart them:
+
+```javascript
+Plot.lineY(ordersByMonth, {
+  x: (d) => new Date(d["orders.created_at.month"]),
+  y: (d) => Number(d["orders.count"])
+}).plot()
+```
+
+[link-observable]: https://observablehq.com
+[link-old-observable]: https://old.observablehq.com
+[link-notebook-kit]: https://observablehq.com/notebook-kit/
+[link-observable-databases]: https://observablehq.com/documentation/data/databases/overview
+[link-observable-secrets]: https://observablehq.com/documentation/security/secrets
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#cube-core
+[ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
 [ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
+[ref-env-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-env-token]: /admin/deployment/environments#query-an-environment-from-a-script
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-env-vars]: /admin/deployment#environment-variables
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
+[ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-groups-recipe]: /recipes/core-data-api/cloud-groups-and-user-attributes
+[ref-groups]: /admin/users-and-permissions/user-groups
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-security-context]: /docs/data-modeling/access-control/context

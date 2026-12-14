@@ -1,120 +1,209 @@
 ---
 title: Budibase
-description: Budibase is a low-code app-building platform that helps developers create responsive web applications with access methods to databases, APIs, and much more.
+description: Connect Budibase to Cube to build internal apps and charts on your cubes and views through the SQL API or the REST (JSON) API.
 hidden: true
 ---
 
-Here's a short video guide on how to connect Budibase to Cube.
+Connect [Budibase](https://budibase.com/) to Cube to build internal apps and
+charts on your cubes and views. Budibase can query Cube in two ways:
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.loom.com/embed/c83e665fa1c947d89f3e304e5b5b81b4"
-  title="Loom video"
-  frameBorder="0"
-  allowFullScreen
-/>
+- through the [SQL API][ref-sql-api], as a PostgreSQL data source, with SQL
+  queries: see [Query Cube with SQL](#query-cube-with-sql).
+- through the [REST (JSON) API][ref-rest-api], as a REST API connection, with
+  queries in the [JSON query format][ref-rest-query-format]: see [Query Cube
+  with JSON queries](#query-cube-with-json-queries).
 
-## Connect from Cube Cloud
+The SQL path takes fewer steps: Budibase reads the rows as Cube returns them,
+with no transformer. Either way, you [chart the result](#chart-the-result) the
+same way.
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Budibase** to get
-detailed instructions.
+## Connect from Cube
+
+Budibase connects to Cube with your [personal Core Data API
+token][ref-personal-token], and the same token works with both APIs. Budibase
+runs every query with your token, so every user of your Budibase app sees what
+you can see in Cube: your [groups][ref-groups], [user
+attributes][ref-user-attributes] and [data access policies][ref-dap] apply.
+
+1. Go to **Preferences → Personal Core Data API token** and click **Generate
+   token**. Copy the token right away: the page shows it only once.
+2. Under **Connection instructions**, select the deployment you want Budibase
+   to query.
+   - **SQL API connection** shows the host, port, database and user name (your
+     Cube email).
+   - **REST API connection** shows a sample request. The URL before
+     `/cubejs-api/v1/meta` is your deployment URL.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+</Frame>
+
+The token expires after 365 days. When you regenerate it, the old token stops
+working at once, so paste the new one into the Budibase data source and
+connection that use it.
 
 ## Connect from Cube Core
 
-You can connect a Cube deployment to Budibase using the [REST (JSON) API](/reference/core-data-apis/rest-api).
+- **SQL API:** it's off by default. Turn it on and set its credentials with
+  `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and `CUBEJS_SQL_PASSWORD` (see [SQL API
+  configuration][ref-sql-api-config]).
+- **REST (JSON) API:** authenticate with a [JSON Web Token][ref-jwt-generate]
+  signed with `CUBEJS_API_SECRET`. Give it an expiry long enough for Budibase
+  to keep querying.
 
-For a Cube instance publicly available at a specific `HOST`, the REST (JSON) API URL
-would be `HOST/cubejs-api/v1`. Please refer to the
-[REST (JSON) API page](/reference/core-data-apis/rest-api) for details.
+Budibase Cloud connects from [Budibase's IP addresses][link-budibase-ips].
+Allow them to reach the host where Cube runs, for example in your firewall.
 
-You will also need to generate a JSON Web Token that would be used to
-authenticate requests to Cube.
+## Query Cube with SQL
 
-Please check the [Security page](/embedding/authentication/jwt#generating-json-web-tokens)
-to learn how to generate a token. We suggest generating a long-lived JWT that
-won't expire soon.
+In the SQL API, each cube and view is a table, and its measures and dimensions
+are columns (see the [SQL query format][ref-sql-query-format]).
 
-## Connecting from Budibase
+### Add the PostgreSQL data source in Budibase
 
-### Create a new data source
+1. In Budibase, open **Data**, click **+** to add a source, and choose
+   **PostgreSQL**.
+2. Fill in the connection settings:
 
-Create a new "REST API" data source in Budibase.
+   | Budibase | Cube | Cube Core |
+   | --- | --- | --- |
+   | **Host** | Host from **SQL API connection** | Host where Cube runs |
+   | **Port** | Port from **SQL API connection** | `CUBEJS_PG_SQL_PORT` |
+   | **Database** | Database from **SQL API connection** | Any name, such as `cube` |
+   | **User** | Your Cube email | `CUBEJS_SQL_USER` |
+   | **Password** | Your personal Core Data API token | `CUBEJS_SQL_PASSWORD` |
+   | **Schema** | `public` | `public` |
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/budibase/381542a0.png" />
-</Frame>
+3. Set the **Ssl** toggle. On Cube, turn it on. On Cube Core, leave it off: the
+   Cube Core SQL API doesn't accept TLS connections.
+4. Click **Connect**. When Budibase offers to fetch tables, click **Skip**. A
+   fetched table returns the rows of a cube or view without aggregating its
+   measures, so read from Cube with a query instead.
 
-Next, add a "Authorization" header for the REST (JSON) API. Copy and paste Cube's
-Authorization token.
+### Write a SQL query
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/budibase/30f74134.png" />
-</Frame>
+1. Open the data source and click **Create new query**.
+2. Enter a **Name**, such as `OrdersByMonth`, and keep **Function** set to
+   **Read**, so that a Data Provider can use the query.
+3. Write the query. Wrap each measure in `MEASURE()`, group by the dimensions,
+   and cast each measure to a number:
 
-### Add a query
+   ```sql
+   SELECT
+     DATE_TRUNC('month', created_at) AS month,
+     CAST(MEASURE(count) AS DOUBLE PRECISION) AS orders
+   FROM orders
+   GROUP BY 1
+   ORDER BY 1
+   ```
 
-Click "+ Add Query".
+   Without the cast, Budibase receives `bigint` and `numeric` values, such as
+   counts, as text, and a chart's **Data columns** take only numbers.
 
-Copy and paste the Cube REST (JSON) API, including the `/load` path, in the API field.
-Make sure to select "POST" as the request.
+4. Click **Run query** to see the result, then click **Save**.
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/budibase/55fbd232.png" />
-</Frame>
+## Query Cube with JSON queries
 
-Get your Cube query in the JSON
-[query format](/reference/core-data-apis/rest-api/query-format) ready. You can
-copy it from Cube's Playground or compose manually.
+With the REST (JSON) API, Budibase sends a JSON query to the
+[`/v1/load`][ref-load] endpoint.
 
-Paste the JSON query in the **Body** as "raw(JSON)". Make sure to add a `query`
-parameter for your JSON query.
+### Create the REST API connection in Budibase
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/budibase/5d937df8.png" />
-</Frame>
+1. In Budibase, go to **Workspace Settings → Connections → APIs**, click **Add
+   connection**, and choose **Create custom**. Enter a **Display name**.
+2. On the **Credentials** tab, set **Base URL** to your deployment URL followed
+   by `/cubejs-api/v1`, for example
+   `https://example.cubecloudapp.dev/cubejs-api/v1`. On Cube Core, use
+   `http://<cube-host>:4000/cubejs-api/v1`. Leave off the trailing slash:
+   Budibase adds one before each query's path.
+3. On the **Authentication** tab, click **Add authentication** and set **Type**
+   to **Bearer Token**. Enter a **Name**, and paste your personal Core Data API
+   token in **Token**. On Cube Core, paste the JSON Web Token.
+4. Click **Save**.
 
-Edit the **Transform** to return the data of the request.
+### Write a JSON query
 
-```javascript
-return data.data;
-```
+1. In the connection's settings, click **Open in API Editor**. Select the
+   connection and its authentication, and enter a name, such as
+   `OrdersByMonth`.
+2. Set the method to **POST**, and enter `load` as the path.
+3. On the **Body** tab, select **raw (JSON)**. Put your query object under a
+   `query` key:
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/budibase/cda3e40a.png" />
-</Frame>
+   ```json
+   {
+     "query": {
+       "measures": ["orders.count"],
+       "timeDimensions": [
+         {
+           "dimension": "orders.created_at",
+           "granularity": "month"
+         }
+       ],
+       "order": {
+         "orders.created_at": "asc"
+       }
+     }
+   }
+   ```
 
-You can also give the query a name. In this sample it's called `OrdersByMonth`.
+4. On the **Transformer** tab, return the rows. In a transformer, `data` is the
+   response body, and Cube puts the rows under its own `data` key. Each row's
+   keys are member names, with the granularity added to a time dimension, such
+   as `orders.created_at.month`. Cube returns measures as strings, so convert
+   each one to a number, and give each column a short name. When Cube returns
+   an `error` instead of rows, throw it, so that the query fails with Cube's
+   message:
 
-Lastly, click the "save" button and hit "send" to test the API and get a
-response back.
+   ```javascript
+   if (data.error) {
+     throw new Error(data.error);
+   }
+   return data.data.map((row) => ({
+     month: row["orders.created_at.month"],
+     orders: Number(row["orders.count"]),
+   }));
+   ```
 
-### Create a data provider
+5. Click **Send** to see the result, then click **Save**.
 
-Move to the **Design** section and open the **Components**.
+## Chart the result
 
-First, add a Data Provider. Select the query from above. In this sample it's
-called `OrdersByMonth`.
+Both queries above return a `month` column and a numeric `orders` column.
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/budibase/a882ca72.png" />
-</Frame>
+1. On a screen, add a **Data Provider**, and set its **Data** to the query,
+   such as `OrdersByMonth`.
 
-### Display the data
+   <Frame>
+     <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/budibase/a882ca72.png" alt="Budibase Data Provider settings with the OrdersByMonth query selected under Queries in the Data dropdown" />
+   </Frame>
 
-Add a chart into the data provider. Next, configure the data provider for the
-chart. Make sure it's set to the data provider you just created.
+2. Add a **Line Chart** or a **Bar Chart**, and set its **Provider** to the
+   Data Provider.
+3. Set **Label column** to `month` and **Data columns** to `orders`.
 
-Then, you set the "label column" and "data columns". In this sample you can set
-`Orders.createdAt` as the label column and `Orders.count` as the data columns.
+## Troubleshooting
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/budibase/2f0ef897.png" />
-</Frame>
+### A JSON query fails with `Continue wait`
 
-You'll see a nicely rendered chart show up.
+The query ran longer than the [`Continue wait`][ref-continue-wait] interval.
+Cube keeps running it and returns the rows once it finishes, so send the query
+again. To avoid the wait, speed the query up with a
+[pre-aggregation][ref-pre-aggregations].
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/budibase/ee32dd7c.png" />
-</Frame>
+
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
+[ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-jwt-generate]: /embedding/authentication/jwt#generating-json-web-tokens
+[ref-groups]: /admin/users-and-permissions/user-groups
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
+[link-budibase-ips]: https://docs.budibase.com/docs/external-data-sources

@@ -303,6 +303,13 @@ its own `join_path`, e.g., `subscriptions.purchase_calendar` and
 `subscriptions.cancellation_calendar`, and a `prefix` to tell them apart. See
 [using join aliases in views][ref-join-alias-views] for an example.
 
+To count purchases and cancellations side by side by one date, include
+`subscriptions` in the view once per role and map a [shared view
+dimension][ref-view-shared] to the calendar date of each role. See [one fact in
+several roles][ref-multi-fact-roles]. The shared view dimension doesn't keep
+granularities defined with `sql`, so a query by `month` gets Gregorian months;
+see [Limitations](#limitations).
+
 ## Granularities {#overriding-granularities}
 
 Cube computes the default [granularities][ref-granularities], such as `week`,
@@ -480,6 +487,9 @@ measures][ref-matching-time-shift].
 - Cube doesn't check that a join to a calendar cube uses its primary key. Through a
   join on another dimension, time-shift measures don't follow the calendar, with no
   error.
+- Granularities defined with `sql`, such as the fiscal `month` above, don't carry
+  over to a [shared view dimension][ref-view-shared]: a query that groups it by
+  `month` gets Gregorian months, with no error.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
@@ -495,3 +505,5 @@ measures][ref-matching-time-shift].
 [ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-join-alias-views]: /reference/data-modeling/joins#using-join-aliases-in-views
 [ref-views]: /reference/data-modeling/view
+[ref-view-shared]: /reference/data-modeling/view#shared
+[ref-multi-fact-roles]: /docs/data-modeling/multi-fact-views#one-fact-in-several-roles

@@ -1,13 +1,12 @@
 ---
 title: Pre-Aggregations
-description: Monitor pre-aggregation builds, partitions, and refresh history from the Cube Cloud Pre-Aggregations console.
+description: Check that pre-aggregations are built and used by queries, rebuild their partitions, and find out why a build failed.
 ---
 
-The Pre-Aggregations page in Cube Cloud allows you to inspect all
-[pre-aggregations][ref-caching-gs-preaggs] in your deployment at a glance. You
-can see which pre-aggregations are accelerating queries, if they are [being
-refreshed][ref-caching-using-preaggs-refresh], along with the last 24 hours of
-build history.
+The **Pre-Aggregations** page lists the [pre-aggregations][ref-caching-gs-preaggs]
+of a deployment and their builds. Use it to check that pre-aggregations are built
+and kept fresh, to see which queries they accelerate, to rebuild them after your
+data changes, and to read the error of a failed build.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
@@ -22,69 +21,107 @@ role][ref-custom-roles-deployment-permissions] (Enterprise plan) with
 read-only: **Build all**, **Build N selected**, and the controls that cancel
 queued or running builds are hidden.
 
-## Exploring pre-aggregations
+## Check which pre-aggregations are built {#pre-aggregations}
 
-You can switch between [pre-aggregations](#pre-aggregations) and
-[build history](#build-history) by switching between the 
-​**Pre-Aggregations** and **Build history** tabs.
+The **Pre-Aggregations** tab lists every pre-aggregation in the data model. For
+each one, you can see:
 
-## Pre-aggregations
+- **Status:** a green tick when every partition is built, and a gray dot while
+  some partitions aren't built yet.
+- **Last started at** and **Duration:** when the last successful build started,
+  and how long it took.
+- **Partition size:** the size of the last built partition.
+- **Partitions:** how many partitions are built, out of how many the
+  pre-aggregation has.
 
-The **Pre-Aggregations** tab shows a list of all configured
-[pre-aggregations][ref-caching-gs-preaggs] for the deployment, and is useful for
-quickly checking details such as when the last build occurred, how long the
-build took to complete, the total size of the pre-aggregated data, and how many
-partitions the data is split across. To see more information about a specific
-pre-aggregation, click on it.
+An icon next to a pre-aggregation's name flags something to act on. Hover over it
+to read the details:
+
+- One or more partitions failed to build. Find the error in [Build
+  History](#build-history).
+- The pre-aggregation won't be used by any query. See [Unused
+  pre-aggregations][ref-unused-preaggs].
+- The pre-aggregation is stored in the source database rather than in Cube
+  Store. See [Pre-aggregations storage][ref-preaggs-storage].
+- The build downloaded more than 100,000 rows. Use an [export
+  bucket][ref-export-bucket] to build it faster.
+
+If your data model depends on the [security context][ref-security-context], as
+with [multitenancy][ref-multitenancy-preaggs], pick a security context in the
+page header. The list shows the pre-aggregations for that context.
+
+When queries come in for time zones that the deployment doesn't build
+pre-aggregations for, a warning at the top of the tab lists them. Add them to
+[`scheduled_refresh_time_zones`][ref-config-sched-refresh-tz] so those queries
+can use pre-aggregations too.
+
+To see more about a pre-aggregation, click its name.
+
+## Inspect a pre-aggregation
+
+The top of a pre-aggregation's page shows how it's refreshed:
+
+- its [refresh key][ref-model-ref-preaggs-refresh-key], with how long the
+  refresh key query took the last time it ran;
+- its [incremental refresh][ref-model-ref-preaggs-incremental] window, or **No
+  incremental updates**;
+- whether **Automated refreshes** are on, set with
+  [`scheduled_refresh`][ref-model-ref-preaggs-scheduled-refresh]. In staging
+  and development environments, automated refreshes don't run.
+
+If the deployment builds pre-aggregations for more than one [time
+zone][ref-config-sched-refresh-tz], pick one with **Timezone** in the header.
+The **Partitions** and **Preview** tabs then show the partitions built for that
+time zone.
+
+A [rollup join][ref-model-ref-preaggs-rollup-join] pre-aggregation is built from
+other pre-aggregations, so its page has only the **Definition** tab.
 
 ### Partitions
 
-The **Partitions** tab shows all partitions (as specified by
-[`partitionGranularity`][ref-model-ref-preaggs-partition-granularity]) of the
-pre-aggregation. In the example below, the pre-aggregation has a single
-partition:
+The **Partitions** tab lists the partitions of the pre-aggregation, as set by
+[`partition_granularity`][ref-model-ref-preaggs-partition-granularity], and the
+build range they cover. A pre-aggregation with no partition granularity has a
+single partition:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64bc4571-3e9f-4854-a5b9-d345f5de1702/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f51281d0-6488-4030-bf21-dee484d168fe/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
 </Frame>
 
-Pre-aggregations with multiple partitions show a list of all partitions, which
-is helpful for checking pre-aggregation partition build times and sizes:
+Partitions of one pre-aggregation usually build in similar time and come out a
+similar size. When one takes much longer than the others, [open
+it](#inspect-a-partition) to check its builds and SQL:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-multiple-light.png" alt="Partitions tab of a pre-aggregation partitioned by year, with each partition build time and size" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-multiple-dark.png" alt="Partitions tab of a pre-aggregation partitioned by year, with each partition build time and size" />
 </Frame>
 
-Ideally partitions should be of a similar size and build time. If a partition is
-taking significantly longer to build than others, it may be worth investigating
-why.
+The icon on the left of a partition shows whether queries can use it: a green
+tick means a built version of the partition exists, and a gray dot means it
+doesn't. A label next to the name
+shows the latest build:
 
-If the pre-aggregation requires rebuilding (usually due to the underlying data
-changing in a significant way), clicking **Build all** rebuilds **all**
-partitions of the pre-aggregation.
+- **Queued...** and **Processing...**: a build is waiting or running. To cancel
+  it, click the cancel icon at the end of the row.
+- **Failed**: the latest build failed and produced no new version. If the
+  partition also has a green tick, queries keep using its previous build. To
+  read the error, open the failed build from the partition's page or from
+  [Build History](#build-history).
+- **No longer reporting**: the build has sent no update for 10 minutes. It may
+  still be running, or it may have stopped. To start over, cancel it and
+  rebuild the partition.
 
-You can also choose to rebuild **specific** partitions by selecting them and
-then clicking the **Build N selected** button:
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/21a39e1b-ca56-4790-864f-adcc4a072d02/-/format/auto/-/quality/smart/build-selected-light.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f561d1a7-3902-48c2-8623-a20fc8a7ab59/-/format/auto/-/quality/smart/build-selected-dark.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
-</Frame>
-
-Builds started from a staging or development environment land in the same
-pre-aggregations schema as production. Production never serves tables built
-for a pre-aggregation that the branch changed, but the build can remove older
-unused production tables. See
-[Deployment environments → Pre-aggregations][ref-environments-preaggs] before
-building large pre-aggregations from a branch.
+In staging and development environments, partitions aren't listed until you
+click **Fetch partitions**, because listing them sends queries to your data
+source. In production, the refresh worker keeps the list up to date.
 
 ### Definition
 
-The **Definition** tab shows how the [pre-aggregation is defined in the
-data model][ref-model-ref-preaggs] without having to switch to the **Data
-Model** page:
+The **Definition** tab shows the pre-aggregation's [definition][ref-model-ref-preaggs]
+as Cube compiled it, with the members it includes. You can check it and copy it
+without opening the data model:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/definition-light.png" alt="Definition tab of a pre-aggregation showing its definition as JSON" />
@@ -93,68 +130,162 @@ Model** page:
 
 ### Preview
 
-To see a sample of the data contained in the pre-aggregation, click the 
-​**Preview** tab:
+The **Preview** tab shows up to 1,000 rows of one built partition, so you can
+check that the pre-aggregation holds the data you expect. To preview another
+partition, pick it with **Select partition**:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/preview-light.png" alt="Preview tab of a pre-aggregation showing sample rows of pre-aggregated data" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/preview-dark.png" alt="Preview tab of a pre-aggregation showing sample rows of pre-aggregated data" />
 </Frame>
 
-This can be used to verify that the data within the pre-aggregation is being
-built correctly.
+### Used by
 
-### Used By
-
-The **Used by** tab shows recent queries that used this pre-aggregation
-for acceleration:
+The **Used by** tab lists the queries that this pre-aggregation accelerated, with
+their duration and time. Use it to check that the queries you built it for
+actually use it. Pick a time range of up to the last 24 hours, and click a query
+to open it in [Query History][ref-query-history-api]:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c1a92875-1104-479e-b83b-1f88dd0f6243/-/format/auto/-/quality/smart/used-by-v2-light.png" alt="Used by tab of a pre-aggregation listing recent queries that it accelerated" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b3abef30-b630-4ad3-a12d-e4640425f862/-/format/auto/-/quality/smart/used-by-v2-dark.png" alt="Used by tab of a pre-aggregation listing recent queries that it accelerated" />
 </Frame>
 
-This is especially useful for checking that the pre-aggregation is being used as
-expected by queries sent to the deployment.
-
 ### Indexes
 
-[Indexes][ref-model-ref-preaggs-index] significantly improve the performance of
-configured pre-aggregations. The **Indexes** tab displays any configured
-indexes for this pre-aggregation:
+The **Indexes** tab lists the pre-aggregation's [indexes][ref-model-ref-preaggs-index]
+and their columns. Use it to check that the indexes your queries filter or group
+by are there:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f17d7ff7-66f4-4ccf-84e1-da1887cceb33/-/format/auto/-/quality/smart/indexes-light.png" alt="Indexes tab of a pre-aggregation listing an index and its columns" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/058b4886-e08b-44a7-a605-e5c37ba4fdaa/-/format/auto/-/quality/smart/indexes-dark.png" alt="Indexes tab of a pre-aggregation listing an index and its columns" />
 </Frame>
 
-## Build History
+## Rebuild partitions
 
-The **Build history** tab shows the last 24 hours of build history for
-all pre-aggregations in the deployment. From here, you can see if a
-pre-aggregation build succeeded (or failed), how the build was triggered, when
-the build started, and how long it took to complete.
+Rebuild a pre-aggregation when its source data changed and you don't want to
+wait for the refresh key to pick up the change. On the pre-aggregation's
+[**Partitions**](#partitions) tab, click **Build all** to rebuild every
+partition. On a narrow screen, **Build all** is in the **More actions**
+menu of the page header. In staging and development environments, click
+**Fetch partitions** first: **Build all** appears once the partitions are
+listed.
+
+To rebuild only some partitions, select their checkboxes. The button then
+becomes **Build N selected**:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/21a39e1b-ca56-4790-864f-adcc4a072d02/-/format/auto/-/quality/smart/build-selected-light.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f561d1a7-3902-48c2-8623-a20fc8a7ab59/-/format/auto/-/quality/smart/build-selected-dark.png" alt="Partitions tab with three partitions selected and the Build 3 selected button" />
+</Frame>
+
+While a production deployment isn't running, building is disabled: resume the
+deployment first.
+
+Builds started from a staging or development environment land in the same
+pre-aggregations schema as production. Production never serves tables built
+for a pre-aggregation that the branch changed, but the build can remove older
+unused production tables. See
+[Deployment environments → Pre-aggregations][ref-environments-preaggs] before
+building large pre-aggregations from a branch.
+
+## Inspect a partition
+
+Click a partition's name on the **Partitions** tab to open its page. The page
+has three tabs:
+
+- **Builds** lists the builds of this partition. Pick a time range of up to the
+  last 24 hours, and click a build to see its [details](#read-a-builds-details).
+- **SQL** shows the SQL query that builds the partition, to copy and run against
+  your data source when a build fails or returns unexpected data.
+- **Preview** shows up to 1,000 rows of the partition.
+
+{/* TODO: screenshot — Partition page with the Builds, SQL and Preview tabs and the time range picker */}
+
+## Review build history {#build-history}
+
+The **Build History** tab lists the builds of all pre-aggregations in the
+deployment, newest first. Use it to see which builds failed, what started them,
+and how long they took:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-light.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-dark.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
 </Frame>
 
-To see more information about a specific build, click on it:
+To narrow the list:
+
+- Pick a pre-aggregation in **Filter by pre-aggregation**.
+- Pick a time range with the time range picker. It shows a live feed of the
+  last 24 hours by default. You can go back as far as your deployment's [Query
+  History tier][ref-query-history-tiers] keeps data.
+- Choose how many builds to show per page, from 25 to 250, at the bottom of the
+  list.
+
+Each build shows its status (**success**, **failed**, **cancelled**, **queued**,
+**processing**, or **No longer reporting**), the partition it built, and what
+triggered it:
+
+- **Refresh Worker:** the refresh worker started it on schedule.
+- **API Instance:** an API instance started it, for example for a query that
+  needed a partition that wasn't built yet.
+- **From UI by** and the user: someone started it with **Build all** or **Build
+  N selected**.
+
+To cancel a queued or running build, click the cancel icon at the end of its
+row.
+
+### Read a build's details
+
+Click a build to open its details:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-details-light.png" alt="Build details page with the build status, trigger, table name, partition size and build steps" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-details-dark.png" alt="Build details page with the build status, trigger, table name, partition size and build steps" />
 </Frame>
 
-To keep build history beyond 24 hours or to alert on failed builds, use
-[pre-aggregation builds export][ref-pre-aggregation-builds-export].
+A failed build shows its **Build error**, the message your data source or Cube
+Store returned.
+
+{/* TODO: screenshot — details of a failed build with the Build error */}
+
+The details also show:
+
+- **Block time:** how long the Cube Store workers that processed the build were
+  blocked in total.
+- **Export bucket:** whether the build went through an [export
+  bucket][ref-export-bucket].
+- **Table name:** the table in pre-aggregation storage that holds this version
+  of the partition.
+- **Last processed:** for BigQuery and Athena, how much data the build
+  processed.
+- **Invalidation keys:** the refresh key values that this build was made for.
+- **Build steps:** each step of the build with its time, to find which step was
+  slow or failed.
+
+To get an email when pre-aggregation builds start failing, set up a
+**Pre-aggregation build failures** [alert][ref-alerts]. To keep build history in
+your own monitoring tools, use [pre-aggregation builds
+export][ref-pre-aggregation-builds-export].
 
 [ref-caching-gs-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations
-[ref-caching-using-preaggs-refresh]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-model-ref-preaggs]: /reference/data-modeling/pre-aggregations
 [ref-model-ref-preaggs-index]: /reference/data-modeling/pre-aggregations#indexes
 [ref-model-ref-preaggs-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-model-ref-preaggs-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
+[ref-model-ref-preaggs-incremental]: /reference/data-modeling/pre-aggregations#incremental
+[ref-model-ref-preaggs-scheduled-refresh]: /reference/data-modeling/pre-aggregations#scheduled_refresh
+[ref-model-ref-preaggs-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
+[ref-unused-preaggs]: /docs/pre-aggregations/using-pre-aggregations#unused-pre-aggregations
+[ref-preaggs-storage]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
+[ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
+[ref-config-sched-refresh-tz]: /reference/configuration/config#scheduled_refresh_time_zones
+[ref-security-context]: /docs/data-modeling/access-control/context
+[ref-multitenancy-preaggs]: /embedding/multitenancy#keep-pre-aggregations-per-tenant
 [ref-custom-roles-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-environments-preaggs]: /admin/deployment/environments#pre-aggregations
+[ref-query-history-api]: /admin/monitoring/query-history#inspecting-api-queries
+[ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
+[ref-alerts]: /admin/monitoring/alerts
 [ref-pre-aggregation-builds-export]: /admin/monitoring/monitoring-integrations#pre-aggregation-builds-export

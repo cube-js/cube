@@ -606,12 +606,16 @@ const allowNonStrictDateRangeMatchDescription = "Whether a query whose date rang
 const preAggregationTypeDescription = 'Type of pre-aggregation: rollup (the default), original_sql, rollup_join or rollup_lambda';
 const rollupJoinScheduledRefreshDescription = 'Only false: a rollup_join is ephemeral, so set freshness on the rollups it references';
 
+// One refresh group or a list of them
+const refreshGroupReference = Joi.alternatives().try(Joi.string(), Joi.array().items(Joi.string()).min(1));
+
 const BasePreAggregationWithoutPartitionGranularity = {
   refreshKey: PreAggregationRefreshKeySchema.description('When the pre-aggregation is refreshed: on a schedule (every) or when a SQL result changes (sql)'),
   sqlAlias: Joi.string().optional().description("Short alias for the pre-aggregation's table name, for databases that truncate long names"),
   useOriginalSqlPreAggregations: Joi.boolean().strict().description("Whether this rollup is built from the cube's original_sql pre-aggregation instead of re-running the cube's SQL"),
   external: Joi.boolean().strict().description('Whether to store the pre-aggregation in Cube Store instead of the source database; defaults to true for rollup and rollup_join unless CUBEJS_EXTERNAL_DEFAULT is false, and to false for original_sql'),
   scheduledRefresh: Joi.boolean().strict().description('Whether to refresh this pre-aggregation on schedule'),
+  refreshGroup: refreshGroupReference.description("Refresh groups the pre-aggregation is served with, each as cube.group, or the group's name alone for a group of this cube (a cube inherits the groups of the cube it extends): queries read the tables every pre-aggregation of a group had at the end of the same completed refresh, and only a table every one of its groups names"),
   indexes: Joi.object().pattern(identifierRegex, Joi.alternatives().try(
     Joi.object().keys({
       sql: Joi.func().required().description('SQL expression for the index')
@@ -875,6 +879,26 @@ const CubeRefreshKeySchema = condition(
     requireOneOf('every', 'sql', 'immutable')
   )
 );
+
+// Names the WATERMARKS proxy can't resolve as a group
+const WATERMARKS_RESERVED_NAMES = ['then', 'toJSON', 'toString', 'valueOf', '_objectWithResolvedProperties'];
+
+const RefreshGroupsSchema = Joi.array().items(Joi.object().keys({
+  name: identifier.custom((value, helper) => (
+    WATERMARKS_RESERVED_NAMES.includes(value)
+      ? helper.message({ custom: `(${formatStatePath(helper.state)} = ${value}) is reserved: WATERMARKS can't read a group of that name` })
+      : value
+  )).required().description('Name of the refresh group, unique within the cube'),
+  watermark: Joi.object().keys({
+    sql: Joi.func().required().description(
+      'SQL query returning the point the source data has reached, such as the time of its last load. ' +
+      'WATERMARKS.<group> renders as the value the queried tables were built for'
+    ),
+    every: everyInterval.description('How often the watermark query runs'),
+  }).required().description(
+    'Until every pre-aggregation of the group is current for a new watermark, queries keep reading the tables of the previous one'
+  ),
+}));
 
 const measureType = Joi.string().valid(
   'number', 'string', 'boolean', 'time', 'sum', 'avg', 'min', 'max', 'countDistinct', 'countDistinctApprox'
@@ -1315,6 +1339,8 @@ const baseSchema = {
 };
 
 const cubeSchema = inherit(baseSchema, {
+  refreshGroups: RefreshGroupsSchema.description('Groups of pre-aggregations that queries read at a consistent state: a query never mixes tables refreshed for different watermarks of the group'),
+  refreshGroup: refreshGroupReference.description("Refresh groups of the cube, each as cube.group, or the group's name alone for a group of this cube: its pre-aggregations are in each of them, and WATERMARKS.<group> in its SQL renders as a group's watermark"),
   sql: Joi.func().description('SQL query whose result is the table the cube queries; use instead of sql_table'),
   sqlTable: Joi.func().description('Database table name for the cube'),
   calendar: Joi.boolean().strict().description('Designates this cube as a calendar cube, enabling custom time shifts and granularities for fiscal calendars and other non-standard time calculations.'),

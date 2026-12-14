@@ -1,30 +1,25 @@
 ---
-title: Overview
-description: Export Cube Cloud logs and metrics to external monitoring tools like Datadog, Grafana Cloud, and New Relic.
+title: Monitoring integrations
+description: Export the logs, metrics, Query History, chat history and pre-aggregation builds of a deployment to Datadog, Grafana Cloud, Amazon S3 and other destinations.
 ---
 
-Cube Cloud allows exporting logs and metrics to external monitoring tools so you
-can leverage your existing monitoring stack and retain logs and metrics for the
-long term.
+Monitoring integrations send the logs and metrics of a deployment, and its
+Query History, chat history and pre-aggregation builds, to the monitoring tools
+you already use. Use them to keep logs for as long as you need, alert on errors
+and slow queries, and attribute usage to users and teams.
 
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing). You can choose a
-[Monitoring Integrations tier](/admin/account-billing/pricing#monitoring-integrations-tiers) to fit your data volume.
+[Monitoring Integrations tier](/admin/account-billing/pricing#monitoring-integrations-tiers)
+to fit your data volume.
 
 </Note>
 
-<Warning>
-
-Monitoring integrations suspend their work when a deployment goes to [auto-suspension][ref-autosuspend].
-
-</Warning>
-
-Monitoring integrations are only available for [production environments][ref-prod-env].
-
-Under the hood, Cube Cloud uses [Vector][vector], an open-source tool for
-collecting and delivering monitoring data. It supports a [wide range of
-destinations][vector-docs-sinks], also known as _sinks_.
+Cube runs a [Vector][vector] agent with your deployment. Vector is an
+open-source tool that delivers monitoring data to a [wide range of
+destinations][vector-docs-sinks], called _sinks_, which you list in a
+`vector.toml` file in your project.
 
 ```mermaid actions={false}
 flowchart LR
@@ -47,20 +42,28 @@ flowchart LR
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/iPD0axEYU6k"
-  title="YouTube video"
+  title="Monitoring integrations"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
-## Guides
+## Prerequisites
 
-Monitoring integrations work with various popular monitoring tools. Check the
-following guides and configuration examples to get tool-specific instructions:
+- A deployment of the Dedicated or Multi-cluster [type][ref-deployment-types].
+  Monitoring integrations aren't available on Shared deployments; to use them,
+  [switch the deployment][ref-switch-deployment-type] to another type.
+- On some accounts, monitoring integrations work only on deployments that run on
+  [single-tenant infrastructure][ref-infrastructure]. On other deployments, the
+  **Monitoring integrations** page shows _This feature is available only for
+  deployments with dedicated infrastructure_; see
+  [Troubleshooting](#dedicated-infrastructure-only).
+
+## Guides
 
 <CardGroup cols={3}>
   <Card title="Amazon CloudWatch" href="/admin/monitoring/monitoring-integrations/cloudwatch">
-    Export logs and metrics to Amazon CloudWatch.
+    Export logs to Amazon CloudWatch.
   </Card>
   <Card title="Amazon S3" href="/admin/monitoring/monitoring-integrations/s3">
     Archive logs to an Amazon S3 bucket.
@@ -81,205 +84,194 @@ following guides and configuration examples to get tool-specific instructions:
 
 ## Configuration
 
-To enable monitoring integrations, navigate to **Settings → Monitoring
-integrations** and turn on **Enable Vector** to add a Vector agent to
-your deployment.
+To export data from a deployment, turn on Vector, then describe your sinks in
+`vector.toml`.
+
+### Turn on Vector
+
+Go to **Settings → Monitoring integrations** in your deployment and turn on
+**Enable Vector**. Choose a **Monitoring Integrations Tier** that covers the
+volume you export each month, and save. Query History, chat history and
+pre-aggregation builds export need **Medium (Up to 50 GB/mo)**. Cube adds the
+Vector agent to the deployment within about 5 minutes.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-light.png" alt="Configuration card of the Monitoring integrations page with Enable Vector turned on and the tier picker" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-dark.png" alt="Configuration card of the Monitoring integrations page with Enable Vector turned on and the tier picker" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-light.png" alt="Configuration card with the Enable Vector toggle, the Monitoring Integrations Tier picker, and the Redact filter values in Query History Export toggle" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-dark.png" alt="Configuration card with the Enable Vector toggle, the Monitoring Integrations Tier picker, and the Redact filter values in Query History Export toggle" />
 </Frame>
 
-Under **Metrics export**, you will see credentials for the
-`prometheus_exporter` sink, in case you'd like to setup [metrics
-export][self-sinks-for-metrics].
+Once Vector is on, the card also shows **Redact filter values in Query History
+Export**. Turn it on to strip filter values from exported queries. See [Query
+History export](#query-history-export). If chat history export is activated for
+your account, the card also shows **Export chat history**. See [Chat history
+export](#chat-history-export).
 
-Additionally, create a [`vector.toml` configuration file][vector-docs-config]
-next to your `cube.js` file. This file is used to keep sinks configuration. You
-have to commit this file to the main branch of your deployment for Vector
-configuration to take effect.
+Vector stops while the deployment is
+[auto-suspended][ref-autosuspend], so nothing is exported during that time.
 
-### Environment variables
+### Write `vector.toml` {#write-vector-toml}
 
-You can use environment variables prefixed with `CUBE_CLOUD_MONITORING_` to
-reference configuration parameters securely in the `vector.toml` file.
-
-Example configuration for exporting logs to
-[Datadog][vector-docs-sinks-datadog]:
-
-```toml
-[sinks.datadog]
-type = "datadog_logs"
-default_api_key = "$CUBE_CLOUD_MONITORING_DATADOG_API_KEY"
-```
-
-### Credentials files
-
-Google Cloud sinks, such as [`gcp_cloud_storage`][vector-docs-sinks-gcs],
-authenticate with a service account key file rather than with individual
-parameters. Since you can't upload files to a deployment, use the
-`credentials_base64` option to have Cube create that file for you. It accepts a
-Base64-encoded JSON key, either inline or as a reference to an [environment
-variable](#environment-variables):
-
-```toml
-[sinks.gcs]
-type = "gcp_cloud_storage"
-bucket = "my-logs"
-credentials_base64 = "$CUBE_CLOUD_MONITORING_GCS_CREDENTIALS"
-```
-
-`credentials_base64` is specific to Cube and does not appear in Vector's own
-sink reference. Cube decodes the value, checks that it is JSON, mounts it into
-the Vector agent as a file named after the sink, and sets the sink's
-`credentials_path` to that file. You don't need to set `credentials_path`
-yourself; a value you set is replaced.
-
-If the value can't be decoded as Base64-encoded JSON, no file is mounted and the
-sink falls back to the Google Cloud credentials of the underlying infrastructure,
-which have no access to your project. The sink still starts, so the failure only
-shows up as permission errors on the Google Cloud side.
-
-<Warning>
-
-Sinks that use `credentials_base64` must be named with lowercase letters,
-numbers, and dashes only. A name that contains underscores, e.g.
-`query_history_gcs`, does not get a credentials file.
-
-</Warning>
-
-Sinks authenticate independently from the [data sources][ref-data-sources] of
-your deployment. Credentials configured for a data source, including a BigQuery
-service account, are never reused for log export, even when both point to the
-same Google Cloud project.
-
-See [Integration with Google Cloud Storage][ref-gcs] for a complete example.
-
-### Inputs for logs
-
-Sinks accept the `inputs` option that allows to specify which components of a
-Cube Cloud deployment should export their logs:
-
-| Input name | Description |
-| --- | --- |
-| `cubejs-server` | Logs of API instances |
-| `refresh-scheduler` | Logs of the refresh worker |
-| `warmup-job` | Logs of the [pre-aggregation warm-up][ref-preagg-warmup] |
-| `cubestore` | Logs of Cube Store |
-| `query-history` | [Query History export](#query-history-export) |
-| `chat-history` | [Chat history export](#chat-history-export) |
-| `pre-aggregation-builds` | [Pre-aggregation builds export](#pre-aggregation-builds-export) |
-
-Example configuration for exporting logs to
-[Datadog][vector-docs-sinks-datadog]:
+Create a `vector.toml` file in the root of your Cube project, next to `cube.js`
+or `cube.py`. Add one `[sinks.<name>]` table for each destination, with the
+Vector [sink type][vector-docs-sinks], its options, and the
+[`inputs`](#inputs-for-logs) it should receive:
 
 ```toml
 [sinks.datadog]
 type = "datadog_logs"
 inputs = [
   "cubejs-server",
-  "refresh-scheduler",
-  "warmup-job",
-  "cubestore"
+  "refresh-scheduler"
 ]
-default_api_key = "da8850ce554b4f03ac50537612e48fb1"
-compression = "gzip"
+default_api_key = "$CUBE_CLOUD_MONITORING_DATADOG_API_KEY"
 ```
 
-When exporting Cube Store logs using the `cubestore` input, you can filter logs
-by providing an array of their severity levels via the `levels` option. If not
-specified, only `error` and `info` logs will be exported.
+Commit the file to the production branch. When the build succeeds, Cube applies
+the new configuration to Vector. If `vector.toml` is invalid, the build fails;
+see [Troubleshooting](#the-build-fails-with-a-vector-toml-error).
+
+Cube reads only the `[sinks.*]` tables of `vector.toml`. For each sink, it
+creates the sources and transforms that collect the inputs you list, so any
+`[sources.*]` or `[transforms.*]` table you write is ignored. A sink can't take
+your own transform as an input either: its `inputs` accept only the names listed
+on this page. Every other option of a sink goes to Vector as you wrote it, except
+for the options Cube handles itself:
+
+| Option | What it does |
+| --- | --- |
+| `inputs` | Which data the sink receives, see [Inputs for logs](#inputs-for-logs) and [Inputs for metrics](#inputs-for-metrics). |
+| `cubestore.levels` | Severity levels of Cube Store logs, see [Inputs for logs](#inputs-for-logs). |
+| `metrics.list`, `metrics.inputs` | Which metrics to export, and from which components, see [Inputs for metrics](#inputs-for-metrics). |
+| `ddtags` | Your own tags on a `datadog_logs` sink, see [Datadog attributes](#datadog-attributes). |
+| `credentials_base64` | A Google Cloud service account key. Replaces `credentials_path`, see [Credentials files](#credentials-files). |
+| `address`, `auth` on a `prometheus_exporter` sink | Set by Cube. Cube also raises `flush_period_secs` to at least 60. See [Sinks for metrics](#sinks-for-metrics). |
+
+### Environment variables
+
+To keep secrets out of `vector.toml`, put them in environment variables under
+**Settings → Environment variables** and reference them as `$NAME`, as
+`default_api_key` does in the example above. Vector can read only the variables
+whose names start with `CUBE_CLOUD_MONITORING_`. A reference to a variable that
+isn't set resolves to an empty string.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+### Credentials files
+
+Google Cloud sinks, such as [`gcp_cloud_storage`][vector-docs-sinks-gcs],
+authenticate with a service account key file. You can't upload files to a
+deployment, so pass the key in the Cube-specific `credentials_base64` option: a
+Base64-encoded JSON key, inline or as an [environment
+variable](#environment-variables):
+
+```toml
+[sinks.gcs]
+type = "gcp_cloud_storage"
+inputs = [
+  "cubejs-server"
+]
+bucket = "my-logs"
+credentials_base64 = "$CUBE_CLOUD_MONITORING_GCS_CREDENTIALS"
+encoding = { codec = "json" }
+healthcheck = { enabled = false }
+```
+
+Cube decodes the value, mounts it into the Vector agent as a file named after
+the sink, and points the sink's `credentials_path` at that file, replacing any
+value you set. If the value doesn't decode to JSON, Cube mounts no file, and the
+sink falls back to credentials that have no access to your project. With the
+healthcheck off, as in the example, the sink still starts but writes nothing, so
+check it as described in [Nothing arrives in the bucket][ref-gcs-troubleshooting].
+
+Vector never reuses the credentials of a [data source][ref-data-sources], such as
+a BigQuery service account, even for the same Google Cloud project. See
+[Integration with Google Cloud Storage][ref-gcs] for a complete example.
+
+### Check the exported volume
+
+The **Usage** card on the **Monitoring integrations** page shows how much data the deployment exported
+this month and in the last 30 days. Each tier is a monthly limit on that volume,
+see [Limits][ref-limits-export]. If the deployment exports more than its tier
+allows, choose a larger tier or contact the [Cube support team][ref-support].
+
+{/* TODO: screenshot — Usage card on the Monitoring integrations page with the bytes exported this month and in the last 30 days */}
+
+### Read the Vector agent's logs {#vector-agent-logs}
+
+The Vector agent's logs show the errors that a sink gets from its destination,
+such as a rejected API key or a wrong region. They also hold the records that a
+`console` sink writes, as in the samples on this page, so you can check what an
+export sends before you point it at your tool. To read them, open the
+[**Status** page][ref-status] of the deployment and click **Vector Agent** in
+**Resources & logs**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/status-page-light.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/status-page-dark.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
+</Frame>
+
+## Export logs
+
+Choose the components whose logs a sink receives with its `inputs` option, then
+send them to any Vector sink that accepts logs. Logs come only from the
+production environment of the deployment.
+
+### Inputs for logs
+
+| Input name | Description |
+| --- | --- |
+| `cubejs-server` | Logs of API instances. |
+| `refresh-scheduler` | Logs of the refresh worker. |
+| `warmup-job` | Logs of the [pre-aggregation warm-up][ref-preagg-warmup]. |
+| `cubestore` | Logs of Cube Store. |
+| `query-history` | [Query History export](#query-history-export). |
+| `chat-history` | [Chat history export](#chat-history-export). |
+| `pre-aggregation-builds` | [Pre-aggregation builds export](#pre-aggregation-builds-export). |
+
+List the inputs of every sink. A sink without `inputs` receives every input
+except `chat-history` and `pre-aggregation-builds`, metrics included.
+
+For Cube Store logs, choose the severity levels with the `levels` option of the
+sink's `cubestore` table:
 
 | Level   | Exported by default? |
 | ------- | -------------------- |
 | `error` | ✅ Yes               |
 | `info`  | ✅ Yes               |
+| `warn`  | ❌ No                |
 | `debug` | ❌ No                |
 | `trace` | ❌ No                |
 
-<Info>
-
-If you'd like to adjust severity levels of logs from API instances and the
-refresh scheduler, use the [`CUBEJS_LOG_LEVEL`](/reference/configuration/environment-variables#cubejs_log_level) environment variable.
-
-Filter values, SQL parameters, and string literals in SQL API statements are replaced
-with `redacted` before an event is logged; events sent to the agent endpoint, which is how
-Cube Cloud receives them for Query History, keep the original values. Member names, numeric literals, date ranges,
-and the query shape are kept, as is the security context. Error messages from a data
-source are logged as returned; a SQL API error that quotes the statement has it redacted.
-
-A redacted SQL API statement is re-printed from its parse tree, so comments and the
-original spacing are not kept. Every string argument is redacted, a granularity such as
-`'month'` or an `INTERVAL '1 day'` included. A statement that cannot be parsed is logged
-as it was received. A statement Cube could not redact at all, such as a malformed request
-body or a SQL API error raised before the statement was read, is logged as `redacted`.
-
-This is controlled by
-[`CUBEJS_LOG_REDACTION`](/reference/configuration/environment-variables#cubejs_log_redaction),
-which is on by default outside development mode.
-
-</Info>
-
-### Fields in exported logs
-
-Before a log record reaches a sink, the following fields are attached to it:
-
-| Field | Description |
-| --- | --- |
-| `deployment_id` | Identifier of the [deployment][ref-deployments]. |
-| `deployment_name` | Name of the deployment. |
-| `hostname` | Host name of the node that the record comes from. |
-| `pod_name` | Name of the pod that the record comes from. |
-| `service` | Name of the component that the record comes from, matching the input name: `cubejs-server`, `refresh-scheduler`, `warmup-job`, or `cubestore`. Records from the `query-history`, `chat-history`, and `pre-aggregation-builds` inputs use the input name on `datadog_logs` sinks. |
-| `level` | Severity of the record, lower-cased: `error`, `warn`, `info`, or `debug`. Records with the `trace` severity are exported as `debug`, and records that carry no severity as `info`. |
-| `status` | Duplicate of `level`, for tools that expect the severity in a `status` field, e.g. Datadog. |
-| `origin` | Always `cube_cloud`. |
-
-Records from the `query-history`, `chat-history`, and `pre-aggregation-builds` inputs
-carry different sets of fields, see [Query History export](#query-history-export),
-[Chat history export](#chat-history-export), and [Pre-aggregation builds
-export](#pre-aggregation-builds-export).
-
-#### Datadog attributes
-
-Sinks of the `datadog_logs` type additionally get the two fields that Datadog
-uses for attribution:
-
-| Field | Description |
-| --- | --- |
-| `ddsource` | Name of the pod that the record comes from, or the input name for records from the `query-history`, `chat-history`, and `pre-aggregation-builds` inputs. |
-| `ddtags` | Comma-separated list of tags. By default, the deployment name and the host name. |
-
-To send your own tags to Datadog, list them in the `ddtags` option of the sink.
-They are appended to the default ones:
-
-```toml
-[sinks.datadog]
-# type, inputs, default_api_key, etc.
-ddtags = [
-  "env:production",
-  "team:analytics"
-]
-```
+To change what API instances and the refresh worker log, set the
+[`CUBEJS_LOG_LEVEL`][ref-env-log-level] environment variable. By default, filter
+values and SQL API string literals are redacted from these logs, except in
+development mode; see [`CUBEJS_LOG_REDACTION`][ref-env-log-redaction].
 
 ### Sinks for logs
 
-You can use a [wide range of destinations][vector-docs-sinks] for logs,
-including the following ones:
+Any Vector sink that accepts logs works, for example:
 
-- [AWS Cloudwatch][vector-docs-sinks-cloudwatch]
-- [AWS S3][vector-docs-sinks-s3], [Google Cloud Storage][vector-docs-sinks-gcs],
+- [Amazon CloudWatch][vector-docs-sinks-cloudwatch]
+- [Amazon S3][vector-docs-sinks-s3], [Google Cloud Storage][vector-docs-sinks-gcs],
   and [Azure Blob Storage][vector-docs-sinks-azureblob]
 - [Datadog][vector-docs-sinks-datadog]
 
-Example configuration for exporting all logs, including all Cube Store logs to
+The only exceptions are the `file` and `blackhole` sinks, which Cube doesn't
+accept.
+
+This sink sends the logs of API instances, the refresh worker, the
+pre-aggregation warm-up, and Cube Store, with Cube Store logs at every level, to
 [Azure Blob Storage][vector-docs-sinks-azureblob]:
 
 ```toml
 [sinks.azure]
 type = "azure_blob"
 container_name = "my-logs"
-connection_string = "DefaultEndpointsProtocol=https;AccountName=mylogstorage;AccountKey=storageaccountkeybase64encoded;EndpointSuffix=core.windows.net"
+connection_string = "$CUBE_CLOUD_MONITORING_AZURE_CONNECTION_STRING"
+encoding = { codec = "json" }
 inputs = [
   "cubejs-server",
   "refresh-scheduler",
@@ -290,40 +282,120 @@ inputs = [
 [sinks.azure.cubestore]
 levels = [
   "trace",
-  "info",
   "debug",
+  "info",
+  "warn",
   "error"
 ]
 ```
 
+### Fields in exported logs
+
+Cube adds the following fields to each log record before it reaches a sink:
+
+| Field | Description |
+| --- | --- |
+| `deployment_id` | Identifier of the [deployment][ref-deployments]. |
+| `deployment_name` | Name of the deployment. |
+| `hostname` | Domain of the deployment: its custom domain, if you set one, or the one Cube assigned. |
+| `pod_name` | Name of the pod that the record comes from. |
+| `service` | Name of the component that the record comes from, matching the input name: `cubejs-server`, `refresh-scheduler`, `warmup-job`, or `cubestore`. |
+| `level` | Severity of the record, lower-cased: `error`, `warn`, `info`, or `debug`. Records with the `trace` severity are exported as `debug`, and records with no severity as `info`. |
+| `status` | Duplicate of `level`, for tools that expect the severity in a `status` field, such as Datadog. |
+| `origin` | Always `cube_cloud`. |
+
+Records from the `query-history`, `chat-history`, and `pre-aggregation-builds`
+inputs carry their own fields, described in their sections below.
+
+### Datadog attributes
+
+Sinks of the `datadog_logs` type also get the two fields that Datadog uses for
+attribution:
+
+| Field | Description |
+| --- | --- |
+| `ddsource` | Name of the pod that the record comes from, or the input name for records from the `query-history`, `chat-history`, and `pre-aggregation-builds` inputs. |
+| `ddtags` | Comma-separated list of tags: the deployment name and the `hostname`, followed by the tags from the sink's `ddtags` option. |
+
+To send your own tags to Datadog, list them in the `ddtags` option of the sink:
+
+```toml
+[sinks.datadog]
+# type, inputs, default_api_key, etc.
+ddtags = [
+  "env:production",
+  "team:analytics"
+]
+```
+
+These tags are fixed strings: every record that the sink sends gets the same
+ones. You can't set a tag per record, such as an owner tag per pre-aggregation,
+because Cube doesn't apply your own transforms. Derive such tags in Datadog
+instead: in a log pipeline, add a lookup processor that maps each
+`pre_aggregation_id` of [pre-aggregation build
+records](#pre-aggregation-builds-export) to the team that owns it, then turn the
+result into a tag.
+
+## Export metrics
+
+Metrics show the resource usage of a deployment and the requests it serves. Use
+them to chart load and latency, and to alert on errors. Metrics come only from
+the production environment of the deployment.
+
 ### Inputs for metrics
 
-Metrics are exported using the `metrics` input. Metrics will have their respective
-metric names and_types: [`gauge`][vector-docs-metrics-gauge] or
-[`counter`][vector-docs-metrics-counter].
+To export metrics, add the `metrics` input to a sink. Choose the metrics with the
+`list` option of the sink's `metrics` table; without it, the sink exports all of
+them:
 
-All metrics of the `counter` type reset to zero at the midnight (UTC) and increment
-during the next 24 hours.
-
-You can filter metrics by providing an array of _input names_ via the `list` option.
-
-| Input name | Metric name, type | Description |
+| Name in `list` | Metric name, type | Description |
 | --- | --- | --- |
-| `cpu` | `cube_cpu_usage_ratio`, `gauge` | CPU usage of a particular node in the deployment. Usually, a number in the 0—100 range. May exceed 100 if the node is under load  |
-| `memory` | `cube_memory_usage_ratio`, `gauge` | Memory usage of a particular node in the deployment. Usually, a number in the 0—100 range. May exceed 100 if the node is under load |
-| `requests-count` | `cube_requests_total`, `counter` | Number of API requests to the deployment |
-| `requests-success-count` | `cube_requests_success_total`, `counter` | Number of successful API requests to the deployment |
-| `requests-errors-count` | `cube_requests_errors_total`, `counter` | Number of errorneous API requests to the deployment |
-| `requests-duration` | `cube_requests_duration_ms_total`, `counter` | Total time taken to process API requests, milliseconds |
-| `requests-success-duration` | `cube_requests_duration_ms_success`, `counter` | Total time taken to process successful API requests, milliseconds |
-| `requests-errors-duration` | `cube_requests_duration_ms_errors`, `counter` | Total time taken to process errorneous API requests, milliseconds |
+| `cpu` | `cube_cpu_usage_ratio`, [`gauge`][vector-docs-metrics-gauge] | CPU usage of a pod, as a percentage of its limit. Usually 0–100; can exceed 100 under load. |
+| `memory` | `cube_memory_usage_ratio`, `gauge` | Memory usage of a pod, as a percentage of its limit. Usually 0–100; can exceed 100 under load. |
+| `requests-count` | `cube_requests_total`, [`counter`][vector-docs-metrics-counter] | Number of API requests to the deployment. |
+| `requests-success-count` | `cube_requests_success_total`, `counter` | Number of successful API requests. |
+| `requests-errors-count` | `cube_requests_errors_total`, `counter` | Number of failed API requests. |
+| `requests-duration` | `cube_requests_duration_ms_total`, `counter` | Total time taken to process API requests, in milliseconds. |
+| `requests-success-duration` | `cube_requests_duration_ms_success`, `counter` | Total time taken to process successful API requests, in milliseconds. |
+| `requests-errors-duration` | `cube_requests_duration_ms_errors`, `counter` | Total time taken to process failed API requests, in milliseconds. |
 
-You can further filter exported metrics by providing an array of `inputs`. It applies to
-metics only.
+Counters cover the current day: they reset to zero at midnight UTC.
 
-Example configuration for exporting all metrics from `cubejs-server` to
-[Prometheus][vector-docs-sinks-prometheus] using the `prometheus_remote_write`
-sink:
+Choose the components to measure with the `inputs` option of the `metrics` table:
+`cubejs-server` (API instances), `refresh-scheduler` (the refresh worker), and
+`warmup-job` (the [pre-aggregation warm-up][ref-preagg-warmup]). Without it, the
+sink measures all of them. Request metrics come only with `cubejs-server`.
+
+### Labels on exported metrics
+
+Metrics are exported with the following Prometheus labels:
+
+| Label | Metrics | Description |
+| --- | --- | --- |
+| `pod_name` | `cube_cpu_usage_ratio`, `cube_memory_usage_ratio` | Name of the pod that the measurement was taken on. |
+| `deployment_id` | `cube_requests_*` | Identifier of the [deployment][ref-deployments]. |
+| `api_type` | `cube_requests_*` | Type of [data API][ref-apis] that served the requests (`rest`, `sql`, etc.), the same values as in [Query History][ref-query-history]. `unknown` if the API type is not known. |
+| `request_source` | `cube_requests_*` | Source of the requests: `cube`, `sql-runner`, `playground`, `embedding`, `cube-excel-addin`, `cube-sheets-addon`, or `ai-engineer` (AI features), matching the **Source** filter in [Query History][ref-query-history]. `other` for any other source, `unknown` if the requests carry no source (both are shown as **Other** in Query History). |
+
+Request metrics are reported for each combination of `api_type` and
+`request_source`, so you can break down request counts and latency by data API:
+
+```text
+cube_requests_total{deployment_id="12345",api_type="rest",request_source="unknown"} 42
+cube_requests_total{deployment_id="12345",api_type="sql",request_source="ai-engineer"} 7
+```
+
+### Sinks for metrics
+
+Any Vector sink that accepts metrics works, such as `datadog_metrics` in the
+[Datadog guide][ref-datadog]. For Prometheus-compatible tools, use one of these:
+
+- [`prometheus_remote_write`][vector-docs-sinks-prometheus] pushes metrics to an
+  endpoint, such as [Grafana Cloud][grafana-cloud].
+- [`prometheus_exporter`][vector-docs-sinks-prometheus-exporter] serves metrics
+  for [Prometheus][prometheus] or [Mimir][mimir] to scrape.
+
+This sink pushes CPU, memory and request metrics of API instances to Prometheus:
 
 ```toml
 [sinks.prometheus]
@@ -350,38 +422,8 @@ inputs = [
 ]
 ```
 
-### Labels on exported metrics
-
-Metrics are exported with the following Prometheus labels:
-
-| Label | Metrics | Description |
-| --- | --- | --- |
-| `pod_name` | `cube_cpu_usage_ratio`, `cube_memory_usage_ratio` | Name of the pod that the measurement was taken on. |
-| `deployment_id` | `cube_requests_*` | Identifier of the [deployment][ref-deployments]. |
-| `api_type` | `cube_requests_*` | Type of [data API][ref-apis] that served the requests (`rest`, `sql`, etc.), the same values as in [Query History][ref-query-history]. `unknown` if the API type is not known. |
-| `request_source` | `cube_requests_*` | Source of the requests: `cube`, `sql-runner`, `playground`, `embedding`, `cube-excel-addin`, `cube-sheets-addon`, or `ai-engineer` (AI features), matching the **Source** filter in [Query History][ref-query-history]. `other` for any other source, `unknown` if the requests carry no source (both are shown as **Other** in Query History). |
-
-Request metrics are reported per `api_type` and `request_source` combination, so
-you can break down request counts and latency by data API:
-
-```text
-cube_requests_total{deployment_id="12345",api_type="rest",request_source="unknown"} 42
-cube_requests_total{deployment_id="12345",api_type="sql",request_source="ai-engineer"} 7
-```
-
-### Sinks for metrics
-
-Metrics are exported in the Prometheus format which is compatible with the
-following sinks:
-
-- [`prometheus_exporter`][vector-docs-sinks-prometheus-exporter] (native to
-  [Prometheus][prometheus], compatible with [Mimir][mimir])
-- [`prometheus_remote_write`][vector-docs-sinks-prometheus] (compatible with
-  [Grafana Cloud][grafana-cloud])
-
-Example configuration for exporting all metrics from `cubejs-server` to
-[Prometheus][vector-docs-sinks-prometheus-exporter] using the
-`prometheus_exporter` sink:
+To have Prometheus scrape the metrics instead, use a `prometheus_exporter` sink.
+Cube sets its address and credentials, so the sink needs only its inputs:
 
 ```toml
 [sinks.prometheus]
@@ -391,73 +433,53 @@ inputs = [
 ]
 
 [sinks.prometheus.metrics]
-list = [
-  "cpu",
-  "memory",
-  "requests-count",
-  "requests-errors-count",
-  "requests-success-count",
-  "requests-duration"
-]
 inputs = [
   "cubejs-server"
 ]
 ```
 
-Navigate to **Settings → Monitoring integrations** to take the
-credentials `prometheus_exporter` under **Metrics export**:
+Point your scraper at the URL under **Metrics export** on the **Monitoring
+integrations** page, with the user and password shown there for Basic
+authentication:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/metrics-export-light.png" alt="Metrics export card with the URL, user and password for the prometheus_exporter sink" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/metrics-export-dark.png" alt="Metrics export card with the URL, user and password for the prometheus_exporter sink" />
 </Frame>
 
-You can also customize the user name and password for `prometheus_exporter` by
-setting `CUBE_CLOUD_MONITORING_METRICS_USER` and
-`CUBE_CLOUD_MONITORING_METRICS_PASSWORD` environment variables, respectively.
+To choose your own user and password, set the
+`CUBE_CLOUD_MONITORING_METRICS_USER` and `CUBE_CLOUD_MONITORING_METRICS_PASSWORD`
+environment variables.
 
 ## Query History export
 
-With Query History export, you can bring [Query History][ref-query-history] data to an
-external monitoring solution for further analysis, for example:
-* Detect queries that do not hit pre-aggregations.
-* Set up alerts for queries that exceed a certain duration.
-* Attribute usage to specific users and implement chargebacks.
+Query History export sends each request from [Query History][ref-query-history]
+to a sink. Use it to keep the history for longer and analyze it in your own
+tools, for example:
 
-<Note>
-
-Query History export is part of Monitoring Integrations, available on the
-[Enterprise plan](https://cube.dev/pricing).
-
-</Note>
-
-<Warning>
-
-Query History export requires the M [Monitoring Integrations tier](/admin/account-billing/pricing#monitoring-integrations-tiers) of your
-deployment, shown as **Medium (Up to 50 GB/mo)**. You can find it under
-**Settings → Monitoring integrations**; deployments default to **X-Small (Up to 10
-GB/mo)**.
-
-On **X-Small** or **Small**, Query History export fails silently: no events reach
-any sink, including a `console` sink, and no error is logged. If the tier is not
-available in your deployment settings, ask your Cube contact or the [Cube support
-team][ref-support] to set it.
-
-</Warning>
+* Find queries that don't hit pre-aggregations.
+* Alert on queries that take longer than a set duration.
+* Attribute usage to users and charge teams back.
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/6Xf2ayeQZC8"
-  title="YouTube video"
+  title="Query History export"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
-To configure Query History export, add the `query-history` input to the `inputs`
-option of the sink configuration. Example configuration for exporting Query History data
-to the standard output of the Vector agent:
+Query History export needs the **Medium (Up to 50 GB/mo)** [Monitoring
+Integrations tier](/admin/account-billing/pricing#monitoring-integrations-tiers);
+deployments start on **X-Small (Up to 10 GB/mo)**. On a lower tier, the export
+fails silently: no records reach any sink, and no error is logged. If you can't
+choose the tier on the **Monitoring integrations** page, ask your Cube contact or
+the [Cube support team][ref-support] to set it.
+
+To set up Query History export, add the `query-history` input to a sink. This sink
+writes Query History to the [Vector agent's logs](#vector-agent-logs):
 
 ```toml
 [sinks.my_console]
@@ -469,42 +491,58 @@ target = "stdout"
 encoding = { codec = "json" }
 ```
 
-Exported data includes the following fields:
+Each record is one finished data query. Unlike logs and metrics, records cover
+every environment of the deployment, not only the production one.
+
+To keep personal data out of your monitoring tools, turn on **Redact filter
+values in Query History Export** on the **Monitoring integrations** page. With it,
+the `api_query` field has every filter value, and every string literal in a SQL
+API query, replaced with `redacted`. Member names, numbers, and date ranges stay.
+A SQL statement that can't be parsed is exported as is, and so is the
+`security_context` field.
+
+Records include the following fields:
 
 | Field | Description |
 | --- | --- |
+| `name` | Always `request`. |
 | `trace_id` | Unique identifier of the API request. Can also be attached to data source queries, see [query tracing][ref-query-tracing]. |
-| `account_name` | Name of the Cube Cloud account. |
+| `account_name` | Name of the Cube account. |
 | `query_history_link` | Link to the request in [Query History][ref-query-history]. |
 | `deployment_id` | Identifier of the [deployment][ref-deployments]. |
-| `environment_name` | Name of the [environment][ref-environments], `NULL` for production. |
-| `api_type` | Type of [data API][ref-apis] used (`rest`, `sql`, etc.), `NULL` for errors. |
-| `api_query` | Query executed by the API, represented as string. |
-| `security_context` | [Security context][ref-security-context] of the request, represented as a string. |
+| `environment_name` | Name of the [environment][ref-environments], `null` for production. |
+| `api_type` | Type of [data API][ref-apis] used: `rest`, `sql`, etc. |
+| `api_query` | Query executed by the API, as a string. |
+| `security_context` | [Security context][ref-security-context] of the request, as a string. |
+| `request_source` | Source of the request, as in the `request_source` [metric label](#labels-on-exported-metrics). |
 | `status` | Status of the request: `success` or `error`. |
 | `error_message` | Error message, if any. |
 | `start_time_unix_ms` | Start time of the execution, Unix timestamp in milliseconds. |
 | `end_time_unix_ms` | End time of the execution, Unix timestamp in milliseconds. |
 | `api_response_duration_ms` | Duration of the execution in milliseconds. |
-| `cache_type` | [Cache type][ref-cache-type]: `no_cache`, `pre_aggregations_in_cube_store`, etc. |
+| `cache_type` | [Cache type][ref-cache-type]: `no_cache`, `in_memory_cache`, `pre_aggregations_in_cube_store`, `pre_aggregations_in_cube_store_suboptimal`, or `pre_aggregations_in_data_source`. |
 
-Unlike other logs, Query History records don't carry the
-[fields listed above](#fields-in-exported-logs), except for `origin`. On sinks of
-the `datadog_logs` type, they also get `service` and `ddsource` set to
+Of the [log fields](#fields-in-exported-logs), Cube adds only `origin` to Query
+History records. Their `deployment_id` and `status` are the ones in the table
+above. On `datadog_logs` sinks, they also get `service` and `ddsource` set to
 `query-history`, and `ddtags`.
 
-<Note>
-
-See [this recipe][ref-query-history-export-recipe] for an example of analyzing data from
-Query History export. 
-
-</Note>
+For a worked example, see [Analyzing data from Query History
+export][ref-query-history-export-recipe].
 
 ## Chat history export
 
-With chat history export, you can send chat turns — the user's prompt, the agent's
-final answer, and the SQL it generated — to an external monitoring solution, for
-example, to audit what users ask the agent and how it answers.
+<Warning>
+
+Chat history export is currently in preview, and the record format may still change.
+Reach out to the [Cube support team][ref-support] to activate it for your account.
+
+</Warning>
+
+Chat history export sends each turn of an AI chat to a sink: what the user asked,
+the agent's final answer, and the SQL it generated. It also sends each thumbs up
+or down that users give. Use it to audit what users ask the agent and how it
+answers.
 
 <iframe
   width="100%"
@@ -516,28 +554,14 @@ example, to audit what users ask the agent and how it answers.
   allowFullScreen
 />
 
-<Note>
+To set up chat history export:
 
-Chat history export is part of Monitoring Integrations, available on the
-[Enterprise plan](https://cube.dev/pricing).
-
-</Note>
-
-<Warning>
-
-Chat history export is currently in preview, and the record format may still change.
-Reach out to the [Cube support team][ref-support] to activate it for your account.
-
-</Warning>
-
-To configure chat history export:
-
-1. Under **Settings → Monitoring integrations**, set the **Monitoring Integrations
+1. On the **Monitoring integrations** page, set the **Monitoring Integrations
    Tier** to **Medium (Up to 50 GB/mo)**, as for [Query History
    export](#query-history-export), and turn on **Export chat history**. Without
    both, no chat records reach any sink.
-2. Add the `chat-history` input to the `inputs` option of a sink. A sink without
-   `inputs` doesn't export chat history.
+2. Add the `chat-history` input to a sink. A sink without `inputs` doesn't
+   export chat history.
 
 ```toml
 [sinks.my_console]
@@ -549,25 +573,32 @@ target = "stdout"
 encoding = { codec = "json" }
 ```
 
-Turning **Export chat history** off stops the export without a redeploy.
+To stop the export, turn off **Export chat history**. It takes effect without a
+new build.
 
-Each record is one turn of a chat, sent when the turn completes, fails, or is
-stopped by the user. [Eval runs][ref-evals] are not exported. Prompts, answers, and
-SQL are exported as is, without [redaction](#inputs-for-logs).
+Cube sends a turn when it completes, fails, or is stopped by the user, and a vote
+when the user gives it. [Eval runs][ref-evals] aren't exported. Prompts, answers,
+and SQL are exported as they are, without redaction.
 
 Delivery is best-effort, and a turn can be sent more than once: for example, a
 stopped turn that the user continues is sent again when it finishes. Deduplicate
-records on `eventId` and keep the one with the latest `endedAt`.
+records on `eventId`, and keep the turn with the latest `endedAt`.
 
-Exported data includes the following fields:
+Every record includes these fields:
 
 | Field | Description |
 | --- | --- |
+| `recordType` | `turn` for a chat turn, `feedback` for a vote. |
 | `schemaVersion` | Version of the record format, currently `1`. |
-| `eventId` | Identifier of the turn; stays the same when the turn is sent again. |
+| `eventId` | Identifier of the record; stays the same when a record is sent again. |
 | `tenantId` | Identifier of the Cube account. |
 | `deploymentId` | Identifier of the [deployment][ref-deployments]. |
 | `chatId` | Identifier of the chat, as in [Chat history][ref-chats-history] and the [Chat History API][ref-chat-history-api]. |
+
+A turn record also includes:
+
+| Field | Description |
+| --- | --- |
 | `messageId` | Identifier of the user message that opened the turn. |
 | `source` | Where the chat was started: `web`, `api`, `mcp`, `slack`, `scheduled`, or `null` if not known. |
 | `user` | Owner of the chat: `id`, `type` (`internal` for Cube users, `external` for embedded users), and `externalId` for embedded users. |
@@ -596,41 +627,42 @@ Each item in `queries` includes the following fields:
 | `requestId` | Request ID of a semantic layer query in [Query History][ref-query-history]. |
 | `executedAt` | When a semantic layer query was sent, Unix timestamp in milliseconds. |
 
-Like Query History records, chat records carry only `origin` of the [fields listed
-above](#fields-in-exported-logs). On sinks of the `datadog_logs` type, they also get
-`service` and `ddsource` set to `chat-history`, and `ddtags`. Since Datadog reads
-`status` as the log level, the status of the turn moves to `turn_status`, and `status`
-is set to `error` for failed turns and `info` for others.
+A feedback record also includes:
+
+| Field | Description |
+| --- | --- |
+| `feedbackId` | Identifier of the vote. Each vote is exported once. |
+| `messageId` | Identifier of the user message that opened the rated turn, `null` if not known. |
+| `targetType` | What was rated: `tool_call` for a query, `run` for the turn, or `null`. |
+| `targetId` | Identifier of what was rated. For `tool_call`, it matches the `messageId` of an item in `queries`. |
+| `isPositive` | `true` for a thumbs up, `false` for a thumbs down. |
+| `userId` | Identifier of the user who voted. |
+| `createdAt` | When the user voted, ISO 8601. |
+
+Of the [log fields](#fields-in-exported-logs), Cube adds only `origin` to chat
+records. A turn record's `status` is the status of the turn, from the table
+above; a feedback record has no `status`. On `datadog_logs` sinks, chat records
+also get `service` and `ddsource` set to `chat-history`, and `ddtags`. Datadog
+reads `status` as the log level, so on these sinks the status of a turn moves to
+`turn_status`, and `status` is set to `error` for failed turns and `info` for
+other turns and for feedback records.
 
 ## Pre-aggregation builds export
 
-With pre-aggregation builds export, you can send the results of
-[pre-aggregation][ref-preaggs] builds to an external monitoring solution, for
-example:
-* Set up alerts for pre-aggregations that fail to build.
+Pre-aggregation builds export sends the result of each
+[pre-aggregation][ref-preaggs] build to a sink, for example, to:
+
+* Alert on pre-aggregations that fail to build.
 * Track build durations over time.
-* Keep build history longer than the 24 hours shown under [Build
-  History][ref-build-history].
+* Keep build history for longer than [Build History][ref-build-history] shows it.
 
-<Note>
+Pre-aggregation builds export needs the **Medium (Up to 50 GB/mo)** [Monitoring
+Integrations tier](/admin/account-billing/pricing#monitoring-integrations-tiers),
+as [Query History export](#query-history-export) does. On a lower tier, no
+records reach any sink, and no error is logged.
 
-Pre-aggregation builds export is part of Monitoring Integrations, available on the
-[Enterprise plan](https://cube.dev/pricing).
-
-</Note>
-
-<Warning>
-
-Pre-aggregation builds export requires the M [Monitoring Integrations
-tier](/admin/account-billing/pricing#monitoring-integrations-tiers), shown as
-**Medium (Up to 50 GB/mo)**, as for [Query History export](#query-history-export).
-On lower tiers, no records reach any sink, and no error is logged.
-
-</Warning>
-
-To configure pre-aggregation builds export, add the `pre-aggregation-builds` input to
-the `inputs` option of a sink. A sink without `inputs` doesn't export pre-aggregation
-builds.
+To set up pre-aggregation builds export, add the `pre-aggregation-builds` input
+to a sink. A sink without `inputs` doesn't export pre-aggregation builds.
 
 ```toml
 [sinks.my_console]
@@ -642,14 +674,15 @@ target = "stdout"
 encoding = { codec = "json" }
 ```
 
-Each record is one finished build of a pre-aggregation partition: successful, failed,
-or cancelled. Builds that are queued or still running are not exported. Builds that
-finished before you added the input are not exported either.
+Each record is one finished build of a pre-aggregation partition: successful,
+failed, or cancelled. As with Query History, records cover every environment of
+the deployment. Builds that are queued or still running aren't exported,
+and neither are builds that finished before you added the input.
 
 Delivery is best-effort, and a build can occasionally be sent more than once.
 Deduplicate records on `partition_id` and `started_at`.
 
-Exported data includes the following fields:
+Records include the following fields:
 
 | Field | Description |
 | --- | --- |
@@ -669,20 +702,69 @@ Exported data includes the following fields:
 | `trace_id` | Identifier of the request that started the build. |
 | `triggered_by` | Email of the user who started the build manually, `null` for other builds. |
 
-The `error` field holds the error message returned by the data source. It is exported
-without [redaction](#inputs-for-logs) and can quote SQL or values from your data.
+The `error` field holds the error message returned by the data source. It isn't
+redacted, so it can quote SQL or values from your data.
 
-Like Query History records, pre-aggregation build records carry only `origin` of the
-[fields listed above](#fields-in-exported-logs). On sinks of the `datadog_logs` type,
-they also get `service` and `ddsource` set to `pre-aggregation-builds`, and `ddtags`.
-Since Datadog reads `status` as the log level, the status of the build moves to
-`build_status`, and `status` is set to `error` for failed builds and `info` for others.
+Of the [log fields](#fields-in-exported-logs), Cube adds only `origin` to
+pre-aggregation build records. Their `deployment_id` and `status` are the ones in
+the table above. On `datadog_logs` sinks, they also get `service` and `ddsource`
+set to `pre-aggregation-builds`, and `ddtags`. Datadog
+reads `status` as the log level, so on these sinks the status of the build moves
+to `build_status`, and `status` is set to `error` for failed builds and `info` for
+others.
+
+## Troubleshooting
+
+### The build fails with a `vector.toml` error {#the-build-fails-with-a-vector-toml-error}
+
+Cube checks `vector.toml` during each build and fails the build when the file:
+
+- isn't valid TOML;
+- has no `[sinks.*]` tables;
+- has a sink of the `file` or `blackhole` type.
+
+The build log names the problem. Fix the file and commit it again.
+
+### `This feature is available only for deployments with dedicated infrastructure` {#dedicated-infrastructure-only}
+
+The **Monitoring integrations** page shows this message when your account can use
+monitoring integrations only on [single-tenant infrastructure][ref-infrastructure].
+Reach out to the [Cube support team][ref-support] to use them on this deployment.
+
+### Nothing reaches the sink
+
+Check the following:
+
+- **Enable Vector** is on, and the latest build of the production branch
+  succeeded after you committed `vector.toml`.
+- The sink lists the input in `inputs`, spelled as on this page.
+- For chat history, **Export chat history** is on.
+- Each environment variable that the sink references exists in the deployment
+  and starts with `CUBE_CLOUD_MONITORING_`. An unset variable becomes an empty
+  string, so the sink starts without its credentials.
+- For Query History, chat history, and pre-aggregation builds, the tier is
+  **Medium (Up to 50 GB/mo)**.
+- The deployment isn't [auto-suspended][ref-autosuspend].
+- For logs and metrics, you are checking the production environment. Query
+  History, chat history, and pre-aggregation build records cover every
+  environment.
+- A sink that uses `credentials_base64` has a name with only lowercase letters,
+  numbers, and dashes, and its variable holds a Base64-encoded JSON key. See
+  [Nothing arrives in the bucket][ref-gcs-troubleshooting].
+- The [Vector agent's logs](#vector-agent-logs) show no error from the sink.
+
+## Limitations
+
+- Cube drops a name in `inputs` that isn't an input. If none of the names is an
+  input, the sink gets the same inputs as a sink without `inputs`, Query History
+  included. Check the spelling of every input name.
+- A sink that uses `credentials_base64` gets no credentials file unless its name
+  has only lowercase letters, numbers, and dashes. Name it, e.g., `query-history-gcs`,
+  not `query_history_gcs`.
 
 
 [ref-autosuspend]: /admin/deployment/auto-suspension#effects-on-experience
-[self-sinks-for-metrics]: #configuration-sinks-for-metrics
 [vector]: https://vector.dev/
-[vector-docs-config]: https://vector.dev/docs/reference/configuration/
 [vector-docs-sinks]: https://vector.dev/docs/reference/configuration/sinks/
 [vector-docs-sinks-cloudwatch]:
   https://vector.dev/docs/reference/configuration/sinks/aws_cloudwatch_logs/
@@ -705,7 +787,12 @@ Since Datadog reads `status` as the log level, the status of the build moves to
 [prometheus]: https://prometheus.io
 [mimir]: https://grafana.com/oss/mimir/
 [grafana-cloud]: https://grafana.com/products/cloud/
-[ref-prod-env]: /admin/deployment/environments#production-environment
+[ref-deployment-types]: /admin/deployment/deployment-types
+[ref-switch-deployment-type]: /admin/deployment/deployment-types#switching-between-deployment-types
+[ref-infrastructure]: /admin/deployment/infrastructure
+[ref-status]: /admin/deployment#deployment-status
+[ref-env-log-level]: /reference/configuration/environment-variables#cubejs_log_level
+[ref-env-log-redaction]: /reference/configuration/environment-variables#cubejs_log_redaction
 [ref-preagg-warmup]: /admin/deployment/warm-up#pre-aggregation-warm-up
 [ref-query-history]: /admin/monitoring/query-history
 [ref-deployments]: /admin/deployment
@@ -715,10 +802,13 @@ Since Datadog reads `status` as the log level, the status of the build moves to
 [ref-cache-type]: /docs/pre-aggregations#cache-type
 [ref-query-history-export-recipe]: /admin/monitoring/query-history-export
 [ref-support]: /admin/account-billing/support
+[ref-limits-export]: /admin/deployment/limits#data-exported-via-monitoring-integrations
 [ref-chats-history]: /admin/monitoring/chats-history
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
 [ref-evals]: /admin/ai/evals
 [ref-gcs]: /admin/monitoring/monitoring-integrations/gcs
+[ref-gcs-troubleshooting]: /admin/monitoring/monitoring-integrations/gcs#nothing-arrives-in-the-bucket
+[ref-datadog]: /admin/monitoring/monitoring-integrations/datadog
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-query-tracing]: /admin/connect-to-data/query-tracing
 [ref-preaggs]: /docs/pre-aggregations

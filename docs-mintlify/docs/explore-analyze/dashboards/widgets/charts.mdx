@@ -1,108 +1,107 @@
 ---
 title: Charts
-description: Display reports from your workbook as visualizations on the dashboard.
+description: Put workbook tabs on a dashboard as charts, filter and sort them, and see the query behind a number.
 ---
 
-Chart widgets display a report from the source [workbook][ref-workbooks] as a visualization on the dashboard. Every chart on a dashboard is backed by a tab in the workbook — when you publish a new version of the workbook, the chart updates accordingly.
+Chart widgets show the tabs of the source [workbook][ref-workbooks] on the dashboard, each with its query, visualization and styling. Use them to build the dashboard your viewers open, and to check where a number on it comes from.
 
-## Adding a chart
+## Add a chart {#adding-a-chart}
 
-In the [dashboard builder][ref-workbooks], open the **Charts** picker, the first item in the toolbar, and select one or more reports from the workbook. A chart is added to the canvas for each selected report, inheriting the report's query, configured visualization, and styling. The picker lists every workbook tab that has a query, the ones already on the dashboard first. It has a search field once the workbook has five or more such tabs; with fewer, it lists them without one. A name too long for the list shows in full when you hover it; on a phone it wraps instead.
+In the [dashboard builder][ref-workbooks], open the **Charts** picker, the first item in the toolbar, and select one or more workbook tabs. Each tab you select becomes a chart on the canvas. The picker lists every tab that has a query, with the tabs already on the dashboard first. To take a chart off the dashboard, choose **Remove chart** in its gear menu (`⚙`).
 
 <Frame>
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/charts-picker-search-light.png"
-    alt="Charts picker in the dashboard builder with the search field, the Create in workbook row, and the workbook's reports, the two on the dashboard checked first"
+    alt="Charts picker in the dashboard builder with the search field, the Create in workbook row, and the workbook's tabs, the two on the dashboard checked first"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/charts-picker-search-dark.png"
-    alt="Charts picker in the dashboard builder with the search field, the Create in workbook row, and the workbook's reports, the two on the dashboard checked first"
+    alt="Charts picker in the dashboard builder with the search field, the Create in workbook row, and the workbook's tabs, the two on the dashboard checked first"
   />
 </Frame>
 
-### Creating a chart from the builder
+### Create a chart from the builder {#creating-a-chart-from-the-builder}
 
-The first row of the **Charts** picker, directly below the search field when the picker has one, is **Create in workbook**. It stays there whatever you type in the search, and it is the picker's only row when the workbook has no tab with a query yet, or when no chart matches the search.
+When the chart you need has no workbook tab yet, click **Create in workbook**, the first row of the **Charts** picker. Cube adds a tab at the end of the workbook and opens it on the [new tab page][ref-new-tab-page]. The tab is named **Tab** and a number, such as **Tab 3**, until its first query [names it][ref-tab-names]. Creating the tab doesn't change the charts already on the dashboard. To remove the tab before you build its query, press <kbd>⌘Z</kbd> (macOS) or <kbd>Ctrl+Z</kbd> (Windows and Linux) once in the workbook.
 
-Click **Create in workbook** to switch to the workbook on a new tab, added at the end of its tabs and opened on the [new tab page][ref-new-tab-page]. It is named like any new tab, **Tab** and a number such as **Tab 3**, until its first query [names it][ref-tab-names]. Build the chart's query there, then return to the builder (click the **Builder** tab, or press the browser's back button) and pick the tab in the **Charts** picker to add it. Creating the tab doesn't change the charts on the dashboard.
+Build the chart's query on that tab. Then return to the builder with the **Builder** tab or the browser's back button, and select the tab in the **Charts** picker.
 
-From the keyboard, press <kbd>Enter</kbd> on the **Charts** picker to open it: **Create in workbook** is already highlighted, so a second <kbd>Enter</kbd> creates the tab, and <kbd>↓</kbd> moves to the charts. The charts already on the dashboard stay on it.
+## Filter charts with dashboard controls {#interaction-with-controls}
 
-The tab is created the same way as one you add in the workbook itself, so one **Undo** in the workbook removes it again. After that undo, the browser's back button still returns to the builder.
+Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, open [**Controls mapping**][ref-controls-mapping] in the chart's gear menu (`⚙`) in the builder, and map the control there. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever view the chart is built on. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
 
-## Interaction with controls
+When a chart's query can't take a control, the chart skips every control of that type and shows a warning icon. A `top` or `bottom` filter that can't run beside the chart's Top N field is the exception: the chart skips only that filter. When the chart can't take a field switcher, it shows a notice instead of the icon. See [Incompatible controls][ref-incompatible-controls].
 
-Charts respect the [controls][ref-controls] placed on the same dashboard — filters, time granularity switchers and field switchers. A single control can drive multiple charts at once: its value is applied to every chart built on the same semantic view as the control's member. For charts on other views, map the control from the chart's [Controls mapping][ref-controls-mapping].
+## Sort a table {#sorting-a-table}
 
-If some controls are incompatible with a chart's query, the chart skips them and shows a warning icon. See [Incompatible controls][ref-incompatible-controls] for details.
-
-## Sorting a table
-
-A table chart can be sorted on the dashboard itself, without changing the report in the workbook.
+Sort a table chart on the dashboard to change its order without changing the workbook tab.
 
 **In the dashboard builder**, click a column header to sort the table by that column. Click it again to reverse the order, and a third time to remove the sort. Hold <kbd>Shift</kbd> and click another header to add it as the next sort column. The sort is saved with the dashboard, and viewers see it once you publish. To remove it, choose **Reset sort** in the chart's gear menu (`⚙`).
 
-**On a published dashboard**, viewers can click column headers to sort the table for themselves. Their sort lasts until they reload the page, which brings back the sort saved with the dashboard. Other viewers don't see it.
+{/* TODO: screenshot — table chart in the dashboard builder sorted by two columns, with the sort indicators on their headers */}
+
+**On a published dashboard**, viewers can click column headers to sort the table for themselves. Their sort lasts until they reload the page, and other viewers don't see it.
 
 <Info>
 
-**The sort applies to the rows the table has fetched.** A sorted table doesn't [page past the row limit][ref-row-limit-paging], so when the result reaches the report's [row limit][ref-row-limit], sorting reorders those rows rather than fetching the top rows in the new order. To change which rows the chart shows, set the order with the report's [**Order & limit**][ref-sorting] button in the workbook.
+**The sort applies only to the rows the table has fetched.** When the result reaches the tab's [row limit][ref-row-limit], a sorted table doesn't [page past it][ref-row-limit-paging]. To change which rows the chart shows, set the order with the tab's [**Order & limit**][ref-sorting] button in the workbook.
 
 </Info>
 
 The sort doesn't apply to a table with [grouped rows][ref-row-grouping]. Downloaded CSV files keep the query's order.
 
-## Updating charts
+## Inspect, discuss or edit a published chart {#chart-menu}
 
-Charts on a published dashboard reflect the most recent published version of the workbook. To change the query, switch the chart type, or restyle the visualization, edit the underlying report in the workbook and publish a new version of the dashboard.
+Open a chart's menu (`⋮`) on a published dashboard to look into the chart, discuss it, or change it:
 
-The chart's settings menu (`⋮`) groups its items by what they do: **Inspect** and **Ask a follow up question**, then **Comment on this chart** and **Create alert**, then **Edit in workbook**.
+- **Inspect** shows the chart's query and its lineage. See [Inspect a chart's query](#inspecting-a-charts-query).
+- **Ask a follow up question** starts a [chat][ref-chart-follow-up] about the chart.
+- **Comment on this chart** opens the [comments][ref-comments] panel with only this chart's threads.
+- **Edit in workbook** opens the chart's tab in the workbook. See [Change a chart](#updating-charts).
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-light.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/chart-menu-dark.png" alt="Chart settings menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart, Create alert and Edit in workbook" />
-</Frame>
-
-**Inspect** in the chart's settings menu shows the chart's query and its lineage. It is there for Explorers and higher roles only — see [Inspecting a chart's query](#inspecting-a-charts-query).
-
-**Ask a follow up question** in the chart's settings menu starts a [chat][ref-chart-follow-up] about this chart.
-
-**Comment on this chart** in the chart's settings menu opens the [comments][ref-comments] panel with only this chart's threads.
-
-**Create alert** in the chart's settings menu opens a new [alert][ref-data-alerts] with this chart already picked, or an upgrade dialog on a plan without dashboard deliveries. In the builder it is enabled only once the chart is in the published dashboard — see [From a chart's menu][ref-data-alerts-menu].
-
-**Edit in workbook** in the chart's settings menu opens that report directly, on its own workbook tab.
-
-### Filters carried into the workbook
-
-The dashboard's [filters][ref-controls] come along, so the report opens showing the same slice of data the chart was showing rather than re-running over everything.
-
-They sit in the report's filter bar next to its own filters, tinted violet to set them apart, and read the same way — member, operator, value. Hovering one says **From dashboard**. What is different is that they are not the report's:
-
-- they apply to the results on screen, and are **not** saved to the report. Publishing the workbook again will not pin them onto the chart for everyone.
-- their values cannot be changed in the workbook. To explore a different value, add your own filter on the same field, or change the dashboard's control and reopen the chart.
-- they can be dropped, but not kept: **Clear filter** on the chip removes it for the rest of the session and the report re-runs without it. Reopening the chart from the dashboard brings the current values back.
+You see only the items your role allows. When it allows none, the chart has no `⋮`.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/carried-filter-light.png" alt="Workbook report opened from a dashboard chart, with the violet Status is completed filter from the dashboard and its From dashboard tooltip" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/carried-filter-dark.png" alt="Workbook report opened from a dashboard chart, with the violet Status is completed filter from the dashboard and its From dashboard tooltip" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/794de43f-14dc-4347-a502-d0014da3d12c/-/format/auto/-/quality/smart/chart-menu-light.png" alt="Chart menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart and Edit in workbook" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7e43593d-fafe-451f-bcc4-d986925015fe/-/format/auto/-/quality/smart/chart-menu-dark.png" alt="Chart menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart and Edit in workbook" />
 </Frame>
 
-To change what a viewer of the dashboard can filter by, edit the [filter control][ref-controls] there — not the report.
+To hear when a chart's metric changes, [set up a metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
 
-When the report already filters the same field, both filters apply — exactly as they do on the dashboard, so the numbers match the chart you came from. A carried filter that says precisely what the report already says is left out rather than shown twice.
+## Change a chart {#updating-charts}
 
-Only filters are carried. A [time granularity switcher or field switcher][ref-controls] on the dashboard does not follow into the workbook, so a report opened this way shows its own granularity and its own fields.
+A published dashboard shows the workbook tabs as they were when you last published it. To change a chart's query, chart type or styling, edit its tab in the workbook and publish the dashboard again.
 
-## Inspecting a chart's query {#inspecting-a-charts-query}
+To open the tab, choose **Edit in workbook** in the chart's menu: `⋮` on a published dashboard, or the gear menu (`⚙`) in the builder.
 
-On a published dashboard, **Inspect** in a chart's settings menu (`⋮`) opens a dialog with the query behind the chart. The query has the dashboard's current state applied: the values of its [controls][ref-controls] and any [cross-filters][ref-cross-filtering]. It is the query that produced the data on screen, so change a filter and reopen the dialog to see the query change with it.
+### See a chart's numbers in the workbook {#filters-carried-into-the-workbook}
 
-In the [dashboard builder][ref-workbooks], a chart's gear menu (`⚙`) has **Inspect** too, second after **Edit in workbook**. It opens the same dialog with the query the chart runs, with the values of the controls mapped to it.
+When you open a chart in the workbook from a published dashboard, the dashboard's [filters][ref-controls] come with it. The tab shows the same slice of data as the chart, so the numbers match.
 
-**Inspect** is offered only to Explorers and higher roles: Explorers, Developers and Admins, including custom roles whose [Base Role][ref-base-role] is Explorer or Developer. Viewers don't get it, and a Viewer whose role allows no other item in a chart's settings menu, for example one who can't use the [Dashboard Agent][ref-dashboard-agent], gets no `⋮` on that chart.
+The carried filters sit in the tab's filter bar, tinted violet, with a **From dashboard** tooltip. They aren't the tab's own filters:
+
+- They apply to the results on screen and aren't saved to the tab. Publishing the dashboard again doesn't add them to the chart.
+- You can't change their values in the workbook. To look at another value, add your own filter on the same field, or change the dashboard's control and open the chart again.
+- **Clear filter** on a carried filter removes it for the rest of the session. Opening the chart from the dashboard again brings the current values back.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/carried-filter-light.png" alt="Workbook tab opened from a dashboard chart, with the violet Status is completed filter from the dashboard and its From dashboard tooltip" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/charts/carried-filter-dark.png" alt="Workbook tab opened from a dashboard chart, with the violet Status is completed filter from the dashboard and its From dashboard tooltip" />
+</Frame>
+
+When the tab already filters the same field, both filters apply, as they do on the dashboard. A carried filter that repeats one of the tab's filters exactly isn't shown.
+
+Only filters are carried. A tab opened this way keeps its own time granularity and fields, whatever the dashboard's [time granularity switchers and field switchers][ref-controls] are set to.
+
+## Inspect a chart's query {#inspecting-a-charts-query}
+
+Use **Inspect** to see the query behind a chart, for example to check which filters produced a number. On a published dashboard, choose **Inspect** in the chart's menu (`⋮`). The dialog shows the query with the dashboard's current [control][ref-controls] values and [cross-filters][ref-cross-filtering] applied. Change a filter and open the dialog again to see the query change with it.
+
+In the [dashboard builder][ref-workbooks], **Inspect** is in the chart's gear menu (`⚙`). It shows the query with the values of the controls that apply to the chart.
+
+**Inspect** is for Explorers, Developers and Admins, including users with a custom role whose [Base role][ref-base-role] is Explorer or Developer.
 
 <iframe
   width="100%"
@@ -113,6 +112,11 @@ In the [dashboard builder][ref-workbooks], a chart's gear menu (`⚙`) has **Ins
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
+
+Under its title, the dialog lists the filters that reach the chart. The **Query** tab shows the query as **Semantic SQL** and **Generated SQL**, as in a workbook's [SQL panel][ref-inspecting-queries]:
+
+- **Semantic SQL** is shown to everyone who gets **Inspect**.
+- **Generated SQL** is shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission.
 
 {/* TODO: screenshot — the dialog with the Query and Lineage tabs; the images below predate them */}
 
@@ -129,29 +133,22 @@ In the [dashboard builder][ref-workbooks], a chart's gear menu (`⚙`) has **Ins
   />
 </Frame>
 
-The dialog's title is the chart's title. When filters reach the chart, a line under the title lists them, worded as on the dashboard's filter chips, such as **Status is completed**. Cross-filters come last, as **Filtered by** and the names of the cross-filtered fields.
+When a chart's query fails on a published dashboard, **Inspect** also appears as a button next to the error, so you can read the query that failed.
 
-On the **Query** tab, the query is shown on the **Semantic SQL** and **Generated SQL** tabs, as in a workbook's [SQL panel][ref-inspecting-queries], with a button to copy it:
+{/* TODO: screenshot — chart on a published dashboard with a failed query, its error and the Inspect button next to it */}
 
-- **Semantic SQL** is shown to everyone who gets **Inspect**.
-- **Generated SQL** is shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission. Without it, the **Query** tab shows only Semantic SQL.
+For a chart built on [source SQL][ref-source-sql], the dialog shows the SQL as written, and only to roles with **Access SQL Runner**. Other roles get no **Inspect** on such a chart. Dashboard filters don't apply to source SQL, so the dialog lists none, and it has no **Lineage** tab.
 
-A chart built on [source SQL][ref-source-sql] has no **Lineage** tab. Its dialog shows the SQL as written, without the **Semantic SQL** and **Generated SQL** tabs, and only to roles with **Access SQL Runner**. For other roles, such a chart has no **Inspect**. Dashboard filters do not apply to source SQL, so the dialog lists none.
+**Inspect** isn't available on Python charts, on [embedded][ref-embedding] dashboards, in printed or PDF dashboards, or in a dashboard's version history. In a workbook, the tab's [options menu][ref-inspecting-queries] has **Inspect** too, for a tab with a semantic query.
 
-On a published dashboard, if a chart's query fails, **Inspect** also appears as an icon button next to the error, so you can read the query that failed.
+### Trace a chart's lineage {#tracing-a-charts-lineage}
 
-**Inspect** is not available on Python charts, on [embedded][ref-embedding] dashboards, in printed or PDF dashboards, or in a dashboard's version history.
+Open the **Lineage** tab of the **Inspect** dialog to see where a chart's numbers come from, from the fields down to the source tables. It has up to four columns:
 
-The same dialog opens from **Inspect** in a workbook tab's [options menu][ref-inspecting-queries], for a tab with a semantic query. There it shows the tab's own query.
-
-### Tracing a chart's lineage {#tracing-a-charts-lineage}
-
-The **Lineage** tab, next to **Query**, shows where the chart's numbers come from, in four columns from left to right:
-
-- **Fields** — the measures, dimensions and time dimensions the query uses, then its filters, colored by kind as in the data pane. A calculated field says how many of the query's fields it reads.
-- **Views** — the view the query reads. Hidden when the query reads a cube directly.
-- **Cubes** — the cubes behind the view's fields, or the cube the query reads directly.
-- **Source tables** — the tables each cube reads, under the data source that holds them, with the same colors and icons as the data source legend of **Generated SQL**. A cube defined with `sql` shows **Custom SQL** when no table can be read from its SQL statement.
+- **Fields**: the measures, dimensions and time dimensions the query uses, then its filters, colored by kind as in the data pane. A calculated field shows how many of the query's fields it reads.
+- **Views**: the view the query reads. Hidden when the query reads a cube directly.
+- **Cubes**: the cubes behind the view's fields, or the cube the query reads directly.
+- **Source tables**: the tables each cube reads, under the data source that holds them, colored as in the data source legend of **Generated SQL**. A cube defined with `sql` shows **Custom SQL** when Cube can't read a table from its SQL statement.
 
 <iframe
   width="100%"
@@ -163,22 +160,26 @@ The **Lineage** tab, next to **Query**, shows where the chart's numbers come fro
   allowFullScreen
 />
 
-**Lineage** traces a query that selects from a single view or cube. For an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, it says the query can't be traced, even when it reads only one view.
+Hover a row to highlight its path, or click it to keep the path highlighted. To start from the query, click a field, a view or a cube in **Semantic SQL**: **Lineage** opens with its path highlighted.
 
-Hover a row to highlight its path and dim the rest, or click it to keep the path highlighted. Click a field, a view or a cube in **Semantic SQL** to open **Lineage** with its path highlighted. The keyboard works too: the arrow keys move between rows, <kbd>Enter</kbd> keeps a row's path highlighted, and <kbd>Esc</kbd> clears it.
+When a [pre-aggregation][ref-pre-aggregations] served the query, **Source tables** lists it under **Cube Store**, or under the data source that stores it. Lines to source tables that this run of the query didn't read, such as those a pre-aggregation replaced, are dashed.
 
-When a [pre-aggregation][ref-pre-aggregations] served the query, it is listed in **Source tables** under **Cube Store**, or under the data source for a pre-aggregation stored in that data source. Lines to source tables that this run didn't read are dashed.
-
-- **Open in the data model** on a view or a cube opens its file in the data model: on your branch in [development mode][ref-dev-mode], otherwise on the main branch. Only roles with the **View data model**, **Edit data model** or **Edit data model on dev branches** [permission][ref-custom-roles-actions] get this button.
+- **Open in the data model** on a view or a cube opens its file in the Semantic Model IDE: on your branch in [development mode][ref-dev-mode], otherwise on the main branch. Only roles with the **View data model**, **Edit data model** or **Edit data model on dev branches** [permission][ref-custom-roles-actions] get this button.
 - **Query table** on a source table opens it in [Explore][ref-explore] with a new [source SQL][ref-source-sql] query on that table.
-- Source tables and data sources are shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission. Others see the number of tables instead.
+- Source tables and data sources are shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission. Other roles see the number of tables instead.
 - A field that the data model no longer has shows a warning that opens the [Content Validator][ref-content-validator].
 
-## Title
+## Rename or hide a chart's title {#title}
 
-Each chart shows the name of the underlying workbook tab as its title. To rename it, open the tab in the workbook, rename the tab, and republish the dashboard — the new name flows through to every chart backed by that tab.
+A chart's title is the name of its workbook tab. To rename the chart, rename the tab in the workbook and publish the dashboard again. Every chart backed by that tab gets the new name.
 
-Use **Hide title** in the widget's settings menu to suppress the title on the dashboard — useful when the chart's content already makes the subject obvious, or when an adjacent [text widget][ref-text] provides its own heading. Choose **Show title** in the same menu to bring it back.
+To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the builder. Hide it when the chart already makes its subject clear, or when a [text widget][ref-text] next to it gives the heading. **Show title** in the same menu brings it back. The published dashboard shows the change once you publish.
+
+{/* TODO: screenshot — a chart's gear menu in the dashboard builder with Edit in workbook, Inspect, Controls mapping, Reset sort, Hide title and Remove chart */}
+
+## Limitations
+
+- **Lineage** traces only a query that selects from a single view or cube. It can't trace an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, even one that reads a single view.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-new-tab-page]: /docs/explore-analyze/workbooks#new-tab-page
@@ -186,17 +187,17 @@ Use **Hide title** in the widget's settings menu to suppress the title on the da
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
 [ref-controls-mapping]: /docs/explore-analyze/dashboards/widgets/controls#controls-mapping
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls#incompatible-controls
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
+[ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls#parameter-filters
+[ref-layout-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
 [ref-text]: /docs/explore-analyze/dashboards/widgets/text
 [ref-comments]: /docs/explore-analyze/dashboards/comments
-[ref-data-alerts]: /docs/explore-analyze/alerts
-[ref-data-alerts-menu]: /docs/explore-analyze/alerts#from-a-charts-menu
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
-[ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
-[ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
+[ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs
-[ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-chart-follow-up]: /docs/explore-analyze/dashboards/dashboard-agent#focusing-on-a-specific-chart
 [ref-embedding]: /embedding
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations

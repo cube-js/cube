@@ -1,147 +1,232 @@
 ---
-title: AI Tokens
-sidebarTitle: AI Tokens
-description: Understand how AI token usage works in Cube, including per-seat grants, token packages, and usage tracking.
+title: AI tokens
+sidebarTitle: AI tokens
+description: Learn what pays for AI features, buy AI tokens or top them up automatically, cap AI spend, and track what AI usage costs.
 ---
 
-AI features in Cube use a token-based system to measure and manage consumption.
+[AI features][ref-ai-overview], such as Analytics Chat, consume AI tokens.
+They're priced at the model provider's price, with no markup (see
+[Pricing][ref-pricing-ai-tokens]). Use this page to understand what pays for
+AI usage, keep AI features working when the tokens run out, and cap what they
+can cost.
 
-## Overview
+You manage AI tokens under **Credits and limits** on the [Billing][ref-billing]
+overview, and see their usage under **Billing → Cost and usage**.
 
-Cube's [AI-powered features][ref-ai-overview] consume tokens based on the
-resources required to complete each request. Token allocation differs by
-customer type:
+## What uses AI tokens {#token-consumption}
 
-- **On-demand customers** receive [per-seat token grants](#per-seat-token-grants)
-  equal to half of their seat price, with optional
-  [on-demand consumption](#on-demand-consumption) beyond that
-- **Contract customers** can purchase [pooled token packages](#token-packages)
+Each AI request uses tokens for the context it sends to the model and for the
+model's answer. A request uses more tokens when:
 
-## Token consumption
+- **The task is complex.** One question can take several steps, such as
+  searching the data model, building a query and summarizing the result, and
+  each step uses tokens. Every message in a chat also carries the earlier
+  messages, so long chats use more per message.
+- **The data model is large.** Cube sends context from your data model to the
+  model, so more fields and longer descriptions mean more tokens per request.
+- **The model is more capable.** Larger models cost more per token.
 
-Token usage depends on several factors:
+The same question can use a different number of tokens each time, because the
+chat's earlier messages or the agent's path to the answer differ.
 
-- **Task complexity** — More complex questions, multi-step analysis, or larger
-  datasets consume more tokens than simple lookups. Each message in a session
-  carries prior context, so longer sessions compound usage.
-- **Data model context** — Cube sends context from your data model to the LLM
-  to improve answer accuracy. Larger models with more fields and descriptions
-  use more tokens per request.
-- **AI model** — More capable models consume more tokens per request than
-  lighter models.
+Requests served by your [own model][ref-byom] don't consume Cube AI tokens:
+your model provider bills you for them. Some requests on an agent with your own
+model still do, such as voice input transcription (see
+[Billing][ref-byom-billing]).
 
-Not all AI features consume tokens. The list of features that consume tokens
-is subject to change as the product evolves.
+## What pays for AI usage {#overview}
 
+**On-demand customers** pay for AI usage from two sources, in this order:
 
-## Per-seat token grants
+1. **The AI token allowance** that comes with each seat, worth half the seat's
+   price each month. Each user has their own allowance, which isn't shared or
+   carried over. It resets on the first day of each month, and the first month
+   of a subscription is prorated.
+2. **The AI token balance**, prepaid tokens that admins [buy](#buy-ai-tokens).
 
-On-demand customers on paid plans receive **per-seat token grants** equal to
-**half of the seat price**. Each user is awarded an individual monthly token
-allocation based on their role.
+When both run out, AI requests of seat users fail with [Token limit
+exceeded](#token-limit-exceeded) until an admin buys more tokens.
 
-Per-seat grants:
+External users of your [embedded analytics][ref-embedding], the ones signed
+embedding or the Chat API identifies by `externalId`, aren't seats, so they have
+no allowance. Their AI usage is paid from the AI token balance. When it runs
+out, their usage is billed on your next invoice instead of being blocked, so
+that your embedded analytics keeps working. To cap it, set an [AI token spend
+budget](#cap-ai-spend). Users your app embeds as Cube users, with `internalId`
+or private embedding, are seats like any other user.
 
-- Are assigned to the individual user
-- Reset each billing cycle
-- Cannot be transferred, shared, or rolled over
+**Contract customers** pay from the AI token allowance in their order form (see
+[Enterprise subscriptions][ref-enterprise-subscriptions]) and from [token
+packages](#token-packages).
 
-### On-demand consumption
+**On the Free plan,** the account gets a monthly AI token allowance shared by
+all its users. It resets on the first day of each month.
 
-When a user on an on-demand plan exceeds their monthly per-seat grant, usage
-automatically continues as **on-demand consumption**. On-demand usage is billed
-through the payment method on file.
+### See your allowance {#allowance}
 
-Administrators can set a **monthly on-demand spending limit** to control
-additional costs. This limit caps the total on-demand spend across the account
-for each billing cycle.
+<Warning>
 
-## Token packages
+The AI token allowance view is currently in preview. Reach out to the [Cube
+support team][ref-support] to activate it for your account.
 
-Contract customers can purchase **pooled add-on token packages**. Token
-packages are added to a shared pool accessible by all users in the account.
+</Warning>
 
-- Each package is valid for the duration of the contract or until fully
-  consumed, whichever comes first
-- Multiple active packages can be combined
-- Packages do not auto-renew
+**AI token allowance** under **Credits and limits** shows how much of this
+month's allowance is left across all seats. Click **Per-seat breakdown** to see
+how much each team member has used, so you can tell who will run out first.
 
-Contact your account executive for details on purchasing token packages.
+{/* TODO: screenshot — AI token allowance section with the remaining allowance and the Per-seat breakdown button */}
 
-## Free tier
+## Buy AI tokens {#buy-ai-tokens}
 
-Each user on a free plan receives an individual monthly token allowance. This
-allowance resets at the start of each calendar month.
+On the on-demand payment plan, admins buy AI tokens to keep AI features
+working after the allowance runs out. Under **Credits and limits**, click **Buy more** next
+to **AI token balance** and enter an amount in whole US dollars. The payment
+method on file is charged the full amount right away, and the balance usually updates
+within a minute.
 
-## Tracking usage
+{/* TODO: screenshot — AI token balance section with the Buy more button and the Purchases table */}
 
-Administrators can monitor token consumption under **Billing → Cost and
-usage**, on two tabs.
+Each purchase expires one year after you buy it. **Purchases** lists what you
+bought and when.
 
-The **AI usage** tab shows AI spend over a billing period: a chart over time
-and a table of tokens and spend. Group it **By user** or **By role**, search
-the rows, and switch the chart between **Daily** and **Monthly**.
+### Top up automatically {#automatic-top-up}
+
+Turn on **Automatic top-up** so that AI features keep working when the balance
+runs low. Cube buys the amount you set whenever the balance falls below a
+threshold, and charges it to the payment method on file. The threshold is \$5
+unless Cube has set another one for your account. Once automatic top-up is on,
+the text under the switch shows the threshold. Click **Edit** to choose the
+amount: at least \$10, and more than the threshold.
+
+{/* TODO: screenshot — Automatic top-up switch with its Edit button and the top-up amount options */}
+
+Cube checks the balance once an hour, so choose an amount that covers more than
+an hour of AI usage. Otherwise, the balance can run out between checks.
+
+Automatic top-up has no monthly cap. To limit what AI features can cost, set an
+[AI token spend budget](#cap-ai-spend) as well.
+
+If a top-up charge fails, admins get a notification in their [inbox][ref-inbox],
+and by email unless they turned off **AI tokens** under [Preferences →
+Notifications][ref-preferences-notifications]. Automatic top-ups pause until
+the open invoice is paid. Update the card and [pay the
+invoice][ref-billing-invoices] to resume them.
+
+## Cap AI spend {#cap-ai-spend}
+
+AI token budgets under **Credits and limits** stop AI usage once spend reaches
+an amount you set, even when tokens are still available. On the on-demand
+payment plan, they count AI usage paid from the AI token balance or billed on an
+invoice, not usage your seats' allowance covers. On a contract, they count AI usage paid from the AI
+token allowance in your order form and from token packages. Only admins can set
+them.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/32965615-7a00-4168-aad5-be94db7c7ee2/-/format/auto/-/quality/smart/billing-spend-budgets-light.png" alt="Credits and limits section with the AI token spend budget and the Per-user AI token budget, each with its Edit button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dccf51d6-8f97-492a-8e80-606fed7e131d/-/format/auto/-/quality/smart/billing-spend-budgets-dark.png" alt="Credits and limits section with the AI token spend budget and the Per-user AI token budget, each with its Edit button" />
+</Frame>
+
+- **AI token spend budget** caps the whole account, external users included.
+  When spend reaches it, AI usage pauses for everyone until the next day or
+  month.
+- **Per-user AI token budget** caps each user separately. A user who reaches it
+  is paused until the next day or month, and nobody else is affected. It
+  applies to seats only, not to external users.
+
+To set either one, click **Edit**, turn on **Enable budget**, enter the
+**Amount** in whole US dollars, choose **Per day** or **Per month**, and click
+**Save**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/86d00e6c-e9aa-488b-8e2b-198bba0ea772/-/format/auto/-/quality/smart/billing-spend-budget-dialog-light.png" alt="AI token spend budget being edited, with the Enable budget switch, the Amount field, the Per day and Per month options and the Save button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/53e658ac-82d4-443f-bc34-1409af3b7ea4/-/format/auto/-/quality/smart/billing-spend-budget-dialog-dark.png" alt="AI token spend budget being edited, with the Enable budget switch, the Amount field, the Per day and Per month options and the Save button" />
+</Frame>
+
+To get an email when spend grows instead of stopping it, use
+[Budgets][ref-budgets].
+
+## Token packages {#token-packages}
+
+Contract customers can buy token packages from their account team. A package
+adds tokens to a pool that every user in the account draws from.
+
+- A package lasts for the term of the contract, or until it's used up.
+- Several packages can be active at once.
+- Packages don't renew automatically.
+
+**Credits and limits** lists each package the account holds with how much of it
+is left.
+
+{/* TODO: screenshot — Credits and limits section with token packages and how much of each is left */}
+
+## Track AI usage {#tracking-usage}
+
+Admins, and users with the **View billing** permission, can see what AI features
+cost on two tabs under **Billing → Cost and usage**.
+
+**AI usage** shows AI spend over a period, as a chart over time and a table of
+tokens and spend. Group it **By user** to find who uses AI the most, or **By
+role**. You can also search the rows and switch the chart between **Daily** and
+**Monthly**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/account-billing/ai-tokens/ai-usage-v2-light.png" alt="AI usage tab with spend over time, tokens and spend by user, and the Group by, Period and Granularity controls" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/account-billing/ai-tokens/ai-usage-v2-dark.png" alt="AI usage tab with spend over time, tokens and spend by user, and the Group by, Period and Granularity controls" />
 </Frame>
 
-The **AI requests** tab lists individual AI requests over a recent time
-window, such as the last 24 hours, with the user, role, model, agent, and
-deployment of each. It updates live and shows up to the 1,000 most recent
-requests; narrow the window to see all requests in it.
+**AI requests** lists individual AI requests over a recent window, such as the
+last 24 hours, with the user, role, model, agent and deployment of each. Use it
+to find the requests behind a spike. It updates live and shows the 1,000 most
+recent requests, so narrow the window to see all requests in it.
 
-Token counts include [BYOM][ref-byom] calls, which are recorded at zero cost
-and do not count against your allocation.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8a5c4683-d02c-4a89-a629-ee1914e16aa1/-/format/auto/-/quality/smart/billing-ai-requests-light.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field and a request with its user, role, model, agent and deployment" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0168084e-60dc-4d82-96e1-4310774aa8a5/-/format/auto/-/quality/smart/billing-ai-requests-dark.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field and a request with its user, role, model, agent and deployment" />
+</Frame>
 
-On paying accounts, **Cost and usage** also shows a balance chip above its
-tabs for each credit package the account holds: the base AI token allowance,
-then any compute (CCU), additional AI token, or professional services package,
-each with its own type, expiry, and a meter showing how much of it is left.
-Packages are never summed into a single total, so promotional or rollover
-packages stay distinguishable from the rest of the balance.
+Both tabs include requests served by your [own model][ref-byom], recorded at
+zero cost. These requests are also in the **AI Calls & Cost** view in [Usage
+Analytics][ref-usage-analytics], with their token counts and no cost.
 
-## When limits are reached
+## Troubleshooting
 
-When a user exhausts all available token sources (per-seat grant and token
-packages), AI requests will return an error indicating the token limit has been
-exceeded.
+### `Token limit exceeded` {#token-limit-exceeded}
 
-- **Administrators** are directed to the billing page to purchase additional
-  token packages
-- **Non-admin users** are prompted to contact their account administrator to
-  increase token quotas
+Seat users see **Token limit exceeded** when everything that pays for their AI
+usage is used up: on the on-demand payment plan, the allowance and the AI token
+balance; on a contract, the order form's allowance and your token packages; on
+the Free plan, the account's monthly allowance. On the on-demand payment plan,
+admins see a **Buy tokens** button, and other users are asked to contact an
+admin. When the account runs out of AI tokens, admins also get a notification
+in their [inbox][ref-inbox].
 
-## FAQ
+On the on-demand payment plan, an admin [buys AI tokens](#buy-ai-tokens) to fix
+it. To keep it from happening again, turn on [automatic top-up](#automatic-top-up) with an amount
+that covers more than an hour of AI usage. Contract customers
+contact their account team. On the Free plan, AI features work again when the
+allowance resets on the first day of the month, or right away after you
+[upgrade to a paid plan][ref-billing-upgrade].
 
-### Do tokens roll over?
+### AI usage is paused by a budget
 
-- **Per-seat grants** reset each billing cycle and do not roll over
-- **Token packages** remain active for the duration of the contract
-
-### Can I bring my own AI model?
-
-Yes. When using a [Bring Your Own Model (BYOM)][ref-byom] configuration, AI
-requests bypass the token quota system entirely — no tokens are consumed
-against your Cube AI token balance, and you're billed directly by your
-model provider. BYOM calls still appear, at zero cost, on the **AI usage** and
-**AI requests** tabs above. They're also recorded in the **AI Calls & Cost**
-view in [Usage Analytics][ref-usage-analytics]; no pre-built dashboard uses
-that view, so administrators need to build one on it.
-
-### Why does a single prompt sometimes use more tokens than expected?
-
-Cube's AI features use an agentic architecture. A single prompt may trigger
-multiple internal steps — such as searching the data model, building a query,
-and summarizing results — each of which consumes tokens independently.
-
-### Why does the same question use different amounts of tokens?
-
-Token usage can vary between identical prompts due to differences in
-conversation context (earlier messages in the session) or the AI choosing a
-different reasoning path.
+When an [AI token budget](#cap-ai-spend) is reached, AI features say that AI
+usage is paused until the budget resets: for everyone, when it's the AI token
+spend budget, or only for you, when it's the per-user AI token budget. To resume
+sooner, an admin raises the budget or turns it off under **Credits and
+limits**.
 
 [ref-ai-overview]: /admin/ai
+[ref-pricing-ai-tokens]: /admin/account-billing/pricing#ai-tokens
+[ref-billing]: /admin/account-billing/billing
+[ref-billing-invoices]: /admin/account-billing/billing#invoices
+[ref-billing-upgrade]: /admin/account-billing/billing#upgrade
 [ref-byom]: /admin/ai/bring-your-own-model
+[ref-byom-billing]: /admin/ai/bring-your-own-model#billing
+[ref-embedding]: /embedding
+[ref-enterprise-subscriptions]: /admin/account-billing/pricing#enterprise-subscriptions
+[ref-support]: /admin/account-billing/support
+[ref-budgets]: /admin/account-billing/budgets
+[ref-inbox]: /docs/inbox
+[ref-preferences-notifications]: /docs/preferences#notifications
 [ref-usage-analytics]: /admin/monitoring/usage-analytics
