@@ -348,6 +348,24 @@ async fn test_named_calendar_shift_next_to_a_join_off_the_calendar() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_named_calendar_shift_next_to_a_join_off_a_calendar_joined_at_granularity() {
+    assert_day_of_month_next_to(
+        "total_previous_peak",
+        "jts_cal_gran.date",
+        "jts_days_off_gran",
+        Shape {
+            present: &[
+                r#"= date_trunc('day', ("jts_cal_gran".prior_peak::timestamptz"#,
+                r#"date_trunc('day', ("jts_cal_gran".date::timestamptz AT TIME ZONE 'UTC')) = "jts_days_off_gran".date"#,
+            ],
+            absent: &[r#""jts_cal_gran".prior_peak::timestamptz AT TIME ZONE 'UTC')) = "jts_days_off_gran".date"#],
+        },
+        NAMED_PEAK_EXPECTED,
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_named_calendar_shift_next_to_a_join_off_a_raw_column_joined_calendar() {
     assert_day_of_month_next_to(
         "total_previous_peak",

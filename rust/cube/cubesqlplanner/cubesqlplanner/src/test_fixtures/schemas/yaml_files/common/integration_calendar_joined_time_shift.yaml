@@ -59,9 +59,24 @@ cubes:
         time_shift:
           - name: previous_peak
             sql: "{CUBE}.prior_peak"
+    joins:
+      - name: jts_days_off_gran
+        relationship: one_to_one
+        sql: "{jts_cal_gran.date.day} = {jts_days_off_gran}.date"
 
   # Calendar attributes in cubes of their own, joined off the calendar by its key.
   - name: jts_days_off
+    sql: "SELECT * FROM jts_calendar"
+    dimensions:
+      - name: date
+        sql: "{CUBE}.date"
+        type: time
+        primary_key: true
+      - name: day_of_month
+        sql: "extract(day from {CUBE}.date)::int"
+        type: number
+
+  - name: jts_days_off_gran
     sql: "SELECT * FROM jts_calendar"
     dimensions:
       - name: date
