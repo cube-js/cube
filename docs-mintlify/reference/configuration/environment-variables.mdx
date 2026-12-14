@@ -3658,7 +3658,8 @@ its number of columns. Indexes whose share doesn't fit wait for running writes
 to finish. An index whose share is larger than the whole budget runs alone, and
 its memory can go past the budget. Set it to bound the memory of imports into
 tables with many indexes or many columns, at the cost of writing fewer indexes
-in parallel.
+in parallel. To make each batch of a CSV import smaller instead, set
+[`CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD`](#cubestore_wal_split_size_threshold).
 
 | Possible values                | Default   |
 | ------------------------------ | --------- |
@@ -3890,8 +3891,9 @@ See [streaming data and unique keys][ref-cubestore-streaming].
 
 ### `CUBESTORE_MAX_DATA_FRAMES`
 
-The number of batches of imported rows that a node writes into chunks at
-once. Further batches wait until one of them finishes. A batch holds up to
+The number of batches of rows from CSV imports and inserts that a node writes
+into chunks at once. Further batches wait until one of them finishes. Streaming
+imports aren't limited by it. A batch holds up to
 [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows, and
 Cube Store writes it into every index of its table. To bound the memory that
 writing those indexes uses, set
