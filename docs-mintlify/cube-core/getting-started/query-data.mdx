@@ -1,66 +1,106 @@
 ---
 title: Query data
-description: Surveys ways to explore and consume modeled data—Playground, APIs, client SDKs, and BI or app integrations—after cubes are defined.
+description: Run a query against the generated data model in Playground, then run the same query through the SQL API with psql and through the REST (JSON) API with curl.
 ---
 
-In this step, you will learn how to query your data using the data models you
-created in the previous step. Cube provides several ways to query your data, and
-we'll go over them here.
+In this step, you query the `orders` cube that you generated in the previous step.
+You build the query in Playground, then run it through the SQL API, which BI tools
+use, and through the REST (JSON) API, which apps use.
 
-## Playground
+## Run a query in Playground
 
-[Playground](/docs/explore-analyze/playground) is a web-based tool which allows for
-model generation and data exploration. On the **Build** tab, you can
-select the measures and dimensions, and then run the query. Let's do this for
-the `orders` cube you generated in the previous step.
+On the **Playground** tab, you pick members of cubes in the sidebar and see the
+result of the query that they make.
 
-Click **+ Measure** to display the available measures and add
-`orders.count`, then click **+ Dimension** for available dimensions and
-add `orders.status`:
+1. In the sidebar, click `count` and `status` under `orders`.
+2. Click **Run Query**.
 
-<Frame>
-  <img src="https://static.cube.dev/docs/cube-core/getting-started/query-data/fbbd5b27.png" />
-</Frame>
-
-Then, click **Run** to execute the query and see the results:
+The **Results** tab shows the number of orders in each status:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/shared/aadc3670.png" />
+  <img src="https://lgo0ecceic.ucarecd.net/e9c4df1f-c393-4a53-89e0-f66b1cdb48a5/-/format/auto/-/quality/smart/cube-core-playground-query-results.png" alt="Playground tab with count and status selected in the sidebar, the Run Query button, and the results table with the number of orders in each status" />
 </Frame>
 
-Please feel free to experiment: select other measures or dimensions, pick a
-granularity for the time dimension instead of **w/o grouping**, or choose
-another chart type instead of **Table**.
+To filter the results, chart them, or see the SQL that Cube Core runs against the
+database, see [Playground][ref-playground].
 
-## APIs and integrations
+## Query through the SQL API
 
-Cube provides a [rich set of options][ref-downstream] to deliver data to other
-tools: a suite of APIs, [JavaScript SDKs][ref-frontend-int], and integrations.
-
-Connectivity to BI tools and data notebooks is enabled by the [SQL
-API][ref-sql-api] which is Postgres-compatible: if something connects to
-Postgres, it will work with Cube. Check the **Connect to BI** tab for
-connection instructions for specific BI tools:
+The [SQL API][ref-sql-api] speaks the PostgreSQL protocol, so BI tools and other
+PostgreSQL clients can query your data model as if it were a database. The **SQL
+API** tab shows the query you built in Playground as SQL. Click **Copy** to copy it:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/cube-core/getting-started/query-data/359af961.png" />
+  <img src="https://lgo0ecceic.ucarecd.net/a4b93edc-c430-4e3f-b043-91fec3dfd2eb/-/format/auto/-/quality/smart/cube-core-playground-sql-api-tab.png" alt="SQL API tab in Playground with the query as SQL and the Copy button" />
 </Frame>
 
-Connectivity to data applications is enabled by the [REST (JSON) API][ref-rest-api] and
-the [GraphQL API][ref-graphql-api] as well as [JavaScript
-SDKs][ref-frontend-int]. Check the **Frontend Integrations** tab for
-usage instructions for these APIs:
+Connect to the SQL API on port `15432` with `psql`. In development mode, Cube
+Core accepts any user name, password and database name:
+
+```bash
+PGPASSWORD=password psql -h localhost -p 15432 -U cube cube
+```
+
+Then paste the query and run it:
+
+```sql
+SELECT orders.status, MEASURE(orders.count) FROM orders GROUP BY 1 LIMIT 10000;
+```
+
+```text
+   status   | measure(orders.count)
+------------+-----------------------
+ completed  |                  3346
+ processing |                  3354
+ shipped    |                  3300
+(3 rows)
+```
+
+To connect a BI tool the same way, see [Visualization tools][ref-bi-tools].
+
+## Query through the REST (JSON) API
+
+Apps query Cube Core through the [REST (JSON) API][ref-rest-api] or the
+[GraphQL API][ref-graphql-api], often with the [JavaScript SDK][ref-js-sdk]. The
+**REST API** and **GraphQL API** tabs show the query you built in Playground in
+the format of each API. Send the same measures and dimensions to the
+[`/v1/load` endpoint][ref-rest-load] of the REST (JSON) API:
+
+```bash
+curl -G \
+  --data-urlencode 'query={"measures":["orders.count"],"dimensions":["orders.status"]}' \
+  http://localhost:4000/cubejs-api/v1/load
+```
+
+In development mode, the request needs no token. The rows are in the `data`
+field of the response (other fields omitted):
+
+```json
+{
+  "data": [
+    { "orders.status": "processing", "orders.count": "3354" },
+    { "orders.status": "completed", "orders.count": "3346" },
+    { "orders.status": "shipped", "orders.count": "3300" }
+  ]
+}
+```
+
+The **Frontend Integrations** tab lists the URLs of the REST (JSON) API, the
+GraphQL API and the WebSocket transport, which you need to configure an app. Its
+**Terminal**, **Vanilla JS**, **React**, **Angular** and **Vue** tabs show example
+code to adapt to your data model:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/cube-core/getting-started/query-data/5cbfa497.png" />
+  <img src="https://lgo0ecceic.ucarecd.net/8a3d45db-3c6b-4b17-9440-91e7d7c73b9f/-/format/auto/-/quality/smart/cube-core-frontend-integrations.png" alt="Frontend Integrations tab with the REST API, Websockets and GraphQL endpoint URLs and the Terminal, Vanilla JS, React, Angular and Vue tabs" />
 </Frame>
 
-Now that we've seen how to use Cube's APIs, let's take a look at [how to add
-pre-aggregations][next] to speed up your queries.
+Next, [speed up this query with a pre-aggregation][ref-add-a-pre-aggregation].
 
-[ref-graphql-api]: /reference/core-data-apis/graphql-api
-[ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-downstream]: /admin/connect-to-data/visualization-tools
-[ref-frontend-int]: /reference/javascript-sdk
+[ref-playground]: /docs/explore-analyze/playground
 [ref-sql-api]: /reference/core-data-apis/sql-api
-[next]: /cube-core/getting-started/add-a-pre-aggregation
+[ref-bi-tools]: /admin/connect-to-data/visualization-tools
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
+[ref-js-sdk]: /reference/javascript-sdk
+[ref-add-a-pre-aggregation]: /cube-core/getting-started/add-a-pre-aggregation

@@ -676,7 +676,6 @@
               "cube-core/getting-started/create-a-project",
               "cube-core/getting-started/query-data",
               "cube-core/getting-started/add-a-pre-aggregation",
-              "cube-core/getting-started/learn-more",
               "docs/explore-analyze/playground"
             ]
           },
@@ -1918,6 +1917,10 @@
     {
       "source": "/configuration/data-sources",
       "destination": "/admin/connect-to-data/data-sources"
+    },
+    {
+      "source": "/cube-core/getting-started/learn-more",
+      "destination": "/cube-core/getting-started/add-a-pre-aggregation#next-steps"
     },
     {
       "source": "/cube-core/migrate-from-core",
