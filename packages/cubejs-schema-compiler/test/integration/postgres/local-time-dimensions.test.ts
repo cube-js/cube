@@ -34,6 +34,10 @@ cubes:
         sql: "{CUBE}.sold_at + {CUBE}.tz_offset_seconds * INTERVAL '1 second'"
         type: time
         local_time: true
+      - name: sold_at_in_query_zone
+        sql: "{SQL_UTILS.convertTz('sold_at')}"
+        type: time
+        local_time: true
     measures:
       - name: total
         sql: amount
@@ -237,6 +241,18 @@ views:
     expect(await dbRunner.testQuery([query.aggSelectForDimension('sales', timeDimension, 'min'), []]))
       .toEqual([{ min: '2025-01-01T00:00:00.000Z' }]);
   });
+
+  it('converts a convertTz dimension once, in timeDimensions too', async () => dbRunner.runQueryTest({
+    measures: ['sales.total'],
+    timeDimensions: [{
+      dimension: 'sales.sold_at_in_query_zone',
+      granularity: 'hour',
+      dateRange: ['2024-12-31', '2024-12-31'],
+    }],
+    timezone,
+  }, [
+    { sales__sold_at_in_query_zone_hour: '2024-12-31T19:00:00.000Z', sales__total: '10' },
+  ], compilers));
 
   it('does not shift a per-row local time again', async () => dbRunner.runQueryTest({
     measures: ['sales.total'],
