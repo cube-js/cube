@@ -4242,8 +4242,7 @@ export class BaseQuery {
    * spells out as a cube instance of its own.
    */
   public joinPathInstancesEnabled(): boolean {
-    return !!(this.options.useNativeSqlPlanner ?? getEnv('nativeSqlPlanner')) &&
-      !!(this.options.joinPathInstances ?? getEnv('tesseractJoinPathInstances'));
+    return !!this.useNativeSqlPlanner && !!(this.options.joinPathInstances ?? getEnv('tesseractJoinPathInstances'));
   }
 
   protected memberAccessesCollector() {

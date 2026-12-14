@@ -78,11 +78,17 @@ cubes:
       - name: regions
         sql: "{CUBE}.region_id = {regions}.id"
         relationship: many_to_one
+      - name: products
+        sql: "{CUBE}.product_id = {products}.id"
+        relationship: many_to_one
     dimensions:
       - name: id
         sql: id
         type: number
         primary_key: true
+      - name: brand_name
+        sql: "{products.brands.name}"
+        type: string
     access_policy:
       - group: "*"
         row_level:
@@ -101,6 +107,10 @@ cubes:
       - name: name
         sql: name
         type: string
+    access_policy:
+      - group: "*"
+        row_level:
+          allow_all: true
 
 views:
   - name: brands_view
@@ -109,6 +119,16 @@ views:
         includes:
           - count
       - join_path: orders.products.brands
+        prefix: true
+        includes:
+          - name
+
+  - name: regions_view
+    cubes:
+      - join_path: orders
+        includes:
+          - count
+      - join_path: orders.shops.regions
         prefix: true
         includes:
           - name
@@ -270,6 +290,33 @@ describe('CompilerApi row level security with join path instances', () => {
       }],
     });
     expect(denied).toBe(true);
+  });
+
+  test('denies a member of a cube with a policy reading another one through a path', async () => {
+    process.env.CUBEJS_TESSERACT_JOIN_PATH_INSTANCES = 'true';
+    const { denied } = await applyRls({
+      dimensions: ['shops.brand_name'],
+    });
+    expect(denied).toBe(true);
+  });
+
+  test('allows a view member next to a direct read of the cube with a policy', async () => {
+    process.env.CUBEJS_TESSERACT_JOIN_PATH_INSTANCES = 'true';
+    const { query, denied } = await applyRls({
+      measures: ['brands_view.count'],
+      dimensions: ['brands.name'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain('"values":["Acme"]');
+  });
+
+  test('allows a path instance of a cube whose policy neither filters rows nor masks', async () => {
+    process.env.CUBEJS_TESSERACT_JOIN_PATH_INSTANCES = 'true';
+    const { denied } = await applyRls({
+      measures: ['regions_view.count'],
+      dimensions: ['regions_view.regions_name'],
+    });
+    expect(denied).toBe(false);
   });
 
   test('applies the row filter to the cube queried directly', async () => {
