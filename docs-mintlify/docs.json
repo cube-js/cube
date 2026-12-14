@@ -272,7 +272,19 @@
               "docs/integrations/microsoft-excel",
               "docs/integrations/google-sheets",
               "docs/integrations/snowflake-semantic-views",
-              "docs/integrations/databricks-metric-views",
+              {
+                "group": "Databricks Metric Views",
+                "root": "docs/integrations/databricks-metric-views",
+                "pages": [
+                  "docs/integrations/databricks-metric-views/automate",
+                  "docs/integrations/databricks-metric-views/targets",
+                  "docs/integrations/databricks-metric-views/connections",
+                  "docs/integrations/databricks-metric-views/access-policies",
+                  "docs/integrations/databricks-metric-views/manage",
+                  "docs/integrations/databricks-metric-views/what-can-be-published",
+                  "docs/integrations/databricks-metric-views/fix-a-blocked-view"
+                ]
+              },
               "docs/integrations/apache-ossie",
               "docs/integrations/dbt",
               "docs/integrations/mcp-server",

@@ -1,0 +1,255 @@
+---
+title: Publish automatically
+description: Keep Databricks Metric Views in step with your Cube model by publishing after each deployment or from CI, and catch a pull request that breaks conversion before it merges.
+---
+
+<Warning>
+
+Databricks Metric View publication is currently in preview, and the user experience and supported
+model features may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+Once you have [published a view](/docs/integrations/databricks-metric-views#publish-a-view) by
+hand, you can have Databricks follow your Cube model without anyone selecting **Publish now**:
+
+- [Publish after each deployment](#publish-after-each-deployment) when every successful build
+  should go to Databricks.
+- [Publish from CI](#trigger-publication-from-ci) when your pipeline should decide when to publish
+  and fail on a bad result.
+- [Check a pull request](#check-a-pull-request-before-it-merges) to catch a data model change that
+  would stop a view from converting, before it merges.
+
+Use one of the first two for a publication target, not both: with both, each build starts two runs
+there.
+
+## Publish after each deployment {#publish-after-each-deployment}
+
+Turn on **Publish after each deployment** in the **Databricks Metric View sync** card and save.
+Cube then starts a run every time a build of the deployment succeeds, for each publication target
+that has **Publish to Databricks** and this setting on. Set up publication by hand first, including
+**Preview**, **Test access** and a first run. Changes in development mode publish nothing until you
+deploy them.
+
+Each run:
+
+- Converts the build that just succeeded, with the saved settings. Under **Delete the Metric View
+  Cube created**, a deployment that removes a view from an **All views** or pattern scope drops its
+  Metric View (see
+  [Removed views](/docs/integrations/databricks-metric-views/manage#removed-views)).
+- Runs as the user who deployed. A build that a Git push started has no user, so the run uses
+  whoever last saved the settings. For a data model with
+  [Jinja templates](/docs/integrations/databricks-metric-views/what-can-be-published#jinja-templates),
+  that user needs **Access SQL Runner**, or the build isn't published.
+- Shows **Deployment** under **Triggered by** in run history (`trigger: DEPLOYMENT` in the API).
+  Runs you start yourself show **Manual** (`MANUAL`).
+- Starts the SQL warehouse if it's stopped, as every run does, even for a build that changes no
+  view.
+
+If another run is active, or the deployment is still rolling out a build with Jinja templates, the
+run retries for about 30 minutes. If a newer build succeeds first, only the newer build publishes.
+
+A run that fails, ends **Partial**, or withholds a member notifies its user in the
+[Inbox](/docs/inbox). A run that completes sends no notification.
+
+Through the CLI, pass `--sync-on-deploy` to `cube dbx-mv target set`. Through the API, save
+`syncOnDeploy: true`; a save that omits it turns the setting off.
+
+## Publish from CI {#trigger-publication-from-ci}
+
+Publish from CI when a pipeline step should start the run after a successful deployment, wait for
+it, and fail when a view didn't publish. The run uses the saved settings of the publication target:
+its scope and destination. Set up publication by hand first, including **Preview** and **Test
+access**. Store an [API key](/admin/account-billing/api-keys) with deployment `SchemaUpdate`
+[access](/admin/users-and-permissions/custom-roles) as a CI secret. For a data model with Jinja
+templates, the key also needs **Access SQL Runner** (`SqlRunnerRead`).
+
+<Tabs>
+  <Tab title="CLI">
+    Set `CUBE_API_URL` to your tenant URL and `CUBE_API_KEY` to the API key. Wait for the build
+    to finish and roll out, then start the run and wait for it:
+
+    ```bash
+    set -euo pipefail
+    cube deployments build-status "$DEPLOYMENT_ID" --wait --timeout 20m
+    timeout 10m sh -c 'until [ "$(cube deployments build-status "$DEPLOYMENT_ID" --json | jq -r .deploymentStatus)" = Deployed ]; do sleep 10; done'
+    cube dbx-mv sync "$DEPLOYMENT_ID" default \
+      --idempotency-key "$PUBLISH_KEY" --wait --timeout 1h
+    ```
+
+    Waiting for the rollout matters for a data model with Jinja templates: until it finishes, Cube
+    refuses to start the run.
+
+    Add `--target NAME` to publish to a [publication target](/docs/integrations/databricks-metric-views/targets)
+    other than `default`.
+
+    `--wait` prints each view's outcome, with the Databricks error class and statement ID of a
+    failed view. The command exits non-zero unless the run ends `COMPLETED` with no member withheld
+    in any view. Set `PUBLISH_KEY` to a UUID unique to this pipeline run: running the command again
+    with the same key returns the same run instead of publishing twice.
+
+    If Cube refuses to start the run with `409`, the command prints the reason and exits
+    non-zero. Another run of the target is active, a
+    [take-over](/docs/integrations/databricks-metric-views/manage#take-over-an-existing-metric-view)
+    is running in your account, or the deployment is still rolling out a build with Jinja
+    templates. The command doesn't retry: if your CI can start while another run or a take-over is
+    in progress, run it in a retry loop with the same `--idempotency-key`.
+  </Tab>
+  <Tab title="API">
+    1. [Read the settings](/api-reference/databricks-metric-view-integration/get-databricks-metric-view-publication-settings)
+       and take their `configurationVersion`.
+    2. [Start a run](/api-reference/databricks-metric-view-integration/start-a-databricks-metric-view-publication-run)
+       with that `configurationVersion` and an `idempotencyKey`, a UUID unique to this pipeline
+       run. It returns `202` with the run's `runId` and a root-relative `statusUrl`. A start
+       repeated with the same key returns the earlier run with `reused: true`.
+    3. Poll `statusUrl` until the run's `status` is no longer `QUEUED`, `RUNNING` or `CANCELLING`.
+       Pass the step when `status` is `COMPLETED`, `incompleteViewCount` is 0, and `views` isn't
+       empty. To check that the run published the build CI deployed, compare the `buildJobId` of
+       the run's status, not of the start response: for a reused run, the start response names the
+       build that request resolved.
+
+    A start returns `409` while another run of the target is active, while a take-over is running
+    in your account, or while the deployment is still rolling out a build with Jinja templates.
+    Retry it after a few seconds. A `409` whose message says the integration changed after it was
+    loaded means the settings changed since you read them: read them again.
+  </Tab>
+</Tabs>
+
+A failed check doesn't roll back what the run wrote. To stop a run, run `cube dbx-mv cancel` or
+[cancel it](/api-reference/databricks-metric-view-integration/cancel-a-databricks-metric-view-publication-run):
+this stops further writes, but doesn't undo completed ones. To list a target's runs, run
+`cube dbx-mv runs` or [list them](/api-reference/databricks-metric-view-integration/list-databricks-metric-view-publication-runs).
+
+### Read a run's result
+
+A run ends `COMPLETED`, `PARTIAL`, `FAILED` or `CANCELLED`. It is `PARTIAL` when some views
+published and others didn't, or when a drop of an obsolete Metric View was held or failed, and
+`FAILED` when no view published. Each entry in the run's `views` has an `outcome`, the `target` it
+publishes to (`catalog.schema.name`), and `withheldMembers`:
+
+| `outcome` | In run history | Meaning |
+| --- | --- | --- |
+| `created`, `updated`, `unchanged` | **Created**, **Updated**, **Unchanged** | Published. `withheldMembers` lists members it was published without |
+| `blocked` | **Blocked** | Not published, and its `detail` says why: `conversion-blocked` ([Preview lists its issues](/docs/integrations/databricks-metric-views/fix-a-blocked-view)), `unmanaged-target` or `ownership-conflict` ([take it over](/docs/integrations/databricks-metric-views/manage#take-over-an-existing-metric-view)), or `metastore-changed` (start another run) |
+| `validation_failed` | **Rejected by Databricks** | [Databricks rejected the definition](/docs/integrations/databricks-metric-views/fix-a-blocked-view#rejected-by-databricks) |
+| `publish_failed` | **Write failed** | [Cube couldn't use Databricks](/docs/integrations/databricks-metric-views/fix-a-blocked-view#write-failed) |
+| `retained_obsolete` | **Obsolete, kept** | An [obsolete Metric View](/docs/integrations/databricks-metric-views/manage#removed-views) left in place. With a `detail`, a drop that was held or failed |
+| `deleted_obsolete` | **Obsolete, deleted** | An obsolete Metric View Cube dropped |
+
+A `validation_failed` or `publish_failed` view carries `errorClass`, Databricks' error class, and
+`statementId`, the statement it ended on; look it up in Databricks Query History to read the
+error. A view that a [take-over](/docs/integrations/databricks-metric-views/manage#take-over-an-existing-metric-view)
+published has the `detail` `taken-over`.
+
+## Check a pull request before it merges {#check-a-pull-request-before-it-merges}
+
+A preview can convert YAML files sent with the request instead of the deployed model, so CI can
+catch a change that breaks conversion before it reaches Databricks. The step below previews the
+pull request's data model folder and the deployment, then compares the two results view by view. A
+view regressed when it converts in the deployment but no longer converts in the pull request, or
+when it withholds a member it didn't. A view the pull request removes isn't compared.
+
+The step requires `curl` 7.76 and `jq` 1.6 or later. Set these variables:
+
+- `CUBE_API_URL`: your tenant URL, without a trailing slash.
+- `DEPLOYMENT_ID`: the production deployment.
+- `CUBE_API_KEY`: an [API key](/admin/account-billing/api-keys) with deployment `SchemaRead`
+  access. To preview a deployed data model with Jinja templates, it also needs `SqlRunnerRead`.
+- `MODEL_DIR`: the data model folder in your checkout.
+- `MAX_POLLS`, optionally: how many times to check each preview, 10 seconds apart. The default, 60,
+  fits most models; raise it for many views or a slow warehouse start.
+
+The step previews every view in the model for the `default` data source. Past 128 views, send the
+saved scope instead, the same in both previews.
+
+```bash
+set -euo pipefail
+
+previews="$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/databricks-metric-view-previews"
+auth_header="Authorization: Bearer $CUBE_API_KEY"
+selection='{"dataSourceName": "default", "selectionMode": "all"}'
+MODEL_DIR=${MODEL_DIR%/}
+max_polls=${MAX_POLLS:-60}
+[[ "$max_polls" =~ ^[1-9][0-9]*$ ]] || { echo 'MAX_POLLS must be a positive integer.' >&2; exit 1; }
+results=$(mktemp -d)
+trap 'rm -rf "$results"' EXIT
+
+# Prints the completed result of the preview the request body on stdin starts.
+preview() {
+  local start status_url result_url status=''
+  start=$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 60 -X POST \
+    -H "$auth_header" -H 'Content-Type: application/json' --data-binary @- "$previews") ||
+    { echo "$start" >&2; return 1; }
+  status_url=$(jq -r '.statusUrl' <<<"$start")
+  result_url=$(jq -r '.resultUrl' <<<"$start")
+  for ((attempt=0; attempt<max_polls; attempt++)); do
+    status=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
+      --retry 3 --retry-delay 5 -H "$auth_header" "$CUBE_API_URL$status_url")
+    case "$(jq -r '.status' <<<"$status")" in
+      QUEUED|RUNNING) sleep 10 ;;
+      COMPLETED) jq -e '.resultAvailable' <<<"$status" >/dev/null && break; sleep 5 ;;
+      *) jq '{status, error}' <<<"$status" >&2; return 1 ;;
+    esac
+  done
+  if ! jq -e '.status == "COMPLETED" and .resultAvailable' <<<"$status" >/dev/null; then
+    echo "The preview didn't finish within $max_polls polls; raise MAX_POLLS." >&2
+    return 1
+  fi
+  curl --fail --silent --show-error --connect-timeout 10 --max-time 60 \
+    --retry 3 --retry-delay 5 -H "$auth_header" "$CUBE_API_URL$result_url"
+}
+
+jinja=$(find "$MODEL_DIR" -type f \( -name '*.yml.jinja' -o -name '*.yaml.jinja' \) -print -quit)
+[[ -z "$jinja" ]] || { echo "$jinja has Jinja templates; preview after deploying." >&2; exit 1; }
+
+# Previews write to files, not $(...), so set -e stops the step when a request fails.
+preview <<<"$selection" >"$results/deployed.json"
+find "$MODEL_DIR" -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 |
+  while IFS= read -r -d '' file; do
+    jq -n --arg path "${file#"$MODEL_DIR"/}" --rawfile content "$file" \
+      '{key: $path, value: $content}'
+  done |
+  jq -s --argjson selection "$selection" '$selection + {source: "files", files: from_entries}' |
+  preview >"$results/proposed.json"
+
+regressions=$(jq -n '
+  def members: [.withheldMembers[] | "\(.cube).\(.member)"];
+  input as $deployed | input as $proposed
+  | ($proposed.views | map({key: .cubeViewName, value: .}) | from_entries) as $after
+  | [$deployed.views[] | select(.eligibleForPublication) | . as $before
+      | $after[.cubeViewName] | select(. != null)
+      | if .eligibleForPublication | not then
+          {view: .cubeViewName, regression: "no longer converts",
+           issues: [.issues[] | select(.severity == "ERROR") | .message]}
+        elif (members - ($before | members)) != [] then
+          {view: .cubeViewName, regression: "newly withheld",
+           members: (members - ($before | members))}
+        else empty end]' "$results/deployed.json" "$results/proposed.json")
+
+if [[ "$regressions" != '[]' ]]; then
+  jq . <<<"$regressions" >&2
+  exit 1
+fi
+```
+
+The preview of files follows the deployed model's limits: at most 512 files, 2 MiB each and 20 MiB
+in all. Paths are relative to the data model folder, have no `.` or `..` segments, and use only
+letters, digits, `_`, `-`, `.` and `/`. A preview of files has no `buildJobId` and can't be
+published. Starting a preview returns `429` with a `Retry-After` header while Cube's preview
+capacity is exhausted: run the step again after that many seconds.
+
+Files sent with the request aren't rendered, so a file with Jinja templates fails the preview with
+`400`, and the step stops on a `.yml.jinja` or `.yaml.jinja` file. Preview such a data model after
+it's deployed.
+
+## Limitations
+
+- A run after a deployment that can't start leaves no entry in run history. This happens when no
+  user can render the model's Jinja templates, when the publication target has no Databricks
+  connection to use, or when the 30-minute retry runs out. Databricks keeps the Metric Views of an
+  earlier build, and the card
+  [warns that Databricks is behind](/docs/integrations/databricks-metric-views/manage#databricks-behind-the-deployed-model):
+  select **Publish now** there.
+- `cube dbx-mv sync --wait` doesn't check which build the run published, or that the scope had
+  any views. Compare `buildJobId` in its `--json` output, and check that `views` isn't empty.

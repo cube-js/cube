@@ -1,0 +1,182 @@
+---
+title: Databricks connections
+description: Publish Databricks Metric Views to another workspace, read source tables under another catalog name, or publish a data source that driver_factory serves.
+---
+
+<Warning>
+
+Databricks Metric View publication is currently in preview, and the user experience and supported
+model features may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+By default, Cube publishes with the Databricks connection of the data source, from its environment
+variables. Give a [publication target](/docs/integrations/databricks-metric-views/targets) a
+connection of its own to publish to another workspace, or to publish a data source that
+`driver_factory` serves. Map catalog names when the other workspace sees your source tables under
+another catalog.
+
+Each connection is a Databricks service principal with an OAuth secret. To create one, see
+[OAuth machine-to-machine authentication](https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m)
+in the Databricks docs, and grant it the privileges listed in
+[Prerequisites](/docs/integrations/databricks-metric-views#before-you-start). Cube stores the secret
+encrypted and never shows it again. To rotate it, enter a new secret and save; changing the
+hostname or client ID also requires the secret again.
+
+## Publish to another workspace
+
+One data source can publish to several workspaces, such as staging to one and production to
+another. The publication target's **Preview**, **Test access** and runs then use its own
+connection; other targets, and your users' queries, keep using the data source's.
+
+1. In the **Databricks Metric View sync** card, pick the target under **Publication target**.
+2. Under **Databricks connection**, turn on **Use a separate connection**.
+3. Enter the SQL warehouse's **Server hostname** and **HTTP path**, and the service principal's
+   **OAuth client ID** and **OAuth client secret**.
+4. If a cube's `sql_table` uses a two-part `schema.table` name, enter the **Default catalog** it
+   resolves in: a target with its own connection doesn't read `CUBEJS_DB_DATABRICKS_CATALOG`.
+5. Select **Save settings**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/target-separate-connection-light.png" alt="Databricks connection section of the Databricks Metric View sync card with the Use a separate connection switch on and the Server hostname, HTTP path, OAuth client ID and OAuth client secret fields" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/target-separate-connection-dark.png" alt="Databricks connection section of the Databricks Metric View sync card with the Use a separate connection switch on and the Server hostname, HTTP path, OAuth client ID and OAuth client secret fields" />
+</Frame>
+
+To go back to the data source's connection, turn **Use a separate connection** off and save. This
+removes the target's connection and deletes its secret.
+
+From a script, pass the connection as `connection` (`host`, `httpPath`, `clientId`,
+`clientSecret`, and `catalog`, the optional **Default catalog**) when you
+[save settings](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings).
+A save replaces the target's settings, so start from the saved ones. Omit `connection` to keep the
+stored connection, or pass `null` to remove it. With the CLI:
+
+```bash
+cube dbx-mv target get DEPLOYMENT_ID default --target production \
+  | jq --arg secret "$DATABRICKS_CLIENT_SECRET" '.configuration | del(.version, .connection)
+      | with_entries(select(.value != null))
+      + {connection: {host: "dbc-1234.cloud.databricks.com",
+          httpPath: "/sql/1.0/warehouses/1234567890abcdef",
+          clientId: "a1b2c3d4-0000-0000-0000-000000000000", clientSecret: $secret}}' \
+  | cube dbx-mv target set DEPLOYMENT_ID default --target production -d -
+```
+
+## Read sources from another catalog
+
+If a publication target's workspace sees your source tables under another catalog name, as with a
+catalog shared through Delta Sharing, map the catalog names, so one model publishes to both workspaces. For
+example, with cubes that read `prod.sales.orders`, a `partner` target that maps `prod` to
+`prod_share` publishes Metric Views that read `prod_share.sales.orders`, while targets without the
+map keep reading `prod`. The target's Databricks identity needs the privileges in
+[Prerequisites](/docs/integrations/databricks-metric-views#before-you-start) on the mapped catalog.
+
+In the **Databricks Metric View sync** card, pick the target under **Publication target**. Under
+**Source catalogs**, select **Add mapping**, fill in **Catalog in your cubes** and **Catalog to
+read**, and save. **Preview** reads the saved map, so save before you generate one.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/source-catalogs-light.png" alt="Source catalogs section of the Databricks Metric View sync card with a mapping from prod to prod_share under Catalog in your cubes and Catalog to read, and the Add mapping button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/source-catalogs-dark.png" alt="Source catalogs section of the Databricks Metric View sync card with a mapping from prod to prod_share under Catalog in your cubes and Catalog to read, and the Add mapping button" />
+</Frame>
+
+From a script, set it as `catalogMap`. A save replaces the target's settings, so write the saved
+ones back with the map added:
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube dbx-mv target get DEPLOYMENT_ID default --target partner \
+      | jq '.configuration | del(.version, .connection) | with_entries(select(.value != null))
+          + {catalogMap: {prod: "prod_share"}}' \
+      | cube dbx-mv target set DEPLOYMENT_ID default --target partner -d -
+    ```
+  </Tab>
+  <Tab title="API">
+    Read the settings, then
+    [save them](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings)
+    with the map and the version you read. Set `CUBE_API_URL` to your tenant URL, `CUBE_API_KEY` to
+    an [API key](/admin/account-billing/api-keys) with deployment `SchemaUpdate` access, and
+    `DEPLOYMENT_ID` to the deployment:
+
+    ```bash
+    set -euo pipefail
+
+    integration="$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/databricks-metric-view-integrations/default?target=partner"
+    auth_header="Authorization: Bearer $CUBE_API_KEY"
+    request=$(curl --fail --silent --show-error -H "$auth_header" "$integration" | jq '
+      . as $settings
+      | $settings.configuration
+      | del(.version, .connection)
+      | with_entries(select(.value != null))
+      + {catalogMap: {prod: "prod_share"}, expectedConfigurationVersion: $settings.configurationVersion}')
+    curl --fail-with-body -X PUT -H "$auth_header" -H 'Content-Type: application/json' \
+      --data-binary "$request" "$integration"
+    ```
+  </Tab>
+</Tabs>
+
+A save that omits `catalogMap` keeps the saved map, and `{}` removes it. A save from the card sends
+the map the card shows, so removing every row and saving clears it. If the map changes while a run
+is in progress, that run fails; start it again.
+
+How the map applies:
+
+- **What is renamed:** the catalog of a `sql_table`, after the default catalog completes a one- or
+  two-part name, and the catalog of each three-part table name that a `SELECT` or `WITH` reads in a
+  cube's `sql`, a computed dimension, or a measure. Only that name changes; the rest of the SQL,
+  including string literals, comments, aliases and function names, is published as written.
+- **What isn't:** two-part table names inside SQL, which Databricks reads in the catalog the Metric
+  View is published to, and a column written as `catalog.schema.table.column`. Refer to such a
+  column through the table's alias instead.
+- **Matching:** keys match catalog names ignoring case, and each catalog is renamed once: with
+  `{"a": "b", "b": "c"}`, a source in `a` reads `b`, not `c`.
+- **Blocked:** a cube or member whose SQL names a mapped catalog but can't be parsed, or names a
+  table with `IDENTIFIER('...')`, is blocked with
+  [`CUBE_SOURCE_UNSUPPORTED`](/docs/integrations/databricks-metric-views/fix-a-blocked-view#cube-source-unsupported).
+- **Rules:** catalog names have letters, digits and `_`, don't start with a digit, and have up to
+  255 characters. A map has at most 50 entries, with keys unique ignoring case.
+
+Cube doesn't check that the mapped catalog holds the same tables. A catalog that exists but holds
+other data publishes without an error, so compare the target's **Preview** with the source, and
+[verify the results](/docs/integrations/databricks-metric-views#verify-results).
+
+## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
+
+Publication can't use a connection that
+[`driver_factory`](/reference/configuration/config#driver_factory) in `cube.py` creates: **Preview**,
+**Test access** and runs have no user for the factory to act for. So every publication target of
+such a data source needs a service principal connection of its own, and the card requires its
+fields, without the **Use a separate connection** switch. Your users' queries keep going through
+`driver_factory`.
+
+1. In **Settings → Data Sources**, select **Set up Metric View sync for a cube.py data source**.
+   Enter the data source name your cubes set in `data_source` (`default` for cubes that set none),
+   and select **Continue**.
+
+   {/* TODO: screenshot — Metric View sync for a cube.py data source dialog with the Data source name field and the Continue button. */}
+2. In **Databricks Metric View sync**, under **Databricks connection**, enter the SQL warehouse's
+   **Server hostname** and **HTTP path**, and the service principal's **OAuth client ID** and
+   **OAuth client secret**. If a cube's `sql_table` uses a two-part `schema.table` name, also enter
+   the **Default catalog** it resolves in.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/databricks-connection-light.png" alt="Databricks connection section of the Databricks Metric View sync card with the Server hostname, HTTP path, OAuth client ID, OAuth client secret and Default catalog fields" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/databricks-connection-dark.png" alt="Databricks connection section of the Databricks Metric View sync card with the Server hostname, HTTP path, OAuth client ID, OAuth client secret and Default catalog fields" />
+   </Frame>
+
+3. Save, then set up and run publication as in
+   [Publish a view](/docs/integrations/databricks-metric-views#publish-a-view). **Preview** is
+   available once the connection is saved.
+
+<Warning>
+
+Don't give the data source itself a service principal with **+ Add data source** or **Edit**. The
+Databricks driver prefers a data source's OAuth client variables over the per-user `token` that
+`driver_factory` returns, so every query on it would run as the service principal. See
+[Data sources served by `driver_factory`](/admin/connect-to-data/multiple-data-sources#data-sources-served-by-driver_factory).
+
+</Warning>
+
+If environment variables already configure a driver other than Databricks for that data source
+name, remove them first: the data source can't take a Databricks connection until then.

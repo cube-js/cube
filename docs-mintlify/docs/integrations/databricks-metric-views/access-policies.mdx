@@ -1,0 +1,111 @@
+---
+title: Views with access policies
+description: Publish Cube views that have access policies as Databricks Metric Views, governed by Unity Catalog grants instead of the policies.
+---
+
+<Warning>
+
+Databricks Metric View publication is currently in preview, and the user experience and supported
+model features may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+A Metric View can't enforce a Cube [`access_policy`](/reference/data-modeling/data-access-policies):
+Databricks evaluates access to it under Unity Catalog permissions only. So by default, Cube refuses
+to publish a view that has an access policy, or that reaches a cube with one, and blocks it with
+[`CUBE_ACCESS_POLICY_UNSUPPORTED`](/docs/integrations/databricks-metric-views/fix-a-blocked-view#cube-access-policy-unsupported).
+If you govern the published Metric Views with Unity Catalog grants instead, an admin can let Cube
+publish such views without their policies.
+
+## Publish views without their access policy
+
+Only a user with the [Admin role](/admin/users-and-permissions/roles-and-permissions) can change
+this setting; others see the saved choice.
+
+1. In the **Databricks Metric View sync** card, pick the publication target under **Publication
+   target**.
+2. Under **Cube access policies**, choose **Publish views without their access policy; govern
+   access with Unity Catalog grants**, and save. The default is **Keep Cube access policies:
+   refuse views that have them**.
+3. Run **Preview**. Each view that now publishes shows a
+   [`CUBE_ACCESS_POLICY_IGNORED`](/docs/integrations/databricks-metric-views/fix-a-blocked-view#cube-access-policy-ignored)
+   warning that names the dropped policies and says whether they had `row_level` filters or
+   `member_level` rules.
+4. Publish, then grant `SELECT` on each Metric View only to the groups that may see all of its rows
+   and members.
+
+{/* TODO: screenshot — Cube access policies choice on the Databricks Metric View sync card, under When a view leaves the scope, with Publish views without their access policy; govern access with Unity Catalog grants selected. */}
+
+<Tabs>
+  <Tab title="CLI">
+    With the [Cube CLI](/reference/cli/databricks-metric-views) v1.8.37 or later:
+
+    ```bash
+    cube dbx-mv target set DEPLOYMENT_ID default --target production --access-policy-mode ignore
+    ```
+  </Tab>
+  <Tab title="API">
+    [Save the settings](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings)
+    with `accessPolicyMode`: `ignore`, or `refuse`, the default. A save that omits it keeps the
+    saved mode, and a change by a user who isn't an admin fails with `403`.
+  </Tab>
+</Tabs>
+
+This setting doesn't cover a view that `extends` another view: it stays blocked with
+[`CUBE_EXTENDS_UNSUPPORTED`](/docs/integrations/databricks-metric-views/fix-a-blocked-view#cube-extends-unsupported),
+because its Metric View would miss the members and policy it inherits. Run history tags each run that publishes this way with **Access policies ignored**. If
+the mode changes while a run is in progress, that run fails; start it again.
+
+Who can read such a Metric View depends only on Unity Catalog. Where a dropped policy had
+`row_level` filters, the Metric View returns every row to anyone who can read it. Where it had
+`member_level` rules, the Metric View publishes the members they hid. Give Databricks the same
+groups your identity provider gives Cube, for example by SCIM provisioning them into Databricks
+account groups, and give a policy that matches a role an equivalent group.
+
+<Warning>
+
+Switching back to refusing views with access policies blocks them in later previews and runs, but
+a Metric View already published without its policy keeps that definition, and stays readable under
+its Unity Catalog grants, until you drop it in Databricks.
+
+</Warning>
+
+## Move from policy-free copies to the originals
+
+If you published copies of your governed views without `access_policy`, as
+`CUBE_ACCESS_POLICY_UNSUPPORTED` suggests, you can publish the originals instead and retire the
+copies. Keep a view that only some groups may read in full, and its copy, as they are.
+
+1. Under **When a view leaves the scope**, choose **Keep its Metric View in Databricks**, so that no
+   scope change below drops a Metric View. Until step 4, turn off **Publish after each deployment**
+   for this target and pause any CI job that publishes to it: a run before you narrow the scope in
+   step 3 publishes every governed view in the scope without its policy.
+2. Set **Cube access policies** to publish views without their access policy. Under **Specific
+   views**, also select the originals; under **Views matching a pattern**, make sure the pattern
+   matches them.
+3. Run **Preview**. Each governed view in the scope shows a `CUBE_ACCESS_POLICY_IGNORED` warning;
+   under **All views**, that's every governed view in the model. Take each view that only some
+   groups may read in full out of the scope. A pattern can't leave out one view, so under
+   **All views** or **Views matching a pattern**, that usually means switching to **Specific
+   views**: select every view the scope published before, copies included, and the originals you
+   publish, but not that view.
+4. Publish, then grant `SELECT` on the originals' Metric Views, only to groups that may see all rows
+   and members. Grants on the copies' Metric Views don't carry over: they are other objects. Turn
+   automatic publishing back on.
+5. Point Databricks consumers of each published original at its Metric View.
+6. Take the copies out of the scope, and drop their Metric Views in Databricks. Under **Specific
+   views**, deselect them before you remove them from the data model: a copy you remove but leave
+   selected is blocked with
+   [`CUBE_VIEW_NOT_FOUND`](/docs/integrations/databricks-metric-views/fix-a-blocked-view#cube-view-not-found).
+   After the next run, check that the only Metric Views newly listed as **Obsolete, kept** are the
+   copies.
+7. Restore the choice you had under **When a view leaves the scope** before step 1. Stay on
+   **Keep** if more than 20 of the target's Metric Views are now obsolete: under **Delete the
+   Metric View Cube created**, every run would then hold every drop (see
+   [Removed views](/docs/integrations/databricks-metric-views/manage#removed-views)).
+
+You can have Cube drop the copies' Metric Views in step 6 instead. Choose **Delete the Metric View
+Cube created** first, and take out at most 20 copies per run. This also drops every other obsolete
+Metric View of the target, so use it only when you don't need any of them, and fewer than 20 are
+already obsolete.
