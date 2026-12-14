@@ -1,162 +1,175 @@
 ---
 title: "`cube` package"
-description: The cube Python package provides tools for setting configuration options and the Jinja template context for YAML data models.
+description: Reference for the cube Python package, which sets configuration options in cube.py and gives Jinja templates in YAML data models your Python variables, functions and filters.
 ---
 
-The `cube` package contains tools for setting [configuration
-options][ref-config-options] and providing the Jinja template context for
-the data model in [YAML][ref-model-syntax].
+The `cube` package is how your Python code talks to Cube. In `cube.py`, you use
+it to set [configuration options][ref-config]. In `model/globals.py`, you use it
+to give the Jinja templates of a [YAML data model][ref-jinja] your own
+variables, functions and filters, for example to generate cubes from an API.
 
-* The `cube` package is always available, so don't install it
-* Submit issues to [`cube`][link-cube-repo-issues] on GitHub
+Cube provides the package to `cube.py`, `model/globals.py` and the modules they
+import, so don't install it or list it in `requirements.txt`. Submit issues to
+[`cube`][link-cube-repo-issues] on GitHub.
 
 ## Reference
 
 ### `config` object
 
-This object is used to set configuration options in the `cube.py` file.
+Sets [configuration options][ref-config] in `cube.py`. Set an attribute named
+after an option to a value or a function, or decorate a function with
+`@config('<option>')`:
 
-You can set properties of this object, named after supported [configuration
-options][ref-ref-config-options], to values or functions that would be used
-as these configuration options.
-
-```python
+```python title="cube.py"
 from cube import config
 
 config.base_path = '/cube-api'
 
-config.context_to_app_id = lambda ctx: ctx['securityContext']['tenant_id']
-
-def rewrite(query, ctx):
-  query['measures'].append('orders.count')
+@config('query_rewrite')
+def query_rewrite(query: dict, ctx: dict) -> dict:
+  query['filters'].append({
+    'member': 'orders.status',
+    'operator': 'equals',
+    'values': ['completed']
+  })
   return query
-
-config.query_rewrite = rewrite
 ```
 
-Alternatively, this object can be used as a decorator with a single
-`name` argument. In that case, the decorated function will be set as the
-configuration option under that `name`.
+`cube.py` must import `config`. Without it, Cube doesn't start and reports
+that `cube.py` must define the `config` attribute.
 
-```python
-from cube import config
+Option names are in snake case, such as `base_path`. Cube ignores an attribute
+that isn't an option, so check the spelling of the names you set. The decorator
+returns the function unchanged. With a name that isn't an option, it stops Cube
+from starting with `ConfigurationException: Unknown configuration property`.
+
+### `file_repository` function
+
+Reads the data model files from a folder, for
+[`repository_factory`][ref-repository-factory], so each tenant can get the data
+model from its own folder. A per-tenant factory also needs
+[`context_to_app_id`][ref-context-to-app-id], so Cube compiles a data model for
+each tenant:
+
+```python title="cube.py"
+from cube import config, file_repository
 
 @config('context_to_app_id')
-def app_id(ctx):
-  return ctx['securityContext']['tenant_id']
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
 
-@config('query_rewrite')
-def rewrite(query, ctx):
-  query['measures'].append('orders.count')
-  return query
+@config('repository_factory')
+def repository_factory(ctx: dict) -> list[dict]:
+  return file_repository(f"model/{ctx['securityContext']['tenant_id']}")
 ```
+
+`file_repository(path)` takes a folder path relative to the root of the project.
+It returns a list with a `dict` for each `.yml`, `.yaml`, `.jinja`, `.js` and
+`.py` file in the folder and its subfolders. Each `dict` holds the file's
+`fileName`, without the folder, and its `content`. See [Load data models from a
+folder per tenant][ref-recipe-folder-per-tenant] for a complete setup.
 
 ### `TemplateContext` class
 
-Instances of this class are used for registering variables, functions, and
-filters so that they are accessible from Jinja templates when defining the
-data model in YAML.
+Registers the variables, functions and filters that the Jinja templates of a
+YAML data model can use. Create one instance named `template` in
+`model/globals.py`:
 
-```python
+```python title="model/globals.py"
 from cube import TemplateContext
 
 template = TemplateContext()
 ```
+
+Cube reads only the instance named `template`, and only from `globals.py` at the
+root of the `model` folder. It ignores an instance with another name: templates
+then fail with `unknown function` when they call its functions. See [Call Python
+from templates][ref-jinja-python] for how templates use them.
 
 #### `add_variable`
 
-The `add_variable` method registers a variable so that it's available in
-a Jinja template. Should be called with two arguments, a `name` and a `value`
-of the variable.
+`template.add_variable(name, value)` makes `value` available to templates as
+`name`:
 
-```python
+```python title="model/globals.py"
 from cube import TemplateContext
 
 template = TemplateContext()
 
-# Accessible from Jinja as 'my_var'
-template.add_variable('my_var', 123)
+# Use as {{ schema | safe }} in a template
+template.add_variable('schema', 'public')
 ```
+
+The value can be a string, a number, a boolean, `None`, or a list, tuple, set or
+`dict` of these. A date fails the compilation with `Unable to represent PyDate
+type`, so pass dates as strings. Templates insert a string in quotes unless you
+apply the `safe` filter (see [Insert strings without
+quotes][ref-jinja-safe-string]).
+
+A name that a function already uses fails with `TemplateException: unable to
+register variable`.
 
 #### `add_function` and `function`
 
-The `add_function` method registers a function so that it's callable from
-a Jinja template as a Python function. Should be called with two arguments,
-a `name` and a function that will be registered under that `name`:
+`template.add_function(name, func)` makes `func` callable from templates as
+`name()`. The `@template.function('<name>')` decorator does the same for the
+function it decorates. Without a name, `@template.function` registers the
+function under its own name:
 
-```python
+```python title="model/globals.py"
 from cube import TemplateContext
 
 template = TemplateContext()
 
-# Accessible from Jinja as 'get_data()'
-def get_data_1():
-  return 1
-template.add_function('get_data', get_data_1)
+# Use as {{ get_schema() }} in a template
+template.add_function('get_schema', lambda: 'public')
+
+# Use as {{ load_cubes(source='crm') }} in a template
+@template.function('load_cubes')
+def load_cubes(source: str) -> list:
+  # MyApiClient stands for your own API client
+  return MyApiClient().cubes(source)
+
+# Use as {{ table_prefix() }} in a template
+@template.function
+def table_prefix() -> str:
+  return 'raw_'
 ```
 
-Also, you can use the `template.function` decorator with a single `name`
-argument; the decorated function will be registered under that `name`:
-
-```python
-from cube import TemplateContext
-
-template = TemplateContext()
-
-# Accessible from Jinja as 'get_more_data()'
-@template.function('get_more_data')
-def get_data_2():
-  return 2
-```
+Templates can pass positional and keyword arguments. It can be `async`: Cube
+waits for its result. A value that isn't callable fails with `TemplateException:
+function registration must be used with functions`.
 
 #### `add_filter` and `filter`
 
-The `add_filter` method registers a function so that it's callable from
-a Jinja template as a [Jinja filter][link-jinja-filters]. Should be called
-with two arguments, a `name` and a function that will be registered as a filter
-under that `name`:
+`template.add_filter(name, func)` makes `func` available to templates as the
+[Jinja filter][link-jinja-filters] `name`. The `@template.filter('<name>')`
+decorator does the same for the function it decorates. Without a name,
+`@template.filter` registers the function under its own name. The filter gets
+the value on the left of `|` as its argument:
 
-```python
+```python title="model/globals.py"
 from cube import TemplateContext
 
 template = TemplateContext()
 
-# Accessible from Jinja as 'data | wrap'
-def wrap_1(data):
-  return f"< {data} >"
-template.add_filter('wrap', wrap_1)
+# Use as {{ 'amount' | cents_to_dollars }} in a template
+@template.filter('cents_to_dollars')
+def cents_to_dollars(column: str) -> str:
+  return f"{column} / 100.0"
 ```
 
-Also, you can use the `template.filter` decorator with a single `name`
-argument; the decorated function will be registered as a filter under that
-`name`:
-
-```python
-from cube import TemplateContext
-
-template = TemplateContext()
-
-# Accessible from Jinja as 'data | wrap_more'
-@template.filter('wrap_more')
-def wrap_2(data):
-  return f"<<< {data} >>>"
-```
+Like any other string, a filter's result is inserted in quotes unless it's a
+[`SafeString`][self-safe-string].
 
 ### `memo` decorator
 
-The `memo` decorator calls a function once per set of arguments during a data
-model compilation, then returns the stored result, or raises the stored
-exception, on every later call from any template. It works with sync and async
-functions. Arguments match when they are equal and of the same type: hashable
-values (e.g. numbers, strings, dates or frozen dataclasses), lists, tuples,
-dicts and sets. Other objects, e.g. a regular dataclass or `self` of a method,
-match only themselves. Apply it below `template.function`. Calls made while a
-template function runs, including calls between your own Python functions and to
-memoized functions imported from other modules, are cached per compilation.
-Other calls, e.g., while `globals.py` loads or to methods of objects a template
-function returned, aren't cached:
+Caches a function's results during a data model compilation, so a function that
+several templates call, for example to load data from an API, runs once per set
+of arguments. Apply it below `template.function`, so that templates call the
+memoized function:
 
-```python
+```python title="model/globals.py"
 from cube import TemplateContext, memo
 
 template = TemplateContext()
@@ -164,33 +177,64 @@ template = TemplateContext()
 # Fetched once per compilation, however many templates call it
 @template.function('load_tables')
 @memo
-def load_tables(schema):
+def load_tables(schema: str) -> list:
   # MyApiClient stands for your own API client
   return MyApiClient().tables(schema)
 ```
 
+The first call with a set of arguments runs the function. Every later call with
+the same arguments, from any template, gets the stored result, or the stored
+exception if the function raised one. The next compilation starts with an
+empty cache.
+
+- **Functions:** `memo` works with sync and `async` functions. Concurrent calls
+  to an `async` function with the same arguments share one run.
+- **Arguments:** two calls match when their arguments are equal and of the same
+  type. That covers hashable values, such as numbers, strings, dates and frozen
+  dataclasses, and lists, tuples, `dict`s and sets of them. Any other object,
+  such as a regular dataclass or the `self` of a method, matches only itself.
+- **What's cached:** calls made while a template function runs, including
+  calls from one of your functions to another and to memoized functions in
+  modules that `globals.py` imports. Other calls run the function every time,
+  such as calls while `globals.py` loads, or calls from templates to methods of
+  an object that a template function returned.
+
 ### `SafeString` class
 
-`SafeString` is a `str` subclass that marks a string as safe. Templates insert
-a `SafeString` as it is, without the quotes they add to other strings, so a
-function that returns one needs no `safe` filter in the template. See [Insert
-strings without quotes][ref-jinja-safe-string]:
+A `str` subclass that marks a string as safe. Templates insert a `SafeString` as
+it is, without the quotes they add to other strings, so the template needs no
+`safe` filter. Return one from a function or a filter (see [Insert strings
+without quotes][ref-jinja-safe-string]):
 
-```python
+```python title="model/globals.py"
 from cube import TemplateContext, SafeString
 
 template = TemplateContext()
 
+# {{ table_name('orders') }} inserts public.orders
 @template.function('table_name')
 def table_name(name: str) -> SafeString:
   return SafeString(f"public.{name}")
 ```
 
+## Limitations
+
+- `add_function` and `@template.function` skip a callable that isn't a function
+  defined with `def` or `lambda`, such as a built-in function (`str.upper`) or an
+  object with `__call__`, without an error. Templates that call it then fail with
+  `unknown function`. `add_filter` and `@template.filter` accept such a callable,
+  and the compilation fails with `TypeError: ... is not an instance of
+  'function'`. Wrap it in a `lambda` instead.
+- A `SafeString` passed to `add_variable` is still inserted in quotes. Apply the
+  `safe` filter in the template, or return the `SafeString` from a function.
 
 [link-cube-repo-issues]: https://github.com/cube-js/cube/issues
 [link-jinja-filters]: https://jinja.palletsprojects.com/en/3.1.x/templates/#filters
-
-[ref-config-options]: /admin#configuration-options
-[ref-ref-config-options]: /reference/configuration/config
-[ref-model-syntax]: /docs/data-modeling/concepts/syntax#model-syntax
+[ref-config]: /reference/configuration/config
+[ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
+[self-safe-string]: #safestring-class
+[ref-repository-factory]: /reference/configuration/config#repository_factory
+[ref-recipe-folder-per-tenant]: /recipes/configuration/custom-data-model-per-tenant#load-data-models-from-a-folder-per-tenant
+[ref-jinja]: /docs/data-modeling/dynamic/jinja
+[ref-jinja-python]: /docs/data-modeling/dynamic/jinja#python
 [ref-jinja-safe-string]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
