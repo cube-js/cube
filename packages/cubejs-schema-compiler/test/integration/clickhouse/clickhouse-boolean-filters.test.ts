@@ -168,7 +168,6 @@ views:
       it.each(valueCases)('%s %j', async (operator, values, expected) => {
         expect(await idsFor({ member, operator, values }, 'rows', looseCompilers)).toEqual(expected);
       });
-
     });
 
     describe.each(['nullable_rows.is_flagged', 'nullable_rows.flag_bool', 'nullable_rows.flag_text'])('%s with a NULL row', (member) => {

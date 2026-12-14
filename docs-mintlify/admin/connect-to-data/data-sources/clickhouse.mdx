@@ -120,12 +120,10 @@ compare the column in the dimension's `sql`, e.g., `{CUBE}.status = 'active'`.
 
 A filter with `equals`, `notEquals`, `in`, or `notIn` on a `boolean` dimension
 or measure over a `String` column fails, because ClickHouse can't compare
-`String` with `Bool`. Compare the column in the member's `sql` instead, e.g.,
-`{CUBE}.is_active = 'true'`, or set `CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS`
-to `false`. Filters then cast every `boolean` dimension and measure of the data
-source to `Bool`. Casting works for any column ClickHouse can read as a boolean.
-ClickHouse then can't use the table's primary key to skip data by `boolean`
-members.
+`String` with `Bool`. Compare the column in the member's `sql` as above, or set
+`CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS` to `false`. Filters then cast
+every `boolean` dimension and measure of the data source to `Bool`, and
+ClickHouse can't use the table's primary key to skip data by `boolean` members.
 
 ## Custom headers
 
