@@ -113,7 +113,7 @@ cubes:
     beforeAll(() => lambdaCompilers.compile());
 
     it.each([true, false])('filters the source rows (Tesseract: %s)', (useNativeSqlPlanner) => {
-      const query = lambdaCompilers.createQuery(PostgresQuery, {
+      const lambdaServedQuery = lambdaCompilers.createQuery(PostgresQuery, {
         measures: ['events.count'],
         timeDimensions: [{ dimension: 'events.ts', granularity: 'day', dateRange: ['2024-02-01', '2024-02-29'] }],
         userGroups: ['completed'],
@@ -121,7 +121,7 @@ cubes:
         useNativeSqlPlanner,
       });
 
-      const [lambdaQuery] = Object.values<any>(query.buildLambdaQuery());
+      const [lambdaQuery] = Object.values<any>(lambdaServedQuery.buildLambdaQuery());
       expect(lambdaQuery.sqlAndParams[1]).toContain('completed');
     });
   });
