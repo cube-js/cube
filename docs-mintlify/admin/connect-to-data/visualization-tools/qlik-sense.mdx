@@ -35,9 +35,10 @@ credentials with the `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and
 `CUBEJS_SQL_PASSWORD` environment variables (see [SQL API
 configuration][ref-sql-api-config]).
 
-Qlik Cloud must be able to reach the host where Cube Core runs. If Cube Core
-runs in a private network, install a [Qlik Data Gateway - Direct
-Access][qlik-direct-access], and connect through it in step 3 below.
+Qlik Sense must be able to reach the host and port where Cube Core runs. If you
+use Qlik Cloud and Cube Core runs in a private network, install a [Qlik Data
+Gateway - Direct Access][qlik-direct-access], and connect through it in step 3
+below.
 
 ## Create the connection in Qlik Sense
 
@@ -64,10 +65,11 @@ Access][qlik-direct-access], and connect through it in step 3 below.
 ## Load data from Cube
 
 Load each table with an aggregated query: wrap each measure in `MEASURE()`,
-and group by exactly the dimensions your sheets show. Qlik Sense loads the
-result into the app when the load script runs, and charts aggregate the loaded
-rows again. Counts and sums add up correctly across rows. An average or a
-distinct count is correct only at the grain you loaded it.
+and group by the dimensions your charts show. Qlik Sense loads the result into
+the app when the load script runs, and charts aggregate the loaded rows again.
+A count or a sum still adds up correctly in a chart that shows fewer dimensions
+than you loaded. An average or a distinct count doesn't, so load it in its own
+table, grouped by exactly the dimensions of the chart that shows it.
 
 Cube returns at most the [maximum row limit][ref-row-limit] (50,000 rows by
 default) for each query and drops the rest without an error. If a query can
