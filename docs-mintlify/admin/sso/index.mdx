@@ -79,9 +79,11 @@ For another identity provider, give it the **Single sign-on URL** as its ACS
 URL and as its Entity ID or Audience. Enter its issuer, sign-in URL, and
 signing certificate in **Entity ID / issuer**, **SSO (sign on) URL**, and
 **Certificate**, or import them from its metadata file with **Upload metadata
-file**. Then set **Audience (SP entity ID)** to the **Single sign-on URL** and
-click **Apply**. See [Match SAML service provider
-identifiers](#match-saml-service-provider-identifiers).
+file**. Have it send the user's email in an attribute named `email`, or as the
+SAML subject, and their name in `name`. To use other attribute names, set them
+in [Advanced settings](#advanced-settings). Then set **Audience (SP entity ID)**
+to the **Single sign-on URL** and click **Apply**. See [Match SAML service
+provider identifiers](#match-saml-service-provider-identifiers).
 
 <Frame>
   <img
@@ -171,7 +173,7 @@ sign-in fails.
 
 | Setting | What it does |
 | --- | --- |
-| **Default role** | The role of users that Cube creates through SAML or SCIM. If you pick none, or delete or rename the one you picked, new users get Viewer. With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, SAML sign-in also uses it when a user is offered no role. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
+| **Default role** | The role of users that Cube creates through SAML or SCIM. If you pick none, or delete or rename the one you picked, new users get Viewer. [Choose a role at sign-in](#choose-a-role-at-sign-in) changes both for SAML sign-in: it gives this role to any user offered no role, new or existing, and refuses them if it's missing. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
 | **Map roles by group** | Gives users in the identity provider groups you list the roles you map to these groups. SAML sign-in applies it only to users it creates, instead of the default role. If none of the user's groups maps to a role that still exists, Cube gives them the default role. SCIM applies it whenever it adds a user to a listed group, on top of the user's other roles. Neither removes a role when a user leaves a group. See the [Okta][ref-okta-map-roles] and [Microsoft Entra ID][ref-entra-map-roles] guides. |
 | **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. When it's missing, Cube uses Entra's default email claims, then the SAML subject. On a user's first SAML sign-in, Cube links them to the Cube user with this email. With **Auto-provision new users** on, Cube creates that user if there's none. |
 | **Display name attribute** | The SAML attribute that holds the user's name. Defaults to `name`. Cube shows the email when the attribute is missing. |
