@@ -505,7 +505,7 @@ sendAction("cube:action:set-filter", {
 #### `cube:action:navigate` {#cube-action-navigate}
 
 Open a page in the embed, for example a Creator Mode workbook your app links
-to. A path that doesn't start with `/` is resolved from `/embed`.
+to. A path that doesn't start with `/` is relative to `/embed/`: `d/42/app/workbook/130` opens `/embed/d/42/app/workbook/130`.
 
 | Field | Type | Description |
 | --- | --- | --- |
