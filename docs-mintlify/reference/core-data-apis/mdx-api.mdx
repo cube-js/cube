@@ -48,7 +48,9 @@ Excel lists each public view as an Analysis Services cube. Data model cubes and 
 2. In Excel, on the **Data** tab of the ribbon, click **Get Data** and select **From
    Database → From Analysis Services**.
 3. Paste the XMLA endpoint as the **Server name**. If it ends in `?token=…`, remove
-   that part first.
+   that part first: while it's there, the MDX API ignores the user name and password
+   you enter. In that case the tab shows no user name or password, so in step 4 enter
+   your Cube email and your [personal Core Data API token][ref-personal-token] instead.
 4. Under **Log on credentials**, select **Use the following User Name and Password**,
    enter the user name and password from the **MDX API** tab, and click **Next**.
 5. Select the `multidimensional` database, select the view to analyze, and click
@@ -238,9 +240,9 @@ Integration** in **Settings → Configuration**, which is on by default.
 You set up Kerberos on the **Settings → Power BI** page of the deployment. The same
 page sets up [NTLM][ref-ntlm] for Power BI. NTLM doesn't change how Excel signs in: both
 user name and password options in the table work on every deployment. Without Kerberos,
-**Use Windows Authentication** falls back to NTLM, which checks the [XMLA service
-account's][ref-ntlm-verify] password rather than your Windows one. Sign in with your Cube
-email and token instead.
+**Use Windows Authentication** falls back to NTLM, which accepts only the [XMLA service
+account's][ref-ntlm-verify] password, so signing in with your own Windows account fails.
+Sign in with your Cube email and token instead.
 
 {/* TODO: screenshot — Settings → Power BI page with the XMLA service account settings */}
 
@@ -253,10 +255,6 @@ The tab hides them when **Token-based authentication in DAX API and MDX API** in
 password when your role can't view secrets. In both cases, sign in with your Cube email
 and your personal Core Data API token (see [Authentication and
 authorization](#authentication-and-authorization)).
-
-With **Expire tokens after 24 hours** or **Expire tokens after 7 days**, the XMLA
-endpoint on the tab ends in `?token=…`. While it does, the MDX API ignores the user
-name and password you enter, which is why step 3 removes it.
 
 ## Limitations
 
