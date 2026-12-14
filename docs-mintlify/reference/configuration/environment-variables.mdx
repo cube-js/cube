@@ -3651,8 +3651,8 @@ CSV imports. `0` turns them off.
 
 ### `CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET`
 
-The memory that a Cube Store node may use at once to write batches of imported
-rows into the indexes of their tables. Before it writes a batch into an index,
+The memory that a Cube Store node may use at once to write batches of rows
+from CSV imports, inserts and streams into the indexes of their tables. Before it writes a batch into an index,
 Cube Store reserves a share of the budget, estimated from the batch's size and
 its number of columns. Indexes whose share doesn't fit wait for running writes
 to finish. An index whose share is larger than the whole budget runs alone, and
