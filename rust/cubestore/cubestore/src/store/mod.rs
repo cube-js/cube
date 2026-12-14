@@ -2946,8 +2946,8 @@ impl ChunkStore {
             return Err(CubeError::corrupt_data(error_message));
         }
 
-        // Sorting, assigning rows to partitions and copying them out are CPU-bound; on the async
-        // runtime they would starve every other task of this worker, memory limit checks included.
+        // Sorting rows and assigning them to partitions are CPU-bound; on the async runtime they
+        // would starve every other task of this worker, memory limit checks included.
         let (columns, partition_rows, unassigned_rows) =
             cube_ext::spawn_blocking(move || -> Result<_, ArrowError> {
                 let rows_order = sort_rows(&columns, sort_key_size)?;
