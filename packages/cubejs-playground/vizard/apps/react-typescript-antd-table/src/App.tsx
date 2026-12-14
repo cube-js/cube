@@ -24,7 +24,10 @@ function App() {
   let transport = undefined;
 
   if (useWebSockets) {
-    transport = new WebSocketTransport({ authorization: apiToken, apiUrl });
+    transport = new WebSocketTransport({
+      authorization: apiToken,
+      apiUrl: apiUrl.replace(/^http/, 'ws'),
+    });
   }
 
   const cubeApi = cube(apiToken, { apiUrl, transport });

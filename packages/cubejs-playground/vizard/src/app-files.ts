@@ -22,8 +22,8 @@ export function useAppFiles({
       appName as keyof typeof apps
     ] as unknown as FileSystemTree;
 
-    // Return a new tree instead of mutating the shared one: consumers memoize
-    // on its identity, so the Config download would keep stale settings
+    // The apps.json tree is shared, and consumers memoize on the identity of
+    // the returned tree: never mutate it
     return {
       ...appFiles,
       '.env.local': {

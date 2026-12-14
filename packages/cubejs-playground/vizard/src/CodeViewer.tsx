@@ -217,7 +217,7 @@ export function CodeViewer(props: VizardCodeProps) {
 
   const onDownloadConfig = useCallback(() => {
     downloadFile('.env.local', flatFiles['.env.local']);
-  }, [files]);
+  }, [flatFiles]);
 
   return (
     <Grid
