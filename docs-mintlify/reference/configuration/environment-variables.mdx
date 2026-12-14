@@ -2311,7 +2311,9 @@ to joins.
 
 ## `CUBESTORE_AWS_ACCESS_KEY_ID`
 
-The Access Key ID for AWS. Required when using AWS S3.
+The Access Key ID for AWS. Required when using AWS S3, unless Cube Store gets
+credentials from an AWS role (see [Use AWS roles instead of access
+keys](/cube-core/running-in-production#aws)).
 
 | Possible Values                             | Default in Development | Default in Production |
 | ------------------------------------------- | ---------------------- | --------------------- |
@@ -2319,7 +2321,9 @@ The Access Key ID for AWS. Required when using AWS S3.
 
 ## `CUBESTORE_AWS_SECRET_ACCESS_KEY`
 
-The Secret Access Key for AWS. Required when using AWS S3.
+The Secret Access Key for AWS. Required when using AWS S3, unless Cube Store
+gets credentials from an AWS role (see [Use AWS roles instead of access
+keys](/cube-core/running-in-production#aws)).
 
 | Possible Values                                 | Default in Development | Default in Production |
 | ----------------------------------------------- | ---------------------- | --------------------- |
@@ -2328,9 +2332,10 @@ The Secret Access Key for AWS. Required when using AWS S3.
 ## `CUBESTORE_AWS_CREDS_REFRESH_EVERY_MINS`
 
 The number of minutes after which Cube Store should refresh AWS credentials.
-Required when using an AWS instance role. In web identity mode, the default is a
-30-second poll, any override is capped at 5 minutes, and `0` disables the refresh
-(STS credentials then expire after one session).
+Cube Store refreshes instance metadata credentials on this interval, regardless
+of their expiration time. In web identity mode, the default is a 30-second poll,
+any override is capped at 5 minutes, and `0` disables the refresh (STS
+credentials then expire after one session).
 
 | Possible Values           | Default in Development | Default in Production |
 | ------------------------- | ---------------------- | --------------------- |
@@ -2349,11 +2354,12 @@ a single attempt.
 
 ## `CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`
 
-The path to an AWS web identity token file. When `CUBESTORE_AWS_ACCESS_KEY_ID` is
-not set and this variable is present, Cube Store authenticates to S3 using AWS Web
-Identity (for example, [IRSA](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html)
-on Amazon EKS): it exchanges the token for
-temporary credentials via STS `AssumeRoleWithWebIdentity` and re-exchanges them
+The path to an AWS web identity token file. When this variable and
+[`CUBESTORE_AWS_ROLE_ARN`](#cubestore_aws_role_arn) are both set, Cube Store
+authenticates to S3 with AWS web identity, such as
+[IRSA](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html)
+on Amazon EKS, even if `CUBESTORE_AWS_ACCESS_KEY_ID` is set. It exchanges the
+token for temporary credentials via STS `AssumeRoleWithWebIdentity` and re-exchanges them
 before they expire or when the token file changes.
 
 | Possible Values | Default in Development | Default in Production |
@@ -2463,10 +2469,21 @@ unique on each node and different from `CUBESTORE_REMOTE_DIR`.
 | ----------------------------------------------------------- | ---------------------- | --------------------- |
 | A valid path on the local filesystem with read/write access | `.cubestore/data`      | `.cubestore/data`     |
 
+## `CUBESTORE_DUMP_DIR`
+
+A directory with a metastore backup, such as the `metastore-backup` directory
+that [`DUMP`](/reference/cubestore/sql-commands#dump) writes. If a node has no
+local metastore, Cube Store restores it from this backup on start instead of
+from persistent storage. Use it to inspect a dump offline. Optional.
+
+| Possible Values                                             | Default in Development | Default in Production |
+| ----------------------------------------------------------- | ---------------------- | --------------------- |
+| A valid path on the local filesystem with read/write access | N/A                    | N/A                   |
+
 ## `CUBESTORE_GCP_CREDENTIALS`
 
 A Base64-encoded JSON key for connecting to Google Cloud. Required when
-using Google Cloud Storage
+using Google Cloud Storage, unless `CUBESTORE_GCP_KEY_FILE` is set.
 
 | Possible Values                                                                 | Default in Development | Default in Production |
 | ------------------------------------------------------------------------------- | ---------------------- | --------------------- |
@@ -2475,7 +2492,7 @@ using Google Cloud Storage
 ## `CUBESTORE_GCP_KEY_FILE`
 
 The path to a JSON key file for connecting to Google Cloud. Required when using
-Google Cloud Storage.
+Google Cloud Storage, unless `CUBESTORE_GCP_CREDENTIALS` is set.
 
 | Possible Values                                           | Default in Development | Default in Production |
 | --------------------------------------------------------- | ---------------------- | --------------------- |
@@ -2758,7 +2775,7 @@ The name of the bucket that you want to use MinIO. Required when using MinIO.
 
 ## `CUBESTORE_MINIO_SUB_PATH`
 
-The name of sub path (folder) inside the bucket that you want to use. Required when using MinIO.
+The name of sub path (folder) inside the bucket that you want to use. Optional.
 
 | Possible Values     | Default in Development | Default in Production |
 | ------------------- | ---------------------- | --------------------- |
@@ -2913,9 +2930,11 @@ The region of a bucket in AWS S3. Required when using AWS S3.
 ## `CUBESTORE_S3_SSE`
 
 When set, Cube Store sends the `x-amz-server-side-encryption` header with this
-value on every AWS S3 request. Optional. Useful when an AWS Organizations
+value when it uploads files to AWS S3. Optional. Useful when an AWS Organizations
 service control policy denies `s3:PutObject` requests that lack this header,
-even if the bucket has default encryption enabled.
+even if the bucket has default encryption enabled. Cube Store doesn't send a KMS
+key ID, so with `aws:kms` or `aws:kms:dsse`, S3 uses the AWS managed key
+(`aws/s3`), not the bucket's default key.
 
 | Possible Values                   | Default in Development | Default in Production |
 | --------------------------------- | ---------------------- | --------------------- |
