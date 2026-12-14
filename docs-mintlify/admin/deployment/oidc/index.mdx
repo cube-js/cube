@@ -265,11 +265,27 @@ applies to the agent too: with
 `cube:deployment:{deployment_id}:component:{component}`, its `sub` is
 `cube:deployment:global:component:ai_engineer`.
 
-If the config's `subFormat` is `cube:deployment:{deployment_id}` rather than
-empty (see [`oidc get`][ref-cli-oidc-get]), the agent's `sub` is
-`cube:deployment:global`. To give the agent its own default, first add
+A config can also store `cube:deployment:{deployment_id}` as its `subFormat`.
+The agent's `sub` is then `cube:deployment:global`. Saving the config in the
+console clears that value, which switches the agent to its own default. So
+before you save such a config for any reason, add
 `cube:component:ai_engineer:deployment_id:global` to the trust policy of your
-[Bedrock role][ref-oidc-aws-bedrock]. Then open the config and click **Save**.
+[Bedrock role][ref-oidc-aws-bedrock]. The policy in the AWS guide already
+matches both. To see the stored format, get the config. `subFormat` is `null`
+when the config stores none.
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube oidc get CONFIG_ID
+    ```
+
+    See [`oidc get`][ref-cli-oidc-get].
+  </Tab>
+  <Tab title="API">
+    Read `subFormat` with [Get OIDC token config][ref-api-get-config].
+  </Tab>
+</Tabs>
 
 To change the format from the command line or the API, set `subFormat`:
 
@@ -536,6 +552,7 @@ audience and `sub`. Your cloud records the other side:
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
 [ref-api-create-config]: /api-reference/oidc-token-configs/create-oidc-token-config
 [ref-api-list-configs]: /api-reference/oidc-token-configs/list-oidc-token-configs
+[ref-api-get-config]: /api-reference/oidc-token-configs/get-oidc-token-config
 [ref-api-update-config]: /api-reference/oidc-token-configs/update-oidc-token-config
 [ref-api-delete-config]: /api-reference/oidc-token-configs/delete-oidc-token-config
 [ref-cli-oidc-update]: /reference/cli/administration#oidc-update
