@@ -1825,7 +1825,7 @@ mod tests {
 
     #[tokio::test]
     async fn partition_data_with_index_budget_below_estimate() {
-        // Each index's estimate exceeds the whole budget: builds wait for it, then run one at a time.
+        // Each index's estimate exceeds the whole budget: the import must wait for all of it.
         let config = Config::test("partition_data_with_index_budget_below_estimate").update_config(
             |mut c| {
                 c.import_index_memory_budget = 1024 * 1024;

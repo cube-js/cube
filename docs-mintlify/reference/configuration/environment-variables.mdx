@@ -3891,12 +3891,11 @@ See [streaming data and unique keys][ref-cubestore-streaming].
 ### `CUBESTORE_MAX_DATA_FRAMES`
 
 The number of batches of imported rows that a node writes into chunks at
-once. A batch holds up to
+once. Further batches wait until one of them finishes. A batch holds up to
 [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows, and
 Cube Store writes it into every index of its table. To bound the memory that
 writing those indexes uses, set
 [`CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET`](#cubestore_import_index_memory_budget).
-Imports wait for a free slot.
 
 | Possible values    | Default |
 | ------------------ | ------- |
