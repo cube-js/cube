@@ -3884,13 +3884,13 @@ If `true` and
 is set, Cube Store doesn't compact the partitions of a new table loaded from
 files while its imports run. It only merges small chunks once
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
-of them pile up. After the last import, Cube Store compacts each partition in a
-single pass, reading up to
+of them pile up. After the last import, Cube Store splits each partition once,
+with no 16-partition cap, into as many partitions as the rows and file size it
+reads need. That compaction reads up to
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
 chunks and
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-rows, into as many partitions as those rows and the size of their files need,
-with no 16-partition cap. This cuts the rewrites of large imported tables. Set
+rows; those entries say what happens to the chunks past these caps. This cuts the rewrites of large imported tables. Set
 it on the router and on every worker. See [partition
 splits][ref-cubestore-partition-splits].
 
@@ -3909,8 +3909,9 @@ pile up. After the last import, a partition with more than this many chunks
 first has its smallest ones merged, up to
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
 rows per merge, until it has at most this many. If its two smallest chunks
-together hold more rows than that, Cube Store doesn't merge them: the first
-compaction reads only the smallest chunk. Larger
+together hold more than `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS` rows, Cube
+Store doesn't merge them, and the first compaction reads only the smallest
+chunk. Larger
 values use more memory per compaction; values below `2` are raised to `2`. Set
 it on every worker. See [compaction][ref-cubestore-compaction].
 
