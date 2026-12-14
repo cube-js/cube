@@ -44,6 +44,12 @@ https://{deployment}.{region}.cubecloudapp.dev/cubejs-api
 
 ### Chat API
 
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
 Use the Chat API to put Cube's agents in your own app. The
 [Chat API reference](/reference/embed-apis/chat-api) explains how to use it.
 
@@ -111,8 +117,9 @@ Automations replace notifications, report deliveries and scheduled tasks. These 
 Pausing is the exception: to pause a notification or scheduled task, update it with
 `{"isEnabled": false}`. To pause a report delivery, use
 [Pause a report delivery](/api-reference/report-deliveries/pause-a-report-delivery).
-It's in preview: ask the [Cube support team](/admin/account-billing/support) to turn it on.
-Other calls on existing items still work. To schedule new work, create an
+The report delivery endpoints are in preview: ask the
+[Cube support team](/admin/account-billing/support) to turn them on. Other calls on
+existing notifications and scheduled tasks still work. To schedule new work, create an
 [automation](/docs/explore-analyze/automations/create).
 
 </Note>

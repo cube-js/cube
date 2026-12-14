@@ -253,11 +253,12 @@ after a `Bearer` prefix (`Authorization: Bearer <TOKEN>`). The token is a
 [JSON Web Token](https://jwt.io) (see [JWT authentication][ref-jwt] for how to
 generate it) or your [personal Core Data API token][ref-personal-token].
 
-When Cube Core runs in development mode (`CUBEJS_DEV_MODE=true`) and verifies
-tokens itself, without a [`check_auth`][ref-config-check-auth] function, a request
+When Cube Core runs in development mode (`CUBEJS_DEV_MODE=true`), a request
 without a token, or with a token that fails verification, runs with an empty
 security context instead of failing. A valid token still sets the security
-context.
+context. Don't count on a [`check_auth`][ref-config-check-auth] function to reject
+requests in development mode: when `CUBEJS_PLAYGROUND_AUTH_SECRET` is set, a
+request it rejects still runs.
 
 ### Error handling
 
