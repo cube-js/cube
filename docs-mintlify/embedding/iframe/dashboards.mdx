@@ -31,11 +31,11 @@ Then paste the iframe code into your application:
 
 ```html
 <iframe
-  title="Dashboard"
   src="https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID"
-  allow="microphone; fullscreen"
   width="100%"
-  height="800"
+  height="600"
+  frameborder="0"
+  allow="microphone; fullscreen"
 ></iframe>
 ```
 
@@ -274,8 +274,7 @@ embedding, you can build your own comment UI on the [Dashboard
 Comments](/reference/embed-apis/dashboard-comments) API, using a session
 generated with `externalId`. Threads are kept per embed tenant: pass a distinct
 `embedTenantName` for each customer when you generate the session, or your
-customers share one conversation. Viewers of a private embed can't comment on
-an embedded dashboard.
+customers share one conversation.
 
 ## Show or hide header controls
 
