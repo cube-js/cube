@@ -3918,9 +3918,9 @@ those partitions again. Lower it if these compactions time out: each one is
 cancelled after [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
 Set it on every worker. See [partition splits][ref-cubestore-partition-splits].
 
-| Possible values  | Default     |
-| ---------------- | ----------- |
-| A number of rows | `250000000` |
+| Possible values                                                         | Default     |
+| ----------------------------------------------------------------------- | ----------- |
+| A positive number of rows. Cube Store ignores `0` and uses the default | `250000000` |
 
 ### `CUBESTORE_IN_MEMORY_CHUNKS_COUNT_THRESHOLD`
 
@@ -3980,7 +3980,10 @@ and this value.
 ### `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`
 
 The size of a partition's main file past which Cube Store splits the
-partition at its next compaction.
+partition at its next compaction. On the first compaction of a new table's
+partition with [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build),
+Cube Store also divides the size of the chunk files it merges by this value to
+decide how many partitions to create.
 
 | Possible values           | Default  |
 | ------------------------- | -------- |
