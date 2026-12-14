@@ -99,10 +99,13 @@ every region granted by every matching policy:
 - **Members are unioned.** A member is accessible if **any** matching policy
   grants it. A user who matches several policies sees every member those
   policies expose, even when no single policy exposes all of them.
-- **Rows are intersected across the queried members.** For each queried member,
-  the visible rows are the **union** of the row filters of the policies that
-  grant that member (a policy with no row filter adds no restriction). A row is
-  returned only when it is visible for **every** queried member.
+- **Rows are intersected across the queried members of each cube.** For each
+  queried member, the visible rows are the **union** of the row filters of the
+  policies that grant that member (a policy with no row filter adds no
+  restriction). A row of a cube or view is read only when it is visible for
+  **every** queried member of it. Each cube is filtered where the query reads
+  it, so a row filter on one cube hides only that cube's rows (see
+  [Row-level access](#row-level-access)).
 - **A member is masked on a row** when some matching policy lists it under
   `member_masking` and no matching policy gives it full access on that row. A
   policy gives full access to the members in its `member_level`, or to every
@@ -112,8 +115,9 @@ every region granted by every matching policy:
   for measures,
   [Conditional masking on measures](#conditional-masking-on-measures).
 - **Access is denied** (an empty result) when a queried member is granted by
-  no matching policy. A query can also return no rows when its members' row
-  filters don't overlap (see [Diagram and behavior](#diagram-and-behavior)).
+  no matching policy, or when the query joins through a cube that has policies
+  and none of them matches. A query can also return no rows when its members'
+  row filters don't overlap (see [Diagram and behavior](#diagram-and-behavior)).
 
 #### Diagram and behavior
 
@@ -211,6 +215,17 @@ a view that exposes a subset of rows from another view, the result set will be
 filtered by the row-level security rules of both views.
 
 </Info>
+
+A row filter applies to the rows of its cube, or of every cube read through its
+view, wherever the query reads them. It doesn't remove rows of other cubes: a
+measure whose cube fans out to a filtered cube still counts all of its own rows.
+For example, with a row filter on `line_items`, querying `orders.total` and
+`line_items.count` by `users.name` returns every user with orders, and
+`line_items.count` is empty for users whose line items are all hidden.
+
+A row filter can reference members of other cubes, for example a view policy
+that filters on `users_country`. Cube applies such a filter to each other cube
+by its [primary key][ref-ref-pk], so every cube it filters needs one.
 
 ### Data masking
 
@@ -826,6 +841,14 @@ cube(`orders`, {
 
 </CodeGroup>
 
+## Limitations
+
+- A query that reads a cube under a row filter referencing members of other
+  cubes isn't served by pre-aggregations.
+- A query with a [subquery dimension][ref-subquery] isn't served by a
+  pre-aggregation that stores it when the subquery reads a cube under a row
+  filter.
+
 
 [ref-mls-public]: /docs/data-modeling/access-control/member-level-security#managing-member-level-access
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
@@ -836,3 +859,5 @@ cube(`orders`, {
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-context-to-groups]: /reference/configuration/config#context_to_groups
+[ref-subquery]: /docs/data-modeling/dimensions#subquery-dimensions
+[ref-ref-pk]: /reference/data-modeling/dimensions#primary_key

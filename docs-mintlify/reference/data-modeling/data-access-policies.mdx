@@ -539,6 +539,11 @@ REST (JSON) API][ref-rest-query-filters] queries, allowing to use the same set o
 You can also use `and` and `or` parameters to combine multiple filters into
 [boolean logical operators][ref-rest-boolean-ops].
 
+A filter can reference members that read other cubes, such as a dimension
+defined over a joined cube or, in a view, a member of another cube of the view.
+A cube filtered by such a filter is narrowed by its
+[primary key][ref-primary-key], so it needs one; otherwise its queries fail.
+
 Values are checked the same way as in queries: a value compared with a `number`
 member, including one that comes from `userAttributes` or `securityContext`,
 must be a [decimal number][ref-rest-number-values]. For example, `"007"` is
@@ -610,3 +615,4 @@ cube(`orders`, {
 [ref-rest-query-ops]: /reference/core-data-apis/rest-api/query-format#filters-operators
 [ref-rest-number-values]: /reference/core-data-apis/rest-api/query-format#number-values
 [ref-rest-boolean-ops]: /reference/core-data-apis/rest-api/query-format#boolean-logical-operators
+[ref-primary-key]: /reference/data-modeling/dimensions#primary_key
