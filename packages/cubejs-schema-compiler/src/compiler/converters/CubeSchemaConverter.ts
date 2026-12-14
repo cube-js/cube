@@ -41,7 +41,6 @@ export class CubeSchemaConverter {
    * If optional `cubeName` parameter is passed - only file with asked cube is parsed and stored.
    * With `skipUnparsableFiles`, a file that fails to parse is skipped instead of failing the whole run.
    * @param cubeName
-   * @param skipUnparsableFiles
    * @protected
    */
   protected async prepare(cubeName?: string, skipUnparsableFiles: boolean = false): Promise<void> {

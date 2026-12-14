@@ -49,6 +49,9 @@ export function useCubeSchemaFormat(
 
     let active = true;
 
+    // Until the answer comes, the previous cube's format would be wrong for this one
+    setSchemaFormat(SchemaFormat.js);
+
     fetchCubeSchemaFormat(cubeName).then((format) => {
       if (active && !isChosen.current) {
         setSchemaFormat(format ?? SchemaFormat.js);

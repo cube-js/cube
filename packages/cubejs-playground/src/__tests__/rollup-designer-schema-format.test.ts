@@ -158,9 +158,22 @@ describe('useCubeSchemaFormat', () => {
     await render({ cubeName: 'orders' });
     await respond('orders', 'yaml');
     await render({ cubeName: 'templated' });
+    expect(current[0]).toBe(SchemaFormat.js);
+
     await respond('templated', null);
 
     expect(current[0]).toBe(SchemaFormat.js);
+  });
+
+  it('shows JavaScript while the next cube\'s answer is pending', async () => {
+    await render({ cubeName: 'orders' });
+    await respond('orders', 'yaml');
+    await render({ cubeName: 'line_items' });
+
+    expect(current[0]).toBe(SchemaFormat.js);
+
+    await respond('line_items', 'yaml');
+    expect(current[0]).toBe(SchemaFormat.yaml);
   });
 
   it('ignores a late answer for a previous cube', async () => {
