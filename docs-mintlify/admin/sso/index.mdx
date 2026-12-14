@@ -99,6 +99,19 @@ single sign-on**, they enter your Cube account name and click **Log in via
 SSO**. The account name is the first part of your Cube address, such as `acme`
 for `acme.cubecloud.dev`.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/720b91cc-0493-473b-90e4-11c641ce89d7/-/format/auto/-/quality/smart/sso-sign-in-light.png"
+    alt="Cube sign-in page with the account name field for single sign-on and the Log in via SSO button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/1cd2b767-9cb5-43a3-924f-667cd82a4cba/-/format/auto/-/quality/smart/sso-sign-in-dark.png"
+    alt="Cube sign-in page with the account name field for single sign-on and the Log in via SSO button"
+  />
+</Frame>
+
 ### Match SAML service provider identifiers
 
 Your identity provider needs two values from the **SAML** section:
@@ -144,7 +157,7 @@ sign-in fails.
 
 | Setting | What it does |
 | --- | --- |
-| **Default role** | The role of users that Cube creates through SAML or SCIM. Defaults to Viewer. If you delete or rename the role you pick, new users get Viewer until you pick another one. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
+| **Default role** | The role of users that Cube creates through SAML or SCIM. Defaults to Viewer. If you delete or rename the role you pick, new users get Viewer until you pick another one. With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, SAML sign-in also gives it to existing users who are offered no role. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
 | **Map roles by group** | Gives users in the identity provider groups you list the roles you map to these groups. SAML sign-in applies it only to users it creates, instead of the default role. SCIM applies it whenever it adds a user to a listed group, on top of the user's other roles. Neither removes a role when a user leaves a group. See the [Okta][ref-okta-map-roles] and [Microsoft Entra ID][ref-entra-map-roles] guides. |
 | **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. On a user's first SAML sign-in, Cube links them to the Cube account with this email. With **Auto-provision new users** on, Cube creates that account if it doesn't exist. |
 | **Display name attribute** | The SAML attribute that holds the user's name. Defaults to `name`. Cube shows the email when the attribute is missing. |
@@ -178,8 +191,8 @@ to activate this feature for your account.
 A user who holds several [custom roles][ref-custom-roles] normally gets the
 permissions of all of them at once. With this feature, they pick one role each
 time they sign in with SAML, and work with only that role's permissions. You
-can use it to keep a person's duties apart, such as analyst work and admin
-work on the same data.
+can use it to keep a person's duties apart, such as analyst work and data
+stewardship on the same data.
 
 To list the roles a user may pick, add a SAML attribute named `role` in your
 identity provider, with one value per role. Each value is a custom role's name
@@ -237,13 +250,13 @@ match. Turn it off once SAML sign-in works.
 With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, Cube refuses a
 SAML sign-in when:
 
-- no role is offered and the **Default role** no longer exists, or the **SAML**
-  settings were never saved with **Apply**;
+- no role is offered and the **Default role** no longer exists;
+- no role is offered and the **SAML** settings were never saved with **Apply**;
 - the user is an admin and no role is offered;
 - the user is an admin and their groups map to a role assigned to them;
 - the user's groups map to roles, but none of them is assigned to the user.
-  Assign one in [Admin → Users][ref-manage-users]: **Map roles by group** gives
-  roles only to users that SAML sign-in creates.
+  Assign one in [Admin → Users][ref-manage-users]: at SAML sign-in, **Map roles
+  by group** gives roles only to users it creates.
 
 ## Limitations
 

@@ -32,9 +32,10 @@ API][ref-dax-api], and the [MDX API][ref-mdx-api]:
   [Kerberos][ref-kerberos] or [NTLM][ref-ntlm], Cube looks that name up in your
   directory.
 
-The first time someone connects with their directory credentials, Cube creates
-a Cube user for them. People still sign in to Cube itself with the methods in
-[Authentication and SSO][ref-sso].
+The first time someone connects with their directory password, Cube links them
+to the Cube user with their email, or creates one if there's none. People still
+sign in to Cube itself with the methods in [Authentication and
+SSO][ref-sso].
 
 ## Prerequisites
 
@@ -76,7 +77,9 @@ a Cube user for them. People still sign in to Cube itself with the methods in
    - In **Certificate** and **Key**, a client certificate and its private key,
      only if your server requires mutual TLS.
 
-   **Don't verify CA** turns off the check of the server's certificate.
+   Turn on **Don't verify CA** only to test the connection before you have the
+   certificate. Cube then skips the check: the connection stays encrypted, but
+   Cube can't tell that it reaches your server.
 6. In **Bind DN** and **Bind credentials**, enter the distinguished name and
    password of the account that Cube uses to search the directory.
 7. Check the directory settings below. Cube fills them in with the defaults in
@@ -114,27 +117,26 @@ a Cube user for them. People still sign in to Cube itself with the methods in
 
 ## Take user attributes from your directory
 
-Click the **Attribute mapping** button under the field to add a pair. Enter a
+Under **Default role**, click **Attribute mapping** to add a pair. Enter a
 directory attribute in **LDAP attribute name** and the user attribute it
 fills in **Cube context attribute name**. For example, map `department` to
 `department`, and an access policy can then read `userAttributes.department`
 to show each person only their department's rows. Click **Apply** to save the
 mapping.
 
-While LDAP is connected, Cube takes user attributes only from this mapping, for
-every query, including queries in Cube itself. See [Limitations](#limitations).
-
 ## Limitations
 
 - **Roles attribute** doesn't give anyone a Cube role, because the **LDAP**
   section has no way to map groups to roles. Assign roles to these users on the
   [Users][ref-manage-users] page, or use **Default role** for new users.
-- Cube doesn't use the values set on the [user attributes][ref-user-attributes]
-  page while LDAP is connected. Cube users that aren't linked to a directory
-  entry get no user attributes, so people who have only signed in to Cube with
-  SAML or a password get none. Cube links a user the first time they connect
-  with their directory credentials. Map every attribute your access policies
-  read from the directory.
+- While LDAP is connected, Cube takes user attributes only from the attribute
+  mapping, for every query, including queries in Cube itself. It doesn't use the
+  values set on the [user attributes][ref-user-attributes] page. Cube users that
+  aren't linked to a directory entry get no user attributes, so people who have
+  only signed in to Cube with SAML or a password get none. A
+  [Kerberos][ref-kerberos] or [NTLM][ref-ntlm] connection doesn't link them:
+  have them connect once with their directory password. Map every attribute
+  your access policies read from the directory.
 - With **Use secure LDAP** on, an empty **Certificate authority** makes the
   connection fail, even for a server whose certificate comes from a public
   certificate authority. Paste that authority's root certificate in
@@ -143,9 +145,10 @@ every query, including queries in Cube itself. See [Limitations](#limitations).
   password. A user that Cube creates from a [Kerberos][ref-kerberos] or
   [NTLM][ref-ntlm] connection gets no role: assign one on the
   [Users][ref-manage-users] page.
-- The **Default role** list shows built-in roles by their API names, next to
-  older roles. Pick `AIBIViewer` for Viewer, `AIBIUser` for Explorer,
-  `AIBIDeveloper` for Developer, or a custom role.
+- The **Default role** list shows built-in roles by their API names, along with
+  `Developer`, `D3User`, and `EmbedUser`, which are legacy or embedding roles.
+  Pick `AIBIViewer` for Viewer, `AIBIUser` for Explorer, `AIBIDeveloper` for
+  Developer, or a custom role.
 
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
