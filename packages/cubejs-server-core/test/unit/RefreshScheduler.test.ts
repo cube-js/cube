@@ -2180,6 +2180,63 @@ cubes:
       .toEqual(builtTables.filter(t => !t.startsWith('stb_pre_aggregations.foo_first')).sort());
   });
 
+  test('Touch passes touch the tables a rollup is built from', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+    const {
+      refreshScheduler, mockDriver, serverCore,
+    } = setupScheduler({ repository: repositoryWithPreAggregations, useOriginalSqlPreAggregations: true });
+
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+
+    for (let i = 0; i < 1000; i++) {
+      if ((await refreshScheduler.runScheduledRefresh(ctx, { concurrency: 1, workerIndices: [0], timezones: ['UTC'] })).finished) {
+        break;
+      }
+    }
+
+    const builtTables = [...mockDriver.tables];
+    const originalSqlTables = builtTables.filter(t => t.startsWith('stb_pre_aggregations.foo_main'));
+    const secondTables = builtTables.filter(t => t.startsWith('stb_pre_aggregations.foo_second'));
+    expect(originalSqlTables).not.toHaveLength(0);
+    expect(secondTables).not.toHaveLength(0);
+
+    // Only the rollup is touched on its own: as if another worker took the originalSql pre-aggregation
+    class RollupOnlyRefreshScheduler extends RefreshScheduler {
+      public async touchAll(context: RequestContext) {
+        return this.touchPreAggregationPartitions(context, await this.serverCore.getCompilerApi(context), {
+          timezones: ['UTC'],
+          concurrency: 1,
+          workerIndices: [0],
+          contextSymbols: { securityContext: context.securityContext },
+        });
+      }
+
+      protected cachedRefreshQueries(
+        context: RequestContext,
+        compilerApi: CompilerApi,
+        preAggregation: PreAggregationInfo,
+        queryingOptions: any,
+        queriesCache: any
+      ) {
+        if (preAggregation.id !== 'Foo.second') {
+          return Promise.resolve({ partitions: <PreAggregationDescription[]>[], groupedPartitions: <PreAggregationDescription[][]>[] });
+        }
+        return super.cachedRefreshQueries(context, compilerApi, preAggregation, queryingOptions, queriesCache);
+      }
+    }
+
+    const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
+    const preAggsInstance = orchestratorApi.getQueryOrchestrator().getPreAggregations();
+
+    for (const table of await preAggsInstance.tablesTouched()) {
+      await preAggsInstance.removeTableTouched(table);
+    }
+
+    await expect(new RollupOnlyRefreshScheduler(serverCore).touchAll(ctx)).resolves.toBe(true);
+    expect((await preAggsInstance.tablesTouched()).sort()).toEqual([...originalSqlTables, ...secondTables].sort());
+  });
+
   test('Touch passes renew touches this process cached', async () => {
     process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
     process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
