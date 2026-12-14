@@ -10,10 +10,9 @@ PostgreSQL database, so you need the SQL API credentials first.
 
 ## Connect from Cube
 
-Click **API credentials** on the deployment's **Status** page, or go to
-**Settings → API credentials**, and open the **SQL API** tab. It shows the
-**Host**, **Port**, **Database**, **User** and **Password** that you enter in
-Sigma. The database name differs for each [environment][ref-environments], so
+Go to **Settings → API credentials** and open the **SQL API** tab. It shows
+the **Host**, **Port**, **Database**, **User** and **Password** that you enter
+in Sigma. The database name differs for each [environment][ref-environments], so
 copy it from the environment you want Sigma to query. Only users who can
 manage the deployment's secrets see the password; others ask an admin for it.
 If the tab shows no credentials, see
@@ -23,6 +22,8 @@ If the tab shows no credentials, see
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
+
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
 
 ## Connect from Cube Core
 
