@@ -101,10 +101,15 @@ module.exports = {
 
 </CodeGroup>
 
-Both ways set the same options, except five that only `cube.js` supports:
-`dialectFactory`, `apiSecrets`, `serverHeadersTimeout`, `serverKeepAliveTimeout`
-and `allowUngroupedWithoutPrimaryKey`. Use Python unless your project already
-uses JavaScript or needs one of these options.
+Both files accept the same options, except a few that work only in `cube.js`.
+Each of these has an environment variable you can set instead: `apiSecrets`
+([`CUBEJS_API_SECRETS`][ref-env-api-secrets]), `serverHeadersTimeout`
+([`CUBEJS_SERVER_HEADERS_TIMEOUT`][ref-env-headers-timeout]),
+`serverKeepAliveTimeout`
+([`CUBEJS_SERVER_KEEP_ALIVE_TIMEOUT`][ref-env-keep-alive-timeout]) and
+`allowUngroupedWithoutPrimaryKey`
+([`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`][ref-env-allow-ungrouped]). Use
+Python unless your project already uses JavaScript.
 
 A `cube.py` file must import the `config` object, so the smallest one is
 `from cube import config`. The smallest `cube.js` file is `module.exports = {}`.
@@ -175,9 +180,10 @@ different setting from the IDE's **Dev mode** in Cube.
 Set
 [`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode)
 or the [`dev_server`](/reference/configuration/config#dev_server) option to
-`true`, or run `cubejs-server dev-server`, to turn it on. Set `CUBEJS_DEV_MODE`
-to `false` to keep it off whatever else is set. The `CUBEJS_DEV_MODE` entry
-lists which setting wins when they disagree.
+`true`, or start Cube with `cubejs-server dev-server`, to turn it on. The
+`cubejs-dev-server` command turns it on too, but it doesn't read `cube.py` or
+`cube.js`. Set `CUBEJS_DEV_MODE` to `false` to keep it off whatever else is
+set. The `CUBEJS_DEV_MODE` entry lists which setting wins when they disagree.
 
 <DevModeWarning />
 
@@ -206,10 +212,15 @@ Development mode does the following:
 Some behaviors depend on `NODE_ENV`, not on development mode. For example, when
 `NODE_ENV` isn't `production`, Cube refreshes [scheduled
 pre-aggregations][link-scheduled-refresh] in the background by default and uses
-`memory` as the default cache and queue driver. `cubejs-server` sets `NODE_ENV`
-to `production` whatever you set, and to `development` under
-`CUBEJS_DEV_MODE=true` or `cubejs-server dev-server`. The `dev_server` option
-alone leaves `NODE_ENV` at `production`.
+`memory` as the default cache and queue driver. How Cube starts decides
+`NODE_ENV`:
+
+- `cubejs-server`, which the official Docker images run, sets it to `production`
+  whatever you set, or to `development` when `CUBEJS_DEV_MODE=true` turns
+  development mode on. The `dev_server` option alone leaves it at `production`.
+- `cubejs-server dev-server` sets it to `development` while development mode is
+  on, and otherwise keeps your value.
+- `cubejs-dev-server` keeps your value.
 
 [ref-folder-structure]: /docs/data-modeling/concepts/syntax#folder-structure
 [link-config]: /reference/configuration/config
@@ -228,6 +239,10 @@ alone leaves `NODE_ENV` at `production`.
 [ref-cube-package-config]: /reference/data-modeling/cube-package#config-object
 [ref-env-var-recipe]: /recipes/configuration/environment-variables
 [ref-deployment-env-vars]: /admin/deployment#environment-variables
+[ref-env-api-secrets]: /reference/configuration/environment-variables#cubejs_api_secrets
+[ref-env-headers-timeout]: /reference/configuration/environment-variables#cubejs_server_headers_timeout
+[ref-env-keep-alive-timeout]: /reference/configuration/environment-variables#cubejs_server_keep_alive_timeout
+[ref-env-allow-ungrouped]: /reference/configuration/environment-variables#cubejs_allow_ungrouped_without_primary_key
 [ref-core-deployment]: /cube-core/deployment#configuration
 [ref-cli-variables-set]: /reference/cli/deployments#variables-set
 [ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
