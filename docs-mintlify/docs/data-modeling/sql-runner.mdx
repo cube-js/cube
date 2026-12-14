@@ -67,18 +67,16 @@ its own database: the **Data source** list shows what that tenant can query. See
 tenant][ref-recipe-multi-src-same-model] for such a setup.
 
 SQL Runner has no security context control of its own. Pick the context on
-one of those pages, for example with the **Security context** button on
-[Playground][ref-playground-security-context]. Picking a security context
-requires the **Edit deployment** or **Manage deployments (account-wide)**
-permission.
+one of those pages, for example with the padlock in a workbook's header (see
+[Testing a security context][ref-workbooks-security-context]). Picking a
+security context requires the **Edit deployment** or **Manage deployments
+(account-wide)** permission.
 
-Until you pick one, queries run with the first security context that
-[`scheduled_refresh_contexts`][ref-scheduled-refresh-contexts] returns. If it
-returns none, queries run with an empty security context. They also start
-with an empty one when the [authentication integration][ref-auth-integration]
-is on.
-
-When you pick a different security context, the **Data source** list reloads.
+Until you pick a security context, queries run with the first one that
+[`scheduled_refresh_contexts`][ref-scheduled-refresh-contexts] returns, or
+with an empty one if it returns none. With the [authentication
+integration][ref-auth-integration] on, they run with an empty security context
+until you pick one.
 
 ## View a data source's schema
 
@@ -87,16 +85,16 @@ columns and types, for example to check that a dimension of `type: number`
 maps to a numeric column.
 
 To load the schema of the selected data source, click **Load**. Click
-**Reload** to fetch it again after the data source changes. Search for
-schemas, tables and columns in the search box, and click the copy button next
-to an item to copy its name for a query. After you pick a different security
-context, click **Load** again.
+**Reload** to fetch it again after tables or columns in the data source
+change. Search for schemas, tables and columns in the search box, and click
+the copy button next to an item to copy its name for a query. After you pick a
+different security context, click **Load** again.
 
 [ref-conf-ref-driverfactory]: /reference/configuration/config#driver_factory
 [ref-recipe-multi-src-same-model]: /recipes/configuration/multiple-sources-same-schema
 [ref-cube-datasource]: /reference/data-modeling/cube#data_source
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-playground-security-context]: /docs/explore-analyze/playground#switching-the-security-context
+[ref-workbooks-security-context]: /docs/explore-analyze/workbooks/security-context#applying-a-security-context
 [ref-scheduled-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-source-sql-ddl]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
