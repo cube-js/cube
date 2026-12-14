@@ -41,8 +41,7 @@ result on the **Preview** tab:
 
 On the **Code** tab, open any file of the app to read it or copy it into your
 own app. The settings are in `.env.local`: your deployment's API URL and an API
-token, the query, and the options you picked. The token expires after 24 hours:
-download **Config** again to get a new one.
+token, the query, and the options you picked.
 
 <Frame>
   <img src="https://lgo0ecceic.ucarecd.net/c1bcf3fb-8eba-4300-9a32-de029ddbdf37/-/format/auto/-/quality/smart/chart-prototyping-code-tab.png" alt="Chart Prototyping dialog on the Code tab with the app's file tree, App.tsx open in the editor, and the Source, Config and Docs buttons under the file tree" />
@@ -67,6 +66,12 @@ run it on your machine:
 
 Open the URL that `npm run dev` prints to see the chart with live data from
 your deployment.
+
+The token in `.env.local` is the one Playground uses. It expires 24 hours after
+Cube started, and downloading **Config** again gives you the same token. To get
+a new one, restart Cube, reload Playground, and download **Config** again. If
+you set a security context in Playground, the token expires only if its payload
+sets `exp`.
 
 ## Limitations
 
