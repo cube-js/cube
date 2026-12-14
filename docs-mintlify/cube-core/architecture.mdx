@@ -92,8 +92,9 @@ source settings as the API instances, and point it at the same Cube Store. Set
 the same [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`][ref-env-pre-aggs-schema] on all of
 them, so that API instances look for pre-aggregations where the refresh worker
 builds them. The refresh worker builds pre-aggregations only for the time zones
-in [`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`][ref-env-refresh-timezones], `UTC` by
-default, so list every time zone that your queries use.
+in [`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`][ref-env-refresh-timezones] or the
+[`scheduled_refresh_time_zones`][ref-config-refresh-timezones] configuration
+option, `UTC` by default, so list every time zone that your queries use.
 
 `CUBEJS_REFRESH_WORKER` defaults to `true` when `NODE_ENV` isn't `production`.
 The Cube Docker image sets `NODE_ENV` to `production`, so API instances in it
@@ -114,15 +115,18 @@ router and two or more workers that share persistent storage.
 ```mermaid actions={false}
 flowchart LR
   accTitle: Cube Store cluster
-  accDescr: A query goes to the Cube Store router, a single node, which sends parts of the execution plan to several workers. The workers read pre-aggregated data from Parquet files in persistent storage, such as a local folder or an S3 bucket.
+  accDescr: A query goes to the Cube Store router, a single node, which plans it and hands the plan to one worker, the coordinator. The coordinator sends parts of the plan to the other workers, merges their results and returns the result through the router. The workers read pre-aggregated data from Parquet files in persistent storage, such as a local folder or an S3 bucket.
   Q(["<b>Query</b>"]):::start
   R["<b>Router</b><br/>One node"]:::tile
+  CO["<b>Coordinator</b><br/>One of the workers"]:::tile
   W1["<b>Worker</b><br/>Its partitions"]:::tile
   W2["<b>Worker</b><br/>Its partitions"]:::tile
   S["<b>Persistent storage</b><br/>Parquet files"]:::out
   Q -.-> R
-  R -.->|Part of the plan| W1
-  R -.->|Part of the plan| W2
+  R <-.->|Plan, result| CO
+  CO <-.->|Part of the plan| W1
+  CO <-.->|Part of the plan| W2
+  CO -.-> S
   W1 -.-> S
   W2 -.-> S
 ```
@@ -133,10 +137,11 @@ flowchart LR
   [`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on every Cube instance to
   the router's host name.
 - **Workers.** Each worker owns a share of the Cube Store partitions, keeps
-  local copies of their files, and scans and aggregates them in parallel. Add
+  local copies of their files, and scans and aggregates them in parallel. For
+  each query, one worker coordinates the others and merges their results. Add
   workers so that a query scans more partitions at once.
-- **Persistent storage.** Holds the metadata and pre-aggregations as Parquet
-  files. Use AWS S3 or Google Cloud Storage, or a local folder when all nodes
+- **Persistent storage.** Holds the metadata and the pre-aggregations, which
+  are stored as Parquet files. Use AWS S3 or Google Cloud Storage, or a local folder when all nodes
   run on one machine. See [Choose persistent storage][ref-rip-storage] for all
   options.
 
@@ -185,6 +190,7 @@ its own Cube Store on port `3030` unless you set `CUBEJS_CUBESTORE_HOST`.
 [ref-env-meta-port]: /reference/configuration/environment-variables#cubestore_meta_port
 [ref-env-pre-aggs-schema]: /reference/configuration/environment-variables#cubejs_pre_aggregations_schema
 [ref-env-refresh-timezones]: /reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones
+[ref-config-refresh-timezones]: /reference/configuration/config#scheduled_refresh_time_zones
 [ref-env-refresh-worker]: /reference/configuration/environment-variables#cubejs_refresh_worker
 [ref-env-worker-port]: /reference/configuration/environment-variables#cubestore_worker_port
 [ref-env-workers]: /reference/configuration/environment-variables#cubestore_workers
