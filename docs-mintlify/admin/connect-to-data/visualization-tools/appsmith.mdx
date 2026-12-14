@@ -178,21 +178,6 @@ again soon: Cube keeps working on a query while clients keep requesting it, and
 returns the rows once they're ready. To avoid the wait, speed the query up with
 a [pre-aggregation][ref-pre-aggregations].
 
-## Limitations
-
-- On the PostgreSQL datasource, Appsmith's **Schema** panel fails to load, so
-  it doesn't list your cubes, views and their members. Appsmith reads table keys
-  with a query that the SQL API doesn't support. Queries still run, so you can
-  list the members with a query instead:
-
-  ```sql
-  SELECT table_name, column_name, data_type
-  FROM information_schema.columns
-  WHERE table_schema = 'public'
-  ORDER BY table_name, ordinal_position
-  ```
-
-
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
 [ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
