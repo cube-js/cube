@@ -54,7 +54,7 @@ turn it on.
 </Note>
 
 Create a customer's embed tenant ahead of time to set it up before any of
-their users signs in: create its tenant groups, or share starter content with
+their users signs in: create its tenant groups, or share starter dashboards with
 it from your main workspace (see [Share content from your main
 workspace](#share-content-from-your-main-workspace)).
 
@@ -63,9 +63,9 @@ Click **Create embed tenant** and enter:
 - **Display name**: a readable name, such as `Acme Corp`, shown only in
   **Admin → Embed**.
 - **Name (ID)**: the `embedTenantName` your backend passes, such as
-  `acme-corp`. Cube suggests one from the display name. It's 2–36 characters
-  long and contains only lowercase letters, digits and hyphens. It starts with
-  a letter and ends with a letter or digit.
+  `acme-corp`. Cube suggests one from the display name. The name is 2–36
+  characters long and contains only lowercase letters, digits and hyphens. It
+  starts with a letter and ends with a letter or digit.
 
 {/* TODO: screenshot — Create embed tenant dialog with Display name and Name (ID) */}
 
@@ -127,7 +127,9 @@ script, use [List embed users][ref-api-list-users].
 {/* TODO: screenshot — embed tenant Users page with the Email, External ID and Last session columns */}
 
 Click a user to open their page, where you can change the **Display name**
-that Cube shows for them.
+that Cube shows for them. A session that passes `userProfile.displayName` (see
+[Generate Session][ref-generate-session]) replaces the display name you set
+here.
 
 {/* TODO: screenshot — embed user page with Display name, Email, Username, External ID, Last session and Delete user */}
 
@@ -206,11 +208,12 @@ curl -X DELETE "https://your-account.cubecloud.dev/api/v1/embed-tenants/acme-cor
 </Tab>
 </Tabs>
 
-### Share content from your main workspace
+## Share content from your main workspace
 
 To put a workbook, exploration or folder from your main workspace into the
 workspace of every Creator Mode user, or of one customer's users, share it with
-one of Cube's system groups:
+one of Cube's system groups. To [preview](#preview) a dashboard, its workbook
+needs this share too.
 
 - **All embed users** includes every embed user in every embed tenant.
 - Each embed tenant's system group includes every user of that tenant. The
@@ -236,9 +239,9 @@ backend will pass, and open the embed as that user. You see the data, the
 features and the language they get. When the embed looks right, copy the
 integration code for your backend.
 
-A preview is a real session: an **External id** you preview with becomes an
-embed user of the tenant, as with any session. Settings you leave empty aren't
-sent, so an existing user keeps their groups and user attributes.
+An **External id** you preview with becomes an embed user of the tenant, as
+with any session. Settings you leave empty aren't sent, so an existing user
+keeps their groups and user attributes.
 
 Open **Admin → Embed → Preview** and pick the **Embed tenant** to preview, or
 open a tenant's **Preview** page.
@@ -253,7 +256,7 @@ parameter that each one sets is in parentheses:
 | **Deployment** | The deployment to embed (`deploymentId`). |
 | **Language** | The UI language (the `locale` URL parameter). **Tenant default** uses the account-wide language under **Admin → Embed → Settings**. See [Localization][ref-localization]. |
 | **Embed type** | **Chat** embeds [Analytics Chat][ref-analytics-chat], **Dashboard** a [dashboard][ref-dashboards], and **Creator Mode** the [Creator Mode][ref-creator-mode] workspace (`creatorMode`). **Creator Mode** shows only when Creator Mode is turned on for your account, and internal users can't preview it. |
-| **Dashboard** | The dashboard to embed, for the **Dashboard** embed type. The list makes a dashboard unavailable, with the reason under it, when it isn't published, has **Allow signed embedding** off, or isn't shared with this embed tenant or with all embed users. To preview a dashboard, publish it, turn on **Allow signed embedding**, and share it with this embed tenant or with all embed users. A dashboard embed in your app doesn't need the share: a published dashboard with **Allow signed embedding** on is enough. |
+| **Dashboard** | The dashboard to embed, for the **Dashboard** embed type. To preview a dashboard, publish it, turn on **Allow signed embedding**, and share its workbook with this embed tenant or with **All embed users** (see [Share content from your main workspace](#share-content-from-your-main-workspace)). The list shows why a dashboard is unavailable. The embed in your app needs only the first two. |
 | **AI features** | Allows or denies AI for this session (`settings.allowAi`). **Account default** uses **Admin → Embed → Settings**. **Deny** also makes the other AI settings unavailable. |
 | **AI chat** | Shows or hides the AI chat on the dashboard (`settings.showDashboardChat`), for the **Dashboard** embed type. |
 | **Workspace AI chat** | Shows or hides the workspace's AI chat (`settings.showWorkbookChat`), for the **Creator Mode** embed type. |

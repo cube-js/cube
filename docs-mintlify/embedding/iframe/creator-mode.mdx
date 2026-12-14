@@ -159,8 +159,10 @@ A Creator Mode session can put the embed user into two kinds of groups:
   creates them.
 - **`tenantGroups`** are groups inside the user's embed tenant. Use them to
   share content: they are the only groups embed users see when they share a
-  workbook, dashboard or folder. List them in `tenantGroupDefinitions` in the
-  same call, and Cube creates or updates each one before it assigns the user.
+  workbook, dashboard or folder. Create them ahead of time on the tenant's
+  [**Groups** page][ref-embed-tenants-groups], or in the same call with
+  `tenantGroupDefinitions`, which creates or updates each one before Cube
+  assigns the user.
   A session that passes `tenantGroups` replaces the user's tenant group
   memberships with exactly those groups. It doesn't change their `groups`.
   `tenantGroups` and `tenantGroupDefinitions` need
@@ -200,9 +202,9 @@ You can pre-populate every embed user's workspace with ready-made content so the
   allowFullScreen
 />
 
-Default dashboards are shared from your main workspace with the **All embed users** group, a system group that Cube creates once embedding is enabled for your account.
+Starter dashboards are shared from your main workspace with the **All embed users** group, a system group that Cube creates once embedding is enabled for your account.
 
-To set up default dashboards:
+To set up starter dashboards:
 
 1. Build the workbooks, explorations, and folders you want everyone to see in your main workspace.
 2. Open the share dialog for a workbook, exploration, or folder and share it with **All embed users**. The only available access level is **Can view**.
@@ -222,7 +224,7 @@ What embed users see:
 - Opening a shared workbook shows its published dashboard, so a workbook must have a published dashboard for users to open it.
 - Removing the share removes those items from embed users' workspaces immediately.
 
-To give one customer's users their own starter content, share it with their
+To give one customer's users their own starter dashboards, share them with their
 embed tenant's system group, such as **Embed tenant: acme-corp**, instead of
 **All embed users**. See [Share content from your main
 workspace][ref-embed-tenants-share].
@@ -267,9 +269,13 @@ Each workbook row offers:
 - **Rename**, with **Can edit** or **Full access**.
 - **Share** and **Delete**, with **Full access**.
 
-Folder rows offer **Share**, **Rename** and **Delete**. Deleting a folder moves
-everything in it to the workspace root. Folders shared from your main workspace
-offer none of these.
+Each folder row offers:
+
+- **Rename**, with **Can edit** or **Full access**.
+- **Share** and **Delete**, with **Full access**. Deleting a folder moves
+  everything in it to the workspace root.
+
+Folders shared from your main workspace offer none of these.
 
 In a workbook's header, the **Workbook** and **Builder** switch moves between
 the workbook's reports and its dashboard builder. With **Can edit** or **Full
@@ -284,8 +290,8 @@ Click the workbook's name, or the chevron next to it, to open its actions menu:
   new one.
 - **Unpublish dashboard** takes the published dashboard down: its link stops
   working, and its comments, reviews and schedules are deleted. The workbook
-  and its draft stay, so it can be published again. **Delete workbook**
-  deletes the workbook. Both need **Full access**.
+  and its draft stay, so it can be published again. **Unpublish dashboard**
+  and **Delete workbook** need **Full access**.
 
 {/* TODO: screenshot — Creator Mode workbook header with the workbook actions menu open, showing Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook */}
 
@@ -331,3 +337,4 @@ also downloads if you pass `allowExport=true`.
 [ref-localization-supported-languages]: /embedding/iframe/localization#supported-languages
 [ref-embed-tenants]: /embedding/iframe/embed-tenants
 [ref-embed-tenants-share]: /embedding/iframe/embed-tenants#share-content-from-your-main-workspace
+[ref-embed-tenants-groups]: /embedding/iframe/embed-tenants#groups
