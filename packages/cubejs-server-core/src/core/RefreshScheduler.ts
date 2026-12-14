@@ -338,24 +338,17 @@ export class RefreshScheduler {
       // References carry custom granularity names, which QueryTimeDimensionGranularity doesn't list
       return <NormalizedQuery>{ ...queryingOptions, ...preAggregation.references, preAggregationId: preAggregation.id };
     } else if (preAggregation.preAggregation.type === 'originalSql') {
-      const cubeFromPath = cubeEvaluator.cubeFromPath(preAggregation.cube);
-      const measuresCount = Object.keys(cubeFromPath.measures || {}).length;
-      const dimensionsCount = Object.keys(cubeFromPath.dimensions || {}).length;
-      if (measuresCount === 0 && dimensionsCount === 0) {
+      if (!this.cubeHasMembers(cubeEvaluator, preAggregation.cube)) {
         throw new Error(
           `Can't refresh pre-aggregation without measures and dimensions: ${preAggregation.preAggregationName}`
         );
       }
+      const [measure] = Object.keys(cubeEvaluator.cubeFromPath(preAggregation.cube).measures || {});
+      const [dimension] = Object.keys(cubeEvaluator.cubeFromPath(preAggregation.cube).dimensions || {});
       return {
         ...queryingOptions,
-        ...(
-          measuresCount &&
-            { measures: [`${preAggregation.cube}.${Object.keys(cubeFromPath.measures)[0]}`] }
-        ),
-        ...(
-          dimensionsCount &&
-            { dimensions: [`${preAggregation.cube}.${Object.keys(cubeFromPath.dimensions)[0]}`] }
-        )
+        ...(measure && { measures: [`${preAggregation.cube}.${measure}`] }),
+        ...(dimension && { dimensions: [`${preAggregation.cube}.${dimension}`] })
       };
     } else {
       throw new Error(
