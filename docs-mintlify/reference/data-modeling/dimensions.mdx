@@ -424,7 +424,9 @@ cube(`order_items`, {
 The dimension that holds this dimension's key, such as `id` for a product's
 `name`. [`/v1/meta`][ref-meta-api] returns it as `key`, so that tools can group
 and filter by the key while they show this dimension. Reference the key
-dimension with `CUBE`, as `CUBE.id`.
+dimension with `CUBE`, as `CUBE.id`. Make the key dimension
+[public](#public), so that tools can query it: a primary key isn't public by
+default.
 
 The key dimension must be in the same cube, and can't have a `key` of its own.
 A [view][ref-view-includes] that includes this dimension must include its key
@@ -442,6 +444,7 @@ cubes:
         sql: id
         type: number
         primary_key: true
+        public: true
 
       - name: name
         sql: name
@@ -457,7 +460,8 @@ cube(`products`, {
     id: {
       sql: `id`,
       type: `number`,
-      primary_key: true
+      primary_key: true,
+      public: true
     },
 
     name: {
@@ -775,7 +779,7 @@ Common time formats:
 
 The currency of a `number` dimension's values, so that tools show its symbol
 with the `currency` and `currency_N` [formats](#format). It's a 3-letter
-[ISO 4217][link-iso-4217] code, such as `USD`, `EUR` or `GBP`, in any case.
+[ISO 4217][link-iso-4217] code, such as `USD`, `EUR` or `GBP`, in upper or lower case.
 Dimensions of other types fail validation with `currency`, though `string` and
 `boolean` dimensions take the `currency` [format](#format).
 
@@ -1010,7 +1014,8 @@ the query asks for it; tables add it to their queries for you.
 tell it from the dimensions you define. You can't set `synthetic` in a data
 model.
 
-It's public unless the dimension with the link sets `public: false`.
+A link dimension is public unless the dimension with the link sets
+`public: false`.
 [Member-level security][ref-member-level-security] treats a link dimension as a
 member of its own: list it next to its dimension in `includes` and `excludes`. A
 view that includes the dimension gets its link dimensions too (see
@@ -1724,9 +1729,7 @@ cube(`fiscal_calendar`, {
   `public: false` on the primary key to hide them too.
 - A view that excludes a dimension with links still includes its link
   dimensions, and their addresses can contain the excluded value. List them in
-  the view's `excludes` too. A view with `includes: "*"` also shows helper
-  dimensions such as `google_search_url`, though they're `public: false` on the
-  cube, so exclude those as well.
+  the view's `excludes` too.
 - A view doesn't pass on the [`order`](#order) and
   [`suggest_filter_values`](#suggest_filter_values) of the dimensions it
   includes: [`/v1/meta`][ref-meta-api] returns no order and
