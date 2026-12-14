@@ -25,7 +25,8 @@ the sheet, so you work with current numbers without exporting CSV files.
 
 To write a saved exploration into a spreadsheet on a schedule, without opening the
 add-on, create an [automation][ref-automations] from the **Deliver a report to
-Google Sheets** template instead. The template is in preview.
+Google Sheets** template instead. The template is in preview. Reach out to the
+[Cube support team][ref-support] to activate it for your account.
 
 ## Prerequisites
 
@@ -76,15 +77,16 @@ workbooks. You can change or remove them.
 
 On the **Pivot** tab, click members to add them to **Rows** and **Measures**, or
 drag a member onto **Rows**, **Columns**, **Measures** or **Filters**. Drag members
-between zones to rearrange them, and click **×** to remove one. To filter by a
-member, choose **Filter** from its **⋮** menu, then set the value in the
-**Filters** tab. A filter without a value is greyed out and has no effect.
-
-{/* TODO: screenshot — the Filters tab with a member filter and its value set, next to the filtered result on the sheet */}
+between zones to rearrange them, and click **×** to remove one.
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/google-sheets/create-exploration-v3.png" alt="Cube for Sheets pane with the Orders view in the member list and Status, Users City and Count in the Columns, Rows and Measures zones, next to the pivoted result on the sheet" />
 </Frame>
+
+To filter by a member, choose **Filter** from its **⋮** menu, then set the value
+in the **Filters** tab. A filter without a value is greyed out and has no effect.
+
+{/* TODO: screenshot — the Filters tab with a member filter and its value set, next to the filtered result on the sheet */}
 
 Use the **Limit & Order** tab to sort the data and limit the number of rows.
 
@@ -149,7 +151,9 @@ tab.
 To add a bold **Total** row at the bottom of the exploration, turn on **Column
 totals** on the **Display** tab. The row has one total per measure column, and each
 pivot column gets its own total. The switch needs a measure in the query. With
-measures and a dimension on **Rows**, each measure gets its own **Total** row.
+measures on **Rows**, you get one **Total** row per measure. If there's also no
+dimension on **Rows**, you get no **Total** row, since each row already holds one
+measure's values.
 
 Each total comes from a separate query, not a sum of the cells on the sheet. So an
 average totals to the average over the whole result, and a count-distinct to the
@@ -360,6 +364,7 @@ Cube, they don't appear in **Recent chats** in the main sidebar or in a chat pan
 [link-marketplace-listing]: https://workspace.google.com/marketplace/app/cube_cloud_for_sheets/641460343379
 [link-google-admin-install]: https://support.google.com/a/answer/172482
 [ref-automations]: /docs/explore-analyze/automations/create
+[ref-support]: /admin/account-billing/support
 [ref-views]: /docs/data-modeling/views
 [ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-default-ui-filters]: /reference/data-modeling/view#default_ui_filters
