@@ -252,10 +252,9 @@ user instead of the tenant from `context_to_orchestrator_id`,
 context from `scheduled_refresh_contexts`. Each user then gets a compiled data
 model and a copy of every pre-aggregation, so memory use and refresh load grow
 with the number of users (see [Run many tenants in
-production][ref-multitenancy-scale]). With an export bucket, create each user's
-pre-aggregation schema before its first build. Cube keeps the driver it built
-for each orchestrator ID, so don't put values that expire, such as a user's
-token, in the headers.
+production][ref-multitenancy-scale]). Cube keeps the driver it built for each
+orchestrator ID, so don't put values that expire, such as a user's token, in
+the headers.
 
 ## Query attribution
 
