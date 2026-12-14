@@ -62,7 +62,30 @@ Store them securely, and delete a key if it's exposed.
 
 </Warning>
 
-A `401 Unauthorized` response means the credential is missing, malformed, or
-expired. A `403 Forbidden` response means the credential is valid but not
-authorized for the target — for example, an API key limited to other deployments
-or endpoints.
+## Errors
+
+When a Platform API request fails, the response has an HTTP error status and a
+JSON body. `message` says what went wrong, and `name` names the kind of error:
+
+```json
+{
+  "name": "NotFoundError",
+  "message": "Workbook is not found",
+  "error": "NotFoundError: Workbook is not found"
+}
+```
+
+A few errors also carry a machine-readable `code`. The SCIM
+API returns errors in the [SCIM error
+format](https://datatracker.ietf.org/doc/html/rfc7644#section-3.12) instead.
+
+These statuses are common:
+
+| Status | Meaning |
+| --- | --- |
+| `400` | The request is invalid, such as a missing field or a value out of range. |
+| `401` | The credential is missing, malformed, or expired. |
+| `403` | The credential is valid but not authorized for the target, such as an API key scoped to other deployments. |
+| `404` | The resource doesn't exist, or it isn't in the deployment the path names. |
+| `409` | The request conflicts with the resource's current state, such as downloading an export that is still rendering. |
+| `429` | A limit is reached, such as too many dashboard exports in flight. |

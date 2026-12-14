@@ -1137,7 +1137,7 @@ tables and columns of each cube and member, the members' SQL, and the joins.
 Data catalogs, lineage tools and other integrations use it. It's available in
 Cube, not in Cube Core.
 
-Authenticate with a token from the [Control Plane API][ref-control-plane-api].
+Authenticate with a token from the Platform API's [`tokens-for-meta-sync`][ref-cpa-meta-sync-token] endpoint.
 
 ### `{base_path}/v1/data-sources`
 
@@ -1624,7 +1624,7 @@ default, these are left out.
 `include_private` needs a token with the `meta-private` scope as well as
 `meta`. Without it, the request fails with `403`. To get such a token:
 
-- Call the Control Plane API's
+- Call the Platform API's
   [`tokens-for-meta-sync`][ref-cpa-meta-sync-token] endpoint with a
   `security_context` and `"scopes": ["meta-private"]`. It always adds `meta`.
 - The scope is granted to admins, and to users whose
@@ -1774,9 +1774,8 @@ Content-Type: application/json; charset=utf-8
 [ref-datasources-env]: /admin/connect-to-data/multiple-data-sources#under-the-hood
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-config-extend-context]: /reference/configuration/config#extend_context
-[ref-control-plane-api]: /reference/control-plane-api
 [ref-cpa-create-token]: /api-reference/environments/create-deployment-environment-token
-[ref-cpa-meta-sync-token]: /reference/control-plane-api#apiv1deploymentsdeployment_idenvironmentsenvironment_idtokens-for-meta-sync
+[ref-cpa-meta-sync-token]: /api-reference/environments/create-deployment-environment-token-for-meta-sync
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-view-groups]: /reference/data-modeling/view-group
 [ref-hierarchies]: /reference/data-modeling/hierarchies

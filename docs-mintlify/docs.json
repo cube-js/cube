@@ -646,7 +646,6 @@
           {
             "group": "Other APIs",
             "pages": [
-              "reference/control-plane-api",
               {
                 "group": "Orchestration API",
                 "root": "reference/orchestration-api/index",
@@ -1517,6 +1516,10 @@
     ]
   },
   "redirects": [
+    {
+      "source": "/reference/control-plane-api",
+      "destination": "/api-reference/introduction"
+    },
     {
       "source": "/docs/getting-started/cloud",
       "destination": "/docs/getting-started/connect-your-data"

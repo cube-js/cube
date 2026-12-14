@@ -189,6 +189,37 @@ Resources by entity:
 
 {/* AUTOGEN:platform-endpoints END */}
 
+## Pagination
+
+Platform API list endpoints return one page at a time: the page's `items` and a
+`pageInfo` object. To get the next page, pass the previous page's `endCursor` as
+`after`, and keep going while `hasNextPage` is `true`:
+
+```bash
+curl \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  "https://your-account.cubecloud.dev/api/v1/api-keys?first=50&after=END_CURSOR"
+```
+
+```json
+{
+  "items": [...],
+  "pageInfo": {
+    "hasNextPage": true,
+    "hasPreviousPage": false,
+    "startCursor": "START_CURSOR",
+    "endCursor": "END_CURSOR"
+  }
+}
+```
+
+`first` sets the page size. It defaults to 100, and a value over 200 returns 200
+items. Short lists, such as a deployment's environments or the Cube versions it
+can run, return every item when you omit `first`. On an empty page, both cursors
+are `null`.
+
+The SCIM API pages with `startIndex` and `count` instead.
+
 ## Client libraries
 
 ### REST (JSON) API

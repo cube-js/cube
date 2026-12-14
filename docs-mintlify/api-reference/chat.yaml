@@ -21,13 +21,13 @@ servers:
     variables:
       cloudRegion:
         default: gcp-us-central1
-        description: Cloud region identifier
+        description: The region of your account, e.g. `gcp-us-central1`
       accountName:
         default: your-account
-        description: Your Cube account name
+        description: Your Cube account name, e.g. `acme` for `https://acme.cubecloud.dev`
       agentId:
         default: '1'
-        description: AI agent identifier (Admin → Agents)
+        description: The agent's ID, in the agent's URL in Admin → Agents
   - url: https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}
     description: >-
       Deployment-scoped base URL — talks to the deployment's Auto agent, or to its default agent
@@ -39,10 +39,10 @@ servers:
     variables:
       cloudRegion:
         default: gcp-us-central1
-        description: Cloud region identifier
+        description: The region of your account, e.g. `gcp-us-central1`
       accountName:
         default: your-account
-        description: Your Cube account name
+        description: Your Cube account name, e.g. `acme` for `https://acme.cubecloud.dev`
       deploymentId:
         default: '9'
         description: Deployment identifier (from the deployment URL, e.g. /d/9)
@@ -98,7 +98,9 @@ paths:
         The `__usage__` frame follows it. Resend the same request to resume the run.
 
         - `__summary__` — sent only when the request sets `streamShortAnswer: true`: a one-line
-        answer of about 40 characters under `summary`, right before `__usage__`.
+        answer of about 40 characters under `summary`, right before `__usage__`. None when the run
+        was stopped or failed, or when the agent asks the user a question back. Never stored: a
+        later read of the thread carries none.
 
         - `__interrupted__` — recorded when the server running the turn failed. The turn's content
         is partial and can't be resumed; send a new message to continue.
@@ -117,6 +119,15 @@ paths:
 
         Errors mid-stream are emitted as a standalone line `{ "error": "<message>" }` rather than a
         non-200 status.
+
+
+        Authentication and session errors are a JSON-RPC error object with HTTP status `200`, the
+        only line of the response. They cover a missing or invalid credential, or a missing
+        `sessionSettings` with an API key; an unknown agent; a `chatId` that isn't a UUID or belongs
+        to another user; an agent whose Enable Chat API switch is off; a rejected `sessionSettings`
+        field; and AI turned off for the user: with an API key, `allowAi: false` in
+        `sessionSettings.settings`, or no `allowAi` while Allow AI features in embeds is off for the
+        account; with a Cube token, Allow AI features in embeds turned off.
 
 
         Suspensions: when the server serving a run shuts down (a deployment, a scale-down), the run
@@ -165,6 +176,13 @@ paths:
           content:
             application/json:
               examples:
+                aborted:
+                  summary: Aborted run (__aborted__)
+                  value:
+                    code: chat_aborted
+                    error: Chat streaming was aborted before the agent finished responding
+                    id: __aborted__
+                    type: abort
                 assistantDelta:
                   summary: Assistant response start (delta)
                   value:
@@ -191,6 +209,23 @@ paths:
                     state:
                       chatId: a1b2c3d4-08d7-40b9-8b1c-e7e3a698647e
                       isStreaming: false
+                interrupted:
+                  summary: Interrupted run (__interrupted__)
+                  value:
+                    code: chat_run_interrupted
+                    error: The response stopped before it finished (chat_run_interrupted)
+                    id: __interrupted__
+                    role: assistant
+                    sort: 42
+                queued:
+                  summary: Queued message (__queued__)
+                  value:
+                    id: __queued__
+                    queuedMessage:
+                      content: Break it down by category
+                      createdAt: '2026-12-12T11:04:18.290Z'
+                      id: c1af6158-e06f-483b-902b-5e352b8c436f
+                    type: queued
                 threadState:
                   summary: Run state (__state__)
                   value:
@@ -225,6 +260,12 @@ paths:
                     messageId: 1732512345678-message
                     retryable: true
                     type: suspend
+                shortAnswer:
+                  summary: Short answer (__summary__)
+                  value:
+                    id: __summary__
+                    summary: 3,346 orders have completed status in total
+                    type: summary
                 toolCall:
                   summary: Tool call (cubeMeta)
                   value:
@@ -287,8 +328,11 @@ paths:
                       - properties:
                           code:
                             description: >-
-                              `-32600` when Cube refuses the credential or what it carries,
-                              `-32603` for the rest.
+                              `-32600` when Cube refuses the credential or what it carries, such
+                              as an API key used with the deployment-scoped URL, an API key that
+                              doesn't belong to an admin, a Cube token without the `chat` scope,
+                              or a `sessionSettings.securityContext` over 64 KB. `-32603` for the
+                              rest.
                             type: integer
                           message:
                             type: string
@@ -360,14 +404,17 @@ paths:
                   sort:
                     description: >-
                       Message ordering sequence. A message's last frame can carry a higher `sort`
-                      than its earlier frames. Absent on the `__status__`, `__queued__`,
+                      than its earlier frames, so order messages by the `sort` of their latest
+                      frame. Absent on the `__status__`, `__queued__`,
                       `__summary__`, `__aborted__`, `__suspended__` and `__usage__` frames.
                     type: number
                   state:
                     description: >-
                       Streaming state. Carries `{ isStreaming, chatId }` (plus
-                      `suspended.messageId` when a suspended turn is pending) on the `__cutoff__` message,
-                      and the run's internal state, which clients can ignore, on the `__state__` message.
+                      `suspended.messageId` when a suspended turn is pending) on the `__cutoff__` message:
+                      `isStreaming` is whether a turn is running on the thread, and `chatId` is the
+                      thread's ID, to send as `chatId` with the next message. Carries
+                      the run's internal state, which clients can ignore, on the `__state__` message.
                     type: object
                   status:
                     description: >-
@@ -530,11 +577,14 @@ components:
       properties:
         chatId:
           description: >-
-            Chat thread ID to abort. Must match the `chatId` of an active or recently completed
-            chat session.
+            The thread to stop: the `chatId` carried on the `__cutoff__` message of the turn's
+            `stream-chat-state` response.
           type: string
         sessionSettings:
           $ref: '#/components/schemas/SessionSettingsDto'
+          description: >-
+            The same user as in the `stream-chat-state` request. Required with API key
+            authentication.
       required:
         - chatId
       type: object
@@ -549,6 +599,7 @@ components:
             previously returned `chatId` carried on the `__cutoff__` message.
           type: string
         images:
+          description: Images to send with the message.
           items:
             $ref: '#/components/schemas/ImageAttachmentDto'
           type: array
@@ -570,6 +621,10 @@ components:
           type: string
         sessionSettings:
           $ref: '#/components/schemas/SessionSettingsDto'
+          description: >-
+            The user the request acts for. Required with API key authentication. With a Cube token,
+            the user comes from the token, and only `securityContext`, `timezone` and
+            `settings.timezone` are used.
         streamShortAnswer:
           description: >-
             End a finished turn with a one-line answer of about 40 characters in a `__summary__`
@@ -585,10 +640,13 @@ components:
     ImageAttachmentDto:
       properties:
         data:
+          description: The base64-encoded image, without a `data:` prefix.
           type: string
         mimeType:
+          description: The image's MIME type, e.g. `image/png`.
           type: string
         name:
+          description: The image's file name.
           type: string
       required:
         - mimeType
