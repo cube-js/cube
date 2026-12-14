@@ -282,16 +282,19 @@ stores none.
     See [`oidc get`][ref-cli-oidc-get].
   </Tab>
   <Tab title="API">
-    Read `subFormat` with [Get OIDC token config][ref-api-get-config].
+    Find the config's `id` with [List OIDC token configs][ref-api-list-configs],
+    then read its `subFormat` with [Get OIDC token config][ref-api-get-config].
   </Tab>
 </Tabs>
 
-Clearing the stored `subFormat`, whether you save the dialog with the default
-template or set `subFormat` to `null`, switches the agent to its own default.
-Turning the config's **Enabled** switch off and on doesn't clear it. Before you
-clear it, add `cube:component:ai_engineer:deployment_id:global` to the trust
-policy of your [Bedrock role][ref-oidc-aws-bedrock], or use the policy in the
-AWS guide, which matches both.
+Clearing a stored `cube:deployment:{deployment_id}`, by saving the dialog with
+the default template or by setting `subFormat` to `null`, switches the agent to
+its own default. Deployments keep the same `sub`. Turning the config's
+**Enabled** switch off and on doesn't clear it. Before you clear it, add
+`cube:component:ai_engineer:deployment_id:global` to the trust policy of your
+[Bedrock role][ref-oidc-aws-bedrock], or use the policy in the AWS guide, which
+matches every `sub` the agent can get. Clearing any other stored format also
+changes every deployment's `sub`, as the warning below describes.
 
 To change the format from the command line or the API, set `subFormat`. To go
 back to the default, set it to `null`:
