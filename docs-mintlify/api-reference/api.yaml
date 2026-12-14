@@ -16478,12 +16478,6 @@ components:
       type: object
     DeploymentEnvironmentTokensListResponse:
       properties:
-        data:
-          deprecated: true
-          description: 'Deprecated: use `items` instead. Kept for backward compatibility.'
-          items:
-            $ref: '#/components/schemas/DeploymentEnvironmentToken'
-          type: array
         items:
           items:
             $ref: '#/components/schemas/DeploymentEnvironmentToken'
@@ -16492,15 +16486,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PageInfo'
             - type: 'null'
-        pagination:
-          deprecated: true
-          description: 'Deprecated: use `pageInfo` instead. Kept for backward compatibility.'
-          oneOf:
-            - $ref: '#/components/schemas/DeploymentsPagination'
-            - type: 'null'
       required:
         - items
-        - data
       type: object
     DeploymentEnvironmentType:
       enum:
@@ -16510,12 +16497,6 @@ components:
       type: string
     DeploymentEnvironmentsListResponse:
       properties:
-        data:
-          deprecated: true
-          description: 'Deprecated: use `items` instead. Kept for backward compatibility.'
-          items:
-            $ref: '#/components/schemas/DeploymentEnvironment'
-          type: array
         items:
           items:
             $ref: '#/components/schemas/DeploymentEnvironment'
@@ -16524,15 +16505,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PageInfo'
             - type: 'null'
-        pagination:
-          deprecated: true
-          description: 'Deprecated: use `pageInfo` instead. Kept for backward compatibility.'
-          oneOf:
-            - $ref: '#/components/schemas/DeploymentsPagination'
-            - type: 'null'
       required:
         - items
-        - data
       type: object
     DeploymentLogLine:
       properties:
@@ -16816,21 +16790,6 @@ components:
       type: object
     DeploymentsListResponse:
       properties:
-        count:
-          deprecated: true
-          description: >-
-            Deprecated: total number of accessible deployments, ignoring pagination. Kept for
-            backward compatibility.
-          oneOf:
-            - minimum: 0
-              type: integer
-            - type: 'null'
-        data:
-          deprecated: true
-          description: 'Deprecated: use `items` instead. Kept for backward compatibility.'
-          items:
-            $ref: '#/components/schemas/Deployment'
-          type: array
         items:
           items:
             $ref: '#/components/schemas/Deployment'
@@ -16839,37 +16798,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PageInfo'
             - type: 'null'
-        pagination:
-          $ref: '#/components/schemas/DeploymentsPagination'
-          deprecated: true
-          description: 'Deprecated: use `pageInfo` instead. Kept for backward compatibility.'
-        totalCount:
-          deprecated: true
-          description: 'Deprecated: use `count`. Kept for backward compatibility.'
-          oneOf:
-            - minimum: 0
-              type: integer
-            - type: 'null'
       required:
         - items
-        - data
-        - pagination
-      type: object
-    DeploymentsPagination:
-      properties:
-        limit:
-          minimum: 0
-          type: integer
-        offset:
-          minimum: 0
-          type: integer
-        total:
-          minimum: 0
-          type: integer
-      required:
-        - total
-        - offset
-        - limit
       type: object
     DevBranchResponse:
       properties:
@@ -17898,18 +17828,6 @@ components:
             Stable ID of the user in your application. The first session for an `externalId` creates
             an embed user, and later sessions update it. Pass either `externalId` or `internalId`.
             Must be lowercase, with no leading or trailing spaces.
-        groupDefinitions:
-          deprecated: true
-          description: >-
-            Deprecated and ignored. Global groups can no longer be created through this endpoint —
-            define them beforehand via the Cube UI or admin API. Still accepted for backward
-            compatibility (no error), but it has no effect. To create per-embed-tenant groups, use
-            `tenantGroupDefinitions`.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/GroupDefinition'
-              type: array
-            - type: 'null'
         groups:
           description: >-
             Global user groups — defined once at the tenant level and shared across every embed
@@ -17933,10 +17851,6 @@ components:
           description: >-
             Username of an existing Cube user, to embed content with that user's own permissions.
             Pass either `externalId` or `internalId`.
-        isEphemeral:
-          oneOf:
-            - type: boolean
-            - type: 'null'
         publicDashboardId:
           oneOf:
             - type: string
@@ -17947,12 +17861,6 @@ components:
             to grant read access to every dashboard. Grants add up and are never taken back: once
             any session for an `externalId` omits it, that embed user can read every dashboard. Used
             only with `externalId`.
-        roles:
-          oneOf:
-            - items:
-                type: string
-              type: array
-            - type: 'null'
         securityContext:
           oneOf:
             - type: object
@@ -17996,12 +17904,6 @@ components:
           oneOf:
             - items:
                 type: string
-              type: array
-            - type: 'null'
-        userAttributeDefinitions:
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/UserAttributeDefinition'
               type: array
             - type: 'null'
         userAttributes:
@@ -22994,36 +22896,6 @@ components:
         - type
       type: object
     UserAttributeCreateInputType:
-      enum:
-        - string
-        - number
-        - boolean
-        - string_array
-        - number_array
-      type: string
-    UserAttributeDefinition:
-      properties:
-        defaultValue:
-          oneOf:
-            - type: string
-            - type: 'null'
-        description:
-          oneOf:
-            - type: string
-            - type: 'null'
-        displayName:
-          oneOf:
-            - type: string
-            - type: 'null'
-        name:
-          type: string
-        type:
-          $ref: '#/components/schemas/UserAttributeDefinitionType'
-      required:
-        - name
-        - type
-      type: object
-    UserAttributeDefinitionType:
       enum:
         - string
         - number

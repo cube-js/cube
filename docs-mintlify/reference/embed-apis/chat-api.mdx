@@ -206,10 +206,18 @@ The token's payload carries these claims:
   them is required.
 - `scope` (required): an array of scopes that includes `chat`.
 - `email` (optional): the email address to store on the user.
-- `tenantId` or `tenant_id` (optional): the
+- `tenantId` or `tenant_id` (optional): the name of the
   [embed tenant](/reference/embed-apis/generate-session#embed-tenant-admin-api)
   the user belongs to. Without it, the user belongs to the default embed
-  tenant.
+  tenant. Cube accepts any string or number and creates the embed tenant the
+  first time it sees the name. To reach that embed tenant through Generate
+  Session or the Embed Tenant Admin API too, give the claim a valid embed tenant
+  name: 2 to 36 lowercase letters, digits or hyphens, starting with a letter and
+  not ending with a hyphen.
+
+  [Multitenancy](/embedding/multitenancy) puts the same `tenant_id` claim in the
+  token, so a token built that way puts each of your tenants' users in an embed
+  tenant of their own.
 
 ```javascript
 import jwt from 'jsonwebtoken';

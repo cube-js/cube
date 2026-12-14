@@ -376,7 +376,7 @@ const src = yaml.load(fs.readFileSync(SRC, 'utf8'));
 }
 
 // Fields of flag-gated or preview features stay out of the reference until the
-// feature ships. Remove each line once its feature ships.
+// feature ships, and legacy fields stay out for good. Remove a preview line once its feature ships.
 const DROPPED_PROPS = {
   AppConfigResponse: [
     'dashboardAppServingEnabled',
@@ -401,6 +401,12 @@ const DROPPED_PROPS = {
   SaveDatabricksMetricViewIntegrationInput: ['accessPolicyMode'],
   DatabricksMetricViewSyncStartResponse: ['targetName'],
   StartDatabricksMetricViewSyncInput: ['promoteFromRunId'],
+  // Legacy fields: generate-session accepts them for backward compatibility and ignores them.
+  GenerateSession: ['groupDefinitions', 'userAttributeDefinitions', 'roles', 'isEphemeral'],
+  // The offset-paged envelope of OFFSET_PAGED_LISTS, which upstream marks deprecated.
+  DeploymentsListResponse: ['data', 'pagination', 'count', 'totalCount'],
+  DeploymentEnvironmentsListResponse: ['data', 'pagination'],
+  DeploymentEnvironmentTokensListResponse: ['data', 'pagination'],
 };
 // Query and path parameters of preview features, by path fragment. Remove once they ship.
 const DROPPED_PARAMS = [
@@ -690,8 +696,9 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       console.error(`Aborting: ${where} already says "${dup}" upstream; drop the addition.`);
       process.exit(1);
     }
+    // Move the branch's text up only when it is the one extended, so a second upstream text survives.
+    if (node.description === undefined && branch) delete branch.description;
     node.description = current ? `${current}${sep}${text}` : text;
-    if (branch) delete branch.description;
   };
   for (const [p, m, text] of OP_APPEND) {
     const op = src.paths[p]?.[m];
