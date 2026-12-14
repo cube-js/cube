@@ -86,14 +86,19 @@ enum ValuesCmd {
         /// User id
         user: i64,
     },
-    /// Upsert an attribute value binding for a user
+    /// Set a user's value for an attribute
     Set {
         /// User id
         #[arg(long)]
-        user: String,
+        user: i64,
         /// User attribute id
         #[arg(long)]
-        attribute: String,
+        attribute: i64,
+        /// Value: true or false for a boolean attribute; comma-separated items for an
+        /// array, with `\,` for a literal comma. Write a value that starts with `-` and
+        /// isn't a single number as `--value=-a,-b`
+        #[arg(long, allow_negative_numbers = true, value_parser = util::nonempty_attribute_value)]
+        value: String,
     },
 }
 
@@ -192,11 +197,15 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
                     .await?;
                 output::print_json(&res);
             }
-            ValuesCmd::Set { user, attribute } => {
+            ValuesCmd::Set {
+                user,
+                attribute,
+                value,
+            } => {
                 let res = api
                     .post(
                         "/api/v1/user-attribute-values/",
-                        Some(&json!({ "userId": user, "userAttributeId": attribute })),
+                        Some(&set_value_body(user, attribute, &value)),
                     )
                     .await?;
                 output::print_json(&res);
@@ -204,4 +213,51 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
         },
     }
     Ok(())
+}
+
+/// The value goes as a string, as the console sends it: the server turns it into a
+/// boolean for a boolean attribute and reads comma-separated items as an array.
+fn set_value_body(user: i64, attribute: i64, value: &str) -> serde_json::Value {
+    json!({ "userId": user, "userAttributeId": attribute, "value": value })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    fn parse_set(args: &[&str]) -> Result<crate::Cli, clap::Error> {
+        crate::Cli::try_parse_from(["cube", "attributes", "values", "set"].iter().chain(args))
+    }
+
+    #[test]
+    fn set_sends_integer_ids_and_the_value() {
+        assert_eq!(
+            set_value_body(42, 7, "APAC"),
+            json!({ "userId": 42, "userAttributeId": 7, "value": "APAC" })
+        );
+    }
+
+    #[test]
+    fn set_refuses_a_non_integer_id_before_any_request() {
+        let ids = |user, attribute| {
+            parse_set(&["--user", user, "--attribute", attribute, "--value", "x"])
+        };
+        assert!(ids("42", "7").is_ok());
+        assert!(ids("alice", "7").is_err());
+        assert!(ids("42", "region").is_err());
+    }
+
+    #[test]
+    fn set_requires_a_non_empty_value() {
+        let value =
+            |args: &[&str]| parse_set(&[&["--user", "42", "--attribute", "7"], args].concat());
+        assert!(value(&[]).is_err());
+        assert!(value(&["--value", ""]).is_err());
+        assert!(value(&["--value", " "]).is_err());
+        assert!(value(&["--value", "-5"]).is_ok());
+        assert!(value(&["--value=-5,-6"]).is_ok());
+        // A forgotten value must not swallow the next flag as the value.
+        assert!(value(&["--value", "--json"]).is_err());
+    }
 }

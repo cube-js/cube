@@ -407,7 +407,7 @@ jobs:
           command: cp -f packages/cubejs-backend-native/native.tar.gz "$RELEASE_ASSET" && gh release upload "$GITHUB_REF_NAME" "$RELEASE_ASSET" --clobber
 
   docker-default:
-    needs: [npm-wait, cubestore_linux, native_linux, detect_branch]
+    needs: [npm-wait, cubestore_linux, native_linux, detect_release]
     name: Debian docker image
     runs-on: ${{ matrix.os }}
     strategy:
@@ -448,13 +448,12 @@ jobs:
 
           TAGS="${DOCKER_IMAGE}:${VERSION}"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
-            MAJOR=${MINOR%.*}
-            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR},${DOCKER_IMAGE}:${MAJOR}"
+            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:latest"
           fi
 
@@ -521,7 +520,7 @@ jobs:
           platform: linux/arm64
 
   docker-debian-jdk:
-    needs: [npm-wait, cubestore_linux, native_linux, detect_branch]
+    needs: [npm-wait, cubestore_linux, native_linux, detect_release]
     name: Debian with jdk docker image
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -555,15 +554,14 @@ jobs:
 
           TAGS="${DOCKER_IMAGE}:${VERSION}-jdk"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
-            MAJOR=${MINOR%.*}
-            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}-jdk,${DOCKER_IMAGE}:${MAJOR}-jdk"
+            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}-jdk"
           elif [ "${{ github.event_name }}" = "push" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:sha-${GITHUB_SHA::8}-jdk"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:jdk"
           fi
 
@@ -712,7 +710,7 @@ jobs:
   docker-cubestore-non-avx:
     name: Cube Store Docker (non-AVX)
     runs-on: ${{ matrix.os }}
-    needs: [docker-cubestore-prepare, detect_branch]
+    needs: [docker-cubestore-prepare, detect_release]
     strategy:
       matrix:
         include:
@@ -747,13 +745,12 @@ jobs:
 
           TAGS="${DOCKER_IMAGE}:${VERSION}${{ matrix.postfix }}"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
-            MAJOR=${MINOR%.*}
-            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}${{ matrix.postfix }},${DOCKER_IMAGE}:${MAJOR}${{ matrix.postfix }}"
+            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}${{ matrix.postfix }}"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:${{ matrix.tag }}"
           fi
 
@@ -797,7 +794,7 @@ jobs:
   docker-cubestore-manifest:
     name: Cube Store Docker (multi-arch manifest)
     runs-on: ubuntu-24.04
-    needs: [docker-cubestore-prepare, docker-cubestore, detect_branch]
+    needs: [docker-cubestore-prepare, docker-cubestore, detect_release]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -829,13 +826,12 @@ jobs:
 
           TAGS="${DOCKER_IMAGE}:${VERSION}${{ matrix.postfix }}"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
-            MAJOR=${MINOR%.*}
-            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}${{ matrix.postfix }},${DOCKER_IMAGE}:${MAJOR}${{ matrix.postfix }}"
+            TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}${{ matrix.postfix }}"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:${{ matrix.tag }}"
           fi
 
@@ -1317,7 +1313,7 @@ jobs:
               workflow_id: 'test_and_run_test_suites.yml',
               ref: 'main',
               inputs: {
-                'cube-image': 'cubejs/cube:latest',
+                'cube-image': `cubejs/cube:${process.env.GITHUB_REF_NAME}`,
                 'source-repo': context.repo.repo,
                 'source-pr-url': prUrl,
                 'source-commit-url': commitUrl,
@@ -1325,25 +1321,27 @@ jobs:
               }
             })
 
-  detect_branch:
+  detect_release:
+    name: Detect release kind
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
-      is_master: ${{ steps.detect_branch.outputs.is_master }}
-      branch: ${{ steps.detect_branch.outputs.branch }}
+      is_stable: ${{ steps.detect.outputs.is_stable }}
+      is_latest: ${{ steps.detect.outputs.is_latest }}
+      branch: ${{ steps.detect.outputs.branch }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Detect branch name
-        id: detect_branch
-        run: |
-          # Git & GitHub (for now) doesn't provide an easy/stable way to detect branch name from tag.
-          echo "branch=master" >> "$GITHUB_OUTPUT"
-          echo "is_master=true" >> "$GITHUB_OUTPUT"
+      - name: Compare the tag with the released versions
+        id: detect
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: ./.github/actions/detect-release.sh
 
   trigger-repo-sync:
     name: Trigger runtime repo
     runs-on: ubuntu-24.04
-    needs: [docker-default, detect_branch]
+    needs: [docker-default, detect_release]
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -1354,7 +1352,7 @@ jobs:
           github-token: ${{ secrets.GH_TRIGGER_TOKEN }}
           script: |
             const tagName = process.env.GITHUB_REF.replace('refs/tags/', '');
-            const branchName = '${{ needs['detect_branch'].outputs.branch }}';
+            const branchName = '${{ needs.detect_release.outputs.branch }}';
 
             await github.rest.actions.createWorkflowDispatch({
               owner: 'cubedevinc',

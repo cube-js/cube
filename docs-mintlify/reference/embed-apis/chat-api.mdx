@@ -11,22 +11,25 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 With the Chat API, your application sends a user's question to the agent and
 streams back its answer, tool calls and charts. Use it to build your own chat UI
-for [headless embedding][ref-headless-embedding]. To embed Cube's own chat UI
-instead, use [Analytics Chat][ref-analytics-chat].
+for [headless embedding][ref-headless-embedding]: show the agent's answer and
+charts, load every row of a result, stop a turn the user cancels, and resume a
+turn a server restart cut short. To embed Cube's own chat UI instead, use
+[Analytics Chat][ref-analytics-chat].
 
 In a Chat API session, the agent never
 creates or changes workspace content, such as explorations, workbooks or
 dashboards, whatever the user's role allows.
 
-## Endpoint
+The API reference lists every field of the requests and responses, and every
+error: [Stream chat state][ref-api-stream] and
+[Abort chat stream][ref-api-abort].
 
-```text
-POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}/chat/stream-chat-state
-POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}/chat/stream-chat-state
-```
+## Get the endpoint URL
 
-The first URL talks to one agent. Copy it from the agent's **Chat API URL**
-field in **Admin → Agents**:
+Each agent has its own Chat API URL, which accepts an
+[API key](#api-key-authentication) or a
+[Cube token](#cube-token-authentication). To talk to one agent, copy its
+**Chat API URL** in **Admin → Agents**:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2c1c65d1-4a76-4356-bc7f-a4dcf8558806/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-light.png" alt="Agent settings, Chat API section with the Chat API URL field" />
@@ -34,42 +37,25 @@ field in **Admin → Agents**:
 </Frame>
 
 The agent's **Enable Chat API** switch above the field is read-only and on by
-default. If it's off, requests to this URL fail with an
-[authentication and session error](#errors). Ask the
+default. If it's off, Cube refuses requests to this URL with an
+[authentication error](#handle-errors). Ask the
 [Cube support team](/admin/account-billing/support) to turn it back on.
 
-The second URL talks to the deployment's Auto agent, or to its
-[default agent][ref-default-agent] when an admin has turned Auto off. Copy it
-from the **Endpoint** field of the deployment's **Settings → API credentials →
-Chat API** tab. The tab shows the field only once
-[Cube token authentication](#cube-token-authentication) is turned on. Until
-then, it links to that setting instead.
+Each deployment also has a URL that talks to its Auto agent, or to its
+[default agent][ref-default-agent] when an admin has turned Auto off. This URL
+accepts only a Cube token. Copy it from the **Endpoint** field of the
+deployment's **Settings → API credentials → Chat API** tab. The tab shows the
+field only once [Cube token authentication](#cube-token-authentication) is
+turned on. Until then, it links to that setting instead.
 
 {/* TODO: screenshot — Settings → API credentials, Chat API tab with the Endpoint field, with Cube token authentication turned on */}
 
-The second URL accepts only Cube token authentication:
+Both URLs take the same requests and send the same responses.
 
-| URL | [API key](#api-key-authentication) | [Cube token](#cube-token-authentication) |
-|---|:---:|:---:|
-| `/agents/{agentId}/…` | ✓ | ✓ |
-| `/deployments/{deploymentId}/…` | — | ✓ |
+## Send a message
 
-Path parameters:
-
-- `cloudRegion`: the region of your account, e.g. `gcp-us-central1`.
-- `accountName`: your account name, e.g. `acme` for `https://acme.cubecloud.dev`.
-- `agentId`: the agent's ID, e.g. `1`. It is in the agent's URL in
-  **Admin → Agents**.
-- `deploymentId`: the deployment's ID, e.g. `9` for
-  `https://acme.cubecloud.dev/d/9`.
-
-The request body and the response are the same for both URLs. The API
-reference has the endpoint's schema: [Stream chat state][ref-api-stream].
-
-### Send a message
-
-Each request sends one message and streams the response as newline-delimited
-JSON (NDJSON): one JSON object per line. The examples use an
+Each request sends one message, and the response streams the agent's turn as
+newline-delimited JSON (NDJSON): one JSON object per line. The examples use an
 [API key](#api-key-authentication). Set the environment variables `CHAT_API_URL`
 to the agent's Chat API URL and `API_KEY` to an admin's API key. The later
 samples on this page use the same two names:
@@ -160,8 +146,12 @@ for await (const line of readLines(response.body)) {
 
 The JavaScript examples below use the `readLines` function from this example.
 
-To continue the conversation, send the next message with the `chatId` from the
-`__cutoff__` frame (see [Response format](#response-format)).
+A request without a `chatId` starts a new thread. To continue the
+conversation, send the next message with the thread's `chatId` from the
+response (see [Read the response](#read-the-response)). To get a thread's
+messages without sending one, for example when the user reopens a chat, send
+its `chatId` without `input` or `messageId`. With an API key, still send
+`sessionSettings`.
 
 ## Authentication
 
@@ -188,7 +178,8 @@ With an API key, the request body must include `sessionSettings` with one of:
   Cube with. For most users, it's their email address. The agent queries with
   that user's own permissions.
 
-See [Request body](#request-body) for the other `sessionSettings` fields.
+`sessionSettings` can also carry the user's access and time zone (see
+[Set access and time zone for the user](#set-access-and-time-zone-for-the-user)).
 
 ### Cube token authentication
 
@@ -215,6 +206,18 @@ The token's payload carries these claims:
   them is required.
 - `scope` (required): an array of scopes that includes `chat`.
 - `email` (optional): the email address to store on the user.
+- `tenantId` or `tenant_id` (optional): the name of the
+  [embed tenant](/reference/embed-apis/generate-session#embed-tenant-admin-api)
+  the user belongs to. Without it, the user belongs to the default embed
+  tenant. Cube accepts any string or number and creates the embed tenant the
+  first time it sees the name. To reach that embed tenant through Generate
+  Session or the [Embed Tenants API](/api-reference/embed-tenants/list-embed-tenants) too, give the claim a valid embed tenant
+  name: 2 to 36 lowercase letters, digits or hyphens, starting with a letter and
+  not ending with a hyphen.
+
+  [Multitenancy](/embedding/multitenancy) puts the same `tenant_id` claim in the
+  token, so a token built that way puts each of your tenants' users in an embed
+  tenant of their own.
 
 ```javascript
 import jwt from 'jsonwebtoken';
@@ -224,7 +227,7 @@ const cubeToken = jwt.sign(
     externalId: 'user@example.com',
     scope: ['chat'],
     // Security context claims, e.g.:
-    tenant_id: 'acme',
+    region: 'emea',
   },
   process.env.CUBEJS_API_SECRET,
   { expiresIn: '1h' }
@@ -334,44 +337,29 @@ How it works:
   application runs with the token, for example when
   [loading all results](#loading-all-results), uses the token claims.
 
-A request that can't store the security context fails before the turn starts,
-with an [error](#errors) such as:
+A request that can't store the security context, such as one over 64 KB, fails
+before the turn starts, with an [authentication error](#handle-errors).
 
-```json
-{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Cube auth failed: sessionSettings.securityContext must not exceed 65536 bytes"}}
-```
+## Set access and time zone for the user
 
-## Request body
+With an API key, `sessionSettings` can carry more about the user than their ID:
 
-All fields are optional, except `sessionSettings` with
-[API key authentication](#api-key-authentication).
+- `userAttributes` and `groups`, which access policies read to filter the data
+  the agent can query (see [User attributes](#user-attributes)).
+- `securityContext`, the security context of the agent's queries for this user.
+- `email`, the address to store on the user.
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `input` | string | The user's message. Omit it and `messageId` to read the thread given in `chatId`: the response streams the thread's messages and sends no new one. |
-| `chatId` | string | The thread to send the message to: `state.chatId` from the `__cutoff__` frame of an earlier response. Omit it to start a new thread. |
-| `messageId` | string | Your ID for the message, in the format `<timestamp>-message`, where `<timestamp>` is a Unix time in milliseconds with 13 or more digits, e.g. `1717500000000-message`. Makes the request [idempotent](#idempotency). |
-| `images` | array | Images to send with the message, each `{ mimeType, data, name }`: the MIME type, such as `image/png`, the base64-encoded image without a `data:` prefix, and an optional file name. |
-| `sessionSettings` | object | The user the request acts for. Required with an API key. With a Cube token, the user comes from the token, and only `securityContext`, `timezone` and `settings.timezone` are used. |
-| `sessionSettings.externalId` | string | ID of a user of your application, lowercase with no leading or trailing whitespace. Send `externalId` or `internalId`. |
-| `sessionSettings.internalId` | string | Username of an existing Cube user, the one they sign in with, usually their email address. The agent uses that user's own permissions, so `userAttributes`, `groups` and `securityContext` are rejected with it. |
-| `sessionSettings.email` | string | The user's email address. |
-| `sessionSettings.userAttributes` | array | [User attributes](#user-attributes) as `{ name, value }` pairs. |
-| `sessionSettings.groups` | string[] | Names of the groups the user belongs to. |
-| `sessionSettings.securityContext` | object | The security context of the agent's queries for this user. With a Cube token, see [Security context in the request body](#security-context-in-the-request-body). |
-| `sessionSettings.timezone` | string | The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube never infers it from `securityContext` or `userAttributes`. Without a usable value, `settings.timezone` applies. Without either, queries run in the account-wide time zone while [user time zones](/admin/time-zones#turn-it-on) are on, and in the deployment's default time zone while they're off. |
-| `sessionSettings.settings` | object | The [session settings](/embedding/iframe/feature-visibility#session-settings) that [Generate Session][ref-generate-session] takes. The Chat API acts on two of them. `allowAi: false` refuses the request with an [authentication and session error](#errors), and without `allowAi` the account's **Allow AI features in embeds** setting under **Embed → Settings** decides (see [Account settings](/embedding/iframe/feature-visibility#account-settings)). `timezone` applies when `sessionSettings.timezone` has no usable value. With a Cube token, only `timezone` is used, and **Allow AI features in embeds** still applies. |
-| `activeBranchName` | string | The branch of the deployment to run the agent's queries against. Omit it to use production. |
-| `isDefaultBranch` | boolean | Whether `activeBranchName` is the production branch. Defaults to `false` when `activeBranchName` is set, and to `true` when it isn't. |
-| `streamRunStatus` | boolean | Set to `true` to get the setup phase of the turn as `__status__` frames. See [Run status](#run-status). Defaults to `false`. |
-| `streamShortAnswer` | boolean | Set to `true` to end a finished turn with a one-line answer in a `__summary__` frame. See [Short answer](#short-answer). Defaults to `false`. |
+An `internalId` user queries with their own permissions, so Cube rejects
+`userAttributes`, `groups` and `securityContext` with it. With a Cube token,
+the token carries the user's access, and Cube reads only the time zone and
+[`securityContext`](#security-context-in-the-request-body) from
+`sessionSettings`.
 
 ### User attributes
 
-User attributes filter the data the agent can query through row-level security
-access policies, which read them as `userAttributes.{name}`. Each attribute is a
-`{ name, value }` pair, and its name must match an attribute
-[configured in Cube][ref-user-attributes]:
+Access policies read user attributes as `userAttributes.{name}`, for example
+to filter rows by the user's city. Each attribute is a `{ name, value }` pair,
+and its name must match an attribute [configured in Cube][ref-user-attributes]:
 
 ```javascript
 sessionSettings: {
@@ -382,268 +370,96 @@ sessionSettings: {
 }
 ```
 
-## Idempotency
+### Time zone
 
-Send a `messageId` with every message, so a retry doesn't run the turn twice:
+Set `sessionSettings.timezone` to the user's IANA time zone, such as
+`America/New_York`, so the agent's queries bucket time the way the user
+expects. Cube never infers it from `securityContext` or `userAttributes`.
+Without a usable value, `timezone` in `sessionSettings.settings` applies,
+whether user time zones are on or off.
+Without either, queries run in the account-wide time zone while
+[user time zones](/admin/time-zones#turn-it-on) are on, and in the deployment's
+default time zone while they're off.
 
-- If a request with the same `messageId` arrives while the message's turn is
-  still streaming, the API attaches the new request to that stream instead of
-  starting another turn. After a dropped connection, resend the request to
-  get the stream from the current point.
-- If the turn was [suspended](#suspended-runs), the same request resumes it.
-- If the turn has finished, the same request streams the thread, including
-  that turn, without running it again.
+### AI access
 
-## Response format
+To refuse the Chat API to a user, send `allowAi: false` in
+`sessionSettings.settings`, the [session settings][ref-session-settings] that
+[Generate Session][ref-generate-session] takes. Without `allowAi`, the
+account's **Allow AI features in embeds** setting decides (see
+[Account settings](/embedding/iframe/feature-visibility#account-settings)).
+With a Cube token, only that setting applies. Cube answers each request from
+a refused user with a JSON-RPC error line and HTTP status `200` (see
+[Handle errors](#handle-errors)).
 
-The response is NDJSON: each line is one JSON object, called a frame. Most
-frames are messages, with `role` set to `"user"` or `"assistant"`. Frames whose
-`id` is wrapped in double underscores, such as `__cutoff__`, report the state of
-the stream. Leave those out of anything you render as a chat message.
+## Query a branch
+
+The agent's queries run against the deployment's production branch. To run
+them against another branch of the deployment, send its name as
+`activeBranchName`.
+
+## Read the response
+
+The response is NDJSON: each line is one JSON object, called a frame. It comes
+in this order:
+
+1. The thread's messages, up to and including the message you sent.
+2. A `__cutoff__` frame with the thread's ID in `state.chatId`. Send it as
+   `chatId` with the next message.
+3. The agent's turn: its messages and tool calls.
+4. A `__usage__` frame with the models and token counts of the turn.
+
+Most frames are messages, with `role` set to `"user"` or `"assistant"`. Frames
+whose `id` is wrapped in double underscores, such as `__cutoff__`, report the
+state of the stream. Leave those out of anything you render as a chat message.
 
 An assistant message arrives in several frames with the same `id`. While
 `isDelta` is `true`, each frame's `content` and `thinking` hold the next chunk
 of text, so append them. The message's last frame has `isDelta: false` and
 `isInProcess: false`, and holds the whole message, so keep the latest frame for
-each `id`.
+each `id`, and order messages by the `sort` of their latest frame. A
+[tool call](#tool-calls) arrives first without a result, then again with it.
 
-### Response fields
+### Show progress before the answer
 
-- `id` (string): the message's ID, or one of the frame IDs `__cutoff__`,
-  `__state__`, `__status__`, `__queued__`, `__summary__`, `__aborted__`,
-  `__suspended__`, `__interrupted__` and `__usage__`. `null` on a
-  [JSON-RPC error](#errors).
-- `role` (string): `"user"` or `"assistant"`. Absent on the `__status__`,
-  `__queued__`, `__summary__`, `__aborted__`, `__suspended__` and `__usage__`
-  frames, and on error lines.
-- `content` (string): the message's text.
-- `thinking` (string): the model's reasoning before it answers. It is empty
-  when the model doesn't reason.
-- `toolCall` (object): a tool the agent called. See [Tool calls](#tool-calls).
-  - `name` (string): the tool's name.
-  - `input` (string): the tool's input, as a JSON string.
-  - `result` (string): the tool's result, as a JSON string. Present once the
-    call has finished.
-- `graphPath` (string[]): the node of the agent graph that produced the
-  message. Tool calls have `"tools"` as the last item.
-- `isDelta` (boolean): whether the frame holds only the next chunk of the
-  message.
-- `isInProcess` (boolean): whether the agent is still writing the message.
-- `isStructuredResponse` (boolean): `true` on text produced inside a tool, such
-  as a sub-agent's output. It isn't meant for the user.
-- `sort` (number): orders the messages of the thread. A message's last frame
-  can carry a higher `sort` than its earlier frames, so order messages by the
-  `sort` of their latest frame. Absent on the `__status__`, `__queued__`,
-  `__summary__`, `__aborted__`, `__suspended__` and `__usage__` frames, and on
-  [error lines](#errors).
-- `state` (object): on the `__state__` frame, the run's internal state, which
-  your application can ignore. On the `__cutoff__` frame, the thread's state:
-  - `chatId` (string): the thread's ID. Send it as `chatId` with the next
-    message.
-  - `isStreaming` (boolean): whether a turn is running on the thread.
-  - `suspended` (object): present when a turn is [suspended](#suspended-runs),
-    with the `messageId` to resend.
-- `type` (string): on the `__status__` (`"status"`), `__queued__` (`"queued"`),
-  `__summary__` (`"summary"`), `__aborted__` (`"abort"`), `__suspended__`
-  (`"suspend"`) and `__usage__` (`"usage"`) frames.
-- `status` (string): on the `__status__` frame, the setup phase of the turn.
-  See [Run status](#run-status).
-- `queuedMessage` (object): on the `__queued__` frame, the queued message's
-  `id`, `content` and `createdAt`. See [Queued messages](#queued-messages).
-- `summary` (string): on the `__summary__` frame, a one-line answer. See
-  [Short answer](#short-answer).
-- `code` (string): on the `__aborted__` (`"chat_aborted"`), `__suspended__`
-  (`"chat_suspended"`) and [`__interrupted__`](#interrupted-runs)
-  (`"chat_run_interrupted"`) frames.
-- `retryable` (boolean): on the `__suspended__` frame, always `true`.
-- `messageId` (string): on the `__suspended__` frame, the `messageId` of the
-  suspended turn, to resend.
-- `usage` (object): on the `__usage__` frame. See [Usage](#usage).
-- `error` (string or object): a string on the `__aborted__`, `__suspended__`
-  and `__interrupted__` frames, and on [error lines](#errors). An object
-  `{ code, message }` on a [JSON-RPC error](#errors), which also has
-  `"jsonrpc": "2.0"`.
+Set `streamRunStatus: true` in the request to get the setup phase of the turn
+as `__status__` frames, from `waiting_for_deployment` to `running`. Use them to
+show progress before the first assistant message arrives. They are live only:
+a later read of the thread doesn't include them.
 
-### Response examples
+### Get a short answer
 
-A response first replays the thread's messages, up to and including the
-message you sent. Then it sends the `__cutoff__` frame, and then it streams the
-agent's turn. A turn that answers with a chart streams these frames, shortened
-here. The user's message comes last in the replay:
+Set `streamShortAnswer: true` in the request to end a finished turn with a
+one-line answer of about 40 characters, in a `__summary__` frame. Use it where
+the full answer doesn't fit, such as a status line. The stream sends none when
+the run was stopped or failed, or when the agent asks the user a question back.
 
-```json
-{"id":"1797073377392-message","role":"user","content":"What were total sales by month in the last 6 months?","sort":1}
-```
+The short answer comes from an extra call to the agent's
+[small LLM][ref-small-llm], the model that writes chat titles, and isn't
+counted in `__usage__`. It is live only: a later read of the thread doesn't
+include it.
 
-The `__cutoff__` frame carries the thread's ID:
+### Handle errors
 
-```json
-{"id":"__cutoff__","role":"assistant","state":{"isStreaming":true,"chatId":"cedf535b-43fc-47a3-aa34-a0b16692ff0a"},"sort":0}
-```
+A response with HTTP status `200` can still hold an error, so check each line
+for an `error` field:
 
-The agent's messages stream as chunks:
+- When Cube refuses the credentials or the session, for example an API key
+  without `sessionSettings`, the response is a single JSON-RPC error line, with
+  an `error` object and no `__usage__` frame.
+- When the turn fails after it has started, the stream sends a line with only
+  an `error` string, and the `__usage__` frame follows it.
 
-```json
-{"id":"01a269eb-f08d-7119-a249-92101e807007","role":"assistant","content":"The chart sh","thinking":"","graphPath":["cube_data_analyst_agent","cube_analytics_agent","ChatAnthropic"],"isStructuredResponse":false,"isInProcess":true,"isDelta":true,"sort":566}
-```
+The `__aborted__`, `__suspended__` and `__interrupted__` frames also carry an
+`error` string, but they don't mean the request failed. Tell them apart by their
+`id`, and handle them as [Stop a turn](#stop-a-turn),
+[Resume a suspended turn](#resume-a-suspended-turn) and
+[Continue after an interrupted turn](#continue-after-an-interrupted-turn)
+describe.
 
-A tool call arrives first without a result, then again with it:
-
-```json
-{"id":"toolu_01","role":"assistant","toolCall":{"name":"cubeSqlApi","input":"{\"sqlQuery\":\"SELECT …\",\"purpose\":\"answer\",…}","result":"{\"sqlQuery\":\"SELECT …\",\"schema\":[…],\"data\":[…],…}"},"graphPath":["cube_data_analyst_agent","cube_analytics_agent","tools"],"isStructuredResponse":false,"isInProcess":false,"isDelta":false,"sort":39}
-```
-
-Each message ends with a frame that holds all of it:
-
-```json
-{"id":"01a269eb-f08d-7119-a249-92101e807007","role":"assistant","content":"The chart shows total sales by month for June to November 2023. …","thinking":"","graphPath":["cube_data_analyst_agent","cube_analytics_agent","ChatAnthropic"],"isStructuredResponse":false,"isInProcess":false,"isDelta":false,"sort":611}
-```
-
-The [`__usage__`](#usage) frame comes last.
-
-### Run status
-
-When the request sets `streamRunStatus: true`, the stream reports the setup
-phase of the turn as `__status__` frames, one for each phase, in this order:
-
-- `waiting_for_deployment`: the request has started, and the Cube deployment
-  hasn't answered yet.
-- `initializing`: the agent loads its rules, skills, certified queries and
-  docs before its first model call.
-- `running`: the agent has started, and the setup is over.
-
-```json
-{"id":"__status__","type":"status","status":"waiting_for_deployment"}
-```
-
-Use these frames to show progress before the first assistant message arrives.
-They are live only: a later read of the thread doesn't include them.
-
-### Short answer
-
-When the request sets `streamShortAnswer: true`, a finished turn ends with a
-one-line answer of about 40 characters, right before the `__usage__` frame:
-
-```json
-{"id":"__summary__","type":"summary","summary":"3,346 orders have completed status in total"}
-```
-
-Use it where the full answer doesn't fit, such as a status line. The stream
-sends none when the run was stopped or failed, or when the agent asks the user a
-question back. The short answer
-comes from an extra call to the agent's [small LLM][ref-small-llm], the model
-that writes chat titles, and isn't counted in `__usage__`. It is live only: a
-later read of the thread doesn't include it.
-
-### Queued messages
-
-When you send a message to a thread whose turn is still running, the API queues
-the message instead of starting a second turn. The response holds a
-`__queued__` frame and the `__usage__` frame:
-
-```json
-{"id":"__queued__","type":"queued","queuedMessage":{"id":"c1af6158-e06f-483b-902b-5e352b8c436f","content":"Break it down by category","createdAt":"2026-12-12T11:04:18.290Z"}}
-```
-
-The agent answers queued messages when the running turn ends, or during it,
-after its next tool call. That answer streams on the running turn's response
-when it is still open. Otherwise, [read the thread](#request-body) (send
-`chatId` without `input` or `messageId`) to get it. After an [abort](#abort-endpoint), queued
-messages wait, and the agent answers them with the user's next message.
-
-A thread holds up to 50 queued messages. A message over the limit is rejected
-with `400 Bad Request`.
-
-### Suspended runs
-
-When the server running a chat shuts down, for example during a release or a
-scale-down, the run stops at its next step with its progress saved. The stream sends a
-`__suspended__` frame, then the `__usage__` frame, and closes:
-
-```json
-{"id":"__suspended__","type":"suspend","code":"chat_suspended","retryable":true,"messageId":"1732512345678-message","error":"The server restarted before the agent finished responding; retry the same request to resume"}
-```
-
-The HTTP status is still `200`, and the content you received is partial. Look
-for `__suspended__` anywhere in the stream, not only on the last line.
-
-To continue the turn, resend the same request: the same `chatId`, `input`
-and `messageId`. If the first request had no `chatId` or `messageId`, add the
-`chatId` from its `__cutoff__` frame and the `messageId` from the
-`__suspended__` frame. The run continues where it stopped: the response replays
-the thread, then streams the rest of the turn. `chatId` and the suspended
-`messageId` are enough, so you can leave out `input`. Sending a different
-message ends the suspended turn instead, and the new turn builds on what the
-suspended one did.
-
-A suspended turn stays resumable for 24 hours. After that, resending the request
-returns the thread with the partial turn and doesn't run it again. A new message
-continues from there.
-
-When a read of the thread (`chatId` without `input` or `messageId`) finds a
-suspended turn, its `__cutoff__` frame has `state.suspended.messageId`, so a
-client that lost the stream can find the turn to resume.
-
-To resume a suspended turn automatically, resend the same body until the turn
-completes:
-
-```javascript
-async function streamChat(body) {
-  const response = await fetch(CHAT_API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Api-Key ${API_KEY}` },
-    body: JSON.stringify(body),
-  });
-
-  let suspended = null;
-  for await (const line of readLines(response.body)) {
-    if (!line) continue;
-    const message = JSON.parse(line);
-    // Keep a new thread's ID, so that a resend resumes that thread
-    if (message.id === '__cutoff__' && message.state?.chatId) body.chatId = message.state.chatId;
-    if (message.id === '__suspended__') suspended = message;
-    // A resumed response replays the thread first, so upsert messages by `id`
-  }
-  return suspended;
-}
-
-const body = {
-  input: 'What were total sales by month in the last 6 months?',
-  messageId: `${Date.now()}-message`,
-  sessionSettings: { externalId: 'user@example.com' },
-};
-// Resend the same body until the turn completes, a few times at most
-let attempts = 0;
-while ((await streamChat(body)) && ++attempts < 3) {}
-```
-
-### Interrupted runs
-
-When the server running a turn fails, the turn stops, and Cube records an
-`__interrupted__` frame in the thread:
-
-```json
-{"id":"__interrupted__","role":"assistant","sort":42,"code":"chat_run_interrupted","error":"The response stopped before it finished (chat_run_interrupted)"}
-```
-
-The content of the turn is partial. Unlike a [suspended](#suspended-runs) turn,
-an interrupted one can't be resumed. To continue, send a new message.
-
-### Usage
-
-Every response that streams a turn or a read of the thread ends with a
-`__usage__` frame, whether the run completed, was aborted or failed. An
-authentication or session error and an [HTTP error](#errors) have none:
-
-```json
-{"id":"__usage__","type":"usage","usage":{"models":["claude-sonnet-5-5"],"llmCalls":5,"inputTokens":12,"outputTokens":2435,"cacheWriteTokens":48285,"cacheReadTokens":175163,"totalTokens":225895}}
-```
-
-`usage.models` lists the distinct models the turn used. A
-[BYOM][ref-byom] model appears under its model name, without infrastructure
-details such as a Bedrock inference profile ARN. The other fields count LLM
-calls and tokens. When the response made no LLM call, such as a read of the
-thread, they are all `0`, and `models` is empty. The frame has no cost field.
+Other errors arrive as an HTTP status before the stream starts, for example
+`429` when the account has reached its AI usage limit. On `503`, the server is
+shutting down: retry after the number of seconds in the `Retry-After` header.
 
 ## Get the final answer
 
@@ -675,7 +491,7 @@ Don't pick the answer by `graphPath`: its last item names the model class,
 which depends on the agent's [model][ref-byom].
 
 This rule finds the answer to your message only when no
-[queued message](#queued-messages) reaches the turn. When one does, the
+[queued message](#send-a-message-while-a-turn-runs) reaches the turn. When one does, the
 response carries it as a `role: "user"` message whose `id` isn't your
 `messageId`. The agent can take it in the middle of the turn and go on with both
 questions, so the messages after it can answer either one, and the stream
@@ -740,7 +556,7 @@ its `aggType`:
 `cubeSqlApi` runs a query through the [SQL API][ref-sql-api] and, when the agent
 draws a chart, returns its Vega-Lite spec.
 
-Input fields:
+Its input has:
 
 - `sqlQuery` (string): the query.
 - `queryTitle` (string): a title for the query.
@@ -760,29 +576,9 @@ Input fields:
   `outputs`. Present when the user asks to compare periods. See
   [Period comparisons][ref-mcp-period-comparisons].
 
-```json
-{
-  "sqlQuery": "SELECT DATE_TRUNC('month', orders_created_at) AS orders_created_at_month, MEASURE(price) AS total_sales FROM sales WHERE orders_created_at >= '2023-06-01' GROUP BY 1 ORDER BY 1 LIMIT 5000",
-  "queryTitle": "Total sales by month",
-  "description": "Total sales for each month from June to November 2023",
-  "userRequest": "Total sales by month in the last 6 months, as a chart",
-  "purpose": "answer",
-  "chartCategory": "vega",
-  "vegaSpec": {
-    "data": { "name": "table" },
-    "mark": { "type": "bar" },
-    "encoding": {
-      "x": { "field": "orders_created_at_month", "type": "ordinal", "timeUnit": "yearmonth", "title": "Month" },
-      "y": { "field": "total_sales", "type": "quantitative", "title": "Total sales" }
-    }
-  }
-}
-```
+Its result has the input's `sqlQuery`, `queryTitle`, `description`,
+`userRequest`, `purpose`, `chartCategory` and `vegaSpec`, and adds:
 
-Result fields:
-
-- `sqlQuery`, `queryTitle`, `description`, `userRequest`, `purpose`,
-  `chartCategory` and `vegaSpec`: as in the input.
 - `schema` (array): the result's columns, each with its `name` and
   `column_type`.
 - `data` (array): the rows, each an array of values in the order of `schema`.
@@ -891,7 +687,9 @@ error. If you sent neither, pass the zone the agent fell back to:
   default time zone, as the agent's queries did.
 
 `DEPLOYMENT_URL` is in the deployment's **Settings → API credentials**, e.g.
-`https://{deployment}.{region}.cubecloudapp.dev`.
+`https://{deployment}.{region}.cubecloudapp.dev`. `DEPLOYMENT_ID` is the number
+in the deployment's Cube URL, such as `32` in
+`https://your-account.cubecloud.dev/d/32`.
 
 <Tabs>
 <Tab title="Cube token authentication">
@@ -946,7 +744,7 @@ POST `sqlQuery` to `{DEPLOYMENT_URL}/cubejs-api/v1/cubesql` with
 ```javascript
 const CUBE_URL = 'https://{accountName}.cubecloud.dev';
 const DEPLOYMENT_URL = 'https://{deployment}.{region}.cubecloudapp.dev';
-const DEPLOYMENT_ID = 1;
+const DEPLOYMENT_ID = 32;
 
 async function postJson(url, body, headers = {}) {
   const response = await fetch(url, {
@@ -1112,42 +910,110 @@ When a tool fails, its `result` holds an `error`:
 The agent reads the error and usually tries again, so a tool error doesn't end
 the turn.
 
-## Abort endpoint
+## Retry a request
 
-The abort endpoint stops a running turn, for example when the user cancels a
-question or leaves the chat:
+Send a `messageId` with every message, so a retry doesn't run the turn twice. Its
+format is `<timestamp>-message`, where `<timestamp>` is a Unix time in milliseconds,
+such as `1717500000000-message`. Any other `messageId` returns `400`.
 
-```text
-POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}/chat/abort
-POST https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}/chat/abort
-```
+- If a request with the same `messageId` arrives while the message's turn is
+  still streaming, the API attaches the new request to that stream instead of
+  starting another turn. After a dropped connection, resend the request to
+  get the stream from the current point.
+- If the turn was [suspended](#resume-a-suspended-turn), the same request
+  resumes it.
+- If the turn has finished, the same request streams the thread, including
+  that turn, without running it again.
 
-To get its URL, replace `/stream-chat-state` with `/abort` in the URL that
-started the turn. It takes the same [authentication](#authentication), and the
-`/deployments/{deploymentId}/…` URL again accepts only a Cube token. The API
-reference has the endpoint's schema: [Abort chat stream][ref-api-abort].
+## Send a message while a turn runs
 
-The request body has:
+When you send a message to a thread whose turn is still running, the API queues
+the message instead of starting a second turn. The response holds only a
+`__queued__` frame, with the message under `queuedMessage`, and the `__usage__`
+frame.
 
-- `chatId` (string, required): the thread to stop.
-- `sessionSettings` (object, required with an API key): the same user as in
-  `stream-chat-state`.
+The agent answers queued messages when the running turn ends, or during it,
+after its next tool call. That answer streams on the running turn's response
+when it is still open. Otherwise, [read the thread](#send-a-message) to get it.
+After you [stop a turn](#stop-a-turn), queued messages wait, and the agent
+answers them with the user's next message.
 
-The endpoint answers `204 No Content`, with no body, as soon as it has sent the
-abort. It also answers `204` when the turn has already finished, or was
-already aborted. A body without `chatId` gets `400 Bad Request`.
+A thread holds up to 50 queued messages. The API rejects a message over the
+limit before the stream starts.
 
-The aborted turn's response has already returned `200`, so it doesn't fail.
-Instead, its stream sends an `__aborted__` frame:
+## Resume a suspended turn
 
-```json
-{"id":"__aborted__","type":"abort","code":"chat_aborted","error":"Chat streaming was aborted before the agent finished responding"}
-```
-
-It means that the content you received is partial. The run stops in the
-background, so a late message, a `__state__` frame and the `__usage__` frame
-can follow it. Look for `__aborted__` anywhere in the stream, not only on the
+When the server running a chat shuts down, for example during a release or a
+scale-down, the run stops at its next step with its progress saved. The stream
+sends a `__suspended__` frame with the turn's `messageId`, then the `__usage__`
+frame, and closes. The HTTP status is still `200`, and the content you received
+is partial. Look for `__suspended__` anywhere in the stream, not only on the
 last line.
+
+To continue the turn, resend the same request: the same `chatId`, `input`
+and `messageId`. If the first request had no `chatId` or `messageId`, add the
+`chatId` from its `__cutoff__` frame and the `messageId` from the
+`__suspended__` frame. The run continues where it stopped: the response replays
+the thread, then streams the rest of the turn. `chatId` and the suspended
+`messageId` are enough, so you can leave out `input`. Sending a different
+message ends the suspended turn instead, and the new turn builds on what the
+suspended one did.
+
+A suspended turn stays resumable for 24 hours. After that, resending the request
+returns the thread with the partial turn and doesn't run it again. A new message
+continues from there.
+
+When a [read of the thread](#send-a-message) finds a suspended turn, its
+`__cutoff__` frame has `state.suspended.messageId`, so a client that lost the
+stream can find the turn to resume.
+
+To resume a suspended turn automatically, resend the same body until the turn
+completes:
+
+```javascript
+async function streamChat(body) {
+  const response = await fetch(CHAT_API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Api-Key ${API_KEY}` },
+    body: JSON.stringify(body),
+  });
+
+  let suspended = null;
+  for await (const line of readLines(response.body)) {
+    if (!line) continue;
+    const message = JSON.parse(line);
+    // Keep a new thread's ID, so that a resend resumes that thread
+    if (message.id === '__cutoff__' && message.state?.chatId) body.chatId = message.state.chatId;
+    if (message.id === '__suspended__') suspended = message;
+    // A resumed response replays the thread first, so upsert messages by `id`
+  }
+  return suspended;
+}
+
+const body = {
+  input: 'What were total sales by month in the last 6 months?',
+  messageId: `${Date.now()}-message`,
+  sessionSettings: { externalId: 'user@example.com' },
+};
+// Resend the same body until the turn completes, a few times at most
+let attempts = 0;
+while ((await streamChat(body)) && ++attempts < 3) {}
+```
+
+## Continue after an interrupted turn
+
+When the server running a turn fails, the turn stops, and Cube records an
+`__interrupted__` message in the thread. The content of the turn is partial.
+Unlike a [suspended](#resume-a-suspended-turn) turn, an interrupted one can't be
+resumed. To continue, send a new message.
+
+## Stop a turn
+
+To stop a running turn, for example when the user cancels a question or leaves
+the chat, send the thread's `chatId` to the [abort endpoint][ref-api-abort].
+Its URL is the one that started the turn, with `/stream-chat-state` replaced by
+`/abort`. It takes the same [authentication](#authentication): with an API key,
+send the same `sessionSettings`.
 
 <CodeGroup>
 
@@ -1200,60 +1066,21 @@ const response = await fetch(ABORT_URL, {
 
 </CodeGroup>
 
-## Errors
-
-Errors arrive in three forms.
-
-**Authentication and session errors** arrive as a JSON-RPC error object, with
-HTTP status `200`, as the only line of the response. They cover:
-
-- a missing or invalid credential, or a missing `sessionSettings`;
-- an unknown agent, or a `chatId` that doesn't exist or belongs to another user;
-- an agent whose **Enable Chat API** switch is off (see [Endpoint](#endpoint));
-- a rejected `sessionSettings` field;
-- AI turned off for the user. With an API key, that is `allowAi: false` in
-  `sessionSettings.settings`, or no `allowAi` while **Allow AI features in
-  embeds** is off for the account. With a Cube token, it is **Allow AI features
-  in embeds** turned off.
-
-For example:
-
-```json
-{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"sessionSettings are required when using Api-Key authentication"}}
-```
-
-The `code` is `-32600` when Cube refuses the credential or what it carries, for
-example an API key used with the `/deployments/{deploymentId}/…` URL, an API key
-that doesn't belong to an admin, a Cube token without the `chat` scope, or a
-[security context](#security-context-in-the-request-body) over 64 KB. It is
-`-32603` for the rest.
-
-**HTTP errors** arrive before the stream starts:
-
-- `400 Bad Request`: an invalid request body, such as a `messageId` in the
-  wrong format, or a thread with 50 [queued messages](#queued-messages).
-- `403 Forbidden`: AI features aren't enabled for the account's plan. The
-  **Allow AI features in embeds** setting doesn't cause it.
-- `429 Too Many Requests`: the account has reached its AI usage limit.
-- `503 Service Unavailable`: the server is shutting down. Retry the request
-  after the number of seconds in the `Retry-After` header.
-
-**Error lines** arrive in the stream, with HTTP status `200`, when the turn
-fails after it has started. An error line has only an `error` field, and the
-`__usage__` frame follows it:
-
-```json
-{"error":"The agent took too many steps on this request and stopped (chat_step_limit_reached)"}
-```
+The stopped turn's response has already returned HTTP status `200`, so it
+doesn't fail. Instead, its stream sends an `__aborted__` frame, which means that
+the content you received is partial. The run stops in the background, so a late
+message, a `__state__` frame and the `__usage__` frame can follow it. Look for
+`__aborted__` anywhere in the stream, not only on the last line.
 
 ## Limitations
 
 - Each [embed tenant](/reference/embed-apis/generate-session#embed-tenant-admin-api)
-  can have up to 50,000 external users. The users the Chat API creates from an
-  `externalId` belong to the default embed tenant, the one
-  [Generate Session][ref-generate-session] uses when you omit `embedTenantName`,
-  and count toward its limit. To raise the limit,
-  contact the [Cube support team](/admin/account-billing/support).
+  can have up to 50,000 external users, and the users the Chat API creates from
+  an `externalId` count toward the limit. With an API key, they belong to the
+  default embed tenant, the one [Generate Session][ref-generate-session] uses
+  when you omit `embedTenantName`. With a Cube token, the token's
+  [tenant claim](#cube-token-authentication) names the embed tenant. To raise
+  the limit, contact the [Cube support team](/admin/account-billing/support).
 
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-jwt-auth]: /embedding/authentication/jwt
@@ -1271,5 +1098,6 @@ fails after it has started. An error line has only an `error` field, and the
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-mcp-period-comparisons]: /docs/integrations/mcp-server/tools#period-comparisons
 [ref-generate-session]: /reference/embed-apis/generate-session
+[ref-session-settings]: /embedding/iframe/feature-visibility#session-settings
 [ref-session-token]: /api-reference/embed/exchange-a-session-for-an-embed-token
 [ref-deployment-token]: /api-reference/deployments/deployment-token

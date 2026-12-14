@@ -149,6 +149,10 @@ doesn't filter the member, it renders as `1 = 1`. So put `FILTER_PARAMS` at the
 top level of `WHERE`. Under `NOT`, `1 = 1` makes the cube read no rows, and the
 result is wrong. Under `OR`, it makes the cube read every row.
 
+To name a member reached through joins or join aliases, use the path a query
+names it by, such as `FILTER_PARAMS.tickets.opened_on.date` (see
+[Example with a join alias](#example-with-a-join-alias)).
+
 `filter()` takes the column to compare, as a string, or a function that returns
 the whole condition.
 
@@ -290,6 +294,108 @@ the same operator. Don't use one for a member that a measure shifts by an
 interval (see [Limitations](#limitations)). For any other member, pass a column
 to `filter()`: Cube then renders the condition with the query's operator and all
 of its values.
+
+### Example with a join alias
+
+A fact table often joins one [calendar cube][ref-calendar-cubes] several times
+under [join aliases][ref-join-alias], once per date. To bind a filter on
+one of these dates, name the member the way a query names it: the declaring
+cube, the alias, then the member. For example, `tickets.opened_on.date` is the
+date a ticket was opened:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: tickets
+    sql: |
+      SELECT *
+      FROM tickets
+      WHERE {FILTER_GROUP(
+        FILTER_PARAMS.tickets.opened_on.date.filter('opened_at'),
+        FILTER_PARAMS.tickets.resolved_on.date.filter('resolved_at')
+      )}
+
+    joins:
+      - name: dates
+        alias: opened_on
+        relationship: many_to_one
+        sql: "DATE_TRUNC('day', {CUBE}.opened_at) = {opened_on.date}"
+      - name: dates
+        alias: resolved_on
+        relationship: many_to_one
+        sql: "DATE_TRUNC('day', {CUBE}.resolved_at) = {resolved_on.date}"
+
+    # ...
+
+  - name: dates
+    calendar: true
+    # ...
+
+    dimensions:
+      - name: date
+        sql: date
+        type: time
+        primary_key: true
+```
+
+```javascript title="JavaScript"
+cube(`tickets`, {
+  sql: `
+    SELECT *
+    FROM tickets
+    WHERE ${FILTER_GROUP(
+      FILTER_PARAMS.tickets.opened_on.date.filter(`opened_at`),
+      FILTER_PARAMS.tickets.resolved_on.date.filter(`resolved_at`)
+    )}
+  `,
+
+  joins: [
+    {
+      name: `dates`,
+      alias: `opened_on`,
+      relationship: `many_to_one`,
+      sql: `DATE_TRUNC('day', ${CUBE}.opened_at) = ${opened_on.date}`
+    },
+    {
+      name: `dates`,
+      alias: `resolved_on`,
+      relationship: `many_to_one`,
+      sql: `DATE_TRUNC('day', ${CUBE}.resolved_at) = ${resolved_on.date}`
+    }
+  ],
+
+  // ...
+})
+
+cube(`dates`, {
+  calendar: true,
+  // ...
+
+  dimensions: {
+    date: {
+      sql: `date`,
+      type: `time`,
+      primary_key: true
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+A query with a date range on `tickets.opened_on.date` narrows the scan by
+`opened_at` only. A filter over both dates, such as an `or` of the two, narrows
+it by both columns with the same logic. A filter on a view member that resolves to
+`tickets.opened_on.date`, such as a member the view includes from that alias,
+reaches the same binding.
+
+Each step after the cube names a join of the cube before it: by its alias when
+it has one, otherwise by the joined cube's name. When a step names no join of
+the cube before it, the query fails with an error that names the step.
+`FILTER_PARAMS.opened_on.date` starts at the alias, so it matches no filter and
+always renders as `1 = 1`. A longer path that starts at the alias, such as
+`FILTER_PARAMS.opened_on.<join>.date`, fails with an error that names the alias.
 
 ### Example with a segment
 
@@ -976,6 +1082,8 @@ cube(`orders`, {
 - With the legacy SQL planner ([`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract]
   set to `false`), a `FILTER_PARAMS` binding that names a segment or a time shift
   always renders as `1 = 1`. Use the default SQL planner.
+- With the legacy SQL planner, a `FILTER_PARAMS` path with steps after the cube,
+  through a join or a join alias, isn't supported. Use the default SQL planner.
 - In YAML, a `filter()` function can't join a variable number of values, because
   `str.join()` isn't available. Use the JavaScript form.
 - On a member outside a calendar cube that a measure shifts by an interval, a
@@ -1000,5 +1108,6 @@ cube(`orders`, {
 [ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
 [ref-ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-query-context]: /reference/data-modeling/measures#conditions-on-the-query
 [ref-dap]: /docs/data-modeling/data-access-policies

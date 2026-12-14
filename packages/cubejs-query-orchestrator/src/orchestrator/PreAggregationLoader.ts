@@ -1,4 +1,5 @@
 import R from 'ramda';
+import type { Readable } from 'stream';
 import { getEnv, MaybeCancelablePromise, LoggerFn, LoggerFnParams, createKeyHash } from '@cubejs-backend/shared';
 import {
   cancelCombinator,
@@ -17,7 +18,7 @@ import {
 import { DriverFactory } from './DriverFactory';
 import { PreAggTableToTempTableNames, QueryCache } from './QueryCache';
 import { ContinueWaitError } from './ContinueWaitError';
-import { LargeStreamWarning } from './StreamObjectsCounter';
+import { withLargeStreamWarning } from './StreamObjectsCounter';
 import {
   getStructureVersion,
   InvalidationKeys,
@@ -863,8 +864,8 @@ export class PreAggregationLoader {
       try {
         await this.uploadExternalPreAggregation(tableData, newVersionEntry, saveCancelFn, queryOptions);
       } finally {
-        if (tableData && tableData.release) {
-          await tableData.release();
+        if (tableData) {
+          await this.releaseTableData(tableData);
         }
       }
     } finally {
@@ -1014,9 +1015,7 @@ export class PreAggregationLoader {
     try {
       await this.uploadExternalPreAggregation(tableData, newVersionEntry, saveCancelFn, queryOptions);
     } finally {
-      if (tableData.release) {
-        await tableData.release();
-      }
+      await this.releaseTableData(tableData);
     }
 
     await this.loadCache.fetchTables(this.preAggregation);
@@ -1078,6 +1077,47 @@ export class PreAggregationLoader {
   }
 
   /**
+   * A stream which was not read to its end still holds its query. Once its connection is back
+   * in the pool, whoever takes it next waits behind that query forever.
+   */
+  protected async releaseTableData(tableData: DownloadTableData | DownloadQueryResultsResult) {
+    if ('rowStream' in tableData && tableData.rowStream) {
+      const rowStream = tableData.rowStream as Readable;
+
+      if (!rowStream.destroyed) {
+        // Tearing a query down can fail too, and nothing reads this stream any more
+        rowStream.on('error', () => undefined);
+        rowStream.destroy();
+      }
+    }
+
+    if (tableData.release) {
+      await tableData.release();
+    }
+  }
+
+  /**
+   * The caller releases table data only once it has it, so a step which fails after the data
+   * was obtained has to give it back itself.
+   */
+  protected async discardTableDataOnFailure<T>(tableData: DownloadTableData, step: Promise<T>): Promise<T> {
+    try {
+      return await step;
+    } catch (error) {
+      try {
+        await this.releaseTableData(tableData);
+      } catch (releaseError: any) {
+        this.logger('Downloading external pre-aggregation release error', {
+          requestId: this.requestId,
+          error: releaseError?.stack || releaseError?.message
+        });
+      }
+
+      throw error;
+    }
+  }
+
+  /**
    * prepares download data when temp table = true
    */
   protected async getTableDataWithTempTable(client: DriverInterface, table: string, saveCancelFn: SaveCancelFn, queryOptions: QueryOptions, externalDriverCapabilities: DriverCapabilities) {
@@ -1093,14 +1133,12 @@ export class PreAggregationLoader {
       );
 
       if (client.unload) {
-        const stream = new LargeStreamWarning(this.preAggregation.preAggregationId, (msg) => {
+        tableData.rowStream = withLargeStreamWarning(tableData.rowStream, this.preAggregation.preAggregationId, (msg) => {
           this.logger('Downloading external pre-aggregation warning', {
             ...queryOptions,
             error: msg
           });
         });
-        tableData.rowStream.pipe(stream);
-        tableData.rowStream = stream;
       }
     } else {
       tableData = await saveCancelFn(client.downloadTable(table, {
@@ -1111,7 +1149,7 @@ export class PreAggregationLoader {
     }
 
     if (!tableData.types) {
-      tableData.types = await saveCancelFn(client.tableColumnTypes(table));
+      tableData.types = await this.discardTableDataOnFailure(tableData, saveCancelFn(client.tableColumnTypes(table)));
     }
 
     return tableData;
@@ -1138,21 +1176,19 @@ export class PreAggregationLoader {
       );
 
       if (client.unload) {
-        const stream = new LargeStreamWarning(this.preAggregation.preAggregationId, (msg) => {
+        tableData.rowStream = withLargeStreamWarning(tableData.rowStream, this.preAggregation.preAggregationId, (msg) => {
           this.logger('Downloading external pre-aggregation warning', {
             ...queryOptions,
             error: msg
           });
         });
-        tableData.rowStream.pipe(stream);
-        tableData.rowStream = stream;
       }
     } else {
       tableData = { rows: await saveCancelFn(client.query(sql, params, queryOptions)) };
     }
 
     if (!tableData.types && client.queryColumnTypes) {
-      tableData.types = await saveCancelFn(client.queryColumnTypes(sql, params, queryOptions));
+      tableData.types = await this.discardTableDataOnFailure(tableData, saveCancelFn(client.queryColumnTypes(sql, params, queryOptions)));
     }
 
     return tableData;

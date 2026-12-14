@@ -245,6 +245,8 @@ export class PrestoDriver extends BaseDriver implements DriverInterface {
       });
 
       return new Promise((resolve, reject) => {
+        let started = false;
+
         this.client.execute({
           query,
           schema: this.config.schema || 'default',
@@ -252,6 +254,7 @@ export class PrestoDriver extends BaseDriver implements DriverInterface {
           headers,
           session: this.config.queryTimeout ? `query_max_run_time=${this.config.queryTimeout}s` : undefined,
           columns: (error: any, columns: TableStructure) => {
+            started = true;
             resolve({
               rowStream,
               types: columns
@@ -268,7 +271,12 @@ export class PrestoDriver extends BaseDriver implements DriverInterface {
             rowStream.end();
           },
           error: (error: any) => {
-            reject(toError(error));
+            if (started) {
+              // The promise is settled already, so the stream is the only way left to report it
+              rowStream.destroy(toError(error));
+            } else {
+              reject(toError(error));
+            }
           }
         });
       });

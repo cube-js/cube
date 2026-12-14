@@ -138,6 +138,15 @@
         "measures": [
           "CUBE.totalProfit"
         ]
+      },
+      {
+        "name": "RollingApproxByDay",
+        "internal_only": true,
+        "time_dimension": "CUBE.orderDate",
+        "granularity": "day",
+        "measures": [
+          "CUBE.rollingCountApproxBy7Day"
+        ]
       }
     ]
   },
@@ -175,6 +184,7 @@
     "querying BigECommerce: rolling window by 2 week",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByUnbounded",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing",
+    "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing with reversed date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading without date range",
     "querying BigECommerce with Retail Calendar: totalCountRetailYearAgo",

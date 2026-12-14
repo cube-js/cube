@@ -27,6 +27,20 @@ Security fixes for Cube Core are released in the latest release. Upgrade to the 
 - We fix confirmed vulnerabilities according to their severity and coordinate the disclosure date with you.
 - Vulnerabilities in Cube Core are published as [GitHub Security Advisories](https://github.com/cube-js/cube/security/advisories) with a CVE assigned. Reporters are credited unless they ask not to be.
 
+## Out of scope
+
+We review every report, but the following do not qualify as vulnerabilities unless the report demonstrates a working attack with real impact on Cube or its users:
+
+- email and DNS configuration of Cube's domains: SPF, DKIM, DMARC, MTA-STS, TLS-RPT, BIMI, DNSSEC and CAA records;
+- missing HTTP security headers or cookie flags;
+- clickjacking on pages with no sensitive action;
+- software version or server banner disclosure;
+- output of automated scanners with no demonstrated exploit;
+- self-XSS, and CSRF on logout or on forms that change nothing sensitive;
+- missing rate limits, brute force and denial of service;
+- social engineering, phishing and physical attacks;
+- issues in third-party services Cube uses; please report those to the vendor.
+
 ## Safe harbor
 
 We will not pursue legal action against research that is done in good faith and within these guidelines:
