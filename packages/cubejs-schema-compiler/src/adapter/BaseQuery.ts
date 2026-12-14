@@ -74,6 +74,7 @@ import {
 import type { QueryCache } from './QueryCache';
 import type { QueryFactory } from './QueryFactory';
 import { compileMemberSql } from './MemberSqlTemplateCompiler';
+import { isFilterParamsPathStep } from '../compiler/utils';
 import type {
   FilterToWhere,
   GroupFilterInput,
@@ -6012,7 +6013,9 @@ export class BaseQuery {
 
   public static emptyParametrizedContextSymbols(cubeEvaluator: CubeEvaluator, allocateParam: (param: unknown) => unknown) {
     return {
-      filterParams: BaseQuery.filterProxyFromAllFilters(null, cubeEvaluator, allocateParam, (filter) => new BaseGroupFilter(filter)),
+      filterParams: BaseQuery.filterProxyFromAllFilters(
+        null, cubeEvaluator, allocateParam, (filter) => new BaseGroupFilter(filter), getEnv('nativeSqlPlanner')
+      ),
       filterGroup: () => '1 = 1',
       sqlUtils: {
         convertTz: (field: string) => field,
@@ -6118,6 +6121,7 @@ export class BaseQuery {
       this.cubeEvaluator,
       this.paramAllocator.allocateParam.bind(this.paramAllocator),
       this.newGroupFilter.bind(this),
+      this.useNativeSqlPlanner,
     );
   }
 
@@ -6129,6 +6133,7 @@ export class BaseQuery {
       this.cubeEvaluator,
       this.paramAllocator.allocateParam.bind(this.paramAllocator),
       this.newGroupFilter.bind(this),
+      true,
     );
   }
 
@@ -6239,7 +6244,9 @@ export class BaseQuery {
     cubeEvaluator: CubeEvaluator,
     allocateParam: (param: unknown) => unknown,
     // `any`: called with the possibly null `allFilters` as group values
-    newGroupFilter: (filter: any) => any
+    newGroupFilter: (filter: any) => any,
+    // Paths through joins are a Tesseract feature; without it a path step reads as undefined.
+    followPathSteps: boolean,
   ) {
     return new Proxy({}, {
       get: (_target, name) => {
@@ -6248,44 +6255,49 @@ export class BaseQuery {
         }
         // allFilters is null whenever it's used to test if the member is owned by cube so it should always render to `1 = 1`
         // and do not check cube validity as it's part of compilation step.
-        const cubeName = allFilters && cubeEvaluator.cubeNameFromPath(name as string);
-        return new Proxy({ cube: cubeName as string | null }, {
-          get: (cubeNameObj, propertyName) => new Proxy({}, {
-            get: (memberTarget, prop) => {
-              if (prop === 'filter') {
-                return (column: unknown) => BaseQuery.filterProxyBinding(
-                  cubeNameObj.cube, propertyName as string, false, column, allFilters, cubeEvaluator, allocateParam, newGroupFilter
-                );
-              }
-              // A time shift is addressed only by the native planner. Here the
-              // binding still has to exist, so that a model written for it
-              // compiles and FILTER_GROUP can recover its member, but it
-              // restates nothing.
-              if (prop === 'time_shifts' || prop === 'timeShifts') {
-                return new Proxy({}, {
-                  get: (_shiftTarget, timeShiftName) => {
-                    // Under `time_shifts` every string reads as the name of a
-                    // shift, so string coercion and `filter` — the plain form
-                    // with `time_shifts.` inserted by mistake — are reserved.
-                    if (typeof timeShiftName !== 'string' || BaseQuery.NOT_SHIFT_NAMES.has(timeShiftName)) {
-                      return () => {
-                        throw new UserError(
-                          `FILTER_PARAMS.${cubeNameObj.cube}.${propertyName as string}.time_shifts needs the name of a time shift: ` +
-                          'FILTER_PARAMS.<cube>.<member>.time_shifts.<name>.filter(...)'
-                        );
-                      };
-                    }
-                    return {
-                      filter: (column: unknown) => BaseQuery.filterProxyBinding(
-                        cubeNameObj.cube, propertyName as string, true, column, allFilters, cubeEvaluator, allocateParam, newGroupFilter
-                      )
+        const cubeName = (allFilters && cubeEvaluator.cubeNameFromPath(name as string)) as string | null;
+        // `propertyName` is the member, or a path to it through join aliases.
+        const memberProxy = (propertyName: string): object => new Proxy({}, {
+          get: (memberTarget, prop) => {
+            if (prop === 'filter') {
+              return (column: unknown) => BaseQuery.filterProxyBinding(
+                cubeName, propertyName, false, column, allFilters, cubeEvaluator, allocateParam, newGroupFilter
+              );
+            }
+            // A time shift is addressed only by the native planner. Here the
+            // binding still has to exist, so that a model written for it
+            // compiles and FILTER_GROUP can recover its member, but it
+            // restates nothing.
+            if (prop === 'time_shifts' || prop === 'timeShifts') {
+              return new Proxy({}, {
+                get: (_shiftTarget, timeShiftName) => {
+                  // Under `time_shifts` every string reads as the name of a
+                  // shift, so string coercion and `filter` — the plain form
+                  // with `time_shifts.` inserted by mistake — are reserved.
+                  if (typeof timeShiftName !== 'string' || BaseQuery.NOT_SHIFT_NAMES.has(timeShiftName)) {
+                    return () => {
+                      throw new UserError(
+                        `FILTER_PARAMS.${cubeName}.${propertyName}.time_shifts needs the name of a time shift: ` +
+                        'FILTER_PARAMS.<cube>.<member>.time_shifts.<name>.filter(...)'
+                      );
                     };
                   }
-                });
-              }
-              return Reflect.get(memberTarget, prop);
+                  return {
+                    filter: (column: unknown) => BaseQuery.filterProxyBinding(
+                      cubeName, propertyName, true, column, allFilters, cubeEvaluator, allocateParam, newGroupFilter
+                    )
+                  };
+                }
+              });
             }
-          })
+            if (followPathSteps && isFilterParamsPathStep(prop)) {
+              return memberProxy(`${propertyName}.${prop}`);
+            }
+            return Reflect.get(memberTarget, prop);
+          }
+        });
+        return new Proxy({}, {
+          get: (_cubeTarget, propertyName) => memberProxy(propertyName as string)
         });
       }
     });

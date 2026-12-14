@@ -121,7 +121,7 @@ impl<'a> SqlCallBuilder<'a> {
         };
 
         Ok(SqlCallFilterParamsItem {
-            filter_symbol_name: Self::filter_symbol_name(cube_id, item),
+            filter_symbol_name: self.filter_symbol_name(cube_id, item)?,
             time_shift_name: item.time_shift_name.clone(),
             column: item.column.clone(),
             compiled_call,
@@ -132,14 +132,47 @@ impl<'a> SqlCallBuilder<'a> {
         })
     }
 
-    // The filter a `FILTER_PARAMS` binding reads names the data-model cube.
-    // Inside a cube instance the query filters that instance's members.
-    fn filter_symbol_name(cube_id: &CubeId, item: &FilterParamsItem) -> String {
-        if cube_id.is_joined() && item.cube_name == cube_id.target() {
-            format!("{}.{}", cube_id, item.name)
+    // The filter a `FILTER_PARAMS` binding reads: the member path as a query
+    // names it. Inside a cube instance the cube's own name stands for that
+    // instance; every later step must be a join of the cube before it.
+    fn filter_symbol_name(
+        &self,
+        cube_id: &CubeId,
+        item: &FilterParamsItem,
+    ) -> Result<String, CubeError> {
+        let parts = item.cube_name.split('.').collect::<Vec<_>>();
+        let first = parts[0];
+        let mut current = if cube_id.is_joined() && first == cube_id.target() {
+            cube_id.clone()
         } else {
-            format!("{}.{}", item.cube_name, item.name)
+            CubeId::cube(first)
+        };
+        let steps = &parts[1..];
+        if !steps.is_empty()
+            && !current.is_joined()
+            && !self
+                .model_cubes
+                .evaluator()
+                .cube_exists(first.to_string())?
+        {
+            return Err(CubeError::user(format!(
+                "FILTER_PARAMS.{}.{}: `{}` is not a cube",
+                item.cube_name, item.name, first
+            )));
         }
+        for step in steps {
+            let Some(next) = self.model_cubes.step(&current, step)? else {
+                return Err(CubeError::user(format!(
+                    "FILTER_PARAMS.{}.{}: `{}` is not a join of cube `{}`",
+                    item.cube_name,
+                    item.name,
+                    step,
+                    current.target()
+                )));
+            };
+            current = next;
+        }
+        Ok(format!("{}.{}", current, item.name))
     }
 
     fn build_filter_group_item(

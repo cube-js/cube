@@ -239,6 +239,9 @@ dimensions:
     type: string
 ```
 
+[`FILTER_PARAMS`][ref-filter-params-join-alias] names a member reached through
+an alias by the same path, e.g., `FILTER_PARAMS.orders.customer.city`.
+
 An aliased join is only reachable through its alias. In the example above,
 querying `orders.count` together with `users.city` doesn't use either of the
 aliased joins, and fails unless there's another join path from `orders` to
@@ -365,6 +368,7 @@ A primary key dimension isn't [public][ref-dimension-public] unless you set
 [ref-fan-chasm-traps]: /docs/data-modeling/joins#fan-and-chasm-traps
 [ref-schema-cube-sql]: /reference/data-modeling/cube#sql
 [ref-schema-data-blending]: /docs/data-modeling/concepts/data-blending
+[ref-filter-params-join-alias]: /reference/data-modeling/context-variables#example-with-a-join-alias
 [ref-cube-variable]: /docs/data-modeling/concepts/syntax#cube-variable
 [ref-dimension-public]: /reference/data-modeling/dimensions#public
 [ref-dimension-primary-key]: /reference/data-modeling/dimensions#primary_key
