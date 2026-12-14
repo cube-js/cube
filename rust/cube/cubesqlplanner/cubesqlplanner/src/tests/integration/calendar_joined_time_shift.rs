@@ -113,6 +113,14 @@ const PREV_DAY_EXPECTED: &[&[&str]] = &[
     &["2024-01-04 00:00:00", "NULL", "20"],
 ];
 
+fn named_peak_oracle() -> String {
+    oracle_sql(indoc! {"
+        SELECT c.date AS d, sum(s.amount) AS v
+        FROM jts_calendar c JOIN jts_sales s ON s.sale_date = c.prior_peak
+        GROUP BY 1
+    "})
+}
+
 const NAMED_PEAK_EXPECTED: &[&[&str]] = &[
     &["2024-01-01 00:00:00", "5", "NULL"],
     &["2024-01-02 00:00:00", "10", "NULL"],
@@ -123,11 +131,7 @@ const NAMED_PEAK_EXPECTED: &[&[&str]] = &[
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_named_calendar_shift_by_calendar_pk() {
-    let oracle = oracle_sql(indoc! {"
-        SELECT c.date AS d, sum(s.amount) AS v
-        FROM jts_calendar c JOIN jts_sales s ON s.sale_date = c.prior_peak
-        GROUP BY 1
-    "});
+    let oracle = named_peak_oracle();
     assert_matches_oracle(
         &day_query("total_previous_peak", "jts_cal.date"),
         Shape {
@@ -145,11 +149,7 @@ async fn test_named_calendar_shift_by_calendar_pk() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_named_calendar_shift_by_calendar_pk_at_granularity() {
-    let oracle = oracle_sql(indoc! {"
-        SELECT c.date AS d, sum(s.amount) AS v
-        FROM jts_calendar c JOIN jts_sales s ON s.sale_date = c.prior_peak
-        GROUP BY 1
-    "});
+    let oracle = named_peak_oracle();
     assert_matches_oracle(
         &day_query("total_previous_peak", "jts_cal_gran.date"),
         Shape {
@@ -181,14 +181,6 @@ fn view_day_query(view: &str) -> String {
     "#}
 }
 
-fn named_peak_oracle() -> String {
-    oracle_sql(indoc! {"
-        SELECT c.date AS d, sum(s.amount) AS v
-        FROM jts_calendar c JOIN jts_sales s ON s.sale_date = c.prior_peak
-        GROUP BY 1
-    "})
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn test_named_calendar_shift_through_a_view_over_a_granularity_join() {
     assert_matches_oracle(
@@ -208,8 +200,11 @@ async fn test_named_calendar_shift_through_a_join_alias_at_granularity() {
     assert_matches_oracle(
         &view_day_query("jts_gran_alias_view"),
         Shape {
-            present: &[r#".prior_peak::timestamptz AT TIME ZONE 'UTC'))"#],
-            absent: &[r#".prior_peak >="#],
+            present: &[r#"= date_trunc('day', ("jts_sales__jts_peak_cal".prior_peak::timestamptz"#],
+            absent: &[
+                r#"("jts_sales__jts_peak_cal".prior_peak::timestamptz AT TIME ZONE 'UTC')) "jts_gran_alias_view__date_day""#,
+                r#""jts_sales__jts_peak_cal".prior_peak >="#,
+            ],
         },
         &named_peak_oracle(),
         NAMED_PEAK_EXPECTED,
