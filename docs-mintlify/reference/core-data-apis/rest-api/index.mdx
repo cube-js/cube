@@ -248,9 +248,10 @@ security context, which can be used in the
 [`queryRewrite`][ref-config-queryrewrite] property in your [`cube.js`
 configuration file][ref-config-js].
 
-The API Token is passed via the Authorization Header. The token itself is a
-[JSON Web Token](https://jwt.io), the [Security section][ref-security] describes
-how to generate it.
+Send the token in the `Authorization` header, alone (`Authorization: <TOKEN>`) or
+after a `Bearer` prefix (`Authorization: Bearer <TOKEN>`). The token is a
+[JSON Web Token](https://jwt.io): see [JWT authentication][ref-jwt] for how to
+generate it.
 
 When Cube Core runs in development mode (`CUBEJS_DEV_MODE=true`), requests
 without a token are accepted. You can still send one to pass a security context.
@@ -365,7 +366,7 @@ warehouse][ref-data-warehouses].
 [ref-ref-meta-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-config-cors]: /reference/configuration/config#http-cors
 [ref-schema-ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
-[ref-security]: /docs/data-modeling/access-control
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-notebooks]: /admin/connect-to-data/visualization-tools#notebooks
 [ref-observable]: /admin/connect-to-data/visualization-tools/observable
 [ref-low-code]: /admin/connect-to-data/visualization-tools#low-code-tools

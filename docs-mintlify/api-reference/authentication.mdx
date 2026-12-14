@@ -1,51 +1,42 @@
 ---
 title: Authentication
-description: Authenticate Platform API and SCIM requests with a token sent using the Bearer prefix.
+description: Authenticate Platform API requests, including SCIM, with a token sent using the Bearer prefix.
 ---
 
 All Platform API endpoints take a token in the `Authorization` header with the
 `Bearer` prefix, and accept only HTTPS. The management endpoints (`/api/v1/…` and
 `/build/api/v1/…`) take an API key or an OAuth access token. The SCIM endpoints
-(`/api/scim/v2/…`) take a SCIM token.
+(`/api/scim/v2/…`) take an API key, which you enter in your identity provider as
+its SCIM token.
 
-## Platform API (`/api/v1`) {#rest-api-apiv1}
+## Management endpoints (`/api/v1`, `/build/api/v1`) {#rest-api-apiv1}
 
-Authenticate deployment, report, and workbook requests with a token sent using
-the `Bearer` prefix:
+Send the token in the `Authorization` header:
 
 ```text
 Authorization: Bearer <YOUR_TOKEN>
 ```
 
 The token can be an [API key](/admin/account-billing/api-keys) or an OAuth
-access token from Cube's OAuth flow. Both are sent the same way.
+access token from Cube's OAuth flow.
 
-If the API key is [scoped to specific deployments](/admin/account-billing/api-keys#deployment-scope),
-it only authorizes requests for those deployments. A request targeting a
-deployment outside the key's scope returns `403 Forbidden`. Unscoped keys
-(**All deployments**) authorize requests for every deployment.
+If the API key is [limited to specific deployments](/admin/account-billing/api-keys#deployment-scope),
+a request for another deployment returns `403 Forbidden`. A key with **All
+deployments** works with every deployment its owner can access.
 
 ```bash
 curl --request GET \
-  --url 'https://<tenant>.cubecloud.dev/api/v1/deployments' \
+  --url 'https://<accountName>.cubecloud.dev/api/v1/deployments' \
   --header 'Authorization: Bearer <YOUR_TOKEN>'
 ```
 
-The [data model endpoints](/api-reference/introduction#platform-api) under
-`/build/api/v1/…` take the same token — only the path prefix differs.
+## SCIM endpoints (`/api/scim/v2`) {#scim-api-apiscimv2}
 
-## SCIM API (`/api/scim/v2`)
-
-Authenticate user and group provisioning requests with a SCIM bearer token,
-configured in your identity provider's SCIM integration:
+Authenticate user and group provisioning requests with a SCIM token:
 
 ```text
 Authorization: Bearer <YOUR_SCIM_TOKEN>
 ```
-
-The SCIM API requires the `Bearer` prefix because identity providers (Microsoft
-Entra ID, Okta, and others) send credentials this way per
-[RFC 7644](https://datatracker.ietf.org/doc/html/rfc7644).
 
 Create an [API key](/admin/account-billing/api-keys) for the SCIM integration,
 then enter it in your identity provider as the SCIM token, along with the
@@ -54,7 +45,7 @@ then enter it in your identity provider as the SCIM token, along with the
 
 ```bash
 curl --request GET \
-  --url 'https://<tenant>.cubecloud.dev/api/scim/v2/Users?count=100&startIndex=1' \
+  --url 'https://<accountName>.cubecloud.dev/api/scim/v2/Users?count=100&startIndex=1' \
   --header 'Authorization: Bearer <YOUR_SCIM_TOKEN>'
 ```
 

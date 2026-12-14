@@ -1011,10 +1011,9 @@ if (previewExcludedCount) {
   console.log(`(${previewExcludedCount} preview operation(s) excluded via ${PREVIEW_MARKER})`);
 }
 
-// The tag's representative page for the intro table: its LINK_SUMMARY_OVERRIDES
-// entry, else its first operation, unless that summary contains a character
-// Mintlify percent-encodes into the route (typically "/"), in which case the
-// first operation with a clean slug reads better in the table. Both resolve; this just avoids `%2F` in the docs source.
+// The tag's intro-table page: its LINK_SUMMARY_OVERRIDES entry, else its first
+// operation whose slug Mintlify doesn't percent-encode (e.g. "/"): the link
+// resolves either way, but `%2F` should not land in the docs source.
 function linkSummaryForTag(tag) {
   const summaries = summariesForTag[tag] || [''];
   const preferred = LINK_SUMMARY_OVERRIDES[tag];

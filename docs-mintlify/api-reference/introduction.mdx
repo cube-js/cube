@@ -9,16 +9,16 @@ This reference covers three HTTP APIs:
 | --- | --- | --- |
 | **REST (JSON) API** | Query your data model over HTTP — run queries (`/v1/load`, `/v1/cubesql`) and read metadata (`/v1/meta`). It's one of the [Core Data APIs](/reference/core-data-apis). | Cube API token (a JWT) in the `Authorization` header, alone or with a `Bearer` prefix |
 | **Chat API** | Stream conversations with agents (`/chat/stream-chat-state`) | Cube API key with the `Api-Key` prefix in `Authorization`, or a [Cube token](/reference/embed-apis/chat-api#cube-token-authentication) (a JWT with the `chat` scope) in `X-Cube-Auth-Token` |
-| **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | API key or OAuth access token with the `Bearer` prefix in `Authorization`; SCIM 2.0 endpoints take a SCIM token the same way |
+| **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | API key or OAuth access token with the `Bearer` prefix in `Authorization`; SCIM 2.0 endpoints take an API key the same way |
 
-The [Authentication](/api-reference/authentication) page details the Platform and SCIM schemes. The REST
+The [Authentication](/api-reference/authentication) page covers the Platform API, SCIM included. The REST
 (JSON) API and the Chat API document their headers on their own reference pages:
 [REST (JSON) API authentication](/reference/core-data-apis/rest-api#authentication) and
 [Chat API authentication](/reference/embed-apis/chat-api#authentication).
 
 ## Available endpoints
 
-Only HTTPS is accepted. Each endpoint's API reference entry shows the header it takes.
+Cube's hosted endpoints accept only HTTPS. Each endpoint's API reference entry shows the header it takes.
 
 ### REST (JSON) API
 
@@ -100,10 +100,14 @@ Endpoints live under three path prefixes on that host:
 
 <Note>
 
-Automations replace notifications, report deliveries, and scheduled tasks. Creating a
-notification, report delivery or scheduled task returns `403`. So do editing one except to pause
-it, resuming one, and adding a notification's recipients. You can still read, pause, run and
-delete existing ones, and remove a notification's recipients. To schedule new work, create an
+Automations replace notifications, report deliveries and scheduled tasks. These calls return `403`:
+
+- creating, editing or resuming a notification, report delivery or scheduled task
+- adding a notification's recipients
+
+To pause a notification or scheduled task, update it with `{"isEnabled": false}`. To pause a
+report delivery, use [Pause a report delivery](/api-reference/report-deliveries/pause-a-report-delivery).
+Other calls on existing items still work. To schedule new work, create an
 [automation](/docs/explore-analyze/automations/create).
 
 </Note>
