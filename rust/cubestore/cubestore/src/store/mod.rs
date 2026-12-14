@@ -1820,22 +1820,23 @@ mod tests {
             c.metastore_batch_rpc = false;
             c
         });
-        partition_data_into_two_indexes(config, "/tmp/test_partition_data_batch").await;
+        partition_data_into_two_indexes(config, "/tmp/test_partition_data_batch", false).await;
     }
 
     #[tokio::test]
     async fn partition_data_with_index_budget_below_estimate() {
-        // Each index's estimate exceeds the whole budget: builds must still run, one at a time.
+        // Each index's estimate exceeds the whole budget: builds wait for it, then run one at a time.
         let config = Config::test("partition_data_with_index_budget_below_estimate").update_config(
             |mut c| {
                 c.import_index_memory_budget = 1024 * 1024;
                 c
             },
         );
-        partition_data_into_two_indexes(config, "/tmp/test_partition_data_small_budget").await;
+        partition_data_into_two_indexes(config, "/tmp/test_partition_data_small_budget", true)
+            .await;
     }
 
-    async fn partition_data_into_two_indexes(config: Config, path: &str) {
+    async fn partition_data_into_two_indexes(config: Config, path: &str, hold_budget: bool) {
         let chunk_store_path = path.to_string() + &"_store_chunk".to_string();
         let chunk_remote_store_path = path.to_string() + &"_remote_store_chunk".to_string();
 
@@ -1920,10 +1921,24 @@ mod tests {
             assert_eq!(index_count, 2, "default + secondary index expected");
 
             let data = rows_to_columns(&col, data_frame.get_rows().as_slice());
-            let jobs = chunk_store
-                .partition_data(table.get_id(), data, &col, false)
-                .await
-                .unwrap();
+            let held = if hold_budget {
+                chunk_store
+                    .index_memory_budget
+                    .acquire(usize::MAX)
+                    .await
+                    .unwrap()
+            } else {
+                None
+            };
+            let mut import =
+                Box::pin(chunk_store.partition_data(table.get_id(), data, &col, false));
+            if held.is_some() {
+                let waited =
+                    tokio::time::timeout(std::time::Duration::from_millis(300), &mut import).await;
+                assert!(waited.is_err(), "import must wait for the held budget");
+                drop(held);
+            }
+            let jobs = import.await.unwrap();
             assert!(!jobs.is_empty());
             let mut total_rows = 0u64;
             for job in jobs {

@@ -2563,7 +2563,7 @@ impl Config {
                 upload_concurrency: 4,
                 download_concurrency: 8,
                 max_ingestion_data_frames: 4,
-                import_index_memory_budget: 1024 * 1024 * 1024,
+                import_index_memory_budget: 0,
                 wal_split_threshold: 262144,
                 wal_split_size_threshold_bytes: None,
                 connection_timeout: 60,

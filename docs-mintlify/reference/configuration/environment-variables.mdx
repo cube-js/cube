@@ -3892,8 +3892,11 @@ See [streaming data and unique keys][ref-cubestore-streaming].
 
 The number of batches of imported rows that a node writes into chunks at
 once. A batch holds up to
-[`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows, so the
-two bound the memory that imports use. Imports wait for a free slot.
+[`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows, and
+Cube Store writes it into every index of its table. To bound the memory that
+writing those indexes uses, set
+[`CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET`](#cubestore_import_index_memory_budget).
+Imports wait for a free slot.
 
 | Possible values    | Default |
 | ------------------ | ------- |
