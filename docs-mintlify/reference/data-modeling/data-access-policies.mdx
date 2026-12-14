@@ -438,13 +438,13 @@ cube(`orders`, {
 
 When a [conditional mask][ref-dap-masking-multi] applies and the query's own
 filters already limit rows to the mask's row filter, every returned row would
-show the real value, so Cube unmasks the member. This takes a filter on the
-same member that is equal to or narrower than the mask's: for example, the query filters `country = 'US'` and the mask's filter is
-`country = 'US'`. A conditionally masked measure then shows its real value even
+show the real value, so Cube unmasks the member. This requires a query filter
+on the same member that is equal to or narrower than the mask's: for example,
+the query filters `country = 'US'` and the mask's filter is `country = 'US'`. A conditionally masked measure then shows its real value even
 when the query doesn't group by the filter's member.
 
-The mask stays when the query reads, directly or through another member, a
-member that reads rows outside the query's filters:
+Every conditional mask in the query stays when the query reads, directly or
+through another member, a member that reads rows outside the query's filters:
 
 - a measure with a [`time_shift`][ref-time-shift], which shifts the query's
   time filters;

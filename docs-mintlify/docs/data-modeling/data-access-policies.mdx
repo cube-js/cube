@@ -487,8 +487,9 @@ view(`orders_view`, {
 If a masking policy also has a `row_level` filter, it returns only the rows that
 filter matches. On those rows, the dimensions it lists in both `member_level`
 and `member_masking` show real values. A measure it lists in both shows only its
-mask value when the query doesn't group by the filter's members. See
-[Conditional masking on measures](#conditional-masking-on-measures).
+mask value when the query doesn't group by the filter's members, unless the
+query's own filters already limit rows to the row filter. See [Conditional
+masking on measures](#conditional-masking-on-measures).
 
 To also return the rows outside the filter, with masked values, add a second
 policy for the same group with no `row_level`. Here, users in the `marketing`
@@ -553,11 +554,13 @@ view(`orders_view`, {
 
 </CodeGroup>
 
-When the first policy grants only some members, list those members in the
-second policy's `member_masking` instead of `"*"`, which would also return the
-members the first policy denies, in masked form. The second policy masks the
-first policy's measures on the other rows too, so they show only their mask
-value when the query doesn't group by the filter's members.
+When the first policy lists only some members in `member_level` and
+`member_masking`, list those same members in the second policy's
+`member_masking` instead of `"*"`, which would also return the members the first
+policy denies, in masked form. The second policy masks the first policy's
+measures on the other rows too, so they show only their mask value when the
+query doesn't group by the filter's members, unless the query's own filters
+already limit rows to the row filter.
 
 ### Masking across multiple policies
 
@@ -600,21 +603,21 @@ databases such as BigQuery reject:
 | Query groups by the row filter's members? | Value of the measure |
 | --- | --- |
 | Yes | Real value on matching rows, masked value on the others |
-| No | Masked value |
+| No | Masked value, unless the query's filters already limit rows to the row filter ([details][ref-ref-mask-lift]) |
 
 To get row-aware values for a measure, add the dimension that the row filter
-references to the query.
+references to the query, or filter the query to the rows of the row filter.
 
 ## Troubleshooting
 
 ### A query fails with "You requested hidden member" {#hidden-member}
 
-The user matches no policy that grants a member of the query, so Cube treats the
-member as hidden from them. The error message suggests setting `public: true`;
-ignore it. Check which
-policies the user's groups match, for example in the [Access Policies
-viewer][ref-viewer], and grant the member in one of them if the user should
-query it. The query fails with HTTP status 500 rather than 403
+A member of the query is hidden from the user. Either no policy the user
+matches grants it, or the member has `public: false`. Primary keys are hidden
+unless you set `public: true` on them. Check which policies the user's groups
+match, for example in the [Access Policies viewer][ref-viewer], and grant the
+member in one of them. If it's a cube you [hid behind views][ref-mls-hide-cubes],
+query the view instead. The query fails with HTTP status 500 rather than 403
 ([#11769](https://github.com/cube-js/cube/issues/11769)).
 
 In Cube Core development mode (`CUBEJS_DEV_MODE=true`), the same query returns
