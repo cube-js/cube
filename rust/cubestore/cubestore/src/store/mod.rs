@@ -1482,6 +1482,20 @@ mod tests {
     }
 
     #[test]
+    fn index_build_memory_estimate() {
+        let columns: Vec<ArrayRef> = vec![
+            Arc::new(Int64Array::from(vec![1, 2, 3])),
+            Arc::new(StringArray::from(vec!["a", "b", "c"])),
+        ];
+        let copies = 2 * columns_vec_buffer_size(&columns);
+        assert_eq!(estimate_index_build_memory(&columns, true), copies);
+        assert_eq!(
+            estimate_index_build_memory(&columns, false),
+            copies + 2 * 2 * 1024 * 1024
+        );
+    }
+
+    #[test]
     fn chunk_id_from_file_names() {
         assert_eq!(
             chunk_id_from_file_name("42-abcd1234.chunk.parquet"),
@@ -1806,7 +1820,22 @@ mod tests {
             c.metastore_batch_rpc = false;
             c
         });
-        let path = "/tmp/test_partition_data_batch";
+        partition_data_into_two_indexes(config, "/tmp/test_partition_data_batch").await;
+    }
+
+    #[tokio::test]
+    async fn partition_data_with_index_budget_below_estimate() {
+        // Each index's estimate exceeds the whole budget: builds must still run, one at a time.
+        let config = Config::test("partition_data_with_index_budget_below_estimate").update_config(
+            |mut c| {
+                c.import_index_memory_budget = 1024 * 1024;
+                c
+            },
+        );
+        partition_data_into_two_indexes(config, "/tmp/test_partition_data_small_budget").await;
+    }
+
+    async fn partition_data_into_two_indexes(config: Config, path: &str) {
         let chunk_store_path = path.to_string() + &"_store_chunk".to_string();
         let chunk_remote_store_path = path.to_string() + &"_remote_store_chunk".to_string();
 
