@@ -232,15 +232,6 @@
         "measures": [
           "CUBE.totalProfit"
         ]
-      },
-      {
-        "name": "RollingApproxByDay",
-        "internal_only": true,
-        "time_dimension": "CUBE.orderDate",
-        "granularity": "day",
-        "measures": [
-          "CUBE.rollingCountApproxBy7Day"
-        ]
       }
     ]
   },
