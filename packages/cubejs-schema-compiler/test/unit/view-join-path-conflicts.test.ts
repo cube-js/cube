@@ -198,6 +198,18 @@ describe('View join paths that reach the same cube', () => {
     );
   });
 
+  it('rejects paths from sibling roots that a third root of the view joins', async () => {
+    const message = await compileError(cubes(plainPlanJoin) + view(
+      include('liability_party_current.sponsor_plan', 'current'),
+      include('liability_party_primary.sponsor_plan', 'primary'),
+    ));
+
+    expect(message).toContain(
+      'View \'accounts_view\' reaches cube \'sponsor_plan\' through two join paths: ' +
+      '\'liability_party_current.sponsor_plan\' and \'liability_party_primary.sponsor_plan\''
+    );
+  });
+
   it('allows a path from a joined root that follows the same join', async () => {
     await prepareYamlCompiler(cubes(plainPlanJoin) + view(
       include('accounts.liability_party_primary', 'party', 'id'),
@@ -206,10 +218,12 @@ describe('View join paths that reach the same cube', () => {
   });
 
   it('allows paths from roots that no join tree can hold together', async () => {
-    await prepareYamlCompiler(cubes(plainPlanJoin) + view(
-      include('liability_party_current.sponsor_plan', 'current'),
-      include('liability_party_primary.sponsor_plan', 'primary'),
-    )).compile();
+    await prepareYamlCompiler(`${cubes(plainPlanJoin)}
+views:
+  - name: parties_view
+    cubes:
+${include('liability_party_current.sponsor_plan', 'current')}${include('liability_party_primary.sponsor_plan', 'primary')}
+`).compile();
   });
 
   it('allows join paths that reach the cube through join aliases', async () => {

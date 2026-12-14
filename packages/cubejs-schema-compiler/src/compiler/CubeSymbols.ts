@@ -1219,14 +1219,16 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
   protected reportConflictingJoinPaths(view: CubeDefinition, plainJoinPaths: string[][], errorReporter: ErrorReporter) {
     const seen = new Map<string, string[][]>();
     const reported = new Set<string>();
+    const treeRoots = [...new Set(plainJoinPaths.map(path => path[0]))];
+    const holds = (root: string, cubeName: string) => root === cubeName || this.joinsReach(root, cubeName);
+    const shareTree = (a: string, b: string) => treeRoots.some(root => holds(root, a) && holds(root, b));
 
     for (const path of plainJoinPaths) {
       for (let i = 1; i < path.length; i++) {
         const cubeName = path[i];
         const route = path.slice(0, i + 1);
         const routes = seen.get(cubeName) ?? [];
-        const conflict = routes.find(known => known[known.length - 2] !== path[i - 1] &&
-          (known[0] === path[0] || this.joinsReach(known[0], path[0]) || this.joinsReach(path[0], known[0])));
+        const conflict = routes.find(known => known[known.length - 2] !== path[i - 1] && shareTree(known[0], path[0]));
 
         if (conflict && !reported.has(cubeName)) {
           reported.add(cubeName);
