@@ -236,6 +236,42 @@ views:
       expect(nextMinute).toBe(first);
     });
 
+    describe('refresh keys across a DST switch', () => {
+      // America/Los_Angeles leaves daylight saving time at 2026-11-01T09:00Z
+      const sqlAt = async (compilerApi: CompilerApi, times: string[]) => {
+        const query: any = { measures: ['customers.count'], timezone: 'America/Los_Angeles' };
+        const results = [];
+        try {
+          for (const time of times) {
+            jest.useFakeTimers({ now: new Date(time), doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask'] });
+            results.push(await compilerApi.getSql(query));
+            jest.useRealTimers();
+          }
+          return results;
+        } finally {
+          jest.useRealTimers();
+          compilerApi.dispose();
+        }
+      };
+
+      test('SQL cached before the switch is rendered again with the new UTC offset', async () => {
+        const [before, after] = await sqlAt(
+          compilerApiFor('["2026-10-01", "2026-10-07"]'),
+          ['2026-10-31T12:00:00Z', '2026-11-02T12:00:00Z'],
+        );
+        expect(before.cacheKeyQueries[0][0]).toContain('-25200');
+        expect(after.cacheKeyQueries[0][0]).toContain('-28800');
+      });
+
+      test('SQL is kept while the UTC offset stays the same', async () => {
+        const [first, second] = await sqlAt(
+          compilerApiFor('["2026-10-01", "2026-10-07"]'),
+          ['2026-11-02T12:00:00Z', '2026-11-03T12:00:00Z'],
+        );
+        expect(second).toBe(first);
+      });
+    });
+
     // Counts the queries planned, which is most of the cost of getSql
     class PlanCountingCompilerApi extends CompilerApi {
       public plans = 0;
