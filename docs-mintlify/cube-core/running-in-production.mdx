@@ -52,7 +52,7 @@ services:
     depends_on:
       - cubestore
     volumes:
-      - ./model:/cube/conf/model
+      - .:/cube/conf
 ```
 
 You configure Cube Store with the `CUBESTORE_*` variables in the [environment
@@ -225,8 +225,11 @@ storage on each node.
 Cube Store keeps pre-aggregations as Parquet files, and snapshots of its
 metadata, in persistent storage. Use one of these:
 
-- **AWS S3**, with [`CUBESTORE_S3_BUCKET`][ref-env-s3-bucket] and
-  [`CUBESTORE_S3_REGION`][ref-env-s3-region].
+- **AWS S3**, with [`CUBESTORE_S3_BUCKET`][ref-env-s3-bucket],
+  [`CUBESTORE_S3_REGION`][ref-env-s3-region],
+  [`CUBESTORE_AWS_ACCESS_KEY_ID`][ref-env-aws-access-key] and
+  [`CUBESTORE_AWS_SECRET_ACCESS_KEY`][ref-env-aws-secret-key]. You can drop the
+  keys when Cube Store [gets credentials from an AWS role](#aws).
 - **Google Cloud Storage (GCS)**, with [`CUBESTORE_GCS_BUCKET`][ref-env-gcs-bucket]
   and [`CUBESTORE_GCP_CREDENTIALS`][ref-env-gcp-credentials] or
   [`CUBESTORE_GCP_KEY_FILE`][ref-env-gcp-key-file].
@@ -465,6 +468,8 @@ Configure MinIO for strong consistency, or switch to AWS S3 or GCS.
 [ref-env-minio-access-key]: /reference/configuration/environment-variables#cubestore_minio_access_key_id
 [ref-env-minio-secret-key]: /reference/configuration/environment-variables#cubestore_minio_secret_access_key
 [ref-env-minio-sub-path]: /reference/configuration/environment-variables#cubestore_minio_sub_path
+[ref-env-aws-access-key]: /reference/configuration/environment-variables#cubestore_aws_access_key_id
+[ref-env-aws-secret-key]: /reference/configuration/environment-variables#cubestore_aws_secret_access_key
 [ref-env-s3-bucket]: /reference/configuration/environment-variables#cubestore_s3_bucket
 [ref-env-s3-region]: /reference/configuration/environment-variables#cubestore_s3_region
 [ref-env-s3-sub-path]: /reference/configuration/environment-variables#cubestore_s3_sub_path
