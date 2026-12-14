@@ -113,9 +113,10 @@ Which roles you can give depends on your plan:
 
 Admins are billed as [Developer seats][ref-seats].
 
-You give a user one built-in role and any number of custom roles. They can get
-more roles, built-in ones included, through a [group][ref-groups], and their
-permissions add up across all of them.
+You give a user one built-in role and any number of custom roles. When [roles
+on groups][ref-group-roles] are turned on for your account (in preview), they can
+get more roles, built-in ones included, through a group, and their permissions
+add up across all of them.
 
 To change a role from a script, give the user the new role, then take away the
 old one. Roles go by their [IDs][ref-role-ids]: this moves a user from
@@ -337,7 +338,9 @@ You can't undo deleting a user.
 To delete a user, open the actions menu in their row and select **Delete**, or
 click **Delete user** in the **Danger zone** on their page. Then confirm. To
 delete several users, [select them](#act-on-several-users-at-once). You can't
-delete yourself or the last admin.
+delete yourself or the last admin who isn't deactivated. To delete the last one,
+first make another user an admin, as described under [Deactivate and reactivate
+users](#deactivating-and-reactivating-users).
 
 <Tabs>
   <Tab title="CLI">
@@ -382,6 +385,7 @@ of the SAML section.
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-attributes]: /admin/users-and-permissions/user-attributes
 [ref-groups]: /admin/users-and-permissions/user-groups
+[ref-group-roles]: /admin/users-and-permissions/user-groups#assign-roles-to-a-group
 [ref-sso]: /admin/sso
 [ref-sso-advanced]: /admin/sso#advanced-settings
 [ref-okta]: /admin/sso/okta/scim
