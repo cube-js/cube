@@ -712,8 +712,6 @@ export class CompilerApi {
       return { query, denied: false };
     }
 
-    query.userGroups = Array.from(await this.getGroupsFromContext(context));
-
     const memberAccesses = await this.getQueryMembers(
       evaluatedQuery, context?.requestId, 'memberAccesses', sqlGenerator => sqlGenerator.collectAllMemberAccesses()
     );
@@ -721,6 +719,9 @@ export class CompilerApi {
       const queryMemberNames = new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId));
       await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
     }
+
+    // Set after the member caches above are keyed by the query, which stays the same for every user
+    query.userGroups = Array.from(await this.getGroupsFromContext(context));
 
     // A member reached through a join alias belongs to a cube instance: the
     // policies of the cube it instantiates apply to it, and they constrain that
