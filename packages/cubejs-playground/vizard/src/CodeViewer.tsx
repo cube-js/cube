@@ -120,7 +120,8 @@ function getFirstFile(
       }
     } else if (matches.includes(name)) {
       return {
-        path: name,
+        // The same path as getFlatFiles and FileTree use
+        path: path ? `${path}/${name}` : name,
         name,
         contents: node.file.contents as string,
       };
