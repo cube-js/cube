@@ -41,8 +41,8 @@ switches apply: the user's role governs every control.
 including private embeds. A session's own AI keys override the AI switches here.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/feature-visibility/embed-settings-light.png" alt="Embed → Settings with the Language and AI chat sections" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/feature-visibility/embed-settings-dark.png" alt="Embed → Settings with the Language and AI chat sections" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/feature-visibility/embed-settings-light.png" alt="Admin → Embed → Settings with the Language and AI chat sections" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/feature-visibility/embed-settings-dark.png" alt="Admin → Embed → Settings with the Language and AI chat sections" />
 </Frame>
 
 | Setting | Governs | Default |
@@ -161,7 +161,8 @@ embed:
 | `showChatHistory=false` | Hides the **Chat history** button. |
 
 To turn the chat off rather than hide its controls, set `settings.allowAi: false`
-in the session, or turn off **Allow AI features in embeds** for the account.
+in the session. To turn it off for every session that doesn't set `allowAi`, turn
+off **Allow AI features in embeds** for the account.
 
 ### How values are parsed {#parsing}
 
