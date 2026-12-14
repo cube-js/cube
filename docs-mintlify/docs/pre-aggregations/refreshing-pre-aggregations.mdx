@@ -104,7 +104,9 @@ a day by default. Cube drops a pre-aggregation table that nothing touched
 within that timeout (see
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch)).
 Queries on API instances that only read pre-aggregations don't touch tables, and
-the refresh worker renews touches only during its refresh runs.
+the refresh worker renews touches only during its refresh runs. If your refresh
+runs take longer than this timeout, raise `CUBEJS_TOUCH_PRE_AGG_TIMEOUT` above
+how long they take.
 
 When API instances load the same configuration file, also set
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
@@ -262,8 +264,9 @@ To reduce the load:
 
 - Cut the number of partitions. A [lambda pre-aggregation][ref-lambda] can
   serve a long build range with fewer partitions.
-- Give each run more time with a longer `scheduled_refresh_timer`, so that a
-  run can finish before the next one is due (see [Set how often pre-aggregations
+- Give each run more time with a longer `scheduled_refresh_timer`, kept well
+  below `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`, so that a run can finish before the
+  next one is due (see [Set how often pre-aggregations
   rebuild](#set-how-often-pre-aggregations-rebuild)).
 - With multitenancy, split the tenants across several Cube deployments, each
   with its own refresh worker. In Cube, a [Multi-cluster
