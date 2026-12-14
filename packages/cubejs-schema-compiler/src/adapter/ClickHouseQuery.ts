@@ -1,4 +1,4 @@
-import { escapeIdentifierBackslash, parseSqlInterval, splitSqlInterval } from '@cubejs-backend/shared';
+import { escapeIdentifierBackslash, getEnv, parseSqlInterval, splitSqlInterval } from '@cubejs-backend/shared';
 import { BaseQuery } from './BaseQuery';
 import { BaseFilter } from './BaseFilter';
 import type { QueryFilterTreeItem } from './QueryTypes';
@@ -17,6 +17,12 @@ const GRANULARITY_TO_INTERVAL: Record<string, string> = {
 };
 
 class ClickHouseFilter extends BaseFilter {
+  declare protected readonly query: ClickHouseQuery;
+
+  public conditionSql(columnSql: string): string {
+    return super.conditionSql(this.castsBooleanColumn() ? `toBool(${columnSql})` : columnSql);
+  }
+
   public likeIgnoreCase(column: string, not: boolean, param: unknown, type: string) {
     const p = (!type || type === 'contains' || type === 'ends') ? '%' : '';
     const s = (!type || type === 'contains' || type === 'starts') ? '%' : '';
@@ -72,7 +78,12 @@ class ClickHouseFilter extends BaseFilter {
   }
 
   protected comparesValuesOneByOne(): boolean {
-    return this.parsesTimeValues() || this.definition().type === 'boolean';
+    return this.parsesTimeValues() || (this.definition().type === 'boolean' && this.query.strictBooleanFilters());
+  }
+
+  protected castsBooleanColumn(): boolean {
+    return this.definition().type === 'boolean' && !this.query.strictBooleanFilters() &&
+      (this.operator === 'equals' || this.operator === 'notEquals');
   }
 
   protected castParams(): string[] {
@@ -81,6 +92,10 @@ class ClickHouseFilter extends BaseFilter {
 }
 
 export class ClickHouseQuery extends BaseQuery {
+  public strictBooleanFilters(): boolean {
+    return getEnv('clickhouseStrictBooleanFilters', { dataSource: this.dataSource });
+  }
+
   public newFilter(filter: QueryFilterTreeItem) {
     return new ClickHouseFilter(this, filter);
   }
@@ -359,14 +374,19 @@ export class ClickHouseQuery extends BaseQuery {
     // toward zero, matching PostgreSQL (intDiv(-7, 2) = -3 despite docs saying
     // "rounded down")
     templates.expressions.int_division = 'intDiv({{ left }}, {{ right }})';
-    // A time or boolean member is compared with each value on its own, see ClickHouseFilter
+    // A time member, and a boolean one under strict boolean filters, is compared with each value
+    // on its own, see ClickHouseFilter
     templates.tesseract.time_param_cast = 'parseDateTime64BestEffort({{ expr }}, 6, \'UTC\')';
     templates.filters.time_in = '({% for value in values %}({{ column }} >= {{ value }} AND {{ column }} <= {{ value }})' +
       '{% if not loop.last %} OR {% endif %}{% endfor %}){{ is_null_check }}';
     templates.filters.time_not_in = '({% for value in values %}({{ column }} < {{ value }} OR {{ column }} > {{ value }})' +
       '{% if not loop.last %} AND {% endif %}{% endfor %}){{ is_null_check }}';
-    templates.filters.boolean_in = templates.filters.time_in;
-    templates.filters.boolean_not_in = templates.filters.time_not_in;
+    if (this.strictBooleanFilters()) {
+      templates.filters.boolean_in = templates.filters.time_in;
+      templates.filters.boolean_not_in = templates.filters.time_not_in;
+    } else {
+      templates.tesseract.bool_column_cast = 'toBool({{ expr }})';
+    }
 
     templates.statements.time_series_select = 'SELECT parseDateTimeBestEffort(dates.f) date_from, parseDateTimeBestEffort(dates.t) date_to \n' +
     'FROM (\n' +

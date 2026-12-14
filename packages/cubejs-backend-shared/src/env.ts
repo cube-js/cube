@@ -1560,6 +1560,20 @@ const variables: Record<string, (...args: any) => any> = {
       .asBool()
   ),
 
+  /**
+   * Compare a boolean member with `Bool` filter values as it is, keeping primary
+   * key pruning. When off, both sides go through `toBool`, which also accepts a
+   * `String` column but reads every granule.
+   */
+  clickhouseStrictBooleanFilters: ({
+    dataSource,
+    preAggregations,
+  }: DataSourceOpts) => (
+    get(keyByDataSource('CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS', dataSource, preAggregations))
+      .default('true')
+      .asBool()
+  ),
+
   /** ****************************************************************
    * Firebolt Driver                                                 *
    ***************************************************************** */

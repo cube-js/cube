@@ -903,6 +903,18 @@ impl PlanSqlTemplates {
             .render_template(&"tesseract/bool_param_cast", context! { expr => expr })
     }
 
+    /// A dialect may compare a boolean member through a cast of the column too,
+    /// trading index use for columns of other types; the rest compare it as it is.
+    pub fn bool_column_cast(&self, expr: &str) -> Result<String, CubeError> {
+        const TEMPLATE_NAME: &str = "tesseract/bool_column_cast";
+
+        if !self.render.contains_template(TEMPLATE_NAME) {
+            return Ok(expr.to_string());
+        }
+        self.render
+            .render_template(TEMPLATE_NAME, context! { expr => expr })
+    }
+
     /// `is_integer` lets a dialect cast whole-number values to an integer type,
     /// keeping them exact and comparable with integer columns without coercing the column.
     pub fn number_param_cast(&self, expr: &str, is_integer: bool) -> Result<String, CubeError> {
