@@ -26,6 +26,8 @@ If the tab shows no credentials, see
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
+
 ## Connect from Cube Core
 
 In Cube Core, the SQL API is off by default. Turn it on and set its
@@ -34,17 +36,17 @@ credentials with the `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and
 configuration][ref-sql-api-config]).
 
 Qlik Cloud must be able to reach the host where Cube Core runs. If Cube Core
-runs in a private network, install a Qlik Data Gateway - Direct Access, and
-connect through it in step 3 below.
+runs in a private network, install a [Qlik Data Gateway - Direct
+Access][qlik-direct-access], and connect through it in step 3 below.
 
 ## Create the connection in Qlik Sense
 
 1. Open your app in the **Data load editor** and click **Create new
    connection**.
 2. In Qlik Cloud, select the **Space** that the connection belongs to.
-3. Select **PostgreSQL**. To connect through a Direct Access gateway, select
-   the PostgreSQL connection via Direct Access gateway instead, and pick the
-   gateway in **Direct Gateway**.
+3. Select **PostgreSQL**. In Qlik Cloud, to connect through a [Direct Access
+   gateway][qlik-direct-access], select the PostgreSQL connector marked **via
+   Direct Access gateway** instead, and pick the gateway in **Direct Gateway**.
 4. Fill in the fields:
 
    | Qlik Sense field | Cube | Cube Core |
@@ -66,6 +68,11 @@ and group by exactly the dimensions your sheets show. Qlik Sense loads the
 result into the app when the load script runs, and charts aggregate the loaded
 rows again. Counts and sums add up correctly across rows. An average or a
 distinct count is correct only at the grain you loaded it.
+
+Cube returns at most the [maximum row limit][ref-row-limit] (50,000 rows by
+default) for each query and drops the rest without an error. If a query can
+return more rows, turn on [streaming mode][ref-sql-api-streaming], which returns
+every row of a query without a `LIMIT`.
 
 For example, this load script loads the order count by status and month from
 an `orders` view:
@@ -100,8 +107,10 @@ It inserts a query without `GROUP BY`, which Cube runs
 
 Cube versions before v1.7.33 close the connection when Qlik Sense lists a
 table's columns. Upgrade Cube Core to v1.7.33 or later. On Cube, check the
-deployment's [Cube version][ref-cube-version] under **Settings → General**, and
-change its [update channel][ref-update-channels] if it's pinned to an older one.
+**Version** field under **Settings → General** (see [Cube
+version][ref-cube-version]). If it's older than v1.7.33, choose a later version
+in the **Version** drop-down, or switch to the regular [update
+channel][ref-update-channels] if your channel doesn't have one yet.
 
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
@@ -111,3 +120,6 @@ change its [update channel][ref-update-channels] if it's pinned to an older one.
 [ref-ungrouped]: /reference/core-data-apis/sql-api/query-format#aggregated-and-non-aggregated-queries
 [ref-cube-version]: /admin/deployment#cube-version
 [ref-update-channels]: /admin/deployment#update-channels
+[ref-row-limit]: /reference/core-data-apis/queries#row-limit
+[ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[qlik-direct-access]: https://help.qlik.com/en-US/cloud-services/Subsystems/Hub/Content/Sense_Hub/Gateways/direct-access-gateway.htm
