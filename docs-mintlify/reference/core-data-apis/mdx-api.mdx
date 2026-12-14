@@ -59,9 +59,9 @@ Excel lists each public view as an Analysis Services cube. Data model cubes and 
 The PivotTable Fields list shows the view's measures under **Measures**, and its
 dimensions grouped by the data model cube each one comes from.
 
-The user name and password on the **MDX API** tab belong to the deployment's service
-account, not to a Cube user. To query with your own permissions, sign in as yourself
-instead (see [Authentication and authorization](#authentication-and-authorization)).
+The user name and password on the **MDX API** tab belong to the deployment's [XMLA
+service account][ref-ntlm-verify], not to a Cube user. To query with your own
+permissions, sign in as yourself instead (see [Authentication and authorization](#authentication-and-authorization)).
 
 ## Data model options
 
@@ -227,7 +227,7 @@ with:
 
 | Log on credentials | Queries run as |
 | --- | --- |
-| The user name and password from the **MDX API** tab | The deployment's service account, with no Cube user's [groups][ref-groups] or [user attributes][ref-user-attributes] |
+| The user name and password from the **MDX API** tab | The deployment's XMLA service account, with no Cube user's [groups][ref-groups] or [user attributes][ref-user-attributes] |
 | Your Cube email as the user name and your [personal Core Data API token][ref-personal-token] as the password | You, with your groups, user attributes and [data access policies][ref-dap] |
 | **Use Windows Authentication**, on a deployment set up for [Kerberos][ref-kerberos] | The Cube user that matches your Windows account |
 
@@ -236,11 +236,11 @@ permissions allow. Signing in with your Cube email and token needs **Enable Clou
 Integration** in **Settings → Configuration**, which is on by default.
 
 You set up Kerberos on the **Settings → Power BI** page of the deployment. The same
-page sets up [NTLM][ref-ntlm] for Power BI. NTLM doesn't change how Excel signs in: both
-user name and password options in the table work on every deployment. Without Kerberos,
-**Use Windows Authentication** falls back to NTLM, which accepts only the [XMLA service
-account's][ref-ntlm-verify] password, so signing in with your own Windows account fails.
-Sign in with your Cube email and token instead.
+page sets the XMLA service account and sets up [NTLM][ref-ntlm] for Power BI. NTLM
+doesn't change how Excel signs in: the two user name and password rows in the table work
+whether or not the deployment uses NTLM. Without Kerberos, **Use Windows Authentication**
+falls back to NTLM, which accepts only the XMLA service account's password, so signing in
+with your own Windows account fails. Sign in with your Cube email and token instead.
 
 {/* TODO: screenshot — Settings → Power BI page with the XMLA service account settings */}
 
