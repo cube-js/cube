@@ -637,11 +637,12 @@ what it's for.
 
 ## Verifying the setup
 
-Click **Test connection** in the data source settings or in **Settings →
-Pre-aggregation storage**: Cube assumes the role and shows any AWS error.
+Save the data source's connection form, or click **Test connection** in
+**Settings → Pre-aggregation storage**. Cube tests the connection first: it
+assumes the role and shows any AWS error.
 
 Monitoring integrations, Bedrock and the S3 export bucket have no such check.
-**Test connection** doesn't use the export bucket, so a role that can't read
+The connection test doesn't use the export bucket, so a role that can't read
 or write it fails the first pre-aggregation build that unloads to it. For
 monitoring integrations, the AWS errors appear in the
 [Vector agent's logs][ref-vector-agent-logs]. For Bedrock, a role that Cube

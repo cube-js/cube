@@ -311,7 +311,7 @@ they expire, within an hour.
 
 A system behind a `Custom` deployment token config, such as the Snowflake driver, reads the
 token from a file. Its path differs between deployments, development mode
-and **Test connection**, so don't write it by hand. Set **Target env var** to
+and the connection test, so don't write it by hand. Set **Target env var** to
 the environment variable that the system reads, and Cube sets it to the right
 path everywhere. For Snowflake, that's `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`,
 with the `OAUTH` authenticator and no password (see
@@ -469,14 +469,15 @@ hour.
   </Tab>
 </Tabs>
 
-To stop every token in your account, turn off the switch in **Admin → OIDC**,
-or set `oidcEnabled` to `false` the way you
+To stop every token in your account, turn off token issuance with the switch
+at the top of **Admin → OIDC**, not a config's **Enabled** switch. Or set
+`oidcEnabled` to `false` the way you
 [turned it on](#enabling-oidc-for-your-tenant). Cube stops issuing tokens to
-every deployment, and the [endpoints](#endpoints-served-by-cube) return `404`,
-so your cloud can no longer fetch the keys that verify a token. Credentials
-that your cloud already exchanged for a token stay valid until they expire,
-within an hour. Your token configs are kept, but **Admin → OIDC** hides them
-until you turn the switch back on.
+every deployment, and the [endpoints](#endpoints-served-by-cube) return
+`404`, so your cloud can no longer fetch the keys that verify a token.
+Credentials that your cloud already exchanged for a token stay valid until
+they expire, usually within an hour. Your token configs are kept, but
+**Admin → OIDC** hides them until you turn the switch back on.
 
 ## Audit trail
 

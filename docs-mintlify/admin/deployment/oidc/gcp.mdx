@@ -32,6 +32,11 @@ Your Own Model.
   yours differs, use it wherever this page has
   `https://<tenant-name>.cubecloud.dev`.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c46804ba-5013-4128-9e22-0aa32a629ab3/-/format/auto/-/quality/smart/oidc-issuer-url-light.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bb477718-9736-4ab8-83bc-58c66c90a313/-/format/auto/-/quality/smart/oidc-issuer-url-dark.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
+</Frame>
+
 The commands on this page use placeholders. Replace each one with your value
 before you run a command:
 
@@ -240,9 +245,9 @@ account it impersonates. To skip the service account, use
 
     The two fields set the `GCP_POOL_AUDIENCE` and
     `GCP_SERVICE_ACCOUNT_EMAIL` environment variables. Click **Test & create**
-    (**Apply** in the deployment wizard): Cube first checks that it can
-    authenticate and list the project's datasets, and saves nothing if that
-    fails. See
+    (**Test & save** when you edit a data source, **Apply** in the deployment
+    wizard): Cube first checks that it can authenticate and list the
+    project's datasets, and saves nothing if that fails. See
     [Google BigQuery][ref-bigquery] for the other connection fields.
   </Step>
 </Steps>
@@ -483,10 +488,11 @@ requests tokens for the whole account, with `cube:component` set to
 
 ## Troubleshooting
 
-To check a setup, click **Test connection** in the deployment wizard or the
-data source settings for BigQuery, or in **Pre-aggregation storage** for a
-CSPS bucket. Cube issues a real token, exchanges it with GCP, impersonates
-the service account if one is set, and shows GCP's error if a step fails.
+To check a BigQuery setup, save its connection form: Cube tests the
+connection before it saves. For a CSPS bucket, click **Test connection** in
+**Pre-aggregation storage**. Cube issues a real token, exchanges it with
+GCP, impersonates the service account if one is set, and shows GCP's error if
+a step fails.
 
 | Error                                                        | Cause and fix                                                                                                                              |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
