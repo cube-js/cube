@@ -235,7 +235,7 @@ fills in `cube:deployment:{deployment_id}`, which identifies the deployment
 only. To admit only part of a deployment, such as Cube Store,
 choose one of the **Common templates** that add more:
 
-- `cube:deployment:{deployment_id}` (default)
+- `cube:deployment:{deployment_id}` (default for deployments)
 - `cube:deployment:{deployment_id}:component:{component}`
 - `cube:deployment:{deployment_id}:component:{component}:region:{region}`
 
@@ -256,17 +256,51 @@ may contain only letters, digits, `:`, `_` and `-`.
 | `{component}`     | `cube_api` for the Cube API, the refresh worker and other deployment workloads; `cube_store` for Cube Store; `ai_engineer` for the agent, including its [Bring Your Own Model][ref-byom] calls. |
 | `{region}`        | The deployment's [region][ref-region]. For the agent, the region it runs in.        |
 
-So with the default template, the agent's `sub` is `cube:deployment:global`.
-A config created through the CLI or API without a format uses
-`cube:deployment:{deployment_id}` for deployments, and
-`cube:component:{component}:deployment_id:{deployment_id}` for the agent.
+If you keep the default template, the config stores no format, and each
+caller uses its own default. Deployments get `cube:deployment:{deployment_id}`.
+The agent gets `cube:component:{component}:deployment_id:{deployment_id}`, so
+its `sub` is `cube:component:ai_engineer:deployment_id:global`. A config created
+through the CLI or API without a format works the same way. Any other template
+applies to the agent too: with
+`cube:deployment:{deployment_id}:component:{component}`, its `sub` is
+`cube:deployment:global:component:ai_engineer`.
 
-To change the format from the command line or the API, set `subFormat`:
+A config stores `cube:deployment:{deployment_id}` as its `subFormat` if it was
+set through the CLI or API, or if the config was last saved in the token config
+dialog by an earlier version of the console. The agent's `sub` is then
+`cube:deployment:global`. To find out whether yours does, find the ID of your
+`AWS` config, then get that config. `subFormat` is `null` when the config
+stores none.
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube oidc list
+    cube oidc get CONFIG_ID
+    ```
+
+    See [`oidc get`][ref-cli-oidc-get].
+  </Tab>
+  <Tab title="API">
+    Read `subFormat` with [Get OIDC token config][ref-api-get-config].
+  </Tab>
+</Tabs>
+
+Clearing the stored `subFormat`, whether you save the dialog with the default
+template or set `subFormat` to `null`, switches the agent to its own default.
+Turning the config's **Enabled** switch off and on doesn't clear it. Before you
+clear it, add `cube:component:ai_engineer:deployment_id:global` to the trust
+policy of your [Bedrock role][ref-oidc-aws-bedrock], or use the policy in the
+AWS guide, which matches both.
+
+To change the format from the command line or the API, set `subFormat`. To go
+back to the default, set it to `null`:
 
 <Tabs>
   <Tab title="CLI">
     ```bash
     cube oidc update CONFIG_ID --data '{"subFormat": "cube:deployment:{deployment_id}:component:{component}"}'
+    cube oidc update CONFIG_ID --data '{"subFormat": null}'
     ```
 
     See [`oidc update`][ref-cli-oidc-update].
@@ -526,9 +560,12 @@ audience and `sub`. Your cloud records the other side:
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
 [ref-api-create-config]: /api-reference/oidc-token-configs/create-oidc-token-config
 [ref-api-list-configs]: /api-reference/oidc-token-configs/list-oidc-token-configs
+[ref-api-get-config]: /api-reference/oidc-token-configs/get-oidc-token-config
 [ref-api-update-config]: /api-reference/oidc-token-configs/update-oidc-token-config
 [ref-api-delete-config]: /api-reference/oidc-token-configs/delete-oidc-token-config
 [ref-cli-oidc-update]: /reference/cli/administration#oidc-update
+[ref-cli-oidc-get]: /reference/cli/administration#oidc-get
+[ref-oidc-aws-bedrock]: /admin/deployment/oidc/aws#bedrock-for-bring-your-own-llm
 [ref-cli-oidc-delete]: /reference/cli/administration#oidc-delete
 [ref-gcs-export-bucket]: /admin/deployment/oidc/gcp#gcs-export-bucket
 [ref-athena-env]: /admin/connect-to-data/data-sources/aws-athena#environment-variables
