@@ -56,16 +56,20 @@ values. See [Faceted filters][ref-filters-faceted].
 
 A filter can target a workbook calculated dimension. See [Calculated
 dimensions][ref-filters-calculated], including what happens [after the field's
-type changes](#calculated-dimension-type-change) and [after it's
-deleted](#calculated-dimension-deleted).
+type changes][ref-filters-calculated-type-change] and [after it's
+deleted][ref-filters-calculated-deleted].
 
 ### After a calculated dimension's type changes {#calculated-dimension-type-change}
 
+Changing a workbook dimension's **Value type** flags the filters that use it
+until you save them, and the field switchers that offer it if it becomes Time.
 See [After a field's type changes][ref-filters-calculated-type-change].
 
 ### After a calculated dimension is deleted {#calculated-dimension-deleted}
 
-See [After a field is deleted][ref-filters-calculated-deleted].
+Deleting a workbook dimension flags the filters and field switchers that use
+it, until you pick another field or save them. See [After a field is
+deleted][ref-filters-calculated-deleted].
 
 ### Filling a SQL parameter
 
@@ -82,11 +86,13 @@ switcher][ref-tg-switcher].
 
 You choose which granularities a switcher offers. See [Allowed
 granularities][ref-tg-allowed], and [Granularities the data model no longer
-defines](#granularities-no-longer-defined).
+defines][ref-tg-no-longer-defined].
 
 ### Granularities the data model no longer defines {#granularities-no-longer-defined}
 
-See [Granularities the data model no longer defines][ref-tg-no-longer-defined].
+A switcher keeps a granularity after the data model stops defining it, and
+shows it greyed out. See [Granularities the data model no longer
+defines][ref-tg-no-longer-defined].
 
 ### Charts with a period comparison {#time-granularity-period-comparisons}
 
@@ -126,7 +132,8 @@ You choose which control types viewers can add, and on which fields. See
 
 ### Adding a control on the published dashboard {#adding-a-dynamic-control}
 
-See [Adding a control on the published dashboard][ref-dynamic-controls-adding].
+Viewers add a control with **Add control** on the published dashboard. See
+[Adding a control on the published dashboard][ref-dynamic-controls-adding].
 
 ### Promoting added controls to the dashboard {#promoting-added-controls}
 
@@ -183,11 +190,13 @@ links][ref-control-values-in-links] for the format of each parameter.
 
 Filters on the same field share one `f_` parameter in the link. See [Several filters on
 one field][ref-several-filters-on-one-field], and [Filters on one field in
-different tabs](#filters-on-one-field-in-different-tabs).
+different tabs][ref-filters-in-different-tabs].
 
 ### Filters on one field in different tabs {#filters-on-one-field-in-different-tabs}
 
-See [Filters on one field in different tabs][ref-filters-in-different-tabs].
+A filter placed in a tab keeps its own value, and the link carries the values
+of the tabs on screen. See [Filters on one field in different
+tabs][ref-filters-in-different-tabs].
 
 ## Interaction with charts
 
