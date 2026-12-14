@@ -136,9 +136,11 @@ and map each group to a role in Cube:
 Cube applies the mapping when it creates a user on their first sign-in: the
 user gets the roles of their mapped groups instead of the default role. Later
 sign-ins don't apply it again, so change an existing user's roles in [Admin →
-Users][ref-manage-users]. [SCIM][ref-scim] applies the mapping whenever Entra
-adds a user to a listed group, on top of the user's other roles. Neither
-removes a role when a user leaves a group.
+Users][ref-manage-users]. [SCIM][ref-scim] applies mappings by group display
+name whenever Entra adds a user to a listed group, on top of the user's other
+roles. A mapping by object ID, or by an `sAMAccountName` that differs from the
+display name, never applies through SCIM. Neither removes a role when a user
+leaves a group.
 
 [ref-scim]: /admin/sso/microsoft-entra-id/scim
 [ref-match-ids]: /admin/sso#match-saml-service-provider-identifiers

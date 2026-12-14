@@ -159,9 +159,9 @@ sign-in fails.
 
 | Setting | What it does |
 | --- | --- |
-| **Default role** | The role of users that Cube creates through SAML or SCIM. Defaults to Viewer. If you delete or rename the role you pick, new users get Viewer until you pick another one. With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, SAML sign-in also gives it to existing users who are offered no role. See [Troubleshooting](#sign-in-fails-once-users-choose-a-role). Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
+| **Default role** | The role of users that Cube creates through SAML or SCIM. If you pick none, or delete or rename the one you picked, new users get Viewer. With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, Cube refuses their sign-in instead (see [Troubleshooting](#sign-in-fails-once-users-choose-a-role)), and SAML sign-in also gives the default role to existing users who are offered no role. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
 | **Map roles by group** | Gives users in the identity provider groups you list the roles you map to these groups. SAML sign-in applies it only to users it creates, instead of the default role. If none of the user's groups maps to a role that still exists, Cube gives them the default role. SCIM applies it whenever it adds a user to a listed group, on top of the user's other roles. Neither removes a role when a user leaves a group. See the [Okta][ref-okta-map-roles] and [Microsoft Entra ID][ref-entra-map-roles] guides. |
-| **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. When it's missing, Cube uses Entra's default email claims, then the SAML subject. On a user's first SAML sign-in, Cube links them to the Cube account with this email. With **Auto-provision new users** on, Cube creates that account if it doesn't exist. |
+| **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. When it's missing, Cube uses Entra's default email claims, then the SAML subject. On a user's first SAML sign-in, Cube links them to the Cube user with this email. With **Auto-provision new users** on, Cube creates that user if there's none. |
 | **Display name attribute** | The SAML attribute that holds the user's name. Defaults to `name`. Cube shows the email when the attribute is missing. |
 | **Groups attribute** | The SAML attribute that lists the user's groups, which **Map roles by group** reads. Defaults to `groups`. See [Limitations](#limitations). |
 | **Signature algorithm** | Has no effect. See [Limitations](#limitations). |
@@ -226,9 +226,9 @@ role in use. To switch to another role, sign out and sign in again with SAML.
   />
 </Frame>
 
-When no role is offered, Cube assigns the user the **Default role** and signs
-them in with it. Some cases refuse the sign-in instead: see
-[Troubleshooting](#sign-in-fails-once-users-choose-a-role).
+When no role is offered, Cube assigns the user the saved **Default role** and
+signs them in with it. Some cases refuse the sign-in instead, such as no saved
+**Default role**: see [Troubleshooting](#sign-in-fails-once-users-choose-a-role).
 
 Admins can't sign in with SAML when no role is offered, or when their groups
 map to a role. Keep another sign-in method, such as **Password
@@ -253,8 +253,8 @@ match. Turn it off once SAML sign-in works.
 With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, Cube refuses a
 SAML sign-in when:
 
-- no role is offered and the **Default role** was deleted or renamed, or was
-  never saved with **Apply**, for new users too. Pick a **Default role** and
+- no role is offered, and no **Default role** is saved, or the saved one was
+  deleted or renamed. This refuses new users too. Pick a **Default role** and
   click **Apply** in the **SAML** section;
 - the user is an admin and no role is offered, or their groups map to a role.
   Admins sign in with another method, such as **Password authentication**;
