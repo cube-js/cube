@@ -1581,18 +1581,22 @@ impl SchedulerImpl {
                 .get_active_partitions_by_index_id(index.get_id())
                 .await?
             {
-                if self
-                    .meta_store
-                    .get_chunks_by_partition(p.get_id(), false)
-                    .await?
-                    .iter()
-                    .any(|c| !c.get_row().in_memory())
-                {
+                if self.has_persistent_chunks(p.get_id()).await? {
                     self.schedule_partition_to_compact(&p).await?;
                 }
             }
         }
         Ok(())
+    }
+
+    // Compaction skips in-memory chunks, so scheduling a build for them alone would loop.
+    async fn has_persistent_chunks(&self, partition_id: u64) -> Result<bool, CubeError> {
+        Ok(self
+            .meta_store
+            .get_chunks_by_partition(partition_id, false)
+            .await?
+            .iter()
+            .any(|c| !c.get_row().in_memory()))
     }
 
     async fn reschedule_deferred_build(&self, partition_id: u64) -> Result<(), CubeError> {
@@ -1622,14 +1626,7 @@ impl SchedulerImpl {
         {
             return Ok(());
         }
-        // Compaction skips in-memory chunks, so rescheduling for them alone would loop.
-        if !self
-            .meta_store
-            .get_chunks_by_partition(partition_id, false)
-            .await?
-            .iter()
-            .any(|c| !c.get_row().in_memory())
-        {
+        if !self.has_persistent_chunks(partition_id).await? {
             return Ok(());
         }
         let first_build_pending = !ready && partition.get_row().main_table_row_count() == 0;
