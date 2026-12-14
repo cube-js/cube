@@ -83,10 +83,13 @@ is grayed out, and the **Preferences** page has no time zone picker.
 ## Let users pick their own time zone {#personal-time-zone}
 
 While **Allow personal time zones** is on, each user can pick a time zone on the
-[Preferences](/docs/preferences#time-zone) page. It applies to that user's own work:
-unsaved explorations, workbook reports and Analytics Chat. It also applies when they view a dashboard
-or a saved exploration set to **Viewer time zone**, unless it's embedded. Cube never
-applies the time zone of a user's device on its own. When the device is in another time zone, Cube suggests it.
+[Preferences](/docs/preferences#time-zone) page. It applies to that user's own work in the
+Cube app: unsaved explorations, workbook reports and Analytics Chat. It also applies when
+they view a dashboard or a saved exploration set to **Viewer time zone** in the Cube app.
+Embedded content never uses it (see
+[embedded time zones](/embedding/iframe/time-zones#how-the-zone-is-resolved)). Cube never
+applies the time zone of a user's device on its own. When the device is in another time
+zone, Cube suggests it.
 
 When you turn **Allow personal time zones** off, personal time zones stop applying.
 Unsaved explorations, workbook reports and Analytics Chat then run in the account-wide time zone for
@@ -100,8 +103,8 @@ zone** on the **Editing** tab:
 
 | Choice | Charts and the dashboard's agent use |
 | --- | --- |
-| **Deployment default** | The account-wide time zone, or the deployment's default time zone when there is none. |
-| **Viewer time zone** | Each viewer's personal time zone, so everyone sees their own day. Use it for an operational dashboard. A viewer with no personal time zone gets the account-wide one. An embed uses its [embed time zone](/embedding/iframe/time-zones) instead. |
+| **Deployment default** | The account-wide time zone, or the deployment's default time zone when there is none. An embed uses the [embed default](/embedding/iframe/time-zones#account-wide-default) first. |
+| **Viewer time zone** | Each viewer's personal time zone, so everyone sees their own day. Use it for an operational dashboard. A viewer with no personal time zone gets the account-wide one. In an embed, it works like **Deployment default**. |
 | A named zone, such as `America/New_York` | That zone, for every viewer, even after an admin changes the account-wide time zone. |
 
 <Frame>
@@ -181,8 +184,11 @@ that is set:
 5. The deployment's default time zone.
 
 While user time zones are on, unsaved explorations, workbook reports and Analytics
-Chat use your personal time zone if personal time zones are allowed, then the
-account-wide one, then the deployment's default time zone.
+Chat in the Cube app use your personal time zone if personal time zones are allowed,
+then the account-wide one, then the deployment's default time zone. Embedded Analytics
+Chat and Creator Mode follow the
+[embed order](/embedding/iframe/time-zones#how-the-zone-is-resolved) instead, which
+skips personal time zones.
 
 ## Time zones in APIs {#time-zones-in-apis}
 

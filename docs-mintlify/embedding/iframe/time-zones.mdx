@@ -12,8 +12,8 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 Embedded dashboards, [Analytics Chat](/embedding/iframe/analytics-chat) and
 [Creator Mode](/embedding/iframe/creator-mode) run their queries in a time zone that you
 control. Use this when your customers work in a different time zone from your account.
-Otherwise, "orders today" in an embed covers today in the dashboard's own time zone or
-your account-wide one, not in your customer's.
+If you set nothing for the embed, "orders today" covers today in the dashboard's own time
+zone or your account-wide one, not in your customer's.
 
 You can set a default time zone for every embed, a zone for each viewer, a zone for one
 embed, and switch it from your app at runtime. See [Time zones](/admin/time-zones) for
@@ -124,8 +124,6 @@ ignored, and the next source applies.
 ## Troubleshooting
 
 ### The embed ignores the time zone I pass
-
-Check these causes:
 
 - **User time zones are off.** Turn them on in
   [Admin → Settings](/admin/time-zones#turn-it-on): until then, embeds use none of the
