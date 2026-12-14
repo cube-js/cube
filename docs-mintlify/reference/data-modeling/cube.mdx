@@ -595,8 +595,11 @@ for what the default costs).
 
 A cube that [extends](#extends) another inherits its groups, and a group it
 defines with the same name replaces the inherited one. The inherited groups
-belong to the extending cube: if `orders_eu` extends `orders`, its
-pre-aggregations join `orders_eu.nightly_load`, not `orders.nightly_load`.
+belong to the extending cube: if `orders_eu` extends `orders`, a
+[`refresh_group`](/reference/data-modeling/pre-aggregations#refresh_group) that
+names a group alone, such as `nightly_load`, puts the pre-aggregations of
+`orders_eu` in `orders_eu.nightly_load`. A `refresh_group` of
+`orders.nightly_load` keeps them in the group of `orders`.
 
 `watermark.every` is an optional [interval](#interval) that sets how often the
 `watermark` query runs; a cron string and `timezone` aren't accepted. Without
