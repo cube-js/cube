@@ -5594,6 +5594,7 @@ struct JobArrival<'a, 'c> {
 
 #[derive(Clone, Copy)]
 enum TableOrder {
+    Dropped,
     Streaming,
     NotReadySince(DateTime<Utc>),
     Regular,
@@ -5630,6 +5631,7 @@ impl<'a, 'c> JobArrival<'a, 'c> {
             // Sorts first so it fails fast, though still behind older streaming jobs.
             JobTable::Dropped => Arrival::Plain(DateTime::<Utc>::MIN_UTC),
             JobTable::Table(table_id) => match self.table_order(table_id)? {
+                TableOrder::Dropped => Arrival::Plain(DateTime::<Utc>::MIN_UTC),
                 TableOrder::Streaming => Arrival::Streaming(enqueued),
                 TableOrder::NotReadySince(created) => {
                     Arrival::Plain(created.max(enqueued - self.max_table_boost))
@@ -5683,11 +5685,12 @@ impl<'a, 'c> JobArrival<'a, 'c> {
         }
         let table = TableRocksTable::new(self.db_ref.clone()).get_row(table_id)?;
         let order = match table.as_ref().map(|t| t.get_row()) {
+            None => TableOrder::Dropped,
             Some(t) if t.is_streaming() => TableOrder::Streaming,
             Some(t) if !t.is_ready() => t
                 .created_at()
                 .map_or(TableOrder::Regular, TableOrder::NotReadySince),
-            _ => TableOrder::Regular,
+            Some(_) => TableOrder::Regular,
         };
         self.tables.insert(table_id, order);
         Ok(order)
@@ -8423,6 +8426,8 @@ mod tests {
                 .await?[0]
                 .get_id();
             for (key, name) in [
+                // Its table is gone, as after a table drop.
+                (RowKey::Table(TableId::Tables, 999), "dropped_table"),
                 (RowKey::Table(TableId::Tables, second.get_id()), "second"),
                 (RowKey::Table(TableId::Tables, ready.get_id()), "ready"),
                 (RowKey::Table(TableId::Partitions, first_partition), "first"),
@@ -8452,6 +8457,7 @@ mod tests {
             picked_job_order("start_processing_job_order_by_job_id", false, 600).await?,
             vec![
                 "wal_before",
+                "dropped_table",
                 "second",
                 "ready",
                 "first",
@@ -8460,11 +8466,12 @@ mod tests {
                 "dropped"
             ]
         );
-        // Not-ready tables run in creation order; nothing enqueued after the streaming job,
-        // not even the dropped table's job, goes before it.
+        // A dropped table's job goes first and not-ready tables run in creation order; nothing
+        // enqueued after the streaming job, not even a dropped partition's job, goes before it.
         assert_eq!(
             picked_job_order("start_processing_job_order_by_table", true, 600).await?,
             vec![
+                "dropped_table",
                 "wal_before",
                 "first",
                 "second",
@@ -8478,6 +8485,7 @@ mod tests {
         assert_eq!(
             picked_job_order("start_processing_job_order_by_table_no_boost", true, 0).await?,
             vec![
+                "dropped_table",
                 "wal_before",
                 "second",
                 "ready",
