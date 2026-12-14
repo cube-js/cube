@@ -129,6 +129,7 @@ const SUB_QUERY_OPTIONS = Symbol('subQueryOptions');
 export type SubQueryMemberAccesses = {
   dimension: string;
   accesses: { name: string; viaView: boolean }[];
+  // Sub-query dimensions computed inside this one's sub-query: a restriction on any of them affects it too
   nested: string[];
 };
 
@@ -4256,8 +4257,6 @@ export class BaseQuery {
    * The members read by the sub-query of each `sub_query` dimension the query
    * reaches, nested ones included. The sub-query reads them apart from the
    * query, so access policies are applied to each sub-query on its own.
-   * `nested` lists the sub-query dimensions computed inside the dimension's own
-   * sub-query, which a restriction on any of them affects as well.
    */
   public collectSubQueryMemberAccesses(): SubQueryMemberAccesses[] {
     return this.subQueryMemberAccesses(this.collectAllMemberAccesses(), false, []);
