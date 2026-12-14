@@ -4,7 +4,6 @@ import {
   AccessPolicyDefinition,
   BaseQuery,
   BaseQueryOptions,
-  CanUsePreAggregationFn,
   compile,
   Compilers,
   createQuery,
@@ -1712,7 +1711,15 @@ export class CompilerApi {
     };
   }
 
-  public canUsePreAggregationForTransformedQuery(transformedQuery: TransformedQuery, refs: PreAggregationReferences | null = null): CanUsePreAggregationFn {
-    return PreAggregations.canUsePreAggregationForTransformedQueryFn(transformedQuery, refs);
+  /**
+   * Whether a rollup with `references` can serve `transformedQuery`. The Rollup Designer
+   * sends both as JSON and leaves out the references only `rollupJoin` and `rollupLambda` have.
+   */
+  public canUsePreAggregationForTransformedQuery(
+    transformedQuery: TransformedQuery,
+    references: Omit<PreAggregationReferences, 'rollups' | 'rollupsReferences'> & Partial<PreAggregationReferences>,
+  ): boolean {
+    const canUse = PreAggregations.canUsePreAggregationForTransformedQueryFn(transformedQuery);
+    return canUse({ rollups: [], rollupsReferences: [], ...references }).canUse;
   }
 }

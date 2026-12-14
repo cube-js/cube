@@ -787,7 +787,7 @@ export class PreAggregations {
         R.uniq,
       )(measures);
 
-    function allValuesEq1(map: Map<string, number> | Set<string> | null) {
+    function allValuesEq1(map: Map<string, number> | null) {
       if (!map) {
         return false;
       }
@@ -830,13 +830,14 @@ export class PreAggregations {
     const granularityHierarchies = query.granularityHierarchies();
     const hasMultipliedMeasures = query.fullKeyQueryAggregateMeasures({ hasMultipliedForPreAggregation: true }).multipliedMeasures.length > 0;
 
-    let filterDimensionsSingleValueEqual: Map<string, number> | Set<string> | null = this.collectFilterDimensionsWithSingleValueEqual(
+    const singleValueEqualCounts: Map<string, number> | null = this.collectFilterDimensionsWithSingleValueEqual(
       query.filters,
       dimensionsList.concat(segmentsList).reduce((map, d) => map.set(d, 1), new Map()),
     );
 
-    filterDimensionsSingleValueEqual =
-      allValuesEq1(filterDimensionsSingleValueEqual) ? new Set(filterDimensionsSingleValueEqual?.keys()) : null;
+    // An array, not a Set: the API returns the transformed query as JSON, and the Rollup Designer sends it back
+    const filterDimensionsSingleValueEqual: string[] | null =
+      singleValueEqualCounts && allValuesEq1(singleValueEqualCounts) ? [...singleValueEqualCounts.keys()] : null;
 
     return {
       sortedDimensions,
@@ -947,14 +948,10 @@ export class PreAggregations {
       ) || []
     );
 
-    const filterDimensionsSingleValueEqual: Set<string> =
-      transformedQuery.filterDimensionsSingleValueEqual && (transformedQuery.filterDimensionsSingleValueEqual instanceof Set
-        ? transformedQuery.filterDimensionsSingleValueEqual
-        : new Set(
-          Object.keys(
-            transformedQuery.filterDimensionsSingleValueEqual || {},
-          )
-        ));
+    const singleValueEqual = transformedQuery.filterDimensionsSingleValueEqual;
+    const filterDimensionsSingleValueEqual: Set<string> | null = Array.isArray(singleValueEqual) || singleValueEqual instanceof Set
+      ? new Set(singleValueEqual)
+      : null;
 
     const backAlias = (references: ([string, string | undefined] | string)[]) => references.map(r => (
       Array.isArray(r) ?
