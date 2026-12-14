@@ -291,7 +291,7 @@ The first message of a conversation emits `submitted`, then `completed` or
 | `query` | `string` | The message the viewer sent. |
 | `status` | `"submitted" \| "completed" \| "error"` | `submitted` when the viewer sends a message. `completed` when Cube has created the conversation for the first message: it doesn't wait for the agent's answer. `error` when Cube couldn't create it. |
 | `chatId` | `string` _(optional)_ | The conversation's ID. Present on `completed` and on each later message's `submitted`. On the `chat` surface, use it to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
-| `agentId` | `string` _(optional)_ | The agent the first message went to, when the surface set one. |
+| `agentId` | `string` _(optional)_ | The agent the first message went to: the one selected in the chat's agent picker. For the agent a new chat starts on, see [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto). Present on the first message's events. |
 
 ```json
 {
