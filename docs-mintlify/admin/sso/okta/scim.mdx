@@ -56,7 +56,8 @@ permissions, so provisioning works only while you're an active admin.
 1. Go to **Admin → API keys** and click **Create API key**.
 2. Enter a **Name** that says what uses the key, such as `okta-scim`.
 3. Leave **Deployments** and **Endpoints** on **All**. SCIM rejects a key
-   that is limited to specific deployments.
+   that is limited to specific deployments, or to specific endpoints that
+   leave out the SCIM ones.
 4. Click **Create**, then copy the key. Cube shows it only once.
 
 <Frame>
@@ -216,6 +217,8 @@ The error message names the cause:
 - SCIM provisioning or SAML is off in **Admin → Settings**. Turn them on.
 - The API key is limited to specific deployments. Create a key with **All**
   deployments.
+- The API key is limited to specific endpoints that leave out the SCIM ones.
+  Create a key with **All** endpoints.
 - The key's owner isn't an admin, or was deactivated. Create a key as an admin.
 - SCIM isn't turned on for your account. Contact the [Cube support
   team][ref-support].
