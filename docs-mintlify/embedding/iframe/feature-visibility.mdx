@@ -76,7 +76,9 @@ body: JSON.stringify({
 
 Each switch takes `true` or `false` for every embed opened with the session. Any
 other value fails the request, except `null`, which counts as omitted. Omit a key
-to keep the default: the account setting where one exists, and otherwise the default in the
+to keep its default. For `timezone`, that's the next step in [How the zone is
+resolved](/embedding/iframe/time-zones#how-the-zone-is-resolved). For the other
+keys, it's the account setting where one exists, and otherwise the default in the
 tables below. `locale` and `timezone` take a string. A string Cube can't use is
 ignored, as if you had omitted it, and the session still starts.
 
@@ -177,16 +179,14 @@ parameter, so a typo never grants something you didn't ask for:
 
 ## What hiding does and doesn't do {#what-hiding-does-and-does-not-do}
 
-Most switches only remove an entry point from the UI. Keep in mind:
+Most switches only remove an entry point from the UI. The exceptions and limits:
 
-- **Permissions still apply.** No switch grants more than the session may do.
-  `showDashboardEditButton` can't give edit rights, `showWorkbookShare: true`
-  can't share content the user may not share, and
-  `allowChatWorkspaceAuthoring: true` grants no authoring the user's role
-  withholds.
-- **Two session settings are enforced on the server.** `allowAi: false` stops
-  the session from getting AI credentials. `allowChatWorkspaceAuthoring: false`
-  changes the tools and instructions the agent gets.
+- **Permissions still apply.** No switch grants more than the user's role
+  allows. Downloads are the exception: embeds ignore the **Download data** role
+  action (see below).
+- **Two session settings are enforced on the server.** With `allowAi: false`,
+  the session can't get AI credentials. With `allowChatWorkspaceAuthoring: false`,
+  the agent can't save content, even if the viewer asks it to.
 - **Chart widget CSVs are built in the browser** from data the widget already
   loaded. So `allowExport` decides whether the download is offered, not whether
   the viewer's browser has the rows: don't rely on it to keep data from the

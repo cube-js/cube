@@ -61,7 +61,7 @@ full request and response schemas.
 | `securityContext` | object | No | Security context for the user's Cube queries. It's saved on the user: an object replaces the saved one, `{}` clears it, and omitting the field keeps it. |
 | `settings` | object | No | Overrides for what the user can see and do in every embed opened with this session. See [Session settings](#session-settings). |
 | `branchName` | string | No | Deployment branch this session queries. Omit it to query production. See [Branch selection](#branch-selection). |
-| `embedTheme` | object | No | Appearance of the embedded app for this session. Each call sets it anew, so a session without it uses the default theme. See [App customization][ref-app-customization]. |
+| `embedTheme` | object | No | Colors of the AI chat. Cube keeps them for the user until the next Generate Session call for that user. A call without `embedTheme` resets them to the defaults. See [Set AI chat colors for a user][ref-app-customization]. |
 
 <Info>
 
