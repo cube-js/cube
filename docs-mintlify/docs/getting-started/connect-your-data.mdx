@@ -52,8 +52,10 @@ off:
 - While the account has no finished deployment, drafts are under **Draft
   deployments** on the **Get started with Cube** page. To remove one, hover
   over it, click **Delete draft**, and confirm.
-- Once the account has a finished deployment, admins find drafts on the
-  [**Deployments** page][ref-deployments-page], with a **DRAFT** tag.
+- Once the account has a finished deployment, the deployment switcher doesn't
+  list drafts. Admins find them on the [**Deployments**
+  page][ref-deployments-page], with a **DRAFT** tag. Other roles ask an admin to
+  open the draft from there.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6945073f-2c12-481b-aaaf-3a5aa998d61c/-/format/auto/-/quality/smart/get-started-drafts-light.png" alt="Draft deployments list on the Get started with Cube page, with the Delete draft button on a draft" />
@@ -75,8 +77,7 @@ deployment][ref-create-deployment] for the naming rules and the regions. Click
 
 On the **Set up Cube project** step, click **Create**. Cube creates an empty
 starter project, so that the deployment can start before you have a data model.
-You replace it with your own model in the next steps. The import options on this step are for an existing Cube Core
-project.
+You replace it with your own model in the next steps.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-light.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
@@ -190,11 +191,6 @@ After **Generate**, Cube deploys the starter project. Once the deployment is
 up, an AI agent builds the data model from the tables you picked. The first
 build can take several minutes.
 
-You don't have to wait on the page. The agent starts its work only while the
-page is open, and then keeps working after you leave. Admins can leave with
-**Deployments** at the bottom of the page. Until the onboarding ends, opening
-the deployment brings you back to it.
-
 {/* TODO: screenshot — spinning-up screen with the loading animation and the While you wait, learn what you can do with Cube video */}
 
 First, Cube asks what brings you to Cube: **Embedded analytics**, to add
@@ -211,6 +207,12 @@ In the onboarding chat, the agent reads the tables, writes cubes and views for
 them, checks the model with test queries, and builds a few reports and a
 dashboard from it. If a step fails and the agent stops, click **Retry** to
 have it finish.
+
+Keep the page open until the agent is at work in the onboarding chat: it
+starts only from this page, after you answer or skip the question above. Then
+you can leave, and the agent keeps working. Admins can leave with
+**Deployments** at the bottom of the page. Until the onboarding ends, opening
+the deployment brings you back to it.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/24128448-60c9-45f6-99af-232046701929/-/format/auto/-/quality/smart/onboarding-chat-light.png" alt="Onboarding chat with the agent building the model, and the Deployments and Skip buttons at the bottom" />
