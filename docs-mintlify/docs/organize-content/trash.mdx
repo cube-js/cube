@@ -18,7 +18,8 @@ its subfolders to the Trash, but deletes the folders themselves permanently.
 Explorations don't go to the Trash: deleting one, on its own or in a folder, is
 permanent. Workbooks and dashboards deleted in [Creator Mode](#creator-mode)
 don't go to the Trash either. The [Cube CLI and the Platform
-API](#deleting-with-the-cli-or-the-api) delete workbooks permanently. Cube also
+API](#deleting-with-the-cli-or-the-api) delete workbooks permanently unless you
+pass `trash=true`. Cube also
 deletes [empty workbooks][ref-empty-workbooks] permanently, a day after anyone
 last opened them.
 
@@ -159,11 +160,12 @@ unpublishing a dashboard there is permanent, after a confirmation.
 ## Deleting with the CLI or the API
 
 In the [Cube CLI][ref-cli] and the [Platform API][ref-platform-api], deleting a
-workbook deletes it permanently, with its dashboard. Neither can list the
-Trash or restore an item: use the Trash page for that.
+workbook deletes it permanently, with its dashboard, unless you pass
+`trash=true`. Neither can list the Trash or restore an item: use the Trash page
+for that.
 
-To move a workbook to the Trash, pass `trash=true`. `cube workbooks delete` has
-no Trash option, so send the request with [`cube api`][ref-cli-api]:
+To move a workbook to the Trash, send the request with [`cube
+api`][ref-cli-api], since `cube workbooks delete` has no Trash option:
 
 <Tabs>
   <Tab title="CLI">
@@ -177,7 +179,9 @@ cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID -q trash
 
 Pass `trash=true` to [Delete a workbook][ref-api-delete-workbook]. To move
 several workbooks at once, pass `"trash": true` in the body of [Delete
-workspace items in bulk][ref-bulk-delete].
+workspace items in bulk][ref-bulk-delete]. A folder in that request is deleted
+permanently, and its contents move to the workspace root, not to the Trash. See
+[Working with several items][ref-folders-several].
 
   </Tab>
 </Tabs>
@@ -204,9 +208,10 @@ permanently, with its schedules and alerts. It has no `trash` option. Requests
 made with an [embed session][ref-embed-session] always delete permanently, even
 with `trash`.
 
-Workbook and dashboard listings leave out the items in the Trash. On a workbook
-or a dashboard, `trashedAt` and `trashedById` say when and by whom it was moved
-to the Trash.
+Listings such as [Get workbooks][ref-api-get-workbooks] leave out the items in
+the Trash. On a workbook from [Get workbook][ref-api-get-workbook], or on a
+dashboard, `trashedAt` and `trashedById` say when and by whom it was moved to
+the Trash.
 
 ## Limitations
 
@@ -233,6 +238,8 @@ to the Trash.
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-api-delete-workbook]: /api-reference/workbooks/delete-a-workbook
+[ref-api-get-workbooks]: /api-reference/workbooks/get-workbooks
+[ref-api-get-workbook]: /api-reference/workbooks/get-workbook
 [ref-api-unpublish]: /api-reference/workbook-dashboards/unpublish-a-workbooks-dashboard
 [ref-bulk-delete]: /api-reference/workspace/delete-workspace-items-in-bulk
 [ref-embed-session]: /reference/embed-apis/generate-session
