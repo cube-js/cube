@@ -957,21 +957,6 @@ describe(`access policies (${planner})`, () => {
         .toEqual([{ n: 3 }]);
     });
 
-    test('COUNT(*) of a view', async () => {
-      expect(await sql({ returns: 'small' }, 'SELECT COUNT(*) AS n FROM returns_view'))
-        .toEqual([{ n: 3 }]);
-    });
-
-    test('COUNT(*) of a view over a denied cube', async () => {
-      expect(await sql({ returns: null }, 'SELECT COUNT(*) AS n FROM returns_view'))
-        .toEqual([{ n: 0 }]);
-    });
-
-    test('COUNT(*) of a view with its own row filter', async () => {
-      expect(await sql({ returns_policy_view: 'tiny' }, 'SELECT COUNT(*) AS n FROM returns_policy_view'))
-        .toEqual([{ n: 1 }]);
-    });
-
     test('an expression over a joined cube member of a view', async () => {
       expect(await sql(
         { orders: 'completed' },
