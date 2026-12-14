@@ -2122,16 +2122,17 @@ touched when:
 
 - it is rebuilt;
 - a refresh worker checks its freshness;
-- a refresh worker renews touches, at most once per quarter of
-  `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. It renews the table of each pre-aggregation
-  in the data model, including `scheduled_refresh: false` ones.
-  For a partitioned pre-aggregation, it renews the table of each built
-  partition in the build range. It covers only the security contexts and time
-  zones it refreshes;
+- a refresh worker's touch pass reaches it (see below);
 - a [build job][ref-rest-jobs] with `"force": false` finds it current;
 - an instance that builds pre-aggregations, such as one with
   [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](#cubejs_pre_aggregations_builder) set to
   `true`, queries it.
+
+A refresh worker runs a touch pass at most once per quarter of
+`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. It touches the table of each pre-aggregation in the data model,
+`scheduled_refresh: false` ones included. For a partitioned pre-aggregation, it
+touches each built partition in the build range. It covers only the security
+contexts and time zones it refreshes.
 
 A query on an instance that only reads pre-aggregations, the default for API
 instances (see [`externalRefresh`][ref-config-orchestrator-options]), doesn't
