@@ -763,9 +763,9 @@ export class CompilerApi {
         delete memberMaskFiltersMap[dimension];
       }
     }
+
     // A sub-query computed inside another one isn't masked there, so the mask
     // is carried up to every dimension whose sub-query contains it
-
     for (const { dimension, nested } of subQueryAccesses) {
       if (nested.some(d => maskedMembersSet.has(d))) {
         maskedMembersSet.add(dimension);
