@@ -933,8 +933,9 @@ export class PreAggregations {
 
       return results;
     };
-    // As the snapshot check falls back to: the newest table with no build record, as a table exists,
-    // with the group's values recorded, from the moment its build starts and stays if it fails
+    // The table `PreAggregationLoader.dryRunResult` picks as `latestBuilt`: the newest of the
+    // structure with no build record. A table, with the group's values recorded, exists from the
+    // moment its build starts, and stays when the build fails.
     const newestTables = await inBatches(partitions, async ({ structureVersion, versionEntries }) => {
       const entries = R.sortBy(
         entry => -entry.last_updated_at,

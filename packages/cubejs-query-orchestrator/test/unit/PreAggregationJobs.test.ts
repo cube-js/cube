@@ -560,14 +560,14 @@ describe('pre-aggregation build jobs', () => {
     });
 
     describe('a refresh worker\'s pass', () => {
-      const refresh = async (requestId: string): Promise<string> => {
+      const refresh = async (requestId: string, scheduledRefresh = true): Promise<string> => {
         for (let i = 0; i < 100; i++) {
           try {
             // A refresh worker's query for the pre-aggregation, as `RefreshScheduler` posts it
             const { usedPreAggregations } = await orchestrator.fetchQuery({
               ...jobQuery(requestId, { force: false }),
               isJob: false,
-              scheduledRefresh: true,
+              scheduledRefresh,
               cacheMode: 'must-revalidate',
             });
 
@@ -598,6 +598,26 @@ describe('pre-aggregation build jobs', () => {
         expect(await orchestrator.getPreAggregations().getPreAggregationBuildStatus(rebuilt)).toBeNull();
         // And the next pass leaves it
         expect(await refresh('refresh after the rebuild')).toEqual(rebuilt);
+      });
+
+      test('builds again a table whose build failed', async () => {
+        const built = await buildAndWait('build before it fails');
+        await orchestrator.getPreAggregations().setPreAggregationBuildStatus(built, { status: 'failure', error: 'killed' });
+        mockDriver.now += 10000;
+        externalMockDriver.now += 10000;
+
+        expect(await refresh('refresh after a failed build')).not.toEqual(built);
+      });
+
+      test('a query outside the refresh worker reads the table and builds nothing', async () => {
+        const built = await buildAndWait('build before a query reads it');
+        await orchestrator.getPreAggregations().setPreAggregationBuildStatus(built, { status: 'failure', error: 'killed' });
+        mockDriver.now += 10000;
+        externalMockDriver.now += 10000;
+
+        expect(await refresh('query after a failed build', false)).toEqual(built);
+        await delay(200);
+        expect(externalMockDriver.tables).toEqual([built]);
       });
 
       test('leaves a table whose build is still running', async () => {

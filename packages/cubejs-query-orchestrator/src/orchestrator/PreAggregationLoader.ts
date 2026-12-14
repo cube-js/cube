@@ -123,7 +123,6 @@ export class PreAggregationLoader {
 
   protected readonly buildsJobTarget: boolean;
 
-  /** Builds its target again when the target's table holds a failed or abandoned build */
   protected readonly rebuildsFailedTarget: boolean;
 
   private readonly waitForRenew: boolean;
