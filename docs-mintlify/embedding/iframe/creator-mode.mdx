@@ -248,7 +248,8 @@ Embed users in Creator Mode can share the workbooks, explorations, dashboards, a
 
 Embed users work in Creator Mode much as in the full Cube app, with the same
 permissions. The actions each user sees depend on their access to an item:
-**Can view**, **Can edit** or **Full access**.
+**Can view**, **Can edit** or **Full access**. Creator Mode has no Trash:
+deleting a workbook, from its row or from its actions menu, can't be undone.
 
 The workspace home lists the user's workbooks and folders, and the items shared
 with them. Users can find an item with **Search**, start a workbook with
@@ -259,15 +260,15 @@ folder shared from your main workspace, they can't create folders.
 
 Each workbook row offers:
 
-- **Duplicate**, to any user who can see the workbook. A copy of a workbook
-  shared from your main workspace is made from its published dashboard, so
-  only workbooks with a published dashboard offer it.
+- **Duplicate**, to any user who can see the workbook. Among workbooks shared
+  from your main workspace, only those with a published dashboard offer it,
+  because the copy is made from that dashboard.
 - **Rename**, with **Can edit** or **Full access**.
 - **Share** and **Delete**, with **Full access**.
 
-Folder rows offer **Share**, **Rename** and **Delete**, with the same
-permissions as in the full Cube app. Deleting a folder moves everything in it to
-the workspace root. Folders shared from your main workspace offer none of these.
+Folder rows offer **Share**, **Rename** and **Delete**. Deleting a folder moves
+everything in it to the workspace root. Folders shared from your main workspace
+offer none of these.
 
 In a workbook's header, the **Workbook** and **Builder** switch moves between
 the workbook's reports and its dashboard builder. With **Can edit** or **Full
@@ -280,10 +281,10 @@ Click the workbook's name, or the chevron next to it, to open its actions menu:
 - **Rename**, with **Can edit** or **Full access**, and **Duplicate**.
 - **View all** goes back to the workspace home, and **Create workbook** starts a
   new one.
-- **Unpublish dashboard** takes the published dashboard down. The workbook and
-  its draft stay, so it can be published again. **Delete workbook** deletes
-  the workbook. Both need **Full access**. Creator Mode has no Trash, so
-  neither can be undone, and each asks users to confirm first.
+- **Unpublish dashboard** takes the published dashboard down: its link stops
+  working, and its comments, reviews and schedules are deleted. The workbook
+  and its draft stay, so it can be published again. **Delete workbook**
+  deletes the workbook. Both need **Full access**.
 
 {/* TODO: screenshot — Creator Mode workbook header with the workbook actions menu open, showing Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook */}
 
