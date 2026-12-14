@@ -37,8 +37,8 @@ Cube files that you review and commit like any other change.
   API key or [login](/reference/cli#log-in) that the CLI and the API use. In CI, log the CLI in
   with an [API key](/admin/account-billing/api-keys).
 - To import in the IDE, access to [development mode](/docs/data-modeling/dev-mode).
-- To export [Jinja-templated](#jinja-templates) files, **Access SQL Runner** (`SqlRunnerRead`)
-  access too. Without it, the export skips them with a warning.
+- To export [Jinja-templated](#jinja-templates) files, the **Query data sources with SQL**
+  (`SqlRunnerRead`) permission too. Without it, the export skips them with a warning.
 
 ## Export a data model {#export}
 
@@ -321,8 +321,8 @@ An export of the deployed data model renders its
 defines macros is left out. The export skips templated files with a warning unless all of these are
 true:
 
-- You have **Access SQL Runner** (`SqlRunnerRead`)
-  [access](/admin/users-and-permissions/custom-roles) to the deployment.
+- You have the **Query data sources with SQL** (`SqlRunnerRead`)
+  [permission](/admin/users-and-permissions/custom-roles) on the deployment.
 - The deployment runs Cube v1.3.11 or later.
 - The export reads the deployed build, not uploaded files such as the CLI's `--from-dir`.
 - The request doesn't come from an embedded analytics session.

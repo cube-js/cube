@@ -116,7 +116,7 @@ In the [dashboard builder][ref-workbooks], **Inspect** is in the chart's gear me
 Under its title, the dialog lists the filters that reach the chart. The **Query** tab shows the query as **Semantic SQL** and **Generated SQL**, as in a workbook's [SQL panel][ref-inspecting-queries]:
 
 - **Semantic SQL** is shown to everyone who gets **Inspect**.
-- **Generated SQL** is shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission.
+- **Generated SQL** is shown only to roles with the [**Query data sources with SQL**][ref-custom-roles-actions] permission.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0ce7511d-0874-4514-8c65-06dd20027c38/-/format/auto/-/quality/smart/inspect-dialog-query-light.png" alt="Inspect dialog of a chart with the Users State is us-tx filter under the title, the Query and Lineage tabs, and the Semantic SQL and Generated SQL tabs" />
@@ -127,7 +127,7 @@ When a chart's query fails on a published dashboard, **Inspect** also appears as
 
 {/* TODO: screenshot — chart on a published dashboard with a failed query, its error and the Inspect button next to it */}
 
-For a chart built on [source SQL][ref-source-sql], the dialog shows the SQL as written, and only to roles with **Access SQL Runner**. Other roles get no **Inspect** on such a chart. Dashboard filters don't apply to source SQL, so the dialog lists none, and it has no **Lineage** tab.
+For a chart built on [source SQL][ref-source-sql], the dialog shows the SQL as written, and only to roles with the **Query data sources with SQL** permission. Other roles get no **Inspect** on such a chart. Dashboard filters don't apply to source SQL, so the dialog lists none, and it has no **Lineage** tab.
 
 **Inspect** isn't available on Python charts, on [embedded][ref-embedding] dashboards, in printed or PDF dashboards, or in a dashboard's version history. In a workbook, the tab's [options menu][ref-inspecting-queries] has **Inspect** too, for a tab with a semantic query.
 
@@ -161,7 +161,7 @@ When a [pre-aggregation][ref-pre-aggregations] served the query, **Source tables
 
 - **Open in the data model** on a view or a cube opens its file in the Semantic Model IDE: on your branch in [development mode][ref-dev-mode], otherwise on the main branch. Only roles with the **View data model**, **Edit data model** or **Edit data model on dev branches** [permission][ref-custom-roles-actions] get this button.
 - **Query table** on a source table opens it in [Explore][ref-explore] with a new [source SQL][ref-source-sql] query on that table.
-- Source tables and data sources are shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission. Other roles see the number of tables instead.
+- Source tables and data sources are shown only to roles with the [**Query data sources with SQL**][ref-custom-roles-actions] permission. Other roles see the number of tables instead.
 - A field that the data model no longer has shows a warning that opens the [Content Validator][ref-content-validator].
 
 ## Rename or hide a chart's title {#title}

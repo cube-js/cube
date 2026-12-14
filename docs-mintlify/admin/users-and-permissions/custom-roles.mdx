@@ -269,7 +269,7 @@ adds later, or check the actions you need:
 | Data model  | View data model                     | Read data model files and dev branches.                                                                                                                                   |
 | Data model  | Edit data model                     | Edit the data model on any branch, including the main branch: commit and merge to main, force-sync main, and start dev mode against main.                                  |
 | Data model  | Edit data model on dev branches     | Edit the data model only on branches other than main. Every write to the main branch, merging included, is refused.                                                       |
-| Data model  | Access SQL Runner                   | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks and the dashboard widgets based on them, the agent's SQL queries against data sources, and the SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in workbooks, in chat and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. |
+| Data model  | Query data sources with SQL         | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks and the dashboard widgets based on them, the agent's SQL queries against data sources, and the SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in workbooks, in chat and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. |
 | AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE and dashboards.                                                                                                       |
 | AI          | Create scheduled tasks              | Has no effect: scheduled tasks can't be created. Grant **Create automations** for recurring work. |
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
@@ -654,7 +654,7 @@ See [Base role](#base-role) for what each tier licenses.
 | `SchemaRead`              | View data model                                             |
 | `SchemaUpdate`            | Edit data model                                             |
 | `SchemaUpdateDevBranches` | Edit data model on dev branches                             |
-| `SqlRunnerRead`           | Access SQL Runner                                           |
+| `SqlRunnerRead`           | Query data sources with SQL                                 |
 | `DeploymentAgentRead`     | Access AI agents                                            |
 | `ScheduledTasksCreate`    | Create scheduled tasks                                      |
 | `ScheduledTasksRead`      | View all scheduled tasks                                    |

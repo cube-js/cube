@@ -30,7 +30,7 @@ The SQL panel has two tabs:
 - **Generated SQL** — the SQL that Cube compiles from it and runs in your data
   sources, in Cube Store or in its own post-processing; see [Where each part
   runs](#where-each-part-runs). In a workbook, the tab shows only to users with
-  the [**Access SQL Runner**][ref-custom-roles-deployment] permission.
+  the [**Query data sources with SQL**][ref-custom-roles-deployment] permission.
   Playground can show it without the permission, and in embedded apps it
   follows the [**Show generated SQL**][ref-creator-mode-sql] setting instead.
 
@@ -74,7 +74,7 @@ Cube's post-processing. The **Generated SQL** tab shows where each part runs.
 - On Cube versions that don't report where a pushed-down query runs, that part
   is gray and listed as **Unknown data source**. When Cube can't name any place,
   there's no legend.
-- A data source shows its logo only to users with the **Access SQL Runner**
+- A data source shows its logo only to users with the **Query data sources with SQL**
   permission. Elsewhere, it shows a generic database icon.
 
 **Copy** keeps a comment line before each part that names its place, such as
