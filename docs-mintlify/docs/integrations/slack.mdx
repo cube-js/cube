@@ -39,18 +39,24 @@ workspace, even when several accounts connect it. At first, it's the account
 that connected the workspace first. You can see on the **Connected workspace**
 card whether your account answers them. To move direct messages to your
 account, an admin clicks **Answer direct messages here** on the card. From then
-on, your account's agent answers them, and the other account stops.
+on, your account's agent answers them instead of the account that answered
+before.
+
+{/* TODO: screenshot — Connected workspace card in a workspace another Cube account answers, with Answer direct messages here and the Connected menu open on Disconnect */}
 
 Each account connects the workspace from its own **Admin → Integrations**
 page, with its own deployment and agent. Each account's automations, dashboard
 deliveries and alerts post to Slack as usual.
 
-To disconnect, an admin opens the **Connected** menu on the card, selects
-**Disconnect** followed by the workspace name, and confirms. Cube removes only
-your account's Slack settings:
+### Disconnect Slack
 
-- If your account answered direct messages, the remaining account that
-  connected the workspace earliest takes over.
+To disconnect, an admin opens the **Connected** menu on the **Connected
+workspace** card, selects the **Disconnect** item that names your workspace,
+and clicks **Yes, disconnect**. Cube removes only your account's Slack
+settings:
+
+- If your account answered direct messages for a shared workspace, the
+  remaining account that connected it earliest takes over.
 - When the last account disconnects, the Cube app leaves the workspace.
 
 If someone removes the Cube app in Slack itself, every Cube account loses its
@@ -69,9 +75,9 @@ Once Slack is connected, these post through the Cube app:
 - A failing automation can notify Slack channels, and people by **Slack DM**.
   See [Get notified when it fails](/docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails).
 - Existing [dashboard deliveries and alerts][ref-dashboard-deliveries] and
-  [scheduled tasks][ref-scheduled-tasks] keep posting to their saved channels,
-  and [report deliveries][ref-report-deliveries] post their failure
-  notifications there.
+  [scheduled tasks][ref-scheduled-tasks] keep posting to their saved channels.
+- Existing [report deliveries][ref-report-deliveries] post to their saved Slack
+  channel when they fail and when they work again.
 
 ### Post to a private channel
 
@@ -81,8 +87,9 @@ A private channel gets posts only while the app is a member, so invite it: type
 
 ## Ask the agent in Slack {#slack-agent}
 
-Anyone in your Slack workspace who is also a Cube user can ask the
-[agent][ref-analytics-chat] about your data without leaving Slack:
+Anyone in your Slack workspace with a user in the Cube account that answers
+direct messages can ask the [agent][ref-analytics-chat] about your data (see
+[User matching](#user-matching)):
 
 1. Send a direct message to the Cube app.
 2. The agent answers in a thread on your message. When a chart helps, the
@@ -127,9 +134,8 @@ has explicitly asked for them.
 
 - The agent answers only direct messages to the Cube app. Mentioning the app
   in a channel gets no answer.
-- All direct messages in a Slack workspace go to one agent, even when several
-  Cube accounts share the workspace, so you can't route different people to
-  different agents.
+- All direct messages in a Slack workspace go to one agent, so you can't route
+  different people to different agents.
 - Messages you send in Cube to a chat started in Slack don't appear in the
   Slack thread.
 
