@@ -89,7 +89,7 @@ export async function getCubeCredentials(userId) {
     body: { sessionId },
   });
 
-  const auth = `Embed-Token ${embedToken}`;
+  const auth = `Bearer ${embedToken}`;
   const { deploymentUrl } = await cube(`/api/v1/deployments/${DEPLOYMENT_ID}`, { auth });
   const { cubeApiToken } = await cube(`/api/v1/deployments/${DEPLOYMENT_ID}/token`, {
     auth,
@@ -200,19 +200,45 @@ height.
 To let users pick what to query, list the views and their members from
 `useDataAssetsContext()`, and pass the user's picks to
 `updateLogicalQueryAndRunQuery()` from `useReportContext()`. The SDK writes the
-Semantic SQL into the report and runs it:
+Semantic SQL into the report and runs it. Call it from an event handler, such
+as a button's `onClick`, not while the component renders:
 
 ```jsx
-const { semanticViews } = useDataAssetsContext();
-const { updateLogicalQueryAndRunQuery } = useReportContext();
+import { useDataAssetsContext, useReportContext } from "@cube-dev/embed-sdk";
 
-// Each view has `name`, `title`, `measures` and `dimensions`
-updateLogicalQueryAndRunQuery({
-  semanticView: "orders",
-  measures: [{ name: "count" }],
-  dimensions: [{ name: "created_at", grain: "month" }],
-});
+function ViewList() {
+  // Each view has `name`, `title`, `measures` and `dimensions`
+  const { semanticViews } = useDataAssetsContext();
+
+  return (
+    <ul>
+      {semanticViews.map((view) => (
+        <li key={view.name}>{view.title}</li>
+      ))}
+    </ul>
+  );
+}
+
+function MonthlyOrdersButton() {
+  const { updateLogicalQueryAndRunQuery } = useReportContext();
+
+  return (
+    <button
+      onClick={() =>
+        updateLogicalQueryAndRunQuery({
+          semanticView: "orders",
+          measures: [{ name: "count" }],
+          dimensions: [{ name: "created_at", grain: "month" }],
+        })
+      }
+    >
+      Orders by month
+    </button>
+  );
+}
 ```
+
+Render both inside `EmbedProvider`, next to the chart.
 
 This query runs as:
 
@@ -238,11 +264,7 @@ restrict what a user can query, use [data access policies][ref-access-policies].
 
 ## Reference
 
-These tables cover the exports you build a UI with. The package also exports
-lower-level helpers that its providers and `VegaChart` use internally, such as
-`useMembers`, `useTitles`, `prepareChartColumns` and
-`createVegaDrillDownHandler`: the providers and props below already apply
-them.
+These tables cover the exports you build a UI with.
 
 ### `EmbedProvider`
 
