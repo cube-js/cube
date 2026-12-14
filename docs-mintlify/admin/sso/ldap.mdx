@@ -36,8 +36,8 @@ API][ref-dax-api], and the [MDX API][ref-mdx-api]:
 The first time someone connects, Cube links them to a Cube user, and that link
 is what gives them user attributes from your directory:
 
-- With their directory password, Cube links the Cube user with their email, or
-  creates one if there's none.
+- When someone connects with their directory password, Cube links them to the
+  Cube user with their email, or creates one if there's none.
 - With Kerberos or NTLM, Cube creates a Cube user only when none has their
   email. It never links an existing one, so have people who already have a Cube
   user connect once with their directory password.
@@ -57,9 +57,8 @@ SSO][ref-sso].
 <Warning>
 
 In every query, including queries in Cube itself, linked users get only the
-attributes you map, and other Cube users get none, such as people who have only
-signed in to Cube with SAML or a Cube password. Map every attribute your access
-policies read before you click **Apply**.
+attributes you map. Other Cube users, such as people who have only signed in
+with SAML or a Cube password, get no user attributes.
 
 </Warning>
 
