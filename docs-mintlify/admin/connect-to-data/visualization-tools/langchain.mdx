@@ -72,17 +72,12 @@ flowchart LR
     <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
   </Frame>
 
-  If your deployment verifies tokens with a [JSON Web Key Set][ref-jwks],
-  `CUBEJS_JWT_KEY`, or a [custom `check_auth`][ref-check-auth], Cube rejects
-  tokens signed with the API secret. Get a token the way your deployment
-  accepts it, and assign it to `CUBE_API_TOKEN` in the script below.
-
-  If you set [`CUBEJS_JWT_AUDIENCE`][ref-jwt-audience],
-  [`CUBEJS_JWT_ISSUER`][ref-jwt-issuer], or
-  [`CUBEJS_JWT_SUBJECT`][ref-jwt-subject], add the matching `aud`, `iss`, or
-  `sub` claim to the token's payload in the script. If you set
-  [`CUBEJS_JWT_ALGS`][ref-jwt-algs], it must include `HS256`. The same goes
-  for these settings in the [`jwt` configuration option][ref-jwt-config].
+  If your deployment verifies tokens with a [JSON Web Key Set][ref-jwks] or
+  [`CUBEJS_JWT_KEY`][ref-jwt-key], Cube rejects tokens signed with the API
+  secret. If it verifies them in a [custom `check_auth`][ref-check-auth], Cube
+  accepts only the tokens that function accepts. In both cases, get a token the
+  way your deployment accepts it, and assign it to `CUBE_API_TOKEN` in the
+  script below.
 - Python 3.11 or later, and an OpenAI API key in `OPENAI_API_KEY`. Install the
   packages the examples use. The vector store needs `numpy` to compare
   embeddings:
@@ -194,6 +189,21 @@ With most data sources, numbers come back as strings:
  {'orders_view.product_line': 'Phones', 'orders_view.total_amount': '800'}]
 ```
 
+## Troubleshooting
+
+### `403` with `Invalid token`
+
+If you set [`CUBEJS_JWT_AUDIENCE`][ref-jwt-audience],
+[`CUBEJS_JWT_ISSUER`][ref-jwt-issuer], or
+[`CUBEJS_JWT_SUBJECT`][ref-jwt-subject], add the matching `aud`, `iss`, or
+`sub` claim to the token's payload in the script. If you set
+[`CUBEJS_JWT_ALGS`][ref-jwt-algs], it must include `HS256`. The same goes for
+these settings in the [`jwt` configuration option][ref-jwt-config].
+
+Cube writes why it rejected the token to its log. See
+[`403` with `Invalid token`][ref-invalid-token] for how to compare the token
+with your settings.
+
 [link-langchain]: https://docs.langchain.com/oss/python/langchain/overview
 [ref-chat-api]: /reference/embed-apis/chat-api
 [ref-agent-to-agent]: /recipes/ai/agent-to-agent
@@ -201,6 +211,8 @@ With most data sources, numbers come back as strings:
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
 [ref-check-auth]: /embedding/authentication/jwt#verify-tokens-your-own-way
+[ref-jwt-key]: /reference/configuration/environment-variables#cubejs_jwt_key
+[ref-invalid-token]: /embedding/authentication/jwt#403-with-invalid-token
 [ref-api-secrets]: /reference/configuration/environment-variables#cubejs_api_secrets
 [ref-jwt-audience]: /reference/configuration/environment-variables#cubejs_jwt_audience
 [ref-jwt-issuer]: /reference/configuration/environment-variables#cubejs_jwt_issuer
