@@ -654,10 +654,11 @@ GROUP BY 1
 ORDER BY 2 DESC
 ```
 
-A query with both `customer_country` and `warehouse_country` gets one of them
-wrong, because it joins `countries` once. To read `countries` through both
-paths in one query, give the joins to it an [`alias`][ref-join-alias] (see
-[Limitations](#limitations)).
+By default, a query with both `customer_country` and `warehouse_country` gets
+one of them wrong, because it joins `countries` once. To read `countries`
+through both paths in one query, give the joins to it an
+[`alias`][ref-join-alias], or [join a cube once per join
+path][ref-join-path-instances] (see [Limitations](#limitations)).
 
 ## Join paths
 
@@ -668,8 +669,8 @@ connect in more than one way:
 
 - **In a view,** as the [`join_path`][ref-view-join-path] of each included
   cube. A view with `join_path: orders.warehouses.countries` reaches
-  `countries` through `warehouses`. It can't reach `countries` through another
-  path, too (see [Limitations](#limitations)).
+  `countries` through `warehouses`. By default, it can't reach `countries`
+  through another path, too (see [Limitations](#limitations)).
 - **In a member,** as a reference that starts with the path, such as
   `{warehouses.countries.name}` in the example above. See
   [syntax][ref-syntax-join-paths].
@@ -921,7 +922,7 @@ with an `alias` can't be redeclared this way.
 
 ## Limitations
 
-- A query joins each cube once. If it uses members that reach the same cube
+- By default, a query joins each cube once. If it uses members that reach the same cube
   through different paths, such as `customer_country` and `warehouse_country`
   in the [diamond example](#diamond-subgraphs), all of them read the cube
   through one path, and some values are wrong. This also applies to the
