@@ -164,10 +164,12 @@ Then set **X data** to `orders.created_at.month` and **Y data** to
 
 ### A JSON query returns `Continue wait` instead of rows
 
-The query ran longer than the [`Continue wait`][ref-continue-wait] interval.
-Cube keeps running it and returns the rows once it finishes, so run the query
-again. To avoid the wait, speed the query up with a
-[pre-aggregation][ref-pre-aggregations].
+Cube returns `Continue wait` when a query doesn't finish within the
+[`Continue wait`][ref-continue-wait] interval, because it's slow or because
+it's waiting in the queue behind other queries. Cube keeps the query running
+only while it's requested again, so run the query again right away. To make it
+finish sooner, add a [pre-aggregation][ref-pre-aggregations]. If queries are
+waiting in the queue, increase the [concurrency][ref-concurrency].
 
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
@@ -183,4 +185,5 @@ again. To avoid the wait, speed the query up with a
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
+[ref-concurrency]: /admin/connect-to-data/concurrency
 [link-retool-ips]: https://docs.retool.com/data-sources/reference/ip-allowlist-cloud-orgs
