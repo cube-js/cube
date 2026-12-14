@@ -511,6 +511,31 @@ describe('pre-aggregation build jobs', () => {
     expect(setBuildStatus).not.toHaveBeenCalled();
   });
 
+  test('a failed build that imports files is reported as failure from its queue result', async () => {
+    jest.spyOn(mockDriver, 'downloadTable').mockResolvedValue({ csvFile: ['s3://bucket/orders.csv.gz'] } as never);
+    externalMockDriver.importBehavior = 'fail';
+
+    const [{ targetTableName, queryKey }] = await orchestrator.fetchQuery(jobQuery('failed file import job query'));
+    await waitFor(() => externalMockDriver.droppedTables.includes(targetTableName));
+
+    let status = '';
+    await waitFor(async () => {
+      [, status] = await orchestrator.isPartitionExist(
+        'failed file import job query',
+        true,
+        'default',
+        'stb_pre_aggregations',
+        targetTableName,
+        queryKey,
+        'test-token',
+      );
+      return status !== 'missing_partition';
+    });
+
+    expect(status).toEqual('failure: Import into Cube Store failed after CREATE TABLE');
+    expect(await orchestrator.getPreAggregations().getPreAggregationBuildStatus(targetTableName)).toBeNull();
+  });
+
   test('a build that inserts rows records itself until they land', async () => {
     externalMockDriver.importBehavior = 'hang';
 

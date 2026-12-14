@@ -727,11 +727,8 @@ export class PreAggregationLoader {
   }
 
   /**
-   * Persists that a build is running or has failed, so the jobs API and the refresh group
-   * check can tell an unfinished build from a versioned table that merely exists. Recorded
-   * for every build `reportRowsLoading` describes, not just for the ones a job started: the queue
-   * de-duplicates on the query key, so a job regularly ends up waiting on a build some other
-   * request enqueued.
+   * Recorded whoever enqueued the build, not just a job: the queue de-duplicates on the query key,
+   * so a job regularly ends up waiting on a build some other request enqueued.
    */
   private async reportBuildStatus(targetTableName: string, status: PreAggregationBuildStatus): Promise<void> {
     try {
