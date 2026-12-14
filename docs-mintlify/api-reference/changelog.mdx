@@ -10,11 +10,11 @@ rss: true
 <Update label="2026-12-12" description="v0.36.0" tags={["Added","Changed"]}>
   ### Added
 
-  - `POST /api/v1/deployments/{deploymentId}/workspace/bulk-share` shares up to 100 workbooks, reports and folders with the same users, groups and organization-wide level in one request. It only adds access: nobody's access is lowered or removed. It answers `200` with each item's outcome in `shared` and `failed`. New schemas: `BulkShareWorkspaceObjectsInput`, `BulkShareWorkspaceObjectsInputOrganizationLevel`, `BulkShareWorkspaceObjectsPayload`, `WorkspaceShareGrantInput`, `WorkspaceShareGrantInputLevel`.
-    - It answers `400` and shares nothing when the request has no grants and no `organizationLevel`.
-    - It answers `400` and shares nothing when a grant names neither or both of `userId` and `groupId`, or a grantee that doesn't exist.
-    - It answers `400` and shares nothing when a grant gives a system group more than `VIEW`.
-    - It answers `400` and shares nothing when the request would write more than 500 grants: items × grants, plus one per item for `organizationLevel`.
+  - `POST /api/v1/deployments/{deploymentId}/workspace/bulk-share` shares up to 100 workbooks, reports and folders with the same users, groups and organization-wide level in one request. New schemas: `BulkShareWorkspaceObjectsInput`, `BulkShareWorkspaceObjectsInputOrganizationLevel`, `BulkShareWorkspaceObjectsPayload`, `WorkspaceShareGrantInput`, `WorkspaceShareGrantInputLevel`. It only adds access: nobody's access is lowered or removed. It answers `200` with each item's outcome in `shared` and `failed`, and answers `400` and shares nothing when:
+    - the request has no grants and no `organizationLevel`;
+    - a grant names neither or both of `userId` and `groupId`, or a grantee that doesn't exist;
+    - a grant gives a system group more than `VIEW`;
+    - the request would write more than 500 grants: items × grants, plus one per item for `organizationLevel`.
   - `ownerIds` on `GET /api/v1/deployments/{deploymentId}/workspace`: lists only the items these users own (folders they created, workbooks and reports they own), up to 100 ids. Repeat the parameter to pass several. `GET …/shared-workspace` accepts it, with the same cap, and ignores it.
   - The Automations API is out of preview: 37 operations to create, run and monitor automations and to review the change requests they open. They live under `/api/v1/deployments/{deploymentId}/automations`, `…/automation-runs`, `…/automation-templates`, `…/automation-triggers`, `…/automation-capabilities` and `…/change-requests`, plus `/api/v1/automation-settings` and `/build/api/v1/deployments/{deploymentId}/change-requests`. See [List automations](/api-reference/automations/list-automations) to start. Automations are turned on per account; on an account without them, these operations answer `404`.
 
@@ -148,7 +148,7 @@ rss: true
 <Update label="2026-10-24" description="v0.24.0" tags={["Added","Changed"]}>
   ### Added
 
-  - `notification` on the create and update scheduled task requests (`POST /api/v1/deployments/{deploymentId}/scheduled-tasks` and its update operation) chooses who a finished run notifies: users (`userIds`), user groups (`groupIds`) and Slack channels (`slackChannels`), over Inbox, Email and Slack (`channels`). Picked users and groups are shared the task view-only. An id that is not an active workspace member or a group answers `400`. The scheduled task response returns `notification`, and `optedOutUserIds` for the task's creator or an admin.
+  - `notification` on the create and update scheduled task requests (`POST /api/v1/deployments/{deploymentId}/scheduled-tasks` and `PUT …/scheduled-tasks/{taskId}`) chooses who a finished run notifies: users (`userIds`), user groups (`groupIds`) and Slack channels (`slackChannels`), over Inbox, Email and Slack (`channels`). Picked users and groups are shared the task view-only. An id that is not an active workspace member or a group answers `400`. The scheduled task response returns `notification`, and `optedOutUserIds` for the task's creator or an admin.
 
   ### Changed
 
@@ -159,7 +159,7 @@ rss: true
 <Update label="2026-10-23" description="v0.23.1" tags={["Changed"]}>
   ### Changed
 
-  - `useCubePlatformApiLazyQuery` declares its parameters (`method`, `path`, `init`, `options`, `queryClient`) and is generic over the method and path. Calls stay the same. The hooks no longer infer their parameters over every path, which exceeded the compiler's type instantiation depth.
+  - `useCubePlatformApiLazyQuery` declares its parameters (`method`, `path`, `init`, `options`, `queryClient`) and is generic over the method and path. Calls stay the same.
   - The descriptions of `GET` and `PUT /api/v1/deployments/{deploymentId}/env-vars` now explain that a deployment connects to its databases through environment variables (`CUBEJS_DB_*` for the default data source, `CUBEJS_DS_<NAME>_DB_*` for additional ones) and that saving does not test the connection. Their summaries are now "List environment variables, including the database connection settings" and "Set environment variables, including connecting or changing a database".
   - The descriptions of `POST /build/api/v1/deployments` and `POST /api/v1/deployments/{deploymentId}/creation-step/advance` now say that neither connects a data source; set the database variables with `PUT /api/v1/deployments/{deploymentId}/env-vars`.
 </Update>
@@ -194,7 +194,7 @@ rss: true
   - `GET /api/v1/users/{id}/roles` lists every role a user holds, built-in and custom, whether assigned directly or through a group. Each role carries `direct` and `groupIds`, so you can tell whether `DELETE /api/v1/roles/{roleId}/users/{userId}` will remove it, and the response reports `isAdmin`. Administrator privileges required. New schemas: `UserRolesResponse`, `UserRoleAssignmentResponse`.
   - `GET /api/v1/roles/{roleId}/users` lists the users holding a role, directly or through a group, with cursor pagination. It accepts built-in role ids, includes deactivated users, and returns each user's full set of roles, so a combination such as "holds Explorer but not my custom role" is one pass over the pages. Administrator privileges required. New schemas: `RoleHolder`, `RoleHoldersListResponse`.
   - `condition` on scheduled tasks (`CreateScheduledTaskInput`, `UpdateScheduledTaskInput`, `ScheduledTaskResponse`): run the agent only when a measure crosses a `threshold`, moves by a `change` percentage, or turns `anomaly`-ous, instead of on every fire. `ScheduledTaskResponse.lastConditionCheck` reports the latest check. Send `condition: null` on update to remove it. New schemas: `ScheduledTaskCondition`, `ScheduledTaskLastConditionCheck`.
-  - `securityContext` on the body of the start-eval-run operation: evaluate under a security context merged over the caller's own.
+  - `securityContext` on the body of `POST /api/v1/deployments/{deploymentId}/evaluations`: run the eval under a security context merged over the caller's own.
   - `agentResponse`, `agentSql`, `groundTruthSql`, `analysis` and `scoreReasons` on `EvaluationResultResponse`, so a result explains why a question failed or needs review.
   - `pdf_print` for `notificationFormat` on `CreateNotificationInput` and `UpdateNotificationInput`: deliver the paginated print version of a dashboard.
   - `in_month`, `not_in_month`, `in_quarter`, `not_in_quarter`, `in_year` and `not_in_year` dashboard filter operators.
@@ -204,7 +204,7 @@ rss: true
 
   - Searching workspace contents with `search` now also matches a workbook when a report inside it matches, so a dashboard can be found by the name of a chart on it.
   - Dashboard filter and time-grain inputs accept an empty value to render the control cleared: an empty `value` with no `operator`, or an empty `grain`.
-  - Moving a report to a different parent through `PUT /reports/{id}` or its upsert requires **manage** access to the report and **edit** access to the destination. Creating a workbook with a destination folder requires **edit** access to that folder.
+  - Moving a report to a different parent through `PUT /api/v1/deployments/{deploymentId}/reports/{reportId}` or `PUT …/reports/by-public-id/{publicId}` requires **manage** access to the report and **edit** access to the destination. Creating a workbook with a destination folder requires **edit** access to that folder.
   - API keys scoped to specific deployments now answer `403` on the role endpoints and on bulk user actions, which have no deployment to check them against.
 </Update>
 
@@ -229,7 +229,7 @@ rss: true
 
   ### Fixed
 
-  - A field's description, default and deprecation now reach the types and the API reference for every field. Before, a field taking one of a fixed set of values showed only those values (`format` on dashboard exports read only `"png" | "pdf"`), and an optional field's description sat where the generated types never read it.
+  - A field's description, default and deprecation now reach the types and the API reference for every field. Before, a field taking one of a fixed set of values showed only those values (`format` on dashboard exports read only `"png" | "pdf"`).
 </Update>
 
 <Update label="2026-10-05" description="v0.18.0" tags={["Changed"]}>
@@ -280,9 +280,9 @@ rss: true
   ### Changed
 
   - `POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens` now signs only an allowlisted `scopes` entry, and authorizes each one separately. The allowlist is `meta` and `sql-runner`; anything else, including `ai-engineer` and `agents-config`, is dropped rather than signed. `sql-runner` additionally requires SQL Runner read access on that deployment, and a caller-supplied `sql-runner-permissions:*` entry is never honoured: when DDL is disabled, the server appends the non-DDL qualifier itself. Before, deployment edit access granted every requested scope.
-  - `GET /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens` now lists only the tokens the calling user minted. Before, any caller with read access to the deployment received every live token in the environment, credential included. The response shape is unchanged. Ownership is derived from a claim the mint stamps into each token, so a token minted before this release belongs to nobody and stops appearing; tokens expire within the hour regardless. One listing covers the most recent 1000 live tokens of the environment.
+  - `GET /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens` now lists only the tokens the calling user minted. Before, any caller with read access to the deployment received every live token in the environment, credential included. The response shape is unchanged. A token minted before this release has no recorded owner, so it no longer appears; tokens expire within the hour regardless. One listing covers the most recent 1000 live tokens of the environment.
   - The token routes (`GET`/`POST …/tokens`, `POST …/tokens-for-meta-sync`) no longer accept an embed session. Minting a Cube API credential is not an embed capability. `GET …/environments` is unchanged.
-  - `POST …/tokens` drops every key of `security_context` before signing when the caller has no deployment edit access (admin or developer role). It never signs a caller-supplied `scope` claim. The response's `security_context` echoes what was signed.
+  - `POST …/tokens` drops every key of `security_context` before signing unless the caller has deployment edit access, which the admin and developer roles have. It never signs a caller-supplied `scope` claim. The response's `security_context` echoes what was signed.
   - `scopes` on `POST …/tokens` also requires deployment edit access: it is ignored for a caller without it. A `dev-token` entry is never honoured. `tokens-for-meta-sync` still always signs `meta`.
 </Update>
 
@@ -321,7 +321,7 @@ rss: true
 <Update label="2026-09-15" description="v0.11.0" tags={["Added"]}>
   ### Added
 
-  - `FolderDto` gained `user` — the folder's owner, resolved the same way workbook owners are; `null` on a folder shared from the main workspace, which stays masked. Fixes the embed workspace's Owner column always rendering a dash, including for a folder the caller just created.
+  - `Folder` gained `user` — the folder's owner, resolved the same way workbook owners are; `null` on a folder shared from the main workspace, which stays masked. Fixes the embed workspace's Owner column always rendering a dash, including for a folder the caller just created.
   - `GenerateSession` gained `branchName`, the deployment branch an embed session queries.
     - Omit it, or pass the production branch, for the production environment, which stays the default. Any other branch of the deployment points every Cube query of the embedded dashboards, Creator Mode workspace, chat and AI widgets at that branch's runtime (`<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1`). Content isn't branch-scoped: the same dashboards and workbooks render against the branch's data model.
     - The branch must be running when the session is generated. A name that isn't a branch of the deployment answers `404`, and a branch that isn't running answers `400`. A branch without a staging environment runs only while someone has it open in Cube, so enable a staging environment for a branch an embedded app should always reach.
@@ -450,7 +450,7 @@ rss: true
 
   - **BREAKING (TypeScript):** `DeploymentEnvironmentsListResponse.pagination` and `DeploymentEnvironmentTokensListResponse.pagination` moved from required to `pagination?: DeploymentsPagination | null` now that both responses also carry `items`/`pageInfo`. Code under `strictNullChecks` reading `res.pagination.currentPage` without a null check no longer compiles.
   - **BREAKING (TypeScript):** the cursor parameters of `GET /api/v1/deployments/{deploymentId}/notifications/{id}/recipients` are typed as their values: `first?: number | null` (was `number | string | null`) and `after?: string | null` (was `string | number | null`). A caller passing a numeric `after` or a string `first` no longer compiles.
-  - `DashboardWidgetDtoType` / `DashboardWidgetInputType` no longer advertise `TABS_CONTAINER` in the type — replaced by `PARENT`, `SPACER`, `DIVIDER`, `CONTAINER` (a `CONTAINER` with `config.layout: 'tabs'` is the current shape for a tabbed container). Existing stored or sent `TABS_CONTAINER` values are still healed server-side for backward compatibility, so this narrows the advertised type rather than breaking existing integrations at runtime. Send `CONTAINER` with `config.layout: 'tabs'` instead.
+  - `DashboardWidgetDtoType` / `DashboardWidgetInputType` no longer advertise `TABS_CONTAINER` in the type — replaced by `PARENT`, `SPACER`, `DIVIDER`, `CONTAINER` (a `CONTAINER` with `config.layout: 'tabs'` is the current shape for a tabbed container). The server still accepts stored or sent `TABS_CONTAINER` values. Send `CONTAINER` with `config.layout: 'tabs'` instead.
   - `PUT /api/v1/deployments/{deploymentId}` description clarified: writes are a partial merge (omitted fields are left alone, `templateVariables` is merged key-by-key), and `releaseChannelVersion` is validated against `GET .../versions`.
 
   ### Removed
@@ -530,7 +530,7 @@ rss: true
 
   - `POST /api/v1/deployments/{deploymentId}/dbt-sync` operation — starts a dbt sync for a deployment, optionally on a specific branch. New schemas: `StartDbtSyncInput` (`branchName`), `DbtSyncResponse` (`branchName`, `syncJobId`, `workflowId`).
   - `PUT /api/v1/deployments/{deploymentId}/reports/{reportId}/connect-workbook` operation — links a report to the caller's own spreadsheet by recording its placement, and returns the updated `Report`. Requires only read access to the report. New schema: `ConnectReportToWorkbookInput` (`externalWorkbookId`, `resultLocation`, `endResultCell`).
-  - New `SecretsManage` and `DownloadData` RBAC actions, available across all policy action enums (`RoleWithAccess.actions`, the inherited/resource user & group policy actions, and the update-policy request bodies).
+  - New `SecretsManage` and `DownloadData` RBAC actions, available across all policy action enums (`RoleWithAccess.actions`, the inherited/resource user & group policy actions, and the bodies of `PUT /api/v1/resource-policies/user` and `PUT /api/v1/resource-policies/group`).
   - `AIEngineerSettings` now includes `chatThreadPolicies`. New schemas: `ChatThreadPolicy` (`actions`, `effect`, `resourceType`, `resources`), `ChatThreadPolicyEffect` (`allow` | `deny`), `ChatThreadPolicyResourceType`.
   - `GET /api/v1/deployments/{deploymentId}/reports` accepts a new `search` query filter.
   - `Report` now includes `canEdit`, `canManage`, and `externalWorkbookPlacements` — a report can be placed in multiple spreadsheets. New schema: `ReportPlacement` (`workbookId`, `resultLocation`, `endResultCell`).
@@ -559,7 +559,7 @@ rss: true
 
   - `POST /api/v1/deployments/{deploymentId}/dbt-sync` operation — starts a dbt sync for a deployment, optionally on a specific branch. New schemas: `StartDbtSyncInput` (`branchName`), `DbtSyncResponse` (`branchName`, `syncJobId`, `workflowId`).
   - `PUT /api/v1/deployments/{deploymentId}/reports/{reportId}/connect-workbook` operation — links a report to the caller's own spreadsheet by recording its placement, and returns the updated `Report`. Requires only read access to the report. New schema: `ConnectReportToWorkbookInput` (`externalWorkbookId`, `resultLocation`, `endResultCell`).
-  - New `SecretsManage` and `DownloadData` RBAC actions, available across all policy action enums (`RoleWithAccess.actions`, the inherited/resource user & group policy actions, and the update-policy request bodies).
+  - New `SecretsManage` and `DownloadData` RBAC actions, available across all policy action enums (`RoleWithAccess.actions`, the inherited/resource user & group policy actions, and the bodies of `PUT /api/v1/resource-policies/user` and `PUT /api/v1/resource-policies/group`).
   - `AIEngineerSettings` now includes `chatThreadPolicies`. New schemas: `ChatThreadPolicy` (`actions`, `effect`, `resourceType`, `resources`), `ChatThreadPolicyEffect` (`allow` | `deny`), `ChatThreadPolicyResourceType`.
   - `GET /api/v1/deployments/{deploymentId}/reports` accepts a new `search` query filter.
   - `Report` now includes `canEdit`, `canManage`, and `externalWorkbookPlacements` — a report can be placed in multiple spreadsheets. New schema: `ReportPlacement` (`workbookId`, `resultLocation`, `endResultCell`).
@@ -601,8 +601,8 @@ rss: true
   - `GET /api/v1/app-config` operation returning the deployment's app configuration — `appTheme`, `applyThemeGlobally`, and `creatorMode`. New schemas: `AppConfigResponse`, `AppTheme`, `CreatorMode`.
   - Scheduled notifications can now carry dashboard `filters` and `timeGrains` that are applied when the dashboard is run. Available on `CreateNotificationInput`, `UpdateNotificationInput`, and the `Notification` response. New schemas: `DashboardFilter`, `DashboardFilterInput`, `DashboardFilterOperator`, `DashboardFilterInputOperator`, `DashboardTimeGrain`, `DashboardTimeGrainInput`.
   - `CreateNotificationInput` accepts `dashboardPublicId` (string) as an alternative to the numeric `dashboardId` — supply exactly one.
-  - `GET /notifications` accepts new filter query parameters: `dashboardPublicId`, and recipient filters `recipientUserId` / `recipientEmail` (console user) or `recipientEmbedTenantName` + `recipientExternalId` (embed user).
-  - `POST /workbooks/{workbookId}/duplicate` accepts an optional `DuplicateWorkbookInput` body with a `shared` flag to clone a workbook from the shared workspace. New schema: `DuplicateWorkbookInput`.
+  - `GET /api/v1/deployments/{deploymentId}/notifications` accepts new filter query parameters: `dashboardPublicId`, and recipient filters `recipientUserId` / `recipientEmail` (console user) or `recipientEmbedTenantName` + `recipientExternalId` (embed user).
+  - `POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/duplicate` accepts an optional `DuplicateWorkbookInput` body with a `shared` flag to clone a workbook from the shared workspace. New schema: `DuplicateWorkbookInput`.
   - `Dashboard` now includes a `fromSharedWorkspace` field.
   - `Workbook` now includes a `user` field (`ResourceOwner`).
   - `InheritedUserPolicyDto` and `ResourceUserPolicyDto` now include `email`, `firstName`, and `picture` fields.

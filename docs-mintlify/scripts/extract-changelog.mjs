@@ -112,8 +112,8 @@ const INTERNAL_RE = [
   [/@OpenAPI\b/, 'a server decorator'],
 ];
 // operationIds are generator keys, not something a reader calls: entries name an
-// operation by its method and path. Only camelCase ids are checked, since
-// one-word ids such as `status` collide with field names.
+// operation by its method and path. Every camelCase word is checked, in backticks
+// or not; one-word ids such as `status` are skipped, since they collide with field names.
 const OPERATION_IDS = new Set(
   [...fs.readFileSync(path.join(import.meta.dirname, '..', 'api-reference', 'api.yaml'), 'utf8')
     .matchAll(/^\s*operationId:\s*(\w+)\s*$/gm)]
@@ -131,7 +131,7 @@ for (const r of releases) {
       const m = l.match(re);
       if (m) leaks.push(`  v${r.version}: ${what}: ${m[0]}`);
     }
-    for (const [, id] of l.matchAll(/`\.?(\w+)`/g)) {
+    for (const [id] of l.matchAll(/\b[a-z]\w*[A-Z]\w*/g)) {
       if (OPERATION_IDS.has(id)) leaks.push(`  v${r.version}: an operationId: ${id}`);
     }
   }
