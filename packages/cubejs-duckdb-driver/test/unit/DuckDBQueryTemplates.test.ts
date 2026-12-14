@@ -68,18 +68,19 @@ describe('DuckDBQuery SQL templates', () => {
   );
 
   // A custom granularity bucket starts at the last origin-aligned step at or before
-  // the row, so its label is never later than the rows it holds. Each origin sits
-  // later within its unit than some rows, where counting unit boundaries overshoots.
+  // the row, so its label is never later than the rows it holds, rows before the origin
+  // included. Each origin sits later within its unit than some rows.
   it.each([
-    ['month_from_31st', ['2026-01-31 00', '2026-02-28 00', '2026-02-28 00', '2026-02-28 00']],
-    ['two_years', ['2024-05-01 00', '2024-05-01 00', '2024-05-01 00', '2024-05-01 00']],
-    ['two_days', ['2026-01-30 12', '2026-02-27 12', '2026-03-03 12', '2026-03-19 12']],
+    ['month_from_31st', ['1999-11-30 00', '2026-01-31 00', '2026-02-28 00', '2026-02-28 00', '2026-02-28 00']],
+    ['two_years', ['1998-05-01 00', '2024-05-01 00', '2024-05-01 00', '2024-05-01 00', '2024-05-01 00']],
+    ['two_days', ['1999-12-14 12', '2026-01-30 12', '2026-02-27 12', '2026-03-03 12', '2026-03-19 12']],
   ])(
     'bins rows into %s buckets that start at or before them',
     async (granularity, expected) => {
       const compilers = prepareCompiler(`
         cube('orders', {
           sql: \`SELECT * FROM (VALUES
+            (0, TIMESTAMP '1999-12-15 00:00:00'),
             (1, TIMESTAMP '2026-01-31 00:00:00'),
             (2, TIMESTAMP '2026-03-01 00:00:00'),
             (3, TIMESTAMP '2026-03-05 00:00:00'),
