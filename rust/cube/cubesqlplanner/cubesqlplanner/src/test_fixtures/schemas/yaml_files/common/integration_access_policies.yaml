@@ -49,6 +49,10 @@ cubes:
           - name: customer_tier
             type: string
             sql: "{customers.tier}"
+          - name: item_count
+            type: number
+            sql: "{line_items.count}"
+            sub_query: true
       measures:
           - name: count
             type: count
@@ -83,6 +87,12 @@ cubes:
             dimensions:
                 - status
                 - region
+          - name: by_item_count
+            type: rollup
+            measures:
+                - count
+            dimensions:
+                - item_count
       access_policy:
           - group: eu
             row_level:
@@ -113,6 +123,9 @@ cubes:
                     - member: customer_tier
                       operator: equals
                       values: ["gold"]
+          - group: big
+            row_level:
+                allow_all: true
 
     - name: line_items
       sql: "SELECT * FROM ap_line_items"

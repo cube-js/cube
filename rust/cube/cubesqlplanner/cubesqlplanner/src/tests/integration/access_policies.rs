@@ -339,6 +339,41 @@ async fn test_view_without_an_applicable_policy_reads_no_rows() {
     assert!(sql.contains("1 = 0"), "got: {sql}");
 }
 
+const COUNT_BY_ITEM_COUNT: &str = indoc! {"
+    measures:
+      - orders.count
+    dimensions:
+      - orders.item_count
+    order:
+      - id: orders.item_count
+"};
+
+#[test]
+fn test_rollup_serves_a_sub_query_dimension_read_without_a_row_filter() {
+    let ctx = create_context();
+
+    let (_, usages) = ctx
+        .build_sql_with_used_pre_aggregations(&for_groups(COUNT_BY_ITEM_COUNT, &["admin"]))
+        .unwrap();
+    assert_eq!(usages.len(), 1);
+    assert_eq!(usages[0].name(), "by_item_count");
+}
+
+// The rollup holds `item_count` over every line item, the user may read only
+// the big ones.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_sub_query_dimension_read_under_a_row_filter_is_not_served_by_a_rollup() {
+    let ctx = create_context();
+    let query = for_groups(COUNT_BY_ITEM_COUNT, &["big"]);
+
+    let (_, usages) = ctx.build_sql_with_used_pre_aggregations(&query).unwrap();
+    assert!(usages.is_empty());
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_semi_join_is_not_served_by_a_rollup() {
     let ctx = create_context();

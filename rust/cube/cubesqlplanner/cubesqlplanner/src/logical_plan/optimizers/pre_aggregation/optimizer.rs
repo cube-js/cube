@@ -94,6 +94,9 @@ pub struct PreAggregationOptimizer {
     /// Resolved primary-key names per cube. Every candidate pre-aggregation asks
     /// for the same cubes, and resolving them crosses the JS bridge.
     primary_keys_cache: RefCell<HashMap<CubeId, Vec<MemberId>>>,
+    // Subqueries that read some cube under a read filter, directly or through
+    // the subqueries they read.
+    restricted_inputs: HashSet<InputId>,
 }
 
 impl PreAggregationOptimizer {
@@ -109,6 +112,7 @@ impl PreAggregationOptimizer {
             usages: Vec::new(),
             usage_counter: 0,
             primary_keys_cache: RefCell::new(HashMap::new()),
+            restricted_inputs: HashSet::new(),
         }
     }
 
@@ -135,6 +139,7 @@ impl PreAggregationOptimizer {
         root: &Rc<RootQuery>,
         compiled_pre_aggregations: &[Rc<CompiledPreAggregation>],
     ) -> Result<Option<Rc<RootQuery>>, CubeError> {
+        self.restricted_inputs = Self::restricted_inputs(root);
         // A pre-aggregation covering the whole query replaces it
         // entirely — subqueries included.
         if let Some(rewritten) = self.try_rewrite_query(
@@ -156,6 +161,36 @@ impl PreAggregationOptimizer {
         }
 
         Ok(None)
+    }
+
+    fn restricted_inputs(root: &RootQuery) -> HashSet<InputId> {
+        let mut restricted = HashSet::new();
+        loop {
+            let found = root
+                .subqueries()
+                .iter()
+                .filter(|subquery| !restricted.contains(&subquery.id))
+                .filter(|subquery| {
+                    let reads_restricted = matches!(
+                        &subquery.body,
+                        SubqueryBody::Query(query)
+                            if !matches!(query.read_filter(), ReadFilter::Unrestricted)
+                    );
+                    reads_restricted || Self::reads_any(&subquery.as_plan_node(), &restricted)
+                })
+                .map(|subquery| subquery.id)
+                .collect::<Vec<_>>();
+            if found.is_empty() {
+                return restricted;
+            }
+            restricted.extend(found);
+        }
+    }
+
+    fn reads_any(node: &PlanNode, inputs: &HashSet<InputId>) -> bool {
+        let mut referenced = HashSet::new();
+        collect_subquery_refs(node, &mut referenced);
+        !referenced.is_disjoint(inputs)
     }
 
     pub fn get_usages(&self) -> &Vec<PreAggregationUsage> {
@@ -272,7 +307,10 @@ impl PreAggregationOptimizer {
         } else {
             RowGrain::Aggregated
         };
-        if !query.read_filter().semi_joins().is_empty() {
+        // A rollup stores the values of the subqueries it covers over all rows.
+        if !query.read_filter().semi_joins().is_empty()
+            || Self::reads_any(&query.as_plan_node(), &self.restricted_inputs)
+        {
             return Ok(None);
         }
         let filter = Self::with_read_filter(query.filter(), query.read_filter());
