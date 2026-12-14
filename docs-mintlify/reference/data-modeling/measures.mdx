@@ -874,6 +874,12 @@ filter of the query: see [share of total][ref-share-of-total].
 `exclude` and `keep_only` take dimensions and segments of the cube. They can't be
 combined, but each can be combined with `include` and `mode`.
 
+Dropping a filter never makes the inner stage stricter than the query. When a
+dropped filter sits inside an `or` group, the inner stage drops the whole group,
+including the filters on other members: for `status = completed OR category = books`,
+`exclude: [status]` and `keep_only: [status]` both leave the inner stage with
+neither filter.
+
 Each `include` entry is a filter in the [query format][ref-filters-query]:
 `member`, `operator` and `values`. Name the member with its cube, such as
 `orders.status`. Entries can be grouped with `and` and `or`, at any depth. For
