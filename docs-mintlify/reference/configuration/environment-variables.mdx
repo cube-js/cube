@@ -2497,7 +2497,7 @@ The maximum number of chunks one compaction reads while a table builds with
 run, Cube Store merges a partition's freshly imported chunks once this many pile up;
 after the last import, a partition with more chunks first has its smallest ones
 merged. Larger values use more memory per build; values below `2` are raised to
-`2`. Set it on every worker. See [partition splits](/docs/pre-aggregations/cube-store-architecture#partition-splits).
+`2`. Set it on every worker. See [compaction](/docs/pre-aggregations/cube-store-architecture#compaction-in-detail).
 
 | Possible Values | Default in Development | Default in Production |
 | --------------- | ---------------------- | --------------------- |
