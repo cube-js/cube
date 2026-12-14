@@ -164,8 +164,8 @@ flowchart TB
   accTitle: Which partitions a new watermark value rebuilds
   accDescr: When the group's watermark returns a new value, a partition is rebuilt if its pre-aggregation's SQL reads WATERMARKS, directly or through the sql or sql_table of its cube or a joined cube. Otherwise, it is rebuilt if its pre-aggregation is a rollup built from an original_sql pre-aggregation whose SQL reads WATERMARKS. Otherwise, it is rebuilt if its refresh key reads WATERMARKS and returns a new value. Any other partition is current for the new value without a rebuild.
   A(["<b>The group's <code>watermark</code><br/>returns a new value</b>"]):::start
-  Q1{{"Does the pre-aggregation's SQL<br/>read <code>WATERMARKS</code>, directly or through<br/>the <code>sql</code> or <code>sql_table</code> of its cube<br/>or a joined cube?"}}:::ask
-  Q2{{"Is its pre-aggregation a rollup built<br/>from an <code>original_sql</code> pre-aggregation<br/>whose SQL reads <code>WATERMARKS</code>?"}}:::ask
+  Q1{{"Does the partition's pre-aggregation SQL<br/>read <code>WATERMARKS</code>, directly or through<br/>the <code>sql</code> or <code>sql_table</code> of its cube<br/>or a joined cube?"}}:::ask
+  Q2{{"Is that pre-aggregation a rollup built<br/>from an <code>original_sql</code> pre-aggregation<br/>whose SQL reads <code>WATERMARKS</code>?"}}:::ask
   Q3{{"Does the partition's refresh key<br/>read <code>WATERMARKS</code> and<br/>return a new value?"}}:::ask
   R["<b>Rebuild the partition</b>"]:::out
   C["<b>The partition is current<br/>for the new value</b>"]:::out
