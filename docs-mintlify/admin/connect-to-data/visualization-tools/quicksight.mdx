@@ -32,9 +32,11 @@ it. If the tab shows no credentials, see
 In Cube Core, the SQL API is off by default. Turn it on and set its
 credentials with the `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and
 `CUBEJS_SQL_PASSWORD` environment variables (see [SQL API
-configuration][ref-sql-api-config]). QuickSight connects from the IP address
-range of its AWS Region, so the host where Cube runs must accept connections
-from that range on the SQL API port.
+configuration][ref-sql-api-config]). Over a public network, QuickSight
+connects from the IP address range of its AWS Region, so the host where Cube
+runs must accept connections from that range on the SQL API port. Over a VPC
+connection, it connects from the VPC connection's security group instead, so
+allow connections from that security group.
 
 ## Create the connection in QuickSight
 
@@ -45,8 +47,9 @@ from that range on the SQL API port.
    Cube over the internet, as it does with Cube's SQL API endpoint. Choose a
    VPC connection when Cube is reachable only inside your AWS network, such as
    a deployment with [private API connectivity][ref-private-api] or a Cube
-   Core host in a private subnet. In that case, enter the private hostname as
-   **Database server** in the next step.
+   Core host in a private subnet. In that case, enter the SQL API's private
+   hostname as **Database server** in the next step: the region's SQL domain
+   override, or the private address of the Cube Core host.
 4. Fill in the connection fields:
 
    | QuickSight field | Cube | Cube Core |
@@ -57,9 +60,12 @@ from that range on the SQL API port.
    | **UserName** | **User** | `CUBEJS_SQL_USER` |
    | **Password** | **Password** | `CUBEJS_SQL_PASSWORD` |
 
-5. **Enable SSL** is selected by default. On Cube, leave it selected: the SQL API endpoint has a
-   certificate that QuickSight accepts. On Cube Core, clear it: the Cube Core
-   SQL API doesn't accept SSL connections.
+5. **Enable SSL** is selected by default. On Cube, leave it selected: the SQL
+   API's `cubecloudapp.dev` hostnames have a certificate that QuickSight
+   accepts. With private API connectivity, that holds only when you reuse the
+   Cube hostname through private DNS (see [TLS options][ref-private-api-tls]),
+   because the certificate doesn't cover a custom hostname. On Cube Core,
+   clear it: the Cube Core SQL API doesn't accept SSL connections.
 6. Choose **Validate connection**, then **Create data source**.
 7. Under **Choose tables**, select the `public` schema. Your cubes and views
    appear as tables, and their measures and dimensions appear as columns.
@@ -67,8 +73,8 @@ from that range on the SQL API port.
    [Cube's SQL dialect][ref-sql-api].
 8. Choose how QuickSight gets the data, then choose **Visualize**. Both
    options query Cube, so both use its caching and pre-aggregations:
-   - **Directly query your data** sends a query to Cube for each visual, so
-     visuals always show current data.
+   - **Directly query your data** sends a query to Cube each time a visual
+     loads, so visuals show what Cube returns at that moment.
    - **Import to SPICE for quicker analytics** copies the rows into QuickSight,
      and visuals show them as of the last refresh.
 
@@ -78,3 +84,4 @@ from that range on the SQL API port.
 [ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
 [ref-private-api]: /admin/deployment/dedicated/aws/private-api-connectivity
+[ref-private-api-tls]: /admin/deployment/dedicated/aws/private-api-connectivity#tls-options-for-https
