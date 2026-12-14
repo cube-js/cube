@@ -65,8 +65,9 @@ Wrap a measure in `MEASURE()` to aggregate it; see [query
 format][ref-sql-query-format] for the SQL that Cube accepts.
 
 This app queries the `count` measure of an `orders` cube by `status` and shows
-the result as a table and a bar chart. Replace them with your own cube and
-members. `ttl` sets how long Streamlit caches the result before it queries Cube
+the result as a table and a bar chart. To query your own data, replace
+`orders`, `count` and `status` with your cube, measure and dimension, in the
+query and in `st.bar_chart`. `ttl` sets how long Streamlit caches the result before it queries Cube
 again.
 
 ```python title="app.py"
