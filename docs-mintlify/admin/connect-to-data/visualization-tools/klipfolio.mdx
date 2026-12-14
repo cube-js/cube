@@ -26,10 +26,11 @@ Stack](https://www.powermetrics.app/webinars/metrics-ready).
 
 <Warning>
 
-PowerMetrics signs its own tokens with the API secret. Cube trusts any token
-signed with the API secret, whatever security context the token carries, so
-PowerMetrics can query everything in your data model. Share the API secret only
-with a PowerMetrics account you trust as much as your backend.
+PowerMetrics signs its own tokens with the API secret. Unless you verify tokens
+another way (see [Limitations](#limitations)), Cube trusts any token signed with
+the API secret, whatever security context the token carries, so PowerMetrics can
+query everything in your data model. Share the API secret only with a
+PowerMetrics account you trust as much as your backend.
 
 </Warning>
 
@@ -112,18 +113,23 @@ data.
 
 ## Limitations
 
+- A deployment with a [custom `check_auth`][ref-check-auth] verifies tokens with
+  that function only, so it accepts PowerMetrics' tokens only if the function
+  accepts tokens signed with the API secret.
 - A deployment that [accepts tokens from an identity provider][ref-jwks], or
-  sets [`CUBEJS_JWT_KEY`][ref-jwt-key] to a public key, rejects tokens signed
-  with the API secret. To accept PowerMetrics' tokens as well, verify tokens in
-  a [custom `check_auth`][ref-check-auth]. If `CUBEJS_JWT_KEY` holds a shared
-  secret, Cube verifies tokens with it instead of the API secret: enter that
-  value as the **API key**.
+  sets [`CUBEJS_JWT_KEY`][ref-jwt-key] (or `key` in the [`jwt`][ref-jwt]
+  option) to a public key, rejects tokens signed with the API secret. To accept
+  PowerMetrics' tokens as well, verify tokens in a [custom
+  `check_auth`][ref-check-auth]. If `CUBEJS_JWT_KEY` holds a shared secret, Cube
+  verifies tokens with it instead of the API secret: enter that value as the
+  **API key**.
 - Cube checks [`CUBEJS_JWT_AUDIENCE`][ref-jwt-audience],
   [`CUBEJS_JWT_ISSUER`][ref-jwt-issuer], [`CUBEJS_JWT_SUBJECT`][ref-jwt-subject]
-  and [`CUBEJS_JWT_ALGS`][ref-jwt-algs] on tokens signed with the API secret
-  too. PowerMetrics has no settings for claims or the signing algorithm, so a
-  deployment that sets any of them can reject its tokens with a `403`. Unset
-  them, or verify tokens in a custom `check_auth`.
+  and [`CUBEJS_JWT_ALGS`][ref-jwt-algs], or the matching keys of the
+  [`jwt`][ref-jwt] option, on tokens signed with the API secret too.
+  PowerMetrics has no settings for claims or the signing algorithm, so a
+  deployment that sets any of them can reject PowerMetrics' tokens with a `403`.
+  Unset them, or verify tokens in a custom `check_auth`.
 - Weeks in Cube [start on Monday][ref-time-dimensions]. If the first day of the
   week in PowerMetrics' account settings is another day, weekly metrics fail
   with an error. Set it to Monday.
@@ -137,6 +143,7 @@ data.
 [ref-views]: /docs/data-modeling/views
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
 [ref-check-auth]: /embedding/authentication/jwt#verify-tokens-your-own-way
+[ref-jwt]: /reference/configuration/config#jwt
 [ref-jwt-key]: /reference/configuration/environment-variables#cubejs_jwt_key
 [ref-jwt-audience]: /reference/configuration/environment-variables#cubejs_jwt_audience
 [ref-jwt-issuer]: /reference/configuration/environment-variables#cubejs_jwt_issuer
