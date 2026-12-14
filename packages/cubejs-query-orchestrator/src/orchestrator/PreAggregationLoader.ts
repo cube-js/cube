@@ -9,6 +9,7 @@ import {
   DriverInterface,
   IndexesSQL,
   isDownloadTableCSVData,
+  isDownloadTableMemoryData,
   QueuePriority,
   SaveCancelFn,
   StreamOptions,
@@ -133,7 +134,11 @@ export class PreAggregationLoader {
 
   private readonly externalRefresh: boolean;
 
-  private buildLanded: boolean = false;
+  /** Whether this build has recorded itself as running and its rows haven't landed yet */
+  protected buildRecorded: boolean = false;
+
+  /** Whether this build's rows have landed in its table: a failure after that is post-build cleanup */
+  protected rowsLanded: boolean = false;
 
   public constructor(
     private readonly driverFactory: DriverFactory,
@@ -427,8 +432,8 @@ export class PreAggregationLoader {
     contentVersion: string,
   ): Promise<LoadPreAggregationResult> {
     const builtTableName = versionEntryByContentVersion && this.targetTableName(versionEntryByContentVersion);
-    // As in `isPartitionExist`: the table exists from the moment its build starts
-    // and stays when the build fails, so a build record outranks it.
+    // As in `isPartitionExist`: a build whose table can be incomplete records itself, as
+    // the table can be listed before the rows land and stays when the build fails.
     if (builtTableName && !await this.preAggregations.getPreAggregationBuildStatus(builtTableName)) {
       return {
         targetTableName: builtTableName,
@@ -452,16 +457,9 @@ export class PreAggregationLoader {
       entry.structure_version === structureVersion &&
       this.targetTableName(entry) !== builtTableName
     ));
-    let latestBuilt: VersionEntry | undefined;
-    if (this.preAggregation.refreshGroups?.length) {
-      // Newest first; a build record means the table is being built or its build failed
-      for (const entry of sameStructure) {
-        if (!await this.preAggregations.getPreAggregationBuildStatus(this.targetTableName(entry))) {
-          latestBuilt = entry;
-          break;
-        }
-      }
-    }
+    const latestBuilt = this.preAggregation.refreshGroups?.length
+      ? await this.preAggregations.newestEntryWithoutBuildRecord(sameStructure)
+      : undefined;
 
     return {
       targetTableName: this.targetTableName(targetVersionEntry),
@@ -643,11 +641,6 @@ export class PreAggregationLoader {
 
     return cancelCombinator(
       async (saveCancelFn: SaveCancelFn) => {
-        await this.reportBuildStatus(targetTableName, {
-          status: 'building',
-          startedAt: new Date().getTime(),
-        });
-
         try {
           // Written by the build itself: queued callers share one build, each with its own table name.
           // A failed write fails the build, so the cleanup below runs for it too.
@@ -662,10 +655,10 @@ export class PreAggregationLoader {
             invalidationKeys
           );
         } catch (e: any) {
-          // Post-build cleanup runs after the rows have landed and can fail on
-          // its own. The partition is complete either way, so it keeps the
-          // outcome the strategy already reported.
-          if (!this.buildLanded) {
+          // Every build records its failure, so the jobs API reports it after the queue result is gone.
+          // Post-build cleanup runs after the rows have landed and can fail on its own: the partition
+          // is complete either way.
+          if (!this.rowsLanded) {
             await this.reportBuildStatus(targetTableName, {
               status: 'failure',
               error: (e.message || e).toString(),
@@ -699,12 +692,29 @@ export class PreAggregationLoader {
   }
 
   /**
+   * Records a build whose table can be listed before its rows land and stays if it dies: a row insert
+   * into Cube Store, or a build in the data source. An import from files or a stream publishes its
+   * table at once, so it records only a failure.
+   */
+  protected async reportRowsLoading(targetTableName: string): Promise<void> {
+    await this.reportBuildStatus(targetTableName, {
+      status: 'building',
+      startedAt: new Date().getTime(),
+    });
+    this.buildRecorded = true;
+  }
+
+  /**
    * Marks the rows as landed in the partition table. From here on the table
    * speaks for itself, so the record that a build is in flight goes away and
    * nothing but a live build is left behind in the cache store.
    */
   protected async reportBuildLanded(targetTableName: string): Promise<void> {
-    this.buildLanded = true;
+    this.rowsLanded = true;
+    if (!this.buildRecorded) {
+      return;
+    }
+    this.buildRecorded = false;
 
     try {
       await this.preAggregations.removePreAggregationBuildStatus(targetTableName);
@@ -716,11 +726,8 @@ export class PreAggregationLoader {
   }
 
   /**
-   * Persists that a build is running or has failed, so the jobs API can tell an
-   * unfinished build from a versioned table that merely exists. Recorded for
-   * every build, not just for the ones a job started: the queue de-duplicates
-   * on the query key, so a job regularly ends up waiting on a build some other
-   * request enqueued.
+   * Recorded whoever enqueued the build, not just a job: the queue de-duplicates on the query key,
+   * so a job regularly ends up waiting on a build some other request enqueued.
    */
   private async reportBuildStatus(targetTableName: string, status: PreAggregationBuildStatus): Promise<void> {
     try {
@@ -769,6 +776,9 @@ export class PreAggregationLoader {
     this.logExecutingSql(queryOptions);
 
     try {
+      // `CREATE TABLE ... AS SELECT` isn't atomic in every data source (e.g. ClickHouse), and
+      // the indexes come after it
+      await this.reportRowsLoading(targetTableName);
       // TODO move index creation to the driver
       await saveCancelFn(client.loadPreAggregationIntoTable(
         targetTableName,
@@ -1159,6 +1169,9 @@ export class PreAggregationLoader {
     const table = this.targetTableName(newVersionEntry);
 
     this.logger('Uploading external pre-aggregation', queryOptions);
+    if (isDownloadTableMemoryData(tableData)) {
+      await this.reportRowsLoading(table);
+    }
     await saveCancelFn(
       externalDriver.uploadTableWithIndexes(
         table,

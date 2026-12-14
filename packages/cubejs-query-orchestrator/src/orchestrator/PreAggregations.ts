@@ -313,6 +313,8 @@ export type RefreshGroupPartition = WatermarkScope & {
   partitionTableName: string;
   /** Structure version of the partition's tables now: a table of another one isn't served */
   structureVersion: string;
+  /** The partition's tables of that structure version, to report what its newest one is built for */
+  versionEntries?: VersionEntry[];
 };
 
 /** Which table of a partition its refresh groups' snapshots name, and which one queries read */
@@ -328,6 +330,19 @@ export type RefreshGroupPartitionStatus = {
       updatedAt: number;
       /** The partition's table in the snapshot, if any */
       table: string | null;
+    };
+    /**
+     * The partition's newest table of its current structure that isn't being built and whose build
+     * didn't fail; unset when it has none. The snapshot check reads it unless the partition's
+     * current refresh keys call for an older one.
+     */
+    newestTable?: {
+      table: string;
+      /**
+       * The watermark the table was last found current with, which a snapshot needs every partition
+       * to share. Unset when none is recorded for this group, or the record expired.
+       */
+      watermark?: string | null;
     };
   }[];
 };
@@ -907,12 +922,44 @@ export class PreAggregations {
       return snapshots.get(key)!;
     };
 
-    return Promise.all(partitions.map(async ({ refreshGroups, partitionTableName, structureVersion, timezone, preAggregationsSchema }) => {
+    // Cache reads per partition and group: run in batches, as a request can cover thousands of them
+    const inBatches = async <T, Result>(items: T[], read: (item: T) => Promise<Result>): Promise<Result[]> => {
+      const results: Result[] = [];
+
+      for (const batch of R.splitEvery(PreAggregations.refreshGroupTableReadBatch, items)) {
+        results.push(...await Promise.all(batch.map(read)));
+      }
+
+      return results;
+    };
+    const newestTables = await inBatches(partitions, async ({ structureVersion, versionEntries }) => {
+      const newest = await this.newestEntryWithoutBuildRecord(
+        (versionEntries || []).filter(entry => entry.structure_version === structureVersion),
+      );
+      return newest ? PreAggregations.targetTableName(newest) : null;
+    });
+    const reads = R.uniq(partitions.flatMap(({ refreshGroups }, i) => {
+      const table = newestTables[i];
+      return table ? refreshGroups.map(({ id }) => JSON.stringify([table, id])) : [];
+    }));
+    const recordedKeyValues = new Map(R.zip(reads, await inBatches(reads, key => {
+      const [table, id] = JSON.parse(key);
+      return this.getRefreshGroupTableKeyValues(table, id);
+    })));
+
+    return Promise.all(partitions.map(async ({ refreshGroups, partitionTableName, structureVersion, timezone, preAggregationsSchema }, i) => {
+      const newestTable = newestTables[i];
       const groups = await Promise.all(refreshGroups.map(async refreshGroup => {
         const { id } = refreshGroup;
         const indexed = await snapshotOf({ refreshGroup, timezone, preAggregationsSchema });
         const entry = indexed?.byPartition.get(partitionTableName);
-        return { id, snapshot: indexed?.snapshot || null, entry, table: entry?.table || null };
+        return {
+          id,
+          snapshot: indexed?.snapshot || null,
+          entry,
+          table: entry?.table || null,
+          newestKeyValues: newestTable ? recordedKeyValues.get(JSON.stringify([newestTable, id])) : null,
+        };
       }));
 
       const [first] = groups;
@@ -921,10 +968,16 @@ export class PreAggregations {
 
       return {
         servedTable: served ? first.table : null,
-        refreshGroups: groups.map(({ id, snapshot, table }) => ({
+        refreshGroups: groups.map(({ id, snapshot, table, newestKeyValues }) => ({
           id,
           ...(snapshot ? {
             snapshot: { watermark: watermarkValueFromResult(snapshot.refreshKeyValues[0]), updatedAt: snapshot.updatedAt, table },
+          } : {}),
+          ...(newestTable ? {
+            newestTable: {
+              table: newestTable,
+              ...(newestKeyValues ? { watermark: watermarkValueFromResult(newestKeyValues[0]) } : {}),
+            },
           } : {}),
         })),
       };
@@ -1285,12 +1338,12 @@ export class PreAggregations {
     const result = await conn.getResult(key);
     queue.getQueueDriver().release(conn);
 
-    // fetching the state of the build. The queue result is readable only once,
-    // so this record is the durable source of truth here.
+    // Every build records its failure, which outlives the queue result: that expires and can be
+    // consumed first by another waiter on the same query key.
     const buildStatus = await this.getPreAggregationBuildStatus(table);
 
-    // A build record outranks the table: the table is there from the moment the
-    // build starts and is left behind when it fails or is killed.
+    // A build record outranks the table: a build that inserts its rows or stays in the data
+    // source can list its table early, and leaves it behind when it fails or is killed.
     let status: string;
     if (buildStatus?.status === 'failure') {
       status = `failure: ${buildStatus.error}`;
@@ -1711,6 +1764,24 @@ export class PreAggregations {
 
   public static preAggregationQueryCacheKey(preAggregation: PreAggregationDescription) {
     return preAggregation.tableName;
+  }
+
+  /** How many tables' refresh group values and build statuses a status request reads at once */
+  protected static refreshGroupTableReadBatch = 50;
+
+  /**
+   * The newest of these version entries whose table has no build record: the table the snapshot
+   * check reads. A build whose table can be listed before its rows land, and stays when the build
+   * fails, records itself (`PreAggregationLoader.reportRowsLoading`).
+   */
+  public async newestEntryWithoutBuildRecord(entries: VersionEntry[]): Promise<VersionEntry | undefined> {
+    for (const entry of R.sortBy(e => -e.last_updated_at, entries)) {
+      if (!await this.getPreAggregationBuildStatus(PreAggregations.targetTableName(entry))) {
+        return entry;
+      }
+    }
+
+    return undefined;
   }
 
   public static targetTableName(versionEntry: VersionEntry | VersionEntryPattern): string {

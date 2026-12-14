@@ -2450,6 +2450,102 @@ describe('PreAggregations', () => {
           await writeSales(months.map(target));
           expect((await status('s2')).servedTable).toBeNull();
         });
+
+        test('names the newest table of the current structure and the watermark each group recorded for it', async () => {
+          const entry = (contentVersion: string, structureVersion: string, lastUpdatedAt: number) => ({
+            table_name: partition('2024-02'), content_version: contentVersion, structure_version: structureVersion, last_updated_at: lastUpdatedAt,
+          });
+          const newest = `${partition('2024-02')}_c2_s_3`;
+          await preAggregations.setRefreshGroupTableKeyValues(newest, 'orders.etl', [[{ refresh_key: 2 }]]);
+          // A newer table of another structure isn't the partition's newest
+          await preAggregations.setRefreshGroupTableKeyValues(`${partition('2024-02')}_c3_s2_4`, 'orders.etl', [[{ refresh_key: 3 }]]);
+
+          const [result] = await preAggregations.refreshGroupPartitionStatuses([{
+            refreshGroups: inTwoGroups().refreshGroups!,
+            partitionTableName: partition('2024-02'),
+            structureVersion: 's',
+            versionEntries: [entry('c', 's', 1), entry('c3', 's2', 4), entry('c2', 's', 3)],
+            timezone: 'UTC',
+            preAggregationsSchema: 'stb_pre_aggregations',
+          }]);
+          expect(result.refreshGroups).toEqual([
+            {
+              id: 'orders.etl',
+              snapshot: { watermark: '1', updatedAt: 1, table: target('2024-02') },
+              newestTable: { table: newest, watermark: '2' },
+            },
+            // No value recorded for the table in this group
+            { id: 'orders.sales', newestTable: { table: newest } },
+          ]);
+        });
+
+        test('skips tables being built or whose build failed, as the snapshot check does', async () => {
+          const entry = (contentVersion: string, lastUpdatedAt: number) => ({
+            table_name: partition('2024-02'), content_version: contentVersion, structure_version: 's', last_updated_at: lastUpdatedAt,
+          });
+          const built = `${partition('2024-02')}_c1_s_1`;
+          const failed = `${partition('2024-02')}_c2_s_2`;
+          const building = `${partition('2024-02')}_c3_s_3`;
+          // A build records the group's values as it starts
+          await preAggregations.setRefreshGroupTableKeyValues(built, 'orders.etl', [[{ refresh_key: 1 }]]);
+          await preAggregations.setRefreshGroupTableKeyValues(failed, 'orders.etl', [[{ refresh_key: 2 }]]);
+          await preAggregations.setRefreshGroupTableKeyValues(building, 'orders.etl', [[{ refresh_key: 2 }]]);
+          await preAggregations.setPreAggregationBuildStatus(failed, { status: 'failure', error: 'boom' });
+          await preAggregations.setPreAggregationBuildStatus(building, { status: 'building', startedAt: Date.now() });
+
+          const [result] = await preAggregations.refreshGroupPartitionStatuses([{
+            refreshGroups: inTwoGroups().refreshGroups!,
+            partitionTableName: partition('2024-02'),
+            structureVersion: 's',
+            versionEntries: [entry('c3', 3), entry('c1', 1), entry('c2', 2)],
+            timezone: 'UTC',
+            preAggregationsSchema: 'stb_pre_aggregations',
+          }]);
+          expect(result.refreshGroups[0].newestTable).toEqual({ table: built, watermark: '1' });
+        });
+
+        test('reads the newest tables\' records in batches', async () => {
+          let inFlight = 0;
+          let maxInFlight = 0;
+          const read = jest.spyOn(preAggregations, 'getRefreshGroupTableKeyValues').mockImplementation(async () => {
+            inFlight++;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            await new Promise(resolve => setTimeout(resolve, 1));
+            inFlight--;
+            return null;
+          });
+          let statusesInFlight = 0;
+          let maxStatusesInFlight = 0;
+          const buildStatus = jest.spyOn(preAggregations, 'getPreAggregationBuildStatus').mockImplementation(async () => {
+            statusesInFlight++;
+            maxStatusesInFlight = Math.max(maxStatusesInFlight, statusesInFlight);
+            await new Promise(resolve => setTimeout(resolve, 1));
+            statusesInFlight--;
+            return null;
+          });
+
+          try {
+            await preAggregations.refreshGroupPartitionStatuses(Array.from({ length: 120 }, (_, i) => ({
+              refreshGroups: inTwoGroups().refreshGroups!,
+              partitionTableName: `${partition('2024-02')}_${i}`,
+              structureVersion: 's',
+              versionEntries: [{ table_name: `${partition('2024-02')}_${i}`, content_version: 'c', structure_version: 's', last_updated_at: 1 }],
+              timezone: 'UTC',
+              preAggregationsSchema: 'stb_pre_aggregations',
+            })));
+            expect(read).toHaveBeenCalledTimes(240);
+            expect(maxInFlight).toBe(50);
+            expect(buildStatus).toHaveBeenCalledTimes(120);
+            expect(maxStatusesInFlight).toBe(50);
+          } finally {
+            read.mockRestore();
+            buildStatus.mockRestore();
+          }
+        });
+
+        test('names no newest table for a partition with no table of its current structure', async () => {
+          expect((await status()).refreshGroups.every(group => !('newestTable' in group))).toBe(true);
+        });
       });
     });
 
