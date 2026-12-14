@@ -53,7 +53,8 @@ never reaches the browser:
    deployment's URL, such as `32` in `https://your-account.cubecloud.dev/d/32`.
    Pass the user's [user attributes][ref-user-attributes] and `groups` here
    too: the token inherits them, so your data access policies apply to every
-   query the SDK runs.
+   query the SDK runs. Generate Session rejects an attribute that doesn't exist
+   in your account, so create each one under **Admin → Attributes** first.
 2. Exchange the `sessionId` for an embed token with [Exchange a session for an
    embed token][ref-session-token].
 3. With the embed token, get the deployment's URL from [Get
@@ -75,13 +76,14 @@ async function cube(path, { auth, body } = {}) {
 }
 
 // Returns the `apiUrl` and `token` that EmbedProvider takes
-export async function getCubeCredentials(userId) {
+export async function getCubeCredentials(user) {
   const { sessionId } = await cube("/api/v1/embed/generate-session", {
     auth: `Api-Key ${process.env.CUBE_API_KEY}`,
     body: {
       deploymentId: DEPLOYMENT_ID,
-      externalId: userId,
-      userAttributes: [{ name: "city", value: "San Francisco" }],
+      externalId: user.id,
+      // Create `city` under Admin → Attributes first
+      userAttributes: [{ name: "city", value: user.city }],
     },
   });
 
@@ -252,8 +254,9 @@ GROUP BY
   1
 ```
 
-To update the query without running it, pass `false` as the second argument,
-then call `runQuery()` when the user is ready.
+To update the query without running it, pass `false` as the second argument
+of `updateLogicalQueryAndRunQuery()`, then call `runQuery()` from
+`useReportContext()` when the user is ready.
 
 ### Show only some views
 
