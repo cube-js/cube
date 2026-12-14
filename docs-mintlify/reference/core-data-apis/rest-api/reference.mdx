@@ -930,8 +930,9 @@ Builds run in the process that receives the request, even on an instance that
 doesn't build pre-aggregations while it serves queries. Restarting that instance
 stops its builds. Their jobs report `stalled` within a few minutes, and then
 `missing_partition`. Two kinds of builds report `processing` after `stalled`, until twice
-[`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout] (20 minutes by default)
-has passed since they started, and then `failure: the build has not completed`:
+the pre-aggregations queue's [`executionTimeout`][ref-config-orchestrator-options] has passed since they started
+([`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout] when it isn't set, so 20
+minutes by default), and then `failure: the build has not completed`:
 builds of pre-aggregations with `external: false`, and builds from data sources
 that can neither export to files nor stream results. Trigger the job again for
 those partitions.
@@ -1002,7 +1003,7 @@ The `status` of each job is one of these:
 | `processing` | The job is running |
 | `stalled` | The instance running the build stopped. The job reports another status once Cube removes the build from its queue |
 | `done` | The build finished and its data is in the pre-aggregation storage. A partition with no matching source data is built with zero rows and reported as `done` too |
-| `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the build hasn't finished within twice the query timeout, for example because its instance restarted |
+| `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the build hasn't finished within the time given under [Triggering jobs](#triggering-jobs), for example because its instance restarted |
 | `missing_partition` | No table exists for this partition, and Cube has no error for its build: the build stopped before it published the table, or it failed and its error is no longer available. Trigger the job again |
 | `not_found` | The token is unknown, or the job record expired. Job records are kept for 24 hours |
 | `pre_agg_not_found` | The data model no longer defines the pre-aggregation the job was triggered for |
@@ -1712,6 +1713,7 @@ Content-Type: application/json; charset=utf-8
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-env-db-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
+[ref-config-orchestrator-options]: /reference/configuration/config#orchestrator_options
 [ref-basepath]: /reference/core-data-apis/rest-api#base-path
 [ref-api-scopes]: /reference/core-data-apis/rest-api#api-scopes
 [ref-auth]: /reference/core-data-apis/rest-api#authentication

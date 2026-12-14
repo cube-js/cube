@@ -1350,8 +1350,8 @@ export class PreAggregations {
     const result = await conn.getResult(key);
     queue.getQueueDriver().release(conn);
 
-    // fetching the state of the build. The queue result is readable only once,
-    // so this record is the durable source of truth here.
+    // A build that records nothing (an import from files or a stream) reports its
+    // failure only through the queue result.
     const buildStatus = await this.getPreAggregationBuildStatus(table);
 
     // A build record outranks the table: a build that inserts its rows or stays in the data
