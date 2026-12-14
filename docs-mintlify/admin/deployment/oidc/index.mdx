@@ -286,12 +286,12 @@ stores none.
   </Tab>
 </Tabs>
 
-Saving the token config dialog with the default template clears the stored
-`subFormat`, and the agent switches to its own default. Turning the config's
-**Enabled** switch off and on doesn't clear it. Before you save such a config in
-the dialog, update the trust policy of your [Bedrock role][ref-oidc-aws-bedrock].
-Add `cube:component:ai_engineer:deployment_id:global` to it, or use the policy
-in the AWS guide, which matches both.
+Clearing the stored `subFormat`, whether you save the dialog with the default
+template or set `subFormat` to `null`, switches the agent to its own default.
+Turning the config's **Enabled** switch off and on doesn't clear it. Before you
+clear it, add `cube:component:ai_engineer:deployment_id:global` to the trust
+policy of your [Bedrock role][ref-oidc-aws-bedrock], or use the policy in the
+AWS guide, which matches both.
 
 To change the format from the command line or the API, set `subFormat`. To go
 back to the default, set it to `null`:

@@ -480,10 +480,11 @@ assumes it. With the subject claim format from
 `cube:deployment:global:component:ai_engineer`. If you keep the default subject
 claim format, the config stores none, and the agent's `sub` is
 `cube:component:ai_engineer:deployment_id:global`. If the config stores
-`cube:deployment:{deployment_id}` as its `subFormat`, set through the CLI or
-API or saved in the dialog by an earlier version of the console, the agent's
-`sub` is `cube:deployment:global`. [Subject claim format][ref-sub-editor] shows
-how to check. The trust policy below
+`cube:deployment:{deployment_id}` as its `subFormat`, the agent's `sub` is
+`cube:deployment:global`. A config stores it when someone set it through the
+CLI or API, or saved the config in the dialog of an earlier version of the
+console. [Subject claim format][ref-sub-editor] shows how to read the stored
+`subFormat`. The trust policy below
 matches all three, and its trailing `*` also matches a `sub` with a region.
 
 <Steps>
