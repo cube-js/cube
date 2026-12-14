@@ -2122,12 +2122,12 @@ touched when:
 
 - it is rebuilt;
 - a refresh worker checks its freshness;
-- the refresh worker renews touches on a refresh run, at most once per quarter
-  of `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. It touches the table that serves every
-  pre-aggregation in the data model, `scheduled_refresh: false` ones included,
-  for the security contexts and time zones it refreshes. For a partitioned
-  pre-aggregation, it touches the table of each built partition in the build
-  range;
+- a refresh worker renews touches, at most once per quarter of
+  `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. It renews the table that serves every
+  pre-aggregation in the data model, including `scheduled_refresh: false` ones.
+  For a partitioned pre-aggregation, it renews the table of each built
+  partition in the build range. It covers only the security contexts and time
+  zones it refreshes;
 - a [build job][ref-rest-jobs] with `"force": false` finds it current;
 - an instance that builds pre-aggregations, such as one with
   [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](#cubejs_pre_aggregations_builder) set to
@@ -2320,9 +2320,6 @@ touches doesn't wait.
 The number of pre-aggregation tables an instance remembers touching, so it
 doesn't write the same touch to the cache again within
 [`CUBEJS_TOUCH_PRE_AGG_CACHE_MAX_AGE`](#cubejs_touch_pre_agg_cache_max_age).
-On a refresh worker, include the tables whose touches it renews in this count.
-Otherwise they push other tables out of the cache, and the instance writes
-those tables' touches again.
 
 | Possible values | Default |
 | --------------- | ------- |
