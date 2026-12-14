@@ -52,8 +52,12 @@ as `Bool` columns.
 
 A `boolean` dimension over a `String` column has to hold values that ClickHouse
 can read as booleans, such as `true`/`false`, `1`/`0`, or `yes`/`no`.
-Otherwise, the query fails with `CANNOT_PARSE_BOOL`. For any other values,
-compare the column in the dimension's `sql`, e.g., `{CUBE}.status = 'active'`.
+Otherwise, the query fails with `CANNOT_PARSE_BOOL`.
+
+Filters compare a `boolean` dimension with a `Bool` value, which doesn't work
+for a `String` column. To filter by a `String` column, or to use any other
+values, compare the column in the dimension's `sql`, e.g.,
+`{CUBE}.is_active = 'true'` or `{CUBE}.status = 'active'`.
 
 ## Pre-Aggregation Feature Support
 

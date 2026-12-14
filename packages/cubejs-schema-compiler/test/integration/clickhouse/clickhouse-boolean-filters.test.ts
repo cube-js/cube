@@ -18,11 +18,11 @@ describe('ClickHouse boolean dimension value filters', () => {
 cubes:
   - name: rows
     sql: >
-      SELECT 1 AS id, toUInt8(1) AS flag, true AS flag_bool
+      SELECT 1 AS id, toUInt8(1) AS flag, true AS flag_bool, 'true' AS flag_text
       UNION ALL
-      SELECT 2 AS id, toUInt8(0) AS flag, false AS flag_bool
+      SELECT 2 AS id, toUInt8(0) AS flag, false AS flag_bool, 'false' AS flag_text
       UNION ALL
-      SELECT 3 AS id, toUInt8(1) AS flag, true AS flag_bool
+      SELECT 3 AS id, toUInt8(1) AS flag, true AS flag_bool, 'true' AS flag_text
     dimensions:
       - name: id
         sql: "{CUBE}.id"
@@ -34,6 +34,9 @@ cubes:
         type: boolean
       - name: flag_bool
         sql: "{CUBE}.flag_bool"
+        type: boolean
+      - name: flag_text_compared
+        sql: "{CUBE}.flag_text = 'true'"
         type: boolean
     measures:
       - name: count
@@ -55,7 +58,7 @@ cubes:
     return rows.map((r: any) => Number(r.rows__id));
   };
 
-  describe.each(['rows.is_flagged', 'rows.flag_bool'])('%s', (member) => {
+  describe.each(['rows.is_flagged', 'rows.flag_bool', 'rows.flag_text_compared'])('%s', (member) => {
     it.each([
       ['equals', ['true'], [1, 3]],
       ['equals', ['false'], [2]],
