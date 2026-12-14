@@ -87,12 +87,12 @@ for their viewers, see [embedding localization](/embedding/iframe/localization).
 Pick your own time zone under **Time zone**, in the **Appearance** section, so time dimensions split days at
 your midnight and `today` means your today. The picker appears only while your
 admin has [turned on user time zones](/admin/time-zones#turn-it-on) and allows
-[personal time zones](/admin/time-zones#personal-time-zone). Until you pick one,
-or while personal time zones aren't allowed, your queries run in the
-account-wide time zone your admin set, or in the deployment's
-[default time zone](/docs/data-modeling/configuration#default-time-zone) if
-there's none. While user time zones are off, they run in the deployment's
-default time zone.
+[personal time zones](/admin/time-zones#personal-time-zone). Until you pick a
+time zone, your queries run in the account-wide time zone your admin set. If
+there's none, they run in the deployment's
+[default time zone](/docs/data-modeling/configuration#default-time-zone). The
+same applies while personal time zones aren't allowed. While user time zones
+are off, your queries run in the deployment's default time zone.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/time-zone-picker-light.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
@@ -152,11 +152,11 @@ tokens** switches.
 
 | Switch | You get an email when | Default |
 | --- | --- | --- |
-| **Alerts** | An [alert][ref-alerts] that lists you as a recipient fires or resolves, or usage crosses a [budget][ref-budgets] threshold you get notifications for | On |
+| **Alerts** | A [monitoring alert][ref-alerts] that lists you as a recipient fires or resolves, or usage crosses a [budget][ref-budgets] threshold you get notifications for | On |
 | **Mentions in comments** | Someone [mentions you][ref-mentions] in a dashboard comment | On |
 | **Replies to comments** | Someone replies [in a comment thread][ref-replies] you wrote in | On |
 | **End of support** | A deployment's Cube version is about to reach end of support | On |
-| **Report deliveries** | A [report delivery][ref-report-deliveries] you own, with **Email** notifications on, fails or works again. Admins also get a daily email while a delivery's owner can't open its spreadsheet | On |
+| **Report deliveries** | A [report delivery][ref-report-deliveries] you own, with **Email** notifications on, fails or works again. Admins also get an email, at most once a day, while a delivery's owner can't open its spreadsheet | On |
 | **Automations** | An [automation][ref-automations] fails, is paused, or works again, and its failure settings email you | On |
 | **Model syncs** | A [dbt sync][ref-dbt-review] started by a webhook starts failing, or, in a dbt project without a notification list, has changes ready to review | On |
 | **Shared with you** | Someone [shares][ref-sharing] a workbook, a folder, or a chat with you, or approves your access request | On |
@@ -175,9 +175,11 @@ shared item or a dashboard you can no longer open, and an email about a declined
 access request doesn't name the item. In a dbt project without a notification
 list, the emails about a dbt sync's changes go only to admins.
 
-An email address on an alert or a budget that doesn't belong to a Cube user
-always gets its email, whatever the **Alerts** switch says. Scheduled tasks send
-their own email, as set up on each of them, and have no switch here.
+An email address on a monitoring alert or a budget that doesn't belong to a
+Cube user always gets its email, whatever the **Alerts** switch says. Scheduled
+tasks and dashboard schedules send their own email, as set up on each of them,
+and have no switch here. To stop a dashboard schedule's emails, see
+[Stop receiving a schedule's emails](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
 
 ### Skip email if already read
 
@@ -269,15 +271,13 @@ once, and every tool that uses it loses access.
 On the **Connected accounts** page, you connect your own accounts in other
 services, so that Cube can act there as you. To open it, go to
 **Preferences** and select **Connected accounts** below **Preferences** in the
-settings sidebar on the left. Each section of the page belongs to a feature, and
-appears only when that feature applies to you. **MCP connectors** also appears on
-plans without MCP connectors, to offer an upgrade:
+settings sidebar on the left. The table says when each section appears:
 
 | Section | What you connect | Guide |
 | --- | --- | --- |
 | **MCP connectors** | Your account in an external service, so the agent can call that MCP connector's tools on your behalf. Appears when your role can use the agent. On plans without MCP connectors, it offers an upgrade instead | [Connect your own account](/admin/ai/mcp-connectors#connect-your-own-account) |
-| **Google Sheets** | The Google account that Cube writes your Google Sheets deliveries as | [Connect a Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account) |
-| **OAuth** | Your account in a data source that uses per-user OAuth, so your queries run under your own identity | [Authorize the app](/admin/connect-to-data/oauth-authentication#authorize-the-app) |
+| **Google Sheets** | The Google account that Cube writes your Google Sheets deliveries as. Appears when [Google Sheets deliveries](/docs/explore-analyze/report-deliveries) are active for your account | [Connect a Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account) |
+| **OAuth** | Your account in a data source that uses per-user OAuth, so your queries run under your own identity. Appears when per-user OAuth is active for your account and your role has the **Issue OAuth tokens** permission | [Authorize the app](/admin/connect-to-data/oauth-authentication#authorize-the-app) |
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5eeb46b4-1c41-4e23-9a51-945e06c821a8/-/format/auto/-/quality/smart/connected-accounts-light.png" alt="Connected accounts page, listed below Preferences in the settings sidebar, with the MCP connectors, Google Sheets and OAuth sections" />
