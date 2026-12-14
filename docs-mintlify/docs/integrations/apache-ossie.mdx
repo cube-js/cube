@@ -224,8 +224,9 @@ for it, then fetches the result:
    Both return `409` until the result is ready, so retry them briefly.
 
 This script exports the deployment's data model to `ossie.yaml`. It needs `curl` and `jq`. Set
-`CUBE_API_URL` to your tenant URL without a trailing slash, `DEPLOYMENT_ID` to the deployment's
-ID, and `CUBE_API_KEY` to the API key.
+`CUBE_API_URL` to your tenant URL, such as `https://TENANT.cubecloud.dev`, with no path and no
+trailing slash (see [Platform API](/api-reference/introduction#platform-api)), `DEPLOYMENT_ID` to
+the deployment's ID, and `CUBE_API_KEY` to the API key.
 
 ```bash
 set -euo pipefail

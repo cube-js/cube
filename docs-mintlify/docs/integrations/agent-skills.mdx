@@ -39,10 +39,13 @@ Then run `/mcp`, select `plugin:cube:cube`, and sign in to Cube. Some skills als
 The plugin uses the single Cube endpoint, `https://cubecloud.dev/mcp`. If you already added the
 Cube connector on that endpoint, Claude Code connects to it once; see
 [MCP scope precedence](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence) for
-which definition it uses. If your deployments are served by more than one endpoint, the plugin
-reaches only some of them: add a custom connector for each other endpoint, as
-[Deployments in more than one region](/docs/integrations/mcp-server#deployments-in-more-than-one-region)
-describes.
+which definition it uses.
+
+The plugin can't reach a [region-specific endpoint](/docs/integrations/mcp-server#endpoints) or
+your own console domain. If your admin hands out one of those, or your deployments are
+[served by more than one endpoint](/docs/integrations/mcp-server#deployments-in-more-than-one-region),
+add each endpoint with `claude mcp add`, as
+[Custom connector](/docs/integrations/mcp-server/clients#claude-custom-connector) describes.
 
 ## Install in other coding agents {#codex-github-copilot-gemini-cli-and-other-compatible-agents}
 
@@ -54,7 +57,7 @@ npx skills add cube-js/cube-agent-skills
 ```
 
 This installs the skills only. Then [install the Cube CLI](#install-the-cube-cli), and if you like,
-[connect the agent to the Cube MCP server](/docs/integrations/mcp-server/clients#connect-to-other-mcp-clients).
+[connect the agent to the Cube MCP server](/docs/integrations/mcp-server/clients).
 
 ## Install the Cube CLI
 
