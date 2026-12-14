@@ -495,9 +495,10 @@ they expire, usually within an hour. Your token configs are kept, but
 When you turn the switch back on, every enabled config whose **Token
 subject** is **Deployment (workload)** again sets its variable in every
 deployment, as the warning in [Add token configs](#enabling-oidc-for-your-tenant)
-describes. If a deployment switched to access keys while issuance was off,
-move them to its data source's own credential variables before you turn the
-switch back on.
+describes. If a deployment set one of those variables itself while issuance
+was off, such as `GOOGLE_APPLICATION_CREDENTIALS` pointing to a service account
+file, move that credential to its data source's own credential variables before
+you turn the switch back on.
 
 ## Audit trail
 
