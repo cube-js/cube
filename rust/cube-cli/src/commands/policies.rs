@@ -21,7 +21,7 @@ enum Cmd {
         #[arg(long)]
         resource_id: i64,
     },
-    /// Set (or clear) a user's policy on a resource
+    /// Set (or clear) a user's or General access policy on a resource
     SetUser {
         /// Resource type: Folder, Workbook or Report
         #[arg(long)]
@@ -29,7 +29,7 @@ enum Cmd {
         /// Resource id
         #[arg(long)]
         resource_id: i64,
-        /// User id
+        /// User id; required unless --general-access is given
         #[arg(
             long,
             required_unless_present = "general_access",
