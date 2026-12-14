@@ -172,6 +172,8 @@ impl MultipliedMeasuresQueryPlanner {
                 .plan_queries(&subquery_dimensions, scope)?
         };
 
+        // Empty for a cube without a primary key: a matching pre-aggregation
+        // can still serve the query, so the physical plan reports it.
         let primary_keys_dimensions = self.common_utils.primary_keys_dimensions(key_cube)?;
         let keys_subquery =
             self.key_query(&primary_keys_dimensions, key_join.clone(), key_cube, scope)?;

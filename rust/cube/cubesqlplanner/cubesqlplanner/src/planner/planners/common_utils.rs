@@ -83,4 +83,27 @@ impl CommonUtils {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(dims)
     }
+
+    /// Primary-key dimensions to join `cube_id`'s rows back on. Without a
+    /// key, every row of the cube would match, so this is an error.
+    ///
+    /// Subquery dimensions check it while planning: no pre-aggregation can
+    /// serve one, since building it would need the same join. Multiplied
+    /// measures check it in the physical plan, after a rollup join may have
+    /// served them.
+    pub fn join_back_keys(&self, cube_id: &CubeId) -> Result<Vec<Rc<MemberSymbol>>, CubeError> {
+        let dims = self.primary_keys_dimensions(cube_id)?;
+        if dims.is_empty() {
+            return Err(primary_key_required(cube_id));
+        }
+        Ok(dims)
+    }
+}
+
+/// The error for joining back the rows of a cube that has no primary key.
+pub fn primary_key_required(cube_id: &CubeId) -> CubeError {
+    CubeError::user(format!(
+        "One or more Primary key is required for '{}' cube",
+        cube_id.target()
+    ))
 }

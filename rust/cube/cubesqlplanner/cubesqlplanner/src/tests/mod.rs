@@ -4,6 +4,7 @@ mod common_sql_generation;
 mod compiled_member_path;
 mod cube_evaluator;
 mod cube_names_collector;
+mod cube_without_primary_key;
 mod date_filters;
 mod dimension_symbol;
 mod filter;
