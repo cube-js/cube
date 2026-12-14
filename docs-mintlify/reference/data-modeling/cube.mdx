@@ -714,6 +714,7 @@ cubes:
           sql: >
             SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
             AS varchar) FROM refund_syncs
+          every: 1 hour
 ```
 
 ```javascript title="JavaScript"
@@ -727,7 +728,8 @@ cube(`returns`, {
       name: `refunds_sync`,
       watermark: {
         sql: `SELECT CAST(COALESCE(MAX(finished_at), CURRENT_TIMESTAMP)
-          AS varchar) FROM refund_syncs`
+          AS varchar) FROM refund_syncs`,
+        every: `1 hour`
       }
     }
   ]

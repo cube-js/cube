@@ -143,11 +143,11 @@ the first load.
 To put a single pre-aggregation in a group, rather than every pre-aggregation of
 its cube, set the pre-aggregation's own
 [`refresh_group`](/reference/data-modeling/pre-aggregations#refresh_group).
-Do this for a rollup that joins a cube whose SQL reads `WATERMARKS`, such as
-`orders`. Without its own `refresh_group`, a new load still rebuilds that
-rollup, but queries read its latest tables instead of the ones the group
-recorded. In this example, a rollup of the `customers` cube joins
-`orders`:
+Do this for a rollup whose cube has a [join](/reference/data-modeling/cube#joins)
+to a cube whose SQL reads `WATERMARKS`, such as `orders`. Without its own
+`refresh_group`, a new load still rebuilds that rollup, but queries read its
+latest tables instead of the ones the group recorded. In this example, the
+`customers` cube joins `orders`, and its rollup reads `orders.count`:
 
 <CodeGroup>
 
