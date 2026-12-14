@@ -96,8 +96,18 @@ To rebuild only when the data changes, give `refresh_key` a `sql` query instead
 The refresh worker checks refresh keys every 30 seconds. To change this
 interval, set [`scheduled_refresh_timer`][ref-scheduled-refresh-timer]. The
 `refresh_key` still decides when a pre-aggregation rebuilds, but a rebuild can
-wait up to one interval. When API instances load the same configuration file,
-also set
+wait up to one interval.
+
+Keep `scheduled_refresh_timer` well below
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout),
+a day by default. Cube drops a pre-aggregation table that nothing touched
+within that timeout (see
+[`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch)).
+Queries on API instances that only read pre-aggregations don't touch tables, and
+the refresh worker renews touches only on its refresh runs. So if runs are
+further apart than the timeout, Cube drops tables that are still in use.
+
+When API instances load the same configuration file, also set
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
 to `true` on every instance. Otherwise, a number in `scheduled_refresh_timer`
 makes each of them a refresh worker too.
@@ -125,15 +135,6 @@ flowchart TB
   Q2 -.->|<b class=yes>Yes</b>| Y
   Q2 -.->|<b class=no>No</b>| N
 ```
-
-Keep `scheduled_refresh_timer` well below
-[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout),
-a day by default. Cube drops a pre-aggregation table that nothing touched
-within that timeout (see
-[`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch)).
-Queries on API instances that only read pre-aggregations don't touch tables, and
-the refresh worker renews touches only on its refresh runs. So if runs are
-further apart than the timeout, Cube drops tables that are still in use.
 
 ## Build missing pre-aggregations on API instances
 
