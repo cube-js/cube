@@ -282,8 +282,8 @@ stores none.
     See [`oidc get`][ref-cli-oidc-get].
   </Tab>
   <Tab title="API">
-    Find the config's `id` with [List OIDC token configs][ref-api-list-configs],
-    then read its `subFormat` with [Get OIDC token config][ref-api-get-config].
+    Read your `AWS` config's `subFormat` in the response of
+    [List OIDC token configs][ref-api-list-configs].
   </Tab>
 </Tabs>
 
@@ -294,8 +294,8 @@ its own default. Deployments keep the same `sub`. Turning the config's
 `cube:deployment:{deployment_id}`, add
 `cube:component:ai_engineer:deployment_id:global` to the trust policy of your
 [Bedrock role][ref-oidc-aws-bedrock], or use the policy in the AWS guide, which
-matches the agent's `sub` with the default format and with each of the
-**Common templates**. Clearing any other stored format also changes every
+matches `cube:component:ai_engineer:deployment_id:global` and the agent's `sub`
+with each of the **Common templates**. Clearing any other stored format also changes every
 deployment's `sub`, as the warning below describes.
 
 To change the format from the command line or the API, set `subFormat`. To go
@@ -565,7 +565,6 @@ audience and `sub`. Your cloud records the other side:
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
 [ref-api-create-config]: /api-reference/oidc-token-configs/create-oidc-token-config
 [ref-api-list-configs]: /api-reference/oidc-token-configs/list-oidc-token-configs
-[ref-api-get-config]: /api-reference/oidc-token-configs/get-oidc-token-config
 [ref-api-update-config]: /api-reference/oidc-token-configs/update-oidc-token-config
 [ref-api-delete-config]: /api-reference/oidc-token-configs/delete-oidc-token-config
 [ref-cli-oidc-update]: /reference/cli/administration#oidc-update
