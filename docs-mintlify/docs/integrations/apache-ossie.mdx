@@ -43,7 +43,7 @@ files to review before they reach your data model.
 ## Export a data model {#export}
 
 An export converts the YAML data model of the deployment's latest successful build to one Ossie
-model, `ossie.yaml`. JavaScript models are skipped. Export the whole data model to move it to another tool and back, or one view
+model, `ossie.yaml`. Export the whole data model to move it to another tool and back, or one view
 to publish what it exposes:
 
 - **The whole data model:** each cube becomes a dataset, and importing the Ossie model back into
@@ -145,7 +145,7 @@ and click **Convert**. Check the [issues](#issues) and the files the import will
 - **New:** no file exists at this path.
 - **Replaces existing:** the import overwrites the file at this path.
 - **Unsaved changes:** you have unsaved edits to this file in the editor. **Add to data model**
-  stays disabled until you save or discard them.
+  stays disabled until you save or discard them and import the file again.
 
 Click **Add to data model** to save the files in the deployment's data model folder. Then
 [review](/docs/data-modeling/data-model-ide#reviewing-changes) and commit them like any other
@@ -208,7 +208,8 @@ for it, then fetches the result:
 1. [Start the conversion](/api-reference/ossie-conversion/start-an-apache-ossie-conversion) with
    `POST /api/v1/deployments/{deploymentId}/ossie-conversions` and the body for an
    [export](#export) or an [import](#import). The response is `202` with a `conversionId`, a
-   `statusUrl` and a `resultUrl`.
+   `statusUrl` and a `resultUrl`. A `409` on an export means the deployment is rolling out a new
+   build: retry, as in [Jinja templates](#jinja-templates).
 2. [Get the status](/api-reference/ossie-conversion/get-an-apache-ossie-conversion-status) from
    the `statusUrl` until it's no longer `QUEUED` or `RUNNING`. `COMPLETED` means the conversion
    produced a result, whose `outcome` is `success` or `failed`. `FAILED` means it ended without a
@@ -220,9 +221,6 @@ for it, then fetches the result:
    [get the files](/api-reference/ossie-conversion/get-the-files-of-an-apache-ossie-conversion)
    from `…/{conversionId}/files`: `ossie.yaml` for an export, or the Cube files for an import.
    Both return `409` until the result is ready, so retry them briefly.
-
-An export that renders [Jinja templates](#jinja-templates) returns `409` while the deployment
-rolls out a new build, so retry it.
 
 This script exports the deployment's data model to `ossie.yaml`. It needs `curl` and `jq`. Set
 `CUBE_API_URL` to your tenant URL without a trailing slash, `DEPLOYMENT_ID` to the deployment, and

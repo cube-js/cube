@@ -107,8 +107,8 @@ Use cube-build-model to add a churn measure.
 ```
 
 The skills that explore only read. Before a skill writes, it checks the current state and confirms
-the deployment with you. It edits the data model on a development branch, and the change reaches
-production only when you ask to publish it. See
+the deployment with you. A skill that edits the data model works on a development branch, and the
+change reaches production only when you ask to publish it. See
 [How model edits stay safe](/docs/integrations/mcp-server#how-model-edits-stay-safe) for the one
 case where a commit can land on the deploy branch directly.
 
@@ -119,9 +119,10 @@ Every MCP call and CLI command runs as you, with your permissions and security c
 - **Cube tools are missing in Claude Code:** run `/mcp`, select `plugin:cube:cube`, and sign in.
 - **The agent says the Cube CLI is missing:** [install it](#install-the-cube-cli), then start a
   new agent session.
-- **CLI authentication fails:** run `cube whoami`. If it fails, log in again with
-  `cube login --url https://TENANT.cubecloud.dev`.
-- **The agent works on the wrong tenant:** run `cube context list` and tell the agent which
-  context to use.
+- **CLI authentication fails:** run `cube whoami`. If you set `CUBE_API_KEY`, check that the key
+  is valid and hasn't expired, or create a new [API key](/admin/account-billing/api-keys).
+  Otherwise, log in again with `cube login --url https://TENANT.cubecloud.dev`.
+- **The agent works on the wrong tenant:** if you set `CUBE_API_URL`, set it to the right tenant.
+  Otherwise, run `cube context list` and tell the agent which context to use.
 - **A skill doesn't run on its own:** name it in the request, for example
   `Use cube-explore-model to find the revenue measure.`
