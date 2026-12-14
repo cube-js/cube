@@ -86,11 +86,13 @@ for their viewers, see [embedding localization](/embedding/iframe/localization).
 
 Pick your own time zone under **Time zone**, in the **Appearance** section, so time dimensions split days at
 your midnight and `today` means your today. The picker appears only while your
-admin allows [personal time zones](/admin/time-zones#personal-time-zone).
-Until you pick one, or while the picker is hidden, your queries run in the
+admin has [turned on user time zones](/admin/time-zones#turn-it-on) and allows
+[personal time zones](/admin/time-zones#personal-time-zone). Until you pick one,
+or while personal time zones aren't allowed, your queries run in the
 account-wide time zone your admin set, or in the deployment's
 [default time zone](/docs/data-modeling/configuration#default-time-zone) if
-there's none.
+there's none. While user time zones are off, they run in the deployment's
+default time zone.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/time-zone-picker-light.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
@@ -268,7 +270,8 @@ On the **Connected accounts** page, you connect your own accounts in other
 services, so that Cube can act there as you. To open it, go to
 **Preferences** and select **Connected accounts** below **Preferences** in the
 settings sidebar on the left. Each section of the page belongs to a feature, and
-appears only when that feature is available to you:
+appears only when that feature applies to you. **MCP connectors** also appears on
+plans without MCP connectors, to offer an upgrade:
 
 | Section | What you connect | Guide |
 | --- | --- | --- |
