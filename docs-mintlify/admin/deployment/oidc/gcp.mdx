@@ -245,9 +245,10 @@ account it impersonates. To skip the service account, use
 
     The two fields set the `GCP_POOL_AUDIENCE` and
     `GCP_SERVICE_ACCOUNT_EMAIL` environment variables. Click **Test & create**
-    (**Test & save** when you edit a data source, **Apply** in the deployment
-    wizard): Cube first checks that it can authenticate and list the
-    project's datasets, and saves nothing if that fails. See
+    to save the form. Cube first checks that it can authenticate and list the
+    project's datasets, and saves nothing if that fails. When you edit a data
+    source, the button is **Test & save**, and in the deployment wizard it's
+    **Apply**. See
     [Google BigQuery][ref-bigquery] for the other connection fields.
   </Step>
 </Steps>
@@ -493,6 +494,12 @@ connection before it saves. For a CSPS bucket, click **Test connection** in
 **Pre-aggregation storage**. Cube issues a real token, exchanges it with
 GCP, impersonates the service account if one is set, and shows GCP's error if
 a step fails.
+
+Vertex AI models and the GCS export bucket have no such check. A wrong
+audience or a missing binding on a model makes the chat fail with an error the
+first time the agent calls the model. A service account that can't read or
+write the export bucket, or sign URLs for it, fails the first pre-aggregation
+build that unloads to it.
 
 | Error                                                        | Cause and fix                                                                                                                              |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |

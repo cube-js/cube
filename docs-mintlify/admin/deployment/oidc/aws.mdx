@@ -637,15 +637,15 @@ what it's for.
 
 ## Verifying the setup
 
-Click **Test & create** on the data source's connection form (**Test & save**
-when you edit a data source, **Apply** in the deployment wizard), or
-**Test connection** in **Settings → Pre-aggregation storage**. Cube assumes
-the role and shows any AWS error. If the test fails, the data source form
-saves nothing.
+To check a data source, save its connection form: click **Test & create**
+when you add one, or **Test & save** when you edit one. In the deployment
+wizard, the button is **Apply**. Cube assumes the role before it saves, shows
+any AWS error, and saves nothing if the test fails. For a CSPS bucket, click
+**Test connection** in **Settings → Pre-aggregation storage**.
 
 Monitoring integrations, Bedrock and the S3 export bucket have no such check.
-The connection test doesn't use the export bucket, so a role that can't read
-or write it fails the first pre-aggregation build that unloads to it. For
+A role that can't read or write the S3 export bucket fails the first
+pre-aggregation build that unloads to it. For
 monitoring integrations, the AWS errors appear in the
 [Vector agent's logs][ref-vector-agent-logs]. For Bedrock, a role that Cube
 can't assume makes the chat fail with an error the first time the agent calls
