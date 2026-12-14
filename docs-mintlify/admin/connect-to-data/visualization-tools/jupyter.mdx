@@ -45,10 +45,12 @@ If you don't start Jupyter from a terminal, as in JupyterHub or an IDE, set
 these variables wherever your Jupyter server reads its environment.
 
 In a notebook cell, install pandas, SQLAlchemy, the `psycopg` Postgres driver
-and Matplotlib for charts:
+and Matplotlib for charts. The example needs SQLAlchemy 2 and a pandas that
+works with it, so the minimum versions upgrade any older copies your
+environment already has:
 
 ```python
-%pip install pandas sqlalchemy "psycopg[binary]" matplotlib
+%pip install "pandas>=2.2" "sqlalchemy>=2" "psycopg[binary]" matplotlib
 ```
 
 Then create a SQLAlchemy engine from the environment variables. The
