@@ -122,10 +122,29 @@ templates, the key also needs **Access SQL Runner** (`SqlRunnerRead`).
   </Tab>
 </Tabs>
 
-A failed check doesn't roll back what the run wrote. To stop a run, run `cube dbx-mv cancel` or
-[cancel it](/api-reference/databricks-metric-view-integration/cancel-a-databricks-metric-view-publication-run):
-this stops further writes, but doesn't undo completed ones. To list a target's runs, run
-`cube dbx-mv runs` or [list them](/api-reference/databricks-metric-view-integration/list-databricks-metric-view-publication-runs).
+A failed check doesn't roll back what the run wrote. Cancelling a run stops further writes, but
+doesn't undo completed ones.
+
+### Cancel or list runs {#cancel-or-list-runs}
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube dbx-mv runs DEPLOYMENT_ID default --target staging
+    cube dbx-mv cancel DEPLOYMENT_ID default RUN_ID
+    ```
+
+    `dbx-mv runs` lists a target's runs, newest first. `dbx-mv cancel` finds the run by its id,
+    so it takes no `--target`. See [`dbx-mv runs`](/reference/cli/databricks-metric-views#dbx-mv-runs)
+    and [`dbx-mv cancel`](/reference/cli/databricks-metric-views#dbx-mv-cancel).
+  </Tab>
+  <Tab title="API">
+    [List a target's runs](/api-reference/databricks-metric-view-integration/list-databricks-metric-view-publication-runs)
+    with `?target=<name>`, then
+    [cancel a run](/api-reference/databricks-metric-view-integration/cancel-a-databricks-metric-view-publication-run)
+    by its `runId`, which needs no `target`.
+  </Tab>
+</Tabs>
 
 ### Read a run's result
 
@@ -161,7 +180,7 @@ The step requires `curl` 7.76 and `jq` 1.6 or later. Set these variables:
 - `CUBE_API_URL`: your tenant URL, without a trailing slash.
 - `DEPLOYMENT_ID`: the production deployment.
 - `CUBE_API_KEY`: an [API key](/admin/account-billing/api-keys) with deployment `SchemaRead`
-  access. To preview a deployed data model with Jinja templates, it also needs `SqlRunnerRead`.
+  access.
 - `MODEL_DIR`: the data model folder in your checkout.
 - `MAX_POLLS`, optionally: how many times to check each preview, 10 seconds apart. The default, 60,
   fits most models; raise it for many views or a slow warehouse start.
@@ -206,7 +225,10 @@ preview() {
     --retry 3 --retry-delay 5 -H "$auth_header" "$CUBE_API_URL$result_url"
 }
 
-jinja=$(find "$MODEL_DIR" -type f \( -name '*.yml.jinja' -o -name '*.yaml.jinja' \) -print -quit)
+# Cube renders these files as Jinja; the preview of files can't render them.
+jinja=$(find "$MODEL_DIR" -type f -name '*.jinja' -print -quit)
+[[ -n "$jinja" ]] || jinja=$(grep -rlE --include='*.yml' --include='*.yaml' \
+  '\{%|%\}|\{\{|\}\}' "$MODEL_DIR" | sed -n 1p) || true
 [[ -z "$jinja" ]] || { echo "$jinja has Jinja templates; preview after deploying." >&2; exit 1; }
 
 # Previews write to files, not $(...), so set -e stops the step when a request fails.
@@ -245,9 +267,11 @@ letters, digits, `_`, `-`, `.` and `/`. A preview of files has no `buildJobId` a
 published. Starting a preview returns `429` with a `Retry-After` header while Cube's preview
 capacity is exhausted: run the step again after that many seconds.
 
-Files sent with the request aren't rendered, so a file with Jinja templates fails the preview with
-`400`, and the step stops on a `.yml.jinja` or `.yaml.jinja` file. Preview such a data model after
-it's deployed.
+The step can't check a data model with Jinja templates, because the preview of files doesn't
+render them: a `.yml` file with Jinja syntax fails the preview with `400`. Cube treats a file as a
+Jinja template when its name ends in `.jinja`, or when it's a `.yml` or `.yaml` file that contains
+`{%`, `%}`, `{{` or `}}`. The step stops on the first such file. Preview that data model after it's
+deployed.
 
 ## Limitations
 

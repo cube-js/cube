@@ -181,7 +181,8 @@ and the other views in the run still publish. To undo a definition that publishe
 3. Check that the card shows no [Databricks is behind](#databricks-behind-the-deployed-model)
    warning, then check run history and the Metric Views in Databricks.
 
-To stop a run, select **Cancel run** while it's in progress, or run `cube dbx-mv cancel`.
+To stop a run, select **Cancel run** while it's in progress, or
+[cancel it from the CLI or the API](/docs/integrations/databricks-metric-views/automate#cancel-or-list-runs).
 
 {/* TODO: screenshot — Databricks Metric View sync card with a run in progress and its Cancel run button. */}
 Cancelling stops further writes, but Metric Views the run already published stay as they are.

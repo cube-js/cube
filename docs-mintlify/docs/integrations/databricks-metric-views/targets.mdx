@@ -40,19 +40,20 @@ letter and has up to 63 letters, digits, `_` and `-`; Cube lower-cases it.
 
 <Tabs>
   <Tab title="CLI">
-    `cube dbx-mv target set` creates a publication target that doesn't exist yet, and
-    `cube dbx-mv targets` lists them:
+    `cube dbx-mv targets` lists the publication targets, and `cube dbx-mv target set` creates a
+    target or updates an existing one. Check the name with `targets` before you run `target set`:
+    a misspelled name creates a new target.
 
     ```bash
+    cube dbx-mv targets DEPLOYMENT_ID default
     cube dbx-mv target set DEPLOYMENT_ID default --target staging \
       --enabled --catalog main --schema metrics_staging --selection-mode all
     cube dbx-mv target set DEPLOYMENT_ID default --target production \
       --enabled --catalog main --schema metrics --selection-mode all
-    cube dbx-mv targets DEPLOYMENT_ID default
     ```
 
-    Check the name with `cube dbx-mv targets`, since a misspelled one creates a new target. Pass `--target` to every other `dbx-mv` command that works on one
-    target. Without it, a command uses `default`. See [Databricks Metric View commands](/reference/cli/databricks-metric-views).
+    Pass `--target` to every other `dbx-mv` command that works on one target. Without it, a
+    command uses `default`. See [Databricks Metric View commands](/reference/cli/databricks-metric-views).
   </Tab>
   <Tab title="API">
     Add `?target=<name>` when you
@@ -168,7 +169,8 @@ To delete a target, turn it off and save, then select **Delete target**. You can
     Save the settings with `enabled: false`, then send
     `DELETE /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}?target=<name>&expectedConfigurationVersion=<n>`.
     It returns `400` for `default`, `404` for an unknown name, and `409` while the target is
-    enabled, has an active or recently failed run, or when the version is stale.
+    enabled, has an active run or one that ended `CANCELLED` or `FAILED` in the last 10 minutes,
+    or when the version is stale.
   </Tab>
 </Tabs>
 
