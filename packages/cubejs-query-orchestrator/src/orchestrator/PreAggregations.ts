@@ -339,9 +339,8 @@ export type RefreshGroupPartitionStatus = {
     newestTable?: {
       table: string;
       /**
-       * The watermark the table was last found current with, which a snapshot needs every
-       * partition to share. Unset when none is recorded: not built or checked for this group
-       * yet, or the record expired.
+       * The watermark the table was last found current with, which a snapshot needs every partition
+       * to share. Unset when none is recorded for this group, or the record expired.
        */
       watermark?: string | null;
     };
@@ -934,8 +933,8 @@ export class PreAggregations {
       return results;
     };
     // The table `PreAggregationLoader.dryRunResult` picks as `latestBuilt`: the newest of the
-    // structure with no build record. A build that inserts its rows records itself, as its table
-    // is listed before the rows land, and stays when the build fails.
+    // structure with no build record. A build whose table can be listed before its rows land,
+    // and stays when the build fails, records itself (`PreAggregationLoader.reportRowsLoading`).
     const newestTables = await inBatches(partitions, async ({ structureVersion, versionEntries }) => {
       const entries = R.sortBy(
         entry => -entry.last_updated_at,
@@ -1355,8 +1354,8 @@ export class PreAggregations {
     // so this record is the durable source of truth here.
     const buildStatus = await this.getPreAggregationBuildStatus(table);
 
-    // A build record outranks the table: a build that inserts its rows creates the table
-    // first, and leaves it behind when it fails or is killed. Other builds record nothing.
+    // A build record outranks the table: a build that inserts its rows or stays in the data
+    // source can list its table early, and leaves it behind when it fails or is killed.
     let status: string;
     if (buildStatus?.status === 'failure') {
       status = `failure: ${buildStatus.error}`;

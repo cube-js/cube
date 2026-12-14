@@ -521,6 +521,24 @@ describe('pre-aggregation build jobs', () => {
       .toMatchObject({ status: 'building' });
   });
 
+  // `CREATE TABLE ... AS SELECT` isn't atomic in every data source, so a table that stays there,
+  // as an `originalSql` one does, can be listed before its rows land
+  test('a build that stays in the data source records itself until its rows land', async () => {
+    const preAggregations = orchestrator.getPreAggregations();
+    const setBuildStatus = jest.spyOn(preAggregations, 'setPreAggregationBuildStatus');
+    const removeBuildStatus = jest.spyOn(preAggregations, 'removePreAggregationBuildStatus');
+
+    const [{ targetTableName }] = await orchestrator.fetchQuery(
+      jobQuery('in-source job query', { preAggregation: { ...PRE_AGGREGATION, external: false } })
+    );
+
+    await waitFor(() => removeBuildStatus.mock.calls.length > 0);
+    expect(mockDriver.tables).toContain(targetTableName);
+    expect(setBuildStatus).toHaveBeenCalledWith(targetTableName, expect.objectContaining({ status: 'building' }));
+    expect(removeBuildStatus).toHaveBeenCalledWith(targetTableName);
+    expect(await preAggregations.getPreAggregationBuildStatus(targetTableName)).toBeNull();
+  });
+
   describe('without force', () => {
     const buildAndWait = async (requestId: string, preAggregation = PRE_AGGREGATION) => {
       const [{ targetTableName, queryKey }] = await orchestrator.fetchQuery(jobQuery(requestId, { preAggregation }));

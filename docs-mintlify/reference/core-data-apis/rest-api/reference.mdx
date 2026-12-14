@@ -928,8 +928,8 @@ both when jobs are triggered and when their statuses are retrieved.
 
 Builds run in the process that receives the request, even on an instance that
 doesn't build pre-aggregations while it serves queries. Restarting that instance
-stops its builds, and they're reported as `failure`. Trigger the job again for
-those partitions.
+stops its builds, and they're reported as `failure: the build has not completed`
+or as `missing_partition`. Trigger the job again for those partitions.
 
 With `"force": false`, only partitions that lack their current version, or whose
 last build of it failed, are built. A job for an up-to-date partition reports
@@ -996,8 +996,8 @@ The `status` of each job is one of these:
 | `scheduled` | The job hasn't run yet |
 | `processing` | The job is running |
 | `done` | The build finished and its data is in the pre-aggregation storage. A partition with no matching source data is built with zero rows and reported as `done` too |
-| `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the instance running the build stopped before it finished, for example because it restarted |
-| `missing_partition` | No table exists for this partition, and no build outcome is recorded for it. Trigger the job again |
+| `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the build stopped before it finished |
+| `missing_partition` | No table exists for this partition, and no build outcome is recorded for it: the build failed or stopped before it published the table. Trigger the job again |
 | `not_found` | The token is unknown, or the job record expired. Job records are kept for 24 hours |
 | `pre_agg_not_found` | The data model no longer defines the pre-aggregation the job was triggered for |
 

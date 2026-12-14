@@ -429,8 +429,8 @@ export class PreAggregationLoader {
     contentVersion: string,
   ): Promise<LoadPreAggregationResult> {
     const builtTableName = versionEntryByContentVersion && this.targetTableName(versionEntryByContentVersion);
-    // As in `isPartitionExist`: a build that inserts its rows creates the table first,
-    // and leaves it behind when it fails, so a build record outranks it.
+    // As in `isPartitionExist`: a build whose table can be incomplete records itself, as
+    // the table can be listed before the rows land and stays when the build fails.
     if (builtTableName && !await this.preAggregations.getPreAggregationBuildStatus(builtTableName)) {
       return {
         targetTableName: builtTableName,
@@ -659,7 +659,7 @@ export class PreAggregationLoader {
             invalidationKeys
           );
         } catch (e: any) {
-          // Only a build that inserts its rows records itself. Post-build cleanup runs after the
+          // Only a build whose table can be incomplete records itself. Post-build cleanup runs after the
           // rows have landed and can fail on its own: the partition is complete either way.
           if (this.buildRecorded) {
             await this.reportBuildStatus(targetTableName, {
@@ -695,13 +695,10 @@ export class PreAggregationLoader {
   }
 
   /**
-   * Records a build that creates its table and then inserts the rows into it: the table is
-   * listed, and can be queried, before all of its rows are there, and stays when the build
-   * fails or its process is killed. Any other build publishes its table only once it is
-   * complete (an import from files or a stream into Cube Store), so the table speaks for
-   * itself and nothing is recorded.
+   * Records a build whose table can be listed before its rows land and stays if it dies: a row insert
+   * into Cube Store, or a build in the data source. An import from files or a stream records nothing.
    */
-  protected async reportInsertsStarted(targetTableName: string): Promise<void> {
+  protected async reportRowsLoading(targetTableName: string): Promise<void> {
     await this.reportBuildStatus(targetTableName, {
       status: 'building',
       startedAt: new Date().getTime(),
@@ -732,7 +729,7 @@ export class PreAggregationLoader {
   /**
    * Persists that a build is running or has failed, so the jobs API and the refresh group
    * check can tell an unfinished build from a versioned table that merely exists. Recorded
-   * for every build that inserts its rows, not just for the ones a job started: the queue
+   * for every build `reportRowsLoading` describes, not just for the ones a job started: the queue
    * de-duplicates on the query key, so a job regularly ends up waiting on a build some other
    * request enqueued.
    */
@@ -783,6 +780,9 @@ export class PreAggregationLoader {
     this.logExecutingSql(queryOptions);
 
     try {
+      // `CREATE TABLE ... AS SELECT` isn't atomic in every data source (e.g. ClickHouse), and
+      // the indexes come after it
+      await this.reportRowsLoading(targetTableName);
       // TODO move index creation to the driver
       await saveCancelFn(client.loadPreAggregationIntoTable(
         targetTableName,
@@ -802,6 +802,7 @@ export class PreAggregationLoader {
           throw error;
         });
 
+      await this.reportBuildLanded(targetTableName);
       await this.loadCache.fetchTables(this.preAggregation);
     } finally {
       // We must clean orphaned in any cases: success or exception
@@ -1173,7 +1174,7 @@ export class PreAggregationLoader {
 
     this.logger('Uploading external pre-aggregation', queryOptions);
     if (isDownloadTableMemoryData(tableData)) {
-      await this.reportInsertsStarted(table);
+      await this.reportRowsLoading(table);
     }
     await saveCancelFn(
       externalDriver.uploadTableWithIndexes(
