@@ -149,6 +149,10 @@ doesn't filter the member, it renders as `1 = 1`. So put `FILTER_PARAMS` at the
 top level of `WHERE`. Under `NOT`, `1 = 1` makes the cube read no rows, and the
 result is wrong. Under `OR`, it makes the cube read every row.
 
+To name a member reached through joins or join aliases, use the path a query
+names it by, such as `FILTER_PARAMS.tickets.opened_on.date` (see
+[Example with a join alias](#example-with-a-join-alias)).
+
 `filter()` takes the column to compare, as a string, or a function that returns
 the whole condition.
 
@@ -321,6 +325,18 @@ cubes:
         alias: resolved_on
         relationship: many_to_one
         sql: "DATE_TRUNC('day', {CUBE}.resolved_at) = {resolved_on.date}"
+
+    # ...
+
+  - name: dates
+    calendar: true
+    # ...
+
+    dimensions:
+      - name: date
+        sql: date
+        type: time
+        primary_key: true
 ```
 
 ```javascript title="JavaScript"
@@ -347,7 +363,22 @@ cube(`tickets`, {
       relationship: `many_to_one`,
       sql: `DATE_TRUNC('day', ${CUBE}.resolved_at) = ${resolved_on.date}`
     }
-  ]
+  ],
+
+  // ...
+})
+
+cube(`dates`, {
+  calendar: true,
+  // ...
+
+  dimensions: {
+    date: {
+      sql: `date`,
+      type: `time`,
+      primary_key: true
+    }
+  }
 })
 ```
 
@@ -360,10 +391,11 @@ it by both columns with the same logic. A filter on a member that stands for
 reaches the same binding.
 
 Every step after the cube must be a join or a join alias of the cube before it.
-Otherwise, the query fails with an error that names the step. A path that starts
-at the alias, such as `FILTER_PARAMS.opened_on.date`, names no cube: it matches
-no filter and always renders as `1 = 1`. Start the path at the cube that
-declares the join.
+Otherwise, the query fails with an error that names the step. Start the path at
+the cube that declares the join: a path that starts at the alias doesn't start
+at a cube. With no further steps, such as `FILTER_PARAMS.opened_on.date`, it
+matches no filter and always renders as `1 = 1`. With more steps, the query
+fails with an error that names the alias.
 
 ### Example with a segment
 
