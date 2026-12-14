@@ -384,3 +384,68 @@ async fn test_join_alias_instance_the_query_does_not_read_is_not_filtered() {
         insta::assert_snapshot!(result);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_cube_read_directly_next_to_a_view_is_held_to_member_level() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - orders_view.count
+            dimensions:
+              - orders_view.status
+              - orders.region
+            order:
+              - id: orders_view.status
+              - id: orders.region
+        "},
+        &["analyst", "eu"],
+    );
+
+    let sql = ctx.build_sql(&query).unwrap();
+    assert!(sql.contains("region"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_member_read_directly_next_to_a_view_no_policy_grants_reads_no_rows() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - orders_view.count
+            dimensions:
+              - orders.region
+        "},
+        &["analyst"],
+    );
+
+    let sql = ctx.build_sql(&query).unwrap();
+    assert!(sql.contains("1 = 0"), "got: {sql}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_outer_view_grants_the_members_of_the_view_it_reads() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - outer_orders_view.count
+            dimensions:
+              - outer_orders_view.status
+            order:
+              - id: outer_orders_view.status
+        "},
+        &["nested", "admin"],
+    );
+
+    let sql = ctx.build_sql(&query).unwrap();
+    assert!(!sql.contains("1 = 0"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}

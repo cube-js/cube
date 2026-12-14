@@ -73,13 +73,7 @@ impl AccessPolicyOptimizer {
         let mut view_filters = HashMap::new();
         for cube in read_cubes(query) {
             let views = members.views_of.get(cube);
-            let access = if views.is_some() {
-                policies.row_access(cube.target(), [])
-            } else {
-                let names = members.by_cube.get(cube).into_iter().flatten();
-                policies.row_access(cube.target(), names.map(|name| name.as_str()))
-            };
-            match access {
+            match members.row_access(policies, cube.target(), members.by_cube.get(cube)) {
                 RowAccess::Unrestricted => {}
                 RowAccess::Denied => return Ok(ReadFilter::Denied),
                 RowAccess::Filtered(policy_filter) => {
@@ -95,8 +89,7 @@ impl AccessPolicyOptimizer {
             }
             for view in views.into_iter().flatten() {
                 if !view_filters.contains_key(view) {
-                    let names = members.by_view.get(view).into_iter().flatten();
-                    let access = policies.row_access(view, names.map(|name| name.as_str()));
+                    let access = members.row_access(policies, view, members.by_view.get(view));
                     let filter = match access {
                         RowAccess::Unrestricted => None,
                         RowAccess::Denied => return Ok(ReadFilter::Denied),
@@ -180,12 +173,30 @@ fn read_cubes(query: &Query) -> impl Iterator<Item = &CubeId> {
         })
 }
 
-/// The members of each cube and view a query reads, as access policies name
-/// them, and the views it reads each cube through.
+/// How a query reads one cube or view: the members it names directly, as
+/// access policies name them, and whether it also reads it through a view.
+#[derive(Default)]
+struct Reads {
+    direct: HashSet<String>,
+    through_view: bool,
+}
+
+impl Reads {
+    fn record(&mut self, name: String, views: &[String]) {
+        if views.is_empty() {
+            self.direct.insert(name);
+        } else {
+            self.through_view = true;
+        }
+    }
+}
+
+/// The members of each cube and view a query reads, and the views it reads
+/// each cube through.
 #[derive(Default)]
 struct MembersRead {
-    by_cube: HashMap<CubeId, HashSet<String>>,
-    by_view: HashMap<String, HashSet<String>>,
+    by_cube: HashMap<CubeId, Reads>,
+    by_view: HashMap<String, Reads>,
     views_of: HashMap<CubeId, HashSet<String>>,
 }
 
@@ -205,44 +216,70 @@ impl MembersRead {
         }
         let mut result = Self::default();
         for symbol in symbols.iter() {
-            result.apply(symbol, &None)?;
+            result.apply(symbol, &vec![])?;
         }
         Ok(result)
+    }
+
+    // A view grants the members it exposes, so only the members read directly
+    // are held to member-level access.
+    fn row_access(
+        &self,
+        policies: &QueryAccessPolicies,
+        target: &str,
+        reads: Option<&Reads>,
+    ) -> RowAccess {
+        match reads {
+            Some(reads) => policies.row_access(
+                target,
+                reads.direct.iter().map(|name| name.as_str()),
+                reads.through_view,
+            ),
+            None => policies.row_access(target, [], false),
+        }
     }
 }
 
 impl TraversalVisitor for MembersRead {
-    // The view the member is reached through.
-    type State = Option<String>;
+    // The views the member is reached through, outermost first.
+    type State = Vec<String>;
 
     fn on_node_traverse(
         &mut self,
         node: &Rc<MemberSymbol>,
-        view: &Option<String>,
-    ) -> Result<Option<Option<String>>, CubeError> {
+        views: &Vec<String>,
+    ) -> Result<Option<Vec<String>>, CubeError> {
         let is_view = match node.as_ref() {
             MemberSymbol::TimeDimension(time_dimension) => {
-                return self.on_node_traverse(time_dimension.base_symbol(), view);
+                return self.on_node_traverse(time_dimension.base_symbol(), views);
             }
             MemberSymbol::Dimension(dimension) => dimension.is_view(),
             MemberSymbol::Measure(measure) => measure.is_view(),
             MemberSymbol::Ref(reference) => reference.target_member().is_some(),
-            MemberSymbol::MemberExpression(_) => return Ok(Some(view.clone())),
+            MemberSymbol::MemberExpression(_) => return Ok(Some(views.clone())),
         };
         let cube = node.cube_id();
         let name = format!("{}.{}", cube.target(), node.name());
         if is_view {
             let view = cube.target().to_string();
-            self.by_view.entry(view.clone()).or_default().insert(name);
-            return Ok(Some(Some(view)));
+            self.by_view
+                .entry(view.clone())
+                .or_default()
+                .record(name, views);
+            let mut views = views.clone();
+            views.push(view);
+            return Ok(Some(views));
         }
-        if let Some(view) = view {
+        if !views.is_empty() {
             self.views_of
                 .entry(cube.clone())
                 .or_default()
-                .insert(view.clone());
+                .extend(views.iter().cloned());
         }
-        self.by_cube.entry(cube.clone()).or_default().insert(name);
-        Ok(Some(view.clone()))
+        self.by_cube
+            .entry(cube.clone())
+            .or_default()
+            .record(name, views);
+        Ok(Some(views.clone()))
     }
 }

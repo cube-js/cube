@@ -1,0 +1,9 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+assertion_line: 409
+expression: result
+---
+orders_view__status | orders__region | orders_view__count
+--------------------+----------------+-------------------
+completed           | eu             | 2                 
+pending             | eu             | 1

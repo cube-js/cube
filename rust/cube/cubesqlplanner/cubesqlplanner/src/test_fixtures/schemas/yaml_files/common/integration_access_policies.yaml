@@ -202,3 +202,28 @@ views:
                     - member: line_items_qty
                       operator: gt
                       values: ["1"]
+
+    - name: eu_orders_view
+      cubes:
+          - join_path: orders
+            includes:
+                - status
+                - region
+                - count
+      access_policy:
+          - group: nested
+            member_level:
+                includes:
+                    - region
+            row_level:
+                filters:
+                    - member: region
+                      operator: equals
+                      values: ["eu"]
+
+    - name: outer_orders_view
+      cubes:
+          - join_path: eu_orders_view
+            includes:
+                - status
+                - count

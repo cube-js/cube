@@ -59,7 +59,7 @@ fn equals(member: &str, value: &str) -> PolicyFilter<Option<Vec<FilterValue>>> {
 }
 
 fn row_access(policies: &QueryAccessPolicies, members: &[&str]) -> RowAccess {
-    policies.row_access("orders", members.iter().copied())
+    policies.row_access("orders", members.iter().copied(), false)
 }
 
 // Two policies with overlapping members: status and region by the region,
@@ -126,6 +126,25 @@ fn members_granted_by_the_same_policies_constrain_rows_once() {
             &["orders.amount", "orders.amount", "orders.amount"]
         ),
         RowAccess::Filtered(equals("orders.status", "active"))
+    );
+}
+
+#[test]
+fn a_read_through_a_view_is_held_to_the_members_read_directly_too() {
+    let policies = policies(&schema(OVERLAPPING), &[]);
+    assert_eq!(
+        policies.row_access("orders", ["orders.amount"], true),
+        RowAccess::Filtered(PolicyFilter::And(vec![
+            equals("orders.status", "active"),
+            PolicyFilter::Or(vec![
+                equals("orders.region", "eu"),
+                equals("orders.status", "active"),
+            ]),
+        ]))
+    );
+    assert_eq!(
+        policies.row_access("orders", ["orders.id"], true),
+        RowAccess::Denied
     );
 }
 
@@ -217,7 +236,7 @@ fn a_cube_no_policy_applies_to_is_denied() {
 fn a_cube_without_policies_is_unrestricted() {
     let policies = policies(&schema(OVERLAPPING), &[]);
     assert_eq!(
-        policies.row_access("customers", ["customers.id"]),
+        policies.row_access("customers", ["customers.id"], false),
         RowAccess::Unrestricted
     );
 }
