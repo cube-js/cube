@@ -22,9 +22,11 @@ UI into your application and call these endpoints from it.
 **No setting turns these endpoints off.** A session generated with
 `externalId` can read and post comments on every dashboard its embed user can
 read. That is every dashboard, unless each session you have generated for that
-`externalId` passed `publicDashboardId`: a session without it grants read
-access to all dashboards, and later sessions don't take it back. To cut off a
-viewer who already holds a token, end their session with [Revoke an embed session][ref-revoke-session].
+`externalId` passed [`publicDashboardId`][ref-generate-session-body]. Then the
+embed user can read only the dashboards those sessions named. A session without
+it grants read access to all dashboards, and later sessions don't take it back.
+To cut off a viewer who already holds a token, end their session with
+[Revoke an embed session][ref-revoke-session].
 Without that, the token keeps working until it expires, up to 24 hours later.
 
 </Warning>
@@ -289,6 +291,7 @@ curl "https://your-account.cubecloud.dev/api/v1/embed/dashboard/PUBLIC_ID/commen
 | `404` | The dashboard, the comment, or a `parentId` does not exist on this dashboard. A dashboard is looked up before access is checked, so one that does not resolve is `404` and one the caller merely may not read is `403`. |
 
 [ref-generate-session]: /reference/embed-apis/generate-session
+[ref-generate-session-body]: /reference/embed-apis/generate-session#request-body
 [ref-session-token]: /api-reference/embed/exchange-a-session-for-an-embed-token
 [ref-revoke-session]: /api-reference/embed/revoke-an-embed-session
 [ref-api-keys]: /admin/account-billing/api-keys
