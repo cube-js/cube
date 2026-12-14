@@ -723,6 +723,7 @@ impl WrapperRules {
                 "CubeScanWrapperFinalized:false",
             ),
             self.transform_aggregate_subquery(
+                "?types",
                 "?input_data_source",
                 "?group_expr",
                 "?aggr_expr",
@@ -1015,12 +1016,14 @@ impl WrapperRules {
 
     fn transform_aggregate_subquery(
         &self,
+        types_var: &'static str,
         input_data_source_var: &'static str,
         group_expr_var: &'static str,
         aggr_expr_var: &'static str,
         push_to_cube_var: &'static str,
         select_push_to_cube_var: &'static str,
     ) -> impl Fn(&mut CubeEGraph, &mut Subst) -> bool {
+        let types_var = var!(types_var);
         let input_data_source_var = var!(input_data_source_var);
         let group_expr_var = var!(group_expr_var);
         let aggr_expr_var = var!(aggr_expr_var);
@@ -1028,7 +1031,13 @@ impl WrapperRules {
         let select_push_to_cube_var = var!(select_push_to_cube_var);
         let meta = self.meta_context.clone();
         move |egraph, subst| {
-            if Self::transform_check_subquery_allowed(egraph, subst, &meta, input_data_source_var) {
+            if Self::transform_check_subquery_allowed(
+                egraph,
+                subst,
+                &meta,
+                input_data_source_var,
+                types_var,
+            ) {
                 Self::transform_aggregate_impl(
                     egraph,
                     subst,

@@ -5,7 +5,7 @@ use crate::{
         rules::{replacer_push_down_node, wrapper::WrapperRules},
         transforming_rewrite, wrapped_subquery, wrapper_pullup_replacer, wrapper_pushdown_replacer,
         wrapper_replacer_context, EmptyRelationDerivedSourceTableName, LogicalPlanLanguage,
-        WrapperReplacerContextAliasToCube, WrapperReplacerContextGroupedSubqueries,
+        SubqueryTypes, WrapperReplacerContextAliasToCube, WrapperReplacerContextGroupedSubqueries,
     },
     transport::{MetaContext, CUBE_STORE_DATA_SOURCE},
     var, var_iter, var_list_iter,
@@ -192,7 +192,15 @@ impl WrapperRules {
         subst: &mut Subst,
         meta: &MetaContext,
         input_data_source_var: Var,
+        types_var: Var,
     ) -> bool {
+        // A lateral sub query repeats or drops outer rows, so it can't be rendered as a
+        // sub query expression; it stays in post-processing.
+        if var_iter!(egraph[subst[types_var]], SubqueryTypes)
+            .any(|types| types.iter().any(|t| t.is_lateral()))
+        {
+            return false;
+        }
         let Ok(data_source) = Self::get_data_source(egraph, subst, input_data_source_var) else {
             return false;
         };

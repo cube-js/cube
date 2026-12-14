@@ -366,6 +366,7 @@ impl WrapperRules {
                 "CubeScanWrapperFinalized:false",
             ),
             self.transform_projection_subquery(
+                "?types",
                 "?input_data_source",
                 "?expr",
                 "?projection_alias",
@@ -671,6 +672,7 @@ impl WrapperRules {
 
     fn transform_projection_subquery(
         &self,
+        types_var: &'static str,
         input_data_source_var: &'static str,
         expr_var: &'static str,
         projection_alias_var: &'static str,
@@ -680,6 +682,7 @@ impl WrapperRules {
         select_push_to_cube_var: &'static str,
         select_ungrouped_scan_var: &'static str,
     ) -> impl Fn(&mut CubeEGraph, &mut Subst) -> bool {
+        let types_var = var!(types_var);
         let input_data_source_var = var!(input_data_source_var);
         let expr_var = var!(expr_var);
         let projection_alias_var = var!(projection_alias_var);
@@ -690,7 +693,13 @@ impl WrapperRules {
         let select_ungrouped_scan_var = var!(select_ungrouped_scan_var);
         let meta = self.meta_context.clone();
         move |egraph, subst| {
-            if Self::transform_check_subquery_allowed(egraph, subst, &meta, input_data_source_var) {
+            if Self::transform_check_subquery_allowed(
+                egraph,
+                subst,
+                &meta,
+                input_data_source_var,
+                types_var,
+            ) {
                 Self::transform_projection_impl(
                     egraph,
                     subst,

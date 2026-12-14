@@ -1,0 +1,11 @@
+---
+source: cubesql/src/compile/test/test_df_execution.rs
+expression: "execute_query(format!(\"SELECT t.id, \\\n                array_agg(u.v ORDER BY u.o) AS u_v, \\\n                array_agg(f.v ORDER BY f.o) AS f_v \\\n            FROM {LATERAL_ARRAYS} \\\n            LEFT JOIN LATERAL unnest(t.arr) WITH ORDINALITY AS u(v, o) ON true \\\n            LEFT JOIN LATERAL unnest(ARRAY[1, 2]) WITH ORDINALITY AS f(v, o) ON f.o = u.o \\\n            GROUP BY t.id \\\n            ORDER BY t.id\"),\nDatabaseProtocol::PostgreSQL,).await.unwrap()"
+---
++----+------------+------------+
+| id | u_v        | f_v        |
++----+------------+------------+
+| 1  | {10,20,30} | {1,2,NULL} |
+| 2  | {40}       | {1}        |
+| 3  | {NULL}     | {NULL}     |
++----+------------+------------+

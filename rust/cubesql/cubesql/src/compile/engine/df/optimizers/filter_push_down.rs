@@ -532,8 +532,8 @@ fn filter_push_down(
             schema,
             types,
         }) => {
-            // Subquery only adds columns to each input row, so predicates over the input
-            // columns alone can go below it.
+            // Subquery adds columns to each input row (a lateral one repeats or drops
+            // the row), so predicates over the input columns alone can go below it.
             let input_columns = get_schema_columns(input.schema());
             let (input_predicates, predicates): (Vec<_>, Vec<_>) = predicates
                 .iter()
