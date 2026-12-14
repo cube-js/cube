@@ -128,10 +128,10 @@ cube ossie export DEPLOYMENT_ID --from-dir . --wait
 ## Import an Ossie model {#import}
 
 An import converts an Ossie model to Cube data model files: one cube per dataset under
-`model/cubes/`, and a view under `model/views/`. A model that was exported from Cube gets back
-its original files, views and Cube-only features. Ossie features with no Cube equivalent are kept
-under `meta.ossie` where Cube has room for them, and reported as [warnings](#issues) where it
-doesn't.
+`model/cubes/`, and a view under `model/views/`. An Ossie model exported from your whole Cube data
+model gets back its original files, views and Cube-only features. Ossie features with no Cube
+equivalent are kept under `meta.ossie` where Cube has room for them, and reported as
+[warnings](#issues) where it doesn't.
 
 An Ossie model can hold each expression in several SQL dialects. An import takes the one for the
 deployment's data source (Snowflake, Databricks or BigQuery), and ANSI SQL for other data sources
