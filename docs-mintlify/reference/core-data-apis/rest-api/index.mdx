@@ -12,7 +12,8 @@ REST (JSON) API delivers data from Cube over HTTP to:
 
 The [API reference][ref-ref-rest-api] has an entry for each endpoint you call
 directly, with its parameters and request and response examples. `/v1/subscribe`
-is covered in the [`/v1/load`][ref-ref-load] entry, and `/graphql` in the
+is covered in the [`/v1/load`][ref-ref-load] entry, `/v1/ws` under
+[WebSocket transport](#websocket-transport), and `/graphql` in the
 [GraphQL API][ref-graphql-api] reference. Playground and Rollup Designer use
 `/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` internally, so they have
 no entry. For query syntax, see [query format][ref-rest-query-format].
@@ -410,7 +411,8 @@ See [`environments create-token`][ref-cli-create-token].
 <Tab title="API">
 
 Call [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
-with a `security_context` and `"scopes": ["meta-private"]`.
+with a `security_context` and `"scopes": ["meta-private"]`. Take the environment's
+`id` from [Get deployment environments][ref-cpa-environments].
 
 </Tab>
 </Tabs>
@@ -490,6 +492,7 @@ curl \
 [ref-ref-entities-all]: /api-reference/data/get-entities
 [ref-ref-model-export]: /api-reference/data/export-the-data-model
 [ref-cpa-meta-sync-token]: /api-reference/environments/create-deployment-environment-token-for-meta-sync
+[ref-cpa-environments]: /api-reference/environments/get-deployment-environments
 [ref-cpa-create-token]: /api-reference/environments/create-deployment-environment-token
 [ref-cli-create-token]: /reference/cli/deployments#environments-create-token
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
