@@ -7,7 +7,9 @@ hidden: true
 [Klipfolio PowerMetrics](https://www.powermetrics.app) is a metrics platform
 with a shared metric catalog and dashboards. Connect it to Cube to define
 PowerMetrics metrics on the measures and dimensions of your views, so business
-users chart numbers that come from your data model.
+users chart numbers that come from your data model. The [Get Metrics-Ready with
+Your Existing Data Stack](https://www.powermetrics.app/webinars/metrics-ready)
+webinar recording shows the two working together.
 
 <Frame>
   <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/klipfolio/65eb75cb.png" alt="PowerMetrics metric catalog listing metrics with their value, change and trend, with the overview chart of an Average Order Value metric" />
@@ -16,21 +18,12 @@ users chart numbers that come from your data model.
 PowerMetrics queries Cube through the [REST (JSON) API][ref-rest-api] and needs
 two values from Cube: the endpoint and the API secret.
 
-<Info>
-
-Watch how Cube and PowerMetrics work together in this webinar recording: [Get
-Metrics-Ready with Your Existing Data
-Stack](https://www.powermetrics.app/webinars/metrics-ready).
-
-</Info>
-
 <Warning>
 
-PowerMetrics signs its own tokens with the API secret. Unless you verify tokens
-another way (see [Limitations](#limitations)), Cube trusts any token signed with
-the API secret, whatever security context the token carries, so PowerMetrics can
-query everything in your data model. Share the API secret only with a
-PowerMetrics account you trust as much as your backend.
+PowerMetrics signs its own tokens with the value you enter as its **API key**.
+Cube trusts any token signed with that value, whatever security context the
+token carries, so PowerMetrics can query everything in your data model. Share it
+only with a PowerMetrics account you trust as much as your backend.
 
 </Warning>
 
