@@ -12,13 +12,13 @@ Embed a published [dashboard](/docs/explore-analyze/dashboards) into your applic
 - **[Private embedding](/embedding/iframe/auth/private)** — for internal users with Cube accounts (e.g., embedding in Notion, Salesforce, internal tools)
 - **[Signed embedding](/embedding/iframe/auth/signed)** — for external/customer-facing applications using server-generated sessions
 
-[Publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard first: until then, you can't copy embed code from its Share dialog.
+[Publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard first: until then, the **Embed** section of its **Share** dialog has no embed code to copy. On a plan without iframe embedding, the section has none either, and shows **Upgrade your plan** to people who manage billing.
 
 ## Embed with private embedding
 
 To embed a dashboard for internal users:
 
-1. Open your dashboard in Cube
+1. Open your published dashboard in Cube
 2. Click **Share** → **Embed**
 3. Copy the generated iframe code
 
@@ -45,7 +45,7 @@ Viewers sign in with their Cube account to see the dashboard. See [Private embed
 
 To embed a dashboard in a customer-facing application:
 
-1. Allow signed embedding on the dashboard: open it, click **Share** →
+1. Allow signed embedding on the published dashboard: open it, click **Share** →
    **Embed**, and turn on **Allow signed embedding**.
 
    To turn it on or off from the [Cube CLI](/reference/cli/administration#embed-enable-dashboard-embed-disable-dashboard)
@@ -128,9 +128,10 @@ attributes](/embedding/iframe/auth/signed#user-attributes).
 ids, not titles, so copy them from the address bar as described above. A `tab_` that
 names a widget or tab the dashboard doesn't have is ignored, and the container
 opens on its default tab. A `dc_` adds a control to the Dynamic controls widget,
-as a viewer does with the widget's add button, if the widget allows that
-control type on that field. The control then takes the `f_`, `tg_` or `ms_` for
-its field.
+as a viewer does with the widget's add button. It adds nothing when the
+dashboard already has a control of that type on the field. It also adds nothing
+when the widget doesn't allow that control type on that field. The control it
+adds takes the `f_`, `tg_` or `ms_` for its field.
 
 To open a control cleared, pass an empty value: `f_` with `{"value":[]}`, or an
 empty `tg_` such as `tg_orders_transactions.created_at=`. The control's default
@@ -232,12 +233,12 @@ application has its own assistant, or for customers you don't offer AI to.
 You can control it in two ways:
 
 - **Account-wide, in the UI.** Toggle **Show AI chat on embedded dashboards**
-  under **Embed → Settings** in the Cube console. It applies to every embedded
+  under **Admin → Embed → Settings** in the Cube console. It applies to every embedded
   published dashboard.
 
   <Frame>
-    <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-light.png" alt="AI chat section under Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
-    <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-dark.png" alt="AI chat section under Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-light.png" alt="AI chat section under Admin → Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-dark.png" alt="AI chat section under Admin → Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
   </Frame>
 
 - **Per session, via the API.** Pass `settings.showDashboardChat` when you
@@ -269,7 +270,7 @@ features](/embedding/iframe/feature-visibility).
 ## Let viewers comment on a dashboard {#comments}
 
 An embedded dashboard has no comment panel, whether **Allow comments on
-embedded dashboards** under **Embed → Settings** is on or off. With signed
+embedded dashboards** under **Admin → Embed → Settings** is on or off. With signed
 embedding, you can build your own comment UI on the [Dashboard
 Comments](/reference/embed-apis/dashboard-comments) API, using a session
 generated with `externalId`. Threads are kept per embed tenant: pass a distinct
@@ -302,7 +303,7 @@ https://your-account.cubecloud.dev/embed/d/YOUR_DEPLOYMENT_ID/app?session=YOUR_S
 ```
 
 Every control is shown by default. You set these parameters only in the URL:
-the Generate Session `settings` don't take them, and **Embed → Settings** has
+the Generate Session `settings` don't take them, and **Admin → Embed → Settings** has
 no default for them. For the dashboard's **Download** button, see [Allow chart
 and dashboard export](#allow-csv-export).
 

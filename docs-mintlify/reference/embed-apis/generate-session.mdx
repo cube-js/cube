@@ -53,6 +53,7 @@ full request and response schemas.
 | `userProfile` | object | No | Display name and picture of the embed user. See [User profile](#user-profile). |
 | `embedTenantName` | string | No | [Embed tenant](#embed-tenant-admin-api) the user belongs to. Omit it to use the default embed tenant, named after your account. 2–36 characters: lowercase letters, digits and hyphens, starting with a letter and ending with a letter or digit. |
 | `embedTenantProfile` | object | No | `displayName`: a readable name for the embed tenant, shown in the admin UI. Omit it to keep the saved one. |
+| `publicDashboardId` | string | No | `publicId` of a dashboard, the one its [embed URL][ref-dashboards] carries. The session grants the embed user read access to that dashboard only. Omit it to grant read access to every dashboard. Grants add up and are never taken back: once any session for an `externalId` omits it, that embed user can read every dashboard. Used only with `externalId`. An ID that names no dashboard fails with `404`. |
 | `creatorMode` | boolean | No | `true` creates a [Creator Mode][ref-creator-mode] session, in which the user can build their own workbooks and dashboards. Creator Mode must be activated for your account; reach out to the [Cube support team][ref-support] to activate it. |
 | `userAttributes` | array | No | Attribute values for row-level security. See [User attributes](#user-attributes). |
 | `groups` | string[] | No | Account-wide groups, for data access. See [Groups](#groups). |
@@ -116,7 +117,7 @@ token][ref-api-session-token] for the full reference.
 | `400` | `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`, a name is passed twice in `userAttributes` or `tenantGroupDefinitions`, a group definition's name starts with `system:`, or `embedTenantName` doesn't match its pattern. |
 | `401` | The API key is missing or invalid. |
 | `403` | Embedding isn't enabled for your account, the API key doesn't belong to an admin, is scoped to deployments that don't include `deploymentId` or is limited to endpoints that don't include Generate Session, or `creatorMode` is `true` and Creator Mode isn't activated for your account. |
-| `404` | `branchName` isn't a branch of the deployment, or no Cube user has the `internalId` username. |
+| `404` | `branchName` isn't a branch of the deployment, no Cube user has the `internalId` username, or `publicDashboardId` names no dashboard. |
 | `429` | The embed tenant reached its [limit of external users](#limitations). |
 
 ## Code example
@@ -521,6 +522,7 @@ enabled for the account.
 [ref-revoke-session]: /api-reference/embed/revoke-an-embed-session
 [ref-deployment-token]: /api-reference/deployments/deployment-token
 [ref-signed-embedding]: /embedding/iframe/auth/signed
+[ref-dashboards]: /embedding/iframe/dashboards
 [ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-analytics-chat]: /embedding/iframe/analytics-chat
 [ref-app-customization]: /embedding/iframe/customization#app-customization
