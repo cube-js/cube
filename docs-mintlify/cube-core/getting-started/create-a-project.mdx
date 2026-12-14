@@ -7,7 +7,6 @@ import DevModeWarning from '/snippets/dev-mode-warning.mdx';
 
 In this step, you start Cube Core with Docker Compose, connect it to a database in
 [Playground][ref-playground], and generate a data model from the `orders` table.
-You query this data model in the next step.
 
 ## Start Cube Core
 
@@ -25,8 +24,8 @@ services:
   cube:
     image: cubejs/cube:latest
     ports:
-      - 4000:4000
-      - 15432:15432
+      - 127.0.0.1:4000:4000
+      - 127.0.0.1:15432:15432
     environment:
       - CUBEJS_DEV_MODE=true
     volumes:
@@ -35,8 +34,9 @@ services:
 
 This file runs the latest Cube Core release with the following settings:
 
-- **Port `4000`** serves Playground and the REST (JSON) and GraphQL APIs.
-- **Port `15432`** serves the [SQL API][ref-sql-api].
+- **Port `4000`**, on your computer only, serves Playground and the REST (JSON)
+  and GraphQL APIs.
+- **Port `15432`**, on your computer only, serves the [SQL API][ref-sql-api].
 - **[`CUBEJS_DEV_MODE`][ref-dev-mode]** turns on development mode, which
   serves Playground and picks up changes to data model files without a
   restart.
@@ -142,9 +142,7 @@ the dialog that confirms it, click **Build** to open the **Playground** tab:
 
 The files are in the `model` folder of the project:
 
-- `model/cubes/orders.yml` holds the `orders` cube, with the `id`, `status`,
-  `created_at` and `completed_at` dimensions and two measures: `count` of
-  orders and `number`, the sum of the `number` column.
+- `model/cubes/orders.yml` holds the `orders` cube.
 - `model/views/example_view.yml` holds an example [view][ref-views], commented
   out.
 
@@ -208,6 +206,12 @@ services:
       - host.docker.internal:host-gateway
     # ...
 ```
+
+On Linux, `host.docker.internal` points to the address of your computer on
+Docker's network, not to `127.0.0.1`. So the database must also accept
+connections from Docker's networks. For example, in PostgreSQL, set
+`listen_addresses` to `'*'` in `postgresql.conf` and allow `172.16.0.0/12` in
+`pg_hba.conf`.
 
 [ref-playground]: /docs/explore-analyze/playground
 [ref-sql-api]: /reference/core-data-apis/sql-api

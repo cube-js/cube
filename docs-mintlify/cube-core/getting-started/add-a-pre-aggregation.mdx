@@ -86,8 +86,9 @@ LIMIT
   10000
 ```
 
-Through the REST (JSON) API, the `usedPreAggregations` field of the response
-lists the pre-aggregations that served the query.
+To check it through the REST (JSON) API, run the `curl` command from the
+[previous step][ref-query-data] again. The response now has a
+`usedPreAggregations` field with `dev_pre_aggregations.orders_main`.
 
 This query has no time dimension. To pre-aggregate a metric over time and keep
 the pre-aggregation up to date, see [Getting started with
@@ -107,8 +108,7 @@ again, run `docker compose up -d`.
 
 ## Next steps
 
-You now have a Cube Core project with a data model, three ways to query it, and a
-pre-aggregation. From here, you can:
+From here, you can:
 
 - **Model your data:** add cubes, joins and views. See [Data
   modeling][ref-data-modeling].
@@ -148,3 +148,4 @@ pre-aggregation. From here, you can:
 [ref-sql-api-auth]: /reference/core-data-apis/sql-api/security
 [ref-access-control]: /docs/data-modeling/access-control
 [ref-deployment]: /cube-core/deployment
+[ref-query-data]: /cube-core/getting-started/query-data
