@@ -424,8 +424,9 @@ AWS or `attribute.component/cube_api` on GCP, admits every deployment, so
 exclude the one deployment instead:
 
 - **AWS.** Add a `StringNotLike` condition on
-  `<tenant-name>.cubecloud.dev:sub` with the deployment's `sub` to the role's
-  trust policy.
+  `<tenant-name>.cubecloud.dev:sub` to the role's trust policy, with both
+  `cube:deployment:<deployment-id>` and `cube:deployment:<deployment-id>:*`.
+  The second value matches every component and region of the deployment.
 - **GCP.** Add an attribute condition to the provider. It stops the deployment
   from using any binding in the pool:
 
@@ -435,6 +436,10 @@ exclude the one deployment instead:
     --workload-identity-pool=cube-pool \
     --attribute-condition="assertion['cube:deployment_id'] != '<deployment-id>'"
   ```
+
+  The command replaces the provider's existing condition. To exclude more than
+  one deployment, list them all, such as
+  `assertion['cube:deployment_id'] != '12' && assertion['cube:deployment_id'] != '34'`.
 
 Azure federated credentials hold one `sub` each, so there you delete the
 deployment's credential. On Snowflake, disable the user whose `LOGIN_NAME` is
