@@ -38,6 +38,7 @@ CUBEJS_DB_PASS=**********
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass)                   | The password used to connect to the database                                        | A valid database password |    ✅    |
 | [`CUBEJS_DB_CLICKHOUSE_READONLY`](/reference/configuration/environment-variables#cubejs_db_clickhouse_readonly)    | Whether the ClickHouse user has read-only access or not                             | `true`, `false`           |    ❌    |
 | [`CUBEJS_DB_CLICKHOUSE_COMPRESSION`](/reference/configuration/environment-variables#cubejs_db_clickhouse_compression) | Whether the ClickHouse client has compression enabled or not                        | `true`, `false`           |    ❌    |
+| [`CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS`](/reference/configuration/environment-variables#cubejs_db_clickhouse_strict_boolean_filters) | Whether filters keep a `boolean` dimension uncast. Default is `true`  | `true`, `false`           |    ❌    |
 | [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool)               | The maximum number of concurrent database connections to pool. Default is `20`      | A valid number            |    ❌    |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency)               | The number of [concurrent queries][ref-data-source-concurrency] to the data source  | A valid number            |    ❌    |
 
@@ -53,10 +54,16 @@ as `Bool` columns.
 A `boolean` dimension over a `String` column can be selected only if the column
 holds values that ClickHouse can read as booleans, such as `true`/`false`,
 `1`/`0`, or `yes`/`no`; otherwise, the query fails with `CANNOT_PARSE_BOOL`.
-It can't be filtered: filters compare a `boolean` dimension with `Bool` values,
-and ClickHouse rejects that comparison for a `String` column. Instead, compare
-the column in the dimension's `sql`, e.g., `{CUBE}.is_active = 'true'` or
-`{CUBE}.status = 'active'`.
+
+Filters compare a `boolean` dimension with `Bool` values and leave the
+dimension as it is, so ClickHouse can use the primary key to skip data. A
+`String` column can't be compared with `Bool`, so filtering such a dimension
+fails. Either compare the column in the dimension's `sql`, e.g.,
+`{CUBE}.is_active = 'true'` or `{CUBE}.status = 'active'`, or set
+`CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS` to `false`. Then filters cast the
+dimension to `Bool` too, which works for any column ClickHouse can read as a
+boolean, but stops ClickHouse from skipping data by a `boolean` dimension that
+is part of the primary key.
 
 ## Pre-Aggregation Feature Support
 
