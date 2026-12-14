@@ -257,8 +257,7 @@ In development mode (`CUBEJS_DEV_MODE=true`), Cube's own token check doesn't
 reject requests: a request without a token, or with a token that fails
 verification, runs with an empty security context. A valid token still sets
 the security context. Don't count on a [`check_auth`][ref-config-check-auth] function to reject
-requests in development mode: when `CUBEJS_PLAYGROUND_AUTH_SECRET` is set, a
-request it rejects still runs.
+requests in development mode either.
 
 ### Error handling
 

@@ -32,6 +32,8 @@ Base URL — your deployment's REST (JSON) API endpoint without the trailing `/v
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
+For the production environment, the base URL looks like this:
+
 ```text
 https://{deployment}.{region}.cubecloudapp.dev/cubejs-api
 ```
@@ -119,7 +121,7 @@ Pausing is the exception: to pause a notification or scheduled task, update it w
 [Pause a report delivery](/api-reference/report-deliveries/pause-a-report-delivery).
 The report delivery endpoints are in preview: ask the
 [Cube support team](/admin/account-billing/support) to turn them on. Other calls on
-existing notifications and scheduled tasks still work. To schedule new work, create an
+existing notifications, report deliveries and scheduled tasks still work. To schedule new work, create an
 [automation](/docs/explore-analyze/automations/create).
 
 </Note>
