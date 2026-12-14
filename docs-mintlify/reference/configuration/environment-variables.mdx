@@ -3189,7 +3189,8 @@ The [access key ID][aws-docs-creds] Cube Store uses for the S3 bucket, together
 with [`CUBESTORE_AWS_SECRET_ACCESS_KEY`](#cubestore_aws_secret_access_key).
 [`CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`](#cubestore_aws_web_identity_token_file)
 and [`CUBESTORE_AWS_ROLE_ARN`](#cubestore_aws_role_arn), when both are set,
-take precedence over the keys.
+take precedence over the keys. See [Use AWS roles instead of access
+keys](/cube-core/running-in-production#aws).
 
 Without any of them, Cube Store takes the first credentials it finds:
 
@@ -3295,6 +3296,17 @@ the working directory. In the Cube Store Docker image, the default is
 | Possible values                 | Default           |
 | ------------------------------- | ----------------- |
 | A path to a writable directory  | `.cubestore/data` |
+
+### `CUBESTORE_DUMP_DIR`
+
+A directory with a metastore backup, such as the `metastore-backup` directory
+that [`DUMP`](/reference/cubestore/sql-commands#dump) writes. If a node has no
+local metastore, Cube Store restores it from this backup on start instead of
+from persistent storage. Use it to inspect a dump offline.
+
+| Possible values          | Default |
+| ------------------------ | ------- |
+| A path to a directory    | None    |
 
 ### `CUBESTORE_ENABLE_REMOVE_ORPHANED_REMOTE_FILES`
 
@@ -3537,7 +3549,8 @@ The value of the `x-amz-server-side-encryption` header that Cube Store sends
 when it writes an object to the S3 bucket. Set it when a service control
 policy in AWS Organizations denies `s3:PutObject` requests without this
 header, even if the bucket has default encryption. Cube Store sends no KMS key
-ID with `aws:kms`.
+ID, so with `aws:kms` or `aws:kms:dsse`, S3 uses the AWS managed key
+(`aws/s3`), not the bucket's default key.
 
 | Possible values                      | Default |
 | ------------------------------------ | ------- |
