@@ -71,13 +71,14 @@ templates, the key also needs **Access SQL Runner** (`SqlRunnerRead`).
 
 <Tabs>
   <Tab title="CLI">
-    Set `CUBE_API_URL` to your tenant URL and `CUBE_API_KEY` to the API key. Wait for the build
-    to finish and roll out, then start the run and wait for it:
+    The step needs `jq`. Set `CUBE_API_URL` to your tenant URL, `CUBE_API_KEY` to the API key,
+    and `DEPLOYMENT_ID` to the deployment. Wait for the build to finish and roll out, then start
+    the run and wait for it:
 
     ```bash
     set -euo pipefail
     cube deployments build-status "$DEPLOYMENT_ID" --wait --timeout 20m
-    timeout 10m sh -c 'until [ "$(cube deployments build-status "$DEPLOYMENT_ID" --json | jq -r .deploymentStatus)" = Deployed ]; do sleep 10; done'
+    timeout 10m sh -c 'until [ "$(cube deployments build-status "$1" --json | jq -r .deploymentStatus)" = Deployed ]; do sleep 10; done' sh "$DEPLOYMENT_ID"
     cube dbx-mv sync "$DEPLOYMENT_ID" default \
       --idempotency-key "$PUBLISH_KEY" --wait --timeout 1h
     ```

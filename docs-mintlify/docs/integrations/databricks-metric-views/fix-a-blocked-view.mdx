@@ -26,8 +26,8 @@ which Preview lists under **Members not published**.
 Codes that don't start with `CUBE_` come from the converters that turn a Cube view into a Metric
 View.
 
-These codes, and [`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public), name a member that Cube
-can publish the view without. Each matches a case under
+These codes, and most cases of [`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public), name a
+member that Cube can publish the view without. Each matches a case under
 [Withheld members](/docs/integrations/databricks-metric-views/what-can-be-published#withheld-members),
 which says how to publish the member, and a code in the API's `withheldMembers`:
 
@@ -42,7 +42,8 @@ which says how to publish the member, and a code in the API's `withheldMembers`:
 
 Cube withholds a view's members only when every blocking issue of the view is in this table. When
 another issue also blocks the view, these codes show as blocking issues too: fix that issue, and
-their members are withheld instead. If withholding would leave the view without its measures, or
+their members are withheld instead. A hidden member that the view includes under a `prefix` or an
+`alias` is never withheld: its [`CUBE_MEMBER_NOT_PUBLIC`](#cube-member-not-public) blocks the view. If withholding would leave the view without its measures, or
 without any member, the view is blocked as [`CUBE_VIEW_FULLY_WITHHELD`](#cube-view-fully-withheld).
 
 `DBX_OUTPUT_SIZE_LIMIT_EXCEEDED` means the generated Metric View is too large: split the view into
@@ -419,6 +420,7 @@ the joined cube, on a view's `join_path` doesn't block the view: the members beh
 ```yaml title="Before"
 cubes:
   - name: orders
+    sql_table: main.sales.orders
     joins:
       - name: layout
         sql: "1 = 1"
@@ -435,6 +437,17 @@ cubes:
         sql: "CASE WHEN {layout.idx} = 1 THEN {CUBE}.amount END"
         type: sum
 
+  - name: layout
+    sql_table: main.sales.layout
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: idx
+        sql: idx
+        type: number
+
 views:
   - name: sales
     cubes:
@@ -445,6 +458,7 @@ views:
 ```yaml title="After"
 cubes:
   - name: orders
+    sql_table: main.sales.orders
     joins:
       - name: layout
         sql: "{CUBE}.layout_id = {layout}.id"
@@ -460,6 +474,17 @@ cubes:
       - name: first_slot_revenue
         sql: "CASE WHEN {layout.idx} = 1 THEN {CUBE}.amount END"
         type: sum
+
+  - name: layout
+    sql_table: main.sales.layout
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: idx
+        sql: idx
+        type: number
 
 views:
   - name: sales
@@ -483,6 +508,7 @@ drop it from `includes`. A segment doesn't block the view: it is
 ```yaml title="Before"
 cubes:
   - name: stores
+    sql_table: main.retail.stores
     dimensions:
       - name: name
         sql: name
@@ -504,6 +530,7 @@ views:
 ```yaml title="After"
 cubes:
   - name: stores
+    sql_table: main.retail.stores
     dimensions:
       - name: name
         sql: name
@@ -562,6 +589,14 @@ cubes:
           (SELECT count(*) FROM main.crm.entitlements e
            WHERE e.owner_id = {owners.id})
         type: number
+
+  - name: owners
+    sql_table: main.crm.owners
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
 ```
 
 ```yaml title="After"
@@ -578,6 +613,14 @@ cubes:
           (SELECT count(*) FROM main.crm.entitlements e
            WHERE e.owner_id = {CUBE}.owner_id)
         type: number
+
+  - name: owners
+    sql_table: main.crm.owners
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
 ```
 
 </CodeGroup>
@@ -635,6 +678,7 @@ you can also drop the alias. Dropping a `prefix` renames every member of the ent
 ```yaml title="Before"
 cubes:
   - name: orders
+    sql_table: main.sales.orders
     measures:
       - name: revenue_total
         sql: amount
@@ -657,6 +701,7 @@ views:
 ```yaml title="After"
 cubes:
   - name: orders
+    sql_table: main.sales.orders
     measures:
       - name: revenue_total
         sql: amount
@@ -720,7 +765,8 @@ A warning: the view publishes without a member a Metric View can't hold, and the
 queryable in Cube. The member is one of these:
 
 - A measure that would over-count.
-- A measure with no Metric View form, such as a multi-stage, `rolling_window`, or ranking measure.
+- A measure with no Metric View form, such as a multi-stage measure with `time_shift`, `grain`,
+  `group_by`, `reduce_by` or `add_group_by`, a `rolling_window` measure, or a `rank` measure.
 - A member of an entry whose `join_path` crosses a `one_to_many` join, or a join whose condition,
   or an `OR` branch of it, reads no column of the joined cube, or a member that reads a cube
   behind such a join.

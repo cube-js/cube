@@ -25,7 +25,8 @@ by its id, so these three take no `--target`.
 - A Databricks data source and a Databricks catalog and schema to publish into; see
   [Prerequisites](/docs/integrations/databricks-metric-views#before-you-start).
 - In CI, an [API key](/admin/account-billing/api-keys) with deployment `SchemaUpdate`
-  [access](/admin/users-and-permissions/custom-roles).
+  [access](/admin/users-and-permissions/custom-roles). For a data model with Jinja templates, the
+  key also needs **Access SQL Runner** (`SqlRunnerRead`).
 
 ## Set up staging and production targets
 

@@ -61,8 +61,9 @@ run is in progress, that run fails; start it again.
 Who can read such a Metric View depends only on Unity Catalog. Where a dropped policy had
 `row_level` filters, the Metric View returns every row to anyone who can read it. Where it had
 `member_level` rules, the Metric View publishes the members they hid. Give Databricks the same
-groups your identity provider gives Cube, for example by SCIM provisioning them into Databricks
-account groups, and give a policy that matches a role an equivalent group.
+groups your identity provider gives Cube, for example by provisioning them into Databricks account
+groups with SCIM. For a policy that matches a role instead of a group, create an equivalent
+Databricks group.
 
 <Warning>
 

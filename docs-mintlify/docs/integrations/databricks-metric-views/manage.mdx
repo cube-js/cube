@@ -66,7 +66,14 @@ target doesn't manage:
 - `ownership-conflict`: another publication in your Cube account manages it: another publication
   target of this data source, or another Databricks data source in this or another deployment.
 
-To hand that destination to this publication target, take it over: in the newest run in run
+Before you take over an object, give the identity Cube publishes with ownership of it or `MANAGE`
+on it: Databricks lets only those replace a view, and the principal that replaces it becomes its
+owner (see [`CREATE VIEW`](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-view)).
+Otherwise, the view ends **Write failed** and the object keeps its definition. The replaced object
+may lose its Databricks grants, so check afterward that its consumers can still query it.
+
+To hand a blocked view's destination to this publication target, take it over. If no run has
+blocked the view yet, publish once: run history then lists the collision. In the newest run in run
 history, select **Take over** next to the blocked view, then confirm with **Take over
 destination**. The run replaces the object with the view's Metric View and records it as managed
 by this publication target, so the object's current definition is lost. A publication target that managed it before stops managing it, and its
@@ -74,16 +81,9 @@ next run blocks that view with `ownership-conflict`: remove the view from that t
 change where it publishes. Each take-over names its destinations: Cube overwrites nothing else it
 doesn't manage.
 
-Before you take over an object, give the identity Cube publishes with ownership of it or `MANAGE`
-on it: Databricks lets only those replace a view, and the principal that replaces it becomes its
-owner (see [`CREATE VIEW`](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-view)).
-Otherwise, the view ends **Write failed** and the object keeps its definition. The replaced object
-may lose its Databricks grants, so check afterward that its consumers can still query it.
-
 Confirming starts a run with the saved settings that takes over only that destination. The run
 lists it under **Take-over requested**, and the view shows **Updated** with `taken-over`. A
-take-over needs the same `SchemaUpdate` access as any run. To get
-the **Blocked** view in the first place, publish once: run history then lists the collision.
+take-over needs the same `SchemaUpdate` access as any run.
 
 {/* TODO: screenshot — run history with a Blocked view and its Take over button, and the Take over this destination? confirmation over it with the Take over destination button. */}
 
@@ -206,8 +206,7 @@ yourself.
 ## Limitations
 
 - Dropping obsolete Metric Views in Databricks yourself doesn't clear a `deletion-cap-exceeded`
-  hold. Restore views or revert the name change until 20 or fewer are
-  obsolete, or switch to **Keep its Metric View in Databricks**.
+  hold.
 - Cancelling a take-over doesn't stop a write already sent to Databricks. If that write lands, the
   new definition is live, but the destination stays unmanaged, or managed by the other publication
   target, which replaces it with its own definition once its model changes. Run the take-over again

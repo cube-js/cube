@@ -51,8 +51,7 @@ letter and has up to 63 letters, digits, `_` and `-`; Cube lower-cases it.
     cube dbx-mv targets DEPLOYMENT_ID default
     ```
 
-    `target set` creates any name that doesn't exist yet, so check the name with
-    `cube dbx-mv targets`. Pass `--target` to every other `dbx-mv` command that works on one
+    Check the name with `cube dbx-mv targets`, since a misspelled one creates a new target. Pass `--target` to every other `dbx-mv` command that works on one
     target. Without it, a command uses `default`. See [Databricks Metric View commands](/reference/cli/databricks-metric-views).
   </Tab>
   <Tab title="API">

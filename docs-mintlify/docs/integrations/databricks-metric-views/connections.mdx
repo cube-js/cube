@@ -46,21 +46,56 @@ connection; other targets, and your users' queries, keep using the data source's
 To go back to the data source's connection, turn **Use a separate connection** off and save. This
 removes the target's connection and deletes its secret.
 
-From a script, pass the connection as `connection` (`host`, `httpPath`, `clientId`,
-`clientSecret`, and `catalog`, the optional **Default catalog**) when you
-[save settings](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings).
-A save replaces the target's settings, so start from the saved ones. Omit `connection` to keep the
-stored connection, or pass `null` to remove it. With the CLI:
+From a script, pass the connection as `connection`: `host`, `httpPath`, `clientId`,
+`clientSecret`, and `catalog`, the optional **Default catalog**. A save replaces the target's
+settings, so write the saved ones back with the connection added. A connection without `catalog`
+has no default catalog. Omit `connection` to keep the stored connection, or pass `null` to remove
+it.
 
-```bash
-cube dbx-mv target get DEPLOYMENT_ID default --target production \
-  | jq --arg secret "$DATABRICKS_CLIENT_SECRET" '.configuration | del(.version, .connection)
+<Tabs>
+  <Tab title="CLI">
+    Set `DATABRICKS_CLIENT_SECRET` to the service principal's OAuth secret:
+
+    ```bash
+    cube dbx-mv target get DEPLOYMENT_ID default --target production \
+      | jq --arg secret "$DATABRICKS_CLIENT_SECRET" '.configuration | del(.version, .connection)
+          | with_entries(select(.value != null))
+          + {connection: {host: "dbc-1234.cloud.databricks.com",
+              httpPath: "/sql/1.0/warehouses/1234567890abcdef",
+              clientId: "a1b2c3d4-0000-0000-0000-000000000000", clientSecret: $secret,
+              catalog: "main"}}' \
+      | cube dbx-mv target set DEPLOYMENT_ID default --target production -d -
+    ```
+  </Tab>
+  <Tab title="API">
+    Read the settings, then
+    [save them](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings)
+    with the connection and the version you read. Set `CUBE_API_URL` to your tenant URL,
+    `CUBE_API_KEY` to an [API key](/admin/account-billing/api-keys) with deployment `SchemaUpdate`
+    access, `DEPLOYMENT_ID` to the deployment, and `DATABRICKS_CLIENT_SECRET` to the service
+    principal's OAuth secret:
+
+    ```bash
+    set -euo pipefail
+
+    integration="$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/databricks-metric-view-integrations/default?target=production"
+    auth_header="Authorization: Bearer $CUBE_API_KEY"
+    request=$(curl --fail --silent --show-error -H "$auth_header" "$integration" \
+      | jq --arg secret "$DATABRICKS_CLIENT_SECRET" '
+      . as $settings
+      | $settings.configuration
+      | del(.version, .connection)
       | with_entries(select(.value != null))
       + {connection: {host: "dbc-1234.cloud.databricks.com",
           httpPath: "/sql/1.0/warehouses/1234567890abcdef",
-          clientId: "a1b2c3d4-0000-0000-0000-000000000000", clientSecret: $secret}}' \
-  | cube dbx-mv target set DEPLOYMENT_ID default --target production -d -
-```
+          clientId: "a1b2c3d4-0000-0000-0000-000000000000", clientSecret: $secret,
+          catalog: "main"},
+         expectedConfigurationVersion: $settings.configurationVersion}')
+    curl --fail-with-body -X PUT -H "$auth_header" -H 'Content-Type: application/json' \
+      --data-binary "$request" "$integration"
+    ```
+  </Tab>
+</Tabs>
 
 ## Read sources from another catalog
 
