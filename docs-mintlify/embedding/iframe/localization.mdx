@@ -1,32 +1,110 @@
 ---
 title: Localization
-description: Set the language for embedded Cube surfaces — account-wide, per embed via URL, or at runtime.
+description: Show embedded dashboards, Analytics Chat and Creator Mode in your customers' language, with an account-wide default, a language per viewer or per embed, and runtime switching.
 ---
 
-Embedded Cube surfaces — dashboards, [Analytics Chat](/embedding/iframe/analytics-chat),
-and the full app in [Creator Mode](/embedding/iframe/creator-mode) — can render their
-UI in any of the supported languages. You can set a default language for the whole
-account, override it per embed with a URL parameter, or switch it at runtime from the
-host page.
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+Embedded dashboards, [Analytics Chat](/embedding/iframe/analytics-chat) and
+[Creator Mode](/embedding/iframe/creator-mode) can show their interface in any of the
+[supported languages](#supported-languages). Use this to give each of your customers the
+Cube interface in the language the rest of your app uses. You can set a default for every
+embed in your account, a language for each viewer, a language for one embed, and switch
+it from your app at runtime. The language changes Cube's own interface text, such as
+menus, buttons and messages, and how the interface writes dates, such as month names.
+Content you wrote, such as dashboard titles and data model
+titles, shows as you wrote it.
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/Lut8AJu-U2s"
-  title="Cube Cloud Embed: Language Support for Embedded Analytics"
+  title="Language support for embedded analytics in Cube"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
-<Note>
-  Available on [Premium and Enterprise plans](https://cube.dev/pricing).
-</Note>
+## Set a default language for all embeds {#account-wide-default}
 
-<Info>
-  This page covers **embedded** surfaces. To set the language of the main Cube
-  interface for your own account, see [Preferences](/docs/preferences#language).
-</Info>
+The default language applies to every embed in your account, in private and signed
+embedding, unless one of the [sources below](#how-the-language-is-resolved) names another
+language. Use it when most of your customers share one language.
+
+1. Go to **Admin → Embed → Settings**.
+2. Pick a language under **Language**.
+
+{/* TODO: screenshot — the Language card under Admin → Embed → Settings, with the language dropdown open */}
+
+The change saves as soon as you pick a language. Until you pick one, embeds use English
+(US).
+
+## Set the language for each viewer {#per-session}
+
+In [signed embedding](/embedding/iframe/auth/signed), pass `settings.locale` to the
+[Generate Session API](/reference/embed-apis/generate-session#session-settings) when you
+create a viewer's session. Every embed opened with that session then uses that language.
+Use it when the language belongs to the viewer, such as a language your customers pick in
+your app:
+
+```javascript
+body: JSON.stringify({
+  deploymentId: DEPLOYMENT_ID,
+  externalId: "user@example.com",
+  settings: {
+    locale: "de-DE",
+  },
+}),
+```
+
+A private embed has no session, so use the URL parameter or the runtime message there.
+
+## Set the language of one embed {#per-embed-via-url}
+
+Add the `locale` parameter to the embed URL to set the language of that one embed:
+
+```text
+https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&locale=es-MX
+```
+
+The embed reads the parameter when it loads and keeps it while it stays open, so
+navigating inside the embed doesn't drop it.
+
+## Switch the language at runtime {#at-runtime}
+
+When a viewer changes the language in your app, send a
+[`cube:action:set-locale`](/embedding/iframe/events#cube-action-set-locale) message to
+the embed. It switches without reloading the iframe. `sendAction` is the helper from
+[Sending actions](/embedding/iframe/events#sending-actions):
+
+```js
+sendAction("cube:action:set-locale", { locale: "es" });
+```
+
+## How the language is resolved
+
+An embed uses the first of these that is set:
+
+1. The last [`cube:action:set-locale`](#at-runtime) message from your app.
+2. The [`locale` URL parameter](#per-embed-via-url).
+3. The session's [`settings.locale`](#per-session), in signed embedding.
+4. The [default language](#account-wide-default).
+5. English (US).
+
+A value that matches no [supported language](#supported-languages) is ignored, and the
+next source applies.
+
+An embed doesn't use the language a viewer picked in their own
+[Preferences](/docs/preferences#language), even in private embedding. Preferences set the
+language of the Cube app itself.
+
+The [Creator Mode workspace title](/embedding/iframe/creator-mode#workspace-appearance-and-sql-visibility)
+follows the same language. You can give it a title for each language under **Admin →
+Embed → Settings**.
 
 ## Supported languages
 
@@ -45,76 +123,16 @@ host page.
 | Svenska (Sverige)          | `sv-SE`     |
 | Tiếng Việt (Việt Nam)      | `vi-VN`     |
 
-English (`en-US`) is the default and the fallback when no language is configured.
+The runtime message, the `locale` URL parameter and `settings.locale` each take a locale
+code from this table, in any letter case. Each also takes a language code alone, such as
+`es`, or a regional variant Cube doesn't ship, such as `es-AR`. These resolve to that
+language's default: `es-MX` for Spanish, `pt-PT` for Portuguese, and the only listed code
+for the other languages.
 
-A locale value can be a full code (`es-ES`), a short language code (`es`), or a regional
-variant that isn't shipped (`es-AR`). An exact match wins; otherwise the language's own
-default is used — `es` and `es-AR` both resolve to `es-MX`, and `pt`/`pt-AO` to `pt-PT`.
-A value that doesn't match any supported language is ignored.
+Separate the parts of a code with `-`: a value such as `pt_BR` is ignored. For Norwegian,
+pass `nb` or `nb-NO`: `no` is ignored.
 
-## How the language is resolved
+## Limitations
 
-The language of an embedded surface is resolved from the following sources, highest
-priority first:
-
-1. **Runtime override** — a [`cube:action:set-locale`](/embedding/iframe/events#cube-action-set-locale)
-   message sent from the host page (see [At runtime](#at-runtime)).
-2. **URL parameter** — the `?locale=` query parameter on the embed URL (see
-   [Per embed via URL](#per-embed-via-url)).
-3. **Session setting** — `settings.locale` on the [Generate Session
-   API](/reference/embed-apis/generate-session#session-settings), for a language that
-   belongs to the viewer rather than to one placement. Set it once when you mint the
-   session and every iframe that session opens renders in it.
-4. **Account default** — the language configured in **Embed → Settings** (see
-   [Account-wide default](#account-wide-default)).
-5. **Fallback** — `en-US`.
-
-A language Cube doesn't ship falls through to the next source rather than failing.
-
-## Account-wide default
-
-Set a default language for all embedded surfaces from the Cube interface:
-
-1. Go to **Embed → Settings**.
-2. In the **Language** card, pick a language from the dropdown.
-
-The selected language applies to every embedded surface across the account, unless
-something higher in the ladder above overrides it: a session's own `settings.locale`, a
-`?locale=` URL parameter, or a runtime `cube:action:set-locale` message.
-
-Clearing the setting removes the stored default, and embeds fall back to `en-US` — unless
-a session or a per-embed override names a language.
-
-<Note>
-  The Creator Mode workspace title has its own, separate per-language overrides — set
-  under **Embed → Settings**, in the same **Creator Mode** section. It resolves against
-  the *same* UI language resolved above (session setting, `?locale=`, runtime override,
-  or account default) — not an independent value. See [Workspace appearance and SQL
-  visibility](/embedding/iframe/creator-mode#workspace-appearance-and-sql-visibility).
-</Note>
-
-## Per embed via URL
-
-Override the account default for an individual embed by adding the `?locale=` query
-parameter to the embed URL:
-
-```text
-https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&locale=es-MX
-```
-
-The parameter is read once when the embed loads and pinned for the session, so in-app
-navigation won't drop it.
-
-## At runtime
-
-Switch the language after the embed has loaded by sending a
-[`cube:action:set-locale`](/embedding/iframe/events#cube-action-set-locale) message from
-the host page. This takes precedence over every other source — the URL parameter, the
-session setting, and the account default:
-
-```js
-sendAction("cube:action:set-locale", { locale: "es" });
-```
-
-See [Events and actions](/embedding/iframe/events) for the full host ↔ embed messaging
-contract.
+- Português (Portugal) is partly translated, so some screens show in English. Pass
+  `pt-BR`, not `pt`, for a complete Portuguese interface.
