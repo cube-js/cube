@@ -597,6 +597,9 @@ const variables: Record<string, (...args: any) => any> = {
 
     return true;
   },
+  validateViewJoinPaths: () => get('CUBEJS_VALIDATE_VIEW_JOIN_PATHS')
+    .default('true')
+    .asBoolStrict(),
   allowNonStrictDateRangeMatching: () => get('CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH')
     .default('true')
     .asBoolStrict(),

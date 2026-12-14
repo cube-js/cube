@@ -1098,6 +1098,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     const types = ['hierarchies', 'dimensions', 'measures', 'segments'];
 
     const joinMap: string[][] = [];
+    const plainJoinPaths: string[][] = [];
 
     const viewAllMembers: ViewResolvedMember[] = [];
 
@@ -1116,6 +1117,10 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         const plainPath = this.joinPathBeforeAlias(split);
         if (plainPath.length > 1) {
           joinMap.push(plainPath);
+        }
+        // A split include's members go to a view of their own.
+        if (!it.split) {
+          plainJoinPaths.push(plainPath);
         }
 
         if (it.includes === '*') {
@@ -1200,9 +1205,40 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
     cube.joinMap = joinMap;
 
+    if (getEnv('validateViewJoinPaths')) {
+      this.reportConflictingJoinPaths(cube, plainJoinPaths, errorReporter);
+    }
+
     [...memberSets.allMembers].filter(it => !memberSets.resolvedMembers.has(it)).forEach(it => {
       errorReporter.error(`Member '${it}' is included in '${cube.name}' but not defined in any cube`);
     });
+  }
+
+  // A cube joined by name is joined once per join tree, whatever path reaches it,
+  // so two paths from one root reaching it would silently read the same rows.
+  protected reportConflictingJoinPaths(view: CubeDefinition, plainJoinPaths: string[][], errorReporter: ErrorReporter) {
+    const routes = new Map<string, string>();
+    const reported = new Set<string>();
+
+    for (const path of plainJoinPaths) {
+      for (let i = 1; i < path.length; i++) {
+        const cubeName = path[i];
+        const key = `${path[0]}.${cubeName}`;
+        const route = path.slice(0, i + 1).join('.');
+        const known = routes.get(key);
+        if (known === undefined) {
+          routes.set(key, route);
+        } else if (known !== route && !reported.has(key)) {
+          reported.add(key);
+          errorReporter.error(
+            `View '${view.name}' reaches cube '${cubeName}' through two join paths: '${known}' and '${route}'. ` +
+            'A cube is joined only once per query, so both paths would read the same rows. ' +
+            `Join '${cubeName}' under a distinct join alias on each path, ` +
+            'or set CUBEJS_VALIDATE_VIEW_JOIN_PATHS=false to turn this check off.'
+          );
+        }
+      }
+    }
   }
 
   // `type` is any member collection key; the collections are written without knowing their member shape.

@@ -686,6 +686,17 @@ from the number of CPU cores: one fewer than the cores, and with
 | --------------- | ------- |
 | A whole number  | `0`     |
 
+### `CUBEJS_VALIDATE_VIEW_JOIN_PATHS`
+
+If `true`, a [view][ref-view-join-path] that reaches one cube by two join paths
+from the same root, such as `orders.users` and `orders.products.users`, fails to compile: a query
+that uses members from both paths would read the cube along one path only. Set
+it to `false` to compile such views, e.g., while you move them to join aliases.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
+
 ## Queries
 
 These variables set defaults and limits for the queries Cube runs. On the Cube
@@ -4566,3 +4577,4 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [snowflake-docs-storage-integration]: https://docs.snowflake.com/en/sql-reference/sql/create-storage-integration
 [snowflake-docs-warehouse]: https://docs.snowflake.com/en/user-guide/warehouses.html
 [wiki-tz-database]: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
+[ref-view-join-path]: /reference/data-modeling/view#join_path
