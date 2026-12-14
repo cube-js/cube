@@ -30,15 +30,16 @@ LTS releases included, have none and fail verification.
 - The [GitHub CLI][link-gh-cli], signed in with `gh auth login`. It needs a GitHub
   token even to verify a public repository's attestations.
 - [cosign][link-cosign] v3 or later, if you verify with cosign instead.
-- Docker with Buildx, to [verify the image for one platform](#verify-the-image-for-one-platform).
+- Docker, to read the version a moving tag points to, and Buildx, to
+  [verify the image for one platform](#verify-the-image-for-one-platform).
 - [ORAS][link-oras], to [verify in an air-gapped environment](#verify-in-an-air-gapped-environment).
 
 ## Verify an image
 
 Verify a version tag, such as `v1.8.41`: the check pins the Git tag the image was
-built from. A minor, major or `latest` tag moves as new releases are published, so
-verify the version it points to. Read that version from the label of the image you
-pulled:
+built from. Minor and major tags, `latest`, `jdk` and `non-avx` move as new releases
+are published, so verify the version tag the image points to. Read that version from
+the label of the image you pulled:
 
 ```bash
 docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' cubejs/cube:latest
@@ -48,8 +49,13 @@ docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.versi
 v1.8.41
 ```
 
+The label has no `-jdk` or `-non-avx` suffix. Add your image's suffix back to the
+image tag, but not to the Git ref: for `cubejs/cube:v1.8-jdk`, a label of `v1.8.41`
+means you verify `cubejs/cube:v1.8.41-jdk` with `--source-ref refs/tags/v1.8.41`.
+
 If it prints a v1.6 version, the image is an LTS patch release and has no
-attestations: `v1` and `latest` move to LTS patch releases too.
+attestations: major tags, `latest`, `jdk` and `non-avx` move to LTS patch releases
+too.
 
 <Tabs>
   <Tab title="GitHub CLI">
@@ -92,9 +98,7 @@ attestations: `v1` and `latest` move to LTS patch releases too.
   </Tab>
 </Tabs>
 
-For other images, pin the workflow and the Git ref from this table. A `-jdk` or
-`-non-avx` image is built from the release tag without the suffix: verify
-`cubejs/cubestore:v1.8.41-non-avx` with `--source-ref refs/tags/v1.8.41`.
+For other images, pin the workflow and the Git ref from this table.
 
 | Images | `--signer-workflow` | `--source-ref` |
 | --- | --- | --- |
@@ -150,10 +154,14 @@ image's SBOM its Debian packages. Neither lists Rust crates (see
 ## Verify the image for one platform
 
 Release tags of `cubejs/cube` and `cubejs/cubestore`, and `cubejs/cubestore:edge`,
-cover both `linux/amd64` and `linux/arm64`; `-jdk` and `-non-avx` tags cover
-`linux/amd64` only. Each platform's image carries its own provenance and SBOM. To
-verify the image your `linux/arm64` nodes run, or read its SBOM, verify it by its
-digest.
+cover both `linux/amd64` and `linux/arm64`, and each platform's image carries its own
+provenance and SBOM. To verify the image your `linux/arm64` nodes run, or read its
+SBOM, verify it by its digest.
+
+`-jdk` and `-non-avx` tags cover `linux/amd64` only. Their attestations are on the
+digest the tag points to, which `docker buildx imagetools inspect` prints on its
+`Digest:` line. The `linux/amd64` image's digest has none and fails with
+`HTTP 404: Not Found`, so verify them by tag, as in [Verify an image](#verify-an-image).
 
 List the platform digests:
 
