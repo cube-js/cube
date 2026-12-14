@@ -199,11 +199,14 @@ detected a measure column as text, add `:converted to number`.
 
 ### A call returns an `error` field instead of rows
 
-The query ran longer than the [`Continue wait`][ref-continue-wait] interval, so
-Cube returned `{"error": "Continue wait"}` and kept running the query. If this
-happens when you click **Initialize call**, click **Reinitialize call** after a
-few seconds. If it happens in your app, the chart has no rows to show. To avoid
-the wait, speed the query up with a [pre-aggregation][ref-pre-aggregations].
+The query didn't finish within the [`Continue wait`][ref-continue-wait]
+interval, either because it's slow or because it waited in the query queue
+behind other queries. Cube returned `{"error": "Continue wait"}` and kept
+running the query. If this happens when you click **Initialize call**, click
+**Reinitialize call** after a few seconds. If it happens in your app, the chart
+has no rows to show. To avoid the wait, speed up a slow query with a
+[pre-aggregation][ref-pre-aggregations], or raise the
+[concurrency][ref-concurrency] if your app runs many queries at once.
 
 ## Limitations
 
@@ -226,3 +229,4 @@ the wait, speed the query up with a [pre-aggregation][ref-pre-aggregations].
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
+[ref-concurrency]: /admin/connect-to-data/concurrency
