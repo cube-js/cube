@@ -3,10 +3,10 @@ title: Authentication
 description: Authenticate Platform API and SCIM requests with a token sent using the Bearer prefix.
 ---
 
-How you authenticate depends on which API you call. The Platform API
-(`/api/v1/…` and `/build/api/v1/…`) and the SCIM API (`/api/scim/v2/…`) all take
-a token in the `Authorization` header with the `Bearer` prefix, and only HTTPS is
-accepted.
+All Platform API endpoints take a token in the `Authorization` header with the
+`Bearer` prefix, and accept only HTTPS. The management endpoints (`/api/v1/…` and
+`/build/api/v1/…`) take an API key or an OAuth access token. The SCIM endpoints
+(`/api/scim/v2/…`) take a SCIM token.
 
 ## Platform API (`/api/v1`) {#rest-api-apiv1}
 
@@ -17,8 +17,8 @@ the `Bearer` prefix:
 Authorization: Bearer <YOUR_TOKEN>
 ```
 
-The token can be an API key generated in your Cube account settings, or an
-OAuth access token from Cube's OAuth flow — both are sent the same way.
+The token can be an [API key](/admin/account-billing/api-keys) or an OAuth
+access token from Cube's OAuth flow. Both are sent the same way.
 
 If the API key is [scoped to specific deployments](/admin/account-billing/api-keys#deployment-scope),
 it only authorizes requests for those deployments. A request targeting a
@@ -45,12 +45,12 @@ Authorization: Bearer <YOUR_SCIM_TOKEN>
 
 The SCIM API requires the `Bearer` prefix because identity providers (Microsoft
 Entra ID, Okta, and others) send credentials this way per
-[RFC 7644](https://datatracker.ietf.org/doc/html/rfc7644). The SCIM token is a
-Cube API key, so `Api-Key <YOUR_SCIM_TOKEN>` is also accepted here.
+[RFC 7644](https://datatracker.ietf.org/doc/html/rfc7644).
 
-Generate a SCIM token in your Cube account settings, then configure it in
-your identity provider alongside the
-[base URL](/api-reference/introduction#platform-api).
+Create an [API key](/admin/account-billing/api-keys) for the SCIM integration,
+then enter it in your identity provider as the SCIM token, along with the
+[base URL](/api-reference/introduction#platform-api). See
+[Okta](/admin/sso/okta/scim) or [Microsoft Entra ID](/admin/sso/microsoft-entra-id/scim).
 
 ```bash
 curl --request GET \
@@ -60,12 +60,14 @@ curl --request GET \
 
 <Warning>
 
-Treat API keys and SCIM tokens like passwords — unless an API key is scoped to
-specific deployments, they grant full access to your account's resources. Store
-them securely and rotate them if they are exposed.
+Treat API keys and SCIM tokens like passwords: a key can do everything its owner
+can, within the [deployments](/admin/account-billing/api-keys#deployment-scope)
+and [endpoints](/admin/account-billing/api-keys#endpoint-scope) it's limited to.
+Store them securely, and delete a key if it's exposed.
 
 </Warning>
 
 A `401 Unauthorized` response means the credential is missing, malformed, or
 expired. A `403 Forbidden` response means the credential is valid but not
-authorized for the target — for example, an API key scoped to other deployments.
+authorized for the target — for example, an API key limited to other deployments
+or endpoints.

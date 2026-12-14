@@ -66,6 +66,11 @@ when an admin has turned Auto off. It accepts only a
 Configuration**, then copy the **Endpoint** from the **Chat API** tab of **Settings
 → API credentials**, without the trailing `/chat/stream-chat-state`:
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c21d1e07-207f-48f3-9f95-b8239dd2baf0/-/format/auto/-/quality/smart/chat-api-cube-auth-toggle-light.png" alt="Deployment configuration with the Use Cube authentication for Chat and embedding APIs toggle" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dd61a4bd-d135-4540-996b-d790f7a4682b/-/format/auto/-/quality/smart/chat-api-cube-auth-toggle-dark.png" alt="Deployment configuration with the Use Cube authentication for Chat and embedding APIs toggle" />
+</Frame>
+
 {/* TODO: screenshot — Settings → API credentials, Chat API tab with the Endpoint field, with Cube token authentication turned on */}
 
 ```text
@@ -95,10 +100,11 @@ Endpoints live under three path prefixes on that host:
 
 <Note>
 
-Automations replace notifications, report deliveries, and scheduled tasks. Creating one, editing
-it except to pause it, resuming it, or adding a notification's recipients returns `403`. You can
-still read, pause, run and delete existing ones, and remove a notification's recipients. To
-schedule new work, create an [automation](/docs/explore-analyze/automations/create).
+Automations replace notifications, report deliveries, and scheduled tasks. Creating a
+notification, report delivery or scheduled task returns `403`. So do editing one except to pause
+it, resuming one, and adding a notification's recipients. You can still read, pause, run and
+delete existing ones, and remove a notification's recipients. To schedule new work, create an
+[automation](/docs/explore-analyze/automations/create).
 
 </Note>
 
@@ -170,8 +176,9 @@ Resources by entity:
 
 Query the REST (JSON) API from JavaScript or TypeScript with Cube's JS client,
 [`@cubejs-client/core`](https://www.npmjs.com/package/@cubejs-client/core).
-React, Vue, and Angular bindings and a WebSocket transport for real-time updates
-are separate packages. See the [JavaScript SDK](/reference/javascript-sdk)
+For React, Vue and Angular bindings, install `@cubejs-client/react`,
+`@cubejs-client/vue3` or `@cubejs-client/ngx`. For real-time updates over
+WebSocket, install `@cubejs-client/ws-transport`. See the [JavaScript SDK](/reference/javascript-sdk)
 reference for full usage.
 
 ```bash

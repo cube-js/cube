@@ -158,6 +158,11 @@ and [CORS][self-cors].
 To find your REST (JSON) API endpoint in Cube, go to the **Status**
 page, click **API credentials**, and choose the **REST API** tab.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
+
 ### Base path
 
 By default, all REST (JSON) API endpoints are prefixed with a base path of
@@ -247,8 +252,8 @@ The API Token is passed via the Authorization Header. The token itself is a
 [JSON Web Token](https://jwt.io), the [Security section][ref-security] describes
 how to generate it.
 
-In the development environment the token is not required for authorization, but
-you can still use it to pass a security context.
+When Cube Core runs in development mode (`CUBEJS_DEV_MODE=true`), requests
+without a token are accepted. You can still send one to pass a security context.
 
 ### Error handling
 
@@ -257,7 +262,7 @@ Cube REST (JSON) API has basic errors and HTTP Error codes for all requests.
 | Status | Error response                 | Description                                                                                          |
 | ------ | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | 400    | Error message                  | General error. It may be a database error, timeout, or other issue. Check error message for details. |
-| 403    | Authorization header isn't set | You didn't provide an auth token. Provide a valid API Token or disable authorization.                |
+| 403    | Authorization header isn't set | You didn't provide an auth token. Send a valid API token in the `Authorization` header.             |
 | 403    | Invalid token                  | The auth token provided is not valid. It may be expired or have invalid signature.                   |
 | 500    | Error message                  | Cube internal server error. Check error message for details.                                         |
 
