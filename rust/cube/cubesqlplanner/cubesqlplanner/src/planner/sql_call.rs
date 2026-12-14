@@ -334,6 +334,10 @@ impl SqlCall {
         }
     }
 
+    pub fn has_filter_params(&self) -> bool {
+        !self.filter_params.is_empty() || !self.filter_groups.is_empty()
+    }
+
     /// All `CubeRef::Name` dependencies — cube-name placeholders the
     /// template refers to.
     pub fn cube_name_deps(&self) -> Vec<Rc<CubeNameSymbol>> {

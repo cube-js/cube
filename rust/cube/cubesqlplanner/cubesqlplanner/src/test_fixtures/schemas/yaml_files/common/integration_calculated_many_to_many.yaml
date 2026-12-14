@@ -94,7 +94,11 @@ cubes:
           - name: interested_rate_inline
             type: number
             sql: "ROUND(100.0 * {interested_count_inline} / NULLIF({total_count}, 0), 2)"
-          # A calculated measure over another calculated one.
+          # Binds a filter to a raw column of the cube, which the select over
+          # the measure subquery does not have.
+          - name: interested_rate_bound
+            type: number
+            sql: "CASE WHEN {FILTER_PARAMS_COLUMN:phone_calls.user_id:user_id} THEN {interested_rate} END"
           - name: interested_per_connected
             type: number
             sql: "ROUND({interested_rate} / NULLIF({connected_rate}, 0), 2)"

@@ -140,3 +140,28 @@ async fn test_inline_aggregate_components() {
     let err = ctx.build_sql(query).unwrap_err().to_string();
     assert!(err.contains("has no aggregate of its own"), "got: {err}");
 }
+
+/// A `FILTER_PARAMS` binding in a calculated measure reads its cube's columns, so
+/// the measure cannot be evaluated over the measure subquery and is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_calculated_measure_with_filter_params_is_refused() {
+    let ctx = create_context();
+
+    let query = indoc! {"
+        measures:
+          - phone_calls.interested_rate_bound
+        dimensions:
+          - teams.name
+        filters:
+          - member: phone_calls.user_id
+            operator: equals
+            values:
+              - \"1\"
+    "};
+
+    let err = ctx.build_sql(query).unwrap_err().to_string();
+    assert!(
+        err.contains("phone_calls.interested_rate_bound has no aggregate of its own"),
+        "got: {err}"
+    );
+}

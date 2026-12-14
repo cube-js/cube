@@ -196,6 +196,10 @@ fn collect_measure_subquery_components(
             && !symbol.is_multi_stage()
             && !deps.is_empty()
             && measure.get_cube_refs().is_empty()
+            && !symbol
+                .kind()
+                .iter_sql_calls()
+                .any(|call| call.has_filter_params())
             && deps
                 .iter()
                 .all(|dep| dep.as_measure().is_ok() && dep.cube_id() == measure.cube_id())
