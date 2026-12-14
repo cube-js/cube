@@ -30,9 +30,9 @@ Build the chart's query on that tab. Then return to the builder with the **Build
 
 ## Filter charts with dashboard controls {#interaction-with-controls}
 
-Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, map the control in the chart's [Controls mapping][ref-controls-mapping], in the chart's gear menu (`⚙`) in the builder.
+Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, map the control in the chart's [Controls mapping][ref-controls-mapping], in the chart's gear menu (`⚙`) in the builder. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever its view. A control [placed in a tab][ref-controls-in-a-tab] applies only to the charts in that tab.
 
-A chart skips the controls its query can't take and shows a warning icon. See [Incompatible controls][ref-incompatible-controls].
+When a chart's query can't take a control, the chart skips every control of that type and shows a warning icon. A field switcher it can't take says so on the chart instead. See [Incompatible controls][ref-incompatible-controls].
 
 ## Sort a table {#sorting-a-table}
 
@@ -162,7 +162,7 @@ Open the **Lineage** tab of the **Inspect** dialog to see where a chart's number
 
 Hover a row to highlight its path, or click it to keep the path highlighted. To start from the query, click a field, a view or a cube in **Semantic SQL**: **Lineage** opens with its path highlighted.
 
-When a [pre-aggregation][ref-pre-aggregations] served the query, **Source tables** lists it under **Cube Store**, or under the data source that stores it. Lines to source tables that this query didn't read are dashed.
+When a [pre-aggregation][ref-pre-aggregations] served the query, **Source tables** lists it under **Cube Store**, or under the data source that stores it. Lines to source tables that this run of the query didn't read, such as those a pre-aggregation replaced, are dashed.
 
 - **Open in the data model** on a view or a cube opens its file in the Semantic Model IDE: on your branch in [development mode][ref-dev-mode], otherwise on the main branch. Only roles with the **View data model**, **Edit data model** or **Edit data model on dev branches** [permission][ref-custom-roles-actions] get this button.
 - **Query table** on a source table opens it in [Explore][ref-explore] with a new [source SQL][ref-source-sql] query on that table.
@@ -187,6 +187,8 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
 [ref-controls-mapping]: /docs/explore-analyze/dashboards/widgets/controls#controls-mapping
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls#incompatible-controls
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
+[ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls#parameter-filters
 [ref-text]: /docs/explore-analyze/dashboards/widgets/text
 [ref-comments]: /docs/explore-analyze/dashboards/comments
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
