@@ -128,8 +128,8 @@ impl TypedFilter {
             }
         }
 
-        let use_db_time_zone =
-            !filters_context.use_local_tz && !self.member_evaluator().is_local_time();
+        let local_time = self.member_evaluator().is_local_time();
+        let use_db_time_zone = !filters_context.use_local_tz && !local_time;
 
         match &item.column {
             FilterParamsColumn::String(column_sql) => {
@@ -154,7 +154,8 @@ impl TypedFilter {
                     plan_templates,
                     use_db_time_zone,
                     self.use_raw_values(),
-                );
+                )
+                .with_member_local_time(local_time);
                 dispatch_to_sql(self.operation(), &ctx)
             }
             FilterParamsColumn::Compiled(compiled) => {
