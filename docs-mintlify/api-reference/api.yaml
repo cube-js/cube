@@ -7651,8 +7651,8 @@ paths:
           widen the page to resolved ones too, or `resolvedOnly` to replace the set with just those.
 
 
-          Deleted comments aren't returned: deleting a reply removes it from its thread's `replies`,
-          and deleting a thread root removes the whole thread.
+          Deleted comments are not returned: a deleted reply drops out of its thread's `replies`,
+          and a deleted thread root takes its whole thread with it.
 
 
           Requires a signed embed session scoped to an embed tenant. Every comment endpoint does: a
@@ -7763,7 +7763,7 @@ paths:
             type: number
       responses:
         '204':
-          description: Comment deleted.
+          description: The comment is deleted.
       summary: Delete a comment on an embeddable dashboard
       tags:
         - Embed
@@ -7773,7 +7773,8 @@ paths:
 
 
           Deleting a thread root takes its replies with it, so a deleted thread leaves nothing
-          behind.
+          behind. Deleting a reply removes it from its thread's `replies`; the thread keeps its
+          position in the list.
     patch:
       operationId: updateDashboardComment
       parameters:
