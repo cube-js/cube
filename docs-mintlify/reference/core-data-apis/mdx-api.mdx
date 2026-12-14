@@ -236,8 +236,11 @@ permissions allow. Signing in with your Cube email and token needs **Enable Clou
 Integration** in **Settings → Configuration**, which is on by default.
 
 You set up Kerberos on the **Settings → Power BI** page of the deployment. The same
-page sets up [NTLM][ref-ntlm] for Power BI. On a deployment that uses NTLM, sign in to
-Excel with a user name and password from the table above.
+page sets up [NTLM][ref-ntlm] for Power BI. NTLM doesn't change how Excel signs in: both
+user name and password options in the table work on every deployment. Without Kerberos,
+**Use Windows Authentication** falls back to NTLM, which checks the [XMLA service
+account's][ref-ntlm-verify] password rather than your Windows one. Sign in with your Cube
+email and token instead.
 
 {/* TODO: screenshot — Settings → Power BI page with the XMLA service account settings */}
 
@@ -252,9 +255,8 @@ and your personal Core Data API token (see [Authentication and
 authorization](#authentication-and-authorization)).
 
 With **Expire tokens after 24 hours** or **Expire tokens after 7 days**, the XMLA
-endpoint on the tab ends in `?token=…`. Remove that part before you paste the endpoint
-into Excel. While the endpoint carries a token, the MDX API ignores the user name and
-password you enter.
+endpoint on the tab ends in `?token=…`. While it does, the MDX API ignores the user
+name and password you enter, which is why step 3 removes it.
 
 ## Limitations
 
@@ -267,6 +269,7 @@ password you enter.
 [ref-cube-cloud-for-excel]: /docs/integrations/microsoft-excel
 [ref-kerberos]: /reference/core-data-apis/dax-api/kerberos
 [ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
+[ref-ntlm-verify]: /reference/core-data-apis/dax-api/ntlm#verifying-the-credentials
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
