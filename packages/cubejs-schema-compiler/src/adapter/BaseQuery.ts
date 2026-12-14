@@ -4258,8 +4258,10 @@ export class BaseQuery {
    * reaches, nested ones included. The sub-query reads them apart from the
    * query, so access policies are applied to each sub-query on its own.
    */
-  public collectSubQueryMemberAccesses(): SubQueryMemberAccesses[] {
-    return this.subQueryMemberAccesses(this.collectAllMemberAccesses(), false, []);
+  public collectSubQueryMemberAccesses(
+    accesses: { name: string; viaView: boolean }[] = this.collectAllMemberAccesses()
+  ): SubQueryMemberAccesses[] {
+    return this.subQueryMemberAccesses(accesses, false, []);
   }
 
   protected subQueryMemberAccesses(
