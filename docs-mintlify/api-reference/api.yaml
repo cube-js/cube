@@ -306,26 +306,6 @@ paths:
                 items:
                   $ref: '#/components/schemas/CreationStep'
         - in: query
-          name: offset
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
-          name: limit
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
           name: after
           schema:
             type: string
@@ -2909,26 +2889,6 @@ paths:
               - staging
               - development
         - in: query
-          name: offset
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
-          name: limit
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
           name: after
           schema:
             type: string
@@ -2966,26 +2926,6 @@ paths:
           required: true
           schema:
             type: integer
-        - in: query
-          name: offset
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
-          name: limit
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
         - in: query
           name: after
           schema:
@@ -7776,6 +7716,7 @@ paths:
               - maxLength: 255
                 type: string
               - type: 'null'
+          description: Case-insensitive match on the username or email.
         - in: query
           name: after
           schema:

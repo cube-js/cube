@@ -7,8 +7,8 @@
 // this repo, so there is no hardcoded path — point the script at the spec via
 // the SRC_SPEC env var (a CLI path arg is also accepted):
 //
-//   SRC_SPEC=/path/to/ai-engineer/open-api-spec.yaml node scripts/extract-chat.js --overwrite
-//   node scripts/extract-chat.js --overwrite /path/to/ai-engineer/open-api-spec.yaml
+//   SRC_SPEC=/path/to/ai-engineer/open-api-spec.yaml node scripts/extract-chat.js
+//   node scripts/extract-chat.js /path/to/ai-engineer/open-api-spec.yaml
 //
 // The spec is generated in cubejs-enterprise/packages/ai-engineer via
 // `yarn generate:open-api:spec`.
@@ -24,8 +24,8 @@ const srcArg = args.find((a) => !a.startsWith('--')) || process.env.SRC_SPEC;
 if (!srcArg) {
   console.error(
     'No source spec provided. Set the SRC_SPEC env var (or pass a path arg):\n' +
-      '  SRC_SPEC=/path/to/ai-engineer/open-api-spec.yaml node scripts/extract-chat.js --overwrite\n' +
-      '  node scripts/extract-chat.js --overwrite /path/to/ai-engineer/open-api-spec.yaml\n\n' +
+      '  SRC_SPEC=/path/to/ai-engineer/open-api-spec.yaml node scripts/extract-chat.js\n' +
+      '  node scripts/extract-chat.js /path/to/ai-engineer/open-api-spec.yaml\n\n' +
       'The spec is generated in cubejs-enterprise/packages/ai-engineer via\n' +
       '`yarn generate:open-api:spec` and is not committed to this repo.'
   );

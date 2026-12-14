@@ -407,6 +407,15 @@ const DROPPED_PARAMS = [
   // Named Databricks Metric View publication targets.
   { pathIncludes: '/databricks-metric-view-integrations/', name: 'target' },
 ];
+// GET lists, keyed as the source spec keys them, that still serve offset/limit paging next to
+// `first`/`after`. Upstream calls offset paging deprecated, and their entries don't say which to
+// use, so the docs keep only the cursor parameters (see "Pagination" in introduction.mdx).
+const OFFSET_PAGED_LISTS = [
+  '/api/v1/deployments/',
+  '/api/v1/deployments/{deploymentId}/environments',
+  '/api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens',
+];
+const OFFSET_PARAMS = ['offset', 'limit'];
 {
   const sch = src.components.schemas;
   const dropProps = (name, props) => {
@@ -455,6 +464,15 @@ const DROPPED_PARAMS = [
       console.error(`Aborting: DROPPED_PARAMS ${name} under ${pathIncludes} matched nothing (renamed upstream?)`);
       process.exit(1);
     }
+  }
+  for (const p of OFFSET_PAGED_LISTS) {
+    const op = src.paths[p]?.get;
+    const missing = OFFSET_PARAMS.filter((name) => !op?.parameters?.some((param) => param.name === name));
+    if (missing.length) {
+      console.error(`Aborting: OFFSET_PAGED_LISTS GET ${p} has no ${missing.join(', ')} (dropped upstream?)`);
+      process.exit(1);
+    }
+    op.parameters = op.parameters.filter((param) => !OFFSET_PARAMS.includes(param.name));
   }
   if (Array.isArray(sch.CreateDeploymentInputStarterProject?.enum)) {
     sch.CreateDeploymentInputStarterProject.enum = sch.CreateDeploymentInputStarterProject.enum.filter((v) => v !== 'demo');
@@ -656,6 +674,7 @@ const DROPPED_PARAMS = [
     ]),
     ['/api/v1/embed/dashboard/{publicId}/comments', 'get', 'includeResolved', '`true` returns resolved threads as well as open ones.'],
     ['/api/v1/embed/dashboard/{publicId}/comments', 'get', 'resolvedOnly', '`true` returns only resolved threads. Takes precedence over `includeResolved`.'],
+    ['/api/v1/embed/dashboard/{publicId}/comments/mentionable-users', 'get', 'search', 'Case-insensitive match on the username or email.'],
   ];
   // Operations specced as `200` that return `204 No Content`.
   const NO_CONTENT_OPS = [
