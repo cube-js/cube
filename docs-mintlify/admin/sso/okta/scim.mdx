@@ -116,9 +116,9 @@ over. It doesn't create a second user.
 For this, Cube identifies each user by the `userName` that Okta sends, and it
 must be the user's email address: the same address that SAML sends in the
 `email` attribute. Okta sends the user's application username as `userName`.
-On the app's **Sign On** tab, check that **Application username format** gives
-an email address, such as **Email**, or **Okta username** when your Okta
-usernames are email addresses.
+On the app's **Sign On** tab, set **Application username format** to **Email**.
+Use **Okta username** only when every user's Okta username is the same as their
+primary email, which SAML sends as `email`.
 
 ## Assign users and groups
 
