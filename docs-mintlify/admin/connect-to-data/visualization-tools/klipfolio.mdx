@@ -99,13 +99,15 @@ for the formatting and certification options.
 PowerMetrics caches query results and the list of cubes and views for 24
 hours, so new data and data model changes don't show up until the cache
 clears. To clear it sooner, have your data pipeline send a `POST` request with
-no body to the webhook URL. Send it once Cube serves the new data: after each
-data model deploy, and after each data load once the cubes'
-[`refresh_key`][ref-refresh-key] has picked up the load and their
-[pre-aggregations][ref-pre-aggs-refresh] have rebuilt. If PowerMetrics queries
-Cube earlier, it caches Cube's old result for another 24 hours. If you can't
-call the webhook, pick a shorter **Cache expiry** for the account connection,
-or choose **Clear cache** in its menu when you need fresh data.
+no body to the webhook URL once Cube serves the new data. If you call it before
+then, PowerMetrics caches Cube's old result for another 24 hours. After a data
+model deploy, call it once the deploy finishes. After a data load, rebuild the
+affected [pre-aggregations][ref-pre-aggs-refresh] with the [Orchestration
+API][ref-orchestration-api] and call the webhook once the build jobs finish.
+For cubes without pre-aggregations, wait one [`refresh_key`][ref-refresh-key]
+interval first. If you can't call the webhook, pick a shorter **Cache expiry**
+for the account connection, or choose **Clear cache** in its menu when you need
+fresh data.
 
 ## Limitations
 
@@ -139,6 +141,7 @@ or choose **Clear cache** in its menu when you need fresh data.
 [ref-views]: /docs/data-modeling/views
 [ref-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-pre-aggs-refresh]: /docs/pre-aggregations/refreshing-pre-aggregations
+[ref-orchestration-api]: /reference/orchestration-api
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
 [ref-check-auth]: /embedding/authentication/jwt#verify-tokens-your-own-way
 [ref-jwt]: /reference/configuration/config#jwt
