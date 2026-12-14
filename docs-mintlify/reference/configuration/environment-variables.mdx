@@ -1449,10 +1449,11 @@ responses, which such a user isn't allowed to do.
 ### `CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS`
 
 If `true`, filters compare a `boolean` dimension or measure with `Bool` values
-without casting the member, so ClickHouse can use the primary key to skip data.
+without casting the member, so ClickHouse can use the table's primary key to
+skip data.
 If `false`, filters cast the member to `Bool` as well. This also works for a
 `String` column that ClickHouse can read as a boolean, but ClickHouse can no
-longer use the primary key to skip data by that member. See
+longer use the table's primary key to skip data by that member. See
 [Boolean dimensions and segments](/admin/connect-to-data/data-sources/clickhouse#boolean-dimensions-and-segments).
 
 | Possible values | Default |
