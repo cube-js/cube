@@ -119,8 +119,10 @@ can also get roles through a group, built-in ones included, and their
 permissions add up across all of them.
 
 The scripts below take `USER_ID`, the user's numeric ID. `cube users create`
-prints it for a new user. For an existing user, list every user who isn't
-deactivated, admins and invited users included, with their IDs and emails:
+prints it for a new user. For an existing user, list the users who aren't
+deactivated, admins and invited users included, with their IDs and emails. The
+command prints one page of users. To see the rest, page through them with
+`--first` and `--after` (see [Pagination][ref-cli-pagination]):
 
 ```bash
 cube users list
@@ -175,8 +177,8 @@ Call [Update user][ref-api-update-user]: `PUT /api/v1/users/{id}` with the same 
 To take admin away, give the user the role they should keep, then set
 `isAdmin` to `false`. When you make someone an admin in Cube, they lose their
 other built-in role, so without the first step they'd be left with no role.
-This turns an admin back into a Developer, and works on every plan, Free
-included:
+The commands below turn an admin back into a Developer. They work on every
+plan, Free included:
 
 <Tabs>
   <Tab title="CLI">
@@ -189,8 +191,8 @@ cube users update USER_ID --data '{"isAdmin": false}'
   </Tab>
   <Tab title="API">
 
-Call [Assign a role to a user][ref-api-assign-role], then [Update
-user][ref-api-update-user] with the same body.
+Call [Assign a role to a user][ref-api-assign-role] with role `-3`, then
+[Update user][ref-api-update-user] with `{"isAdmin": false}`.
 
   </Tab>
 </Tabs>
@@ -432,3 +434,4 @@ of the SAML section.
 [ref-api-bulk]: /api-reference/users-admin/apply-an-action-to-many-users
 [ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user
 [ref-api-remove-role]: /api-reference/roles/remove-a-role-from-a-user
+[ref-cli-pagination]: /reference/cli#pagination
