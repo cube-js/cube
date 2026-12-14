@@ -11,9 +11,10 @@
 //   SRC_CHANGELOG=/path/to/platform-client/CHANGELOG.md node scripts/extract-changelog.mjs
 //   node scripts/extract-changelog.mjs /path/to/platform-client/CHANGELOG.md
 //
-// The leak check also reads the console server's public OpenAPI spec, the one
-// extract-api.mjs reads. It finds it next to the platform client package
-// (../console-server/open-api-spec-public-v3.1.yaml); set SRC_SPEC to override.
+// The leak check and the endpoint links also read the console server's public
+// OpenAPI spec, the one extract-api.mjs reads. It finds it next to the platform
+// client package (../console-server/open-api-spec-public-v3.1.yaml); set
+// SRC_SPEC to override.
 //
 // Expected source format (Keep a Changelog, https://keepachangelog.com):
 //
@@ -32,6 +33,8 @@
 // / `### Fixed` / ... subsection names become the entry's tags.
 import fs from 'fs';
 import path from 'path';
+import { pathToFileURL } from 'url';
+import yaml from 'js-yaml';
 
 // Load docs-mintlify/.env (SRC_CHANGELOG etc.) if present. A real env var or CLI
 // arg still wins, since loadEnvFile does not clobber already-set process.env keys.
@@ -124,12 +127,13 @@ const SPEC = path.resolve(
 if (!fs.existsSync(SPEC)) {
   console.error(
     `Aborting: source spec not found: ${SPEC}\n` +
-      'The leak check needs it. Set SRC_SPEC to the spec extract-api.mjs reads.'
+      'The leak check and the endpoint links need it. Set SRC_SPEC to the spec extract-api.mjs reads.'
   );
   process.exit(1);
 }
+const SPEC_TEXT = fs.readFileSync(SPEC, 'utf8');
 const OPERATION_IDS = new Set(
-  [...fs.readFileSync(SPEC, 'utf8').matchAll(/^\s*operationId:\s*["']?(?:\w+\.)?(\w+)["']?\s*$/gm)]
+  [...SPEC_TEXT.matchAll(/^\s*operationId:\s*["']?(?:\w+\.)?(\w+)["']?\s*$/gm)]
     .map((m) => m[1])
     .filter((id) => /[A-Z]/.test(id))
 );
@@ -156,6 +160,90 @@ if (leaks.length) {
       leaks.join('\n')
   );
   process.exit(1);
+}
+
+// Link each endpoint an entry names to its API reference page, the first time
+// the release names it, outside `### Removed`. The npm copy keeps plain paths. An endpoint links only
+// when it resolves to exactly one operation in the source spec and api.yaml has
+// that operation; removed, excluded and ambiguous ones stay plain, and so do
+// operations whose summary has punctuation that makes the route unpredictable.
+// A path that starts with `…/` matches the operations whose path ends with the
+// rest of it.
+const SLUGIFY_PATH = path.join(
+  import.meta.dirname, '..', 'node_modules', '@mintlify', 'common', 'dist', 'slugify.js'
+);
+let mintSlugify;
+try {
+  ({ slugify: mintSlugify } = await import(pathToFileURL(SLUGIFY_PATH).href));
+} catch (err) {
+  console.error(
+    `Aborting: could not load Mintlify's slugifier from\n  ${SLUGIFY_PATH}\n(${err.message})\n` +
+      'Run `yarn install` in docs-mintlify. Endpoint links need the slugs extract-api.mjs uses.'
+  );
+  process.exit(1);
+}
+// The same slug rule as kebab() in extract-api.mjs, so links match the routes Mintlify serves.
+const kebab = (s) =>
+  mintSlugify(
+    String(s).trim().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/,/g, '')
+  );
+const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
+// Compare paths with parameter names and trailing slashes dropped.
+const pathKey = (p) => p.replace(/\?.*$/, '').replace(/\{[^}]*\}/g, '{}').replace(/\/+$/, '');
+function operations(specText) {
+  const ops = [];
+  for (const [p, item] of Object.entries(yaml.load(specText).paths || {})) {
+    for (const m of METHODS) if (item[m]) ops.push({ method: m.toUpperCase(), key: pathKey(p), op: item[m] });
+  }
+  return ops;
+}
+function matches(ops, method, mention) {
+  const ellipsis = mention.match(/^(?:…|\.\.\.)(\/.*)$/);
+  const key = pathKey(ellipsis ? ellipsis[1] : mention);
+  // The key after `…` starts with `/`, so endsWith() only matches whole segments.
+  return ops.filter((o) => o.method === method && (ellipsis ? key && o.key.endsWith(key) : o.key === key));
+}
+const SOURCE_OPS = operations(SPEC_TEXT);
+const REFERENCE_OPS = operations(
+  fs.readFileSync(path.join(import.meta.dirname, '..', 'api-reference', 'api.yaml'), 'utf8')
+);
+function referenceHref(method, mention) {
+  if (matches(SOURCE_OPS, method, mention).length !== 1) return null;
+  const found = matches(REFERENCE_OPS, method, mention);
+  if (found.length !== 1) return null;
+  const { op } = found[0];
+  // Mintlify's routes drop or keep `/`, `.` and backticks in ways its slugifier doesn't mirror.
+  if (!/^[\w\s'‘’,()-]+$/.test(op.summary || '')) return null;
+  return `/api-reference/${kebab(op.tags?.[0] || 'Other')}/${kebab(op.summary)}`;
+}
+const ENDPOINT_RE = /`(GET|POST|PUT|PATCH|DELETE) ([^`\s]+)`/g;
+// Split a line so the odd parts are its existing links, which stay as they are.
+const LINK_RE = /(\[[^\]]*\]\([^)]*\))/;
+for (const r of releases) {
+  // Count the links the source already has as first mentions.
+  const linked = new Set(r.body.flatMap((l) => [...l.matchAll(/\]\((\/api-reference\/[^)#]+)\)/g)].map((m) => m[1])));
+  let section = '';
+  let fenced = false;
+  r.body = r.body.map((l) => {
+    if (/^\s*```/.test(l)) fenced = !fenced;
+    const heading = l.match(/^###\s+(.+?)\s*$/);
+    if (heading) section = heading[1];
+    // A removed endpoint that a later release added back would link to the live page.
+    if (fenced || section === 'Removed' || /^\s*#/.test(l)) return l;
+    return l
+      .split(LINK_RE)
+      .map((part, i) =>
+        i % 2
+          ? part
+          : part.replace(ENDPOINT_RE, (code, method, mention) => {
+              const href = referenceHref(method, mention);
+              if (!href || linked.has(href)) return code;
+              linked.add(href);
+              return `[${code}](${href})`;
+            })
+      )
+      .join('');
+  });
 }
 
 const blocks = releases.map((r) => {
