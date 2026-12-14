@@ -129,7 +129,7 @@ These endpoints act on the whole account, with no deployment to check the key
 against. They need a key with **All deployments** and reject any other key with
 `403 Forbidden`:
 
-- [getting an MCP server token](/docs/integrations/mcp-server#authenticate-with-an-api-key)
+- [getting an MCP server token](/docs/integrations/mcp-server/api-keys)
 - [exporting the audit log](/api-reference/audit-log/export-the-audit-log)
 - [managing users](/api-reference/users-admin/create-user): creating, updating,
   and deleting users, and listing a user's roles
@@ -171,7 +171,7 @@ A request to an endpoint outside the key's scope is rejected with `403
 Forbidden`. The endpoint scope and the [deployment scope](#deployment-scope)
 apply together, so a request must pass both. Endpoints that return another
 credential, such as [getting an MCP server
-token](/docs/integrations/mcp-server#authenticate-with-an-api-key), reject
+token](/docs/integrations/mcp-server/api-keys), reject
 every key limited to specific endpoints.
 
 The **Endpoints** column of the table shortens group names, such as **AuditLog
@@ -273,7 +273,7 @@ once you turn it on.
 Endpoints that act on behalf of someone else still require an admin's key:
 [generating an embed session](/reference/embed-apis/generate-session), and
 getting an [MCP server token that acts as another
-user](/docs/integrations/mcp-server#act-as-another-user).
+user](/docs/integrations/mcp-server/api-keys#act-as-another-user).
 
 ## Limitations
 
