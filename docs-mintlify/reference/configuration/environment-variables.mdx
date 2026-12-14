@@ -94,9 +94,10 @@ itself doesn't use it.
 ### `CUBEJS_GRACEFUL_SHUTDOWN`
 
 The number of seconds Cube waits for open requests to finish when it receives
-`SIGTERM` or `SIGINT`. While it waits, it answers new HTTP requests with `503`,
-closes WebSocket connections and lets running SQL API queries finish. Then it
-exits. With `0` or unset, Cube exits at once.
+`SIGTERM` or `SIGINT`. While it waits, it answers new HTTP requests with `503`
+and closes WebSocket connections. On `SIGTERM`, it also lets running SQL API
+queries finish; on `SIGINT`, it ends them at once. Then it exits. With `0` or
+unset, Cube exits at once.
 
 | Possible values           | Default |
 | ------------------------- | ------- |
@@ -345,7 +346,8 @@ are then ignored.
 | A URL of a JSON Web Key Set      | None    |
 
 Cube caches the key set for the `max-age` its response sets, or for 5 minutes,
-and fetches it again when a token has an unknown `kid`. It fetches it through
+and fetches it again when a token has an unknown `kid` and the cached copy is
+more than a minute old. It fetches it through
 [`HTTPS_PROXY`](#http_proxy) when that is set.
 
 The `jwkUrl` property of the [`jwt` configuration
@@ -2355,7 +2357,10 @@ builds pre-aggregations. It still serves the APIs.
 With `cubejs-server`, which the Docker images run, the default follows
 development mode (see [`NODE_ENV`](#node_env)). The
 [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer] configuration
-option takes precedence over this variable.
+option takes precedence over this variable, unless
+[`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](#cubejs_scheduled_refresh_timer_interval_only)
+is `true` and the option is a number: then the option only sets the interval,
+and this variable decides.
 
 ### `CUBEJS_REFRESH_WORKER_CONCURRENCY`
 

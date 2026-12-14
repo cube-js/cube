@@ -735,7 +735,7 @@ Each queue takes these options. Times are in seconds:
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `concurrency` | The maximum number of items the queue runs at once, across all Cube instances that share it. For a driver with a connection pool, keep [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) at least twice the total concurrency of all queues. | See [concurrency][ref-queue-concurrency] |
+| `concurrency` | The maximum number of items the queue runs at once, across all Cube instances that share it. Cube sizes a driver's connection pool to twice the total concurrency of all queues. If your [`driver_factory`](#driver_factory) returns options other than `type`, return `maxPoolSize` or set [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) to at least that. | See [concurrency][ref-queue-concurrency] |
 | `executionTimeout` | The maximum time a query may run. | `CUBEJS_DB_QUERY_TIMEOUT`, `600` |
 | `orphanedTimeout` | A queued query that no client has asked for within this time is removed from the queue. | `120` |
 | `heartBeatInterval` | How often the instance that runs a query reports that it's still running. A query with no heartbeat for four intervals is removed from the queue as [stalled][ref-stalled-queries]. | `30` |
