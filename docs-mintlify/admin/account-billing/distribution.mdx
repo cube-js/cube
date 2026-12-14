@@ -30,13 +30,13 @@ Cube Core ships as Docker images for [Cube][link-dockerhub-cube] and
 
 Pick a tag by how far you want an image pull to move your deployment:
 
-- **Minor tags,** such as `v1.8`, point to the most recently published release
-  within that minor version. Pin one to stay on a release line and still get its
+- **Minor tags,** such as `v1.8`, point to the most recently published stable
+  release within that minor version. Pin one to stay on a release line and still get its
   patch releases.
 - **Version tags,** such as `v1.8.40`, point to a single release. Pin one when every
   pull must return the same image.
-- **`latest`** points to the highest release. LTS patch releases, such as v1.6.78,
-  don't move it.
+- **`latest`** points to the highest stable release. A patch release of an older
+  minor version, such as v1.6.78, or a pre-release doesn't move it.
 - **`dev`** for Cube and **`edge`** for Cube Store point to images built from the
   `master` branch. Use them to try changes that aren't released yet.
 

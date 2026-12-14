@@ -1337,10 +1337,6 @@ jobs:
         run: |
           # A tag doesn't say which branch it was cut from, so compare versions instead: an LTS
           # patch (v1.6.78 after v1.8.34) must not move the floating Docker tags.
-          #
-          # The comparison uses the tags that exist when this job runs, not what reached Docker
-          # Hub. If the highest release fails to publish, re-run its workflow to move the
-          # floating tags: re-running an older one won't.
           VERSION=${GITHUB_REF#refs/tags/}
           STABLE_RE='^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$'
 

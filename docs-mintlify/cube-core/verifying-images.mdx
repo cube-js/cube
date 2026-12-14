@@ -53,8 +53,8 @@ The label has no `-jdk` or `-non-avx` suffix. Add your image's suffix back to th
 image tag, but not to the Git ref: for `cubejs/cube:v1.8-jdk`, a label of `v1.8.41`
 means you verify `cubejs/cube:v1.8.41-jdk` with `--source-ref refs/tags/v1.8.41`.
 
-If it prints a v1.6 version, the image is an LTS patch release and has no
-attestations.
+If it prints a version before v1.8.36, the image has no attestations and fails
+verification.
 
 <Tabs>
   <Tab title="GitHub CLI">
