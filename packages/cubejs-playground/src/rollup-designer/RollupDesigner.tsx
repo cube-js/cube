@@ -14,7 +14,7 @@ import {
   Radio,
 } from 'antd';
 import deepEquals from 'fast-deep-equal';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { CodeSnippet } from '../atoms';
 import { Box, Flex } from '../grid';
@@ -28,7 +28,7 @@ import { Members } from './components/Members';
 import { RollupSettings, Settings } from './components/Settings';
 import { TimeDimension } from './components/TimeDimension';
 import { useRollupDesignerContext } from './Context';
-import { fetchCubeSchemaFormat } from './schema-format';
+import { useCubeSchemaFormat } from './schema-format';
 import {
   areReferencesEmpty,
   buildSettings,
@@ -132,12 +132,6 @@ export function RollupDesigner({
   const [nonAdditiveMeasure, setNonAdditiveMeasure] = useState<string | null>(
     null
   );
-
-  const [schemaFormat, setSchemaFormat] = useState<SchemaFormat>(
-    defaultSchemaFormat ?? SchemaFormat.js
-  );
-  // Set once the format comes from the caller or the user, so detection doesn't override it
-  const isSchemaFormatChosen = useRef<boolean>(defaultSchemaFormat != null);
 
   const { order, limit, filters, ...matchedQuery } = query || {};
 
@@ -251,23 +245,10 @@ export function RollupDesigner({
     return null;
   }, [transformedQuery, references]);
 
-  useEffect(() => {
-    if (isCloud || !cubeName || isSchemaFormatChosen.current) {
-      return undefined;
-    }
-
-    let active = true;
-
-    fetchCubeSchemaFormat(cubeName).then((format) => {
-      if (active && format && !isSchemaFormatChosen.current) {
-        setSchemaFormat(format);
-      }
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [cubeName, isCloud]);
+  const [schemaFormat, setSchemaFormat] = useCubeSchemaFormat(cubeName, {
+    defaultSchemaFormat,
+    detect: !isCloud,
+  });
 
   const [
     showDecomposedMeasureAlert,
@@ -433,10 +414,7 @@ export function RollupDesigner({
                   value={schemaFormat}
                   optionType="button"
                   buttonStyle="solid"
-                  onChange={(e) => {
-                    isSchemaFormatChosen.current = true;
-                    setSchemaFormat(e.target.value);
-                  }}
+                  onChange={(e) => setSchemaFormat(e.target.value)}
                 />
               </Box>
             </Flex>

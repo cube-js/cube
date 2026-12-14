@@ -4,8 +4,6 @@ import traverse from '@babel/traverse';
 import * as t from '@babel/types';
 import YAML, { isMap, isSeq } from 'yaml';
 
-import { SchemaFormat } from '../../scaffolding/ScaffoldingTemplate';
-
 export type JsSet = {
   fileName: string;
   ast: t.File;
@@ -41,19 +39,27 @@ export class CubeSchemaConverter {
   /**
    * Parse Schema files from the repository and create a mapping of cube names to schema files.
    * If optional `cubeName` parameter is passed - only file with asked cube is parsed and stored.
+   * With `skipUnparsableFiles`, a file that fails to parse is skipped instead of failing the whole run.
    * @param cubeName
+   * @param skipUnparsableFiles
    * @protected
    */
-  protected async prepare(cubeName?: string): Promise<void> {
+  protected async prepare(cubeName?: string, skipUnparsableFiles: boolean = false): Promise<void> {
     this.dataSchemaFiles = await this.fileRepository.dataSchemaFiles();
 
     this.dataSchemaFiles.forEach((schemaFile) => {
-      if (schemaFile.fileName.endsWith('.js')) {
-        this.transformJS(schemaFile, cubeName);
-      } else if ((schemaFile.fileName.endsWith('.yml') || schemaFile.fileName.endsWith('.yaml')) && !schemaFile.content.match(JINJA_SYNTAX)) {
-        // Jinja-templated data models are not supported in Rollup Designer yet, so we're ignoring them,
-        // and if user has chosen the cube from such file - it won't be found during generation.
-        this.transformYaml(schemaFile, cubeName);
+      try {
+        if (schemaFile.fileName.endsWith('.js')) {
+          this.transformJS(schemaFile, cubeName);
+        } else if ((schemaFile.fileName.endsWith('.yml') || schemaFile.fileName.endsWith('.yaml')) && !schemaFile.content.match(JINJA_SYNTAX)) {
+          // Jinja-templated data models are not supported in Rollup Designer yet, so we're ignoring them,
+          // and if user has chosen the cube from such file - it won't be found during generation.
+          this.transformYaml(schemaFile, cubeName);
+        }
+      } catch (error) {
+        if (!skipUnparsableFiles) {
+          throw error;
+        }
       }
     });
   }
@@ -172,17 +178,18 @@ export class CubeSchemaConverter {
 
   /**
    * Returns the format of the file that defines the cube, or `undefined` when no `.js` or
-   * non-templated YAML file defines it.
+   * non-templated YAML file defines it. Files that fail to parse are skipped.
    */
-  public async getCubeSchemaFormat(cubeName: string): Promise<SchemaFormat | undefined> {
-    await this.prepare(cubeName);
+  public async getCubeSchemaFormat(cubeName: string): Promise<'js' | 'yaml' | undefined> {
+    await this.prepare(cubeName, true);
 
-    const file = this.parsedFiles[cubeName];
-    if (!file) {
+    if (!Object.prototype.hasOwnProperty.call(this.parsedFiles, cubeName)) {
       return undefined;
     }
 
-    return 'ast' in file ? SchemaFormat.JavaScript : SchemaFormat.Yaml;
+    const file = this.parsedFiles[cubeName];
+
+    return 'ast' in file ? 'js' : 'yaml';
   }
 
   public getSourceFiles() {

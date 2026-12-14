@@ -345,9 +345,25 @@ granularity: day
       expect(await schemaConverter.getCubeSchemaFormat(cubeName)).toBe(expected);
     });
 
-    it('returns undefined for a cube no file defines', async () => {
+    it.each(['missing_cube', 'constructor', 'toString', '__proto__'])('returns undefined for %s, which no file defines', async (cubeName) => {
       const schemaConverter = new CubeSchemaConverter(repo, []);
-      expect(await schemaConverter.getCubeSchemaFormat('missing_cube')).toBeUndefined();
+      expect(await schemaConverter.getCubeSchemaFormat(cubeName)).toBeUndefined();
+    });
+
+    it('skips files that fail to parse', async () => {
+      const lRepo = {
+        localPath: () => __dirname,
+        dataSchemaFiles: () => Promise.resolve([
+          { fileName: 'dynamic.js', content: 'const names = [\'a\'];\nnames.forEach((n) => cube(n, { sql_table: n }));\n' },
+          { fileName: 'syntax_error.js', content: 'cube(`broken`, {' },
+          { fileName: 'nameless.yml', content: 'cubes:\n  - sql_table: nameless\n' },
+          { fileName: 'single_cube.yaml', content: createCubeSchemaYaml({ name: 'yml_orders', sqlTable: 'yml_orders' }) },
+          { fileName: 'single_cube.js', content: createCubeSchema({ name: 'js_cube' }) },
+        ])
+      };
+
+      expect(await new CubeSchemaConverter(lRepo, []).getCubeSchemaFormat('yml_orders')).toBe('yaml');
+      expect(await new CubeSchemaConverter(lRepo, []).getCubeSchemaFormat('js_cube')).toBe('js');
     });
 
     it('returns undefined for a cube from a templated YAML file', async () => {
