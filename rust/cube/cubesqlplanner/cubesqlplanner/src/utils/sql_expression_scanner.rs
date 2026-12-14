@@ -623,21 +623,26 @@ pub fn ends_in_line_comment(sql: &str) -> bool {
 pub fn template_reads_only_placeholders(template: &str) -> bool {
     const KEYWORDS: &[&str] = &["NULL", "TRUE", "FALSE", "DISTINCT", "INTERVAL"];
     let tokens = tokenize_all(template);
-    let mut in_type_name = false;
-    for (i, tok) in tokens.iter().enumerate() {
-        let after_type_marker = in_type_name;
-        in_type_name = false;
+    let kind_at = |i: usize| tokens.get(i).map(|t| t.kind);
+    let mut i = 0;
+    while i < tokens.len() {
+        let tok = &tokens[i];
         match tok.kind {
+            // The type of `CAST(x AS <words>)`: the words must close the call.
+            TokenKind::Word if tok.text.eq_ignore_ascii_case("AS") => {
+                let mut end = i + 1;
+                while kind_at(end) == Some(TokenKind::Word) {
+                    end += 1;
+                }
+                if end == i + 1 || kind_at(end) != Some(TokenKind::Close(')')) {
+                    return false;
+                }
+                i = end;
+                continue;
+            }
             TokenKind::Word => {
-                let is_call = matches!(
-                    tokens.get(i + 1).map(|t| t.kind),
-                    Some(TokenKind::Open('('))
-                );
-                if tok.text.eq_ignore_ascii_case("AS") {
-                    in_type_name = true;
-                } else if after_type_marker {
-                    in_type_name = true;
-                } else if !(is_call
+                let is_call = kind_at(i + 1) == Some(TokenKind::Open('('));
+                if !(is_call
                     || is_operator_keyword(tok.text)
                     || is_case_keyword(tok.text)
                     || matches_any_keyword(tok.text, KEYWORDS))
@@ -645,7 +650,13 @@ pub fn template_reads_only_placeholders(template: &str) -> bool {
                     return false;
                 }
             }
-            TokenKind::CastOp => in_type_name = true,
+            // The type of `x::<word>`.
+            TokenKind::CastOp => {
+                if kind_at(i + 1) != Some(TokenKind::Word) {
+                    return false;
+                }
+                i += 1;
+            }
             TokenKind::QuotedIdent
             | TokenKind::Dot
             | TokenKind::Semicolon
@@ -666,6 +677,7 @@ pub fn template_reads_only_placeholders(template: &str) -> bool {
             | TokenKind::Comma
             | TokenKind::Operator => {}
         }
+        i += 1;
     }
     true
 }
@@ -1282,5 +1294,12 @@ mod tests {
         ));
         assert!(!template_reads_only_placeholders("{arg:0} + \"amount\""));
         assert!(!template_reads_only_placeholders("{arg:0} + {fp:0}"));
+        assert!(!template_reads_only_placeholders(
+            "{arg:0}::boolean AND answered"
+        ));
+        assert!(!template_reads_only_placeholders(
+            "CAST({arg:0} AS INT) + CAST(amount AS INT)"
+        ));
+        assert!(!template_reads_only_placeholders("{arg:0} AS amount"));
     }
 }
