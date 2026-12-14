@@ -23,7 +23,7 @@ entities depend on the tool:
 
 | Cube                        | BI tool                            |
 | --------------------------- | ---------------------------------- |
-| Deployment, branch          | Database, connection               |
+| Deployment, branch          | Database, connection, project      |
 | Cube, view                  | Dataset, table, data source, model |
 | Measure, dimension          | Column, dimension, metric          |
 
@@ -49,8 +49,9 @@ Each tool's page lists the credentials a sync needs and its options:
 
 To create a sync, open the IDE, choose **Semantic Layer Sync** in the
 **Integrations** menu and click **Create sync**. A sync lives in the
-configuration file, which is versioned with the data model, so Cube asks you to
-pick a branch and starts [development mode][ref-dev-mode] on it.
+configuration file, which is versioned with the data model, so you create it in
+[development mode][ref-dev-mode]. If you aren't in development mode yet, Cube
+asks you to pick a branch first.
 
 In the wizard, choose the BI tool and enter its credentials:
 
@@ -85,7 +86,7 @@ configuration, as the samples below do with `CUBE_SLS_SUPERSET_PASSWORD`.
 | `name` | The name of the sync in the list of syncs. Give each sync its own name. If you leave it out, the name is `Unnamed <type> sync`. |
 | `active` | Set to `false` to pause the sync: it doesn't run, and its **Start sync** button is disabled. Defaults to `true`. |
 | `config` | The BI tool's credentials and options, listed on each tool's page. |
-| `config.database` | The name of the database that the sync creates and updates in the BI tool. |
+| `config.database` | The name of the database, connection or project that the sync creates and updates in the BI tool. |
 | `config.scheduleInterval` | How often the sync runs [on schedule](#on-schedule), in addition to every build. |
 
 Some tools take more keys next to `type` and `name`. Their pages list them.
@@ -218,8 +219,8 @@ Syncs run [on every build](#on-build), and can also run
 example because the BI tool rejects its credentials, retries up to three times,
 a minute apart.
 
-A sync in [development mode][ref-dev-mode] updates a database of its own, so
-the database of the production branch stays as it is.
+A sync in [development mode][ref-dev-mode] publishes to a database, connection
+or project of its own, so what the deploy branch published stays as it is.
 
 ### On build
 
@@ -238,7 +239,7 @@ out to the [Cube support team][ref-support] to have them run.
 
 Set `scheduleInterval` in a sync's `config` to run it on schedule as well. A
 schedule helps when a BI tool's API is sometimes unavailable during a build:
-the next scheduled run updates the database.
+the next scheduled run updates the BI tool.
 
 `scheduleInterval` takes `every <number> <unit>`, where `<number>` is a
 positive whole number and `<unit>` is `minute`, `hour` or `day`, singular or
@@ -310,8 +311,8 @@ What a sync publishes under [data access policies][ref-dap] depends on who it
 runs as:
 
 - **A manual sync** publishes what the user who starts it can see. Outside
-  development mode, it updates the same database as the syncs on build and on
-  schedule, so it replaces what they published.
+  development mode, it updates the same database, connection or project as the
+  syncs on build and on schedule, so it replaces what they published.
 - **With [multitenancy](#multitenancy),** a sync on build or on schedule
   publishes what its security context can see.
 - **Without multitenancy,** a sync on build or on schedule runs as no user.
@@ -328,7 +329,7 @@ through the SQL API, which applies data access policies to the user that the BI
 tool queries as.
 
 To hide these members from some users of the BI tool, restrict their access to
-the synced database or connection in the BI tool. Or move these members to a
+the synced database, connection or project in the BI tool. Or move these members to a
 separate view and restrict access to its synced dataset, data source or model.
 
 ## Viewing history
@@ -345,10 +346,10 @@ for example, to find out why it failed.
 To delete what a Superset or Preset sync created in the BI tool, open the
 **More actions** menu of the sync and choose **Delete synced assets**. It
 deletes the sync's database for the branch you're on: your development mode
-branch, a shared branch or the main branch. All of the database's datasets go
+branch, a shared branch or the deploy branch. All of the database's datasets go
 with it, including datasets you built on it yourself.
 
-For other tools, delete the synced database or connection in the BI tool.
+For other tools, delete the synced connection or project in the BI tool.
 
 
 [ref-data-model]: /docs/data-modeling/overview
