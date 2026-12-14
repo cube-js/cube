@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import csvWriter from 'csv-write-stream';
 import { LRUCache } from 'lru-cache';
-import { pipeline, Readable } from 'stream';
+import { finished, pipeline, Readable } from 'stream';
 import {
   AsyncDebounce,
   getEnv,
@@ -18,6 +18,7 @@ import {
   InlineTables,
   CacheDriverInterface,
   TableStructure,
+  StreamTableData,
   DriverInterface, QueryKey,
   QueuePriority,
   addTraceComment,
@@ -910,81 +911,108 @@ export class QueryCache {
       },
       streamHandler: async (req, target) => {
         queue.logger('Streaming SQL', QueryCache.payloadForLog(req));
-        await (new Promise((resolve, reject) => {
-          Promise
-            .all([clientFactory()])
-            .then(([client]) => {
-              const driver = <DriverInterface>client;
-              if (!driver.stream) {
-                throw new Error(`${driver.constructor.name} does not implement streaming: stream() method is missing`);
+
+        // Every failure below is reported by rejecting as well, and the reader may not have
+        // subscribed yet or may be gone already, so it must not become an uncaught 'error' event.
+        target.on('error', () => undefined);
+
+        let source: StreamTableData;
+
+        try {
+          const driver = <DriverInterface>(await clientFactory());
+          if (!driver.stream) {
+            throw new Error(`${driver.constructor.name} does not implement streaming: stream() method is missing`);
+          }
+
+          source = await driver.stream(traceFn(req), req.values, { highWaterMark: getEnv('dbQueryStreamHighWaterMark'), requestId: req.requestId });
+        } catch (e: any) {
+          target.destroy(e);
+          throw e;
+        }
+
+        const rowStream = source.rowStream as Readable;
+
+        let releasing: Promise<void> | undefined;
+        const release = () => {
+          if (!releasing) {
+            const toRelease = source.release;
+            delete source.release;
+            // Async, so a release() which throws synchronously rejects like any other
+            releasing = (async () => {
+              if (toRelease) {
+                await toRelease();
               }
+            })();
+          }
+          return releasing;
+        };
 
-              return driver.stream(traceFn(req), req.values, { highWaterMark: getEnv('dbQueryStreamHighWaterMark'), requestId: req.requestId });
-            })
-            .then((source) => {
-              let releasing: Promise<void> | undefined;
-              const release = () => {
-                if (!releasing) {
-                  const toRelease = source.release;
-                  delete source.release;
-                  releasing = toRelease ? toRelease() : Promise.resolve();
-                }
-                return releasing;
-              };
+        // Waits for the source to end or close first: a connection must not go back to its pool
+        // with a cursor still open on it. The source is done long before a slow reader is.
+        const released = new Promise<void>((resolve) => {
+          finished(rowStream, { writable: false }, () => resolve());
+        }).then(release);
+        // Reported when target closes
+        released.catch((): undefined => undefined);
 
-              // target closes last in every outcome: fully read, failed, or abandoned by its reader
-              const onClose = async () => {
-                // Not the pipeline() callback's error: there an abandoned target is a premature close
-                const error = target.errored;
+        try {
+          if (target.destroyed) {
+            // The reader gave up while the driver was opening the stream. pipeline() throws on
+            // a destroyed destination and leaves the source open.
+            rowStream.destroy();
+          } else {
+            // Not pipe(): it forwards neither a source error to target nor target's destroy()
+            // to the source, so every driver had to wire both by hand.
+            pipeline(rowStream, target, () => undefined);
+          }
+        } catch (e: any) {
+          target.destroy(e);
+          await release().catch((): undefined => undefined);
+          throw e;
+        }
 
-                try {
-                  await release();
-                } catch (e) {
-                  reject(e);
-                  return;
-                }
+        await new Promise((resolve, reject) => {
+          // target closes last in every outcome: fully read, failed, or abandoned by its reader
+          const onClose = async () => {
+            // Not the pipeline() callback's error: there an abandoned target is a premature close
+            let error = target.errored;
 
-                if (error) {
-                  queue.logger('Streaming done with error', {
-                    query: req.query,
-                    query_values: req.values,
-                    error,
-                  });
-                  reject(error);
-                } else {
-                  queue.logger('Streaming successfully completed', {
-                    requestId: req.requestId,
-                  });
-                  resolve(req.requestId);
-                }
-              };
-
-              // 'close' is emitted once, and the reader may give up while the driver is still
-              // opening the stream.
-              if (target.closed) {
-                onClose();
+            try {
+              await released;
+            } catch (e: any) {
+              if (error) {
+                // The stream error is the cause, so it is the one to reject with
+                queue.logger('Streaming release error', {
+                  requestId: req.requestId,
+                  error: e,
+                });
               } else {
-                target.once('close', onClose);
+                error = e;
               }
+            }
 
-              if (target.destroyed) {
-                // pipeline() throws on a destroyed destination and leaves the source open
-                (source.rowStream as Readable).destroy();
-                return;
-              }
-
-              // Not pipe(): it forwards neither a source error to target nor target's destroy()
-              // to the source, so every driver had to wire both by hand.
-              pipeline(source.rowStream, target, () => {
-                // The source is done here, while target may still be read for a long time
-                release().catch((): undefined => undefined);
+            if (error) {
+              queue.logger('Streaming done with error', {
+                query: req.query,
+                query_values: req.values,
+                error,
               });
-            })
-            .catch((reason) => {
-              target.emit('error', reason);
-              resolve(reason);
-            });
-        }));
+              reject(error);
+            } else {
+              queue.logger('Streaming successfully completed', {
+                requestId: req.requestId,
+              });
+              resolve(req.requestId);
+            }
+          };
+
+          // 'close' is emitted once, and it may have been before the driver returned its stream
+          if (target.closed) {
+            onClose();
+          } else {
+            target.once('close', onClose);
+          }
+        });
       },
       cancelHandlers: {
         metadata: async (req) => {

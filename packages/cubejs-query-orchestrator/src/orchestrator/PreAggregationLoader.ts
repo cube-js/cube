@@ -1,5 +1,6 @@
 import R from 'ramda';
 import crypto from 'crypto';
+import type { Readable } from 'stream';
 import { getEnv, MaybeCancelablePromise, LoggerFn, LoggerFnParams } from '@cubejs-backend/shared';
 import {
   cancelCombinator,
@@ -1079,6 +1080,37 @@ export class PreAggregationLoader {
   }
 
   /**
+   * The caller releases table data only once it has it, so a step which fails after the data
+   * was obtained has to give it back itself: otherwise the source query keeps running and its
+   * connection is never released.
+   */
+  protected async discardTableDataOnFailure<T>(tableData: DownloadTableData, step: Promise<T>): Promise<T> {
+    try {
+      return await step;
+    } catch (error) {
+      try {
+        if ('rowStream' in tableData && tableData.rowStream) {
+          const rowStream = tableData.rowStream as Readable;
+          // Tearing a query down can fail too, and nothing reads this stream any more
+          rowStream.on('error', () => undefined);
+          rowStream.destroy();
+        }
+
+        if (tableData.release) {
+          await tableData.release();
+        }
+      } catch (releaseError: any) {
+        this.logger('Downloading external pre-aggregation release error', {
+          requestId: this.requestId,
+          error: releaseError?.stack || releaseError?.message
+        });
+      }
+
+      throw error;
+    }
+  }
+
+  /**
    * prepares download data when temp table = true
    */
   protected async getTableDataWithTempTable(client: DriverInterface, table: string, saveCancelFn: SaveCancelFn, queryOptions: QueryOptions, externalDriverCapabilities: DriverCapabilities) {
@@ -1110,7 +1142,7 @@ export class PreAggregationLoader {
     }
 
     if (!tableData.types) {
-      tableData.types = await saveCancelFn(client.tableColumnTypes(table));
+      tableData.types = await this.discardTableDataOnFailure(tableData, saveCancelFn(client.tableColumnTypes(table)));
     }
 
     return tableData;
@@ -1149,7 +1181,7 @@ export class PreAggregationLoader {
     }
 
     if (!tableData.types && client.queryColumnTypes) {
-      tableData.types = await saveCancelFn(client.queryColumnTypes(sql, params, queryOptions));
+      tableData.types = await this.discardTableDataOnFailure(tableData, saveCancelFn(client.queryColumnTypes(sql, params, queryOptions)));
     }
 
     return tableData;
