@@ -258,6 +258,20 @@ describe('CompilerApi row level security with join path instances', () => {
     expect(denied).toBe(false);
   });
 
+  test('denies a member expression on the cube with a policy reading it through a path', async () => {
+    process.env.CUBEJS_TESSERACT_JOIN_PATH_INSTANCES = 'true';
+    const { denied } = await applyRls({
+      dimensions: [{
+        cubeName: 'brands',
+        name: 'names',
+        expressionName: 'names',
+        definition: 'CONCAT(brands.name, orders.brand_name)',
+        expression: (brands: any, orders: any) => `CONCAT(${brands.name}, ${orders.brand_name})`,
+      }],
+    });
+    expect(denied).toBe(true);
+  });
+
   test('applies the row filter to the cube queried directly', async () => {
     process.env.CUBEJS_TESSERACT_JOIN_PATH_INSTANCES = 'true';
     const { query, denied } = await applyRls({

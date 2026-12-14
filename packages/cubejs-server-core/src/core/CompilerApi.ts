@@ -732,8 +732,8 @@ export class CompilerApi {
       return true;
     }
 
-    // The query's members with views resolved to the cube members they include and
-    // members of policy cubes left out: whatever they read of a policy cube is a dependency.
+    // The query's members with views resolved to the cube members they include. A policy
+    // cube reads itself through the cube, so only what it reads of other cubes is probed.
     const underlying = (member: string) => {
       const view = cubeEvaluator.cubeFromPath(cubeOf(member));
       if (!view.isView) {
@@ -745,7 +745,29 @@ export class CompilerApi {
     const filterMembers = (filters: any[]): unknown[] => filters.flatMap(
       filter => [filter.member, filter.dimension, ...filterMembers(filter.and || []), ...filterMembers(filter.or || [])]
     );
-    const probe: NormalizedQuery = { measures: [], dimensions: [], segments: [], timezone: query.timezone } as any;
+    const emptyQuery = (): NormalizedQuery => ({ measures: [], dimensions: [], segments: [], timezone: query.timezone } as any);
+    const add = (target: NormalizedQuery, member: string) => {
+      if ([...target.measures!, ...target.dimensions!, ...target.segments!].includes(member)) {
+        return;
+      }
+      if (cubeEvaluator.isMeasure(member)) {
+        target.measures!.push(member);
+      } else if (cubeEvaluator.isSegment(member)) {
+        target.segments!.push(member as any);
+      } else {
+        target.dimensions!.push(member);
+      }
+    };
+    const isEmpty = (target: NormalizedQuery) => !target.measures!.length && !target.dimensions!.length && !target.segments!.length;
+    const dependenciesOf = (target: NormalizedQuery) => this.getQueryMembers(
+      target,
+      requestId,
+      'memberDependencyAccesses',
+      sqlGenerator => sqlGenerator.collectMemberDependencyAccesses()
+    );
+
+    const probe = emptyQuery();
+    const policyReads = emptyQuery();
     const members = [
       ...(query.measures || []),
       ...(query.dimensions || []),
@@ -757,31 +779,27 @@ export class CompilerApi {
     for (const member of members) {
       if (member && typeof member !== 'string') {
         const { cubeName } = member as any;
-        if (cubeName && !policyCubes.has(cubeName)) {
-          probe.dimensions!.push(member as any);
-        }
+        (cubeName && policyCubes.has(cubeName) ? policyReads : probe).dimensions!.push(member as any);
       } else if (typeof member === 'string') {
         const cubeMember = underlying(member);
-        if (!cubeMember || policyCubes.has(cubeOf(cubeMember))) {
-          // A policy cube's own member is read through the cube itself.
-        } else if (cubeEvaluator.isMeasure(cubeMember)) {
-          probe.measures!.push(cubeMember);
-        } else if (cubeEvaluator.isSegment(cubeMember)) {
-          probe.segments!.push(cubeMember);
-        } else {
-          probe.dimensions!.push(cubeMember);
+        if (cubeMember) {
+          add(policyCubes.has(cubeOf(cubeMember)) ? policyReads : probe, cubeMember);
         }
       }
     }
-    if (!probe.measures!.length && !probe.dimensions!.length && !probe.segments!.length) {
+    if (!isEmpty(policyReads)) {
+      const reads = await dependenciesOf(policyReads);
+
+      for (const { name } of reads) {
+        if (!policyCubes.has(cubeOf(name)) && !cubeEvaluator.cubeFromPath(cubeOf(name)).isView) {
+          add(probe, name);
+        }
+      }
+    }
+    if (isEmpty(probe)) {
       return false;
     }
-    const dependencies = await this.getQueryMembers(
-      probe,
-      requestId,
-      'memberDependencyAccesses',
-      sqlGenerator => sqlGenerator.collectMemberDependencyAccesses()
-    );
+    const dependencies = await dependenciesOf(probe);
     return dependencies.some(({ name }) => policyCubes.has(cubeOf(name)));
   }
 
