@@ -17,8 +17,9 @@ In `cube.py`, set an option on the `config` object, or decorate a function with
 [snake case][link-snake-case] in Python (`base_path`) and in
 [camel case][link-camel-case] in JavaScript (`basePath`). Keys of the objects
 that options take or return, such as `orchestrator_options` or `jwt`, are in
-camel case in both languages. The one exception is the `security_context` field
-that [`check_auth`](#check_auth) returns.
+camel case in both languages. The exceptions are the `security_context` field
+that [`check_auth`](#check_auth) returns and the tool-specific keys of a
+[`semantic_layer_sync`](#semantic_layer_sync) config, which its page lists.
 
 <CodeGroup>
 
@@ -738,7 +739,7 @@ Each queue takes these options. Times are in seconds:
 | `executionTimeout` | The maximum time a query may run. | `CUBEJS_DB_QUERY_TIMEOUT`, `600` |
 | `orphanedTimeout` | A queued query that no client has asked for within this time is removed from the queue. | `120` |
 | `heartBeatInterval` | How often the instance that runs a query reports that it's still running. A query with no heartbeat for four intervals is removed from the queue as [stalled][ref-stalled-queries]. | `30` |
-| `continueWaitTimeout` | Overrides the top-level `continueWaitTimeout` for this queue. From `1` to `90`: `0` counts as `10`. | The top-level value |
+| `continueWaitTimeout` | Seconds this queue waits for a query's result before it answers `Continue wait`. A request still gets `Continue wait` after the top-level `continueWaitTimeout`, so only a lower value has any effect. From `1` to `90`: `0` counts as `10`. | The top-level value |
 
 <CodeGroup>
 
