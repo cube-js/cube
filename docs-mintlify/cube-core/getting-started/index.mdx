@@ -1,29 +1,37 @@
 ---
-title: Getting Started with Cube Core
-description: Create a project, connect a database, query data, and add a pre-aggregation in self-hosted Cube Core.
+title: Getting started with Cube Core
+description: Run Cube Core on your computer with Docker Compose, connect a database, generate a data model, query it, and speed up a query with a pre-aggregation.
 ---
 
-This guide takes you from an empty folder to a Cube Core project that runs on
-your computer, answers queries from your database, and serves a query from a
+This tutorial takes you from an empty folder to a Cube Core project that runs on
+your computer, answers queries from a sample database, and serves a query from a
 pre-aggregation.
 
 ## Prerequisites
 
-- [Docker][docker-docs], with Docker Compose
+- [Docker][link-docker], with Docker Compose
+- A Bash shell and `curl`. On Windows, run the commands in
+  [WSL2][link-wsl2].
+- A [PostgreSQL client][link-psql] (`psql`), to query Cube Core through the SQL
+  API in step 2. Without it, skip the `psql` part of that step.
 
 ## Steps
 
-1. [Create a project](/cube-core/getting-started/create-a-project): start Cube
-   Core with Docker Compose, connect a database and generate a data model.
-2. [Query data](/cube-core/getting-started/query-data): run a query in the
-   Developer Playground and find instructions for connecting BI tools and apps
-   through the APIs.
-3. [Add a pre-aggregation](/cube-core/getting-started/add-a-pre-aggregation):
-   speed up a query with a pre-aggregation.
+1. [Create a project][ref-create-a-project]: start Cube Core with Docker
+   Compose, connect a database, and generate a data model.
+2. [Query data][ref-query-data]: run a query in Playground, then run it
+   through the SQL API and the REST (JSON) API.
+3. [Add a pre-aggregation][ref-add-a-pre-aggregation]: speed up the query with a
+   pre-aggregation, and find where to go next.
 
 To use the Cube cloud platform instead of running Cube Core yourself, [sign
 up][link-sign-up] and [connect your data][ref-connect-your-data].
 
-[docker-docs]: https://docs.docker.com/get-docker/
+[link-docker]: https://docs.docker.com/get-docker/
+[link-psql]: https://www.postgresql.org/download/
+[link-wsl2]: https://learn.microsoft.com/en-us/windows/wsl/install
 [link-sign-up]: https://cubecloud.dev/auth/signup
+[ref-create-a-project]: /cube-core/getting-started/create-a-project
+[ref-query-data]: /cube-core/getting-started/query-data
+[ref-add-a-pre-aggregation]: /cube-core/getting-started/add-a-pre-aggregation
 [ref-connect-your-data]: /docs/getting-started/connect-your-data
