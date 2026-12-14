@@ -998,8 +998,9 @@ Database Name][link-wiki-tz] format, e.g., `America/Los_Angeles`. The default is
 `UTC`. Cube fails to start if a name isn't valid.
 
 Outside development mode, API instances don't build pre-aggregations by default.
-So a query in a time zone that isn't listed fails with *No pre-aggregation
-partitions were built yet*. See [Matching time
+So a query in a time zone that isn't listed, which a pre-aggregation would
+otherwise serve, fails with *No pre-aggregation partitions were built yet*. See
+[Matching time
 dimensions][ref-matching-preaggs-time-dimensions].
 
 Takes a list, or a function that returns a list for a request context, so that
@@ -1144,8 +1145,9 @@ module.exports = {
 
 </CodeGroup>
 
-You can also set it with the `CUBEJS_SCHEDULED_REFRESH_BATCH_SIZE` environment
-variable. The option takes precedence.
+You can also set it with the
+[`CUBEJS_SCHEDULED_REFRESH_BATCH_SIZE`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_batch_size)
+environment variable. The option takes precedence.
 
 ## Querying
 
@@ -1574,7 +1576,7 @@ exception to reject the user. Return an object with these fields:
 
 | Field | Description |
 | --- | --- |
-| `password` | The user's password. Cube compares it with the password the client sent (over NTLM, Cube checks the client's NTLM response against it). If you can't get the clear-text password, return the `password` argument once you have validated it. |
+| `password` | The user's password. Cube compares it with the password the client sent. If you can't get the clear-text password, return the `password` argument once you have validated it. |
 | `securityContext` | The security context of the connection. |
 | `superuser` | If `true`, the user can switch to any other user, and sees all sessions in system views such as `pg_stat_activity`. |
 | `skipPasswordCheck` | If `true`, Cube doesn't compare passwords, so any password is accepted. |
@@ -2023,8 +2025,9 @@ module.exports = {
 
 </CodeGroup>
 
-You can also set it with the `CUBEJS_GRACEFUL_SHUTDOWN` environment variable.
-The option takes precedence.
+You can also set it with the
+[`CUBEJS_GRACEFUL_SHUTDOWN`](/reference/configuration/environment-variables#cubejs_graceful_shutdown)
+environment variable. The option takes precedence.
 
 ### `serverHeadersTimeout`
 

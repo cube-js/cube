@@ -101,7 +101,8 @@ exits. With `0` or unset, Cube exits at once.
 | ------------------------- | ------- |
 | A whole number of seconds | None    |
 
-The `graceful_shutdown` configuration option takes precedence over it.
+The [`graceful_shutdown`][ref-config-graceful-shutdown] configuration option
+takes precedence over it.
 
 ### `CUBEJS_LOG_LEVEL`
 
@@ -2354,8 +2355,8 @@ refresh worker refreshes at the same time.
 | ------------------------------- | ------- |
 | A whole number, `1` or greater  | `1`     |
 
-The `scheduled_refresh_batch_size` configuration option takes precedence over
-it.
+The [`scheduled_refresh_batch_size`][ref-config-scheduled-refresh-batch-size]
+configuration option takes precedence over it.
 
 ### `CUBEJS_SCHEDULED_REFRESH_QUERIES_PER_APP_ID`
 
@@ -2368,8 +2369,8 @@ at once: see
 | ------------------------------- | ------------------------------------------------------------------------------- |
 | A whole number, `1` or greater  | The lowest pre-aggregation build queue concurrency (`1` on the first refresh run) |
 
-The `scheduled_refresh_concurrency` configuration option takes precedence over
-it.
+The [`scheduled_refresh_concurrency`][ref-config-scheduled-refresh-concurrency]
+configuration option takes precedence over it.
 
 ### `CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`
 
@@ -4367,6 +4368,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-config-db]: /admin/connect-to-data/data-sources
 [ref-config-dev-server]: /reference/configuration/config#dev_server
 [ref-config-driver-factory]: /reference/configuration/config#driver_factory
+[ref-config-graceful-shutdown]: /reference/configuration/config#graceful_shutdown
 [ref-config-jwt]: /reference/configuration/config#jwt
 [ref-config-logger]: /reference/configuration/config#logger
 [ref-config-max-compiled-members]: /reference/configuration/config#max_compiled_members
@@ -4376,6 +4378,8 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-config-pre-aggs-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-config-query-rewrite]: /reference/configuration/config#query_rewrite
 [ref-config-sched-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
+[ref-config-scheduled-refresh-batch-size]: /reference/configuration/config#scheduled_refresh_batch_size
+[ref-config-scheduled-refresh-concurrency]: /reference/configuration/config#scheduled_refresh_concurrency
 [ref-config-scheduled-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-config-scheduled-refresh-timer]: /reference/configuration/config#scheduled_refresh_timer
 [ref-config-schema-path]: /reference/configuration/config#schema_path
