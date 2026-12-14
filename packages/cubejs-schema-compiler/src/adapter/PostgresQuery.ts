@@ -53,7 +53,8 @@ export class PostgresQuery extends BaseQuery {
       const wholeMonthsElapsed = `(${monthsCrossed} -
         CASE WHEN ${originTs} + INTERVAL '1 month' * ${monthsCrossed} > ${source} THEN 1 ELSE 0 END)`;
 
-      return `(${originTs} + INTERVAL ${intervalStr} * FLOOR(${wholeMonthsElapsed} / ${totalMonths}))`;
+      // A fractional divisor: Crate's EXTRACT yields integers, whose division truncates toward zero.
+      return `(${originTs} + INTERVAL ${intervalStr} * FLOOR(${wholeMonthsElapsed} / ${totalMonths}.0))`;
     }
 
     return `('${origin}'::timestamp + INTERVAL ${intervalStr} *
