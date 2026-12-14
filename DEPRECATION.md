@@ -101,7 +101,7 @@ TLS on a load balancer or reverse proxy instead. [Read more
 here][link-enable-https].
 
 [link-enable-https]:
-  https://docs.cube.dev/admin/deployment/core#set-up-reverse-proxy
+  https://docs.cube.dev/cube-core/deployment#set-up-reverse-proxy
 
 ### Embedding Cube within Express
 
@@ -117,7 +117,7 @@ microservices, if necessary).
 
 [link-cube-docker]: https://cube.dev/blog/cubejs-loves-docker
 [link-migration]:
-  https://docs.cube.dev/admin/deployment/core
+  https://docs.cube.dev/cube-core/deployment
 
 ### Absolute import for `@cubejs-backend/query-orchestrator`
 
