@@ -8,9 +8,9 @@ hidden: true
 as it would to SQL Server Analysis Services, from both [Power BI Desktop and Power BI
 Service][link-powerbi-desktop-vs-service]. Through the DAX API, Power BI reports use
 the measures and dimensions of the [views][ref-views] in your data model, not cubes.
-Reports use [live connection][link-powerbi-live] mode: each interaction with a report
-queries Cube. Without the DAX API, such as in Cube Core, Power BI can connect through
-the [SQL API](#connect-through-the-sql-api) instead.
+These reports use [live connection][link-powerbi-live] mode: each interaction with a
+report queries Cube. Without the DAX API, such as in Cube Core, Power BI can connect
+through the [SQL API](#connect-through-the-sql-api) instead.
 
 <iframe
   width="100%"
@@ -49,8 +49,9 @@ Pick the method by where Power BI runs and whether you're testing or in producti
 | Power BI Desktop | [NTLM][ref-ntlm-testing] with the XMLA service account | Testing only |
 | Power BI Service | [NTLM][ref-ntlm-service] through the on-premises data gateway | Production |
 
-Set up Kerberos and the **XMLA service account**, which NTLM uses, on the
-**Settings → Power BI** page of your deployment:
+Set up Kerberos, and the **XMLA service account** that the NTLM testing flow and the
+on-premises data gateway sign in with, on the **Settings → Power BI** page of your
+deployment:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/power-bi-kerberos-light.png" alt="Kerberos section of the Power BI settings page with the Cube API domain, Windows domain, Keytab account, and the Register SPN and Generate keytab commands" />
@@ -80,6 +81,8 @@ Services on TCP port 2383 and fails to connect.
 When Power BI Desktop prompts for credentials, choose **Windows**, with Kerberos and
 with NTLM alike. For NTLM testing, start Power BI Desktop as the XMLA service account
 with `runas` first, as [NTLM authentication][ref-ntlm-testing] shows.
+
+Then, in the Navigator, select the database to build your report on.
 
 </Step>
 </Steps>
