@@ -178,6 +178,9 @@ connection.
 | ------------------------- | ------- |
 | A number of milliseconds  | `60000` |
 
+The [`serverHeadersTimeout` configuration
+option][ref-config-server-headers-timeout] takes precedence over it.
+
 ### `CUBEJS_SERVER_KEEP_ALIVE_TIMEOUT`
 
 How long, in milliseconds, the HTTP server keeps an idle connection open after
@@ -186,6 +189,9 @@ it has sent the last response.
 | Possible values           | Default |
 | ------------------------- | ------- |
 | A number of milliseconds  | `5000`  |
+
+The [`serverKeepAliveTimeout` configuration
+option][ref-config-server-keep-alive-timeout] takes precedence over it.
 
 ### `CUBEJS_TELEMETRY`
 
@@ -211,6 +217,10 @@ updates.
 | Possible values | Default |
 | --------------- | ------- |
 | `true`, `false` | `false` |
+
+The [`web_sockets` configuration option][ref-config-web-sockets] can turn the
+WebSocket transport on too, but `false` there doesn't turn it off while this
+variable is `true`.
 
 ### `HTTP_PROXY`
 
@@ -281,7 +291,7 @@ Outside development mode, Cube doesn't start without it, unless
 [`CUBEJS_JWK_URL`](#cubejs_jwk_url) is set. In development mode, Cube generates
 one when it's unset and prints it at startup. [`CUBEJS_JWT_KEY`](#cubejs_jwt_key),
 [`CUBEJS_API_SECRETS`](#cubejs_api_secrets) and `CUBEJS_JWK_URL` take precedence
-over it.
+over it, and so does the [`api_secret` configuration option][ref-config-api-secret].
 
 ### `CUBEJS_API_SECRETS`
 
@@ -304,7 +314,8 @@ When it's set to a non-empty value, only the listed secrets are accepted. Set it
 to an empty value to fall back to `CUBEJS_API_SECRET`.
 
 It has no effect when [`CUBEJS_JWT_KEY`](#cubejs_jwt_key) or
-[`CUBEJS_JWK_URL`](#cubejs_jwk_url) is set.
+[`CUBEJS_JWK_URL`](#cubejs_jwk_url) is set. The [`apiSecrets` configuration
+option][ref-config-api-secrets] takes precedence over it.
 
 ### `CUBEJS_DEFAULT_API_SCOPES`
 
@@ -759,6 +770,13 @@ Cube Store has its own limit for loading a pre-aggregation's data: each import
 job may run for [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout),
 10 minutes by default, and the whole load for twice that.
 
+The `executionTimeout` queue option in the
+[`orchestrator_options`][ref-config-orchestrator-options] configuration option
+takes precedence over this variable. Set it in `queryCacheOptions.queueOptions`
+for queries and in `preAggregationsOptions.queueOptions` for pre-aggregation
+builds. Drivers that also read this variable for their own timeout, such as
+Postgres, BigQuery and Snowflake, still use the variable.
+
 ### `CUBEJS_DEFAULT_TIMEZONE`
 
 The default [time zone][ref-time-zone] for queries that don't set one. On the
@@ -802,9 +820,10 @@ CUBEJS_DATASOURCES=default,datasource1
 On the Cube cloud platform, **Settings → Data Sources** [maintains this
 variable][ref-config-multiple-ds-cloud]. Adding the first named data source
 creates it with the data sources your data model uses, later saves keep every
-name it lists, and deleting a data source removes its name. Edit it on the
-[Environment variables][ref-env-vars-cloud] page to add a data source that page
-doesn't know about, such as one `driver_factory` serves that no cube uses yet.
+name it lists, and deleting a data source removes its name. To add a data
+source that **Settings → Data Sources** doesn't know about, such as one
+`driver_factory` serves that no cube uses yet, edit the variable on the
+[Environment variables][ref-env-vars-cloud] page.
 
 ### `CUBEJS_DB_FETCH_COLUMNS_BY_ORDINAL_POSITION`
 
@@ -2140,6 +2159,10 @@ pre-aggregation whose build range needs more partitions fails with an error.
 | --------------- | ------- |
 | A whole number  | `10000` |
 
+The `maxPartitions` property of `preAggregationsOptions` in the
+[`orchestrator_options`][ref-config-orchestrator-options] configuration option
+takes precedence over this variable.
+
 ### `CUBEJS_MAX_SOURCE_ROW_LIMIT`
 
 The maximum number of rows read from the data source for a
@@ -2182,6 +2205,12 @@ pre-aggregations whatever this variable says.
 | Possible values | Default |
 | --------------- | ------- |
 | `true`, `false` | `false` |
+
+The `externalRefresh` property of `preAggregationsOptions` in the
+[`orchestrator_options`][ref-config-orchestrator-options] configuration option,
+when set, takes precedence over this variable. It works the other way round:
+`false` makes the instance build pre-aggregations, and `true` makes it only read
+them.
 
 ### `CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`
 
@@ -2531,7 +2560,9 @@ connections from exhausting the memory of a Cube instance. Requests to the
 
 The port the [SQL API][ref-sql-api] serves Postgres-compatible connections on.
 Outside development mode, Cube starts the SQL API, and the
-[`/v1/cubesql`][ref-ref-cubesql] endpoint, only when this variable is set.
+[`/v1/cubesql`][ref-ref-cubesql] endpoint, only when this variable or the
+[`pg_sql_port` configuration option][ref-config-pg-sql-port] is set. The option
+takes precedence over the variable.
 
 | Possible values           | Default in development mode | Default outside development mode |
 | ------------------------- | --------------------------- | -------------------------------- |
@@ -2553,8 +2584,9 @@ The password the [SQL API][ref-sql-api] accepts for
 A generated password changes at each restart. These are Cube Core defaults;
 for the Cube cloud platform, see [SQL API][ref-sql-api-cloud].
 
-The [`check_sql_auth` configuration option][ref-config-check-sql-auth], when
-set, replaces this check.
+The [`sql_password` configuration option][ref-config-sql-password] takes
+precedence over it. The [`check_sql_auth` configuration
+option][ref-config-check-sql-auth], when set, replaces this check.
 
 ### `CUBEJS_SQL_SUPER_USER`
 
@@ -2565,8 +2597,9 @@ and then gets that user's security context.
 | --------------- | ------- |
 | A user name     | None    |
 
-The [`can_switch_sql_user` configuration
-option][ref-config-can-switch-sql-user], when set, takes precedence over it.
+The [`sql_super_user` configuration option][ref-config-sql-super-user] takes
+precedence over it. The [`can_switch_sql_user` configuration
+option][ref-config-can-switch-sql-user], when set, takes precedence over both.
 
 ### `CUBEJS_SQL_USER`
 
@@ -2579,8 +2612,9 @@ The user name the [SQL API][ref-sql-api] accepts.
 These are Cube Core defaults; for the Cube cloud platform, see [SQL
 API][ref-sql-api-cloud].
 
-The [`check_sql_auth` configuration option][ref-config-check-sql-auth], when
-set, replaces this check.
+The [`sql_user` configuration option][ref-config-sql-user] takes precedence
+over it. The [`check_sql_auth` configuration option][ref-config-check-sql-auth],
+when set, replaces this check.
 
 ### `CUBESQL_AUTH_EXPIRE_SECS`
 
@@ -2897,7 +2931,9 @@ number is a number of bytes. Where an entry's values are "a number of bytes",
 it doesn't take units.
 
 To let Cube's cache and queue hold more before Cube Store evicts entries, raise
-[`CUBESTORE_CACHE_MAX_SIZE`](#cubestore_cache_max_size) on the router. For
+[`CUBESTORE_CACHE_MAX_SIZE`](#cubestore_cache_max_size) and
+[`CUBESTORE_CACHE_MAX_KEYS`](#cubestore_cache_max_keys) on the router: Cube
+Store evicts entries when either limit is exceeded. For
 cached query results, raise
 [`CUBESTORE_QUERY_CACHE_MAX_CAPACITY`](#cubestore_query_cache_max_capacity).
 Pre-aggregations are limited only by disk space, unless you set
@@ -4367,6 +4403,8 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-cache-and-queue]: /docs/pre-aggregations/cube-store-cache-and-queue
 [ref-concurrency-size-instances]: /admin/connect-to-data/concurrency#size-api-instances-for-the-whole-concurrency
 [ref-config]: /reference/configuration/config
+[ref-config-api-secret]: /reference/configuration/config#api_secret
+[ref-config-api-secrets]: /reference/configuration/config#apisecrets
 [ref-config-allow-ungrouped]: /reference/configuration/config#allow_ungrouped_without_primary_key
 [ref-config-cache-and-queue-driver]: /reference/configuration/config#cache_and_queue_driver
 [ref-config-can-switch-sql-user]: /reference/configuration/config#can_switch_sql_user
@@ -4389,6 +4427,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-config-multiple-ds-cloud]: /admin/connect-to-data/multiple-data-sources
 [ref-config-multiple-ds-decorating-env]: /admin/connect-to-data/multiple-data-sources#under-the-hood
 [ref-config-orchestrator-options]: /reference/configuration/config#orchestrator_options
+[ref-config-pg-sql-port]: /reference/configuration/config#pg_sql_port
 [ref-config-pre-aggs-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-config-query-rewrite]: /reference/configuration/config#query_rewrite
 [ref-config-sched-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
@@ -4397,7 +4436,13 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-config-scheduled-refresh-contexts]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-config-scheduled-refresh-timer]: /reference/configuration/config#scheduled_refresh_timer
 [ref-config-schema-path]: /reference/configuration/config#schema_path
+[ref-config-server-headers-timeout]: /reference/configuration/config#serverheaderstimeout
+[ref-config-server-keep-alive-timeout]: /reference/configuration/config#serverkeepalivetimeout
+[ref-config-sql-password]: /reference/configuration/config#sql_password
+[ref-config-sql-super-user]: /reference/configuration/config#sql_super_user
+[ref-config-sql-user]: /reference/configuration/config#sql_user
 [ref-config-telemetry]: /reference/configuration/config#telemetry
+[ref-config-web-sockets]: /reference/configuration/config#web_sockets
 [ref-configuration-flags]: /admin/deployment#configuration-flags
 [ref-connection-pooling]: /admin/connect-to-data/concurrency#connection-pooling
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
