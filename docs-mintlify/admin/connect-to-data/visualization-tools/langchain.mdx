@@ -67,15 +67,22 @@ flowchart LR
   [`CUBEJS_API_SECRETS`][ref-api-secrets], use one of the secrets it lists
   instead.
 
+  <Frame>
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  </Frame>
+
   If your deployment verifies tokens with a [JSON Web Key Set][ref-jwks],
   `CUBEJS_JWT_KEY`, or a [custom `check_auth`][ref-check-auth], Cube rejects
   tokens signed with the API secret. Get a token the way your deployment
   accepts it, and assign it to `CUBE_API_TOKEN` in the script below.
 
-  <Frame>
-    <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-    <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-  </Frame>
+  If you set [`CUBEJS_JWT_AUDIENCE`][ref-jwt-audience],
+  [`CUBEJS_JWT_ISSUER`][ref-jwt-issuer], or
+  [`CUBEJS_JWT_SUBJECT`][ref-jwt-subject], add the matching `aud`, `iss`, or
+  `sub` claim to the token's payload in the script. If you set
+  [`CUBEJS_JWT_ALGS`][ref-jwt-algs], it must include `HS256`. The same goes
+  for these settings in the [`jwt` configuration option][ref-jwt-config].
 - Python 3.11 or later, and an OpenAI API key in `OPENAI_API_KEY`. Install the
   packages the examples use. The vector store needs `numpy` to compare
   embeddings:
@@ -195,6 +202,11 @@ With most data sources, numbers come back as strings:
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
 [ref-check-auth]: /embedding/authentication/jwt#verify-tokens-your-own-way
 [ref-api-secrets]: /reference/configuration/environment-variables#cubejs_api_secrets
+[ref-jwt-audience]: /reference/configuration/environment-variables#cubejs_jwt_audience
+[ref-jwt-issuer]: /reference/configuration/environment-variables#cubejs_jwt_issuer
+[ref-jwt-subject]: /reference/configuration/environment-variables#cubejs_jwt_subject
+[ref-jwt-algs]: /reference/configuration/environment-variables#cubejs_jwt_algs
+[ref-jwt-config]: /reference/configuration/config#jwt
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-security-context]: /docs/data-modeling/access-control/context
