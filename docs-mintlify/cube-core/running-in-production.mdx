@@ -228,13 +228,11 @@ persistent storage. Use one of these:
 - **AWS S3**, with [`CUBESTORE_S3_BUCKET`][ref-env-s3-bucket].
 - **Google Cloud Storage (GCS)**, with [`CUBESTORE_GCS_BUCKET`][ref-env-gcs-bucket].
 - **MinIO**, with [`CUBESTORE_MINIO_BUCKET`][ref-env-minio-bucket] and
-  [`CUBESTORE_MINIO_SERVER_ENDPOINT`][ref-env-minio-endpoint]. Its support
-  comes from the community. See [Limitations](#limitations).
+  [`CUBESTORE_MINIO_SERVER_ENDPOINT`][ref-env-minio-endpoint]. See
+  [Limitations](#limitations).
 - **A local path**, with [`CUBESTORE_REMOTE_DIR`][ref-env-remote-dir], for
   development or when all nodes run on one machine. Use AWS S3 or GCS for a
   production cluster.
-
-Cube Store uses one kind of persistent storage at a time.
 
 <Warning>
 
@@ -292,9 +290,10 @@ To keep pre-aggregations under a prefix in the bucket, set
 
 On AWS, you can leave out `CUBESTORE_AWS_ACCESS_KEY_ID` and
 `CUBESTORE_AWS_SECRET_ACCESS_KEY`. Cube Store then gets credentials from the
-instance metadata. On Amazon EKS, set
+instance metadata. On Amazon EKS, use IAM roles for service accounts: set
 [`CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`][ref-env-web-identity] and
-[`CUBESTORE_AWS_ROLE_ARN`][ref-env-role-arn] to use IAM roles for service accounts.
+[`CUBESTORE_AWS_ROLE_ARN`][ref-env-role-arn] to the values EKS injects into the
+pod as `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`.
 
 ### Set up scratch storage {#scratch-storage}
 
@@ -357,8 +356,7 @@ host too. You then need `sudo` to change or delete that directory on the host.
 </Warning>
 
 The owner can't change on NFS with root squashing, on a read-only mount, or with
-`--cap-drop ALL`. A container started as `root` then exits with an error. Make
-the directories writable by UID `10001`, as above, and start it as that user.
+`--cap-drop ALL`. A container started as `root` then exits with an error.
 
 In Kubernetes, set the user in the pod's security context. `fsGroup` makes
 mounted volumes writable by the `cubestore` group:

@@ -7,7 +7,7 @@ Cube Store keeps pre-aggregation data in Parquet files in object storage, which
 the storage provider encrypts. With encryption keys, Cube Store also encrypts
 these files with 256-bit AES keys that you provide, known as customer-managed
 keys (CMK). You can use them to keep control of the keys to your
-[data at rest][ref-cube-store-encryption], rotate them on your schedule, and
+data at rest, rotate them on your schedule, and
 meet compliance requirements.
 
 <Note>
@@ -176,7 +176,6 @@ You dropped all keys, but the query needs a partition that was encrypted with
 one. [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
 
 
-[ref-cube-store-encryption]: /cube-core/running-in-production#data-at-rest-encryption
 [link-base64]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#rebuild-partitions
