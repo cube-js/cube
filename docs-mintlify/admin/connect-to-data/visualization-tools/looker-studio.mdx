@@ -62,19 +62,21 @@ query result cross the internet unencrypted.
    Download the [ISRG Root X1 certificate][link-isrg-root-x1] and upload it
    as the server certificate: Cube's SQL API endpoints have Let's Encrypt
    certificates that chain to it. For Cube Core, leave **Enable SSL**
-   cleared, because the Cube Core SQL API doesn't accept SSL connections.
+   cleared (see [Connect from Cube Core](#connect-from-cube-core)).
 4. Click **Authenticate**, select a cube or view from the table list, and
    click **Connect**. To filter or reshape the data before Data Studio sees
    it, choose **Custom query** instead and write the query in the [Postgres
    dialect][ref-sql-dialect] that the SQL API accepts.
 5. In the field list that opens, set the **Default aggregation** of each
-   measure. Data Studio shows every measure as a **Number** field, so look up
-   the measure's [`type`][ref-measure-type] in your data model and pick the
-   matching aggregation: **Sum** for `sum` and `count`, **Average** for
+   measure. Data Studio shows a numeric measure as a **Number** field with
+   **Sum**, which doesn't work on every measure type: see
+   [Troubleshooting](#troubleshooting). Look up the measure's
+   [`type`][ref-measure-type] in your data model and pick the matching
+   aggregation: **Sum** for `sum`, `count` and `number`, **Average** for
    `avg`, **Count Distinct** for `count_distinct` and `count_distinct_approx`,
-   **Min** for `min`, **Max** for `max`. Leave **Sum** on `number` measures. Data Studio sets **Sum** on
-   every numeric field, and **Sum** doesn't work on the other measure types:
-   see [Troubleshooting](#troubleshooting).
+   **Min** for `min`, **Max** for `max`. Measures of type `string` and `time`
+   show up as **Text** fields, and `boolean` measures as **Boolean** fields.
+   The SQL API aggregates these only with `MIN` and `MAX`.
 
 ## Build a report
 
