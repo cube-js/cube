@@ -998,8 +998,8 @@ Database Name][link-wiki-tz] format, e.g., `America/Los_Angeles`. The default is
 `UTC`. Cube fails to start if a name isn't valid.
 
 Outside development mode, API instances don't build pre-aggregations by default.
-So a query in a time zone that isn't listed, which a pre-aggregation would
-otherwise serve, fails with *No pre-aggregation partitions were built yet*. See
+So a query that a pre-aggregation would serve fails with *No pre-aggregation
+partitions were built yet* when its time zone isn't listed. See
 [Matching time
 dimensions][ref-matching-preaggs-time-dimensions].
 
