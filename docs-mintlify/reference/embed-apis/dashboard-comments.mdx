@@ -13,14 +13,14 @@ The Dashboard Comments API is available on [Premium and above plans](https://cub
 
 ## Build your own comment UI
 
-Cube shows no comment panel on an embedded dashboard, on any embed surface. To
-let embed viewers comment, build the comment UI into your application and call
-these endpoints from it.
+Cube shows no comment panel on an embedded dashboard, with private or signed
+embedding or in Creator Mode. To let embed viewers comment, build the comment
+UI into your application and call these endpoints from it.
 
 <Warning>
 
-**No setting turns these endpoints off.** Any embed session that can read the
-dashboard can read and post comments. To cut off a viewer who already holds a
+**No setting turns these endpoints off.** Any session generated with
+`externalId` that can read the dashboard can read and post comments. To cut off a viewer who already holds a
 token, end their session with [Revoke an embed session][ref-revoke-session].
 Without that, the token keeps working until it expires, up to 24 hours later.
 
@@ -40,7 +40,7 @@ A session minted with `internalId` cannot comment. Such a session resolves its u
 
 The calling embed user is taken from the session; no endpoint accepts an author in the request body.
 
-The caller must also be able to read the dashboard. The same access check guards `GET /dashboard/{publicId}`, so a viewer who cannot open a dashboard cannot reach its conversation either.
+The caller must also have read access to the dashboard. The endpoints don't check whether the dashboard is published or allows signed embedding, so turning **Allow signed embedding** off stops the dashboard from loading but doesn't stop its comments.
 
 ## Endpoints
 
