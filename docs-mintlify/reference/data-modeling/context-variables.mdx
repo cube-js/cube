@@ -3,9 +3,7 @@ title: Context variables
 description: Make a cube's SQL depend on the query's filters, the tenant or the state of its source data.
 ---
 
-Use these context variables in a cube's definition. All of them except
-`QUERY_CONTEXT` work in the cube's SQL, and `QUERY_CONTEXT` works in the
-conditions of a `case` measure:
+Use these context variables in a cube's definition:
 
 - [`CUBE`](#cube) references the columns and members of the current cube.
 - [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) push the query's filters down into the cube's SQL.
@@ -109,11 +107,6 @@ the partitions or shards that your warehouse bills you for scanning. Keep it to
 this use: other transformations built on it make the data model hard to
 maintain, so do them upstream.
 
-When the query doesn't filter the member, the binding renders as `1 = 1`. So put
-`FILTER_PARAMS` at the top level of `WHERE`. Under `NOT`, `1 = 1` makes the cube
-read no rows, and the result is wrong. Under `OR`, it makes the cube read every
-row.
-
 <CodeGroup>
 
 ```yaml title="YAML"
@@ -147,12 +140,16 @@ cube(`cube_name`, {
 
 </CodeGroup>
 
+Each `FILTER_PARAMS.<cube>.<member>.filter(...)` expression is a binding: it
+renders as a condition from the query's filter on that member. When the query
+doesn't filter the member, it renders as `1 = 1`. So put `FILTER_PARAMS` at the
+top level of `WHERE`. Under `NOT`, `1 = 1` makes the cube read no rows, and the
+result is wrong. Under `OR`, it makes the cube read every row.
+
 `filter()` takes the column to compare, as a string, or a function that returns
 the whole condition.
 
 ### Example with a string
-
-Pass the column as a string:
 
 <CodeGroup>
 
@@ -285,8 +282,8 @@ JavaScript, collect them with a rest parameter, such as
 
 The function gets the filter's values, not its operator. It renders the same
 condition for `inDateRange` and `notInDateRange`, or for `equals` and
-`notEquals`, so use a function only for a member that queries filter with one
-operator. For any other member, pass a column to `filter()`: Cube then renders
+`notEquals`, so use a function only for a member that every query filters with
+the same operator. For any other member, pass a column to `filter()`: Cube then renders
 the condition with the query's operator and all of its values.
 
 ### Example with a segment
@@ -344,8 +341,9 @@ segment has no filter values to pass. A function that takes arguments renders as
 
 To narrow the scan for a measure with a calendar [`time_shift`][ref-ref-time-shift],
 add a `time_shifts.<name>` binding next to the plain one, in a
-[`FILTER_GROUP`](#filter_group). Here, both bindings name the time dimension of
-`fiscal_calendar`, the [calendar cube][ref-calendar-cubes] that `sales` joins:
+[`FILTER_GROUP`](#filter_group). Here, `sales` joins `fiscal_calendar`, a
+[calendar cube][ref-calendar-cubes] whose `date` dimension declares the
+`same_date_last_year` shift, and both bindings name that dimension:
 
 <CodeGroup>
 
@@ -356,11 +354,31 @@ cubes:
       SELECT *
       FROM sales
       WHERE {FILTER_GROUP(
-        FILTER_PARAMS.fiscal_calendar.report_date.filter('day_date'),
-        FILTER_PARAMS.fiscal_calendar.report_date.time_shifts.prev_fiscal_year.filter(
-          lambda x, y: f"day_date >= {x}::date - 364 AND day_date <= {y}::date - 364"
+        FILTER_PARAMS.fiscal_calendar.date.filter('sale_date'),
+        FILTER_PARAMS.fiscal_calendar.date.time_shifts.same_date_last_year.filter(
+          lambda x, y: f"sale_date >= {x}::date - INTERVAL '1 year' AND sale_date <= {y}::date - INTERVAL '1 year'"
         )
       )}
+
+    joins:
+      - name: fiscal_calendar
+        sql: "{CUBE}.sale_date = {fiscal_calendar.date}"
+        relationship: many_to_one
+
+    # ...
+
+  - name: fiscal_calendar
+    calendar: true
+    # ...
+
+    dimensions:
+      - name: date
+        primary_key: true
+        # ...
+
+        time_shift:
+          - name: same_date_last_year
+            sql: "{CUBE}.same_date_last_year"
 ```
 
 ```javascript title="JavaScript"
@@ -369,12 +387,37 @@ cube(`sales`, {
     SELECT *
     FROM sales
     WHERE ${FILTER_GROUP(
-      FILTER_PARAMS.fiscal_calendar.report_date.filter(`day_date`),
-      FILTER_PARAMS.fiscal_calendar.report_date.time_shifts.prev_fiscal_year.filter(
-        (from, to) => `day_date >= ${from}::date - 364 AND day_date <= ${to}::date - 364`
+      FILTER_PARAMS.fiscal_calendar.date.filter(`sale_date`),
+      FILTER_PARAMS.fiscal_calendar.date.time_shifts.same_date_last_year.filter(
+        (from, to) => `sale_date >= ${from}::date - INTERVAL '1 year' AND sale_date <= ${to}::date - INTERVAL '1 year'`
       )
     )}
-  `
+  `,
+
+  joins: {
+    fiscal_calendar: {
+      sql: `${CUBE}.sale_date = ${fiscal_calendar.date}`,
+      relationship: `many_to_one`
+    }
+  },
+
+  // ...
+})
+
+cube(`fiscal_calendar`, {
+  calendar: true,
+  // ...
+
+  dimensions: {
+    date: {
+      primary_key: true,
+      // ...
+
+      time_shift: [
+        { name: `same_date_last_year`, sql: `${CUBE}.same_date_last_year` }
+      ]
+    }
+  }
 })
 ```
 
@@ -393,12 +436,14 @@ every row.
 - The function gets the reported bounds, unshifted, and returns the condition for
   the rows your table holds for that period. A `time_shifts` binding takes only a
   function, not a column.
-- When the cube's `sql` has a `time_shifts` binding for a member, filtering that
-  member with anything other than a date range returns an error.
+- When a query applies the shift, filtering the member with anything other than
+  a date range returns an error.
 - An interval shift on a dimension outside a calendar cube needs no
   `time_shifts` binding when the plain binding passes a column: Cube applies the
-  interval to the column. If the plain binding passes a function, a query with
-  an interval shift on that member returns an error, so pass a column.
+  interval to the column. Cube can't apply the interval to a function: a
+  function with fixed parameters returns an error, and one with a rest parameter
+  narrows to the unshifted period, so the shifted measure comes back empty or
+  short. Pass a column for a member that a query can shift by an interval.
 
 ## `FILTER_GROUP`
 
@@ -738,17 +783,16 @@ cube(`visitors`, {
 Use `QUERY_CONTEXT` in the `context` condition of a `case` measure to pick its
 expression by the dimensions, measures, filters and segments in the query. For
 example, a measure can sum local-currency amounts only when the query groups by
-`country` or filters it to one country. `QUERY_CONTEXT` works only there: see
-[conditions on the query][ref-query-context].
+`country` or filters it to one country. See [conditions on the
+query][ref-query-context].
 
 ## `WATERMARKS`
 
 <Warning>
 
-Refresh groups are currently in preview, and their data model parameters and
-behavior may still change. Reach out to the [Cube support
-team](/admin/account-billing/support) to activate this feature for your
-account.
+`WATERMARKS` and refresh groups are currently in preview, and their data model
+parameters and behavior may still change. Reach out to the [Cube support
+team](/admin/account-billing/support) to activate them for your account.
 
 </Warning>
 
