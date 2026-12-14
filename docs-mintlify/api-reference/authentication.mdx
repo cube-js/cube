@@ -38,7 +38,9 @@ Authenticate user and group provisioning requests with a SCIM token:
 Authorization: Bearer <YOUR_SCIM_TOKEN>
 ```
 
-Create an [API key](/admin/account-billing/api-keys) for the SCIM integration.
+Create an [API key](/admin/account-billing/api-keys) as an admin, and leave
+**Deployments** and **Endpoints** on **All**: SCIM rejects a key limited to
+specific deployments, or to specific endpoints that leave out the SCIM ones.
 In your identity provider, enter it as the SCIM token and
 `https://<accountName>.cubecloud.dev/api/scim/v2` as the SCIM base URL. See
 [Okta](/admin/sso/okta/scim) or [Microsoft Entra ID](/admin/sso/microsoft-entra-id/scim).

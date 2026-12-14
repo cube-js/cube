@@ -223,9 +223,10 @@ for (const [key, val] of Object.entries(collected)) {
   for (const m of METHODS) {
     if (!val[m]) continue;
     val[m].tags = [TAG];
-    // The data API authenticates with a Cube API token sent directly in the
-    // Authorization header (no "Bearer" prefix), not the http-bearer scheme the
-    // upstream spec declares. Pin each operation to the apiToken scheme.
+    // The data API takes a JWT or a personal Core Data API token in the
+    // Authorization header, alone or after a "Bearer" prefix: the gateway keeps
+    // the part after the first space. Pin each operation to the apiToken scheme
+    // instead of the http-bearer scheme the upstream spec declares.
     val[m].security = [{ apiToken: [] }];
     const override = SUMMARY_OVERRIDES[`${m.toUpperCase()} ${key}`];
     if (override) val[m].summary = override;
@@ -327,8 +328,9 @@ const out = {
         in: 'header',
         name: 'Authorization',
         description:
-          'Cube API token (a JWT). Sent directly in the Authorization header, ' +
-          'e.g. `Authorization: <CUBE_API_TOKEN>` (no "Bearer" prefix).',
+          'A JWT or a personal Core Data API token in the Authorization header, ' +
+          'alone (`Authorization: <TOKEN>`) or after a `Bearer` prefix ' +
+          '(`Authorization: Bearer <TOKEN>`).',
       },
     },
     ...(Object.keys(parameters).length ? { parameters } : {}),

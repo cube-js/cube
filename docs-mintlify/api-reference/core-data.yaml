@@ -247,8 +247,8 @@ components:
       in: header
       name: Authorization
       description: >-
-        Cube API token (a JWT). Sent directly in the Authorization header, e.g. `Authorization:
-        <CUBE_API_TOKEN>` (no "Bearer" prefix).
+        A JWT or a personal Core Data API token in the Authorization header, alone (`Authorization:
+        <TOKEN>`) or after a `Bearer` prefix (`Authorization: Bearer <TOKEN>`).
   parameters:
     RequestId:
       in: header
