@@ -453,8 +453,8 @@ through another member, a member that reads rows outside the query's filters:
   whatever members it lists. A `filter` with only `include` adds filters, so the
   mask can still lift.
 
-So a prior-period comparison or an all-time total shows the masked or
-conditional value, even when the query's filters match the mask's row filter.
+So in a prior-period comparison or an all-time total, the conditional mask
+applies as usual, even when the query's filters match the mask's row filter.
 
 A range filter (`gt`, `gte`, `lt`, `lte`) lifts the mask only on a dimension
 with `type: number`, and only with bounds written as plain decimals. An

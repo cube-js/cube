@@ -609,11 +609,14 @@ references to the query, or filter the query to the rows of the row filter.
 ### A query fails with "You requested hidden member" {#hidden-member}
 
 A member of the query is hidden from the user. Either no policy the user
-matches grants it, or the member has `public: false`. Primary keys are hidden
-unless you set `public: true` on them. Check which policies the user's groups
-match, for example in the [Access Policies viewer][ref-viewer], and grant the
-member in one of them. If it's a cube you [hid behind views][ref-mls-hide-cubes],
-query the view instead.
+matches grants it, or the member or its cube has `public: false`. Primary keys
+have `public: false` unless you set `public: true` on them.
+
+If no policy grants the member, check which policies the user's groups match,
+for example in the [Access Policies viewer][ref-viewer], and grant the member in
+one of them. If the member or its cube has `public: false`, query it through a
+view that includes it, as when you [hide cubes behind views][ref-mls-hide-cubes],
+or set `public: true` on it.
 
 In Cube Core development mode (`CUBEJS_DEV_MODE=true`), a query to a member that
 no policy grants returns an empty result, and the [`/v1/meta` endpoint][ref-meta] lists every member to
