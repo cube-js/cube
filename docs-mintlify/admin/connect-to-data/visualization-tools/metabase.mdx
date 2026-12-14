@@ -8,6 +8,10 @@ Connect [Metabase][metabase] to Cube to query your cubes and views with SQL or
 Metabase's question builder through the [SQL API][ref-sql-api]. Metabase treats
 Cube as a PostgreSQL database, so you need the SQL API credentials first.
 
+## Prerequisites
+
+* A Metabase admin account, to add a database in Metabase.
+
 ## Connect from Cube
 
 Click **API credentials** on the deployment's **Status** page, or go to
@@ -25,6 +29,8 @@ If the tab shows no credentials, see
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
+
 ## Connect from Cube Core
 
 In Cube Core, the SQL API is off by default. Turn it on and set its
@@ -35,8 +41,6 @@ where Cube runs. If you use Metabase Cloud, allow
 [its IP addresses][metabase-cloud-ips] to connect to that host.
 
 ## Create the connection in Metabase
-
-To add a database in Metabase, you need to be a Metabase admin.
 
 1. In Metabase, click the grid icon in the top-right corner and go to
    **Admin → Databases → Add a database**.
@@ -73,8 +77,8 @@ GROUP BY 1
 ORDER BY 1
 ```
 
-Click **Run query**. Cube runs the query, and Metabase shows the result. Click
-**Visualization** to chart it, then **Save** to keep it as a question.
+Click **Run query**, then **Visualization** to chart the result, and **Save** to
+keep it as a question.
 
 <Frame>
   <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/metabase/c2740434.png" alt="Metabase SQL editor with a query on the Cube database that groups orders by month, and a bar chart of the result." />
@@ -91,12 +95,19 @@ the measure's type:
 | --- | --- |
 | `count`, `sum` | **Sum of** |
 | `avg` | **Average of** |
-| `min`, `max` | **Minimum of**, **Maximum of** |
+| `min` | **Minimum of** |
+| `max` | **Maximum of** |
 | `count_distinct`, `count_distinct_approx` | **Number of distinct values of** |
+| `boolean`, `string`, `time` | **Minimum of** or **Maximum of**, if Metabase offers them for the column |
 | `number` | Any of these |
 
-Another function on a measure fails with a `Measure aggregation type doesn't
-match` error (see [Aggregate functions][ref-sql-api-aggregate-functions]).
+A function that doesn't match doesn't always fail. On a `sum`, `avg`, `min` or
+`max` measure, any function in this table runs on the measure's `sql` in place
+of the measure's own aggregation, so **Average of** on a `sum` measure charts
+an average, not the measure's value. On other measures, it fails with a
+`Measure aggregation type doesn't match` error. See [Aggregate
+functions][ref-sql-api-aggregate-functions].
+
 Then pick a dimension to group by, and click **Visualize**.
 
 <Frame>

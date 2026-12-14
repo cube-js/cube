@@ -57,7 +57,7 @@ SELECT MEASURE(count)
 FROM orders;
 ```
 
-The SQL API allows aggregate functions on measures as long as they match measure types.
+The SQL API also accepts the aggregate functions that match each measure's type.
 
 #### Aggregate functions
 
@@ -68,23 +68,27 @@ correspond to [measure types][ref-measure-types]:
 | Measure type in Cube | Aggregate function in an aggregated query |
 | --- | --- |
 | [`avg`](/reference/data-modeling/measures#type) | `MEASURE` or `AVG` | 
-| [`boolean`](/reference/data-modeling/measures#type) | `MEASURE` |
+| [`boolean`](/reference/data-modeling/measures#type) | `MEASURE`, `MAX` or `MIN` |
 | [`count`](/reference/data-modeling/measures#type) | `MEASURE`, `COUNT` or `SUM` |
 | [`count_distinct`](/reference/data-modeling/measures#type) | `MEASURE` or `COUNT(DISTINCT …)` |
 | [`count_distinct_approx`](/reference/data-modeling/measures#type) | `MEASURE` or `COUNT(DISTINCT …)` |
 | [`max`](/reference/data-modeling/measures#type) | `MEASURE` or `MAX` |
 | [`min`](/reference/data-modeling/measures#type) | `MEASURE` or `MIN` |
 | [`number`](/reference/data-modeling/measures#type) | `MEASURE` or any other function from this table |
-| [`string`](/reference/data-modeling/measures#type) | `MEASURE` or `STRING_AGG` |
+| [`string`](/reference/data-modeling/measures#type) | `MEASURE`, `MAX`, `MIN` or `STRING_AGG` |
 | [`sum`](/reference/data-modeling/measures#type) | `MEASURE` or `SUM` |
 | [`time`](/reference/data-modeling/measures#type) | `MEASURE` or `MAX` or `MIN` |
 
-<Warning>
+A function that doesn't match the measure type is handled in one of two ways:
 
-If an aggregate function doesn't match the measure type, the following error
-will be thrown: `Measure aggregation type doesn't match`.
-
-</Warning>
+* On a `sum`, `avg`, `min` or `max` measure, with [query
+  pushdown][ref-queries-wpd] on (the default), Cube applies the query's `SUM`,
+  `AVG`, `MIN`, `MAX` or `COUNT(DISTINCT …)` to the measure's `sql` instead of
+  the measure's own aggregation. For example, `AVG(total_amount)` on a `sum`
+  measure returns the average of the column that the measure sums, not the
+  measure's value.
+* Otherwise, the query fails with a `Measure aggregation type doesn't match`
+  error.
 
 ### Segments
 
@@ -226,7 +230,7 @@ into combination of a [regular query][ref-regular-queries] and post-processing.
 Such queries' SQL would be transpiled to target database query leveraging
 all target database capabilities for data processing.
 
-During the rewrite process, Cube validates that the target database would support transpired SQL queries.
+During the rewrite process, Cube validates that the target database would support transpiled SQL queries.
 If direct conversion is not possible, different SQL transformation rewrite rules can be applied to achieve successful translation.
 Please refer to the [SQL API reference][ref-ref-sql-api] for the list of supported SQL functions and clauses.
 Support varies based on the target database: see [pushdown by data
@@ -256,7 +260,7 @@ To balance between SQL guarantees and OLAP requirements, Cube
 
 </Warning>
 
-To drill-down on how this works, let's consider following example date model
+To drill-down on how this works, let's consider following example data model
 
 ```yaml
 cubes:
@@ -353,18 +357,12 @@ FROM orders
 
 With query pushdown disabled, Cube will still use `GROUP BY` to execute such a query.
 
-<Warning>
-
-Automatic use of `GROUP BY` is disabled by default.
-
-</Warning>
-
-Whenever query pushdown is enabled, such query would run as ungrouped query.
+Whenever query pushdown is enabled, which is the default, such query would run as ungrouped query.
 As with REST (JSON) API such queries do not use `GROUP BY` and render measures as if those would be grouped by primary key of a cube.
 
 <Warning>
 
-If query pushdown is enabled, calculated `number`, `string` or `time` measures queried by SQL API can't use aggregation function definitions with it's `sql` paremeter.
+If query pushdown is enabled, calculated `number`, `string` or `time` measures queried by SQL API can't use aggregation function definitions with its `sql` parameter.
 Such measures can still reference other aggregate type measures though.
 
 </Warning>
@@ -434,7 +432,7 @@ LIMIT 100;
 You can use `EXPLAIN` against the above query to look at the query plan.
 As you can see, the sorting operation is done after the regular query and the projection:
 
-```bash
+```text
 + GlobalLimitExec: skip=None, fetch=100
 +- SortExec: [transformed_amount@1 DESC]
 +-- ProjectionExec: expr=[status@0 as status, SUM(orders.total_value)@1 + CAST(2 AS Float64) as transformed_amount]
