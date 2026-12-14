@@ -181,3 +181,56 @@ fn test_rollup_of_the_cube_serves_only_the_cube() {
         .unwrap();
     assert_eq!(pre_aggregations.len(), 1);
 }
+
+#[test]
+fn test_rollup_of_plain_members_serves_the_same_path() {
+    let ctx = context();
+    let (sql, pre_aggregations) = ctx
+        .build_sql_with_used_pre_aggregations(indoc! {r#"
+            measures:
+              - orders_products_view.count
+            dimensions:
+              - orders_products_view.name
+            time_dimensions:
+              - dimension: orders_products_view.released_at
+                granularity: month
+            join_path_instances: true
+        "#})
+        .unwrap();
+    assert_eq!(pre_aggregations.len(), 1, "{sql}");
+    assert_eq!(pre_aggregations[0].name(), "by_product");
+    assert!(sql.contains(r#""products__name""#), "{sql}");
+    assert!(sql.contains(r#""products__released_at_month""#), "{sql}");
+}
+
+#[test]
+fn test_rollup_of_plain_members_serves_a_query_reading_both() {
+    let ctx = context();
+    let (sql, pre_aggregations) = ctx
+        .build_sql_with_used_pre_aggregations(indoc! {r#"
+            measures:
+              - orders.count
+            dimensions:
+              - products.name
+              - orders_products_view.name
+            join_path_instances: true
+        "#})
+        .unwrap();
+    assert!(pre_aggregations.is_empty(), "{sql}");
+}
+
+#[test]
+fn test_rollup_of_plain_members_serves_the_plain_cube() {
+    let ctx = context();
+    let (sql, pre_aggregations) = ctx
+        .build_sql_with_used_pre_aggregations(indoc! {r#"
+            measures:
+              - orders.count
+            dimensions:
+              - products.name
+            join_path_instances: true
+        "#})
+        .unwrap();
+    assert_eq!(pre_aggregations.len(), 1, "{sql}");
+    assert_eq!(pre_aggregations[0].name(), "by_product");
+}

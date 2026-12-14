@@ -690,6 +690,59 @@ export class CompilerApi {
       policies.some((policy: any) => !!policy.memberMasking || (!ownRows && filtersRows(policy)));
   }
 
+  protected denyQuery(query: NormalizedQuery, cubeName: string): { query: NormalizedQuery; denied: boolean } {
+    query.segments = query.segments || [];
+    query.segments.push({
+      expression: () => '1 = 0',
+      cubeName,
+      name: 'rlsAccessDenied',
+    } as unknown as MemberExpression);
+    return { query, denied: true };
+  }
+
+  // With join path instances on, a member read through a join path of two or more cubes
+  // reads its own instance, which the cube's row filters and masks don't reach. Member names
+  // don't say which path a dependency took, so any dependency on a policy cube counts.
+  protected readsPolicyCubeThroughJoinPathInstance(
+    cubeEvaluator: any,
+    query: NormalizedQuery,
+    queryCubes: Set<string>
+  ): boolean {
+    if (!getEnv('tesseractJoinPathInstances')) {
+      return false;
+    }
+
+    const hasPolicy = (cubeName: string) => cubeEvaluator.isRbacEnabledForCube(cubeEvaluator.cubeFromPath(cubeName));
+    const filterMembers = (filters: any[]): unknown[] => filters.flatMap(
+      filter => [filter.member, filter.dimension, ...filterMembers(filter.and || []), ...filterMembers(filter.or || [])]
+    );
+    const explained = new Set<string>(
+      [
+        ...(query.measures || []),
+        ...(query.dimensions || []),
+        ...(query.segments || []),
+        ...(query.timeDimensions || []).map(td => td.dimension),
+        ...filterMembers(query.filters || []),
+      ]
+        .map((member: any) => (typeof member === 'string' ? member.split('.')[0] : member?.cubeName))
+        .filter((cubeName): cubeName is string => typeof cubeName === 'string')
+    );
+
+    for (const cubeName of queryCubes) {
+      const view = cubeEvaluator.cubeFromPath(cubeName);
+      if (view.isView) {
+        for (const path of view.joinMap || []) {
+          const target = path[path.length - 1];
+          if (queryCubes.has(target) && hasPolicy(target)) {
+            return true;
+          }
+        }
+        (view.includedMembers || []).forEach((m: any) => explained.add(m.memberPath.split('.')[0]));
+      }
+    }
+    return [...queryCubes].some(cubeName => !explained.has(cubeName) && hasPolicy(cubeName));
+  }
+
   /**
    * This method rewrites the query according to RBAC row level security policies.
    *
@@ -720,6 +773,11 @@ export class CompilerApi {
       await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
     }
 
+    const queryCubes = new Set(memberAccesses.map(({ name }) => name.split('.')[0]));
+    if (this.readsPolicyCubeThroughJoinPathInstance(cubeEvaluator, evaluatedQuery, queryCubes)) {
+      return this.denyQuery(query, [...queryCubes][0]);
+    }
+
     // A member reached through a join alias belongs to a cube instance: the
     // policies of the cube it instantiates apply to it, and they constrain that
     // instance alone. Every other member belongs to the cube it names.
@@ -730,13 +788,7 @@ export class CompilerApi {
       // A path through joins that resolves to no cube instance can't be held
       // to the policies of the cube it reads, so it is denied
       if (!resolved?.aliased && memberName.split('.').length > 2) {
-        query.segments = query.segments || [];
-        query.segments.push({
-          expression: () => '1 = 0',
-          cubeName: memberName.split('.')[0],
-          name: 'rlsAccessDenied',
-        } as unknown as MemberExpression);
-        return { query, denied: true };
+        return this.denyQuery(query, memberName.split('.')[0]);
       }
       const [instancePath, cubeName, policyName] = resolved?.aliased ?
         [resolved.instancePath, resolved.targetCube, resolved.targetPath] :

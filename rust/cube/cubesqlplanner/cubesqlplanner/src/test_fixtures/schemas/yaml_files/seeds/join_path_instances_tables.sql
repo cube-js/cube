@@ -18,12 +18,13 @@ INSERT INTO brands (id, name) VALUES
 CREATE TABLE products (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
-    brand_id INTEGER NOT NULL
+    brand_id INTEGER NOT NULL,
+    released_at TIMESTAMP NOT NULL
 );
 
-INSERT INTO products (id, name, brand_id) VALUES
-    (1, 'Anvil', 1),
-    (2, 'Laser', 2);
+INSERT INTO products (id, name, brand_id, released_at) VALUES
+    (1, 'Anvil', 1, '2024-01-10'),
+    (2, 'Laser', 2, '2024-02-20');
 
 CREATE TABLE stores (
     id INTEGER PRIMARY KEY,

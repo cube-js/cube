@@ -32,6 +32,13 @@ cubes:
           - count
         dimensions:
           - products.brands.name
+      - name: by_product
+        measures:
+          - count
+        dimensions:
+          - products.name
+        time_dimension: products.released_at
+        granularity: month
 
   - name: products
     sql_table: products
@@ -47,6 +54,9 @@ cubes:
       - name: name
         type: string
         sql: name
+      - name: released_at
+        type: time
+        sql: released_at
 
   - name: stores
     sql_table: stores
@@ -122,3 +132,13 @@ views:
       - join_path: orders.stores.brands
         includes:
           - id
+
+  - name: orders_products_view
+    cubes:
+      - join_path: orders
+        includes:
+          - count
+      - join_path: orders.products
+        includes:
+          - name
+          - released_at

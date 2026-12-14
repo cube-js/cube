@@ -12,6 +12,7 @@ use crate::planner::multi_fact_join_groups::{MeasuresJoinHints, MultiFactJoinGro
 use crate::planner::planners::JoinPlanner;
 use crate::planner::planners::ResolvedJoinItem;
 use crate::planner::state::State;
+use crate::planner::symbols::transforms;
 use crate::planner::GranularityHelper;
 use crate::planner::MemberSymbol;
 use crate::planner::SqlCall;
@@ -65,6 +66,7 @@ pub struct PreAggregationsCompiler {
     /// Pre-aggregations whose members the join graph has no path for, directly
     /// or through a rollup they are built from. No query can use one of them.
     unjoinable: HashSet<PreAggregationFullName>,
+    query_cubes: HashSet<CubeId>,
 }
 
 impl PreAggregationsCompiler {
@@ -90,6 +92,7 @@ impl PreAggregationsCompiler {
             compiled_cache: HashMap::new(),
             failed_cache: HashMap::new(),
             unjoinable: HashSet::new(),
+            query_cubes: cube_names.iter().cloned().collect(),
         })
     }
 
@@ -312,6 +315,101 @@ impl PreAggregationsCompiler {
         });
         self.compiled_cache.insert(name.clone(), res.clone());
         Ok(res)
+    }
+
+    // A query reading a member through the path instance a rollup reached it by
+    // reads the same column; the candidate lists it under that instance, unless the
+    // query also reads the plain cube. Legs of a rollupJoin keep the plain members.
+    fn as_candidate(
+        &self,
+        compiled: Rc<CompiledPreAggregation>,
+    ) -> Result<Rc<CompiledPreAggregation>, CubeError> {
+        if !self.query_tools.request_options().join_path_instances()
+            || !matches!(compiled.source.as_ref(), PreAggregationSource::Single(_))
+        {
+            return Ok(compiled);
+        }
+        let groups = &compiled.multi_fact_join_groups;
+        let rebase = |members: &Vec<Rc<MemberSymbol>>| -> Result<Vec<_>, CubeError> {
+            members
+                .iter()
+                .map(|member| self.read_through_path_instance(member.clone(), groups))
+                .collect()
+        };
+        Ok(Rc::new(CompiledPreAggregation {
+            measures: rebase(&compiled.measures)?,
+            dimensions: rebase(&compiled.dimensions)?,
+            time_dimensions: rebase(&compiled.time_dimensions)?,
+            ..(*compiled).clone()
+        }))
+    }
+
+    fn read_through_path_instance(
+        &self,
+        member: Rc<MemberSymbol>,
+        groups: &MultiFactJoinGroups,
+    ) -> Result<Rc<MemberSymbol>, CubeError> {
+        if let Ok(td) = member.as_time_dimension() {
+            let base = self.read_through_path_instance(td.base_symbol().clone(), groups)?;
+            if Rc::ptr_eq(&base, td.base_symbol()) {
+                return Ok(member);
+            }
+            return Ok(MemberSymbol::new_time_dimension(TimeDimensionSymbol::new(
+                base,
+                td.granularity().clone(),
+                td.granularity_obj().clone(),
+                None,
+            )));
+        }
+        let path = match member.as_ref() {
+            MemberSymbol::Dimension(_) => groups.resolve_join_path_for_dimension(&member),
+            MemberSymbol::Measure(_) => groups.resolve_join_path_for_measure(&member),
+            _ => None,
+        };
+        let Some(path) = path.filter(|path| path.len() >= 2 && !path.iter().any(|c| c.is_joined()))
+        else {
+            return Ok(member);
+        };
+        let instance = path[1..].iter().fold(path[0].clone(), |parent, cube| {
+            CubeId::joined(parent, cube.target(), cube.target())
+        });
+        if !self.query_cubes.contains(&instance)
+            || self.query_cubes.contains(member.compiled_path().cube_id())
+        {
+            return Ok(member);
+        }
+        let reference = path
+            .iter()
+            .map(|cube| cube.target())
+            .chain([member.compiled_path().name().as_str()])
+            .join(".");
+        let compile = || -> Result<Option<Rc<MemberSymbol>>, CubeError> {
+            let symbol_path = SymbolPath::parse(self.query_tools.model_cubes(), &reference)?;
+            if symbol_path.cube_id() != &instance {
+                return Ok(None);
+            }
+            let compiler_cell = self.query_tools.compiler().clone();
+            let mut compiler = compiler_cell.borrow_mut();
+            Ok(match symbol_path.path_type() {
+                SymbolPathType::Dimension => {
+                    Some(compiler.add_dimension_evaluator_by_path(symbol_path)?)
+                }
+                SymbolPathType::Measure => {
+                    Some(compiler.add_measure_evaluator_by_path(symbol_path)?)
+                }
+                _ => None,
+            })
+        };
+        // A JS-side failure stays pending there and must surface.
+        match compile() {
+            Ok(Some(symbol)) => Ok(transforms::with_canonical_alias(
+                &symbol,
+                member.canonical_alias(),
+            )),
+            Ok(None) => Ok(member),
+            Err(err) if matches!(err.cause, CubeErrorCauseType::User) => Ok(member),
+            Err(err) => Err(err),
+        }
     }
 
     fn build_lambda(
@@ -825,7 +923,7 @@ impl PreAggregationsCompiler {
         let mut result = Vec::new();
         for (name, _) in self.descriptions.clone().iter() {
             let pre_aggregation = match self.compile_pre_aggregation(name) {
-                Ok(pre_aggregation) => pre_aggregation,
+                Ok(pre_aggregation) => self.as_candidate(pre_aggregation)?,
                 Err(_) if self.unjoinable.contains(name) => continue,
                 Err(err) => return Err(err),
             };
@@ -849,7 +947,8 @@ impl PreAggregationsCompiler {
         if !self.descriptions.iter().any(|(n, _)| n == &name) {
             return Ok(Vec::new());
         }
-        let pre_aggregation = self.compile_pre_aggregation(&name)?;
+        let compiled = self.compile_pre_aggregation(&name)?;
+        let pre_aggregation = self.as_candidate(compiled)?;
         if disable_external_pre_aggregations && pre_aggregation.external == Some(true) {
             return Ok(Vec::new());
         }
