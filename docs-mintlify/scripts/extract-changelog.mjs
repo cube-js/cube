@@ -111,12 +111,28 @@ const INTERNAL_RE = [
   [/`use(D3|[A-Z])\w*`\s+(tenant\s+)?flag|\bfeature flag\b/i, 'a feature flag'],
   [/@OpenAPI\b/, 'a server decorator'],
 ];
+// operationIds are generator keys, not something a reader calls: entries name an
+// operation by its method and path. Only camelCase ids are checked, since
+// one-word ids such as `status` collide with field names.
+const OPERATION_IDS = new Set(
+  [...fs.readFileSync(path.join(import.meta.dirname, '..', 'api-reference', 'api.yaml'), 'utf8')
+    .matchAll(/^\s*operationId:\s*(\w+)\s*$/gm)]
+    .map((m) => m[1])
+    .filter((id) => /[A-Z]/.test(id))
+);
+if (!OPERATION_IDS.size) {
+  console.error('Aborting: found no operationIds in api-reference/api.yaml, so the leak check would pass anything.');
+  process.exit(1);
+}
 const leaks = [];
 for (const r of releases) {
   for (const l of r.body) {
     for (const [re, what] of INTERNAL_RE) {
       const m = l.match(re);
       if (m) leaks.push(`  v${r.version}: ${what}: ${m[0]}`);
+    }
+    for (const [, id] of l.matchAll(/`\.?(\w+)`/g)) {
+      if (OPERATION_IDS.has(id)) leaks.push(`  v${r.version}: an operationId: ${id}`);
     }
   }
 }
