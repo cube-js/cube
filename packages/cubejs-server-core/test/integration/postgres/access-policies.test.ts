@@ -160,6 +160,9 @@ const model = (withRollups: boolean) => JSON.stringify({
         },
       ],
       measures: [{ name: 'count', type: 'count' }],
+      pre_aggregations: withRollups ? [
+        { name: 'by_total_spent', external: false, dimensions: ['name', 'total_spent'] },
+      ] : [],
       access_policy: accessPolicy('users'),
     },
     {
@@ -301,6 +304,10 @@ const model = (withRollups: boolean) => JSON.stringify({
         { join_path: 'orders.users.countries', prefix: true, includes: ['code'] },
       ],
       access_policy: accessPolicy('orders_view'),
+    },
+    {
+      name: 'users_view',
+      cubes: [{ join_path: 'users', includes: ['name', 'total_spent'] }],
     },
     {
       name: 'returns_view',
@@ -706,6 +713,56 @@ describe(`access policies (${planner})`, () => {
         { 'users.name': 'dave', 'users.total_spent_propagated': null },
       ]);
     });
+
+    test('the cube a sub-query dimension the query only filters by aggregates', async () => {
+      expect(await load({ orders: 'completed' }, {
+        dimensions: ['users.name'],
+        filters: [{ member: 'users.total_spent', operator: 'gt', values: ['0'] }],
+        order: { 'users.name': 'asc' },
+      })).toEqual([
+        { 'users.name': 'alice' },
+        { 'users.name': 'bob' },
+        { 'users.name': 'carol' },
+      ]);
+    });
+
+    test('the cube a sub-query dimension aggregates, read by the query too', async () => {
+      expect(await load({ orders: 'completed' }, {
+        measures: ['orders.count'],
+        dimensions: ['users.name', 'users.total_spent'],
+        order: { 'users.name': 'asc' },
+      })).toEqual([
+        { 'users.name': 'alice', 'users.total_spent': 100, 'orders.count': 1 },
+        { 'users.name': 'bob', 'users.total_spent': 300, 'orders.count': 1 },
+        { 'users.name': 'carol', 'users.total_spent': 400, 'orders.count': 1 },
+        { 'users.name': null, 'users.total_spent': null, 'orders.count': 1 },
+      ]);
+    });
+
+    // The users are still granted, their orders are not.
+    test('a denied cube a sub-query dimension aggregates', async () => {
+      expect(await load({ orders: null }, {
+        dimensions: ['users.name', 'users.total_spent'],
+        order: { 'users.name': 'asc' },
+      })).toEqual([
+        { 'users.name': 'alice', 'users.total_spent': null },
+        { 'users.name': 'bob', 'users.total_spent': null },
+        { 'users.name': 'carol', 'users.total_spent': null },
+        { 'users.name': 'dave', 'users.total_spent': null },
+      ]);
+    });
+
+    test('the cube a sub-query dimension of a view aggregates', async () => {
+      expect(await load({ orders: 'completed' }, {
+        dimensions: ['users_view.name', 'users_view.total_spent'],
+        order: { 'users_view.name': 'asc' },
+      })).toEqual([
+        { 'users_view.name': 'alice', 'users_view.total_spent': 100 },
+        { 'users_view.name': 'bob', 'users_view.total_spent': 300 },
+        { 'users_view.name': 'carol', 'users_view.total_spent': 400 },
+        { 'users_view.name': 'dave', 'users_view.total_spent': null },
+      ]);
+    });
   });
 
   describe('multi-stage and multi-fact reads', () => {
@@ -925,6 +982,18 @@ describe(`access policies (${planner})`, () => {
       }, rollupGateway)).toEqual([
         { 'users.tier': 'gold', 'orders.count': 1 },
         { 'users.tier': 'silver', 'orders.count': 1 },
+      ]);
+    });
+
+    test('a rollup storing a sub-query dimension over all rows is not read filtered', async () => {
+      const members = { dimensions: ['users.name', 'users.total_spent'], order: { 'users.name': 'asc' } };
+      const open = await loadResponse({}, members, rollupGateway);
+      expect(Object.keys(open.usedPreAggregations || {})).toHaveLength(1);
+      expect(await load({ orders: 'completed' }, members, rollupGateway)).toEqual([
+        { 'users.name': 'alice', 'users.total_spent': 100 },
+        { 'users.name': 'bob', 'users.total_spent': 300 },
+        { 'users.name': 'carol', 'users.total_spent': 400 },
+        { 'users.name': 'dave', 'users.total_spent': null },
       ]);
     });
 
