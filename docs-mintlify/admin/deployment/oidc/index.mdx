@@ -256,10 +256,18 @@ may contain only letters, digits, `:`, `_` and `-`.
 | `{component}`     | `cube_api` for the Cube API, the refresh worker and other deployment workloads; `cube_store` for Cube Store; `ai_engineer` for the agent, including its [Bring Your Own Model][ref-byom] calls. |
 | `{region}`        | The deployment's [region][ref-region]. For the agent, the region it runs in.        |
 
-So with the default template, the agent's `sub` is `cube:deployment:global`.
-A config created through the CLI or API without a format uses
-`cube:deployment:{deployment_id}` for deployments, and
-`cube:component:{component}:deployment_id:{deployment_id}` for the agent.
+If you keep the default template, the config stores no format, and each
+caller gets its own default: `cube:deployment:{deployment_id}` for deployments,
+and `cube:component:{component}:deployment_id:{deployment_id}` for the agent,
+whose `sub` is then `cube:component:ai_engineer:deployment_id:global`. A config
+created through the CLI or API without a format works the same way. Any other
+template applies to the agent too: with
+`cube:deployment:{deployment_id}:component:{component}`, its `sub` is
+`cube:deployment:global:component:ai_engineer`.
+
+A config saved in the console before this behavior may still store the default
+template, which gives the agent the `sub` `cube:deployment:global`. Open the
+config and click **Save** to clear it.
 
 To change the format from the command line or the API, set `subFormat`:
 

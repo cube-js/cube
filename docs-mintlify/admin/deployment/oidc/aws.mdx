@@ -478,10 +478,10 @@ AWS account. One role serves your whole Cube account: the agent in every deploym
 assumes it. With the subject claim format from
 [Step 3](#step-3-build-the-trust-policy), the agent's token has the `sub`
 `cube:deployment:global:component:ai_engineer`. With the default format, it's
-`cube:deployment:global`, and with a config created through the CLI or API
-without a format, `cube:component:ai_engineer:deployment_id:global`. The trust
-policy below matches all three, and its trailing `*` also matches a `sub` with
-a region.
+`cube:component:ai_engineer:deployment_id:global`. A config saved in the console
+before this behavior may still store the default format, which gives
+`cube:deployment:global` until the config is saved again. The trust policy below
+matches all three, and its trailing `*` also matches a `sub` with a region.
 
 <Steps>
   <Step title="Create the Bedrock IAM role">
