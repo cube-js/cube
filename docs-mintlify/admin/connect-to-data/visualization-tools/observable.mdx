@@ -11,35 +11,62 @@ as it would a Postgres database. A JavaScript cell can also send queries to the
 
 This page covers notebooks on observablehq.com, and notebooks you run on your
 computer with [Observable Desktop or Notebook Kit][link-notebook-kit]. Its cells
-use plain JavaScript, so they don't run in classic notebooks, which use
-Observable JavaScript.
+use plain JavaScript, so they don't run in classic notebooks, Observable's
+original format. On observablehq.com, create a notebook that isn't a classic
+one.
 
 ## Get the credentials in Cube
 
-In Cube, go to **Settings → API credentials** of your deployment. The
-**SQL API** tab shows the host, port, database, user and password for a
-database connection in Observable. The **REST API** tab shows the endpoint
-for `fetch`, which ends in `/cubejs-api/v1`. Each environment has its own
-database name and endpoint, so copy the credentials of the environment your
-notebook should query (see [Find an environment's endpoints][ref-env-endpoints]). Only users who can [manage the deployment's
-secrets][ref-custom-roles] see the password; others ask an admin for it.
+In Cube, go to **Settings → API credentials** of your deployment. Each
+environment has its own database name and endpoint, so copy the credentials of
+the environment your notebook should query (see [Find an environment's
+endpoints][ref-env-endpoints]).
+
+The **SQL API** tab shows the host, port and database for a database connection
+in Observable.
+
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
+
+The **REST API** tab shows the endpoint for `fetch`, which ends in
+`/cubejs-api/v1`.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
-{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
+### Query as yourself
 
-For the REST (JSON) API, you also need a token. The `curl` command on the
-**REST API** tab carries one that you can use to try the API. For a notebook,
-sign your own [JSON Web Token with your API secret][ref-jwt], so that you choose
-what it grants: its payload becomes the [security context][ref-security-context]
-of every query the notebook sends. Your API secret is the value of
+Sign in with a [personal Core Data API token][ref-personal-token] to query as
+yourself: your [groups][ref-groups] and user attributes, and the [data access
+policies][ref-dap] that use them, apply to your queries. Go to **Preferences →
+Personal Core Data API token** and click **Generate token**. Copy the token
+right away: the page shows it only once. In the database connection, use your
+Cube email as the user and the token as the password. Your JavaScript cells
+send the same token in the `Authorization` header. The token works even when
+the deployment verifies tokens with a [JSON Web Key Set][ref-jwks].
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+</Frame>
+
+### Query with the deployment's credentials
+
+The **SQL API** tab also shows a user and password for the deployment. Queries
+made with them run with an empty [security context][ref-security-context], with
+no groups or user attributes, so policies that grant access by group deny them
+(see [Groups and user attributes in Core Data API requests][ref-groups-recipe]).
+Only users who can [manage the deployment's secrets][ref-custom-roles] see the
+password.
+
+For the REST (JSON) API, sign your own [JSON Web Token with your API
+secret][ref-jwt] to choose the security context of the notebook's queries: the
+token's payload becomes that context. Your API secret is the value of
 `CUBEJS_API_SECRET` in **Settings → Environment variables**: under **General
 variables**, click **Show variables**, then **Reveal all values** (see
 [Environment variables][ref-env-vars]). Only users who can manage the
-deployment's secrets see it; others ask an admin for a token.
+deployment's secrets see it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
@@ -55,12 +82,11 @@ CUBEJS_API_SECRET=<api-secret> node -e \
   'console.log(require("jsonwebtoken").sign({}, process.env.CUBEJS_API_SECRET, {expiresIn: "7d"}))'
 ```
 
-Anyone who holds the token can query Cube with that access until it expires.
-
-If your deployment verifies tokens with a [JSON Web Key Set][ref-jwks], use a
-token from your identity provider instead. The **REST API** tab then shows a
-`<JWT>` placeholder in place of a token, and Cube rejects tokens signed with the
-API secret.
+To apply group-based policies, put groups and user attributes in the payload's
+`cubeCloud` claim, as the [recipe][ref-groups-recipe] shows. Anyone who holds
+the token can query Cube with that access until it expires. A deployment that
+verifies tokens with a JSON Web Key Set rejects tokens signed with the API
+secret.
 
 ## Get the credentials in Cube Core
 
@@ -172,8 +198,10 @@ const cubeApiToken = Secret("CUBE_API_TOKEN");
 
 Observable Desktop and Notebook Kit have no secrets, so put the token in the
 cell instead: `const cubeApiToken = "<token>";`. The token is then part of the
-notebook file and of any site you build from it, so sign it with an `exp` claim
-that expires soon.
+notebook file and of any site you build from it. Use a JSON Web Token that
+expires soon, not your personal Core Data API token, which lasts 365 days. On a
+deployment that verifies tokens with a JSON Web Key Set, use a short-lived token
+from your identity provider.
 
 Add a function that sends a query and returns its rows. When a query takes
 long, `/v1/load` holds the request for a while and then responds with
@@ -186,7 +214,7 @@ async function loadFromCube(query) {
     const response = await fetch(`${cubeApiUrl}/load`, {
       method: "POST",
       headers: {
-        Authorization: cubeApiToken,
+        Authorization: `Bearer ${cubeApiToken}`,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({query})
@@ -211,8 +239,8 @@ const ordersByMonth = await loadFromCube({
 ```
 
 Each row has a key per member, such as `orders.created_at.month` and
-`orders.count`. The API returns measure values as strings, so convert them
-with `Number()` to chart them:
+`orders.count`. Measure values usually arrive as strings, so convert them with
+`Number()` to chart them:
 
 ```javascript
 Plot.lineY(ordersByMonth, {
@@ -238,4 +266,8 @@ Plot.lineY(ordersByMonth, {
 [ref-env-vars]: /admin/deployment#environment-variables
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-groups-recipe]: /recipes/core-data-api/cloud-groups-and-user-attributes
+[ref-groups]: /admin/users-and-permissions/user-groups
+[ref-dap]: /docs/data-modeling/data-access-policies
 [ref-security-context]: /docs/data-modeling/access-control/context
