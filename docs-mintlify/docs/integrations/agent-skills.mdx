@@ -1,33 +1,32 @@
 ---
 title: Cube agent skills
-description: Install the Cube plugin for Claude Code, or Cube agent skills in other coding agents, to query, model, and operate Cube.
+description: Install the Cube plugin for Claude Code, or Cube agent skills in other coding agents, to query, model and operate Cube from your coding agent.
 ---
 
-[Cube agent skills](https://github.com/cube-js/cube-agent-skills) are instruction
-packages that teach coding agents how to work with Cube. They can explore and change the
-semantic model, run queries, build dashboards, manage access, configure embedded
-analytics, and operate deployments.
+[Cube agent skills](https://github.com/cube-js/cube-agent-skills) teach coding agents, such as
+Claude Code, Codex or Gemini CLI, how to work with Cube. Install them to ask your coding agent to
+explore and change the data model, run queries, build dashboards, manage access, configure
+embedded analytics and operate deployments. The source is public under the Apache 2.0 license.
 
-In Claude Code, the skills ship as the **Cube plugin**, bundled with the hosted
-[Cube MCP server](/docs/integrations/mcp-server). In other coding agents, you install the
-skills on their own, then set up the [Cube CLI](/reference/cli) and, optionally, the MCP
-server yourself.
+The skills use the [Cube MCP server](/docs/integrations/mcp-server) when it's connected. They use
+the [Cube CLI](/reference/cli) when it isn't, and for anything the MCP server doesn't do. In
+Claude Code, they ship as the **Cube plugin**, together with the MCP server. In other coding
+agents, you install the skills, then set up the Cube CLI and, if you like, the MCP server.
 
-> Cube agent skills run in your coding agent. They are not Agent Skills in Cube, which your data team authors in the semantic model and runs from Analytics Chat.
+## How they differ from other Cube integrations
 
-## Choose the right Cube integration
+Cube agent skills run in your coding agent. They aren't the [skills](/admin/ai/skills) that your
+data team writes for the agent in your deployment's data model:
 
-| Thing | What it is | Where it runs |
+| | What it is | Where it runs |
 | --- | --- | --- |
-| [**Cube connector**](/docs/integrations/mcp-server) | The Cube MCP server: ask questions, edit the model, build dashboards | Claude — desktop, web, Code — and other MCP clients |
-| **Cube agent skills** | Workflows for operating Cube — model, content, access, deployments | Claude Code as the Cube plugin; other coding agents over the `cube` CLI and, optionally, the MCP server |
-| [**Agent Skills in Cube**](/docs/explore-analyze/skills) | Saved workflows your data team authors in the semantic model | Analytics Chat, via the `/` menu |
+| [Cube connector](/docs/integrations/mcp-server) | The Cube MCP server: ask questions, edit the data model, build dashboards | Claude (desktop, web and Code), ChatGPT, Cursor and other MCP clients |
+| Cube agent skills | Workflows for operating Cube: the data model, content, access and deployments | Claude Code as the Cube plugin, and other coding agents over the Cube CLI and, optionally, the MCP server |
+| [Skills](/admin/ai/skills) in Cube | Saved workflows your data team writes in the data model | [Chat in Cube](/docs/explore-analyze/skills) (Analytics Chat, workbooks, dashboards and the IDE), the [Excel](/docs/integrations/microsoft-excel) and [Google Sheets](/docs/integrations/google-sheets) add-ins, and the Cube connector's `chat` tool |
 
-## Install
+## Install in Claude Code {#claude-code}
 
-### Claude Code
-
-Run these commands inside Claude Code:
+Run these commands in Claude Code:
 
 ```text
 /plugin marketplace add cube-js/cube-agent-skills
@@ -37,29 +36,37 @@ Run these commands inside Claude Code:
 Then run `/mcp`, select `plugin:cube:cube`, and sign in to Cube. Some skills also need the
 [Cube CLI](#install-the-cube-cli).
 
-The plugin uses the same endpoint as the Cube connector, so you don't need both. For how
-Claude Code handles a server that is configured twice, see
-[MCP scope precedence](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence).
+The plugin uses the single Cube endpoint, `https://cubecloud.dev/mcp`. If you already added the
+Cube connector on that endpoint, Claude Code connects to it once; see
+[MCP scope precedence](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence) for
+which definition it uses.
 
-### Codex, GitHub Copilot, Gemini CLI, and other compatible agents
+The plugin can't reach a [region-specific endpoint](/docs/integrations/mcp-server#endpoints) or
+your own console domain. If your admin hands out one of those, add it with `claude mcp add`, as
+[Custom connector](/docs/integrations/mcp-server/clients#claude-custom-connector) describes. If
+your deployments are
+[served by more than one endpoint](/docs/integrations/mcp-server#deployments-in-more-than-one-region),
+add each one under its own name, as
+[Connect to more than one endpoint](/docs/integrations/mcp-server/clients#connect-to-more-than-one-endpoint)
+describes.
 
-Install the skills from [skills.sh](https://skills.sh):
+## Install in other coding agents {#codex-github-copilot-gemini-cli-and-other-compatible-agents}
+
+For Codex, GitHub Copilot, Gemini CLI and other agents that install skills from
+[skills.sh](https://skills.sh), run:
 
 ```bash
 npx skills add cube-js/cube-agent-skills
 ```
 
-This installs the skills only. [Install the Cube CLI](#install-the-cube-cli) below, and optionally
-[add the Cube MCP server](/docs/integrations/mcp-server#connect-to-other-mcp-clients) to your agent.
-
-The source is public under Apache 2.0 at
-[`cube-js/cube-agent-skills`](https://github.com/cube-js/cube-agent-skills).
+This installs the skills only. Then [install the Cube CLI](#install-the-cube-cli), and if you like,
+[connect the agent to the Cube MCP server](/docs/integrations/mcp-server/clients).
 
 ## Install the Cube CLI
 
-The skills use the Cube MCP server when it is connected, and the Cube CLI otherwise. The
-CLI is required for `cube-admin`, `cube-embed`, and most of `cube-deploy`, and for finding
-saved content with `cube-explore-content` — work the MCP server does not cover.
+`cube-admin`, `cube-embed` and most of `cube-deploy` always need the Cube CLI, and so does
+finding saved content with `cube-explore-content`. The other skills need it only when the MCP
+server isn't connected.
 
 On Linux or macOS, run:
 
@@ -67,56 +74,61 @@ On Linux or macOS, run:
 curl -fsSL https://raw.githubusercontent.com/cube-js/cube/master/install-cli.sh | sh
 ```
 
-For Windows installation and other options, see [Cube CLI installation](/reference/cli#installation).
+For Windows and other options, see [Cube CLI installation](/reference/cli#installation).
 
-Then authenticate with a browser:
+Then log in with your browser:
 
 ```bash
 cube login --url https://TENANT.cubecloud.dev
 ```
 
-For a headless environment, set `CUBE_API_URL` and `CUBE_API_KEY` instead. See
-[Cube CLI authentication](/reference/cli#log-in) for both methods.
+Where there's no browser, such as in CI or a headless agent, set your tenant URL and an
+[API key](/admin/account-billing/api-keys) instead. See [Log in](/reference/cli#log-in).
+
+```bash
+export CUBE_API_URL=https://TENANT.cubecloud.dev CUBE_API_KEY=sk-YOUR_API_KEY
+```
 
 ## Available skills
 
 | Skill | What it does | Uses |
 | --- | --- | --- |
-| `cube-explore-model` | Searches and inspects cubes, views, measures, dimensions, joins, and model files. | MCP or CLI |
-| `cube-build-model` | Edits cubes and views on a dev-mode branch, validates them, and commits them for review. | MCP or CLI |
-| `cube-run-query` | Runs semantic-layer queries and interprets the results. | MCP or CLI |
-| `cube-explore-content` | Browses workbooks, workbook reports, explorations, dashboards, folders, and scheduled notifications. | CLI; MCP reads workbooks and reports and lists folders |
-| `cube-build-content` | Creates and updates workbooks, workbook reports, explorations, dashboards, folders, and scheduled notifications. | MCP or CLI |
-| `cube-configure-agent` | Inspects and tunes the agent, including rules, certified queries, and Agent Skills in Cube. | MCP or CLI |
-| `cube-admin` | Manages users, groups, attributes, access policies, tenant settings, SCIM, and OIDC. | CLI |
-| `cube-embed` | Configures embed sessions, tokens, embeddable dashboards, and embed tenants. | CLI |
-| `cube-deploy` | Manages deployments, environments, environment variables, builds, and logs. | CLI; MCP for read-only checks |
+| `cube-explore-model` | Searches and inspects cubes, views, measures, dimensions, joins and data model files. | MCP or CLI |
+| `cube-build-model` | Edits cubes and views on a development branch, validates them, and commits them for review. | MCP or CLI |
+| `cube-run-query` | Runs semantic layer queries and interprets the results. | MCP or CLI |
+| `cube-explore-content` | Finds workbooks, reports, explorations, dashboards, folders and dashboard schedules. | CLI; MCP reads a workbook or report you link to and lists folders |
+| `cube-build-content` | Creates and updates workbooks, reports, explorations, dashboards and folders. | MCP or CLI |
+| `cube-configure-agent` | Inspects and tunes the agent in your deployment: its rules, certified queries and skills. | MCP or CLI |
+| `cube-admin` | Manages users, groups, user attributes, access policies, tenant settings, SCIM and OIDC. | CLI |
+| `cube-embed` | Configures embed sessions, tokens, embeddable dashboards and embed tenants. | CLI |
+| `cube-deploy` | Manages deployments, environments, environment variables, builds and logs. | CLI; MCP for read-only checks |
 
 ## Use the skills
 
-Skills activate automatically when a request matches their description. You can also name
-a skill explicitly:
+Ask your coding agent for what you need. A skill runs when your request matches its description.
+To run one explicitly, name it:
 
 ```text
 Use cube-build-model to add a churn measure.
 ```
 
-Exploration skills are read-only. Skills that write first inspect the current state and
-confirm the target deployment. Model edits happen on a dev-mode branch and reach
-production only when you ask to publish them — see
-[How model edits stay safe](/docs/integrations/mcp-server#how-model-edits-stay-safe) for the
-one case where a commit can land on the deploy branch directly. Every MCP call and CLI command runs as the
-authenticated user, with their permissions and security context applied.
+The skills that explore only read. Before a skill writes, it checks the current state and confirms
+the deployment with you. A skill that edits the data model works on a development branch, and the
+change reaches production only when you ask to publish it. See
+[How model edits stay safe](/docs/integrations/mcp-server/tools#how-model-edits-stay-safe) for the one
+case where a commit can land on the deploy branch directly.
+
+Every MCP call and CLI command runs as you, with your permissions and security context.
 
 ## Troubleshooting
 
-- **Cube tools are missing in Claude Code:** Run `/mcp`, select `plugin:cube:cube`, and
-  sign in.
-- **The agent says the Cube CLI is missing:** Install it from the
-  [Cube CLI reference](/reference/cli#installation), then start a new agent session.
-- **CLI authentication fails:** Run `cube whoami`. If needed, sign in again with
-  `cube login --url https://TENANT.cubecloud.dev`.
-- **The request targets the wrong tenant:** Run `cube context list` and tell the agent
-  which context to use.
-- **A skill does not activate automatically:** Name it in the request, for example,
+- **Cube tools are missing in Claude Code:** run `/mcp`, select `plugin:cube:cube`, and sign in.
+- **The agent says the Cube CLI is missing:** [install it](#install-the-cube-cli), then start a
+  new agent session.
+- **CLI authentication fails:** run `cube whoami`. If you set `CUBE_API_KEY`, check that the key
+  is valid and hasn't expired, or create a new [API key](/admin/account-billing/api-keys).
+  Otherwise, log in again with `cube login --url https://TENANT.cubecloud.dev`.
+- **The agent works on the wrong tenant:** if you set `CUBE_API_URL`, set it to the right tenant.
+  Otherwise, run `cube context list` and tell the agent which context to use.
+- **A skill doesn't run on its own:** name it in the request, for example
   `Use cube-explore-model to find the revenue measure.`
