@@ -330,10 +330,10 @@ export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> 
     return super.stream(query, values, options);
   }
 
-  protected override async queryResponse(query: string, values: unknown[]): Promise<PgQueryResult<any>> {
+  protected override async queryResponse(query: string, values: unknown[], rowMode?: 'array'): Promise<PgQueryResult<any>> {
     RedshiftDriver.checkValuesLimit(values);
 
-    return super.queryResponse(query, values);
+    return super.queryResponse(query, values, rowMode);
   }
 
   protected getExportBucket(
