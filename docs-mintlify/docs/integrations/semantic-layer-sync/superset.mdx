@@ -11,8 +11,8 @@ your data model to Superset. You can use it so that people build charts in
 Superset on the measures and dimensions defined in Cube, without modeling them
 again in Superset.
 
-In Superset, the sync creates a database that connects to the Cube
-[SQL API][ref-sql-api], named after the `database` you set, and a dataset for
+In Superset, the sync creates a database named after the **Database name**
+you enter, which connects to the Cube [SQL API][ref-sql-api], and a dataset for
 each cube and view. Each run updates them, as
 [What gets synced](#what-gets-synced) describes.
 
@@ -103,6 +103,8 @@ module.exports = {
 
 </CodeGroup>
 
+{/* TODO: screenshot — Create sync wizard, review step with the generated configuration */}
+
 Click **Create sync** to add the sync to the file. Then commit it and
 [merge or publish it][ref-dev-mode-publish] to the deploy branch to make the
 sync [run on each build][ref-sls-running]. To write a sync in the configuration
@@ -145,8 +147,7 @@ back empty.
 {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
 
 To decide who can open the synced datasets, grant access to the database or its
-datasets with roles in Superset. For what a sync publishes under data access
-policies, see [Data access policies][ref-sls-dap].
+datasets with roles in Superset.
 
 ## Troubleshooting
 
