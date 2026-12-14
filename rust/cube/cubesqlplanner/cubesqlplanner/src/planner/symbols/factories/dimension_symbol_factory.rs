@@ -291,6 +291,7 @@ impl SymbolFactory for DimensionSymbolFactory {
             propagate_filters_to_sub_query,
             mask_sql,
             definition.static_data().field_type.clone(),
+            definition.static_data().local_time.unwrap_or(false),
         ));
 
         with_granularity(symbol, &path, cube_evaluator, compiler)

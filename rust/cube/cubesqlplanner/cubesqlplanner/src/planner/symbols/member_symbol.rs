@@ -287,6 +287,16 @@ impl MemberSymbol {
         current
     }
 
+    /// Whether the member reads a `local_time` dimension, which no query timezone
+    /// converts: the dimension itself, a view re-export of it, or it at a granularity.
+    pub fn is_local_time(self: &Rc<Self>) -> bool {
+        match self.peel_refs().as_ref() {
+            Self::Dimension(d) => d.local_time(),
+            Self::TimeDimension(td) => td.base_symbol().is_local_time(),
+            Self::Measure(_) | Self::MemberExpression(_) | Self::Ref(_) => false,
+        }
+    }
+
     /// Like `as_time_dimension`, but looks through a terminal reference.
     pub fn time_dimension_behind_references(&self) -> Option<Rc<TimeDimensionSymbol>> {
         match self {

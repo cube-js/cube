@@ -1,0 +1,53 @@
+cubes:
+    - name: sales
+      sql: "SELECT * FROM local_time_sales"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          # A business date: the same day for every viewer.
+          - name: sale_date
+            type: time
+            sql: sale_date
+            local_time: true
+          - name: sale_date_converted
+            type: time
+            sql: sale_date
+          # Wall-clock time of the sale where it happened, from a per-row offset.
+          - name: local_sold_at
+            type: time
+            sql: "{CUBE}.sold_at + {CUBE}.tz_offset_seconds * INTERVAL '1 second'"
+            local_time: true
+      measures:
+          - name: total
+            type: sum
+            sql: amount
+          - name: running_total
+            type: sum
+            sql: amount
+            rolling_window:
+                trailing: unbounded
+          - name: month_to_date
+            type: sum
+            sql: amount
+            rolling_window:
+                type: to_date
+                granularity: month
+      pre_aggregations:
+          - name: by_sale_date
+            type: rollup
+            external: false
+            measures:
+                - total
+            time_dimensions:
+                - dimension: sale_date
+                  granularity: day
+
+views:
+    - name: sales_view
+      cubes:
+          - join_path: sales
+            includes:
+                - sale_date
+                - total

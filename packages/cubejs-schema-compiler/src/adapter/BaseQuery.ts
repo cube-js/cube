@@ -2214,6 +2214,11 @@ export class BaseQuery {
     return this.convertTz(dateParam);
   }
 
+  // A local-time dimension's bounds are already in the query's time zone.
+  protected boundParamInClientTz(timeDimension: BaseTimeDimension, dateParam: string) {
+    return timeDimension.isLocalTime() ? dateParam : this.timeStampInClientTz(dateParam);
+  }
+
   public granularityHierarchies() {
     return this.cacheValue(
       // If time dimension custom granularity in data model is defined without
@@ -2437,13 +2442,13 @@ export class BaseQuery {
           return f(
             isFromStartToEnd ?
               this.dateTimeCast(this.paramAllocator.allocateParam(timeSeries[0][0])) :
-              `${this.timeStampInClientTz(d.dateFromParam())}`,
+              `${this.boundParamInClientTz(d, d.dateFromParam())}`,
             isFromStartToEnd ?
               this.dateTimeCast(this.paramAllocator.allocateParam(timeSeries[timeSeries.length - 1][1])) :
-              `${this.timeStampInClientTz(d.dateToParam())}`,
+              `${this.boundParamInClientTz(d, d.dateToParam())}`,
             `${fromRollup ? this.dimensionSql(d) : d.convertedToTz()}`,
-            `${this.timeStampInClientTz(d.dateFromParam())}`,
-            `${this.timeStampInClientTz(d.dateToParam())}`,
+            `${this.boundParamInClientTz(d, d.dateFromParam())}`,
+            `${this.boundParamInClientTz(d, d.dateToParam())}`,
             isFromStartToEnd
           );
         }
@@ -3939,6 +3944,7 @@ export class BaseQuery {
             !this.safeEvaluateSymbolContext().ignoreConvertTzForTimeDimension &&
             !memberExpressionType &&
             symbol.type === 'time' &&
+            !symbol.localTime &&
             this.cubeEvaluator.byPathAnyType(memberPathArray).ownedByCube
           ) {
             res = this.convertTz(res);

@@ -105,6 +105,41 @@ describe('Cube Validation', () => {
     expect(validationResult.error).toBeFalsy();
   });
 
+  it('localTime on a time dimension - correct', async () => {
+    const cubeValidator = new CubeValidator(new CubeSymbols());
+    const cube = {
+      name: 'name',
+      sql: () => 'SELECT * FROM public.Users',
+      dimensions: {
+        createdAt: { sql: () => 'created_at', type: 'time', localTime: true },
+      },
+      fileName: 'fileName',
+    };
+
+    const validationResult = cubeValidator.validate(cube, new ConsoleErrorReporter());
+    expect(validationResult.error).toBeFalsy();
+  });
+
+  it('localTime on a non-time dimension - fail', async () => {
+    const cubeValidator = new CubeValidator(new CubeSymbols());
+    const cube = {
+      name: 'name',
+      sql: () => 'SELECT * FROM public.Users',
+      dimensions: {
+        status: { sql: () => 'status', type: 'string', localTime: true },
+      },
+      fileName: 'fileName',
+    };
+
+    const messages: string[] = [];
+    const validationResult = cubeValidator.validate(cube, {
+      error: (message: any, _e: any) => messages.push(message),
+    } as any);
+
+    expect(validationResult.error).toBeTruthy();
+    expect(messages.join('\n')).toContain('localTime');
+  });
+
   it('cube defined with sqlTable - correct', async () => {
     const cubeValidator = new CubeValidator(new CubeSymbols());
     const cube = {

@@ -894,6 +894,9 @@ the query's time zone, so its value would be converted twice. Cube converts a
 `time` dimension in `timeDimensions`, and also in `dimensions` unless
 [`CUBESQL_SQL_PUSH_DOWN`][ref-env-sql-push-down] is set to `false`.
 
+To read a column that already holds local time as stored, set
+[`local_time`][ref-local-time] on its dimension.
+
 ## `QUERY_CONTEXT`
 
 Use `QUERY_CONTEXT` in the `context` condition of a `case` measure to pick its
@@ -1118,3 +1121,4 @@ cube(`orders`, {
 [ref-context-compile]: /docs/data-modeling/access-control/context#using-compile_context
 [ref-recipe-incremental]: /recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-local-time]: /reference/data-modeling/dimensions#local_time

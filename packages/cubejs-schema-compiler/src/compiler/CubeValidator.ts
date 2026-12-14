@@ -33,6 +33,7 @@ export const nonStringFields = new Set([
   'readOnly',
   'prefix',
   'mask',
+  'localTime',
 ]);
 
 const identifierRegex = /^[_a-zA-Z][_a-zA-Z0-9]*$/;
@@ -359,6 +360,11 @@ const BaseDimensionWithoutSubQuery = {
   aliases: Joi.array().items(Joi.string()).description('Other names for this dimension'),
   type: Joi.any().valid('string', 'number', 'boolean', 'time', 'geo').required().description('Type of the dimension'),
   fieldType: Joi.any().valid('string').meta({ hidden: true }),
+  localTime: Joi.when('type', {
+    is: 'time',
+    then: Joi.boolean().strict(),
+    otherwise: Joi.forbidden()
+  }).description('Whether the column holds wall-clock local time, which Cube reads as is instead of converting it to the query time zone. See https://docs.cube.dev/reference/data-modeling/dimensions#local_time'),
   valuesAsSegments: Joi.boolean().strict().meta({ hidden: true }),
   primaryKey: Joi.boolean().strict().description('Whether this dimension uniquely identifies a row. Cube uses it to avoid counting measures twice across joins, and hides it unless public is set'),
   shown: Joi.boolean().strict().description(sameAsPublicDescription),
