@@ -323,13 +323,13 @@ export class BigqueryQuery extends BaseQuery {
           return f(
             isFromStartToEnd ?
               this.timeStampCast(this.paramAllocator.allocateParam(timeSeries[0][0])) :
-              `${this.boundParamInClientTz(d, d.dateFromParam())}`,
+              `${this.boundParamInClientTz(d, d.dateFrom(), d.dateFromParam())}`,
             isFromStartToEnd ?
               this.timeStampCast(this.paramAllocator.allocateParam(timeSeries[timeSeries.length - 1][1])) :
-              `${this.boundParamInClientTz(d, d.dateToParam())}`,
+              `${this.boundParamInClientTz(d, d.dateTo(), d.dateToParam())}`,
             `${fromRollup ? this.dimensionSql(d) : d.convertedToTz()}`,
-            `${this.boundParamInClientTz(d, d.dateFromParam())}`,
-            `${this.boundParamInClientTz(d, d.dateToParam())}`,
+            `${this.boundParamInClientTz(d, d.dateFrom(), d.dateFromParam())}`,
+            `${this.boundParamInClientTz(d, d.dateTo(), d.dateToParam())}`,
             isFromStartToEnd
           );
         }

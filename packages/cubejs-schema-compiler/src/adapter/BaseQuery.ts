@@ -2272,9 +2272,11 @@ export class BaseQuery {
     return this.convertTz(dateParam);
   }
 
-  // A local-time dimension's bounds are already in the query's time zone.
-  protected boundParamInClientTz(timeDimension: BaseTimeDimension, dateParam: string) {
-    return timeDimension.isLocalTime() ? dateParam : this.timeStampInClientTz(dateParam);
+  // A local-time dimension's bounds are already in the query's time zone, except partition placeholders.
+  protected boundParamInClientTz(timeDimension: BaseTimeDimension, bound: string, dateParam: string) {
+    return timeDimension.isLocalTime() && !timeDimension.isLocalTimeUtcBound(bound) ?
+      dateParam :
+      this.timeStampInClientTz(dateParam);
   }
 
   public granularityHierarchies() {
@@ -2500,13 +2502,13 @@ export class BaseQuery {
           return f(
             isFromStartToEnd ?
               this.dateTimeCast(this.paramAllocator.allocateParam(timeSeries[0][0])) :
-              `${this.boundParamInClientTz(d, d.dateFromParam())}`,
+              `${this.boundParamInClientTz(d, d.dateFrom(), d.dateFromParam())}`,
             isFromStartToEnd ?
               this.dateTimeCast(this.paramAllocator.allocateParam(timeSeries[timeSeries.length - 1][1])) :
-              `${this.boundParamInClientTz(d, d.dateToParam())}`,
+              `${this.boundParamInClientTz(d, d.dateTo(), d.dateToParam())}`,
             `${fromRollup ? this.dimensionSql(d) : d.convertedToTz()}`,
-            `${this.boundParamInClientTz(d, d.dateFromParam())}`,
-            `${this.boundParamInClientTz(d, d.dateToParam())}`,
+            `${this.boundParamInClientTz(d, d.dateFrom(), d.dateFromParam())}`,
+            `${this.boundParamInClientTz(d, d.dateTo(), d.dateToParam())}`,
             isFromStartToEnd
           );
         }
@@ -5014,7 +5016,8 @@ export class BaseQuery {
     );
     if (cubeNamesForTimeDimension.length === 1 && cubeNamesForTimeDimension[0] === cube) {
       const dimensionSql = this.dimensionSql(dimension);
-      return `select ${aggFunction}(${this.convertTz(dimensionSql)}) from ${this.cubeSql(cube)} ${this.asSyntaxTable} ${this.cubeAlias(cube)}`;
+      const value = dimension.isLocalTime() ? dimensionSql : this.convertTz(dimensionSql);
+      return `select ${aggFunction}(${value}) from ${this.cubeSql(cube)} ${this.asSyntaxTable} ${this.cubeAlias(cube)}`;
     }
 
     // Handle case that requires joins
@@ -5026,7 +5029,8 @@ export class BaseQuery {
     const dimensionSql = subQuery.dimensionSql(dimension);
     const fromClause = subQuery.query();
 
-    return `select ${aggFunction}(${subQuery.convertTz(dimensionSql)}) from ${fromClause}`;
+    const value = dimension.isLocalTime() ? dimensionSql : subQuery.convertTz(dimensionSql);
+    return `select ${aggFunction}(${value}) from ${fromClause}`;
   }
 
   public cubeCardinalityQueries() { // TODO collect sub queries

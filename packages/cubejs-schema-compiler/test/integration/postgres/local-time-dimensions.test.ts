@@ -1,3 +1,5 @@
+import { FROM_PARTITION_RANGE, TO_PARTITION_RANGE } from '@cubejs-backend/shared';
+import { PostgresQuery } from '../../../src/adapter/PostgresQuery';
 import { prepareYamlCompiler } from '../../unit/PrepareCompiler';
 import { dbRunner } from './PostgresDBRunner';
 
@@ -159,6 +161,38 @@ views:
     timeDimensions: [{ dimension: 'sales_pushed_down.sale_date', dateRange: ['2025-01-02', '2025-01-02'] }],
     timezone,
   }, [{ sales_pushed_down__total: '20' }], compilers));
+
+  // The orchestrator binds a partition's bounds converted to UTC, whatever the column holds.
+  it('builds a partition from its local day', async () => {
+    await compilers.compile();
+    const query = new PostgresQuery(compilers, {
+      measures: ['sales.total'],
+      timeDimensions: [{
+        dimension: 'sales.sale_date',
+        granularity: 'day',
+        dateRange: [FROM_PARTITION_RANGE, TO_PARTITION_RANGE],
+      }],
+      timezone,
+      preAggregationQuery: true,
+    });
+    const [sql, params] = query.buildSqlAndParams();
+    const partitionBounds: Record<string, string> = {
+      [FROM_PARTITION_RANGE]: '2025-01-02T08:00:00.000Z',
+      [TO_PARTITION_RANGE]: '2025-01-03T07:59:59.999Z',
+    };
+    const utcBounds = params.map((p: unknown) => (typeof p === 'string' && partitionBounds[p]) || p);
+
+    expect(await dbRunner.testQuery([sql, utcBounds])).toEqual([byDay[1]]);
+  });
+
+  it('reads the build range as stored', async () => {
+    await compilers.compile();
+    const query = new PostgresQuery(compilers, { measures: ['sales.total'], timezone });
+    const timeDimension = query.newTimeDimension({ dimension: 'sales.sale_date' });
+
+    expect(await dbRunner.testQuery([query.aggSelectForDimension('sales', timeDimension, 'min'), []]))
+      .toEqual([{ min: '2025-01-01T00:00:00.000Z' }]);
+  });
 
   it('does not shift a per-row local time again', async () => dbRunner.runQueryTest({
     measures: ['sales.total'],
