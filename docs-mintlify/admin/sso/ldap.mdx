@@ -19,9 +19,10 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 
 Connect Cube to your LDAP directory, such as Active Directory or OpenLDAP, so
 that people can connect BI tools with the username and password they already
-use at work. While LDAP is connected, Cube also takes each person's [user
-attributes][ref-user-attributes] from your directory, so [row-level
-security][ref-rls] follows what your directory says about them.
+use at work. While LDAP is connected, Cube takes each person's [user
+attributes][ref-user-attributes] only from your directory and ignores the values
+set on the user attributes page, so [row-level security][ref-rls] follows what
+your directory says about them.
 
 LDAP checks the people who connect to the [SQL API][ref-sql-api], the [DAX
 API][ref-dax-api], and the [MDX API][ref-mdx-api]:
@@ -32,9 +33,16 @@ API][ref-dax-api], and the [MDX API][ref-mdx-api]:
   [Kerberos][ref-kerberos] or [NTLM][ref-ntlm], Cube looks that name up in your
   directory.
 
-The first time someone connects with their directory password, Cube links them
-to the Cube user with their email, or creates one if there's none. People still
-sign in to Cube itself with the methods in [Authentication and
+The first time someone connects, Cube links them to a Cube user, and that link
+is what gives them user attributes from your directory:
+
+- With their directory password, Cube links the Cube user with their email, or
+  creates one if there's none.
+- With Kerberos or NTLM, Cube creates a Cube user only when none has their
+  email. It never links an existing one, so have people who already have a Cube
+  user connect once with their directory password.
+
+People still sign in to Cube itself with the methods in [Authentication and
 SSO][ref-sso].
 
 ## Prerequisites
@@ -45,6 +53,16 @@ SSO][ref-sso].
 - A directory account that Cube can use to search for users.
 
 ## Connect your directory
+
+<Warning>
+
+While LDAP is on, Cube ignores the values on the user attributes page in every
+query, including queries in Cube itself. Linked users get only the attributes
+you map, and other Cube users get none, such as people who have only signed in
+to Cube with SAML or a Cube password. Map every attribute your access policies
+read before you click **Apply**.
+
+</Warning>
 
 1. Go to **Admin → Settings**, find the **LDAP** section, and turn on **Enable
    LDAP integration**. The connection settings appear below the toggle.
@@ -89,7 +107,9 @@ SSO][ref-sso].
    the bind account. If the test fails, the error tells you whether the address
    isn't public, the server can't be reached, or the server refused the bind
    account.
-9. Click **Apply** at the top of the **LDAP** section.
+9. Map the user attributes your access policies read, as in [Take user
+   attributes from your directory](#take-user-attributes-from-your-directory),
+   then click **Apply** at the top of the **LDAP** section.
 
 <Frame>
   <img
@@ -109,7 +129,7 @@ SSO][ref-sso].
 | **Search base** | The distinguished name under which Cube searches for users, such as `ou=people,dc=example,dc=com` | — |
 | **User object class** | The object class of user entries | `person` |
 | **Login attribute** | The attribute that holds the username people enter in their BI tool | `userPrincipalName` |
-| **Id attribute** | The attribute that tells people apart. Cube links each Cube user to its value | `cn` |
+| **Id attribute** | The attribute that tells people apart when an entry has no `objectGUID` or `entryUUID`. Each value must be unique | `cn` |
 | **Email attribute** | The attribute that holds the person's email | `mail` |
 | **Name attribute** | The attribute that holds the name Cube shows for the person | `displayName` |
 | **Roles attribute** | The attribute that lists the person's groups. See [Limitations](#limitations) | `memberOf` |
@@ -129,18 +149,10 @@ mapping.
 - **Roles attribute** doesn't give anyone a Cube role, because the **LDAP**
   section has no way to map groups to roles. Assign roles to these users on the
   [Users][ref-manage-users] page, or use **Default role** for new users.
-- While LDAP is connected, Cube takes user attributes only from the attribute
-  mapping, for every query, including queries in Cube itself. It doesn't use the
-  values set on the [user attributes][ref-user-attributes] page. Cube users that
-  aren't linked to a directory entry get no user attributes, so people who have
-  only signed in to Cube with SAML or a password get none. A
-  [Kerberos][ref-kerberos] or [NTLM][ref-ntlm] connection doesn't link them:
-  have them connect once with their directory password. Map every attribute
-  your access policies read from the directory.
-- With **Use secure LDAP** on, an empty **Certificate authority** makes the
-  connection fail, even for a server whose certificate comes from a public
-  certificate authority. Paste that authority's root certificate in
-  **Certificate authority**.
+- An empty **Certificate authority** makes a secure connection fail, even for
+  a server whose certificate comes from a public certificate authority. Paste
+  that authority's root certificate in **Certificate authority**. Only **Don't
+  verify CA** avoids the failure, and it's meant for testing, as in step 5.
 - **Default role** applies only to people whose first connection sends a
   password. A user that Cube creates from a [Kerberos][ref-kerberos] or
   [NTLM][ref-ntlm] connection gets no role: assign one on the
