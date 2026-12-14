@@ -9,6 +9,7 @@ import {
   DriverInterface,
   IndexesSQL,
   isDownloadTableCSVData,
+  isDownloadTableMemoryData,
   QueuePriority,
   SaveCancelFn,
   StreamOptions,
@@ -133,7 +134,8 @@ export class PreAggregationLoader {
 
   private readonly externalRefresh: boolean;
 
-  private buildLanded: boolean = false;
+  /** Whether this build has recorded itself as running and its rows haven't landed yet */
+  protected buildRecorded: boolean = false;
 
   public constructor(
     private readonly driverFactory: DriverFactory,
@@ -427,8 +429,8 @@ export class PreAggregationLoader {
     contentVersion: string,
   ): Promise<LoadPreAggregationResult> {
     const builtTableName = versionEntryByContentVersion && this.targetTableName(versionEntryByContentVersion);
-    // As in `isPartitionExist`: the table exists from the moment its build starts
-    // and stays when the build fails, so a build record outranks it.
+    // As in `isPartitionExist`: a build that inserts its rows creates the table first,
+    // and leaves it behind when it fails, so a build record outranks it.
     if (builtTableName && !await this.preAggregations.getPreAggregationBuildStatus(builtTableName)) {
       return {
         targetTableName: builtTableName,
@@ -643,11 +645,6 @@ export class PreAggregationLoader {
 
     return cancelCombinator(
       async (saveCancelFn: SaveCancelFn) => {
-        await this.reportBuildStatus(targetTableName, {
-          status: 'building',
-          startedAt: new Date().getTime(),
-        });
-
         try {
           // Written by the build itself: queued callers share one build, each with its own table name.
           // A failed write fails the build, so the cleanup below runs for it too.
@@ -662,10 +659,9 @@ export class PreAggregationLoader {
             invalidationKeys
           );
         } catch (e: any) {
-          // Post-build cleanup runs after the rows have landed and can fail on
-          // its own. The partition is complete either way, so it keeps the
-          // outcome the strategy already reported.
-          if (!this.buildLanded) {
+          // Only a build that inserts its rows records itself. Post-build cleanup runs after the
+          // rows have landed and can fail on its own: the partition is complete either way.
+          if (this.buildRecorded) {
             await this.reportBuildStatus(targetTableName, {
               status: 'failure',
               error: (e.message || e).toString(),
@@ -699,12 +695,30 @@ export class PreAggregationLoader {
   }
 
   /**
+   * Records a build that creates its table and then inserts the rows into it: the table is
+   * listed, and can be queried, before all of its rows are there, and stays when the build
+   * fails or its process is killed. Any other build publishes its table only once it is
+   * complete (an import from files or a stream into Cube Store), so the table speaks for
+   * itself and nothing is recorded.
+   */
+  protected async reportInsertsStarted(targetTableName: string): Promise<void> {
+    await this.reportBuildStatus(targetTableName, {
+      status: 'building',
+      startedAt: new Date().getTime(),
+    });
+    this.buildRecorded = true;
+  }
+
+  /**
    * Marks the rows as landed in the partition table. From here on the table
    * speaks for itself, so the record that a build is in flight goes away and
    * nothing but a live build is left behind in the cache store.
    */
   protected async reportBuildLanded(targetTableName: string): Promise<void> {
-    this.buildLanded = true;
+    if (!this.buildRecorded) {
+      return;
+    }
+    this.buildRecorded = false;
 
     try {
       await this.preAggregations.removePreAggregationBuildStatus(targetTableName);
@@ -716,10 +730,10 @@ export class PreAggregationLoader {
   }
 
   /**
-   * Persists that a build is running or has failed, so the jobs API can tell an
-   * unfinished build from a versioned table that merely exists. Recorded for
-   * every build, not just for the ones a job started: the queue de-duplicates
-   * on the query key, so a job regularly ends up waiting on a build some other
+   * Persists that a build is running or has failed, so the jobs API and the refresh group
+   * check can tell an unfinished build from a versioned table that merely exists. Recorded
+   * for every build that inserts its rows, not just for the ones a job started: the queue
+   * de-duplicates on the query key, so a job regularly ends up waiting on a build some other
    * request enqueued.
    */
   private async reportBuildStatus(targetTableName: string, status: PreAggregationBuildStatus): Promise<void> {
@@ -788,7 +802,6 @@ export class PreAggregationLoader {
           throw error;
         });
 
-      await this.reportBuildLanded(targetTableName);
       await this.loadCache.fetchTables(this.preAggregation);
     } finally {
       // We must clean orphaned in any cases: success or exception
@@ -1159,6 +1172,9 @@ export class PreAggregationLoader {
     const table = this.targetTableName(newVersionEntry);
 
     this.logger('Uploading external pre-aggregation', queryOptions);
+    if (isDownloadTableMemoryData(tableData)) {
+      await this.reportInsertsStarted(table);
+    }
     await saveCancelFn(
       externalDriver.uploadTableWithIndexes(
         table,

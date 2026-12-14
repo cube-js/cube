@@ -933,8 +933,9 @@ export class PreAggregations {
 
       return results;
     };
-    // As the snapshot check falls back to: the newest table with no build record, as a table exists,
-    // with the group's values recorded, from the moment its build starts and stays if it fails
+    // The table `PreAggregationLoader.dryRunResult` picks as `latestBuilt`: the newest of the
+    // structure with no build record. A build that inserts its rows records itself, as its table
+    // is listed before the rows land, and stays when the build fails.
     const newestTables = await inBatches(partitions, async ({ structureVersion, versionEntries }) => {
       const entries = R.sortBy(
         entry => -entry.last_updated_at,
@@ -1354,8 +1355,8 @@ export class PreAggregations {
     // so this record is the durable source of truth here.
     const buildStatus = await this.getPreAggregationBuildStatus(table);
 
-    // A build record outranks the table: the table is there from the moment the
-    // build starts and is left behind when it fails or is killed.
+    // A build record outranks the table: a build that inserts its rows creates the table
+    // first, and leaves it behind when it fails or is killed. Other builds record nothing.
     let status: string;
     if (buildStatus?.status === 'failure') {
       status = `failure: ${buildStatus.error}`;

@@ -280,7 +280,9 @@ describe('pre-aggregation build jobs', () => {
         queryKey,
         'test-token',
       );
-      return status !== 'processing';
+      // A build that records nothing has no table until it's complete. The jobs API asks the
+      // queue first, so while it runs this is what's left to tell it apart
+      return status !== 'processing' && status !== 'missing_partition';
     });
 
     return status;
@@ -495,6 +497,28 @@ describe('pre-aggregation build jobs', () => {
     );
 
     expect(status).toEqual('done');
+  });
+
+  // Cube Store publishes a table imported from files only once the import succeeds, so the
+  // table speaks for itself and its build records nothing.
+  test('a build that imports files records nothing', async () => {
+    jest.spyOn(mockDriver, 'downloadTable').mockResolvedValue({ csvFile: ['s3://bucket/orders.csv.gz'] } as never);
+    const setBuildStatus = jest.spyOn(orchestrator.getPreAggregations(), 'setPreAggregationBuildStatus');
+
+    const [{ targetTableName, queryKey }] = await orchestrator.fetchQuery(jobQuery('file import job query'));
+
+    expect(await pollUntilSettled('file import job query', targetTableName, queryKey)).toEqual('done');
+    expect(setBuildStatus).not.toHaveBeenCalled();
+  });
+
+  test('a build that inserts rows records itself until they land', async () => {
+    externalMockDriver.importBehavior = 'hang';
+
+    const [{ targetTableName }] = await orchestrator.fetchQuery(jobQuery('insert job query'));
+    await externalMockDriver.importStarted;
+
+    expect(await orchestrator.getPreAggregations().getPreAggregationBuildStatus(targetTableName))
+      .toMatchObject({ status: 'building' });
   });
 
   describe('without force', () => {
