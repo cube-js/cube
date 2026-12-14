@@ -105,9 +105,9 @@ cube(`contacts`, {
 
 Use `FILTER_PARAMS` to put the [filter][ref-query-filter] values of a query into
 the cube's `sql`, so the database reads fewer rows: it can use an index, or skip
-the partitions or shards that your warehouse bills you for scanning. You can also
-use it to build [links][ref-links]. Keep it to these uses: other transformations
-built on it make the data model hard to maintain, so do them upstream.
+the partitions or shards that your warehouse bills you for scanning. Keep it to
+this use: other transformations built on it make the data model hard to
+maintain, so do them upstream.
 
 When the query doesn't filter the member, the binding renders as `1 = 1`. So put
 `FILTER_PARAMS` at the top level of `WHERE`. Under `NOT`, `1 = 1` makes the cube
@@ -152,7 +152,7 @@ the whole condition.
 
 ### Example with a string
 
-Pass the column as a string, and Cube compares it with the query's filter values:
+Pass the column as a string:
 
 <CodeGroup>
 
@@ -279,7 +279,9 @@ Each filter value reaches the function as a query parameter that holds a string,
 so convert it to the type you compare with, as `TIMESTAMP()` does here.
 
 A date range passes two values: the lower and the upper bound. A filter with more
-values, such as `equals` with a list, passes each value as its own argument.
+values, such as `equals` with a list, passes each value as its own argument. In
+JavaScript, collect them with a rest parameter, such as
+`` (...values) => `status IN (${values.join(', ')})` ``.
 
 The function gets the filter's values, not its operator. It renders the same
 condition for `inDateRange` and `notInDateRange`, or for `equals` and
@@ -394,8 +396,9 @@ every row.
 - When the cube's `sql` has a `time_shifts` binding for a member, filtering that
   member with anything other than a date range returns an error.
 - An interval shift on a dimension outside a calendar cube needs no
-  `time_shifts` binding. The plain binding renders there, with the interval
-  applied to the column.
+  `time_shifts` binding when the plain binding passes a column: Cube applies the
+  interval to the column. If the plain binding passes a function, a query with
+  an interval shift on that member returns an error, so pass a column.
 
 ## `FILTER_GROUP`
 
@@ -679,8 +682,6 @@ GROUP BY 1, 2
 
 ## `SQL_UTILS`
 
-`SQL_UTILS` holds helpers for the SQL of a cube or a member.
-
 ### `convertTz`
 
 Use `SQL_UTILS.convertTz()` to convert a timestamp column to the query's
@@ -935,7 +936,6 @@ cube(`orders`, {
 [ref-dynamic-jinja]: /docs/data-modeling/dynamic/jinja
 [ref-jinja-safe]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
 [ref-filter-boolean]: /reference/core-data-apis/rest-api/query-format#boolean-logical-operators
-[ref-links]: /reference/data-modeling/dimensions#links
 [ref-ref-segments]: /reference/data-modeling/segments
 [ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
 [ref-ref-time-shift]: /reference/data-modeling/measures#time_shift
