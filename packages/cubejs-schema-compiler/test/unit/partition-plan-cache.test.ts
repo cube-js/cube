@@ -76,3 +76,27 @@ test('CompilerCache retains only the last partition plan per identity across hun
     expect(await loader.partitionPreAggregations()).toBe(lastPlans[index]);
   }
 });
+
+test('A partition plan is expanded again when the invalidate key queries change', async () => {
+  const compiler = new CompilerCache({ maxQueryCacheSize: 100, maxQueryCacheAge: 60 });
+  const query = compiler.getQueryCache({ measures: ['Events.count'] });
+  const compilerCacheFn = <T>(key: string[], fn: () => T): T => query.cache(['expandPartitions', ...key], fn);
+  const range: QueryDateRange = ['2024-01-01T00:00:00.000', '2024-01-02T12:00:00.000'];
+  // The SQL of an `every` refresh key inlines the UTC offset, which a DST switch changes
+  const plan = async (invalidateKeySql: string) => {
+    const loader = new PreAggregationPartitionRangeLoader(
+      async () => null!, jest.fn(), null!, null!,
+      { ...preAggregation('America/Los_Angeles'), invalidateKeyQueries: [[invalidateKeySql, []]] },
+      [], null!,
+      { compilerCacheFn, maxPartitions: 10000, maxSourceRowLimit: 10000 },
+    );
+    jest.spyOn(loader, 'loadBuildRange').mockResolvedValue(range);
+    return loader.partitionPreAggregations();
+  };
+
+  await plan('SELECT FLOOR((-25200 + EXTRACT(EPOCH FROM NOW())) / 86400)');
+  const descriptions = await plan('SELECT FLOOR((-28800 + EXTRACT(EPOCH FROM NOW())) / 86400)');
+
+  expect(descriptions.map(d => d.invalidateKeyQueries[0][0]))
+    .toEqual(descriptions.map(() => 'SELECT FLOOR((-28800 + EXTRACT(EPOCH FROM NOW())) / 86400)'));
+});
