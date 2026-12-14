@@ -45,6 +45,8 @@ deployment switcher at the top of the sidebar instead. Admins also find
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc3e95cc-9366-4502-91e7-40d0f2221fb3/-/format/auto/-/quality/smart/get-started-dark.png" alt="Get started with Cube page with the Create deployment button" />
 </Frame>
 
+{/* TODO: screenshot — deployment switcher open at the top of the sidebar, with the Create new item */}
+
 Cube saves your progress after each step of the wizard. If you close it, the
 deployment stays a draft, and you can click it later to pick up where you left
 off:
@@ -139,8 +141,11 @@ fails. Click
 </Frame>
 
 The setup assistant is an AI feature and uses [AI tokens][ref-ai-tokens]. If
-your account doesn't include AI features, the wizard has no **Show chat** and no
-**Fix in chat**.
+AI features aren't turned on for your account, the wizard has no **Show chat**
+and no **Fix in chat**. They're on for accounts on the Free plan. On a paid
+plan, an admin turns them on with **Enable AI features** on the **AI features
+are not enabled** notice, such as the one in Analytics Chat; contract customers
+ask their Cube account team.
 
 ## Pick the tables for the data model
 
@@ -161,10 +166,11 @@ example to write the model yourself. The [onboarding
 chat](#watch-the-agent-build-the-model) still opens; click **Skip** in it to
 keep the deployment as it is.
 
-### Without AI
+### Build the first model without AI
 
-If your account doesn't include AI features, the **Generate data model** step
-lets you build the first model yourself, in five steps:
+If AI features aren't turned on for your account (see [Ask the setup
+assistant](#ask-the-setup-assistant)), the **Generate data model** step lets you
+build the first model yourself, in five steps:
 
 1. **Cubes:** check the tables to generate cubes from, up to 100.
 2. **Dimensions:** for each table, choose the columns to include, and set their
@@ -181,9 +187,9 @@ lets you build the first model yourself, in five steps:
 </Frame>
 
 After **Confirm & generate**, Cube deploys the generated model and opens the
-deployment when it's ready. To start over before that, click **Reset**. You can
-generate cubes for more tables later in the IDE (see [Generate data model
-files][ref-generate-files]).
+deployment when it's ready. To start over before that, click **Reset**. On
+Premium and above plans, you can generate cubes for more tables later in Visual
+Model (see [Generate data model files][ref-generate-files]).
 
 ## Watch the agent build the model
 
@@ -208,9 +214,9 @@ them, checks the model with test queries, and builds a few reports and a
 dashboard from it. If a step fails and the agent stops, click **Retry** to
 have it finish.
 
-Keep the page open until the agent is at work in the onboarding chat: it
-starts only from this page, after you answer or skip the question above. Then
-you can leave, and the agent keeps working. Admins can leave with
+The agent starts only while this page is open, after you answer or skip the
+question above. Keep the page open until the agent is at work in the onboarding
+chat; then you can leave, and it keeps working. Admins can leave with
 **Deployments** at the bottom of the page. Until the onboarding ends, opening
 the deployment brings you back to it.
 
