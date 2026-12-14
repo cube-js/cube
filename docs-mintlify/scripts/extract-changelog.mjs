@@ -11,6 +11,10 @@
 //   SRC_CHANGELOG=/path/to/platform-client/CHANGELOG.md node scripts/extract-changelog.mjs
 //   node scripts/extract-changelog.mjs /path/to/platform-client/CHANGELOG.md
 //
+// The leak check also reads the console server's public OpenAPI spec, the one
+// extract-api.mjs reads. It finds it next to the platform client package
+// (../console-server/open-api-spec-public-v3.1.yaml); set SRC_SPEC to override.
+//
 // Expected source format (Keep a Changelog, https://keepachangelog.com):
 //
 //   # Changelog
@@ -106,22 +110,36 @@ for (const r of releases) {
 // Names a Platform API reader can't use: server controller names, the console's
 // GraphQL API, feature flags. Fail closed so a leak in the source never ships.
 const INTERNAL_RE = [
-  [/\b\w+Controller\.(\w+|\*)/, 'a server controller name'],
-  [/GraphQL|\bmutation\b/i, 'the GraphQL API'],
-  [/`use(D3|[A-Z])\w*`\s+(tenant\s+)?flag|\bfeature flag\b/i, 'a feature flag'],
+  [/\b\w+Controller\b/, 'a server controller name'],
+  [/GraphQL|\bmutations?\b/i, 'the GraphQL API'],
+  [/`use(D3|[A-Z])\w*`\s+(tenant[- ](level[- ])?)?flags?\b|\bfeature[- ]flags?\b/i, 'a feature flag'],
   [/@OpenAPI\b/, 'a server decorator'],
 ];
 // operationIds are generator keys, not something a reader calls: entries name an
 // operation by its method and path. Every camelCase word is checked, in backticks
 // or not; one-word ids such as `status` are skipped, since they collide with field names.
+// The ids come from the unfiltered source spec, not api.yaml: the changelog is where
+// operations the reference leaves out (excluded, staff-only, preview) get named.
+// SRC_SPEC is the spec extract-api.mjs reads; by default, the console server's spec
+// next to the platform client package the changelog belongs to.
+const SPEC = path.resolve(
+  process.env.SRC_SPEC ||
+    path.join(path.dirname(SRC), '..', 'console-server', 'open-api-spec-public-v3.1.yaml')
+);
+if (!fs.existsSync(SPEC)) {
+  console.error(
+    `Aborting: source spec not found: ${SPEC}\n` +
+      'The leak check needs it. Set SRC_SPEC to the spec extract-api.mjs reads.'
+  );
+  process.exit(1);
+}
 const OPERATION_IDS = new Set(
-  [...fs.readFileSync(path.join(import.meta.dirname, '..', 'api-reference', 'api.yaml'), 'utf8')
-    .matchAll(/^\s*operationId:\s*(\w+)\s*$/gm)]
+  [...fs.readFileSync(SPEC, 'utf8').matchAll(/^\s*operationId:\s*["']?(?:\w+\.)?(\w+)["']?\s*$/gm)]
     .map((m) => m[1])
     .filter((id) => /[A-Z]/.test(id))
 );
 if (!OPERATION_IDS.size) {
-  console.error('Aborting: found no operationIds in api-reference/api.yaml, so the leak check would pass anything.');
+  console.error(`Aborting: found no operationIds in ${SPEC}, so the leak check would pass anything.`);
   process.exit(1);
 }
 const leaks = [];
@@ -163,6 +181,7 @@ const out =
   `---\n\n` +
   `{/* GENERATED FILE — do not edit by hand. */}\n` +
   `{/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}\n\n` +
+  `Each release of [\`@cube-dev/platform-client\`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.\n\n` +
   blocks.join('\n\n') +
   `\n`;
 

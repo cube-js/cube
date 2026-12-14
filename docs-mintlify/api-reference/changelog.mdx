@@ -7,20 +7,22 @@ rss: true
 {/* GENERATED FILE — do not edit by hand. */}
 {/* Run scripts/extract-changelog.mjs against the platform client CHANGELOG.md. */}
 
+Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
+
 <Update label="2026-12-12" description="v0.36.0" tags={["Added","Changed"]}>
   ### Added
 
-  - `POST /api/v1/deployments/{deploymentId}/workspace/bulk-share` shares up to 100 workbooks, reports and folders with the same users, groups and organization-wide level in one request. New schemas: `BulkShareWorkspaceObjectsInput`, `BulkShareWorkspaceObjectsInputOrganizationLevel`, `BulkShareWorkspaceObjectsPayload`, `WorkspaceShareGrantInput`, `WorkspaceShareGrantInputLevel`. It only adds access: nobody's access is lowered or removed. It answers `200` with each item's outcome in `shared` and `failed`, and answers `400` and shares nothing when:
+  - `POST /api/v1/deployments/{deploymentId}/workspace/bulk-share` shares up to 100 workbooks, reports and folders with the same users, groups and organization-wide level in one request. New schemas: `BulkShareWorkspaceObjectsInput`, `BulkShareWorkspaceObjectsInputOrganizationLevel`, `BulkShareWorkspaceObjectsPayload`, `WorkspaceShareGrantInput`, `WorkspaceShareGrantInputLevel`. The endpoint only adds access: nobody's access is lowered or removed. It answers `200` with each item's outcome in `shared` and `failed`, and answers `400` and shares nothing when:
     - the request has no grants and no `organizationLevel`;
     - a grant names neither or both of `userId` and `groupId`, or a grantee that doesn't exist;
     - a grant gives a system group more than `VIEW`;
     - the request would write more than 500 grants: items × grants, plus one per item for `organizationLevel`.
   - `ownerIds` on `GET /api/v1/deployments/{deploymentId}/workspace`: lists only the items these users own (folders they created, workbooks and reports they own), up to 100 ids. Repeat the parameter to pass several. `GET …/shared-workspace` accepts it, with the same cap, and ignores it.
-  - The Automations API is out of preview: 37 operations to create, run and monitor automations and to review the change requests they open. They live under `/api/v1/deployments/{deploymentId}/automations`, `…/automation-runs`, `…/automation-templates`, `…/automation-triggers`, `…/automation-capabilities` and `…/change-requests`, plus `/api/v1/automation-settings` and `/build/api/v1/deployments/{deploymentId}/change-requests`. See [List automations](/api-reference/automations/list-automations) to start. Automations are turned on per account; on an account without them, these operations answer `404`.
+  - The Automations API is out of preview: 37 operations to create, run and monitor automations and to review the change requests they open. They live under `/api/v1/deployments/{deploymentId}/automations`, `…/automation-runs`, `…/automation-templates`, `…/automation-triggers`, `…/automation-capabilities` and `…/change-requests`, plus `/api/v1/automation-settings` and `/build/api/v1/deployments/{deploymentId}/change-requests`. See [List automations](/api-reference/automations/list-automations) to start. Cube turns Automations on account by account; until it does, these operations answer `404` on that account.
 
   ### Changed
 
-  - On accounts that have moved from scheduled items to automations, scheduled tasks, scheduled notifications and report deliveries can no longer be created or edited. Create an [automation](/docs/explore-analyze/automations/create) instead. These operations answer `403` with the code `scheduled_sunset`: `POST /api/v1/deployments/{deploymentId}/scheduled-tasks`, `POST …/notifications`, `POST …/notifications/{id}/recipients`, `POST …/report-deliveries`, `PUT …/report-deliveries/{id}` and `POST …/report-deliveries/{id}/resume`.
+  - Cube is moving accounts from scheduled items to automations one at a time. On an account it has moved, scheduled tasks, scheduled notifications and report deliveries can no longer be created or edited: create an [automation](/docs/explore-analyze/automations/create) instead. These operations answer `403` with the code `scheduled_sunset`: `POST /api/v1/deployments/{deploymentId}/scheduled-tasks`, `POST …/notifications`, `POST …/notifications/{id}/recipients`, `POST …/report-deliveries`, `PUT …/report-deliveries/{id}` and `POST …/report-deliveries/{id}/resume`.
   - On those accounts, `PUT /api/v1/deployments/{deploymentId}/scheduled-tasks/{taskId}` and `PUT …/notifications/{id}` accept only `{"isEnabled": false}`, which pauses the item. Any other body answers `403`. A paused item can't be resumed. Running, pausing and deleting existing items still work.
 </Update>
 
@@ -298,7 +300,7 @@ rss: true
 
   ### Removed
 
-  - **BREAKING:** `Agent.integrations` is removed, with the `AgentIntegrationsDto`, `AgentIntegrationsJiraDto`, `JiraSite`, `JiraProject` and `JiraIssueType` schemas. They were deprecated in `0.12.0` and always returned `null`. Code that references them no longer compiles: remove the references. They were not marked `deprecated: true` in the OpenAPI spec during `0.12.0`.
+  - **BREAKING:** `Agent.integrations` is removed, with the `AgentIntegrationsDto`, `AgentIntegrationsJiraDto`, `JiraSite`, `JiraProject` and `JiraIssueType` schemas. They were deprecated in `0.12.0` and always returned `null`. Code that references them no longer compiles: remove the references.
 </Update>
 
 <Update label="2026-09-20" description="v0.12.0" tags={["Added","Changed","Deprecated"]}>
@@ -321,7 +323,7 @@ rss: true
 <Update label="2026-09-15" description="v0.11.0" tags={["Added"]}>
   ### Added
 
-  - `Folder` gained `user` — the folder's owner, resolved the same way workbook owners are; `null` on a folder shared from the main workspace, which stays masked. Fixes the embed workspace's Owner column always rendering a dash, including for a folder the caller just created.
+  - `Folder` gained `user` — the folder's owner, resolved the same way workbook owners are; `null` on a folder shared from the main workspace, which stays masked.
   - `GenerateSession` gained `branchName`, the deployment branch an embed session queries.
     - Omit it, or pass the production branch, for the production environment, which stays the default. Any other branch of the deployment points every Cube query of the embedded dashboards, Creator Mode workspace, chat and AI widgets at that branch's runtime (`<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1`). Content isn't branch-scoped: the same dashboards and workbooks render against the branch's data model.
     - The branch must be running when the session is generated. A name that isn't a branch of the deployment answers `404`, and a branch that isn't running answers `400`. A branch without a staging environment runs only while someone has it open in Cube, so enable a staging environment for a branch an embedded app should always reach.
@@ -373,7 +375,7 @@ rss: true
   ### Added
 
   - `User` (`GET /api/v1/users/me`) gained `userPolicies` — the caller's effective resource policies: direct grants, organization-wide grants and grants inherited from their groups. It lets an embedded Creator Mode session open a workbook that another embed user shared with it. New schemas: `Policy`, `PolicyResourceType`.
-  - Re-added `POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/ai-widget-thread` and its `UpdatePublishedAiWidgetThreadInput` schema (`widgetId`, `threadId`, optional `checksum`) — reverting the `0.4.0` removal. Regenerating an AI-analysis widget on a published dashboard persists the new thread id (+ checksum) back to the published config so an immediate reload shows the fresh result instead of the stale one. It stores only the thread id and checksum — never summary text.
+  - Re-added `POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/ai-widget-thread` and its `UpdatePublishedAiWidgetThreadInput` schema (`widgetId`, `threadId`, optional `checksum`) — reverting the `0.4.0` removal. Regenerating an AI-analysis widget on a published dashboard persists the new thread id (+ checksum) back to the published config so an immediate reload shows the fresh result instead of the stale one.
   - `PATCH /api/v1/users/me/settings` — merge a partial patch into your own settings; omitted fields are left as they are, and `sheets` merges field-by-field (an explicit `null` clears it). `UserSettingsInput` gained `sheets`. New schema: `SheetsUserSettingsInput` (`autoRunQueryOnChange`, `openExplorationFromSheet`, `revealSheetOnOpen`, `showAppliedFilters`, `suppressDuplicateValues`).
   - `POST /api/v1/deployments/{id}/token` now accepts an optional body to request a shorter token lifetime than the 24-hour default. New schema: `CreateDeploymentTokenInput` (`expiresIn`, 60–86400 seconds). Use it for tokens held outside a browser session (scripts, BI tools, scheduled jobs).
   - `AppTheme` / `AppThemeResponse` (`GET /api/v1/app-theme`, `GET /api/v1/app-config`) gained `palette` and `logoUrl` — the new theme model: base/accent color seeds, contrast level, a pastel toggle, surface mode, and per-semantic color overrides (danger/warning/success/note/code). New schemas: `AppThemePalette`, `AppThemePaletteSeed`, `AppThemePaletteThemes`, `AppThemeCodePalette`, `AppThemeSurfaceMode`.
