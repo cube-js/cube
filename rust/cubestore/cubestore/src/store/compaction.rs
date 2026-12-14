@@ -732,11 +732,8 @@ impl CompactionService for CompactionServiceImpl {
             ) as usize)
                 // Do not allow to much of new partitions to limit partition accuracy trade off
                 .min(max_new_partitions);
-            // Size the split by file size. By default this counts only the existing main table.
-            // When compaction_split_by_total_file_size_enabled is on, the pending chunks merged in
-            // this pass are added too, so a partition with a small (or empty) main table but large
-            // accumulated chunks splits by size in a single pass instead of under-splitting and
-            // re-splitting on the next round.
+            // Pending chunks count toward the size split on a first build or with
+            // compaction_split_by_total_file_size_enabled, so large chunks split in one pass.
             let new_partitions_count_by_file_size = {
                 let pending_file_size =
                     if first_build || self.config.compaction_split_by_total_file_size_enabled() {
