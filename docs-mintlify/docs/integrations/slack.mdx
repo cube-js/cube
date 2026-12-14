@@ -27,6 +27,8 @@ A Cube admin connects one Slack workspace to the Cube account:
 
 To change these later, click **Manage** on the **Slack** card.
 
+{/* TODO: screenshot — Admin → Integrations page with the Slack card and its Connect button */}
+
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/slack/slack-integration-configuration-light.png" alt="Slack integration page with the Connected workspace card and the Configuration panel, where you pick the deployment and the agent" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/slack/slack-integration-configuration-dark.png" alt="Slack integration page with the Connected workspace card and the Configuration panel, where you pick the deployment and the agent" />
@@ -34,19 +36,17 @@ To change these later, click **Manage** on the **Slack** card.
 
 ### Share a Slack workspace with other Cube accounts
 
+Each account connects the workspace from its own **Admin → Integrations**
+page, with its own deployment and agent. Each account's automations, dashboard
+deliveries and alerts post to Slack as usual.
+
 Only one Cube account answers direct messages to the Cube app in a Slack
 workspace, even when several accounts connect it. At first, it's the account
 that connected the workspace first. You can see on the **Connected workspace**
 card whether your account answers them. To move direct messages to your
-account, an admin clicks **Answer direct messages here** on the card. From then
-on, your account's agent answers them instead of the account that answered
-before.
+account, an admin clicks **Answer direct messages here** on the card.
 
 {/* TODO: screenshot — Connected workspace card in a workspace another Cube account answers, with Answer direct messages here and the Connected menu open on Disconnect */}
-
-Each account connects the workspace from its own **Admin → Integrations**
-page, with its own deployment and agent. Each account's automations, dashboard
-deliveries and alerts post to Slack as usual.
 
 ### Disconnect Slack
 
@@ -87,8 +87,8 @@ A private channel gets posts only while the app is a member, so invite it: type
 
 ## Ask the agent in Slack {#slack-agent}
 
-Anyone in your Slack workspace with a user in the Cube account that answers
-direct messages can ask the [agent][ref-analytics-chat] about your data (see
+Anyone in your Slack workspace whose Slack email belongs to a user in the Cube
+account that answers direct messages can ask the agent about your data (see
 [User matching](#user-matching)):
 
 1. Send a direct message to the Cube app.
@@ -118,9 +118,9 @@ The agent queries the data with the matched user's data access.
 
 ### Customize answers in Slack
 
-The agent knows when it's answering in Slack, so you can write
-[rules][ref-rules] for Slack alone. For example, this `always` rule leaves
-charts out of Slack answers unless the user asks for one:
+The agent knows when it's answering in Slack, so the text of a
+[rule][ref-rules] can tell it how to answer there. For example, this `always`
+rule leaves charts out of Slack answers unless the user asks for one:
 
 ```markdown agents/rules/slack-no-charts.md
 ---
