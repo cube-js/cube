@@ -409,7 +409,8 @@
                 "pages": [
                   "admin/deployment/oidc/aws",
                   "admin/deployment/oidc/gcp",
-                  "admin/deployment/oidc/azure"
+                  "admin/deployment/oidc/azure",
+                  "admin/deployment/oidc/per-user-tokens"
                 ]
               }
             ]
