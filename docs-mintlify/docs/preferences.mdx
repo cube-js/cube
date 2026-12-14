@@ -1,6 +1,6 @@
 ---
 title: Preferences
-description: Set your theme, language, time zone and notification emails, change your password, get a personal API token, and connect your own accounts to Cube.
+description: Set your theme, language, time zone and notification emails, change your password, get a personal Core Data API token, and connect your own accounts to Cube.
 ---
 
 The **Preferences** page holds the settings that apply only to you: how Cube
@@ -40,7 +40,7 @@ browser you use.
 | [**Language**](#language) | Sets the language of the Cube interface and of the emails Cube sends you | **English (US)** | Account |
 | [**Time zone**](#time-zone) | Runs your queries in this time zone, so dates like "today" match your local day | The account-wide time zone, or the deployment's default | Account |
 | [**Default deployment**](#default-deployment) | Opens this deployment when you go to Cube without one in the URL | **Account default** | Account |
-| **Expand sidebar on hover** | Slides the collapsed sidebar open while you hover over it. Off, the collapsed sidebar stays as icons | On | Browser |
+| **Expand sidebar on hover** | Slides the collapsed sidebar open while you hover over it. When it's off, the collapsed sidebar stays as icons | On | Browser |
 | **Use pointer cursors** | Shows a pointer cursor over buttons, links and other controls | On | Browser |
 | **Alternating row colors** | Shades every other row in data tables | Off | Account |
 | **New message scrolling** | In a chat, scrolls to each new message as it arrives | On | Browser |
@@ -271,13 +271,13 @@ once, and every tool that uses it loses access.
 On the **Connected accounts** page, you connect your own accounts in other
 services, so that Cube can act there as you. To open it, go to
 **Preferences** and select **Connected accounts** below **Preferences** in the
-settings sidebar on the left. The table says when each section appears:
+settings sidebar on the left. Each section appears only when it applies to you:
 
-| Section | What you connect | Guide |
-| --- | --- | --- |
-| **MCP connectors** | Your account in an external service, so the agent can call that MCP connector's tools on your behalf. Appears when your role can use the agent. On plans without MCP connectors, it offers an upgrade instead | [Connect your own account](/admin/ai/mcp-connectors#connect-your-own-account) |
-| **Google Sheets** | The Google account that Cube writes your Google Sheets deliveries as. Appears when [Google Sheets deliveries](/docs/explore-analyze/report-deliveries) are active for your account | [Connect a Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account) |
-| **OAuth** | Your account in a data source that uses per-user OAuth, so your queries run under your own identity. Appears when per-user OAuth is active for your account and your role has the **Issue OAuth tokens** permission | [Authorize the app](/admin/connect-to-data/oauth-authentication#authorize-the-app) |
+| Section | What you connect | Appears when | Guide |
+| --- | --- | --- | --- |
+| **MCP connectors** | Your account in an external service, so the agent can call that MCP connector's tools on your behalf | Your role can use the agent. On plans without MCP connectors, it offers an upgrade instead | [Connect your own account](/admin/ai/mcp-connectors#connect-your-own-account) |
+| **Google Sheets** | The Google account that Cube writes your Google Sheets deliveries as | [Google Sheets deliveries](/docs/explore-analyze/report-deliveries) are active for your account | [Connect a Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account) |
+| **OAuth** | Your account in a data source that uses per-user OAuth, so your queries run under your own identity | Per-user OAuth is active for your account and your role has the **Issue OAuth tokens** permission | [Authorize the app](/admin/connect-to-data/oauth-authentication#authorize-the-app) |
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5eeb46b4-1c41-4e23-9a51-945e06c821a8/-/format/auto/-/quality/smart/connected-accounts-light.png" alt="Connected accounts page, listed below Preferences in the settings sidebar, with the MCP connectors, Google Sheets and OAuth sections" />
