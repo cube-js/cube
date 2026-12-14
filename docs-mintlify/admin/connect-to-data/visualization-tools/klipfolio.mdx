@@ -22,8 +22,8 @@ two values from Cube: the endpoint and the API secret.
 
 PowerMetrics signs its own tokens with the value you enter as its **API key**.
 Cube trusts any token signed with that value, whatever security context the
-token carries, so PowerMetrics can query everything in your data model. Share it
-only with a PowerMetrics account you trust as much as your backend.
+token carries, so PowerMetrics can query everything in your data model. Share
+that value only with a PowerMetrics account you trust as much as your backend.
 
 </Warning>
 
@@ -99,10 +99,13 @@ for the formatting and certification options.
 PowerMetrics caches query results and the list of cubes and views for 24
 hours, so new data and data model changes don't show up until the cache
 clears. To clear it sooner, have your data pipeline send a `POST` request with
-no body to the webhook URL. Send it after each data load and each data model
-deploy. If you can't call the webhook, pick a shorter **Cache expiry** for the
-account connection, or choose **Clear cache** in its menu when you need fresh
-data.
+no body to the webhook URL. Send it once Cube serves the new data: after each
+data model deploy, and after each data load once the cubes'
+[`refresh_key`][ref-refresh-key] has picked up the load and their
+[pre-aggregations][ref-pre-aggs-refresh] have rebuilt. If PowerMetrics queries
+Cube earlier, it caches Cube's old result for another 24 hours. If you can't
+call the webhook, pick a shorter **Cache expiry** for the account connection,
+or choose **Clear cache** in its menu when you need fresh data.
 
 ## Limitations
 
@@ -113,9 +116,9 @@ data.
   sets [`CUBEJS_JWT_KEY`][ref-jwt-key] (or `key` in the [`jwt`][ref-jwt]
   option) to a public key, rejects tokens signed with the API secret. To accept
   PowerMetrics' tokens as well, verify tokens in a [custom
-  `check_auth`][ref-check-auth]. If `CUBEJS_JWT_KEY` holds a shared secret, Cube
-  verifies tokens with it instead of the API secret: enter that value as the
-  **API key**.
+  `check_auth`][ref-check-auth]. If `CUBEJS_JWT_KEY` or `key` holds a shared
+  secret, Cube verifies tokens with it instead of the API secret: enter that
+  value as the **API key**.
 - Cube checks [`CUBEJS_JWT_AUDIENCE`][ref-jwt-audience],
   [`CUBEJS_JWT_ISSUER`][ref-jwt-issuer], [`CUBEJS_JWT_SUBJECT`][ref-jwt-subject]
   and [`CUBEJS_JWT_ALGS`][ref-jwt-algs], or the matching keys of the
@@ -134,6 +137,8 @@ data.
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-base-path]: /reference/configuration/config#base_path
 [ref-views]: /docs/data-modeling/views
+[ref-refresh-key]: /reference/data-modeling/cube#refresh_key
+[ref-pre-aggs-refresh]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
 [ref-check-auth]: /embedding/authentication/jwt#verify-tokens-your-own-way
 [ref-jwt]: /reference/configuration/config#jwt
