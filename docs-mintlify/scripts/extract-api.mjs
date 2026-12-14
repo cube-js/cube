@@ -984,8 +984,9 @@ if (previewExcludedCount) {
 }
 
 // The tag's intro-table page: its LINK_SUMMARY_OVERRIDES entry, else its first
-// operation whose route Mintlify doesn't percent-encode (e.g. "/"): the link
-// resolves either way, but `%2F` should not land in the docs source.
+// operation whose route has no percent-encoding, which a summary character that
+// operationHref() doesn't fold or drop still produces. The link resolves either
+// way, but reads badly.
 function linkHrefForTag(tag) {
   if (LINK_SUMMARY_OVERRIDES[tag]) return operationHref(tag, LINK_SUMMARY_OVERRIDES[tag]);
   const hrefs = (summariesForTag[tag] || ['']).map((s) => operationHref(tag, s));

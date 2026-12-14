@@ -194,15 +194,20 @@ function referenceHref(method, mention) {
   if (!op.summary) return null;
   return operationHref(op.tags?.[0] || 'Other', op.summary);
 }
-const ENDPOINT_RE = /`(GET|POST|PUT|PATCH|DELETE) ([^`\s]+)`/g;
-// Bare methods listed before an endpoint share its path: "`GET`, `PUT` and `DELETE …/{id}`".
-const SHARED_RE =
-  /((?:`(?:GET|POST|PUT|PATCH|DELETE)`(?:,\s*|\s+and\s+|\s*\/\s*))+)(\[?`(?:GET|POST|PUT|PATCH|DELETE) ([^`\s]+)`)/g;
-// Split a line so the odd parts are its existing links, which stay as they are.
-const LINK_RE = /(\[[^\]]*\]\([^)]*\))/;
+// One left-to-right pass over a line, so the first mention wins whatever its form:
+// - bare methods listed before an endpoint share its path: "`GET`, `PUT` and `DELETE …/{id}`";
+// - an existing link stays as it is, and counts as the mention of its page;
+// - an endpoint mention.
+const METHOD = `(?:${METHODS.join('|').toUpperCase()})`;
+const TOKEN_RE = new RegExp(
+  String.raw`(?<methods>(?:\`${METHOD}\`(?:,\s*|\s+and\s+|\s*\/\s*))+)(?=\[?\`${METHOD} (?<shared>[^\`\s]+)\`)` +
+    String.raw`|(?<link>\[[^\]]*\]\((?<href>[^)#]*)[^)]*\))` +
+    String.raw`|\`(?<method>${METHOD}) (?<mention>[^\`\s]+)\``,
+  'g'
+);
 for (const r of releases) {
-  // Count the links the source already has as first mentions.
-  const linked = new Set(r.body.flatMap((l) => [...l.matchAll(/\]\((\/api-reference\/[^)#]+)\)/g)].map((m) => m[1])));
+  // The pages this release already links to, by its own links or ours, up to the current token.
+  const linked = new Set();
   let section = '';
   let fenced = false;
   r.body = r.body.map((l) => {
@@ -217,13 +222,15 @@ for (const r of releases) {
       linked.add(href);
       return `[${code}](${href})`;
     };
-    return l
-      .replace(SHARED_RE, (_, methods, tail, mention) =>
-        methods.replace(/`(\w+)`/g, (code, method) => link(code, method, mention)) + tail
-      )
-      .split(LINK_RE)
-      .map((part, i) => (i % 2 ? part : part.replace(ENDPOINT_RE, link)))
-      .join('');
+    return l.replace(TOKEN_RE, (token, ...args) => {
+      const g = args.at(-1);
+      if (g.link) {
+        if (g.href.startsWith('/api-reference/')) linked.add(g.href);
+        return token;
+      }
+      if (g.methods) return g.methods.replace(/`(\w+)`/g, (code, method) => link(code, method, g.shared));
+      return link(token, g.method, g.mention);
+    });
   });
 }
 

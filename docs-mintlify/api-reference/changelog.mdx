@@ -241,7 +241,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-10-05" description="v0.18.0" tags={["Changed"]}>
   ### Changed
 
-  - The report deliveries operations are now documented in the API reference: [`GET`](/api-reference/report-deliveries/list-report-deliveries) and [`POST /api/v1/deployments/{deploymentId}/report-deliveries`](/api-reference/report-deliveries/create-a-report-delivery), [`GET`](/api-reference/report-deliveries/get-a-report-delivery), [`PUT`](/api-reference/report-deliveries/update-a-report-delivery) and [`DELETE …/report-deliveries/{id}`](/api-reference/report-deliveries/delete-a-report-delivery), [`POST …/report-deliveries/{id}/pause`](/api-reference/report-deliveries/pause-a-report-delivery), [`POST …/report-deliveries/{id}/resume`](/api-reference/report-deliveries/resume-a-paused-report-delivery), and [`GET`](/api-reference/report-deliveries/list-runs-of-a-report-delivery) and [`POST …/report-deliveries/{id}/runs`](/api-reference/report-deliveries/run-a-report-delivery-now) (run history and run now). They shipped in the client in 0.17.0 without release notes and are unchanged.
+  - The report deliveries operations are now documented in the API reference: [`GET`](/api-reference/report-deliveries/list-report-deliveries) and [`POST /api/v1/deployments/{deploymentId}/report-deliveries`](/api-reference/report-deliveries/create-a-report-delivery), [`GET`](/api-reference/report-deliveries/get-a-report-delivery), [`PUT`](/api-reference/report-deliveries/update-a-report-delivery) and [`DELETE …/report-deliveries/{id}`](/api-reference/report-deliveries/delete-a-report-delivery), [`POST …/report-deliveries/{id}/pause`](/api-reference/report-deliveries/pause-a-report-delivery), [`POST …/report-deliveries/{id}/resume`](/api-reference/report-deliveries/resume-a-paused-report-delivery), and [`GET`](/api-reference/report-deliveries/list-runs-of-a-report-delivery) and [`POST …/report-deliveries/{id}/runs`](/api-reference/report-deliveries/run-a-report-delivery-now) (run history and run now). They shipped in the client in 0.17.0 without release notes and are unchanged. Report deliveries are in preview: reach out to the Cube support team to activate them for your account.
 </Update>
 
 <Update label="2026-10-04" description="v0.17.0" tags={["Added","Changed"]}>
@@ -393,7 +393,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   ### Deprecated
 
   - `AppTheme.light` / `AppTheme.dark` — use `palette` and `logoUrl` instead.
-  - `UserSettingsInput.lastSeenChangelogId` — ignored; the changelog now arrives in the notification inbox, which carries its own read state. Accepted for backward compatibility but never read or written.
+  - `UserSettingsInput.lastSeenChangelogId` — ignored; the changelog now arrives in the notification inbox, which carries its own read state.
 </Update>
 
 <Update label="2026-08-30" description="v0.5.0" tags={["Added"]}>
@@ -621,7 +621,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-06-10" description="v0.1.1" tags={["Added","Changed","Deprecated"]}>
   ### Added
 
-  - [`GET /api/v1/deployments/{deploymentId}/reports`](/api-reference/reports/list-reports) now supports cursor-based pagination via the `first` and `after` query parameters, and returns an `items` array alongside a `pageInfo` cursor block — matching the folders and other list endpoints. (Cursor pagination is not available when sorting by `lastViewedAt`.)
+  - [`GET /api/v1/deployments/{deploymentId}/reports`](/api-reference/reports/list-reports) now supports cursor-based pagination via the `first` and `after` query parameters, and returns an `items` array alongside a `pageInfo` cursor block. (Cursor pagination is not available when sorting by `lastViewedAt`.)
   - The reports list now accepts `name` as a `sortBy` value, in addition to `createdAt`, `updatedAt`, and `lastViewedAt`.
   - `NotificationRecipient` now includes an optional `username` field.
 
@@ -637,7 +637,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-06-07" description="v0.1.0" tags={["Added","Changed","Deprecated"]}>
   ### Added
 
-  - [`GET /api/v1/deployments/{deploymentId}/folders`](/api-reference/folders/list-folders) now supports cursor-based pagination via the `first` and `after` query parameters, and returns an `items` array alongside a `pageInfo` cursor block — matching the other list endpoints.
+  - [`GET /api/v1/deployments/{deploymentId}/folders`](/api-reference/folders/list-folders) now supports cursor-based pagination via the `first` and `after` query parameters, and returns an `items` array alongside a `pageInfo` cursor block.
 
   ### Changed
 
