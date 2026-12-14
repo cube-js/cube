@@ -4,8 +4,8 @@ description: Download a dashboard or a single chart as PNG, PDF or CSV, choose t
 ---
 
 You can download a published dashboard as a PNG or PDF file to share it outside
-Cube, or print it as an A4 document with every tab and every table row. A single
-chart downloads as CSV, PNG or PDF.
+Cube, or print it as an A4 document with every tab and every table row up to
+its row limit. A single chart downloads as CSV, PNG or PDF.
 
 ## Prerequisites
 
@@ -23,8 +23,8 @@ header. In a window narrower than 920 pixels, it is the **Download** item in the
 - **Layout**: **Snapshot** is the dashboard as on your screen: the open tab, the
   rows each table shows and the control widgets. A paged table is captured on
   its first page. **Print version**, for PDF only, is an A4 document with every
-  tab and every table row, with the control values stated instead of drawn (see
-  [Print a dashboard](#print-version)).
+  tab and every table row up to its row limit, with the control values stated
+  instead of drawn (see [Print a dashboard](#print-version)).
 - **Control values**: **Current**, **Default** or **Custom**, the values the
   dashboard's controls take in the file (see [Control values in a
   download](#control-values-in-a-download)). The row appears on a dashboard
@@ -35,14 +35,12 @@ header. In a window narrower than 920 pixels, it is the **Download** item in the
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/download-settings-v2-dark.png" alt="Download settings dialog with Format on PDF, Layout on Snapshot, and Control values on Current" />
 </Frame>
 
-Click **Download** to start. The dialog opens on **PDF**, **Snapshot** and
-**Current** every time. The file is named after the dashboard's title.
+Click **Download** to start. The file is named after the dashboard's title.
 
 {/* TODO: video — downloading a dashboard as PNG or PDF with Download settings, from the published page and the builder */}
 
 Cube renders the file on its servers, so a large dashboard can take a couple of
-minutes, and the print version of a long table up to ten minutes. A progress
-notice stays up until the file arrives.
+minutes, and the print version of a long table up to ten minutes.
 
 <iframe
   width="100%"
@@ -155,11 +153,13 @@ values.
 
 Pick **PDF** and **Print version** under **Layout** to download the dashboard as
 an A4 document rather than a picture of the screen. Use it to read every tab and
-every table row on paper. The print version lays the dashboard out again:
+every table row up to its row limit on paper. The print version lays the
+dashboard out again:
 
 - **Controls are stated, not drawn.** Page 1 opens with the dashboard's title
   and a line that states the control values and cross-filters the file was made
-  with, which the **Control values** row picks. Neither the control widgets nor
+  with, which the **Control values** row picks. A dashboard with no control
+  value and no cross-filter prints no such line. Neither the control widgets nor
   the [Dynamic controls][ref-dynamic-controls] widget prints.
 - **Every other widget prints at full page width,** one below another, in
   reading order: top to bottom, then left to right. That includes charts,
@@ -167,12 +167,12 @@ every table row on paper. The print version lays the dashboard out again:
   container][ref-layout]. A tabs container prints **every** tab, in tab order.
 - **Each tab opens with a heading** that names it, and a line with the values of
   the controls in that tab.
-- **A table prints every row** its query returned, up to its row limit, even if
-  you [paged past it][ref-table-pagination]. Its column headers repeat on each
-  page, and no row is split between two pages. A table with
-  [pivots][ref-table-pivots], [totals][ref-table-totals], subtotals or [row
-  grouping][ref-table-row-grouping] prints as the grid the dashboard shows, with
-  every row group expanded.
+- **A table prints the rows its query returned,** up to its row limit. Rows you
+  loaded by [paging past the limit][ref-table-pagination] aren't printed. Its
+  column headers repeat on each page, and no row is split between two pages. A
+  table with [pivots][ref-table-pivots], [totals][ref-table-totals], subtotals
+  or [row grouping][ref-table-row-grouping] prints as the grid the dashboard
+  shows, with every row group expanded.
 - **A chart, KPI, text or Analysis widget** that doesn't fit on the rest of a
   page starts on the next page.
 
@@ -217,8 +217,8 @@ pick **Print version** under **Layout**. Only tables, including a table inside a
 [layout container][ref-layout], have this option.
 
 The file is the same A4 document with that table alone: the dashboard's title,
-the line of control values, then every row of the table. A table in a tab prints
-under that tab's heading and the line of its controls. The table uses your
+the line of control values, then the table's rows up to its row limit. A table
+in a tab prints under that tab's heading and the line of its controls. The table uses your
 current control selections, and the file is named after the table's title.
 Automations and the API print the whole dashboard only.
 
