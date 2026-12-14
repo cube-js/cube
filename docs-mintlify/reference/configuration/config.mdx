@@ -1646,9 +1646,10 @@ module.exports = {
 ### `dev_server`
 
 Turns [development mode][ref-development-mode] on (`true`) or off (`false`) for this
-instance. Development mode switches off JWT verification on the REST (JSON) and GraphQL
-APIs and serves Playground with no authentication, so never set it to `true` where anyone
-else can reach the instance.
+instance. Development mode makes the REST (JSON) and GraphQL APIs accept requests with a
+missing or invalid token, unless a custom [`check_auth`](#check_auth) rejects them. It also
+serves Playground with no authentication, so never set it to `true` where anyone else can
+reach the instance.
 
 <CodeGroup>
 
