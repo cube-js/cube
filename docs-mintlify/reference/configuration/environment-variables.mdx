@@ -2319,7 +2319,8 @@ use are touched again before they expire.
 The number of pre-aggregation tables an instance remembers touching, so it
 doesn't write the same touch to the cache again within
 [`CUBEJS_TOUCH_PRE_AGG_CACHE_MAX_AGE`](#cubejs_touch_pre_agg_cache_max_age).
-The refresh worker's renewal of touches doesn't use this cache.
+On a refresh worker, count the tables it renews touches for too: the renewal
+writes each touch whatever this cache holds, and then records the table here.
 
 | Possible values | Default |
 | --------------- | ------- |
