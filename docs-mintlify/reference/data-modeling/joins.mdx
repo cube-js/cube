@@ -384,12 +384,13 @@ different rows.
   `CUBE` doesn't count as a cube name, so `{CUBE.b.name}` still reads `b`
   itself.
 - A [`FILTER_PARAMS`][ref-filter-params-join-alias] path with joins, such as
-  `FILTER_PARAMS.a.b.name`, binds filters on the copy of `b` on that path.
+  `FILTER_PARAMS.a.b.name`, binds only filters on the copy of `b` on that path,
+  which a query reaches through a view's `join_path`. To bind a filter on
+  `b.name` itself, use `FILTER_PARAMS.b.name`.
 - A reference that names a single cube, such as `{c.name}`, reads the cube
   itself, and so does a reference in which a cube isn't joined directly to the
   one before it.
-- A query names a member as `cube.member` or through join aliases. A query
-  member such as `a.b.c.name`, whose path goes through joins without an alias,
+- A query member such as `a.b.c.name`, whose path goes through joins without an alias,
   fails with an error that names the member to query instead. To query `c`
   through a given path, include it in a view with that `join_path`.
 - In a view's own `measures` and `dimensions`, reference included members as
@@ -398,24 +399,26 @@ different rows.
 - A `rollup` pre-aggregation of `a` that lists `b.name` also serves the copy of
   `b` on the path `a.b`, unless the query reads `b` itself too. A `rollup_join`
   or `rollup_lambda` serves only `b` itself.
-- Access policies don't reach these copies. A query that reads a cube with an
-  [access policy][ref-access-policies] through a view's join path of two or more
-  cubes, or through another cube's member, returns an empty result, as when an
-  access policy denies access.
+- Access policies don't reach these copies, so some queries on a cube whose
+  [access policy][ref-access-policies] filters rows or masks members return an
+  empty result, as when a policy denies access. That happens when the query
+  reads such a cube through a view's join path of two or more cubes, or through
+  the `sql` of another cube's member. The second case includes references that
+  name only that cube, such as `{customers.name}`.
 
 ## Limitations
 
-- Without aliases, a query joins each cube once. If member `sql` or the
+- By default, a query joins each cube once. If member `sql` or the
   `join_path` of a [view][ref-views] reaches the same cube through different
   join paths, e.g., `{b.c.name}` and `{d.c.name}` in members of `a`, all
   members of that cube read it through one of the paths, and some values are
-  wrong. To join the cube once per path, give the joins an
-  [`alias`](#alias), and reference the cube's members through it. For paths
-  in member `sql` or a view's `join_path`, you can [join a cube once per join
-  path](#joining-a-cube-once-per-join-path) instead.
+  wrong. Give the joins an [`alias`](#alias) and reference the cube's members
+  through it, or [join a cube once per join
+  path](#joining-a-cube-once-per-join-path).
 - [Pre-aggregations][ref-pre-aggregations] defined in a joined cube don't
-  serve queries that reach it through an alias or, with [join path
-  copies](#joining-a-cube-once-per-join-path), through a join path. A
+  serve queries that reach it through an alias or, with
+  [`CUBEJS_TESSERACT_JOIN_PATH_INSTANCES`][ref-env-join-path-instances] on,
+  through a join path. A
   `rollup_join` can't reference a member through an alias.
 
 [ref-ref-cubes]: /reference/data-modeling/cube
