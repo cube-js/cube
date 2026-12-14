@@ -36,6 +36,7 @@ pub struct State {
     compiler: Rc<RefCell<Compiler>>,
     join_tree_cache: JoinTreeCache,
     request_options: RequestOptions,
+    access_policy_security_context: Option<Rc<dyn SecurityContext>>,
 }
 
 impl State {
@@ -53,6 +54,7 @@ impl State {
         max_member_resolution_depth: Option<usize>,
         model_context: QueryModelContext,
         request_options: RequestOptions,
+        access_policy_security_context: Option<Rc<dyn SecurityContext>>,
     ) -> Result<Rc<Self>, CubeError> {
         let query_tools = QueryTools::try_new(
             cube_evaluator,
@@ -79,6 +81,7 @@ impl State {
             compiler,
             join_tree_cache: JoinTreeCache::default(),
             request_options,
+            access_policy_security_context,
         });
 
         result
@@ -109,6 +112,14 @@ impl State {
 
     pub fn request_options(&self) -> &RequestOptions {
         &self.request_options
+    }
+
+    /// The security context access policies are evaluated against.
+    pub fn access_policy_security_context(&self) -> Rc<dyn SecurityContext> {
+        match &self.access_policy_security_context {
+            Some(security_context) => security_context.clone(),
+            None => self.compiler.borrow().security_context().clone(),
+        }
     }
 
     fn compile_mask_filters(

@@ -227,6 +227,14 @@ impl BaseQueryOptions for MockBaseQueryOptions {
         Ok(self.security_context.clone())
     }
 
+    fn has_access_policy_security_context(&self) -> Result<bool, CubeError> {
+        Ok(false)
+    }
+
+    fn access_policy_security_context(&self) -> Result<Option<Rc<dyn SecurityContext>>, CubeError> {
+        Ok(None)
+    }
+
     fn has_join_hints(&self) -> Result<bool, CubeError> {
         Ok(self.join_hints.is_some())
     }

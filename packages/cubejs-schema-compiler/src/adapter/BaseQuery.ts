@@ -144,6 +144,8 @@ export type BaseQueryOptions = {
   maskedMembers?: MaskedMember[];
   /** The groups of the user the query runs for, set where access policies apply to it. */
   userGroups?: string[];
+  /** The security context access policies are evaluated against, as the API receives it. */
+  accessPolicySecurityContext?: unknown;
   /** The row filter of access policies. Tesseract applies the policies itself and ignores it. */
   rowLevelFilter?: any;
   memberToAlias?: Record<string, string>;
@@ -524,6 +526,7 @@ export class BaseQuery {
       joinHints: this.options.joinHints,
       maskedMembers: this.options.maskedMembers,
       userGroups: this.options.userGroups,
+      accessPolicySecurityContext: this.options.accessPolicySecurityContext,
     });
     this.from = this.options.from;
     this.multiStageQuery = this.options.multiStageQuery;
@@ -1243,6 +1246,7 @@ export class BaseQuery {
       convertTzForRawTimeDimension: !!this.options.convertTzForRawTimeDimension,
       maskedMembers: this.options.maskedMembers,
       userGroups: this.options.userGroups,
+      accessPolicySecurityContext: this.options.accessPolicySecurityContext,
       memberToAlias: this.options.memberToAlias,
       subqueryJoins: this.options.subqueryJoins,
       dataSource: this.options.dataSource ?? null,
@@ -1315,6 +1319,7 @@ export class BaseQuery {
       // must see the same masked members as the SQL build.
       maskedMembers: this.options.maskedMembers,
       userGroups: this.options.userGroups,
+      accessPolicySecurityContext: this.options.accessPolicySecurityContext,
       subqueryJoins: this.options.subqueryJoins,
       dataSource: this.options.dataSource ?? null,
     };

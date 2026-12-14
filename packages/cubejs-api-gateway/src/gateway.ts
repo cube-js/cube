@@ -2408,6 +2408,8 @@ class ApiGateway {
       contextSymbols: {
         securityContext: this.securityContextExtractor(context),
       },
+      // Access policies are evaluated against the security context as received, not the extracted one
+      ...(query.userGroups ? { accessPolicySecurityContext: context.securityContext } : {}),
       requestId: context.requestId
     };
   }

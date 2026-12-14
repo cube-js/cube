@@ -78,6 +78,7 @@ impl<IT: InnerTypes> BaseQuery<IT> {
                 options.static_data().disable_external_pre_aggregations,
             ),
             RequestOptions::from_static_data(options.static_data()),
+            options.access_policy_security_context()?,
         )?;
 
         let request = QueryPropertiesCompiler::new(query_tools.clone()).build(options)?;
