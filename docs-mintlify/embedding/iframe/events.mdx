@@ -480,17 +480,18 @@ Push a filter into a published dashboard. Dashboards in Creator Mode ignore it.
 The `filterUrlParameter` is the same `f_<semantic_view>.<dimension>=<JSON>` form
 used to
 [pre-set filters via URL](/embedding/iframe/dashboards#pre-set-dashboard-filters-via-url),
-so you can capture a viewer's filters and restore them later.
+so you can apply filters from your own app's controls, or restore filters your
+app saved.
 
 Each action replaces all filter parameters in the embed URL with the ones it
 sends. On a dashboard, a control whose filter a later action leaves out keeps
 its current value; to clear a control, send its filter with `{"value":[]}`.
 
-The same action filters an [app][ref-apps]. Cube applies the filters to every
-report that the app reads, and a report that cannot take a filter fails to
-load. Unlike a dashboard, an app keeps only the filters from the latest action,
-so a filter that the action leaves out is removed. Send an empty
-`filterUrlParameter` to remove them all.
+The same action filters an [app][ref-apps] embedded as a dashboard. Cube applies
+the filters to every report that the app reads, and a report that cannot take a
+filter fails to load. Unlike other dashboards, an app keeps only the filters
+from the latest action, so a filter that the action leaves out is removed. Send
+an empty `filterUrlParameter` to remove them all.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -561,8 +562,7 @@ Listen for `cube:event:session-expiring` and `cube:event:session-expired`, get
 a new session ID from your backend, and send it with
 [`cube:action:set-session`](#cube-action-set-session). Your backend calls
 [Generate Session](/reference/embed-apis/generate-session), which needs an API
-key that must never reach the browser. Generate a new session ID for every
-renewal: each one works once.
+key that must never reach the browser.
 
 ```js
 const CUBE_ORIGIN = "https://your-account.cubecloud.dev";
