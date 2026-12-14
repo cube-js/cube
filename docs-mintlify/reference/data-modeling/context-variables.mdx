@@ -391,11 +391,11 @@ it by both columns with the same logic. A filter on a view member that resolves 
 reaches the same binding.
 
 Each step after the cube names a join of the cube before it: by its alias when
-it has one, otherwise by the joined cube's name. Otherwise, the query fails with an error that names the step. Start the path at
-the cube that declares the join, not at the alias. `FILTER_PARAMS.opened_on.date`
-matches no filter and always renders as `1 = 1`. A longer path that starts at
-the alias, such as `FILTER_PARAMS.opened_on.<join>.date`, fails with an error
-that names the alias.
+it has one, otherwise by the joined cube's name. When a step names no join of
+the cube before it, the query fails with an error that names the step.
+`FILTER_PARAMS.opened_on.date` starts at the alias, so it matches no filter and
+always renders as `1 = 1`. A longer path that starts at the alias, such as
+`FILTER_PARAMS.opened_on.<join>.date`, fails with an error that names the alias.
 
 ### Example with a segment
 
