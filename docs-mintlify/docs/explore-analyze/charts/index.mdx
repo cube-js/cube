@@ -128,7 +128,7 @@ When no chart type draws what you need, you have two options:
 
 ## Clicking a value
 
-Click a value in a chart to open a menu where you can drill down into it, copy it, filter the dashboard by it or comment on it. It's the same menu as a measure cell in a [table](/docs/explore-analyze/charts/chart-types/table#cell-menu). You can click a bar, a line or area point, a pie slice, a scatter point, a heatmap cell, a funnel stage, a box, a Sankey ribbon, a map marker, or the value of a KPI chart's **Number** or **Sparkline** block. The menu opens in workbooks and on dashboards: in the dashboard builder, on published dashboards and on embedded ones.
+Click a value in a chart to open a menu where you can drill down into it, copy it, filter the dashboard by it or comment on it. It's the same menu as a measure cell in a [table](/docs/explore-analyze/charts/chart-types/table#cell-menu). You can click a bar, a line or area point, a pie slice, a scatter point, a heatmap cell, a funnel stage, a box, a Sankey ribbon, a map marker or a region of a region map, or the value of a KPI chart's **Number** or **Sparkline** block. The menu opens in workbooks and on dashboards: in the dashboard builder, on published dashboards and on embedded ones.
 
 {/* TODO: video — clicking a chart value opens the value menu, then Drill down (GTM-334) */}
 
@@ -160,7 +160,7 @@ Each item appears only where it applies. Some values get a shorter menu:
 - A region of a region map offers the drill-through, comment and cross-filter items only, with no title and no **Copy value**.
 - A KPI value opens no menu while you edit a dashboard.
 
-Dragging across a chart's axis [selects a range](/docs/explore-analyze/dashboards/cross-filtering#selecting-a-range), and the menu then has one item, **Filter dashboard by these points**. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click [adds a value](/docs/explore-analyze/dashboards/cross-filtering#adding-and-removing-values) to the chart's cross-filter without opening the menu.
+Dragging across the plot of a chart whose horizontal axis is a date or a number [selects a range](/docs/explore-analyze/dashboards/cross-filtering#selecting-a-range), and the menu then has one item, **Filter dashboard by these points** (**Filter tab by these points** on a chart in a tab). Once a chart's cross-filter holds values rather than a dragged range, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click [adds a value](/docs/explore-analyze/dashboards/cross-filtering#adding-and-removing-values) to it without opening the menu.
 
 An item that can't run on the value you clicked, such as **Filter dashboard by this point** on an empty value, is greyed out, with the reason under its label.
 
