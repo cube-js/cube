@@ -60,6 +60,22 @@ cubes:
             type: sum
             sql: amount
 
+    - name: sales_callback
+      sql: "SELECT * FROM local_time_sales WHERE {FILTER_PARAMS:sales_callback.sold_at:sold_at >= %0 AND sold_at <= %1}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: sold_at
+            type: time
+            sql: sold_at
+            local_time: true
+      measures:
+          - name: total
+            type: sum
+            sql: amount
+
 views:
     - name: sales_view
       cubes:

@@ -6208,7 +6208,11 @@ export class BaseQuery {
     // eslint-disable-next-line prefer-spread
     return filterParamArg.__column().apply(
       null,
-      filterParams.map(allocateParam),
+      filterParams.map((param: unknown) => (
+        filter.isLocalTimeUtcBound?.(param) ?
+          filter.query.timeStampInClientTz(filter.query.timeStampCast(allocateParam(param))) :
+          allocateParam(param)
+      )),
     );
   }
 

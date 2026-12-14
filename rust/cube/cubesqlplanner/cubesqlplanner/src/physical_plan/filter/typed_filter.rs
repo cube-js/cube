@@ -174,8 +174,12 @@ impl TypedFilter {
                 // filter still reaches the query on its own; only its restatement
                 // inside this SQL is dropped, which is narrower than binding a
                 // bound the filter never gave.
-                let Some(values) =
-                    self.filter_param_values(query_tools, plan_templates, use_db_time_zone)?
+                let Some(values) = self.filter_param_values(
+                    query_tools,
+                    plan_templates,
+                    use_db_time_zone,
+                    local_time,
+                )?
                 else {
                     return plan_templates.always_true();
                 };
@@ -199,8 +203,12 @@ impl TypedFilter {
             FilterParamsColumn::Callback(callback) => {
                 // A callback column is opaque SQL produced by user code, so a
                 // time shift can't be wrapped around it; it is rendered as-is.
-                let Some(args) =
-                    self.filter_param_values(query_tools, plan_templates, use_db_time_zone)?
+                let Some(args) = self.filter_param_values(
+                    query_tools,
+                    plan_templates,
+                    use_db_time_zone,
+                    local_time,
+                )?
                 else {
                     return plan_templates.always_true();
                 };
@@ -218,6 +226,7 @@ impl TypedFilter {
         query_tools: &Rc<QueryTools>,
         plan_templates: &PlanSqlTemplates,
         use_db_time_zone: bool,
+        local_time: bool,
     ) -> Result<Option<Vec<String>>, CubeError> {
         let ctx = FilterSqlContext::new(
             "",
@@ -225,7 +234,8 @@ impl TypedFilter {
             plan_templates,
             use_db_time_zone,
             self.use_raw_values(),
-        );
+        )
+        .with_member_local_time(local_time);
         let args = match self.operation() {
             FilterOp::DateRange(_) | FilterOp::DateSingle(_) => {
                 let from = self

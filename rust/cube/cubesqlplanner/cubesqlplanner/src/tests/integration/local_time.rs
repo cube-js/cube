@@ -321,36 +321,39 @@ async fn test_local_time_partition_build_takes_its_local_day() {
 }
 
 // A `FILTER_PARAMS` binding inside the cube's SQL takes the same local day.
+// Both the column form and the compiled form of the binding.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_local_time_partition_build_through_filter_params() {
     let ctx = create_context();
-    let query = indoc! {r#"
-        measures:
-          - sales_pushed_down.total
-        time_dimensions:
-          - dimension: sales_pushed_down.sale_date
-            granularity: day
-            dateRange:
-              - "__FROM_PARTITION_RANGE"
-              - "__TO_PARTITION_RANGE"
-        timezone: "America/Los_Angeles"
-        pre_aggregation_query: true
-    "#};
+    for (member, day) in [
+        ("sales_pushed_down.sale_date", "2025-01-02 00:00:00+00"),
+        ("sales_callback.sold_at", "2025-01-02 00:00:00"),
+    ] {
+        let cube = member.split('.').next().unwrap();
+        let query = formatdoc! {r#"
+            measures:
+              - {cube}.total
+            time_dimensions:
+              - dimension: {member}
+                granularity: day
+                dateRange:
+                  - "__FROM_PARTITION_RANGE"
+                  - "__TO_PARTITION_RANGE"
+            timezone: "America/Los_Angeles"
+            pre_aggregation_query: true
+        "#};
 
-    let partition = ctx
-        .try_execute_pg_partition(
-            query,
-            SEED,
-            ("2025-01-02T08:00:00.000Z", "2025-01-03T07:59:59.999Z"),
-        )
-        .await;
+        let partition = ctx
+            .try_execute_pg_partition(
+                &query,
+                SEED,
+                ("2025-01-02T08:00:00.000Z", "2025-01-03T07:59:59.999Z"),
+            )
+            .await;
 
-    if let Some(result) = partition {
-        assert_eq!(
-            rows(&result),
-            vec![vec!["2025-01-02 00:00:00+00", "20"]],
-            "got: {result}"
-        );
+        if let Some(result) = partition {
+            assert_eq!(rows(&result), vec![vec![day, "20"]], "{member}: {result}");
+        }
     }
 }
 
