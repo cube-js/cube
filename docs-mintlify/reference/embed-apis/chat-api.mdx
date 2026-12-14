@@ -211,7 +211,7 @@ The token's payload carries these claims:
   the user belongs to. Without it, the user belongs to the default embed
   tenant. Cube accepts any string or number and creates the embed tenant the
   first time it sees the name. To reach that embed tenant through Generate
-  Session or the Embed Tenant Admin API too, give the claim a valid embed tenant
+  Session or the [Embed Tenants API](/api-reference/embed-tenants/list-embed-tenants) too, give the claim a valid embed tenant
   name: 2 to 36 lowercase letters, digits or hyphens, starting with a letter and
   not ending with a hyphen.
 
@@ -375,7 +375,8 @@ sessionSettings: {
 Set `sessionSettings.timezone` to the user's IANA time zone, such as
 `America/New_York`, so the agent's queries bucket time the way the user
 expects. Cube never infers it from `securityContext` or `userAttributes`.
-Without a usable value, `timezone` in `sessionSettings.settings` applies.
+Without a usable value, `timezone` in `sessionSettings.settings` applies,
+whether user time zones are on or off.
 Without either, queries run in the account-wide time zone while
 [user time zones](/admin/time-zones#turn-it-on) are on, and in the deployment's
 default time zone while they're off.

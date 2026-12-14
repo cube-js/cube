@@ -32,7 +32,9 @@ Call [Generate an embed session][ref-api-generate-session] from your server with
 `deploymentId` and the user's `externalId`, a stable ID of the user in your application.
 The first session for an `externalId` creates an embed user, and later sessions update
 it. To embed content with an existing Cube user's own groups, attributes and permissions
-instead, pass their username as `internalId`.
+instead, pass their username as `internalId`. The request then fails with `400` if it
+also passes `groups`, `tenantGroups`, `tenantGroupDefinitions`, `userAttributes`,
+`securityContext`, `userProfile` or `embedTenantProfile`.
 
 This call creates a session for an external user, with one group and one attribute:
 
@@ -168,7 +170,7 @@ The switches are signed into the session token, so a viewer can't turn one back 
 
 | Property | Type | Required | Notes |
 |----------|------|----------|-------|
-| `allowAi` | boolean | No | Master switch over every AI surface in the embed: the dashboard agent, the workbook chat, the Analysis widgets, and the standalone [embedded chat][ref-analytics-chat]. Omit to inherit the account-wide setting (allowed by default). Unlike the `show*` keys it is enforced server-side — a session with `false` cannot obtain credentials for the agent at all, so no request made with it can consume AI tokens — and it outranks them: `false` here disables a surface whose own `show*` key is `true`. It does not change roles or permissions for non-AI API calls. |
+| `allowAi` | boolean | No | Master switch over every AI surface in the embed: the dashboard agent, the workbook chat, the Analysis widgets, and the standalone [embedded chat][ref-analytics-chat]. Omit to inherit the account-wide setting (allowed by default). Unlike the `show*` keys it is enforced server-side — a session with `false` cannot obtain credentials for the agent at all, so no request made with it can consume AI tokens — and it outranks them: `false` here disables a surface whose own `show*` key is `true`. It does not change roles or permissions for non-AI API calls. With `false`, viewers can still download a chart's CSV, but not its PNG or PDF. |
 | `showDashboardChat` | boolean | No | The AI chat (agent panel and launcher bubble) on embedded published dashboards. Omit to inherit the account-wide **Show AI chat on embedded dashboards** toggle (**Embed → Settings**; shown by default). Does not affect the standalone [embedded chat][ref-analytics-chat] surface. |
 | `showWorkbookChat` | boolean | No | The [Creator Mode][ref-creator-mode] workbook's AI entry points: the chat side panel and its toggle, the launchpad's **Ask Cube Agent** button, and **Fix in chat** on a failed report. Omit to inherit the account-wide toggle (shown by default). |
 | `showAiWidgets` | boolean | No | Running and refreshing Analysis widgets: the **Analysis** entry in the dashboard builder's **Other** menu, a widget's prompt box with its **Run** button, and **Refresh** on its freshness leaf. An analysis that has already run still renders, so a published dashboard keeps its content — it just can't be re-run. Omit to inherit the account-wide toggle (enabled by default). |
@@ -181,16 +183,17 @@ The switches are signed into the session token, so a viewer can't turn one back 
 | `timezone` | string | No | IANA time zone that every embed opened with this session runs its queries in (e.g. `America/New_York`). Below a runtime [`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone) message and the per-iframe `?timezone=` parameter, and above the [embed default](/embedding/iframe/time-zones#account-wide-default) — and above a zone a dashboard's author pinned, so every dashboard this session opens is bucketed in it. Applies only while user time zones are turned on (see [Time zones](/admin/time-zones#turn-it-on)); a bare UTC offset or an unknown name falls through rather than failing the session. See [Time zones](/embedding/iframe/time-zones). |
 
 <Info>
-Chrome that belongs to a placement rather than to a viewer — the dashboard
-header and its controls, the workbook back button, chart export — is set with URL
-parameters on the iframe `src` instead, and is not accepted in this `settings`
+Controls that belong to a placement rather than to a viewer — the dashboard
+header and its controls, the workbook back button, chart export — are set with URL
+parameters on the iframe `src` instead, and aren't accepted in this `settings`
 object. [Show and hide features](/embedding/iframe/feature-visibility) covers
 both layers together and the rule for choosing between them.
 </Info>
 
 The [Chat API](/reference/embed-apis/chat-api) accepts the same object as
-`sessionSettings.settings` and acts only on its `timezone` and `allowAi`. See
-[Time zone](/reference/embed-apis/chat-api#time-zone) and
+`sessionSettings.settings`. With an API key it acts only on `allowAi` and `timezone`,
+and with a Cube token only on `timezone`. There, `timezone` applies whether user time
+zones are on or off. See [Time zone](/reference/embed-apis/chat-api#time-zone) and
 [AI access](/reference/embed-apis/chat-api#ai-access).
 
 ## Branch selection
@@ -289,7 +292,7 @@ A user can belong to two kinds of groups, which do different jobs:
   **sharing content in Creator Mode**: a creator can share a workbook, dashboard or
   folder with one, so `tenantGroups` requires `creatorMode: true`. Create them in the same request with `tenantGroupDefinitions` (see
   [Create embed tenant groups](#creator-mode-bootstrapping-groups-and-user-attributes)),
-  or with the [embed tenant API](#embed-tenant-admin-api). In the security context they appear as
+  or with the [Embed Tenants API][ref-api-embed-tenants]. In the security context they appear as
   `system:tenant:{embedTenantName}:group:{groupName}`, so they never clash with an
   account-wide group of the same name.
 
