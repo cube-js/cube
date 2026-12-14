@@ -1178,6 +1178,8 @@ export class PreAggregations {
     if (this.preAggregationMatch === undefined) {
       if (this.query.useNativeSqlPlanner && this.query.canUseNativeSqlPlannerPreAggregation) {
         this.preAggregationMatch = this.query.findPreAggregationForQueryRust() ?? null;
+      } else if (this.query.readsFilteredSubQueryDimension()) {
+        this.preAggregationMatch = null;
       } else {
         this.preAggregationMatch =
           this

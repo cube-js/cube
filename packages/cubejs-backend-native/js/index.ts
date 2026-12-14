@@ -642,6 +642,7 @@ export type NativeQueryOptions = {
   preAggregationId?: string | null;
   convertTzForRawTimeDimension?: boolean;
   maskedMembers?: unknown[];
+  subQueryFilters?: unknown[];
   memberToAlias?: Record<string, string>;
   /** The data source whose dialect builds the query: its compiled templates are cached under it. `null` doesn't cache. */
   dataSource?: string | null;

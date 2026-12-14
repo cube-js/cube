@@ -142,6 +142,8 @@ export type BaseQueryOptions = {
   totalQuery?: boolean;
   contextSymbols?: Record<string, any>;
   maskedMembers?: MaskedMember[];
+  /** Filters the sub-queries of `sub_query` dimensions always apply, set by access policies */
+  subQueryFilters?: { dimension: string; filter: any }[];
   memberToAlias?: Record<string, string>;
   joinHints?: (string | string[])[];
   /** Planned for the same options without the dialect, see `plan()` */
@@ -515,6 +517,7 @@ export class BaseQuery {
       subqueryJoins: this.options.subqueryJoins,
       joinHints: this.options.joinHints,
       maskedMembers: this.options.maskedMembers,
+      subQueryFilters: this.options.subQueryFilters,
     });
     this.from = this.options.from;
     this.multiStageQuery = this.options.multiStageQuery;
@@ -1233,6 +1236,7 @@ export class BaseQuery {
       disableExternalPreAggregations: !!this.options.disableExternalPreAggregations,
       convertTzForRawTimeDimension: !!this.options.convertTzForRawTimeDimension,
       maskedMembers: this.options.maskedMembers,
+      subQueryFilters: this.options.subQueryFilters,
       memberToAlias: this.options.memberToAlias,
       subqueryJoins: this.options.subqueryJoins,
       dataSource: this.options.dataSource ?? null,
@@ -1304,6 +1308,8 @@ export class BaseQuery {
       // A mask the pre-aggregation can't render rules it out, so the match
       // must see the same masked members as the SQL build.
       maskedMembers: this.options.maskedMembers,
+      // A rollup can't serve a sub-query dimension that has to apply these
+      subQueryFilters: this.options.subQueryFilters,
       subqueryJoins: this.options.subqueryJoins,
       dataSource: this.options.dataSource ?? null,
     };
@@ -2133,6 +2139,7 @@ export class BaseQuery {
       // TODO do we need it?
       multiStageQuery: true, // !!fromDimensions.find(d => this.newDimension(d).isMultiStage())
       disableExternalPreAggregations: true,
+      subQueryFilters: this.options.subQueryFilters,
     });
 
     const measures = fromSubQuery && fromMeasures.map((m: string) => fromSubQuery.newMeasure(m));
@@ -2170,6 +2177,7 @@ export class BaseQuery {
         return type === 'rank' || CubeSymbols.isCalculatedMeasureType(type);
       }),
       disableExternalPreAggregations: true,
+      subQueryFilters: this.options.subQueryFilters,
     };
     const subQuery = this.newSubQuery(subQueryOptions);
 
@@ -2752,6 +2760,11 @@ export class BaseQuery {
         f => f instanceof BaseSegment
       ).map(f => f.segment);
     }
+    // Set by access policies of the cubes the sub-query reads, so they apply
+    // whether or not the dimension propagates the query filters
+    const requiredFilters = (this.options.subQueryFilters || [])
+      .filter(f => f.dimension === dimension)
+      .map(f => f.filter);
     const subQuery = this.newSubQuery({
       cubeAliasPrefix: prefix,
       rowLimit: null,
@@ -2761,10 +2774,11 @@ export class BaseQuery {
         name
       }],
       dimensions: this.primaryKeyNames(cubeName),
-      filters,
+      filters: requiredFilters.length ? (filters || []).concat(requiredFilters) : filters,
       segments,
       timeDimensions,
-      order: []
+      order: [],
+      subQueryFilters: this.options.subQueryFilters,
     });
     return { prefix, subQuery, cubeName };
   }
@@ -4230,6 +4244,53 @@ export class BaseQuery {
       ...access,
       viaView: access.viaView || viewOnlyInstances.get(instanceOf(access.name)) === true,
     }))));
+  }
+
+  /**
+   * The members read by the sub-query of each `sub_query` dimension the query
+   * reaches, nested ones included. The sub-query reads them apart from the
+   * query, so access policies are applied to each sub-query on its own.
+   */
+  public collectSubQueryMemberAccesses(): { dimension: string; accesses: { name: string; viaView: boolean }[] }[] {
+    return this.subQueryMemberAccesses(this.collectAllMemberAccesses(), false, new Set());
+  }
+
+  protected subQueryMemberAccesses(
+    accesses: { name: string; viaView: boolean }[],
+    parentViaView: boolean,
+    seen: Set<string>,
+  ): { dimension: string; accesses: { name: string; viaView: boolean }[] }[] {
+    const result: { dimension: string; accesses: { name: string; viaView: boolean }[] }[] = [];
+
+    for (const dimension of this.subQueryDimensions) {
+      if (!seen.has(dimension)) {
+        seen.add(dimension);
+        // A view grants the members its own members are built from
+        const reads = accesses.filter(access => access.name === dimension);
+        const viaView = parentViaView || (reads.length > 0 && reads.every(access => access.viaView));
+        const { subQuery, cubeName } = this.subQueryDescription(dimension);
+        // The sub-query groups by the primary key only to be joined back by it
+        const joinKeys = new Set(this.primaryKeyNames(cubeName));
+        const subQueryAccesses = subQuery.collectAllMemberAccesses();
+        result.push({
+          dimension,
+          accesses: subQueryAccesses
+            .filter(access => !joinKeys.has(access.name))
+            .map(access => ({ name: access.name, viaView: access.viaView || viaView })),
+        });
+        result.push(...subQuery.subQueryMemberAccesses(subQueryAccesses, viaView, seen));
+      }
+    }
+    return result;
+  }
+
+  /**
+   * A rollup stores a sub-query dimension computed over all rows, so it can't
+   * serve one whose sub-query has to apply a filter of its own.
+   */
+  public readsFilteredSubQueryDimension(): boolean {
+    const filtered = new Set((this.options.subQueryFilters || []).map(f => f.dimension));
+    return filtered.size > 0 && this.subQueryDimensions.some(d => filtered.has(d));
   }
 
   protected collectAllMemberValues<T>(collect: (fn: () => void) => T[], cacheKey: string, includeJoins = true): T[] {
