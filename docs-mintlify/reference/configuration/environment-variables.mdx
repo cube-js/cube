@@ -1454,7 +1454,8 @@ skip data. With `true`, an `equals`, `notEquals`, `in`, or `notIn` filter on a
 `boolean` member over a `String` column fails. If `false`, filters cast every
 `boolean` member of the data source to `Bool`, which works for a `String` column
 that ClickHouse can read as a boolean, but ClickHouse can no longer use the
-table's primary key to skip data by `boolean` members. See
+table's primary key to skip data by `boolean` members. Applies to the
+[Tesseract SQL planner](#cubejs_tesseract_sql_planner) only. See
 [Boolean dimensions and segments](/admin/connect-to-data/data-sources/clickhouse#boolean-dimensions-and-segments).
 
 | Possible values | Default |

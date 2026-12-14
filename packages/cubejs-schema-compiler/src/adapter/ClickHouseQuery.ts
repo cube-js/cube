@@ -18,12 +18,6 @@ const GRANULARITY_TO_INTERVAL: Record<string, string> = {
 };
 
 class ClickHouseFilter extends BaseFilter {
-  declare protected readonly query: ClickHouseQuery;
-
-  public conditionSql(columnSql: string): string {
-    return super.conditionSql(this.castsBooleanColumn() ? `toBool(${columnSql})` : columnSql);
-  }
-
   public likeIgnoreCase(column: string, not: boolean, param: unknown, type: string) {
     const p = (!type || type === 'contains' || type === 'ends') ? '%' : '';
     const s = (!type || type === 'contains' || type === 'starts') ? '%' : '';
@@ -34,10 +28,6 @@ class ClickHouseFilter extends BaseFilter {
   // date/time type itself, so time values are parsed, keeping offset and microseconds. A value with
   // no offset is UTC, as for date ranges, and pinning it keeps a Date matching off a UTC server.
   public castParameter() {
-    // A predicate evaluates to UInt8, which refuses a 'true' string where `toBool` accepts it
-    if (this.definition().type === 'boolean') {
-      return 'toBool(?)';
-    }
     if (this.measure || this.definition().type === 'number') {
       // TODO here can be measure type of string actually
       return 'toFloat64(?)';
@@ -48,11 +38,10 @@ class ClickHouseFilter extends BaseFilter {
     return '?';
   }
 
-  // An IN set converts its elements to the left side's type, which a parsed DateTime64 fails and
-  // which turns a String column against Bool values into no rows at all, and ClickHouse rewrites
-  // three `=` or more into IN, so each value is a closed range of its own
+  // An IN set converts its elements to the left side's type, which a parsed DateTime64 fails too,
+  // and ClickHouse rewrites three `=` or more into IN, so each value is a closed range of its own
   public equalsWhere(column: string): string {
-    if (!this.comparesValuesOneByOne() || this.isArrayValues() || this.valuesContainNull()) {
+    if (!this.parsesTimeValues() || this.isArrayValues() || this.valuesContainNull()) {
       return super.equalsWhere(column);
     }
     // Even a single value: an OR group of single equalities would form the same chain
@@ -60,14 +49,14 @@ class ClickHouseFilter extends BaseFilter {
   }
 
   public inWhere(column: string): string {
-    if (!this.comparesValuesOneByOne()) {
+    if (!this.parsesTimeValues()) {
       return super.inWhere(column);
     }
     return `(${this.castParams().map(v => `(${column} >= ${v} AND ${column} <= ${v})`).join(' OR ')})${this.orIsNullCheck(column, false)}`;
   }
 
   public notInWhere(column: string): string {
-    if (!this.comparesValuesOneByOne()) {
+    if (!this.parsesTimeValues()) {
       return super.notInWhere(column);
     }
     return `(${this.castParams().map(v => `(${column} < ${v} OR ${column} > ${v})`).join(' AND ')})${this.orIsNullCheck(column, true)}`;
@@ -76,15 +65,6 @@ class ClickHouseFilter extends BaseFilter {
   // A `field_type: string` member keeps its values as text, as its date ranges do
   protected parsesTimeValues(): boolean {
     return !this.measure && this.definition().type === 'time' && this.dateFieldType() !== 'string';
-  }
-
-  protected comparesValuesOneByOne(): boolean {
-    return this.parsesTimeValues() || (this.definition().type === 'boolean' && this.query.strictBooleanFilters);
-  }
-
-  protected castsBooleanColumn(): boolean {
-    return this.definition().type === 'boolean' && !this.query.strictBooleanFilters &&
-      ['equals', 'notEquals', 'in', 'notIn'].includes(this.operator);
   }
 
   protected castParams(): string[] {
@@ -379,8 +359,8 @@ export class ClickHouseQuery extends BaseQuery {
     // toward zero, matching PostgreSQL (intDiv(-7, 2) = -3 despite docs saying
     // "rounded down")
     templates.expressions.int_division = 'intDiv({{ left }}, {{ right }})';
-    // A time member, and a boolean one under strict boolean filters, is compared with each value
-    // on its own, see ClickHouseFilter
+    // A time member, and under Tesseract a boolean one with strict boolean filters, is compared
+    // with each value on its own, see ClickHouseFilter
     templates.tesseract.time_param_cast = 'parseDateTime64BestEffort({{ expr }}, 6, \'UTC\')';
     templates.filters.time_in = '({% for value in values %}({{ column }} >= {{ value }} AND {{ column }} <= {{ value }})' +
       '{% if not loop.last %} OR {% endif %}{% endfor %}){{ is_null_check }}';

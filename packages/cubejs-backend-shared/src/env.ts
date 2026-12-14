@@ -1583,9 +1583,9 @@ const variables: Record<string, (...args: any) => any> = {
   ),
 
   /**
-   * Compare a boolean member with `Bool` filter values without casting the member,
-   * keeping primary key pruning by it. When off, both sides go through `toBool`,
-   * which also accepts a `String` column ClickHouse can read as a boolean.
+   * Tesseract compares a boolean member with `Bool` filter values without casting
+   * the member, keeping primary key pruning by it. When off, both sides go through
+   * `toBool`, which also accepts a `String` column ClickHouse can read as a boolean.
    */
   clickhouseStrictBooleanFilters: ({
     dataSource,

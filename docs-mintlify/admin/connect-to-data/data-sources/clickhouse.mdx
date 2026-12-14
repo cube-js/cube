@@ -124,6 +124,9 @@ or measure over a `String` column fails, because ClickHouse can't compare
 `CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS` to `false`. Filters then cast
 every `boolean` dimension and measure of the data source to `Bool`, and
 ClickHouse can't use the table's primary key to skip data by `boolean` members.
+This applies to the default SQL planner. With
+[`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, filters
+send `boolean` values as strings, and the variable has no effect.
 
 ## Custom headers
 
@@ -392,6 +395,7 @@ deployment. See
 [ref-oidc-aws]: /admin/deployment/oidc/aws#s3-export-bucket
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
 [ref-dimension-type]: /reference/data-modeling/dimensions#type
+[ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
 [ref-preaggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-preaggs-indexes]: /reference/data-modeling/pre-aggregations#indexes
 [ref-preaggs-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join

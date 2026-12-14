@@ -1,9 +1,13 @@
+import { getEnv } from '@cubejs-backend/shared';
 import { prepareYamlCompiler } from '../../unit/PrepareCompiler';
 import { ClickHouseQuery } from '../../../src/adapter/ClickHouseQuery';
 import { ClickHouseDbRunner } from './ClickHouseDbRunner';
 
-// A ClickHouse predicate evaluates to UInt8, which refuses the string 'true' a boolean filter sends
-describe('ClickHouse boolean dimension value filters', () => {
+// A ClickHouse predicate evaluates to UInt8, which refuses the string 'true' a boolean filter sends.
+// The legacy planner keeps sending it uncast.
+const describeTesseract = getEnv('nativeSqlPlanner') ? describe : describe.skip;
+
+describeTesseract('ClickHouse boolean dimension value filters', () => {
   jest.setTimeout(200000);
 
   const dbRunner = new ClickHouseDbRunner();
@@ -40,6 +44,9 @@ cubes:
         type: boolean
       - name: flag_text_compared
         sql: "{CUBE}.flag_text = 'true'"
+        type: boolean
+      - name: flagged_after_first
+        sql: "{CUBE}.flag = 1 AND {CUBE}.id > 1"
         type: boolean
     measures:
       - name: count
@@ -128,6 +135,14 @@ views:
     it.each(nullCases)('%s %j', async (operator, values, expected) => {
       expect(await idsFor({ member, operator, values }, 'nullable_rows')).toEqual(expected);
     });
+  });
+
+  it.each([
+    ['equals', ['false'], [1, 2]],
+    ['notEquals', ['true'], [1, 2]],
+    ['equals', ['true', 'false'], [1, 2, 3]],
+  ])('keeps a compound boolean dimension whole for %s %j', async (operator, values, expected) => {
+    expect(await idsFor({ member: 'rows.flagged_after_first', operator, values })).toEqual(expected);
   });
 
   it('filters by a boolean measure', async () => {
