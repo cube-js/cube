@@ -101,11 +101,11 @@ copies. Keep a view that only some groups may read in full, and its copy, as the
    After the next run, check that the only Metric Views newly listed as **Obsolete, kept** are the
    copies.
 7. Restore the choice you had under **When a view leaves the scope** before step 1. Stay on
-   **Keep** if more than 20 of the target's Metric Views are now obsolete: under **Delete the
-   Metric View Cube created**, every run would then hold every drop (see
-   [Removed views](/docs/integrations/databricks-metric-views/manage#removed-views)).
+   **Keep** if more than 20 of the target's Metric Views are now obsolete, counting the copies you
+   dropped in Databricks yourself: under **Delete the Metric View Cube created**, every run would
+   then hold every drop (see [Removed views](/docs/integrations/databricks-metric-views/manage#removed-views)).
 
 You can have Cube drop the copies' Metric Views in step 6 instead. Choose **Delete the Metric View
-Cube created** first, and take out at most 20 copies per run. This also drops every other obsolete
-Metric View of the target, so use it only when you don't need any of them, and fewer than 20 are
-already obsolete.
+Cube created** first, and take out the copies in batches, so that each run drops at most 20 Metric
+Views, counting the ones already obsolete. This also drops every other obsolete Metric View of the
+target, so use it only when you don't need any of them, and fewer than 20 are already obsolete.

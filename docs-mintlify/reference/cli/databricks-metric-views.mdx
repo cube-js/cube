@@ -60,8 +60,9 @@ with all its members. Promoting a run requires the same.
 The CLI doesn't retry a start that Cube refuses with `409`. It prints Cube's reason, which tells
 you what to do:
 
-- Another run of the target is active, a take-over is running in your account, or the deployment
-  is rolling out a new build: run the command again later.
+- Another run of the target is active, a take-over is running in your account, or, for a data
+  model with Jinja templates, the deployment is still rolling out a new build: run the command
+  again later.
 - For a promotion, a newer build has succeeded, or the model files changed: publish the newest
   build to staging, check it, and promote that run.
 

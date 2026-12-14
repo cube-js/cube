@@ -40,8 +40,9 @@ which says how to publish the member, and a code in the API's `withheldMembers`:
 | `BRIDGE_SEGMENT_UNSUPPORTED` | `SEGMENT_UNSUPPORTED` | A segment |
 | `CUBE_MEMBER_NOT_PUBLIC` | `MEMBER_NOT_PUBLIC` | A member hidden on its cube |
 
-Cube withholds a view's members only when every blocking issue of the view is in this table. So when another issue also blocks the view, they show as blocking too: fix that issue, and
-the members are withheld instead. If withholding would leave the view without its measures, or
+Cube withholds a view's members only when every blocking issue of the view is in this table. When
+another issue also blocks the view, these codes show as blocking issues too: fix that issue, and
+their members are withheld instead. If withholding would leave the view without its measures, or
 without any member, the view is blocked as [`CUBE_VIEW_FULLY_WITHHELD`](#cube-view-fully-withheld).
 
 `DBX_OUTPUT_SIZE_LIMIT_EXCEEDED` means the generated Metric View is too large: split the view into
