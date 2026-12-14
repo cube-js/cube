@@ -120,7 +120,9 @@ of them.
 To change a role from a script, give the user the new role, then take away the
 old one. Roles go by their [IDs][ref-role-ids]: this moves a user from
 Developer (`-3`) to Explorer (`-4`). Some users hold Developer under the ID
-`-1`, so take that one away as well.
+`-1`, so take that one away as well. `USER_ID` is the user's numeric ID:
+`cube users create` prints it, and [Users][ref-cli-users] shows how to find it
+for an existing user.
 
 <Tabs>
   <Tab title="CLI">
@@ -189,7 +191,7 @@ A user alias is another username that identifies the user, besides their
 email. Cube uses aliases to recognize the user when a tool signs them in with
 that name, such as Power BI through [Kerberos][ref-kerberos-scim]. Aliases come
 from your identity provider, through SCIM or SAML, so you change them there.
-**User aliases** on the user's page shows them.
+You can see them under **User aliases** on the user's page.
 
 <Frame>
   <img
@@ -204,14 +206,11 @@ from your identity provider, through SCIM or SAML, so you change them there.
   />
 </Frame>
 
-The **Danger zone** below it is where you [deactivate](#deactivating-and-reactivating-users)
-or [delete](#deleting-users) the user from their page.
-
 ## See Cube as another user {#impersonate}
 
 To check what a user can see and do, or to reproduce a problem they report,
 impersonate them: you use Cube as that user, with their roles and access. You
-can impersonate an active user who isn't an admin.
+can impersonate a user whose status is **Active** and who isn't an admin.
 
 1. On **Admin → Users**, open the actions menu in the user's row and select
    **Impersonate**.
@@ -247,8 +246,8 @@ impersonation** to go back to your own account.
 </Frame>
 
 While you impersonate a user, you have only their access, so the admin pages
-are closed to you. On the Enterprise plan, with [Audit Log][ref-audit-log]
-turned on, Cube records when you start and stop impersonating.
+are closed to you. When [Audit Log][ref-audit-log] is turned on, Cube records
+when you start and stop impersonating.
 
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
@@ -275,9 +274,11 @@ page. To give access back, select **Reactivate** in the same menu, or click
   />
 </Frame>
 
-You can't deactivate yourself. Your account must also keep one active admin
-who is an admin directly, not through a group. To deactivate the last one,
-first make another user an admin in their **Role** column or with `isAdmin`.
+You can't deactivate yourself or the last admin who isn't deactivated. Only
+users who are admins directly count, not admins through a group. To deactivate
+the last one, first make another user an admin by setting
+[`isAdmin`](#changing-a-users-role). On Starter and above, you can also pick
+Admin in their **Role** column.
 
 From a script, set `isDeactivated` to `true` to deactivate a user, or to
 `false` to reactivate them:
@@ -318,7 +319,7 @@ select your own row.
 </Frame>
 
 Cube applies the action to each user it can and names the users it couldn't
-change, such as the last active admin. To act on up to 100 users from a script,
+change, such as the last admin. To act on up to 100 users from a script,
 call [Apply an action to many users][ref-api-bulk].
 
 ## Delete users {#deleting-users}
@@ -336,7 +337,7 @@ You can't undo deleting a user.
 To delete a user, open the actions menu in their row and select **Delete**, or
 click **Delete user** in the **Danger zone** on their page. Then confirm. To
 delete several users, [select them](#act-on-several-users-at-once). You can't
-delete yourself or the last active admin.
+delete yourself or the last admin.
 
 <Tabs>
   <Tab title="CLI">
@@ -387,6 +388,7 @@ of the SAML section.
 [ref-entra-id]: /admin/sso/microsoft-entra-id/scim
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-cli-users]: /reference/cli/users-and-access#users
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-api-create-user]: /api-reference/users-admin/create-user
 [ref-api-update-user]: /api-reference/users-admin/update-user
