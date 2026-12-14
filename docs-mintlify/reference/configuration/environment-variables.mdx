@@ -1016,8 +1016,7 @@ for TLS Secure Contexts [in the Node.js documentation][nodejs-docs-tls-options].
 The type of the data source, e.g., `postgres` or `snowflake`. Each [data
 source's page][ref-config-db] gives its value. Outside development mode, Cube
 doesn't start without it, unless you set
-[`driver_factory`][ref-config-driver-factory]. A dedicated pre-aggregation
-connection always uses the type of its data source.
+[`driver_factory`][ref-config-driver-factory].
 
 | Possible values                                                                                                                                                                                                                                                                       | Default |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
@@ -1073,8 +1072,10 @@ in `sales_db` (see [Limitations][ref-preagg-limitations]).
 | ------------------------------------------------ | ------- |
 | Same as the corresponding `CUBEJS_DB_*` variable | None    |
 
-The TLS certificate and key variables (`CUBEJS_DB_SSL_CA`, `_CERT`, `_KEY`) have no
-`PRE_AGGREGATIONS_` form: the dedicated connection uses the data source's own.
+`CUBEJS_DB_SSL_CA`, `CUBEJS_DB_SSL_CERT`, `CUBEJS_DB_SSL_KEY` and
+`CUBEJS_DB_SSL_SERVERNAME` have no `PRE_AGGREGATIONS_` form: the dedicated connection
+uses the data source's own. Of the TLS variables, only `CUBEJS_DB_SSL` and
+`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` take it.
 
 An unset variable falls back to the driver's default, not to its `CUBEJS_DB_*`
 counterpart. The dedicated connection always uses the data source's driver, so
