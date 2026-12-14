@@ -176,9 +176,9 @@ pub fn body(map: Map<String, Value>) -> Value {
     Value::Object(map)
 }
 
-/// The phrase both refusal messages open with, and what
+/// The phrase every `nonempty_*` refusal opens with, and what
 /// `only_the_listed_branch_arguments_refuse_an_empty_value` partitions on — written once
-/// so the three cannot drift apart.
+/// so they cannot drift apart.
 const EMPTY_VALUE_REFUSED: &str = "an empty value";
 
 /// Reject a supplied-but-empty branch at parse time.
@@ -213,6 +213,19 @@ pub fn nonempty_ref(s: &str) -> Result<String, String> {
             "{EMPTY_VALUE_REFUSED} is read as \"not specified\" and falls back to the branch \
              the server would have picked anyway, so this would run against code you \
              did not name"
+        ));
+    }
+
+    Ok(s.to_string())
+}
+
+/// `nonempty` with a message specific to `attributes values set --value`, where a blank
+/// value clears a boolean attribute and is stored as-is for the other types.
+pub fn nonempty_attribute_value(s: &str) -> Result<String, String> {
+    if s.trim().is_empty() {
+        return Err(format!(
+            "{EMPTY_VALUE_REFUSED} would clear a boolean attribute and store a blank value \
+             for any other type — pass the value to set"
         ));
     }
 
@@ -860,6 +873,9 @@ mod tests {
         assert!(nonempty_ref("main").is_ok());
         assert!(nonempty_ref("").is_err());
         assert!(nonempty_ref("\t").is_err());
+        assert_eq!(nonempty_attribute_value(" APAC").unwrap(), " APAC");
+        assert!(nonempty_attribute_value("").is_err());
+        assert!(nonempty_attribute_value(" ").is_err());
         assert_eq!(nonempty_path("manifest.json").unwrap(), "manifest.json");
         assert_eq!(nonempty_path("-").unwrap(), "-");
         assert!(nonempty_path("").is_err());
@@ -882,7 +898,12 @@ mod tests {
         assert_eq!(nonempty_ref("  main  ").unwrap(), "  main  ");
         // All three open with the phrase the command-tree walk partitions on, so a guard
         // that ends up on a branch argument is recognised as one wherever it came from.
-        for refusal in [nonempty(""), nonempty_ref(""), nonempty_filter("")] {
+        for refusal in [
+            nonempty(""),
+            nonempty_ref(""),
+            nonempty_filter(""),
+            nonempty_attribute_value(""),
+        ] {
             assert!(refusal.unwrap_err().contains(EMPTY_VALUE_REFUSED));
         }
     }
