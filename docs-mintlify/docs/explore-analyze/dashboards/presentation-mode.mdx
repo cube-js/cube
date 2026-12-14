@@ -246,10 +246,10 @@ the [control][ref-sharing-selection] and [tab][ref-tabs-url] parameters:
 /d/<deployment_id>/dashboard/<dashboard_id>?fullscreen=true&autoRefresh=10
 ```
 
-With `autoRefresh=<minutes>`, a dashboard published with live refresh off
-refreshes too: the **More actions** menu then has **Stop live refresh**, and the
-presentation panel's **Live refresh** switch is on. Once you stop it, you can't
-start it again on that page.
+On a dashboard published with live refresh off, an `autoRefresh=<minutes>` link
+adds **Stop live refresh** to the **More actions** menu and turns on the
+presentation panel's **Live refresh** switch. Once you stop it, you can't start
+it again on that page.
 
 An [embedded dashboard][ref-embedded-auto-refresh] takes the same parameter in
 its iframe `src`.
@@ -266,8 +266,8 @@ its iframe `src`.
   presentation mode.
 - An [app][ref-apps] has no **Play**. An app's own [slide
   deck][ref-slide-deck] keeps its own buttons and keys.
-- An [embedded dashboard][ref-embedded] shows no header, so it has no
-  **Present** item.
+- A published dashboard [embedded][ref-embedded] on its own shows no header, so
+  it has no **Present** item.
 
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
