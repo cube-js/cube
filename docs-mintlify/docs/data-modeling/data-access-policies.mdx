@@ -412,10 +412,7 @@ Users in the `manager` group get:
 | `secret_code` | Masked by its SQL expression, such as `***789` |
 | `revenue` | Masked: `-1` |
 
-A member with no `mask` is masked as `NULL`. To change that default for all
-members of a type, set `CUBEJS_ACCESS_POLICY_MASK_STRING`,
-`CUBEJS_ACCESS_POLICY_MASK_NUMBER`, `CUBEJS_ACCESS_POLICY_MASK_BOOLEAN` or
-`CUBEJS_ACCESS_POLICY_MASK_TIME`.
+A member with no `mask` is masked as `NULL`.
 
 <Warning>
 
@@ -486,10 +483,10 @@ view(`orders_view`, {
 
 If a masking policy also has a `row_level` filter, it returns only the rows that
 filter matches. On those rows, the dimensions it lists in both `member_level`
-and `member_masking` show real values. A measure it lists in both shows only its
-mask value when the query doesn't group by the filter's members. Filtering the
-query to the row filter's rows also shows the real value. See [Conditional
-masking on measures](#conditional-masking-on-measures).
+and `member_masking` show real values. A measure it lists in both shows its real
+value only when the query groups by the filter's members or filters to the
+filter's rows. Otherwise it shows its mask value. See [Conditional masking on
+measures](#conditional-masking-on-measures).
 
 To also return the rows outside the filter, with masked values, add a second
 policy for the same group with no `row_level`. Here, users in the `marketing`

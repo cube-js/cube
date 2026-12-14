@@ -113,8 +113,9 @@ can set the name, **Title**, **SQL**, **Type** and **Format**. **SQL** suggests 
 table's columns for a dimension, and the cube's dimensions for a measure.
 
 - Turn on **PK** to make a dimension the cube's [primary key][ref-primary-key].
-- Turn off **Public** so that nobody can query a dimension or measure through the
-  API ([`public`][ref-dimension-public]). To hide it from some groups only, use
+- Turn off **Public** so that nobody can query a dimension or measure directly
+  through the API ([`public`][ref-dimension-public]). A view that includes it
+  still exposes it. To hide it from some groups only, use
   [access policies](#set-access-policies).
 - Click **Dimension** or **Measure** under the list to add a row, and the trash icon
   to delete one.
