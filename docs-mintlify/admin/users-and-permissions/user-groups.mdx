@@ -43,6 +43,30 @@ shares, deliveries and agent rules that use the old group at the new one.
 The new group has no members. Add them, and edit its **Description**, on the
 group's page. Cube saves the description when you leave the field.
 
+You can also create groups, change their members and delete groups with the CLI
+or the API. Both go through [SCIM][ref-cli-scim], so they need the [Enterprise
+plan](https://cube.dev/pricing), **SCIM provisioning** turned on in **Admin →
+Settings**, and an API key.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube scim groups create --data '{"schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"], "displayName": "marketing"}'
+```
+
+The command prints the group with its SCIM `id`, which the commands below take
+as `SCIM_GROUP_ID`. `cube scim groups list` shows the IDs of existing groups.
+See [`scim groups create`][ref-cli-scim-create].
+
+  </Tab>
+  <Tab title="API">
+
+Send `displayName` to [Create group][ref-api-scim-create].
+
+  </Tab>
+</Tabs>
+
 ## Add and remove members
 
 Click a group on **Admin → Groups** to open its page. To add users, click **Add
@@ -63,6 +87,31 @@ the trash icon on their row and confirm.
 </Frame>
 
 You can also change a user's groups on [their page][ref-manage-users].
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube scim groups patch SCIM_GROUP_ID --data '{
+  "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+  "Operations": [
+    {"op": "add", "path": "members", "value": [{"value": "alice@example.com"}]},
+    {"op": "remove", "path": "members", "value": [{"value": "bob@example.com"}]}
+  ]
+}'
+```
+
+Each member's `value` is the user's email or their SCIM user `id`. See [`scim
+groups patch`][ref-cli-scim-patch].
+
+  </Tab>
+  <Tab title="API">
+
+Send `add` and `remove` operations on `members` to [Patch
+group][ref-api-scim-patch].
+
+  </Tab>
+</Tabs>
 
 With SCIM provisioning, your identity provider creates groups and manages their
 members for you: see the [Okta][ref-okta-scim] and [Microsoft Entra
@@ -115,6 +164,26 @@ On **Admin → Groups**, you can also delete a group with **Delete** in its row'
 menu, or check several groups and click **Delete**. Cube skips the groups that
 still have members.
 
+Unlike the UI, the CLI and the API delete a group that still has members. The
+users stay in Cube and only leave the group.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube scim groups delete SCIM_GROUP_ID
+```
+
+See [`scim groups delete`][ref-cli-scim-delete].
+
+  </Tab>
+  <Tab title="API">
+
+Call [Delete group][ref-api-scim-delete].
+
+  </Tab>
+</Tabs>
+
 ## System groups
 
 In accounts with [embedding][ref-embedding], Cube maintains system groups that
@@ -140,3 +209,10 @@ dashboards with all embedded users.
 [ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
 [ref-embedding]: /embedding/iframe/auth/signed
 [ref-default-dashboards]: /embedding/iframe/creator-mode#default-dashboards
+[ref-cli-scim]: /reference/cli/users-and-access#scim
+[ref-cli-scim-create]: /reference/cli/users-and-access#scim-users-create-scim-groups-create
+[ref-cli-scim-patch]: /reference/cli/users-and-access#scim-users-patch-scim-groups-patch
+[ref-cli-scim-delete]: /reference/cli/users-and-access#scim-users-delete-scim-groups-delete
+[ref-api-scim-create]: /api-reference/scim-groups/create-group
+[ref-api-scim-patch]: /api-reference/scim-groups/patch-group
+[ref-api-scim-delete]: /api-reference/scim-groups/delete-group

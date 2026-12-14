@@ -13,9 +13,10 @@ A role decides what a user can do in Cube. Cube has four built-in roles:
 | **Viewer** | Business users who read dashboards and ask the agent questions. |
 
 You give users a role when you [invite or edit them][ref-manage-users], through
-a [user group][ref-groups-roles], or through your identity provider: SAML gives
-a role to the users it creates, and SCIM also when it adds a user to a mapped
-group (see [SAML and SCIM][ref-sso-roles]). When no built-in role fits,
+a [user group][ref-groups-roles], or through your identity provider: SAML and
+SCIM give a role to the users they create, and SCIM also gives the mapped role
+when it adds an existing user to a mapped group (see [SAML and
+SCIM][ref-sso-roles]). When no built-in role fits,
 create a [custom role][ref-custom-roles] with exactly the permissions a user
 needs. Custom roles are available on the [Enterprise plan](https://cube.dev/pricing).
 
@@ -77,8 +78,8 @@ doesn't apply to admins: they can download unless **Allow data downloads** is
 off. In an embedded dashboard, the [`allowExport`][ref-embed-export] parameter
 decides instead of the user's role.
 
-Both controls hide the download controls only. Users still see the query
-results on screen.
+**Allow data downloads** and the **Download data** permission only hide download
+actions: users still see query results on screen.
 
 ## What the agent can do for a user
 
@@ -116,6 +117,12 @@ Cube, Cube replaces `-1` with `-3`. When you script role changes, handle `-1`
 as well as `-3`: both IDs work with the calls below.
 
 ### Replacing a built-in role
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
 
 Roles add up, so giving a user a custom role doesn't take away what their
 built-in role grants. To move many users from Explorer to a custom role with a
