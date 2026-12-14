@@ -42,20 +42,21 @@ run in the IDE, from **Integrations → Snowflake semantic views**, or through t
   is disabled. A pull writes files to your development branch, and a push reads
   the views defined on it.
 - The data source's Snowflake role, set with
-  [`CUBEJS_DB_SNOWFLAKE_ROLE`][ref-env-role], can see and describe the
-  semantic views you pull, and has `USAGE` on the warehouse set with
+  [`CUBEJS_DB_SNOWFLAKE_ROLE`][ref-env-role], has `USAGE` on the database and
+  the schema you pull from or push to, and on the warehouse set with
   [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`][ref-env-warehouse].
+- For a pull, the role has a privilege on each semantic view you pull, such as
+  `REFERENCES`, so that it can list and describe the view.
 
 A push also needs:
 
 - **Enable DDL operations in SQL**, a [configuration flag][ref-config-flags]
   under **Settings → Configuration**. Until you turn it on, **Push** is disabled
   in the menu.
-- These privileges for the role, in the schema you push to: `USAGE` on the
-  database and the schema, `CREATE SEMANTIC VIEW` on the schema, and `SELECT` on
-  the tables the views read. If a pushed view includes a [cube defined with
-  `sql`](#cubes-defined-with-sql), the role also needs `CREATE VIEW` on the
-  schema.
+- These privileges for the role: `CREATE SEMANTIC VIEW` on the schema you push
+  to, and `SELECT` on the tables the views read. If a pushed view includes a
+  [cube defined with `sql`](#cubes-defined-with-sql), the role also needs
+  `CREATE VIEW` on the schema.
 
 ## Pull semantic views into Cube
 
@@ -158,11 +159,14 @@ pre-aggregations have no Snowflake counterpart, and the push leaves them out.
 
 Through the [Platform API][ref-platform-api] you can start pushes and pulls from
 a script or CI, follow their progress, and list or cancel runs. Send requests to
-your account URL, `https://<account>.cubecloud.dev`, with an API key, or an
+your tenant URL, `https://<tenant>.cubecloud.dev`, with an API key, or an
 OAuth token with the `deployment.write` scope, in the `Authorization: Bearer
 <token>` header (see [authentication][ref-api-auth]). The [Cube CLI][ref-cli]
 sends the same requests with `cube api`, using the credentials you saved with
-`cube login`.
+`cube login`. Each path takes the deployment's ID, `{deploymentId}` in the
+table and `DEPLOYMENT_ID` in the examples. Copy it from the deployment's
+settings, or list it with `cube deployments list` (see [find a
+deployment][ref-find-deployment]).
 
 | Action | Push | Pull |
 | --- | --- | --- |
@@ -176,11 +180,11 @@ To start a run, you need **Edit data model** and **Access SQL Runner** on the
 deployment; to follow and list runs, **View data model**; to cancel one, **Edit
 data model** (see [custom roles][ref-custom-roles]).
 
-Both requests run against `branchName`, which defaults to the deployment's
-deploy branch. A pull commits its files to that branch, so set `branchName` to a
-review branch to check the files before they're deployed. To retry a request
-safely, send the same UUID `idempotencyKey` with the same inputs: you get the
-original run back instead of a new one.
+A push or pull start request runs against `branchName`, which defaults to the
+deployment's deploy branch. A pull commits its files to that branch, so set
+`branchName` to a review branch to check the files before they're deployed.
+To retry a request safely, send the same UUID `idempotencyKey` with the same
+inputs: you get the original run back instead of a new one.
 
 A push request takes the Snowflake `schema`, the `prefix` of the semantic view
 names, and the Cube `viewNames`:
@@ -197,7 +201,7 @@ cube api POST /api/v1/deployments/DEPLOYMENT_ID/snowflake-semantic-view-syncs \
 <Tab title="API">
 
 ```bash
-curl -X POST "https://<account>.cubecloud.dev/api/v1/deployments/<deploymentId>/snowflake-semantic-view-syncs" \
+curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/snowflake-semantic-view-syncs" \
   -H "Authorization: Bearer <api-key>" \
   -H "Content-Type: application/json" \
   -d '{"schema":"ECOMMERCE","prefix":"CUBE_","viewNames":["orders_view"]}'
@@ -227,7 +231,7 @@ cube api POST /api/v1/deployments/DEPLOYMENT_ID/snowflake-semantic-view-pulls \
 <Tab title="API">
 
 ```bash
-curl -X POST "https://<account>.cubecloud.dev/api/v1/deployments/<deploymentId>/snowflake-semantic-view-pulls" \
+curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/snowflake-semantic-view-pulls" \
   -H "Authorization: Bearer <api-key>" \
   -H "Content-Type: application/json" \
   -d '{"schema":"ECOMMERCE","outputPath":"model/views","viewNames":["ORDERS_VIEW"],"branchName":"review-snowflake-views"}'
@@ -239,8 +243,9 @@ curl -X POST "https://<account>.cubecloud.dev/api/v1/deployments/<deploymentId>/
 A start request returns HTTP `202` with a `syncJobId`. Poll the status endpoint
 with it. It returns the `progress`, with the `stage` and `percentComplete`, a
 top-level `status`, and the run's record as `run`. Poll until `run.status` is one
-of the final statuses in [Run history](#run-history). After `COMPLETED`, the result endpoint returns
-`viewCount`, `completedAt` and `durationMs`, and for a pull, the paths of the
+of the final statuses in [Run history](#run-history). When `run.status` is
+`COMPLETED`, or `PARTIAL` for a pull, the result endpoint returns `viewCount`,
+`completedAt` and `durationMs`, and for a pull, the paths of the
 `generatedFiles`.
 
 ### Run history
@@ -288,7 +293,7 @@ Through the API, a failed run's `error.code` says what went wrong:
 | Code | Cause | What to do |
 | --- | --- | --- |
 | `TIMEOUT` | The run ran out of time. | Retry it, or push or pull fewer views at once. |
-| `UNSUPPORTED_MODEL` | A pushed view uses something a semantic view can't express, a pull can't convert a semantic view you named, or a whole-schema pull can't convert any. | For a push, see [What can be pushed](#what-can-be-pushed). For a pull, leave the semantic view out. |
+| `UNSUPPORTED_MODEL` | A pushed view uses something a semantic view can't express, a pull can't convert a semantic view you named, or a whole-schema pull can't convert any. | For a push, see [What can be pushed](#what-can-be-pushed). For a pull that names semantic views, the `message` says why one failed but not which, so pull them one at a time to find it, and leave it out. If a whole-schema pull converted none, no semantic view in that schema can be pulled. |
 | `NO_SEMANTIC_VIEWS` | A pull found no semantic views in the schema, or the schema name matches several schemas that differ only in case. | Check the schema name, typed as Snowflake shows it, and that the role can see the semantic views in it. |
 | `VIEW_NOT_MATCHED` | A name or pattern in a pull's `viewNames` matched no semantic view. | Compare it with the semantic views that the `message` lists. |
 | `DESCRIBE_FAILED` | Snowflake couldn't describe a semantic view the pull selected. | Check that the role can describe it, or leave it out of the pull. |
@@ -316,6 +321,7 @@ Through the API, a failed run's `error.code` says what went wrong:
 [ref-platform-api]: /api-reference/introduction
 [ref-api-auth]: /api-reference/authentication
 [ref-cli]: /reference/cli
+[ref-find-deployment]: /admin/deployment#list-of-deployments
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-inbox]: /docs/inbox#notification-types
 [api-push-start]: /api-reference/snowflake-semantic-view-sync/push-cube-views-to-snowflake-semantic-views
