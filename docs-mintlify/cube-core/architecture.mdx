@@ -65,8 +65,10 @@ The refresh worker does two things:
 - **Builds pre-aggregations.** It builds each pre-aggregation and rebuilds it
   when its [refresh key][ref-refresh-strategy] changes.
 - **Checks the refresh keys of cubes.** When a cube's [refresh
-  key][ref-refresh-keys] changes, cached results for that cube become stale,
-  and the next query runs again on an API instance. Because the refresh worker
+  key][ref-refresh-keys] changes, cached results of data source queries that
+  use the cube become stale, and the next such query runs again on an API
+  instance. Results that a pre-aggregation serves stay cached until it's
+  rebuilt. Because the refresh worker
   runs refresh key queries in the background, queries on API instances don't
   wait for them. It doesn't run your queries ahead of time.
 
@@ -105,7 +107,7 @@ router and two or more workers that share persistent storage.
   worker, keeps the metadata about every table and file, plans each query, and
   hosts the cache and queue. Cube connects only to the router: set
   [`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on every Cube instance to
-  its host name.
+  the router's host name.
 - **Workers.** Each worker owns a share of the Cube Store partitions, keeps
   local copies of their files, and scans and aggregates them in parallel. Add
   workers so that a query scans more partitions at once.
