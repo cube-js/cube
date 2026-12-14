@@ -199,9 +199,9 @@ module.exports = {
 
 <Warning>
 
-`context_to_app_id` separates only the data model compilation. Queries, the
-query cache and pre-aggregation tables stay shared across app ids. To isolate
-them per tenant as well:
+`context_to_app_id` separates only the data model compilation. Data source
+connections, query queues, the query cache and pre-aggregation tables stay
+shared across app ids. To isolate them per tenant as well:
 
 - Set [`context_to_orchestrator_id`][self-orchestrator-id] to give each tenant
   its own data source connections, query queues and query cache.
@@ -393,7 +393,10 @@ Cube calls it once per [`data_source`][ref-schema-ref-datasource] for each
 and the `dataSource`. So a per-tenant factory, like the one below, requires
 [`context_to_orchestrator_id`][self-orchestrator-id]. Without it, all tenants
 share one orchestrator and connect to the data source of the tenant whose
-request came first.
+request came first. Also give each tenant its own
+[`pre_aggregations_schema`][self-pre-aggregations-schema], which needs
+[`context_to_app_id`][self-opts-ctx-to-appid]. Otherwise, the tenants'
+pre-aggregation tables overwrite each other.
 
 Return an object with the data source `type` and the driver's options. You can
 find the options of each driver in its [source code][link-github-cube-drivers].
@@ -580,15 +583,20 @@ several Cube Store routers to isolate their pre-aggregation storage and query
 load. When it's unset, the router id is the
 [`context_to_orchestrator_id`][self-orchestrator-id] result.
 
-It requires `context_to_orchestrator_id`. Cube calls the function once per
-request.
+It requires `context_to_orchestrator_id`: Cube calls the function when an
+orchestrator connects to Cube Store, so it picks one router per orchestrator id.
+On the Cube cloud platform, Cube fails to start if this function is set without
+`context_to_orchestrator_id`.
 
 To get several routers, turn on [Multi-router Cube
 Store][ref-multi-router-cube-store] on a Multi-cluster deployment. It has as
 many routers as the deployment's **Number Of Clusters**, so return at most that
 many distinct ids.
 
-This example maps tenants onto three router ids:
+This example maps tenants onto three router ids. As with any per-tenant
+orchestrator id, also give each tenant its own
+[`pre_aggregations_schema`][self-pre-aggregations-schema], which needs
+[`context_to_app_id`][self-opts-ctx-to-appid]:
 
 <CodeGroup>
 
@@ -708,9 +716,7 @@ and
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
 environment variables instead.
 
-Takes an object, or a function that returns one for a request context. Cube
-calls the function once per [orchestrator id][self-orchestrator-id], when it
-creates the orchestrator.
+Takes an object, or a function that returns one for a request context.
 
 | Option | Description | Default |
 | --- | --- | --- |
@@ -1558,9 +1564,9 @@ module.exports = {
 
 A function that authenticates connections to the [SQL API][ref-sql-api] and sets
 their security context. Use it to give each SQL user their own password and
-security context. By default, Cube accepts only the user name and the password
-from [`sql_user`](#sql_user) and [`sql_password`](#sql_password), with an empty
-security context.
+security context. By default, Cube accepts the user name and the password from
+[`sql_user`](#sql_user) and [`sql_password`](#sql_password), with an empty
+security context. See those options for development mode.
 
 The function receives the request, the user name and the password. Raise an
 exception to reject the user. Return an object with these fields:
