@@ -635,6 +635,148 @@ views:
   }
 });
 
+// The roles' bindings in one FILTER_GROUP: a filter tree over both roles is
+// restated as a whole, and a shared dimension remapped per branch reaches its
+// own role inside the group.
+describe('FILTER_GROUP over join alias bindings', () => {
+  jest.setTimeout(200000);
+
+  const compilers = prepareYamlCompiler(`
+cubes:
+  - name: calendar
+    sql: >
+      SELECT d::timestamp AS date
+      FROM generate_series(DATE '2025-01-01', DATE '2026-12-31', interval '1 day') d
+    dimensions:
+      - name: date
+        sql: date
+        type: time
+        primary_key: true
+
+  - name: subscriptions
+    sql: >
+      SELECT * FROM (VALUES
+        (1, TIMESTAMP '2025-12-20', TIMESTAMP '2026-01-10'),
+        (2, TIMESTAMP '2026-01-05', TIMESTAMP '2026-03-01'),
+        (3, TIMESTAMP '2026-01-20', TIMESTAMP '2026-01-25'),
+        (4, TIMESTAMP '2025-06-01', TIMESTAMP '2025-07-01')
+      ) AS s(id, purchase_date, cancel_date)
+      WHERE {FILTER_GROUP(
+        FILTER_PARAMS.subscriptions.purchase_calendar.date.filter('purchase_date'),
+        FILTER_PARAMS.subscriptions.cancel_calendar.date.filter('cancel_date')
+      )}
+    joins:
+      - name: calendar
+        alias: purchase_calendar
+        relationship: many_to_one
+        sql: "{CUBE}.purchase_date = {purchase_calendar.date}"
+      - name: calendar
+        alias: cancel_calendar
+        relationship: many_to_one
+        sql: "{CUBE}.cancel_date = {cancel_calendar.date}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
+views:
+  - name: activity
+    dimensions:
+      - name: day
+        shared: true
+    cubes:
+      - join_path: subscriptions
+        alias: purchased
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          day: subscriptions.purchase_calendar.date
+      - join_path: subscriptions
+        alias: cancelled
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          day: subscriptions.cancel_calendar.date
+`);
+
+  const january = ['2026-01-01', '2026-01-31'];
+  const inJanuary = (member: string) => ({ member, operator: 'inDateRange', values: january });
+  const purchasedInJanuary = inJanuary('subscriptions.purchase_calendar.date');
+  const cancelledInJanuary = inJanuary('subscriptions.cancel_calendar.date');
+
+  const buildSql = async (query: any) => {
+    await compilers.compile();
+    return compilers.createQuery(PostgresQuery, { timezone: 'UTC', ...query }).buildSqlAndParams()[0];
+  };
+
+  // The WHERE of each scan of the fact's `sql`, in query order.
+  const groupsOf = (sql: string) => [
+    ...sql.matchAll(/AS s\(id, purchase_date, cancel_date\)\s+WHERE ([^]*?)\)\s+AS "subscriptions"/g),
+  ].map((m) => m[1].replace(/\s+/g, ' ').trim());
+
+  const range = (column: string) => `\\(${column} >= \\$\\d+::timestamptz AND ${column} <= \\$\\d+::timestamptz\\)`;
+
+  if (getEnv('nativeSqlPlanner')) {
+    it('restates a filter on one role only', async () => {
+      const groups = groupsOf(await buildSql({
+        measures: ['subscriptions.count'],
+        filters: [cancelledInJanuary],
+      }));
+
+      expect(groups).toHaveLength(1);
+      expect(groups[0]).toMatch(new RegExp(`^${range('cancel_date')}$`));
+    });
+
+    it('restates an or over both roles', async () => {
+      const groups = groupsOf(await buildSql({
+        measures: ['subscriptions.count'],
+        filters: [{ or: [purchasedInJanuary, cancelledInJanuary] }],
+      }));
+
+      expect(groups).toHaveLength(1);
+      expect(groups[0]).toMatch(new RegExp(`^\\(${range('purchase_date')} OR ${range('cancel_date')}\\)$`));
+    });
+
+    it('restates the shared dimension of each branch on its own role', async () => {
+      const groups = groupsOf(await buildSql({
+        measures: ['activity.purchased_count', 'activity.cancelled_count'],
+        filters: [inJanuary('activity.day')],
+      }));
+
+      expect(groups).toHaveLength(2);
+      expect(groups.filter((g) => new RegExp(`^${range('purchase_date')}$`).test(g))).toHaveLength(1);
+      expect(groups.filter((g) => new RegExp(`^${range('cancel_date')}$`).test(g))).toHaveLength(1);
+    });
+
+    // Purchased in January: 2 and 3. Cancelled in January: 1 and 3.
+    it('counts subscriptions purchased or cancelled in January', async () => dbRunner.runQueryTest({
+      measures: ['subscriptions.count'],
+      filters: [{ or: [purchasedInJanuary, cancelledInJanuary] }],
+      timezone: 'UTC',
+    }, [{ subscriptions__count: '3' }], compilers));
+
+    it('counts subscriptions purchased and cancelled in January', async () => dbRunner.runQueryTest({
+      measures: ['subscriptions.count'],
+      filters: [purchasedInJanuary, cancelledInJanuary],
+      timezone: 'UTC',
+    }, [{ subscriptions__count: '1' }], compilers));
+
+    it('counts each branch of the shared dimension in January', async () => dbRunner.runQueryTest({
+      measures: ['activity.purchased_count', 'activity.cancelled_count'],
+      filters: [inJanuary('activity.day')],
+      timezone: 'UTC',
+    }, [{ activity__purchased_count: '2', activity__cancelled_count: '2' }], compilers));
+  } else {
+    test.skip('FILTER_GROUP over join alias bindings', () => { expect(1).toBe(1); });
+  }
+});
+
 describe('FILTER_PARAMS paths with steps without Tesseract', () => {
   const compilers = prepareYamlCompiler(`
 cubes:

@@ -395,3 +395,146 @@ fn path_with_steps_from_a_join_alias_is_an_error() {
         err.message
     );
 }
+
+// The roles' bindings in one FILTER_GROUP, as a cube's `sql` has to state
+// several bindings: a filter tree over both roles is restated as a whole.
+fn grouped_schema() -> MockSchema {
+    MockSchema::from_yaml(indoc! {"
+        cubes:
+            - name: calendar
+              sql_table: dates_dim
+              dimensions:
+                  - name: dt_ts
+                    type: time
+                    sql: dt_ts
+                    primary_key: true
+            - name: subscriptions
+              sql: \"SELECT * FROM subscriptions WHERE {FILTER_GROUP|FILTER_PARAMS_COLUMN:subscriptions.purchase_calendar.dt_ts:purchase_date|FILTER_PARAMS_COLUMN:subscriptions.cancel_calendar.dt_ts:cancel_date}\"
+              joins:
+                  - name: calendar
+                    alias: purchase_calendar
+                    relationship: many_to_one
+                    sql: \"{CUBE}.purchase_date = {purchase_calendar.dt_ts}\"
+                  - name: calendar
+                    alias: cancel_calendar
+                    relationship: many_to_one
+                    sql: \"{CUBE}.cancel_date = {cancel_calendar.dt_ts}\"
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+              measures:
+                  - name: count
+                    type: count
+        views:
+            - name: activity
+              dimensions:
+                  - name: day
+                    shared: true
+              cubes:
+                  - join_path: subscriptions
+                    alias: purchased
+                    prefix: true
+                    includes:
+                        - count
+                    dimension_remap:
+                        day: subscriptions.purchase_calendar.dt_ts
+                  - join_path: subscriptions
+                    alias: cancelled
+                    prefix: true
+                    includes:
+                        - count
+                    dimension_remap:
+                        day: subscriptions.cancel_calendar.dt_ts
+    "})
+    .unwrap()
+}
+
+fn grouped_scans(query: &str) -> Vec<String> {
+    let ctx = TestContext::new(grouped_schema()).unwrap();
+    let (sql, _) = ctx.build_sql_and_params(query).unwrap();
+    sql.match_indices("SELECT * FROM subscriptions WHERE ")
+        .map(|(start, _)| {
+            let scan = &sql[start + "SELECT * FROM subscriptions WHERE ".len()..];
+            scan[..scan.find(")  AS").unwrap_or(scan.len())].to_string()
+        })
+        .collect()
+}
+
+fn range(column: &str, from: usize) -> String {
+    format!(
+        "({column} >= ${from}::timestamptz AND {column} <= ${}::timestamptz)",
+        from + 1
+    )
+}
+
+fn january_on(member: &str) -> String {
+    format!(
+        "  - member: {member}\n    operator: inDateRange\n    values: [\"2026-01-01\", \"2026-01-31\"]\n"
+    )
+}
+
+#[test]
+fn group_restates_a_filter_on_one_role_only() {
+    let scans = grouped_scans(&format!(
+        "measures: [subscriptions.count]\nfilters:\n{}",
+        january_on("subscriptions.cancel_calendar.dt_ts")
+    ));
+    assert_eq!(scans, vec![range("cancel_date", 1)]);
+}
+
+#[test]
+fn group_restates_an_or_over_both_roles() {
+    let scans = grouped_scans(&format!(
+        "measures: [subscriptions.count]\nfilters:\n  - or:\n  {}  {}",
+        january_on("subscriptions.purchase_calendar.dt_ts").replace("\n  ", "\n    "),
+        january_on("subscriptions.cancel_calendar.dt_ts").replace("\n  ", "\n    ")
+    ));
+    assert_eq!(
+        scans,
+        vec![format!(
+            "({} OR {})",
+            range("purchase_date", 1),
+            range("cancel_date", 3)
+        )]
+    );
+}
+
+#[test]
+fn group_restates_filters_on_both_roles() {
+    let scans = grouped_scans(&format!(
+        "measures: [subscriptions.count]\nfilters:\n{}{}",
+        january_on("subscriptions.purchase_calendar.dt_ts"),
+        january_on("subscriptions.cancel_calendar.dt_ts")
+    ));
+    assert_eq!(
+        scans,
+        vec![format!(
+            "({} AND {})",
+            range("purchase_date", 1),
+            range("cancel_date", 3)
+        )]
+    );
+}
+
+#[test]
+fn group_restates_a_shared_dimension_remapped_per_branch_onto_its_role() {
+    let mut scans = grouped_scans(&format!(
+        "measures: [activity.purchased_count, activity.cancelled_count]\nfilters:\n{}",
+        january_on("activity.day")
+    ));
+    scans.sort();
+    assert_eq!(scans.len(), 2, "scans: {scans:?}");
+    assert!(scans[0].starts_with("(cancel_date >="), "scans: {scans:?}");
+    assert!(
+        scans[1].starts_with("(purchase_date >="),
+        "scans: {scans:?}"
+    );
+    assert!(
+        scans
+            .iter()
+            .all(|s| !(s.contains("cancel_date") && s.contains("purchase_date"))),
+        "a branch restated the other role\nscans: {scans:?}"
+    );
+}
