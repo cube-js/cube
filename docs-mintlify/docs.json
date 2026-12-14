@@ -1908,6 +1908,10 @@
       "destination": "/reference/core-data-apis/rest-api"
     },
     {
+      "source": "/admin/connect-to-data/visualization-tools/unity-catalog",
+      "destination": "/docs/integrations/databricks-metric-views"
+    },
+    {
       "source": "/configuration/overview",
       "destination": "/admin"
     },
