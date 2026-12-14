@@ -1,10 +1,10 @@
 ---
 title: Tools
-description: Reference of the Cube MCP server's tools for chat, queries, dashboards, data model editing and pre-aggregations, with their permissions, annotations and timeouts.
+description: Reference of the Cube MCP server's tools for chat, queries, dashboards, automation runs, data model editing and pre-aggregations, with their permissions, annotations and timeouts.
 ---
 
 The MCP server offers AI clients a set of tools: they ask the agent questions, query
-views, build dashboards, and edit and publish the data model.
+views, build dashboards, check automation runs, and edit and publish the data model.
 
 Every tool runs as the signed-in user. Queries respect the same
 [permissions][ref-roles] as the rest of Cube, including row-level security. Which tools a
@@ -369,6 +369,31 @@ view loads the chart's rows, and when there are none.
 The **Download** buttons are shown only to users who may download data, and hidden when an
 admin turns off the account-wide [data download controls][ref-data-download-controls].
 
+## Automation runs
+
+These tools let a client check how [automations][ref-automations] ran, such as why last
+night's run failed or what the agent answered, without opening Cube. See
+[Test and monitor runs][ref-monitor-runs] for what a run holds.
+
+| Tool | Description | Access |
+| --- | --- | --- |
+| `listAutomationRuns` | Lists the runs of the automations you can see, newest first, with each run's status and when it ran. To list one automation's runs, pass its `automationUuid`. Each run carries it, and it's the last part of the automation's link in Cube. Returns 10 runs per page; pass `first` for another page size. While `hasNextPage` is `true`, pass the page's `endCursor` as `after` to get the next page. | Read-only |
+| `readAutomationRun` | Reads one run's details, including its status, the instructions it ran with and its error. Pass `view: "result"` to get the summary and the final answer of a finished run instead. Takes the `runUuid` from `listAutomationRuns`, or from the `run` parameter of a run's link in Cube. | Read-only |
+
+Both tools read the session's deployment; pass `deploymentId` to read another one.
+
+You see the runs of your own automations. With **View all automations** or **Manage all
+automations** on the deployment ([deployment permissions][ref-deployment-permissions]),
+`listAutomationRuns` also lists the runs of other people's automations. Without **Manage all
+automations**, those runs are listed with their status and times, but without their AI usage,
+cost or other details. `readAutomationRun` can't read them either, just as Cube keeps their
+[run details private][ref-inspect-a-run].
+
+A run uses its owner's access, unless someone started it with **Run now** or the Platform
+API: then it uses theirs ([access to automations][ref-automation-access]). To read the result
+of a run that used someone else's access, even on your own automation, you also need
+**Access chat history** on the deployment.
+
 ## Data model editing
 
 These tools read and edit the data model's source files. They're offered only to users
@@ -542,3 +567,7 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-folders-limitations]: /docs/organize-content/folders#limitations
 [ref-config-flags]: /admin/deployment#configuration-flags
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
+[ref-automations]: /docs/explore-analyze/automations
+[ref-automation-access]: /docs/explore-analyze/automations#access-to-automations
+[ref-monitor-runs]: /docs/explore-analyze/automations/monitor-runs
+[ref-inspect-a-run]: /docs/explore-analyze/automations/monitor-runs#inspect-a-run
