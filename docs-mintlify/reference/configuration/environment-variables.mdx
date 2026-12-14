@@ -2124,7 +2124,7 @@ touched when:
 - a refresh worker checks its freshness;
 - the refresh worker renews touches on a refresh run, at most once per quarter
   of `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. It touches the table that serves each built
-  partition of every pre-aggregation in the data model,
+  partition in the build range of every pre-aggregation in the data model,
   `scheduled_refresh: false` ones included, for the security contexts and time
   zones it refreshes;
 - a [build job][ref-rest-jobs] with `"force": false` finds it current;

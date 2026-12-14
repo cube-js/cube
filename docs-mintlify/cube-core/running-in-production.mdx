@@ -320,18 +320,19 @@ set [`CUBESTORE_DATA_DIR`][ref-env-data-dir].
 
 ### Keep built tables from being garbage collected {#garbage-collection}
 
-Cube removes orphaned pre-aggregation tables from Cube Store persistent storage.
-A table is orphaned when nothing has touched it for
-[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout] seconds, one day by
-default. A refresh worker renews the touches of every built partition in each
-pre-aggregation's build range, `scheduled_refresh: false` ones included. It
-does this for the security contexts and time zones it refreshes, on a refresh
-run, at most once per quarter of this timeout. So keep
+Cube removes orphaned pre-aggregation tables from Cube Store persistent storage,
+but doesn't clean up export buckets. A table is orphaned when nothing has
+touched it for [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout] seconds,
+one day by default.
+
+On its refresh runs, a refresh worker renews the touches of every built
+partition in each pre-aggregation's build range, `scheduled_refresh: false`
+ones included. It does this at most once per quarter of the timeout, so keep
 [`scheduled_refresh_timer`](/reference/configuration/config#scheduled_refresh_timer)
-well below this timeout. For tables of other security contexts or time zones,
-or if you run no refresh worker, trigger build jobs as described under
+well below it. The worker covers only the security contexts and time zones it
+refreshes. For other ones, or if you run no refresh worker, trigger build jobs
+as described under
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch).
-Cube doesn't clean up export buckets.
 
 ## Secure Cube Store {#security}
 

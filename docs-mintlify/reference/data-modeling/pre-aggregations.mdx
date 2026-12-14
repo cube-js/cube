@@ -1274,11 +1274,12 @@ and the time zones in
 For a partitioned pre-aggregation, the refresh worker needs the build range to
 find these partitions. At most once per quarter of
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout),
-it checks the `refresh_key` of the first and last partition. It runs the build
-range queries again when either result changes, and otherwise once a day, or
-once per `queryCacheOptions.refreshKeyRenewalThreshold` in
+it checks the `refresh_key` of the first and last partition in the build range.
+When either result changes, it runs the build range queries again. Otherwise,
+it runs them once a day, or once per
+`queryCacheOptions.refreshKeyRenewalThreshold` in
 [`orchestrator_options`](/reference/configuration/config#orchestrator_options)
-when you set it.
+if you set it.
 
 For other security contexts or time zones, or if you run no refresh worker,
 [trigger a build job](/reference/core-data-apis/rest-api/reference#triggering-jobs)
