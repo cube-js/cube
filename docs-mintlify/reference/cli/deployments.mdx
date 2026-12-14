@@ -478,7 +478,7 @@ cube github connect DEPLOYMENT_ID analytics --installation INSTALLATION_ID \
 | --- | --- |
 | `--installation ID` | The installation the repository belongs to. Required. |
 | `--branch BRANCH` | The branch to import, which becomes the deployment's deploy branch. Defaults to the repository's default branch. |
-| `-d`, `--data JSON` | More fields of the request body of [Connect a deployment to a GitHub repository](/api-reference/github-connection/connect-a-deployment-to-a-github-repository-and-trigger-a-build), such as `deployProjectRoot`, the [project directory](/admin/deployment/continuous-deployment#project-directory) inside the repository. `deployBranchName` in `--data` wins over `--branch`. |
+| `-d`, `--data JSON` | More fields of the request body of [Connect a deployment to a GitHub repository](/api-reference/github-connection/connect-a-deployment-to-a-github-repository-and-trigger-a-build), such as `deployProjectRoot`, the [project directory](/admin/deployment/continuous-deployment#project-directory) inside the repository. A key in `--data` wins over the option for the same field, such as `deployBranchName` over `--branch`. |
 
 ### `environments list` {#environments-list}
 

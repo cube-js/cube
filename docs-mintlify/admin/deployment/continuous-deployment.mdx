@@ -109,15 +109,16 @@ To connect from a script, find the installation ID of the [Cube Cloud GitHub
 App](#github-app-permissions) with `cube github installations` or the [list
 installations][ref-api-github-installations] endpoint. `REPO` is the
 repository's name without the owner, such as `cube-project`. Cube connects the
-repository's default branch unless you set `deployBranchName`, and
-`deployProjectRoot` sets the project directory:
+repository's default branch unless you pick another one with `--branch` in the
+CLI or `deployBranchName` in the API. `deployProjectRoot` sets the project
+directory:
 
 <Tabs>
 <Tab title="CLI">
 
 ```bash
 cube github connect DEPLOYMENT_ID REPO --installation INSTALLATION_ID \
-  -d '{"deployBranchName": "main", "deployProjectRoot": "analytics"}'
+  --branch main -d '{"deployProjectRoot": "analytics"}'
 ```
 
 </Tab>
