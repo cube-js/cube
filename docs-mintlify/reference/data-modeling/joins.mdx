@@ -350,10 +350,12 @@ A primary key dimension isn't [public][ref-dimension-public] unless you set
 
 ## Joining a cube once per join path
 
-With Tesseract, set
+When member `sql` or a view's `join_path` reaches the same cube through two
+join paths, the cube is joined once by default, so members meant for one path
+read the other path's rows. With Tesseract, set
 [`CUBEJS_TESSERACT_JOIN_PATH_INSTANCES`][ref-env-join-path-instances] to `true`
-to join a cube once for every join path that member `sql` or a view's
-`join_path` spells out, as if each join along the path had an [`alias`](#alias):
+to join the cube once for every such path, as if each join along it had an
+[`alias`](#alias):
 
 ```yaml
 views:
@@ -381,11 +383,15 @@ different rows.
   `{b.c.name}` in a member of `a`, reads the copy of the last cube on that path.
   `CUBE` doesn't count as a cube name, so `{CUBE.b.name}` still reads `b`
   itself.
+- A [`FILTER_PARAMS`][ref-filter-params-join-alias] path with joins, such as
+  `FILTER_PARAMS.a.b.name`, binds filters on the copy of `b` on that path.
 - A reference that names a single cube, such as `{c.name}`, reads the cube
   itself, and so does a reference in which a cube isn't joined directly to the
   one before it.
-- A query that lists `a.b.c.name` and `a.d.c.name` itself still reads one `c`;
-  it needs aliases.
+- A query names a member as `cube.member` or through join aliases. A query
+  member such as `a.b.c.name`, whose path goes through joins without an alias,
+  fails with an error that names the member to query instead. To query `c`
+  through a given path, include it in a view with that `join_path`.
 - In a view's own `measures` and `dimensions`, reference included members as
   `{CUBE.member}`. A reference to a cube, such as `{c.name}`, joins `c` itself
   once more.
@@ -399,17 +405,18 @@ different rows.
 
 ## Limitations
 
-- Without aliases, a query joins each cube once. If it reaches the same cube
-  through different join paths, e.g., `a.b.c.name` and `a.d.c.name`, all members of that cube
-  read it through one of the paths, and some values are wrong. This also
-  applies when the paths are spelled out in member `sql` or in the `join_path`
-  of a [view][ref-views]. To join the cube once per path, give the joins an
+- Without aliases, a query joins each cube once. If member `sql` or the
+  `join_path` of a [view][ref-views] reaches the same cube through different
+  join paths, e.g., `{b.c.name}` and `{d.c.name}` in members of `a`, all
+  members of that cube read it through one of the paths, and some values are
+  wrong. To join the cube once per path, give the joins an
   [`alias`](#alias), and reference the cube's members through it. For paths
   in member `sql` or a view's `join_path`, you can [join a cube once per join
   path](#joining-a-cube-once-per-join-path) instead.
 - [Pre-aggregations][ref-pre-aggregations] defined in a joined cube don't
-  serve queries that reach it through an alias, and a `rollup_join` can't
-  reference a member through an alias.
+  serve queries that reach it through an alias or, with [join path
+  copies](#joining-a-cube-once-per-join-path), through a join path. A
+  `rollup_join` can't reference a member through an alias.
 
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-joins-guide]: /docs/data-modeling/joins
