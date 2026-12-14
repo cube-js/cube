@@ -1187,8 +1187,9 @@ incremental refresh rebuilds only the last partition.
 
 In this example, Cube rebuilds the partitions of the last 7 days and today once
 a day. It doesn't rebuild an older partition after building it, unless the
-pre-aggregation's SQL changes, or its SQL reads [`WATERMARKS`][ref-watermarks]
-and a refresh group gets a new `watermark` value (see
+pre-aggregation's SQL changes, or its SQL, or the `original_sql`
+pre-aggregation it's built from, reads [`WATERMARKS`][ref-watermarks] and a
+refresh group gets a new `watermark` value (see
 [`refresh_group`](#refresh_group)).
 
 <CodeGroup>
@@ -1330,9 +1331,10 @@ completed refresh as the rest of a [refresh group][ref-refresh-groups-guide].
 Set it to one group or a list of them. Reference a group of the same cube by
 its name, or a group of another cube as `cube_name.group_name`.
 
-Each group has a `watermark`: a SQL query that returns how far its source data
-has got, such as the time of the last finished load. Queries switch to the
-group's new tables once every partition of the group is current for the same
+Each group is defined in a cube's [`refresh_groups`][ref-cube-refresh-groups]
+and has a `watermark`: a SQL query that returns how far its source data has
+got, such as the time of the last finished load. Queries switch to the group's
+new tables once every partition of the group is current for the same
 `watermark` value. For the cases where queries read a
 pre-aggregation's latest tables instead, see [When queries read the latest
 tables][ref-refresh-groups-latest].
@@ -1393,9 +1395,12 @@ the extending cube's group of that name.
 
 A new `watermark` value rebuilds every partition of a pre-aggregation whose
 SQL reads [`WATERMARKS`][ref-watermarks], in the group or not, including
-partitions outside [`update_window`](#update_window). Other partitions of the
-group are rebuilt only when their own refresh key changes: see [When partitions
-are rebuilt][ref-refresh-groups-rebuilt].
+partitions outside [`update_window`](#update_window). It also rebuilds every
+partition of a rollup built with
+[`use_original_sql_pre_aggregations`][self-origsql-preaggs] from such an
+`original_sql` pre-aggregation. Other partitions of the group are rebuilt only
+when their own refresh key changes: see [When partitions are
+rebuilt][ref-refresh-groups-rebuilt].
 
 A pre-aggregation in a refresh group whose SQL reads the watermark of another
 group, such as a rollup that joins a cube of that group, must list that group
@@ -1491,8 +1496,9 @@ partitions allow:
 
 ### `union_with_source_data`
 
-Whether a [`rollup_lambda`][self-rolluplambda] adds rows newer than the last
-rollup in its `rollups`, read from the data source at query time. Use it when fresh data matters more
+Whether a [`rollup_lambda`][self-rolluplambda] adds rows from after the last
+partition of the last rollup in its `rollups`, read from the data source at
+query time. Use it when fresh data matters more
 than latency. Defaults to `false`.
 
 The last rollup in `rollups` must be defined in the same cube as the
@@ -1949,6 +1955,7 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
 [ref-caching-preaggs-target]: /docs/pre-aggregations/matching-pre-aggregations#matching-algorithm
 [ref-cube-extends]: /reference/data-modeling/cube#extends
 [ref-cube-refresh-group]: /reference/data-modeling/cube#refresh_group
+[ref-cube-refresh-groups]: /reference/data-modeling/cube#refresh_groups
 [ref-cube-refreshkey]: /reference/data-modeling/cube#refresh_key
 [ref-cube-sql-alias]: /reference/data-modeling/cube#sql_alias
 [ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
