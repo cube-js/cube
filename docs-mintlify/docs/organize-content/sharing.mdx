@@ -175,7 +175,8 @@ edit**.
 
 ## Sharing several items at once
 
-To share several workbooks, dashboards, explorations, or folders in one go:
+To share several workbooks, explorations, or folders in one go (a workbook's
+dashboard is shared with it):
 
 1. On the **Workspace** page, [select the items][ref-folders-several].
 2. Click **Share** in the bar at the bottom of the page. You need **Full
@@ -187,7 +188,10 @@ To share several workbooks, dashboards, explorations, or folders in one go:
    each item's organization access as it is.
 5. Click **Share**.
 
-{/* TODO: screenshot — the Share N items dialog with General access set to No change */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9cd58c1b-f55c-4d15-9361-637c3e0a9704/-/format/auto/-/quality/smart/share-several-items-light.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the search field below" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3770f1fb-acac-4184-92b7-cd616c4e3892/-/format/auto/-/quality/smart/share-several-items-dark.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the search field below" />
+</Frame>
 
 You can also share several items with the
 [API][ref-api-bulk-share].
@@ -379,7 +383,7 @@ it to see when you sent the request.
 ### Who gets the request
 
 The request goes to the item's owner and to the users given **Full access**
-directly on the item, 10 people at most. **Full access** through a group or a
+directly on the item, 10 people at most, starting with the owner. **Full access** through a group or a
 folder doesn't count. For a chat, only its owner gets the request. Each of
 them gets an [inbox][ref-inbox] notification. They also get an email, unless
 they turned off the **Access requests** switch in their
