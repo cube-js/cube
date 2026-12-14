@@ -1,0 +1,158 @@
+---
+title: LDAP
+description: Let people connect BI tools to Cube's SQL, DAX, and MDX APIs with their directory username and password, and take their user attributes from your LDAP directory.
+---
+
+<Warning>
+
+LDAP is currently in preview, and its settings may still change. Reach out to
+the [Cube support team](/admin/account-billing/support) to activate this
+feature for your account.
+
+</Warning>
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+Connect Cube to your LDAP directory, such as Active Directory or OpenLDAP, so
+that people can connect BI tools with the username and password they already
+use at work. While LDAP is connected, Cube also takes each person's [user
+attributes][ref-user-attributes] from your directory, so [row-level
+security][ref-rls] follows what your directory says about them.
+
+LDAP checks the people who connect to the [SQL API][ref-sql-api], the [DAX
+API][ref-dax-api], and the [MDX API][ref-mdx-api]:
+
+- When a tool sends a username and password, Cube checks them against your
+  directory.
+- When a connection carries only the user's name, as with
+  [Kerberos][ref-kerberos] or [NTLM][ref-ntlm], Cube looks that name up in your
+  directory.
+
+The first time someone connects with their directory credentials, Cube creates
+a Cube user for them. People still sign in to Cube itself with the methods in
+[Authentication and SSO][ref-sso].
+
+## Prerequisites
+
+- Admin permissions in Cube.
+- An LDAP server with a public address that accepts connections from Cube's
+  IP addresses.
+- A directory account that Cube can use to search for users.
+
+## Connect your directory
+
+1. Go to **Admin → Settings**, find the **LDAP** section, and turn on **Enable
+   LDAP integration**. The connection settings appear below the toggle.
+2. Allow connections to your LDAP server from the IP addresses at the top of
+   the section.
+3. In **LDAP server URL**, enter your server's host name and port, such as
+   `ldap.example.com:636`.
+4. Keep **Use secure LDAP** on to connect over LDAPS, which encrypts the
+   connection. Turn it off only for a server that accepts plain LDAP, usually on
+   port 389.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/4843bd89-c1bc-46ff-b71b-5747be43ce38/-/format/auto/-/quality/smart/ldap-connection-light.png"
+    alt="LDAP section with Enable LDAP integration turned on, Cube's IP addresses, the LDAP server URL, and the Use secure LDAP and Don't verify CA toggles"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/9d5172eb-412d-4ad0-a507-aedaf5de7017/-/format/auto/-/quality/smart/ldap-connection-dark.png"
+    alt="LDAP section with Enable LDAP integration turned on, Cube's IP addresses, the LDAP server URL, and the Use secure LDAP and Don't verify CA toggles"
+  />
+</Frame>
+
+5. With **Use secure LDAP** on, paste the certificates in PEM format:
+   - In **Certificate authority**, the root certificate of the authority that
+     issued your server's certificate, or the server's own certificate if it's
+     self-signed. Cube trusts only this certificate when it checks your server.
+     See [Limitations](#limitations).
+   - In **Certificate** and **Key**, a client certificate and its private key,
+     only if your server requires mutual TLS.
+
+   **Don't verify CA** turns off the check of the server's certificate.
+6. In **Bind DN** and **Bind credentials**, enter the distinguished name and
+   password of the account that Cube uses to search the directory.
+7. Check the directory settings below. Cube fills them in with the defaults in
+   the table, which suit most Active Directory servers except for **Search
+   base**.
+8. Click **Test connection**. Cube connects to your server and signs in with
+   the bind account. If the test fails, the error tells you whether the address
+   isn't public, the server can't be reached, or the server refused the bind
+   account.
+9. Click **Apply** at the top of the **LDAP** section.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/e69ffb3b-b1b2-43a4-8e9d-eb86a801dd9f/-/format/auto/-/quality/smart/ldap-directory-light.png"
+    alt="Directory settings of the LDAP section from Search base to Roles attribute, the Default role, an Attribute mapping from department to department, and the Test connection button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/7d3e2958-eb7f-4dad-bf32-ceaa137e7f8e/-/format/auto/-/quality/smart/ldap-directory-dark.png"
+    alt="Directory settings of the LDAP section from Search base to Roles attribute, the Default role, an Attribute mapping from department to department, and the Test connection button"
+  />
+</Frame>
+
+| Setting | What it holds | Default |
+| --- | --- | --- |
+| **Search base** | The distinguished name under which Cube searches for users, such as `ou=people,dc=example,dc=com` | — |
+| **User object class** | The object class of user entries | `person` |
+| **Login attribute** | The attribute that holds the username people enter in their BI tool | `userPrincipalName` |
+| **Id attribute** | The attribute that tells people apart. Cube links each Cube user to its value | `cn` |
+| **Email attribute** | The attribute that holds the person's email | `mail` |
+| **Name attribute** | The attribute that holds the name Cube shows for the person | `displayName` |
+| **Roles attribute** | The attribute that lists the person's groups. See [Limitations](#limitations) | `memberOf` |
+| **Default role** | The role of users that Cube creates on their first connection. See [Limitations](#limitations) | No role |
+
+## Take user attributes from your directory
+
+Click the **Attribute mapping** button under the field to add a pair. Enter a
+directory attribute in **LDAP attribute name** and the user attribute it
+fills in **Cube context attribute name**. For example, map `department` to
+`department`, and an access policy can then read `userAttributes.department`
+to show each person only their department's rows. Click **Apply** to save the
+mapping.
+
+While LDAP is connected, Cube takes user attributes only from this mapping, for
+every query, including queries in Cube itself. See [Limitations](#limitations).
+
+## Limitations
+
+- **Roles attribute** doesn't give anyone a Cube role, because the **LDAP**
+  section has no way to map groups to roles. Assign roles to these users on the
+  [Users][ref-manage-users] page, or use **Default role** for new users.
+- Cube doesn't use the values set on the [user attributes][ref-user-attributes]
+  page while LDAP is connected. Cube users that aren't linked to a directory
+  entry get no user attributes, so people who have only signed in to Cube with
+  SAML or a password get none. Cube links a user the first time they connect
+  with their directory credentials. Map every attribute your access policies
+  read from the directory.
+- With **Use secure LDAP** on, an empty **Certificate authority** makes the
+  connection fail, even for a server whose certificate comes from a public
+  certificate authority. Paste that authority's root certificate in
+  **Certificate authority**.
+- **Default role** applies only to people whose first connection sends a
+  password. A user that Cube creates from a [Kerberos][ref-kerberos] or
+  [NTLM][ref-ntlm] connection gets no role: assign one on the
+  [Users][ref-manage-users] page.
+- The **Default role** list shows built-in roles by their API names, next to
+  older roles. Pick `AIBIViewer` for Viewer, `AIBIUser` for Explorer,
+  `AIBIDeveloper` for Developer, or a custom role.
+
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-rls]: /docs/data-modeling/access-control/row-level-security
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-dax-api]: /reference/core-data-apis/dax-api
+[ref-mdx-api]: /reference/core-data-apis/mdx-api
+[ref-kerberos]: /reference/core-data-apis/dax-api/kerberos
+[ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
+[ref-sso]: /admin/sso
+[ref-manage-users]: /admin/users-and-permissions/manage-users

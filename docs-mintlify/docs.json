@@ -374,7 +374,8 @@
                   "admin/sso/okta/saml",
                   "admin/sso/okta/scim"
                 ]
-              }
+              },
+              "admin/sso/ldap"
             ]
           },
           {

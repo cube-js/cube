@@ -1,33 +1,28 @@
 ---
 title: Google Workspace
-description: Walks Google Workspace super admins through SAML single sign-on between Google Admin and Cube Cloud.
+description: Set up SAML single sign-on so that your team signs in to Cube with their Google Workspace accounts.
 ---
-
-Cube Cloud supports authenticating users through Google Workspace, which is
-useful when you want your users to access Cube Cloud using single sign on. This
-guide will walk you through the steps of configuring SAML authentication in Cube
-Cloud with Google Workspace. You **must** be a super administrator in your
-Google Workspace to access the Admin Console and create a SAML integration.
 
 <Note>
 
-Available on [Enterprise plan](https://cube.dev/pricing).
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
-## Enable SAML in Cube Cloud
+With SAML single sign-on, your team signs in to Cube with their Google
+Workspace accounts, and you control who has access in Google Admin. This guide
+connects a custom SAML app in Google Workspace to Cube.
 
-First, we'll enable SAML authentication in Cube Cloud. To do this, log in to
-Cube Cloud and
+## Prerequisites
 
-1. Navigate to **Admin → Settings**.
-2. In the **Authentication & SSO** section, turn on **Enable SAML**.
-3. For a new integration, replace any prefilled **Audience (SP entity ID)**
-   value with the **Single sign-on URL** shown directly above it.
+- Admin permissions in Cube.
+- Super administrator permissions in Google Workspace.
 
-Take note of the **Single sign-on URL** and **Audience (SP entity ID)**
-values. You will need them when you configure the SAML integration in Google
-Workspace.
+## Turn on SAML in Cube
+
+1. In Cube, go to **Admin → Settings**.
+2. In the **SAML** section, turn on **Enable SAML**.
+3. Copy the **Single sign-on URL**. You need it in Google Admin.
 
 <Frame>
   <img
@@ -42,82 +37,77 @@ Workspace.
   />
 </Frame>
 
-## Create a SAML Integration in Google Workspace
+## Create the app in Google Workspace
 
-Next, we'll create a [SAML app integration for Cube Cloud in Google
-Workspace][google-docs-create-saml-app].
+Google describes these steps in [Set up your own custom SAML
+app][google-docs-create-saml-app].
 
-1. Log in to [admin.google.com](https://admin.google.com) as an administrator,
-   then navigate to
+1. In [Google Admin](https://admin.google.com), go to **Apps → Web and mobile
+   apps**.
+2. Click **Add app → Add custom SAML app**.
 
-   **Apps → Web and Mobile Apps** from the left sidebar.
+   <Frame>
+     <img
+       src="https://static.cube.dev/docs/admin/sso/google-workspace/5898f666.png"
+       alt="Web and mobile apps page in the Google Admin console with the Add app menu open on Add custom SAML app"
+     />
+   </Frame>
 
-2. Click **Add App**, then click **Add custom SAML app**:
+3. Enter an app name, such as Cube, and click **Continue**.
 
-<Frame>
-  <img
-    src="https://static.cube.dev/docs/admin/sso/google-workspace/5898f666.png"
-    alt="Web and mobile apps page in the Google Admin console with the Add app menu open on Add custom SAML app"
-  />
-</Frame>
+   <Frame>
+     <img
+       src="https://static.cube.dev/docs/admin/sso/google-workspace/b8fe1ad6.png"
+       alt="App details step of Add custom SAML app in Google Admin with the App name, Description, and App icon"
+     />
+   </Frame>
 
-3. Enter a name for your application and click **Next**. You can
-   optionally add a description and upload a logo for the application, but this
-   is not required. Click **Continue** to go to the next screen.
+4. Copy the **SSO URL**, **Entity ID**, and **Certificate**. You need them in
+   Cube. Click **Continue**.
 
-<Frame>
-  <img
-    src="https://static.cube.dev/docs/admin/sso/google-workspace/b8fe1ad6.png"
-    alt="App details step of Add custom SAML app in Google Admin with the App name, Description, and App icon"
-  />
-</Frame>
+   <Frame>
+     <img
+       src="https://static.cube.dev/docs/admin/sso/google-workspace/3f046773.png"
+       alt="Google identity provider details step of Add custom SAML app with the SSO URL, Entity ID, and Certificate"
+     />
+   </Frame>
 
-4. Take note of the **SSO URL**, **Entity ID** and
-   **Certificate** values here, as we will need them when we finalize the
-   SAML integration in Cube Cloud. Click **Continue** to go to the next screen.
+5. Under **Service provider details**, set both **ACS URL** and **Entity ID**
+   to the **Single sign-on URL** from Cube. Click **Continue**.
+6. Under **Attribute mapping**, click **Add mapping**, and map **First name**
+   to `name`, so that Cube shows people's names rather than their emails.
+   Click **Finish**.
+7. On the app's page, click **User access** and set the app to **ON for
+   everyone**, or turn it on for the organizational units that use Cube.
 
-<Frame>
-  <img
-    src="https://static.cube.dev/docs/admin/sso/google-workspace/3f046773.png"
-    alt="Google identity provider details step of Add custom SAML app with the SSO URL, Entity ID, and Certificate"
-  />
-</Frame>
+   <Frame>
+     <img
+       src="https://static.cube.dev/docs/admin/sso/google-workspace/8e1696fa.png"
+       alt="Service status of the Cube Cloud app in Google Admin set to ON for everyone"
+     />
+   </Frame>
 
-5. Enter the following values for the **Service provider details**
-   section and click **Continue**.
+Google Workspace sends the user's email as the SAML subject, and Cube uses it
+when the `email` attribute is missing.
 
-| Name      | Description |
-| --------- | ----------- |
-| ACS URL   | Use the **Single sign-on URL** value from Cube Cloud. |
-| Entity ID | Use the **Audience (SP entity ID)** value from Cube Cloud. |
+## Copy Google's details to Cube
 
-6. On the final screen, click **Finish**.
+1. In the **SAML** section in Cube, paste the values from Google into these
+   fields:
 
-7. From the app details page, click **User access** and ensure the app is
-   **ON for everyone**:
+   | Field in Cube | Value from Google |
+   | --- | --- |
+   | **Entity ID / issuer** | **Entity ID** |
+   | **SSO (sign on) URL** | **SSO URL** |
+   | **Certificate** | **Certificate** |
 
-<Frame>
-  <img
-    src="https://static.cube.dev/docs/admin/sso/google-workspace/8e1696fa.png"
-    alt="Service status of the Cube Cloud app in Google Admin set to ON for everyone"
-  />
-</Frame>
-
-## Complete SAML configuration in Cube Cloud
-
-In this step, we'll finalise the configuration by entering the values from our
-SAML integration in Google into Cube Cloud.
-
-1. Return to **Admin → Settings → Authentication & SSO → SAML**.
-2. Confirm that **Audience (SP entity ID)** still matches the **Single
-   sign-on URL** exactly.
-3. Enter the following values in the **SAML** section:
-
-| Name | Description |
-| --- | --- |
-| Entity ID / issuer | Use the **Entity ID** value from Google Workspace. |
-| SSO (sign on) URL | Use the **SSO URL** value from Google Workspace. |
-| Certificate | Use the **Certificate** value from Google Workspace. |
+2. Set **Audience (SP entity ID)** to the **Single sign-on URL**, the value
+   you entered as the service provider's **Entity ID** in Google. See [Match SAML service provider
+   identifiers][ref-match-ids].
+3. Leave **Auto-provision new users** on to create a Cube user the first time
+   someone signs in. Turn it off if you add users in Cube: then only people
+   who already have a Cube user can sign in.
+4. Click **Apply** at the top of the **SAML** section.
 
 <Frame>
   <img
@@ -132,65 +122,18 @@ SAML integration in Google into Cube Cloud.
   />
 </Frame>
 
-4. Enable **Auto-provision new users** if you want users to be automatically
-   created in Cube on their first login via this SAML provider. New users
-   are assigned the Viewer role by default — see
-   [Default role for new users](#default-role-for-new-users) to choose a
-   different role. Enable this if you are not using SCIM provisioning.
+## Test SAML sign-in
 
-5. Click **Apply** to save the changes.
+Open the **Single sign-on URL** in a private browser window. Google asks you to
+sign in and then sends you to Cube. Keep another sign-in method on until this
+works.
 
-<Note>
+## Choose the role of new users {#default-role-for-new-users}
 
-Existing working Google Workspace integrations with a blank Audience do not
-need to change immediately. A blank Audience disables audience validation. To
-enable validation, update the Google **Entity ID** and Cube **Audience (SP
-entity ID)** together, keep another authentication method enabled, and test
-SAML sign-in before you disable the fallback method.
+Users that Cube creates at sign-in get the Viewer role. To give them another
+role, expand **Advanced settings** in the **SAML** section, pick a **Default
+role**, and click **Apply**. See [Advanced settings][ref-advanced].
 
-</Note>
-
-## Default role for new users
-
-By default, users auto-provisioned via SAML receive the **Viewer** role.
-To assign a different role, expand the **Advanced settings** section of the SAML
-configuration form and pick from **Default role for new users**:
-
-- **Developer**, **Explorer**, or **Viewer** — Cube Cloud's [default
-  roles][ref-roles].
-- Any [custom role][ref-custom-roles] defined in your account, listed
-  below the divider.
-
-The selected role applies **only when a user is first created**. Existing
-users are not modified on subsequent SSO logins. It is applied **in
-addition to** any roles your identity provider sends via the role
-attribute (subject to the `rolesMap`).
-
-<Info>
-
-Admin status is not assignable through this picker — Admin is controlled
-separately. To grant admin permissions, update the user's role manually
-under [Admin → Users][ref-manage-users].
-
-</Info>
-
-<Warning>
-
-If the selected role is later renamed or deleted, new users will fall
-back to the **Viewer** role until you pick a valid role here. The Viewer
-fallback applies whenever the configured default cannot be resolved —
-whether that's because no default is set or the configured role no longer
-exists.
-
-</Warning>
-
-## Test SAML authentication
-
-To start using SAML authentication, use the
-[single sign-on URL provided by Cube Cloud](#enable-saml-in-cube-cloud)
-(typically `<YOUR_CUBE_CLOUD_URL>/sso/saml`) to log in to Cube Cloud.
-
-[google-docs-create-saml-app]: https://support.google.com/a/answer/6087519?hl=en
-[ref-roles]: /admin/users-and-permissions/roles-and-permissions
-[ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-manage-users]: /admin/users-and-permissions/manage-users
+[google-docs-create-saml-app]: https://support.google.com/a/answer/6087519
+[ref-match-ids]: /admin/sso#match-saml-service-provider-identifiers
+[ref-advanced]: /admin/sso#advanced-settings
