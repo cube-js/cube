@@ -30,14 +30,13 @@ Cube Core ships as Docker images for [Cube][link-dockerhub-cube] and
 
 Pick a tag by how far you want an image pull to move your deployment:
 
-- **Minor tags,** such as `v1.8`, point to the most recently published release
-  within that minor version. Pin one to stay on a release line and still get its
+- **Minor tags,** such as `v1.8`, point to the most recently published stable
+  release within that minor version. Pin one to stay on a release line and still get its
   patch releases.
 - **Version tags,** such as `v1.8.40`, point to a single release. Pin one when every
   pull must return the same image.
-- **`latest`** points to the most recently published release. An LTS patch release,
-  such as v1.6.78, moves `latest` too, so it can point to an older minor version until
-  the next release of the newest one.
+- **`latest`** points to the highest stable release. A patch release of an older
+  minor version, such as v1.6.78, or a pre-release doesn't move it.
 - **`dev`** for Cube and **`edge`** for Cube Store point to images built from the
   `master` branch. Use them to try changes that aren't released yet.
 
@@ -64,9 +63,7 @@ Cube images, and Cube Store images from v1.8.22 on, support both `linux/amd64` a
 `-non-avx` Cube Store images are built for `linux/amd64` only.
 
 For Cube Store releases before v1.8.22, v1.6 LTS releases included, use the
-`-arm64v8` tag on `linux/arm64`, e.g., `cubejs/cubestore:v1.6-arm64v8`. An LTS patch
-release moves the Cube Store `latest` tag to its `linux/amd64` image, so
-pin a minor tag such as `v1.8` on `linux/arm64`.
+`-arm64v8` tag on `linux/arm64`, e.g., `cubejs/cubestore:v1.6-arm64v8`.
 
 ## Versions
 
