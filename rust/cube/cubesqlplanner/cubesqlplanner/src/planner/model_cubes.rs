@@ -109,8 +109,9 @@ impl ModelCubes {
             return Ok(None);
         };
         // Inside an instance every join leads to an instance, at the root only an
-        // aliased join does.
-        Ok(Some(if current.is_joined() || join.alias().is_some() || path_step {
+        // aliased join or a path step does.
+        let instance = current.is_joined() || join.alias().is_some() || path_step;
+        Ok(Some(if instance {
             CubeId::joined(current.clone(), name, join.name().clone())
         } else {
             CubeId::cube(join.name().clone())
