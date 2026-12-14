@@ -2132,7 +2132,10 @@ A refresh worker runs a touch pass at most once per quarter of
 `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. It touches the table of each pre-aggregation in the data model,
 `scheduled_refresh: false` ones included. For a partitioned pre-aggregation, it
 touches each built partition in the build range. It covers only the security
-contexts and time zones it refreshes.
+contexts and time zones it refreshes. When a build range is still loading, the
+refresh worker touches the remaining tables on its next run. When a query it
+needs for a pre-aggregation fails, it tries that pre-aggregation's touches again
+a quarter of the timeout later.
 
 A query on an instance that only reads pre-aggregations, the default for API
 instances (see [`externalRefresh`][ref-config-orchestrator-options]), doesn't

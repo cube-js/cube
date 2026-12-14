@@ -104,10 +104,7 @@ a day by default. Cube drops a pre-aggregation table that nothing touched
 within that timeout (see
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch)).
 Queries on API instances that only read pre-aggregations don't touch tables, and
-the refresh worker renews touches only during its refresh runs. When a build
-range is still loading, the refresh worker renews the remaining touches on its
-next run. When a query it needs for a pre-aggregation fails, it tries that
-pre-aggregation's touches again a quarter of the timeout later.
+the refresh worker renews touches only during its refresh runs.
 
 When API instances load the same configuration file, also set
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
