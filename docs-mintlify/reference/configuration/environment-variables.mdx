@@ -3649,6 +3649,22 @@ CSV imports. `0` turns them off.
 | ---------------------- | ------- |
 | A non-negative integer | `1`     |
 
+### `CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET`
+
+The memory that a Cube Store node may use at once to write batches of rows
+from CSV imports, inserts and streams into the indexes of their tables. Before it writes a batch into an index,
+Cube Store reserves a share of the budget, estimated from the batch's size and
+its number of columns. Indexes whose share doesn't fit wait for running writes
+to finish. An index whose share is larger than the whole budget runs alone, and
+its memory can go past the budget. Set it to bound the memory of imports into
+tables with many indexes or many columns, at the cost of writing fewer indexes
+in parallel. To make each batch of a CSV import smaller instead, set
+[`CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD`](#cubestore_wal_split_size_threshold).
+
+| Possible values                | Default   |
+| ------------------------------ | --------- |
+| A size, e.g., `512MiB`, or `0` | `0` (off) |
+
 ### `CUBESTORE_IMPORT_JOB_TIMEOUT`
 
 How long, in seconds, a job, such as an import, a compaction or a
@@ -3875,10 +3891,13 @@ See [streaming data and unique keys][ref-cubestore-streaming].
 
 ### `CUBESTORE_MAX_DATA_FRAMES`
 
-The number of batches of imported rows that a node writes into chunks at
-once. A batch holds up to
-[`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows, so the
-two bound the memory that imports use. Imports wait for a free slot.
+The number of batches of rows from CSV imports and inserts that a node writes
+into chunks at once. Further batches wait until one of them finishes. Streaming
+imports aren't limited by it. A batch holds up to
+[`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows, and
+Cube Store writes it into every index of its table. To bound the memory that
+writing those indexes uses, set
+[`CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET`](#cubestore_import_index_memory_budget).
 
 | Possible values    | Default |
 | ------------------ | ------- |
@@ -3976,10 +3995,11 @@ partition][ref-cubestore-partition-splits] into its child partitions:
 
 ### `CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD`
 
-The estimated in-memory size past which Cube Store ends a chunk of imported
-rows, even before it reaches
+The estimated in-memory size past which Cube Store ends a batch of rows from a
+CSV import, even before it reaches
 [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows. Set
-it to bound the memory of imports of wide rows. `0` turns it off.
+it to bound the memory of CSV imports of wide rows. Inserts and streams aren't
+limited by it. `0` turns it off.
 
 | Possible values                 | Default |
 | ------------------------------- | ------- |
@@ -3987,7 +4007,8 @@ it to bound the memory of imports of wide rows. `0` turns it off.
 
 ### `CUBESTORE_WAL_SPLIT_THRESHOLD`
 
-The maximum number of rows in one chunk that an import or a stream writes.
+The maximum number of rows in one batch that a CSV import, an insert or a
+stream writes into chunks.
 
 | Possible values  | Default  |
 | ---------------- | -------- |
