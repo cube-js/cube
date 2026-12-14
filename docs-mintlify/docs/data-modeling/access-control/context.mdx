@@ -266,9 +266,9 @@ view(`revenue`, {
 </CodeGroup>
 
 Users whose security context has `"is_finance": true` can query the view.
-Everyone else doesn't see it in the data model, and their queries to it return
-no rows. In development mode, such as in Playground, the view stays listed for
-everyone, so check the policy by running a query.
+Everyone else doesn't see it in the data model, and their queries to it fail
+with `You requested hidden member`. In development mode, such as in Playground,
+the view stays listed for everyone, so check the policy by running a query.
 Policies can also match [groups][ref-dap-groups] and hide single members: see
 [member-level security][ref-mls].
 

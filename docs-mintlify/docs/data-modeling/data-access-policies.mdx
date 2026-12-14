@@ -67,7 +67,7 @@ Each policy can set these parameters:
 | --- | --- | --- |
 | [`group`][ref-ref-group] or [`groups`][ref-ref-groups] | Which users the policy applies to. `group: "*"` applies it to every user. | Required: set one of them. |
 | [`conditions`][ref-ref-conditions] | When the policy applies, such as only to users with a given attribute. | The policy always applies. |
-| [`member_level`][ref-ref-member-level] | Which members users can query. | Users can query every member. |
+| [`member_level`][ref-ref-member-level] | Which members users can query. Set `includes` or `excludes`: `includes: "*"` for every member, or `includes: []` for none. | Users can query every member. |
 | [`row_level`][ref-ref-row-level] | Which rows users get. | Users get every row. |
 | [`member_masking`][ref-ref-member-masking] | Which other members users get as masked values. Needs `member_level`. See [Data masking](#data-masking). | No member is masked. |
 
@@ -224,9 +224,7 @@ Think of a cube or view as a grid of members (what a user can look at) and rows
 (which records they can look at). Each policy grants a rectangle of this grid:
 its `member_level` chooses the members, and its `row_level` chooses the rows. A
 policy with no `member_level` spans every member, and a policy with no
-`row_level` (or with `row_level: { allow_all: true }`) spans every row. A
-`member_level` must set `includes` or `excludes`: write `includes: "*"` for
-every member, or `includes: []` for none.
+`row_level` (or with `row_level: { allow_all: true }`) spans every row.
 `member_masking` adds members outside `member_level` to the rectangle, as masked
 values.
 
@@ -243,10 +241,10 @@ they match:
 - **A member is masked on a row** when a policy the user matches lists it under
   `member_masking`, and no policy they match gives them full access to it on
   that row. A policy gives full access to the members in its `member_level`, or
-  to every member when it has none, on the rows its row filter matches, or on
-  every row when it has none. See [Masking across multiple
-  policies](#masking-across-multiple-policies) and, for measures, [Conditional
-  masking on measures](#conditional-masking-on-measures).
+  to every member when it has no `member_level`. It gives that access on the
+  rows its row filter matches, or on every row when it has no row filter. See
+  [Masking across multiple policies](#masking-across-multiple-policies) and, for
+  measures, [Conditional masking on measures](#conditional-masking-on-measures).
 - **A query fails** when it selects a member that no policy the user matches
   grants. When it only filters by such a member, or reads one through another
   member, it returns an empty result. A query can also return no rows when its
@@ -557,8 +555,7 @@ denies.
 Because member access is [unioned](#the-permission-space), full access wins over
 masking. A member that any matching policy lists in `member_level`, with no
 `row_level` filter, shows its real value, even if another matching policy lists
-it under `member_masking`. A policy with no `member_level` and no `row_level`
-filter gives this full access to every member.
+it under `member_masking`.
 
 Otherwise, a member listed under `member_masking` is masked in one of two ways:
 
