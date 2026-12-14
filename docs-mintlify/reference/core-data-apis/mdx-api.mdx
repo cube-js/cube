@@ -236,11 +236,11 @@ permissions allow. Signing in with your Cube email and token needs **Enable Clou
 Integration** in **Settings → Configuration**, which is on by default.
 
 You set up Kerberos on the **Settings → Power BI** page of the deployment. The same
-page sets the XMLA service account and sets up [NTLM][ref-ntlm] for Power BI. NTLM
-doesn't change how Excel signs in: the two user name and password rows in the table work
-whether or not the deployment uses NTLM. Without Kerberos, **Use Windows Authentication**
-falls back to NTLM, which accepts only the XMLA service account's password, so signing in
-with your own Windows account fails. Sign in with your Cube email and token instead.
+page sets the XMLA service account and sets up [NTLM][ref-ntlm] for Power BI. Without
+Kerberos, **Use Windows Authentication** signs in over NTLM, which doesn't accept your
+Windows password: it [checks the password][ref-ntlm-verify] against the XMLA service
+account's or, with personal credentials, against your Power BI Desktop secret. Sign in
+with your Cube email and token instead.
 
 {/* TODO: screenshot — Settings → Power BI page with the XMLA service account settings */}
 
