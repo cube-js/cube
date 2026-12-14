@@ -114,9 +114,9 @@ Which roles you can give depends on your plan:
 Admins are billed as [Developer seats][ref-seats].
 
 You give a user one built-in role and any number of custom roles. When [roles
-on groups][ref-group-roles] are turned on for your account (in preview), they can
-get more roles, built-in ones included, through a group, and their permissions
-add up across all of them.
+on groups][ref-group-roles] are turned on for your account (in preview), a user
+can also get roles through a group, built-in ones included, and their
+permissions add up across all of them.
 
 To change a role from a script, give the user the new role, then take away the
 old one. Roles go by their [IDs][ref-role-ids]: this moves a user from
@@ -157,6 +157,29 @@ cube users update USER_ID --data '{"isAdmin": true}'
   <Tab title="API">
 
 Call [Update user][ref-api-update-user]: `PUT /api/v1/users/{id}` with the same body.
+
+  </Tab>
+</Tabs>
+
+To take admin away, give the user the role they should keep, then set
+`isAdmin` to `false`. When you make someone an admin in Cube, they lose their
+other built-in role, so without the first step they'd be left with no role.
+This turns an admin back into a Developer, and works on every plan, Free
+included:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube roles assign -3 USER_ID
+cube users update USER_ID --data '{"isAdmin": false}'
+```
+
+  </Tab>
+  <Tab title="API">
+
+Call [Assign a role to a user][ref-api-assign-role], then [Update
+user][ref-api-update-user] with the same body.
 
   </Tab>
 </Tabs>
@@ -246,8 +269,7 @@ impersonation** to go back to your own account.
   />
 </Frame>
 
-While you impersonate a user, you have only their access, so the admin pages
-are closed to you. When [Audit Log][ref-audit-log] is turned on, Cube records
+The admin pages are closed to you while you impersonate a user. When [Audit Log][ref-audit-log] is turned on, Cube records
 when you start and stop impersonating.
 
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
@@ -325,9 +347,9 @@ call [Apply an action to many users][ref-api-bulk].
 
 ## Delete users {#deleting-users}
 
-Delete a user to remove their account from Cube. To keep the option of
-giving them access again, [deactivate](#deactivating-and-reactivating-users)
-them instead.
+To keep the option of giving a user access again,
+[deactivate](#deactivating-and-reactivating-users) them instead of deleting
+them.
 
 <Warning>
 
