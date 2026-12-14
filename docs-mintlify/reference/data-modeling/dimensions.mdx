@@ -1221,8 +1221,9 @@ cube(`products`, {
 ### `propagate_filters_to_sub_query`
 
 Whether the query's filters also apply inside the subquery of a
-[`sub_query`](#sub_query) dimension. Defaults to `false`, so the measure counts
-every row, whatever the query filters by. Set it to `true` when the measure must
+[`sub_query`](#sub_query) dimension. Defaults to `false`, so the query's filters
+don't narrow the rows the measure counts. [Access policies][ref-dap-subquery] of
+the cubes the subquery reads apply either way. Set it to `true` when the measure must
 count only the rows that the query's filters select, such as the users from the
 country that a query filters by.
 
@@ -1784,3 +1785,4 @@ cube(`fiscal_calendar`, {
 [ref-primary-keys-guide]: /docs/data-modeling/dimensions#primary-keys
 [ref-table-links]: /docs/explore-analyze/charts/chart-types/table/columns#inline-links
 [ref-table-images]: /docs/explore-analyze/charts/chart-types/table/columns#images
+[ref-dap-subquery]: /docs/data-modeling/data-access-policies#subquery-dimensions

@@ -99,6 +99,19 @@ cubes:
         type: number
         sub_query: true
 
+  - name: shipments
+    sql_table: shipments
+    joins:
+      - name: products
+        alias: item
+        sql: "{CUBE}.product_id = {products}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
 views:
   - name: products_view
     cubes:
@@ -204,6 +217,24 @@ describe.each([
     });
     expect(denied).toBe(false);
     expect((query as any).subQueryFilters).toEqual([{ dimension: 'products.total_sales', filter: tenantFilter }]);
+  });
+
+  test('rejects a restricted sub-query dimension read through a join alias', async () => {
+    const aliased = { dimensions: ['shipments.id', 'shipments.item.total_sales'] };
+
+    // The legacy planner rejects every join alias on its own
+    if (nativeSqlPlanner === 'false') {
+      await expect(applyRls(aliased)).rejects.toThrow();
+      return;
+    }
+
+    await expect(applyRls(aliased)).rejects.toThrow(
+      "'shipments.item.total_sales' reads a sub-query dimension through a join alias, which access policies of the cubes it reads don't support yet"
+    );
+
+    const { query, denied } = await applyRls(aliased, ['admin']);
+    expect(denied).toBe(false);
+    expect((query as any).subQueryFilters).toBeUndefined();
   });
 
   test('leaves the sub-query unfiltered for a policy that allows all rows', async () => {

@@ -730,7 +730,7 @@ export class CompilerApi {
     };
 
     const evaluated = await this.evaluateMemberAccesses(memberAccesses, context, compilers);
-    if (!('rlsConstraints' in evaluated)) {
+    if ('deniedCube' in evaluated) {
       return denyAccess(evaluated.deniedCube);
     }
     const { rlsConstraints, maskedMembersSet, memberMaskFiltersMap } = evaluated;
@@ -747,7 +747,7 @@ export class CompilerApi {
 
     for (const { dimension, accesses } of subQueryAccesses) {
       const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers);
-      if (!('rlsConstraints' in subQuery)) {
+      if ('deniedCube' in subQuery) {
         return denyAccess(dimension.split('.')[0]);
       }
       const filter = subQuery.rlsConstraints.length > 0 ?
@@ -860,7 +860,6 @@ export class CompilerApi {
     context: Context,
     compilers: Compilers,
   ): Promise<{
-    deniedCube?: string;
     rlsConstraints: any[];
     maskedMembersSet: Set<string>;
     memberMaskFiltersMap: Record<string, any>;

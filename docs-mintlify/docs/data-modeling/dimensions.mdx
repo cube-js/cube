@@ -425,7 +425,7 @@ Cube computes `orders.count` for each `users.id` in a subquery and joins its
 result to `users` on the primary key, so the cube with the subquery dimension
 needs one. Query filters apply outside the subquery; set
 [`propagate_filters_to_sub_query`][ref-propagate-filters] to apply them inside
-it too. [Access policies][ref-dap-subquery] of `orders` always apply inside it.
+it too. [Access policies][ref-dap-subquery] of `orders` apply inside it either way.
 A user with no orders gets `NULL`, not `0`, so `avg_order_count` skips
 that user. Write `COALESCE({order_count}, 0)` in the measure to count such users
 as `0`.
