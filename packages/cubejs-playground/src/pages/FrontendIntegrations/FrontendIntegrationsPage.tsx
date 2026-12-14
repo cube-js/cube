@@ -124,7 +124,7 @@ export function FrontendIntegrationsPage() {
             </Paragraph>
           </Col>
           <Col span={12}>
-            <Tabs defaultActiveKey="1" size="small">
+            <Tabs defaultActiveKey="terminal" size="small">
               <Tabs.TabPane key="terminal" tab="Terminal">
                 <Space direction="vertical" size="large" style={{ width: '100%' }}>
                   <Card>
