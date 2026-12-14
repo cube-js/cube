@@ -131,12 +131,12 @@ cube(`returns`, {
 
 </CodeGroup>
 
-The `every` sets how often the `watermark` query runs, so queries move to a new
-load once it has passed and the rebuilds have finished. The `COALESCE` gives the
-`watermark` a value before the first load: without it, the query returns
-`NULL`, and most databases can't read a table as of `NULL`. With
-`CURRENT_TIMESTAMP` as the fallback, queries read the latest data until the
-first load.
+The `every` sets how often the `watermark` query runs. So queries move to a new
+load up to `every` after the load finishes, plus the time the rebuilds take.
+The `COALESCE` gives the `watermark` a value before the first load: without it,
+the query returns `NULL`, and most databases can't read a table as of `NULL`.
+With `CURRENT_TIMESTAMP` as the fallback, queries read the latest data until
+the first load.
 
 ### Put one pre-aggregation in a group
 
@@ -144,8 +144,9 @@ To put a single pre-aggregation in a group, rather than every pre-aggregation of
 its cube, set the pre-aggregation's own
 [`refresh_group`](/reference/data-modeling/pre-aggregations#refresh_group).
 Do this for a rollup that joins a cube whose SQL reads `WATERMARKS`, such as
-`orders`. A new load rebuilds that rollup, but queries read its latest tables
-until it's in the group. In this example, a rollup of the `customers` cube joins
+`orders`. Without its own `refresh_group`, a new load still rebuilds that
+rollup, but queries read its latest tables instead of the ones the group
+recorded. In this example, a rollup of the `customers` cube joins
 `orders`:
 
 <CodeGroup>
@@ -237,7 +238,8 @@ flowchart TB
 
 So space your loads further apart than it takes to rebuild the group. If the
 `watermark` returns a newer value before the rebuilds for the last one finish,
-queries never switch to the newer tables.
+queries switch only once the rebuilds for the newer value finish. If every load
+arrives that soon, they never switch.
 
 Cube keeps the group's record in the [cache and queue
 store](/docs/pre-aggregations/cube-store-architecture#cache-and-queue-store). A
@@ -352,6 +354,15 @@ pre-aggregation of the group: a job rebuilds only the pre-aggregations it
 selects. List every security context your queries use in `contexts` and every
 time zone in `timezones`.
 
+The request needs the `jobs` [API
+scope](/reference/core-data-apis/rest-api#api-scopes), which no request has by
+default. Grant it with
+[`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes)
+or [`context_to_api_scopes`](/reference/configuration/config#context_to_api_scopes).
+Replace `TOKEN` with a [JWT](/reference/core-data-apis/rest-api#authentication)
+for the deployment, and the URL with the deployment's REST (JSON) API endpoint
+from **Settings → API credentials**.
+
 ```bash
 curl \
   -d '{
@@ -384,12 +395,13 @@ check it again.
 
 ### Switch to a new load before the next run
 
-Between scheduled build jobs, you can switch queries to a new load by clicking
-**Build all** on the **Pre-Aggregations** page. Queries switch when the last of
-these builds finishes, once every partition of the group is current for the new
-value. They don't switch if you skip a pre-aggregation, a time zone or a
-security context that the steps below cover, or if a build runs longer than
-about an hour (see [Limitations](#limitations)).
+Between scheduled build jobs, you can switch queries to a new load by building
+the group's pre-aggregations with **Build all** on the **Pre-Aggregations**
+page, as below. Queries switch when the last of these builds finishes, once
+every partition of the group is current for the new value. They don't switch if
+you skip a pre-aggregation, or a time zone or security context listed after the
+steps, or if a build runs longer than about an hour (see
+[Limitations](#limitations)).
 
 <Steps>
 <Step title="Wait for the new value">
@@ -431,8 +443,8 @@ own record, any one of them will do.
 
 - Without a refresh worker, a build from the **Pre-Aggregations** page switches
   queries only if it ends within about an hour, on an API instance that doesn't
-  restart. Cube stops watching the build after that hour. If the build takes
-  longer, wait until its partitions leave **Queued...** and **Processing...**.
+  restart. If the build takes longer, wait until its partitions on the
+  **Partitions** tab no longer show **Queued...** or **Processing...**.
   Then check the group with a build job for the same pre-aggregations, security
   context and time zone (see [Keep the group's record without a refresh
   worker](#keep-the-groups-record-without-a-refresh-worker)).
