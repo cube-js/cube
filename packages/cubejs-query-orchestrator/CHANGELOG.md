@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.41](https://github.com/cube-js/cube/compare/v1.8.40...v1.8.41) (2026-12-14)
+
+### Bug Fixes
+
+- **server-core:** Record refresh group snapshots after manual pre-aggregation builds ([#13792](https://github.com/cube-js/cube/issues/13792)) ([c8b65c2](https://github.com/cube-js/cube/commit/c8b65c23a5d2ae9e666d4ee8e36282e8529e2d91))
+
 ## [1.8.40](https://github.com/cube-js/cube/compare/v1.8.39...v1.8.40) (2026-12-13)
 
 ### Features
