@@ -106,7 +106,7 @@ Which roles you can give depends on your plan:
 
 | Plan | Roles |
 | --- | --- |
-| Free | Admin or Developer, picked when you invite the user. After that, you can change it only from a script. |
+| Free | Admin or Developer, picked when you invite the user. After that, you can switch between them only from a script (see below). |
 | Starter | Admin or Developer |
 | Premium | Admin, Developer, Explorer or Viewer |
 | Enterprise | Admin, Developer, Explorer or Viewer, plus any [custom roles][ref-custom-roles] |
@@ -118,12 +118,19 @@ on groups][ref-group-roles] are turned on for your account (in preview), a user
 can also get roles through a group, built-in ones included, and their
 permissions add up across all of them.
 
+The scripts below take `USER_ID`, the user's numeric ID. `cube users create`
+prints it for a new user. For an existing user, list the active users, admins
+included, with their IDs and emails:
+
+```bash
+cube users list
+```
+
 To change a role from a script, give the user the new role, then take away the
-old one. Roles go by their [IDs][ref-role-ids]: this moves a user from
+old one. Give only a role your plan offers in the table above. Roles go by
+their [IDs][ref-role-ids]: on Premium and above, this moves a user from
 Developer (`-3`) to Explorer (`-4`). Some users hold Developer under the ID
-`-1`, so take that one away as well. `USER_ID` is the user's numeric ID:
-`cube users create` prints it, and [Users][ref-cli-users] shows how to find it
-for an existing user.
+`-1`, so take that one away as well.
 
 <Tabs>
   <Tab title="CLI">
@@ -304,7 +311,8 @@ the last one, first make another user an admin by setting
 Admin in their **Role** column.
 
 From a script, set `isDeactivated` to `true` to deactivate a user, or to
-`false` to reactivate them:
+`false` to reactivate them. `cube users list` leaves out deactivated users, so
+note a user's ID before you deactivate them:
 
 <Tabs>
   <Tab title="CLI">
@@ -414,7 +422,6 @@ of the SAML section.
 [ref-entra-id]: /admin/sso/microsoft-entra-id/scim
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-audit-log]: /admin/monitoring/audit-log
-[ref-cli-users]: /reference/cli/users-and-access#users
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-api-create-user]: /api-reference/users-admin/create-user
 [ref-api-update-user]: /api-reference/users-admin/update-user
