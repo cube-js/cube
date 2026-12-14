@@ -20,9 +20,10 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 Connect Cube to your LDAP directory, such as Active Directory or OpenLDAP, so
 that people can connect BI tools with the username and password they already
 use at work. While LDAP is connected, Cube takes each person's [user
-attributes][ref-user-attributes] only from your directory, and ignores the
-values set on their page in **Admin → Users**, so [row-level security][ref-rls]
-follows what your directory says about them.
+attributes][ref-user-attributes] only from your directory, in every query,
+including queries in Cube itself. It ignores the values set in Cube, such as on
+their page in **Admin → Users**, so [row-level security][ref-rls] follows what
+your directory says about them.
 
 LDAP checks the people who connect to the [SQL API][ref-sql-api], the [DAX
 API][ref-dax-api], and the [MDX API][ref-mdx-api]:
@@ -33,8 +34,9 @@ API][ref-dax-api], and the [MDX API][ref-mdx-api]:
   [Kerberos][ref-kerberos] or [NTLM][ref-ntlm], Cube looks that name up in your
   directory.
 
-The first time someone connects, Cube links them to a Cube user, and that link
-is what gives them user attributes from your directory:
+Cube gives user attributes from your directory only to Cube users it has linked
+to their directory entry. Whether it links someone on their first connection
+depends on how they connect:
 
 - When someone connects with their directory password, Cube links them to the
   Cube user with their email, or creates one if there's none.
@@ -56,9 +58,10 @@ SSO][ref-sso].
 
 <Warning>
 
-In every query, including queries in Cube itself, linked users get only the
-attributes you map. Other Cube users, such as people who have only signed in
-with SAML or a Cube password, get no user attributes.
+Cube users who aren't linked to your directory, such as people who have only
+signed in with SAML or a Cube password, get only the built-in `email`
+attribute. See [User attributes][ref-user-attributes] for the values Cube
+ignores.
 
 </Warning>
 
