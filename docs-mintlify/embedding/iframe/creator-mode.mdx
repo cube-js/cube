@@ -161,8 +161,9 @@ A Creator Mode session can put the embed user into two kinds of groups:
   share content: they are the only groups embed users see when they share a
   workbook, dashboard or folder. List them in `tenantGroupDefinitions` in the
   same call, and Cube creates or updates each one before it assigns the user.
-  A session that passes `tenantGroups` replaces the user's memberships with
-  exactly those groups. `tenantGroups` and `tenantGroupDefinitions` need
+  A session that passes `tenantGroups` replaces the user's tenant group
+  memberships with exactly those groups. It doesn't change their `groups`.
+  `tenantGroups` and `tenantGroupDefinitions` need
   `creatorMode: true`. They go into the session's embed tenant, or into the
   default one when you omit `embedTenantName`.
 
@@ -217,7 +218,7 @@ What embed users see:
 
 - **Sharing a folder** shares everything inside it.
 - **Sharing a single workbook or exploration** exposes that item plus the folders above it (so users can navigate to it), but not the other contents of those folders.
-- All embed users see the same default dashboards, regardless of their [groups](/admin/users-and-permissions/user-groups) or user attributes. The shared set applies across every embed tenant that belongs to your account.
+- Everything shared with **All embed users** reaches every embed user in every embed tenant, regardless of their [groups](/admin/users-and-permissions/user-groups) or user attributes.
 - Opening a shared workbook shows its published dashboard, so a workbook must have a published dashboard for users to open it.
 - Removing the share removes those items from embed users' workspaces immediately.
 

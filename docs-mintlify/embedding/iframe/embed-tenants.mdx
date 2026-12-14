@@ -175,8 +175,8 @@ group][ref-api-update-group].
 
 Sessions assign users to tenant groups too, with `tenantGroups` (see [Assign
 groups and user attributes][ref-assign-groups]). A session that passes
-`tenantGroups` replaces the user's memberships with exactly those groups,
-including the memberships you set here. A session that omits it keeps them.
+`tenantGroups` replaces the user's tenant group memberships with exactly those
+groups, including the memberships you set here. A session that omits it keeps them.
 
 The **Groups** page doesn't delete groups. To delete one, remove its members,
 then delete it from a script. Get the group's ID from the list of the tenant's
@@ -253,7 +253,7 @@ parameter that each one sets is in parentheses:
 | **Deployment** | The deployment to embed (`deploymentId`). |
 | **Language** | The UI language (the `locale` URL parameter). **Tenant default** uses the account-wide language under **Admin → Embed → Settings**. See [Localization][ref-localization]. |
 | **Embed type** | **Chat** embeds [Analytics Chat][ref-analytics-chat], **Dashboard** a [dashboard][ref-dashboards], and **Creator Mode** the [Creator Mode][ref-creator-mode] workspace (`creatorMode`). **Creator Mode** shows only when Creator Mode is turned on for your account, and internal users can't preview it. |
-| **Dashboard** | The dashboard to embed, for the **Dashboard** embed type. The list makes a dashboard unavailable, with the reason under it, when it isn't published, has **Allow signed embedding** off, or isn't shared with this embed tenant or with all embed users. To preview a dashboard, share it with this embed tenant or with all embed users. A dashboard embed in your app doesn't need that: a published dashboard with **Allow signed embedding** on is enough. |
+| **Dashboard** | The dashboard to embed, for the **Dashboard** embed type. The list makes a dashboard unavailable, with the reason under it, when it isn't published, has **Allow signed embedding** off, or isn't shared with this embed tenant or with all embed users. To preview a dashboard, publish it, turn on **Allow signed embedding**, and share it with this embed tenant or with all embed users. A dashboard embed in your app doesn't need the share: a published dashboard with **Allow signed embedding** on is enough. |
 | **AI features** | Allows or denies AI for this session (`settings.allowAi`). **Account default** uses **Admin → Embed → Settings**. **Deny** also makes the other AI settings unavailable. |
 | **AI chat** | Shows or hides the AI chat on the dashboard (`settings.showDashboardChat`), for the **Dashboard** embed type. |
 | **Workspace AI chat** | Shows or hides the workspace's AI chat (`settings.showWorkbookChat`), for the **Creator Mode** embed type. |
