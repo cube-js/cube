@@ -47,6 +47,19 @@ cubes:
         relationship: one_to_one
         sql: "{jts_cal_raw.date} = {jts_days_off_raw}.date"
 
+  # Joined through the key at a granularity rather than the bare key.
+  - name: jts_cal_gran
+    calendar: true
+    sql: "SELECT * FROM jts_calendar"
+    dimensions:
+      - name: date
+        sql: "{CUBE}.date"
+        type: time
+        primary_key: true
+        time_shift:
+          - name: previous_peak
+            sql: "{CUBE}.prior_peak"
+
   # Calendar attributes in cubes of their own, joined off the calendar by its key.
   - name: jts_days_off
     sql: "SELECT * FROM jts_calendar"
@@ -134,6 +147,9 @@ cubes:
       - name: jts_cal_declared
         relationship: many_to_one
         sql: "{CUBE}.sale_date = {jts_cal_declared.date}"
+      - name: jts_cal_gran
+        relationship: many_to_one
+        sql: "{CUBE.sale_date.day} = {jts_cal_gran.date.day}"
       - name: jts_cal_declared_raw
         relationship: many_to_one
         sql: "{CUBE}.sale_date = {jts_cal_declared_raw}.date"

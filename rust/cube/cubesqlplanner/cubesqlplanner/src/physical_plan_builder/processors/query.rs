@@ -35,6 +35,10 @@ impl QueryProcessor<'_> {
             let mut pending = on_sql.get_dependencies();
             while let Some(symbol) = pending.pop() {
                 if seen.insert(symbol.id().clone()) {
+                    // `{cube.date.day}` reads `cube.date`, which is what time shifts key on.
+                    if let MemberSymbol::TimeDimension(time_dimension) = symbol.as_ref() {
+                        pending.push(time_dimension.base_symbol().clone());
+                    }
                     pending.extend(symbol.get_dependencies());
                 }
             }

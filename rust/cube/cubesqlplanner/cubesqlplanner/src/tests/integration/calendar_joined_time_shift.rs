@@ -144,6 +144,28 @@ async fn test_named_calendar_shift_by_calendar_pk() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_named_calendar_shift_by_calendar_pk_at_granularity() {
+    let oracle = oracle_sql(indoc! {"
+        SELECT c.date AS d, sum(s.amount) AS v
+        FROM jts_calendar c JOIN jts_sales s ON s.sale_date = c.prior_peak
+        GROUP BY 1
+    "});
+    assert_matches_oracle(
+        &day_query("total_previous_peak", "jts_cal_gran.date"),
+        Shape {
+            present: &[r#"= date_trunc('day', ("jts_cal_gran".prior_peak::timestamptz"#],
+            absent: &[
+                r#"("jts_cal_gran".prior_peak::timestamptz AT TIME ZONE 'UTC')) "jts_cal_gran__date_day""#,
+                r#""jts_cal_gran".prior_peak >="#,
+            ],
+        },
+        &oracle,
+        NAMED_PEAK_EXPECTED,
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_named_calendar_shift_by_raw_column_joined_calendar() {
     let oracle = oracle_sql(indoc! {"
         SELECT c.next_peak AS d, sum(s.amount) AS v
@@ -172,6 +194,24 @@ async fn test_interval_shift_by_calendar_pk() {
         Shape {
             present: &[r#"ON "jts_sales".sale_date = ("jts_cal".date + interval '-1 day')"#],
             absent: &[r#"("jts_cal".date + interval '-1 day')::timestamptz"#],
+        },
+        &oracle_sql(PREV_DAY),
+        PREV_DAY_EXPECTED,
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_interval_shift_by_calendar_pk_at_granularity() {
+    assert_matches_oracle(
+        &day_query("total_prev_day", "jts_cal_gran.date"),
+        Shape {
+            present: &[
+                r#"= date_trunc('day', (("jts_cal_gran".date + interval '-1 day')::timestamptz"#,
+            ],
+            absent: &[
+                r#"interval '1 day')::timestamptz AT TIME ZONE 'UTC')) "jts_cal_gran__date_day""#,
+            ],
         },
         &oracle_sql(PREV_DAY),
         PREV_DAY_EXPECTED,
