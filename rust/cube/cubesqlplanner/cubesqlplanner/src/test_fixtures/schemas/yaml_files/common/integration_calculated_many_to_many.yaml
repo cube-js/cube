@@ -103,6 +103,10 @@ cubes:
           - name: interested_per_answered
             type: number
             sql: "ROUND(100.0 * {interested_count} / NULLIF(SUM(CASE WHEN answered THEN 1 ELSE 0 END), 0), 2)"
+          # Counts rows itself, which over the measure subquery are keys.
+          - name: interested_per_row
+            type: number
+            sql: "ROUND(100.0 * {interested_count} / NULLIF(COUNT(*), 0), 2)"
           - name: interested_per_connected
             type: number
             sql: "ROUND({interested_rate} / NULLIF({connected_rate}, 0), 2)"

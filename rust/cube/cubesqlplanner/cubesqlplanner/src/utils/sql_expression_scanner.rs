@@ -619,7 +619,7 @@ pub fn ends_in_line_comment(sql: &str) -> bool {
 
 /// Returns `true` if a `SqlCall` template reads nothing but its placeholders, so
 /// it can be evaluated where no table column is in scope. Any word that is not a
-/// function name, a keyword or a type name is taken for a column.
+/// keyword, a type name or a call over a dependency is taken for a column.
 pub fn template_reads_only_placeholders(template: &str) -> bool {
     const KEYWORDS: &[&str] = &["NULL", "TRUE", "FALSE", "DISTINCT", "INTERVAL"];
     let tokens = tokenize_all(template);
@@ -641,7 +641,8 @@ pub fn template_reads_only_placeholders(template: &str) -> bool {
                 continue;
             }
             TokenKind::Word => {
-                let is_call = kind_at(i + 1) == Some(TokenKind::Open('('));
+                let is_call = kind_at(i + 1) == Some(TokenKind::Open('('))
+                    && call_reads_a_dependency(&tokens, i + 1);
                 if !(is_call
                     || is_operator_keyword(tok.text)
                     || is_case_keyword(tok.text)
@@ -680,6 +681,29 @@ pub fn template_reads_only_placeholders(template: &str) -> bool {
         i += 1;
     }
     true
+}
+
+// A call with no dependency among its arguments, such as `COUNT(*)`, reads the
+// rows it is evaluated over rather than the values it is given.
+fn call_reads_a_dependency(tokens: &[Token<'_>], open: usize) -> bool {
+    let mut depth = 0usize;
+    for tok in &tokens[open..] {
+        match tok.kind {
+            TokenKind::Open(_) => depth += 1,
+            TokenKind::Close(_) => {
+                depth -= 1;
+                if depth == 0 {
+                    return false;
+                }
+            }
+            TokenKind::Placeholder {
+                kind: PlaceholderKind::Arg,
+                ..
+            } => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 // ---------- Template analyzer: compile-time placeholder contexts ----------
@@ -1301,5 +1325,12 @@ mod tests {
             "CAST({arg:0} AS INT) + CAST(amount AS INT)"
         ));
         assert!(!template_reads_only_placeholders("{arg:0} AS amount"));
+        assert!(!template_reads_only_placeholders(
+            "{arg:0} / NULLIF(COUNT(*), 0)"
+        ));
+        assert!(!template_reads_only_placeholders("{arg:0} / SUM(1)"));
+        assert!(!template_reads_only_placeholders(
+            "ROUND({arg:0} / COUNT(1), 2)"
+        ));
     }
 }

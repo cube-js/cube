@@ -185,3 +185,23 @@ async fn test_calculated_measure_reading_a_bare_column_is_refused() {
         "got: {err}"
     );
 }
+
+/// An aggregate over no dependency would count the keys of the measure subquery
+/// instead of the cube's rows, so the measure is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_calculated_measure_with_its_own_aggregate_is_refused() {
+    let ctx = create_context();
+
+    let query = indoc! {"
+        measures:
+          - phone_calls.interested_per_row
+        dimensions:
+          - teams.name
+    "};
+
+    let err = ctx.build_sql(query).unwrap_err().to_string();
+    assert!(
+        err.contains("phone_calls.interested_per_row has no aggregate of its own"),
+        "got: {err}"
+    );
+}
