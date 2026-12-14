@@ -32,6 +32,8 @@ that has **Publish to Databricks** and this setting on. Set up publication by ha
 **Preview**, **Test access** and a first run. Changes in development mode publish nothing until you
 deploy them.
 
+{/* TODO: screenshot — Databricks Metric View sync card with the Publish after each deployment toggle turned on, next to Publish to Databricks. */}
+
 Each run:
 
 - Converts the build that just succeeded, with the saved settings. Under **Delete the Metric View
@@ -44,6 +46,8 @@ Each run:
   that user needs **Access SQL Runner**, or the build isn't published.
 - Shows **Deployment** under **Triggered by** in run history (`trigger: DEPLOYMENT` in the API).
   Runs you start yourself show **Manual** (`MANUAL`).
+
+  {/* TODO: screenshot — Run history on the Databricks Metric View sync card with one run triggered by Deployment and one by Manual, showing the Triggered by label. */}
 - Starts the SQL warehouse if it's stopped, as every run does, even for a build that changes no
   view.
 

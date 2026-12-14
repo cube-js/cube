@@ -33,7 +33,8 @@ this setting; others see the saved choice.
    warning that names the dropped policies and says whether they had `row_level` filters or
    `member_level` rules.
 4. Publish, then grant `SELECT` on each Metric View only to the groups that may see all of its rows
-   and members.
+   and members. Run history tags each run that publishes this way with **Access policies
+   ignored**.
 
 {/* TODO: screenshot — Cube access policies choice on the Databricks Metric View sync card, under When a view leaves the scope, with Publish views without their access policy; govern access with Unity Catalog grants selected. */}
 
@@ -54,8 +55,8 @@ this setting; others see the saved choice.
 
 This setting doesn't cover a view that `extends` another view: it stays blocked with
 [`CUBE_EXTENDS_UNSUPPORTED`](/docs/integrations/databricks-metric-views/fix-a-blocked-view#cube-extends-unsupported),
-because its Metric View would miss the members and policy it inherits. Run history tags each run that publishes this way with **Access policies ignored**. If
-the mode changes while a run is in progress, that run fails; start it again.
+because its Metric View would miss the members and policy it inherits. If the mode changes while a
+run is in progress, that run fails; start it again.
 
 Who can read such a Metric View depends only on Unity Catalog. Where a dropped policy had
 `row_level` filters, the Metric View returns every row to anyone who can read it. Where it had

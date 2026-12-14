@@ -51,8 +51,9 @@ letter and has up to 63 letters, digits, `_` and `-`; Cube lower-cases it.
     cube dbx-mv targets DEPLOYMENT_ID default
     ```
 
-    Pass `--target` to every other `dbx-mv` command that works on one target. Without it, a command
-    uses `default`. See [Databricks Metric View commands](/reference/cli/databricks-metric-views).
+    `target set` creates any name that doesn't exist yet, so check the name with
+    `cube dbx-mv targets`. Pass `--target` to every other `dbx-mv` command that works on one
+    target. Without it, a command uses `default`. See [Databricks Metric View commands](/reference/cli/databricks-metric-views).
   </Tab>
   <Tab title="API">
     Add `?target=<name>` when you
@@ -66,11 +67,11 @@ letter and has up to 63 letters, digits, `_` and `-`; Cube lower-cases it.
     `target`.
 
     Only a save with `expectedConfigurationVersion: 0` creates a publication target, `default`
-    included, so a misspelled name in a save creates a new one. Every other request with a name
+    included; with a misspelled name, such a save creates a new target. Every other request with a name
     that doesn't exist returns `404`. To find such a target, list every target of a data source with
     `GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/targets`.
     It returns the saved targets sorted by name, or `404` if there are none, each with its
-    `targetName`, `enabled`, `syncOnDeploy`, `targetCatalog`, `targetSchema`,
+    `targetName`, `enabled`, `syncOnDeploy`, `targetCatalog`, `targetSchema`, `accessPolicyMode`,
     `configurationVersion`, and `lastRun`: its newest run's `runId` and `status`, or `null`.
   </Tab>
 </Tabs>

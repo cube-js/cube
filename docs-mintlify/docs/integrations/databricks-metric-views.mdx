@@ -130,8 +130,7 @@ policies: a view with an `access_policy` is blocked unless an admin chooses to
 </Steps>
 
 **Preview** and each run read the latest successful build when they start. If a new build lands in
-between, preview again before you publish. Each view publishes on its own: a view that fails keeps
-its previous definition, and the others still publish.
+between, preview again before you publish.
 
 ### Choose the views to publish
 
@@ -152,9 +151,10 @@ scope.
 
 A view you add to the data model enters an **All views** or a matching pattern scope at the next
 run. A preview or run resolves at most 128 views, counting the views of every data source for
-**All views** and patterns; past that, it's refused, so narrow the scope. Renaming a view, or
-changing the name prefix, publishes it under a new name, and the old Metric View becomes
-[obsolete](/docs/integrations/databricks-metric-views/manage#removed-views).
+**All views** and patterns; past that, it's refused, so narrow the scope. Under **All views**, or a
+pattern that still matches the new name, renaming a view publishes it under the new name, and the
+old Metric View becomes [obsolete](/docs/integrations/databricks-metric-views/manage#removed-views).
+Changing the name prefix does the same for every view in scope.
 
 ### Publish from the CLI or the API
 
@@ -191,8 +191,9 @@ access** command: run both through the API.
       [list](/api-reference/databricks-metric-view-integration/list-databricks-metric-view-publication-runs),
       and [cancel](/api-reference/databricks-metric-view-integration/cancel-a-databricks-metric-view-publication-run).
 
-    Two settings are available only through the API: `targetNames` publishes a view under
-    another Metric View name, and `sourceOverrides` picks the root cube of a view whose root would
+    Two settings have no field in the card or flag in the CLI, so save them in the request body,
+    with `cube dbx-mv target set -d` or the API: `targetNames` publishes a view under another
+    Metric View name, and `sourceOverrides` picks the root cube of a view whose root would
     otherwise be ambiguous.
   </Tab>
 </Tabs>

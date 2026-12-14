@@ -38,9 +38,10 @@ run publishes it. A **Partial** run also clears it, but its **Blocked**, **Rejec
 and **Write failed** views keep their earlier definitions, so check run history for them.
 
 The warning doesn't show while publication is off, while a run is active, or before the first run
-publishes: check run history then. If the warning stays after a deployment with Publish after each
-deployment on, that deployment's run couldn't start (see
-[Publish automatically](/docs/integrations/databricks-metric-views/automate#limitations)). With [Publish after each deployment](/docs/integrations/databricks-metric-views/automate#publish-after-each-deployment)
+publishes: check run history then. If the warning stays after a deployment with **Publish after
+each deployment** on, that deployment's run ended **Failed** or **Cancelled**, or couldn't start
+(see [Limitations](/docs/integrations/databricks-metric-views/automate#limitations)). Check run
+history first. With [Publish after each deployment](/docs/integrations/databricks-metric-views/automate#publish-after-each-deployment)
 on, it can show for a moment after a deployment, until that run starts.
 
 To check from a script, run `cube dbx-mv target get` or
@@ -128,6 +129,8 @@ until you deselect it.
 
 Under **When a view leaves the scope**, choose what runs do with obsolete Metric Views:
 
+{/* TODO: screenshot — When a view leaves the scope choice on the Databricks Metric View sync card, with Keep its Metric View in Databricks and Delete the Metric View Cube created. */}
+
 - **Keep its Metric View in Databricks**, the default: run history labels it **Obsolete, kept**.
 - **Delete the Metric View Cube created**: the next run drops it and labels it
   **Obsolete, deleted**. A dropped Metric View loses its Databricks grants; if its view comes back,
@@ -180,6 +183,8 @@ and the other views in the run still publish. To undo a definition that publishe
    warning, then check run history and the Metric Views in Databricks.
 
 To stop a run, select **Cancel run** while it's in progress, or run `cube dbx-mv cancel`.
+
+{/* TODO: screenshot — Databricks Metric View sync card with a run in progress and its Cancel run button. */}
 Cancelling stops further writes, but Metric Views the run already published stay as they are.
 Saving the settings while a run is active, even to turn publication off, also fails that run before
 its next write.
