@@ -1,4 +1,4 @@
-use super::{FilterOperationSql, FilterSqlContext};
+use super::{typed_in_member_type, FilterOperationSql, FilterSqlContext};
 use crate::planner::filter::operators::in_list::InListOp;
 use cubenativeutils::CubeError;
 
@@ -22,8 +22,9 @@ impl FilterOperationSql for InListOp {
                 .collect::<Result<Vec<_>, _>>()?;
         }
 
-        if self.member_type.as_deref() == Some("time") {
-            if let Some(sql) = ctx.plan_templates.time_in_where(
+        if let Some(member_type) = typed_in_member_type(&self.member_type) {
+            if let Some(sql) = ctx.plan_templates.typed_in_where(
+                member_type,
                 column.clone(),
                 &allocated,
                 need_null_check,

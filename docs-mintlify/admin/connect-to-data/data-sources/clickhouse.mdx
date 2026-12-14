@@ -50,14 +50,13 @@ dimensions][ref-dimension-type] and segments to `Bool` when it selects them, so
 boolean dimensions return `true` and `false`, and pre-aggregations store both
 as `Bool` columns.
 
-A `boolean` dimension over a `String` column has to hold values that ClickHouse
-can read as booleans, such as `true`/`false`, `1`/`0`, or `yes`/`no`.
-Otherwise, the query fails with `CANNOT_PARSE_BOOL`.
-
-Filters compare a `boolean` dimension with a `Bool` value, which doesn't work
-for a `String` column. To filter by a `String` column, or to use any other
-values, compare the column in the dimension's `sql`, e.g.,
-`{CUBE}.is_active = 'true'` or `{CUBE}.status = 'active'`.
+A `boolean` dimension over a `String` column can be selected only if the column
+holds values that ClickHouse can read as booleans, such as `true`/`false`,
+`1`/`0`, or `yes`/`no`; otherwise, the query fails with `CANNOT_PARSE_BOOL`.
+It can't be filtered: filters compare a `boolean` dimension with `Bool` values,
+and ClickHouse rejects that comparison for a `String` column. Instead, compare
+the column in the dimension's `sql`, e.g., `{CUBE}.is_active = 'true'` or
+`{CUBE}.status = 'active'`.
 
 ## Pre-Aggregation Feature Support
 
@@ -107,7 +106,7 @@ No extra configuration is required to configure batching for ClickHouse.
 
 <Warning>
 
-  Clickhouse driver **only** supports using AWS S3 for export buckets.
+  ClickHouse driver **only** supports using AWS S3 for export buckets.
 
 </Warning>
 
@@ -235,9 +234,6 @@ WHERE query_id LIKE '<cube-query-id>%'
 You can connect to a ClickHouse database when your user's permissions are
 [restricted][clickhouse-readonly] to read-only, by setting
 [`CUBEJS_DB_CLICKHOUSE_READONLY`](/reference/configuration/environment-variables#cubejs_db_clickhouse_readonly) to `true`.
-
-You can connect to a ClickHouse database with compression enabled, by setting
-[`CUBEJS_DB_CLICKHOUSE_COMPRESSION`](/reference/configuration/environment-variables#cubejs_db_clickhouse_compression) to `true`.
 
 [clickhouse]: https://clickhouse.tech/
 [clickhouse-docs-users]:

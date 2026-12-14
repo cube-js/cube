@@ -35,6 +35,9 @@ cubes:
       - name: flag_bool
         sql: "{CUBE}.flag_bool"
         type: boolean
+      - name: flag_text
+        sql: "{CUBE}.flag_text"
+        type: boolean
       - name: flag_text_compared
         sql: "{CUBE}.flag_text = 'true'"
         type: boolean
@@ -66,8 +69,20 @@ cubes:
       ['notEquals', ['true'], [2]],
       ['equals', ['true', 'false'], [1, 2, 3]],
       ['notEquals', ['true', 'false'], []],
+      ['equals', ['true', 'false', 'true'], [1, 2, 3]],
     ])('%s %j', async (operator, values, expected) => {
       expect(await idsFor({ member, operator, values })).toEqual(expected);
     });
+  });
+
+  // ClickHouse compares no String with Bool, and an IN set would turn that into no rows at all
+  it.each([
+    ['equals', ['true']],
+    ['notEquals', ['true']],
+    ['equals', ['true', 'false']],
+    ['notEquals', ['true', 'false']],
+    ['equals', ['true', 'false', 'true']],
+  ])('rejects %s %j over a String column rather than return wrong rows', async (operator, values) => {
+    await expect(idsFor({ member: 'rows.flag_text', operator, values })).rejects.toThrow(/String, Bool|type Bool/);
   });
 });

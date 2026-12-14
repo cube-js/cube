@@ -41,10 +41,11 @@ class ClickHouseFilter extends BaseFilter {
     return '?';
   }
 
-  // An IN set converts its elements to the left side's type, which a parsed DateTime64 fails too,
-  // and ClickHouse rewrites three `=` or more into IN, so each value is a closed range of its own
+  // An IN set converts its elements to the left side's type, which a parsed DateTime64 fails and
+  // which turns a String column against Bool values into no rows at all, and ClickHouse rewrites
+  // three `=` or more into IN, so each value is a closed range of its own
   public equalsWhere(column: string): string {
-    if (!this.parsesTimeValues() || this.isArrayValues() || this.valuesContainNull()) {
+    if (!this.comparesValuesOneByOne() || this.isArrayValues() || this.valuesContainNull()) {
       return super.equalsWhere(column);
     }
     // Even a single value: an OR group of single equalities would form the same chain
@@ -52,14 +53,14 @@ class ClickHouseFilter extends BaseFilter {
   }
 
   public inWhere(column: string): string {
-    if (!this.parsesTimeValues()) {
+    if (!this.comparesValuesOneByOne()) {
       return super.inWhere(column);
     }
     return `(${this.castParams().map(v => `(${column} >= ${v} AND ${column} <= ${v})`).join(' OR ')})${this.orIsNullCheck(column, false)}`;
   }
 
   public notInWhere(column: string): string {
-    if (!this.parsesTimeValues()) {
+    if (!this.comparesValuesOneByOne()) {
       return super.notInWhere(column);
     }
     return `(${this.castParams().map(v => `(${column} < ${v} OR ${column} > ${v})`).join(' AND ')})${this.orIsNullCheck(column, true)}`;
@@ -68,6 +69,10 @@ class ClickHouseFilter extends BaseFilter {
   // A `field_type: string` member keeps its values as text, as its date ranges do
   protected parsesTimeValues(): boolean {
     return !this.measure && this.definition().type === 'time' && this.dateFieldType() !== 'string';
+  }
+
+  protected comparesValuesOneByOne(): boolean {
+    return this.parsesTimeValues() || this.definition().type === 'boolean';
   }
 
   protected castParams(): string[] {
@@ -354,12 +359,14 @@ export class ClickHouseQuery extends BaseQuery {
     // toward zero, matching PostgreSQL (intDiv(-7, 2) = -3 despite docs saying
     // "rounded down")
     templates.expressions.int_division = 'intDiv({{ left }}, {{ right }})';
-    // A time member is compared with each parsed value on its own, see ClickHouseFilter
+    // A time or boolean member is compared with each value on its own, see ClickHouseFilter
     templates.tesseract.time_param_cast = 'parseDateTime64BestEffort({{ expr }}, 6, \'UTC\')';
     templates.filters.time_in = '({% for value in values %}({{ column }} >= {{ value }} AND {{ column }} <= {{ value }})' +
       '{% if not loop.last %} OR {% endif %}{% endfor %}){{ is_null_check }}';
     templates.filters.time_not_in = '({% for value in values %}({{ column }} < {{ value }} OR {{ column }} > {{ value }})' +
       '{% if not loop.last %} AND {% endif %}{% endfor %}){{ is_null_check }}';
+    templates.filters.boolean_in = templates.filters.time_in;
+    templates.filters.boolean_not_in = templates.filters.time_not_in;
 
     templates.statements.time_series_select = 'SELECT parseDateTimeBestEffort(dates.f) date_from, parseDateTimeBestEffort(dates.t) date_to \n' +
     'FROM (\n' +

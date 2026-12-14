@@ -794,27 +794,25 @@ impl PlanSqlTemplates {
         )
     }
 
-    /// The dialect's own form of an IN list over a time member, for a dialect
-    /// that cannot compare one with a plain IN. `None` when the dialect has
+    /// The dialect's own form of an IN list over a member of `member_type`, for a
+    /// dialect that cannot compare one with a plain IN. `None` when the dialect has
     /// none and the generic IN applies.
-    pub fn time_in_where(
+    pub fn typed_in_where(
         &self,
+        member_type: &str,
         column: String,
         values: &[String],
         is_null_check: bool,
         negated: bool,
     ) -> Result<Option<String>, CubeError> {
-        let template = if negated {
-            "filters/time_not_in"
-        } else {
-            "filters/time_in"
-        };
-        if !self.render.contains_template(template) {
+        let operator = if negated { "not_in" } else { "in" };
+        let template = format!("filters/{}_{}", member_type, operator);
+        if !self.render.contains_template(&template) {
             return Ok(None);
         }
         self.render
             .render_template(
-                template,
+                &template,
                 context! {
                     is_null_check => self.additional_null_check(is_null_check, &column)?,
                     values => values,
