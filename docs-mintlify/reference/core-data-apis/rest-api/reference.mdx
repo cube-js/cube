@@ -928,10 +928,13 @@ both when jobs are triggered and when their statuses are retrieved.
 
 Builds run in the process that receives the request, even on an instance that
 doesn't build pre-aggregations while it serves queries. Restarting that instance
-stops its builds. Their jobs can keep reporting `processing` until twice
+stops its builds. Their jobs report `stalled` within a few minutes, and then
+`missing_partition`. Two kinds of builds report `processing` after `stalled`, until twice
 [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout] (20 minutes by default)
-has passed since the build started. Then they report `failure: the build has not
-completed` or `missing_partition`. Trigger the job again for those partitions.
+has passed since they started, and then `failure: the build has not completed`:
+builds of pre-aggregations with `external: false`, and builds from data sources
+that can neither export to files nor stream results. Trigger the job again for
+those partitions.
 
 With `"force": false`, only partitions that lack their current version, or whose
 last build of it failed, are built. A job for an up-to-date partition reports
@@ -997,6 +1000,7 @@ The `status` of each job is one of these:
 | --- | --- |
 | `scheduled` | The job hasn't run yet |
 | `processing` | The job is running |
+| `stalled` | The instance running the build stopped. The job reports another status once Cube removes the build from its queue |
 | `done` | The build finished and its data is in the pre-aggregation storage. A partition with no matching source data is built with zero rows and reported as `done` too |
 | `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the build hasn't finished within twice the query timeout, for example because its instance restarted |
 | `missing_partition` | No table exists for this partition, and Cube has no error for its build: the build stopped before it published the table, or it failed and its error is no longer available. Trigger the job again |
