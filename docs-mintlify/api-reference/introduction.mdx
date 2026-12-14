@@ -12,7 +12,7 @@ This reference covers three HTTP APIs:
 | **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | API key or OAuth access token with the `Bearer` prefix in `Authorization`; SCIM 2.0 endpoints take an API key the same way |
 
 The [Authentication](/api-reference/authentication) page covers the Platform API, SCIM included. The REST
-(JSON) API and the Chat API document their headers on their own reference pages:
+(JSON) API and the Chat API document their headers on their own pages:
 [REST (JSON) API authentication](/reference/core-data-apis/rest-api#authentication) and
 [Chat API authentication](/reference/embed-apis/chat-api#authentication).
 
@@ -53,7 +53,7 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 </Note>
 
 Use the Chat API to put Cube's agents in your own app. The
-[Chat API reference](/reference/embed-apis/chat-api) explains how to use it.
+[Chat API guide](/reference/embed-apis/chat-api) explains how to use it.
 
 Base URL — your agent's Chat API URL (copy it from **Admin → Agents → Chat API URL**)
 without the trailing `/chat/stream-chat-state`:
@@ -101,7 +101,8 @@ Base URL — your account host:
 https://{accountName}.cubecloud.dev
 ```
 
-Endpoints live under three path prefixes on that host:
+Endpoints live under three path prefixes on that host. Most take the same token;
+[Authentication](/api-reference/authentication) lists the exceptions.
 
 | Prefix | What it covers |
 | --- | --- |
@@ -188,6 +189,48 @@ Resources by entity:
 | [Groups (SCIM)](/api-reference/scim-groups/list-groups) | `/api/scim/v2/Groups` | SCIM 2.0 |
 
 {/* AUTOGEN:platform-endpoints END */}
+
+## Pagination
+
+Platform API list endpoints that take `first` and `after` return one page at a
+time: the page's `items` and a `pageInfo` object. To get the next page, pass the
+previous page's `endCursor` as `after`, and keep going while `hasNextPage` is
+`true`:
+
+```bash
+curl \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  "https://your-account.cubecloud.dev/api/v1/api-keys?first=50&after=END_CURSOR"
+```
+
+```json
+{
+  "items": [...],
+  "pageInfo": {
+    "hasNextPage": true,
+    "hasPreviousPage": false,
+    "startCursor": "START_CURSOR",
+    "endCursor": "END_CURSOR"
+  }
+}
+```
+
+`first` sets the page size. It defaults to 100, and a value over 200 returns 200
+items. Some lists, such as a deployment's environments or the Cube versions it
+can run, return every item as one page when you omit `first`, and their
+`pageInfo` can be `null`: treat a missing `pageInfo` as the last page. On an
+empty page, both cursors are `null` or absent.
+
+A list whose reference entry has no `first` parameter, such as [List OIDC token
+configs](/api-reference/oidc-token-configs/list-oidc-token-configs), returns
+every item at once, often as a plain JSON array.
+
+The SCIM API pages with `startIndex` and `count` instead.
+
+## Errors
+
+[Errors](/api-reference/authentication#errors) shows the body of a failed
+Platform API request and the common error statuses.
 
 ## Client libraries
 

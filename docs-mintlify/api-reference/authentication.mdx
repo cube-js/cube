@@ -1,10 +1,10 @@
 ---
 title: Authentication
-description: Authenticate Platform API requests, including SCIM, with a token sent using the Bearer prefix.
+description: Authenticate Platform API requests, including SCIM, and read the errors they return.
 ---
 
-All Platform API endpoints take a token in the `Authorization` header with the
-`Bearer` prefix, and accept only HTTPS.
+Platform API endpoints take a token in the `Authorization` header with the
+`Bearer` prefix, with the exceptions below, and accept only HTTPS.
 
 ## Management endpoints (`/api/v1`, `/build/api/v1`) {#rest-api-apiv1}
 
@@ -12,8 +12,22 @@ All Platform API endpoints take a token in the `Authorization` header with the
 Authorization: Bearer <YOUR_TOKEN>
 ```
 
-The token can be an [API key](/admin/account-billing/api-keys) or an OAuth
-access token from Cube's OAuth flow.
+The token can be an [API key](/admin/account-billing/api-keys), an OAuth
+access token from Cube's OAuth flow, or, for endpoints that act for an embed
+user such as [Deployment token](/api-reference/deployments/deployment-token),
+the embed token of a signed session.
+
+An API key can also be sent as `Api-Key <YOUR_API_KEY>`, as the [Generate
+Session](/reference/embed-apis/generate-session) examples do. Two kinds of
+endpoints take neither an API key nor an OAuth token:
+
+- The [dashboard comment
+  endpoints](/reference/embed-apis/dashboard-comments#authentication) take an
+  embed token instead, sent as `Embed-Token <YOUR_EMBED_TOKEN>`, and answer an
+  API key with `403`.
+- [Exchange a session for an embed
+  token](/api-reference/embed/exchange-a-session-for-an-embed-token) takes no
+  credential, because the session ID is the credential.
 
 If the API key is [limited to specific deployments](/admin/account-billing/api-keys#deployment-scope),
 a request for another deployment returns `403 Forbidden`. A key with **All
@@ -62,7 +76,30 @@ Store them securely, and delete a key if it's exposed.
 
 </Warning>
 
-A `401 Unauthorized` response means the credential is missing, malformed, or
-expired. A `403 Forbidden` response means the credential is valid but not
-authorized for the target — for example, an API key limited to other deployments
-or endpoints.
+## Errors
+
+When a Platform API request fails, the response has an HTTP error status and a
+JSON body. `message` says what went wrong, and `name` names the kind of error:
+
+```json
+{
+  "name": "NotFoundError",
+  "message": "Workbook is not found",
+  "error": "NotFoundError: Workbook is not found"
+}
+```
+
+A few errors also carry a machine-readable `code`. The SCIM
+API returns errors in the [SCIM error
+format](https://datatracker.ietf.org/doc/html/rfc7644#section-3.12) instead.
+
+These statuses are common:
+
+| Status | Meaning |
+| --- | --- |
+| `400` | The request is invalid, such as a missing field or a value out of range. |
+| `401` | The credential is missing, malformed, or expired. |
+| `403` | The credential is valid but not authorized for the target, such as an API key scoped to other deployments. |
+| `404` | The resource doesn't exist, or it isn't in the deployment the path names. |
+| `409` | The request conflicts with the resource's current state, such as downloading an export that is still rendering. |
+| `429` | A limit is reached, such as too many dashboard exports in flight. |
