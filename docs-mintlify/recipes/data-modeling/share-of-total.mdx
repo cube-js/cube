@@ -345,8 +345,9 @@ cube(`order_items`, {
 With `exclude` on both total measures, a query by `category` and `brand`
 filtered to Patagonia returns 30% for `revenue_share`, Patagonia's share of all
 revenue, and `revenue_share_of_category` returns Patagonia's share of its
-category's revenue. `exclude` drops only the filters on the members it lists,
-so list the member that queries filter on.
+category's revenue. `exclude` drops the filters on the members it lists, and
+any `or` group that holds one of them, so list the member that queries filter
+on.
 
 ### Hide the total measures in a view
 

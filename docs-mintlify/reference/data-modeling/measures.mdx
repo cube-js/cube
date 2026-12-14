@@ -866,8 +866,8 @@ filter of the query: see [share of total][ref-share-of-total].
 
 | Key | Description |
 |---|---|
-| `exclude` | Members whose filters the inner stage drops. |
-| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters. |
+| `exclude` | Members whose filters the inner stage drops, together with any `or` group that holds one of them. |
+| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters, and any `or` group that holds one of those. |
 | `include` | Filters that the inner stage adds, whatever the query filters by. |
 | `mode` | How the change combines with the filters of a multi-stage measure that references this one: `relative`, the default, or `fixed`. |
 
@@ -875,11 +875,12 @@ filter of the query: see [share of total][ref-share-of-total].
 combined, but each can be combined with `include` and `mode`.
 
 Dropping a filter never makes the inner stage stricter than the query. When a
-dropped filter is a branch of an `or` group, or every filter of an `and` branch is
-dropped, the inner stage drops the whole `or` group, including the filters on other
-members: for `status = completed OR category = books`, `exclude: [status]` and
-`keep_only: [status]` both leave the inner stage with neither filter. A dropped
-filter inside an `and` branch that keeps other filters is removed from that `and` only.
+dropped filter is a branch of an `or` group, the inner stage drops the whole
+group, including its filters on other members. An `and` group whose filters are
+all dropped counts as one dropped filter; in any other `and` group, only the
+dropped filters go. For example, with `status = completed OR category = books`,
+both `exclude: [status]` and `keep_only: [status]` leave the inner stage with
+neither filter.
 
 Each `include` entry is a filter in the [query format][ref-filters-query]:
 `member`, `operator` and `values`. Name the member with its cube, such as
