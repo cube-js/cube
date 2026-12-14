@@ -7,21 +7,19 @@ import { QueryRenderer } from './QueryRenderer.tsx';
 import { ChartType, Config } from './types';
 
 function App() {
-  // Annotated, not cast, so that TypeScript rejects a misspelled key
-  const defaults: Config = {
-    apiUrl: import.meta.env.VITE_CUBE_API_URL || '',
-    apiToken: import.meta.env.VITE_CUBE_API_TOKEN || '',
-    query: JSON.parse(import.meta.env.VITE_CUBE_QUERY || '{}') as Query,
-    pivotConfig: JSON.parse(
-      import.meta.env.VITE_CUBE_PIVOT_CONFIG || '{}'
-    ) as PivotConfig,
-    chartType: import.meta.env.VITE_CHART_TYPE as ChartType,
-    useWebSockets: import.meta.env.VITE_CUBE_API_USE_WEBSOCKETS === 'true',
-    useSubscription: import.meta.env.VITE_CUBE_API_USE_SUBSCRIPTION === 'true',
-  };
-
-  const { apiUrl, apiToken, query, pivotConfig, chartType, useWebSockets, useSubscription } =
-    extractHashConfig(defaults);
+  const { apiUrl, apiToken, query, pivotConfig, chartType, useWebSockets, useSubscription } = extractHashConfig<Config>(
+    {
+      apiUrl: import.meta.env.VITE_CUBE_API_URL || '',
+      apiToken: import.meta.env.VITE_CUBE_API_TOKEN || '',
+      query: JSON.parse(import.meta.env.VITE_CUBE_QUERY || '{}') as Query,
+      pivotConfig: JSON.parse(
+        import.meta.env.VITE_CUBE_PIVOT_CONFIG || '{}'
+      ) as PivotConfig,
+      chartType: import.meta.env.VITE_CHART_TYPE as ChartType,
+      useWebSockets: import.meta.env.VITE_CUBE_API_USE_WEBSOCKETS === 'true',
+      useSubscription: import.meta.env.VITE_CUBE_API_USE_SUBSCRIPTION === 'true',
+    }
+  );
 
   let transport = undefined;
 
