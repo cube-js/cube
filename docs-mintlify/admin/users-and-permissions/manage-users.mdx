@@ -66,6 +66,8 @@ address that already belongs to a user in your account. When you invite several
 people at once, send each of them their link: see
 [Limitations](#limitations).
 
+{/* TODO: screenshot — invitation link dialog after inviting one user, with the link and its copy button */}
+
 To add users from a script, use the CLI or the API. They add the user without
 an invitation email, which suits people who sign in through
 [SSO][ref-sso]. Then [give them a role](#changing-a-users-role), or send them a
@@ -117,8 +119,8 @@ of them.
 
 To change a role from a script, give the user the new role, then take away the
 old one. Roles go by their [IDs][ref-role-ids]: this moves a user from
-Developer (`-3`) to Explorer (`-4`). Admin has no role ID: to make a user an
-admin, set `isAdmin` to `true` on the user instead.
+Developer (`-3`) to Explorer (`-4`). Some users hold Developer under the ID
+`-1`, so take that one away as well.
 
 <Tabs>
   <Tab title="CLI">
@@ -126,14 +128,32 @@ admin, set `isAdmin` to `true` on the user instead.
 ```bash
 cube roles assign -4 USER_ID
 cube roles unassign -3 USER_ID
-cube users update USER_ID --data '{"isAdmin": true}'
+cube roles unassign -1 USER_ID
 ```
 
   </Tab>
   <Tab title="API">
 
 Call [Assign a role to a user][ref-api-assign-role] and [Remove a role from a
-user][ref-api-remove-role], or [Update user][ref-api-update-user] for `isAdmin`.
+user][ref-api-remove-role].
+
+  </Tab>
+</Tabs>
+
+You can't assign Admin by role ID. To make a user an admin, set `isAdmin` to
+`true` on the user instead:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube users update USER_ID --data '{"isAdmin": true}'
+```
+
+  </Tab>
+  <Tab title="API">
+
+Call [Update user][ref-api-update-user]: `PUT /api/v1/users/{id}` with the same body.
 
   </Tab>
 </Tabs>
@@ -191,8 +211,7 @@ or [delete](#deleting-users) the user from their page.
 
 To check what a user can see and do, or to reproduce a problem they report,
 impersonate them: you use Cube as that user, with their roles and access. You
-can impersonate an active user who has signed in at least once and isn't an
-admin.
+can impersonate an active user who isn't an admin.
 
 1. On **Admin → Users**, open the actions menu in the user's row and select
    **Impersonate**.
@@ -228,8 +247,8 @@ impersonation** to go back to your own account.
 </Frame>
 
 While you impersonate a user, you have only their access, so the admin pages
-are closed to you. On the Enterprise plan, the [audit log][ref-audit-log]
-records when you start and stop.
+are closed to you. On the Enterprise plan, with [Audit Log][ref-audit-log]
+turned on, Cube records when you start and stop impersonating.
 
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
@@ -256,8 +275,9 @@ page. To give access back, select **Reactivate** in the same menu, or click
   />
 </Frame>
 
-You can't deactivate yourself. Your account must also keep one active admin,
-so to deactivate the last one, make another user an admin first.
+You can't deactivate yourself. Your account must also keep one active admin
+who is an admin directly, not through a group. To deactivate the last one,
+first make another user an admin in their **Role** column or with `isAdmin`.
 
 From a script, set `isDeactivated` to `true` to deactivate a user, or to
 `false` to reactivate them:
@@ -345,11 +365,11 @@ If your company manages people in [Okta][ref-okta] or [Microsoft Entra
 ID][ref-entra-id], you can have it create, update and deactivate Cube users
 through SCIM, instead of doing it on this page.
 
-Users that SCIM creates, and users that SAML creates on their first sign-in,
-get the **Default role**, which is Viewer unless you change it. You change it,
-and give some groups another role with **Map roles by group**, in the
-**Advanced settings** of the SAML section in [Authentication and
-SSO][ref-sso].
+Users that SCIM creates get the **Default role**, which is Viewer unless you
+change it. So do users that SAML creates on their first sign-in, when **Auto-provision
+new users** is on. You change the default role, and give some groups another
+role with **Map roles by group**, in the [Advanced settings][ref-sso-advanced]
+of the SAML section.
 
 ## Limitations
 
@@ -362,6 +382,7 @@ SSO][ref-sso].
 [ref-attributes]: /admin/users-and-permissions/user-attributes
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-sso]: /admin/sso
+[ref-sso-advanced]: /admin/sso#advanced-settings
 [ref-okta]: /admin/sso/okta/scim
 [ref-entra-id]: /admin/sso/microsoft-entra-id/scim
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
