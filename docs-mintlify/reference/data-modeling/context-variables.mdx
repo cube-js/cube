@@ -6,7 +6,7 @@ description: Make a cube's SQL depend on the query's filters, the tenant or the 
 Use these context variables in a cube's definition:
 
 - [`CUBE`](#cube) references the columns and members of the current cube.
-- [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) push the query's filters down into the cube's SQL. `FILTER_PARAMS` also gives each pre-aggregation partition a refresh key of its own.
+- [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) push the query's filters down into the cube's SQL. In a pre-aggregation's `refresh_key`, `FILTER_PARAMS` also gives each partition a refresh key of its own.
 - [`SQL_UTILS`](#sql_utils) converts a timestamp to the query's time zone.
 - [`QUERY_CONTEXT`](#query_context) picks the expression of a `case` measure by what the query contains.
 - [`WATERMARKS`](#watermarks) reads the watermark of one of the cube's [refresh groups][ref-refresh-group].
@@ -106,7 +106,8 @@ the cube's `sql`, so the database reads fewer rows: it can use an index, or skip
 the partitions or shards that your warehouse bills you for scanning. In the
 `sql` of a pre-aggregation's [`refresh_key`][ref-preagg-refresh-key-sql], it
 gives each partition a refresh key of its own, so Cube rebuilds only the
-partitions whose data changed. Keep it to these uses: other transformations
+partitions whose data changed (see [Refreshing select partitions][ref-recipe-select-partitions]).
+Keep it to these uses: other transformations
 built on it make the data model hard to maintain, so do them upstream.
 
 <CodeGroup>
@@ -942,8 +943,9 @@ one that reads a schema of its own in `sql_table`. It holds `securityContext`
 and any other variables that [`extend_context`][ref-config-ext-ctx] adds.
 
 Cube compiles the data model once for each app ID that
-[`context_to_app_id`][ref-context-to-app-id] returns, so `COMPILE_CONTEXT` is the
-same for every user of a tenant. Read only the fields that `context_to_app_id`
+[`context_to_app_id`][ref-context-to-app-id] returns, with the security context
+of the first request that maps to it. So `COMPILE_CONTEXT` is the same for every
+request with that app ID. Read only the fields that `context_to_app_id`
 maps to the app ID. Without `context_to_app_id`, reading `COMPILE_CONTEXT` is an
 error. To filter data for each user, use [data access policies][ref-dap]
 instead.
@@ -975,13 +977,15 @@ cube(`orders`, {
   always renders as `1 = 1`. Use the default SQL planner.
 - In YAML, a `filter()` function can't join a variable number of values, because
   `str.join()` isn't available. Use the JavaScript form.
-- A `filter()` function can't get the range of a member that a measure shifts
-  by an interval. With fixed parameters, the query returns an error. With a rest
-  parameter, the function gets the unshifted period, so the shifted measure comes
-  back empty or short. Pass a column to `filter()` for such a member instead.
+- On a member outside a calendar cube that a measure shifts by an interval, a
+  plain binding's `filter()` function can't get the shifted range. With fixed
+  parameters, the query returns an error. With a rest parameter, the function
+  gets the unshifted period, so the shifted measure comes back empty or short.
+  Pass a column to `filter()` for such a member instead.
 
 [ref-refresh-group]: /docs/pre-aggregations/refresh-groups
 [ref-preagg-refresh-key-sql]: /reference/data-modeling/pre-aggregations#sql
+[ref-recipe-select-partitions]: /recipes/pre-aggregations/refreshing-select-partitions
 [ref-config-ext-ctx]: /reference/configuration/config#extend_context
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-syntax-references]: /docs/data-modeling/concepts/syntax#cube-variable
