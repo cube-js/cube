@@ -1,5 +1,6 @@
 import { SchemaFileRepository } from '@cubejs-backend/shared';
 import { CompilerApi } from '../../src/core/CompilerApi';
+import { rowLevelFilterOf } from './row-level-filter';
 import { DbTypeInternalFn } from '../../src/core/types';
 
 const model = `
@@ -169,7 +170,7 @@ describe('CompilerApi row level security through join aliases', () => {
       dimensions: ['orders.customer.city', 'orders.manager.city'],
     });
     expect(denied).toBe(false);
-    const rendered = JSON.stringify(query.rowLevelFilter);
+    const rendered = JSON.stringify(rowLevelFilterOf(query));
     expect(rendered).toContain('"member":"orders.customer.city","operator":"equals","values":["Berlin"]');
     expect(rendered).toContain('"member":"orders.manager.city","operator":"equals","values":["Berlin"]');
     expect(rendered).not.toContain('"users.city"');
@@ -196,7 +197,7 @@ describe('CompilerApi row level security through join aliases', () => {
       dimensions: ['orders.manager.departments.name'],
     });
     expect(denied).toBe(false);
-    expect(query.rowLevelFilter).toBeUndefined();
+    expect(rowLevelFilterOf(query)).toBeUndefined();
   });
 
   test('renders the instance constraints into the query SQL', async () => {
@@ -218,7 +219,7 @@ describe('CompilerApi row level security through join aliases', () => {
       dimensions: ['orders_view.customer_city'],
     });
     expect(denied).toBe(false);
-    const rendered = JSON.stringify(query.rowLevelFilter);
+    const rendered = JSON.stringify(rowLevelFilterOf(query));
     expect(rendered).toContain('"member":"orders.customer.city","operator":"equals","values":["Berlin"]');
     expect(rendered).not.toContain('"users.city"');
 
@@ -233,7 +234,7 @@ describe('CompilerApi row level security through join aliases', () => {
       dimensions: ['orders_view.customer_secret'],
     });
     expect(denied).toBe(false);
-    expect(JSON.stringify(query.rowLevelFilter)).toContain('"member":"orders.customer.city","operator":"equals","values":["Berlin"]');
+    expect(JSON.stringify(rowLevelFilterOf(query))).toContain('"member":"orders.customer.city","operator":"equals","values":["Berlin"]');
     const { sql } = await compilerApi.getSql(query as any);
     expect(sql[0]).toContain('"orders__customer".city = $');
     expect(sql[0]).toContain('"orders__customer".secret');
@@ -255,7 +256,7 @@ describe('CompilerApi row level security through join aliases', () => {
       measures: ['orders.count'],
       dimensions: ['orders.manager.departments.head_city'],
     });
-    const rendered = JSON.stringify(query.rowLevelFilter);
+    const rendered = JSON.stringify(rowLevelFilterOf(query));
     expect(rendered).toContain('"member":"orders.manager.departments.head.city","operator":"equals","values":["Berlin"]');
     expect(rendered).not.toContain('"users.city"');
 
@@ -268,7 +269,7 @@ describe('CompilerApi row level security through join aliases', () => {
       measures: ['orders.count'],
       dimensions: ['orders.customer.department_head_city'],
     });
-    const rendered = JSON.stringify(query.rowLevelFilter);
+    const rendered = JSON.stringify(rowLevelFilterOf(query));
     expect(rendered).toContain('"member":"orders.customer.departments.head.city","operator":"equals","values":["Berlin"]');
     expect(rendered).toContain('"member":"orders.customer.city","operator":"equals","values":["Berlin"]');
 
@@ -282,7 +283,7 @@ describe('CompilerApi row level security through join aliases', () => {
       dimensions: ['orders.customer.department_region_code'],
     });
     expect(denied).toBe(false);
-    const rendered = JSON.stringify(query.rowLevelFilter);
+    const rendered = JSON.stringify(rowLevelFilterOf(query));
     expect(rendered).toContain('"member":"orders.customer.departments.regions.name","operator":"equals","values":["EU"]');
     expect(rendered).not.toContain('"regions.name"');
     expect((query as any).maskedMembers).toEqual(expect.arrayContaining([
@@ -454,7 +455,7 @@ describe('CompilerApi member level access to the join keys of a join alias', () 
       dimensions: ['orders_view.customer_secret'],
     });
     expect(denied).toBe(false);
-    const rendered = JSON.stringify(query.rowLevelFilter);
+    const rendered = JSON.stringify(rowLevelFilterOf(query));
     expect(rendered).toContain(instanceRowFilter);
     expect(rendered).not.toContain('"users.');
   });
@@ -499,7 +500,7 @@ describe('CompilerApi row level security through plain joins below a join alias'
   ])('constrains the instance %s reaches', async (_, dimensions, instance, tableAlias) => {
     const { query, denied } = await applyRls({ measures: ['orders.count'], dimensions });
     expect(denied).toBe(false);
-    const rendered = JSON.stringify(query.rowLevelFilter);
+    const rendered = JSON.stringify(rowLevelFilterOf(query));
     expect(rendered).toContain(`"member":"${instance}.name"`);
     expect(rendered).not.toMatch(/"member":"(departments|regions)\.name"/);
     expect((query as any).maskedMembers).toEqual(expect.arrayContaining([

@@ -3,6 +3,7 @@ import { NormalizedQuery } from '@cubejs-backend/api-gateway';
 import { BaseQuery, MysqlQuery, PostgresQuery } from '@cubejs-backend/schema-compiler';
 import type { Compilers, QueryFactory } from '@cubejs-backend/schema-compiler';
 import { CompilerApi } from '../../src/core/CompilerApi';
+import { rowLevelFilterOf } from './row-level-filter';
 import { DbTypeInternalFn } from '../../src/core/types';
 
 // Test helper class to expose protected properties
@@ -229,6 +230,56 @@ views:
     test('a cube without relative date ranges keeps the cached SQL', async () => {
       const { first, nextMinute } = await sqlInTwoMinutes(compilerApiFor('[today]'), 'customers.count');
       expect(nextMinute).toBe(first);
+    });
+
+    test('a query under access policies that filter by date is compiled again in the next minute', async () => {
+      const compilerApi = new CompilerApi(
+        {
+          localPath: () => '/mock/path',
+          dataSchemaFiles: () => Promise.resolve([{
+            fileName: 'events.yml',
+            content: `
+cubes:
+  - name: events
+    sql: SELECT * FROM events
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: created_at
+        sql: created_at
+        type: time
+    measures:
+      - name: count
+        type: count
+    access_policy:
+      - group: recent
+        row_level:
+          filters:
+            - member: created_at
+              operator: inDateRange
+              values: ["last 7 days"]
+`,
+          }]),
+        },
+        async () => 'postgres',
+        {
+          logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+          sqlCache: true,
+        }
+      );
+      const query: any = { measures: ['events.count'], timezone: 'UTC', userGroups: ['recent'] };
+      const now = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 9, 7, 12, 0, 10));
+
+      try {
+        const first = await compilerApi.getSql(query);
+        now.mockReturnValue(Date.UTC(2026, 9, 7, 12, 1, 10));
+        expect(await compilerApi.getSql(query)).not.toBe(first);
+      } finally {
+        now.mockRestore();
+        compilerApi.dispose();
+      }
     });
 
     test('absolute date ranges keep the cached SQL', async () => {
@@ -563,13 +614,31 @@ views:
         return compilerApi.applyRowLevelSecurity(query, query, { securityContext: { groups }, requestId: 'test' });
       };
 
+      test('hands the row filter to the legacy planner in the query filters', async () => {
+        const planner = process.env.CUBEJS_TESSERACT_SQL_PLANNER;
+        process.env.CUBEJS_TESSERACT_SQL_PLANNER = 'false';
+        try {
+          const { query } = await applyRls({
+            measures: ['orders_view.count'], dimensions: ['orders_view.customers_city'],
+          });
+          expect(query.rowLevelFilter).toBeUndefined();
+          expect(JSON.stringify(query.filters)).toContain('"member":"customers.city","operator":"equals","values":["Berlin"]');
+        } finally {
+          if (planner === undefined) {
+            delete process.env.CUBEJS_TESSERACT_SQL_PLANNER;
+          } else {
+            process.env.CUBEJS_TESSERACT_SQL_PLANNER = planner;
+          }
+        }
+      });
+
       test('allows a view over private cubes while retaining both cubes row filters', async () => {
         const { query, denied } = await applyRls({
           measures: ['orders_view.count'], dimensions: ['orders_view.customers_city'],
         });
         expect(denied).toBe(false);
-        expect(JSON.stringify(query.rowLevelFilter)).toContain('"member":"orders.id","operator":"equals","values":["1"]');
-        expect(JSON.stringify(query.rowLevelFilter)).toContain('"member":"customers.city","operator":"equals","values":["Berlin"]');
+        expect(JSON.stringify(rowLevelFilterOf(query))).toContain('"member":"orders.id","operator":"equals","values":["1"]');
+        expect(JSON.stringify(rowLevelFilterOf(query))).toContain('"member":"customers.city","operator":"equals","values":["Berlin"]');
         const { sql } = await compilerApi.getSql(query);
         expect(sql[0]).toContain('"orders".customer_id = "customers".id');
         expect(sql[1]).toEqual(['1', 'Berlin']);
@@ -618,7 +687,7 @@ views:
       ].map(dimensions => ({ dimensions })))('retains the row filter for $dimensions', async ({ dimensions }) => {
         const { query, denied } = await applyRls(dimensions);
         expect(denied).toBe(false);
-        expect(JSON.stringify(query.rowLevelFilter)).toContain(JSON.stringify(rowFilter));
+        expect(JSON.stringify(rowLevelFilterOf(query))).toContain(JSON.stringify(rowFilter));
         const { sql } = await compilerApi.getSql(query);
         expect(sql[0]).toContain('"orders".id = $1');
         expect(sql[1]).toEqual(['1']);
@@ -629,7 +698,7 @@ views:
           or: [{ member: 'orders.status', operator: 'contains', values: ['completed'] }],
         }]);
         expect(denied).toBe(false);
-        expect(JSON.stringify(query.rowLevelFilter)).toContain(JSON.stringify(rowFilter));
+        expect(JSON.stringify(rowLevelFilterOf(query))).toContain(JSON.stringify(rowFilter));
       });
 
       test('does not grant a hidden direct member because a view exposes it', async () => {
@@ -640,7 +709,7 @@ views:
       test('preserves member access through a view', async () => {
         const { query, denied } = await applyRls(['orders_view.id']);
         expect(denied).toBe(false);
-        expect(query.rowLevelFilter).toBeUndefined();
+        expect(rowLevelFilterOf(query)).toBeUndefined();
       });
 
       test('intersects the view policy with the directly accessed member policy', async () => {
@@ -653,10 +722,10 @@ views:
       });
 
       test('a view-only query does not change the grants of a later mixed query', async () => {
-        expect((await applyRls(['orders_view.status'])).query.rowLevelFilter).toBeUndefined();
+        expect(rowLevelFilterOf((await applyRls(['orders_view.status'])).query)).toBeUndefined();
         const { query, denied } = await applyRls(['orders_view.status', 'orders.status']);
         expect(denied).toBe(false);
-        expect(JSON.stringify(query.rowLevelFilter)).toContain(JSON.stringify(rowFilter));
+        expect(JSON.stringify(rowLevelFilterOf(query))).toContain(JSON.stringify(rowFilter));
       });
 
       test('applies the inner view row filter when reading through an outer view', async () => {
