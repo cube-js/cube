@@ -313,6 +313,8 @@ export type RefreshGroupPartition = WatermarkScope & {
   partitionTableName: string;
   /** Structure version of the partition's tables now: a table of another one isn't served */
   structureVersion: string;
+  /** The partition's tables of that structure version, to report what its newest one is built for */
+  versionEntries?: VersionEntry[];
 };
 
 /** Which table of a partition its refresh groups' snapshots name, and which one queries read */
@@ -328,6 +330,16 @@ export type RefreshGroupPartitionStatus = {
       updatedAt: number;
       /** The partition's table in the snapshot, if any */
       table: string | null;
+    };
+    /** The partition's newest table of its current structure; unset when it has none */
+    newestTable?: {
+      table: string;
+      /**
+       * The watermark the table was last found current with, which a snapshot needs every
+       * partition to share. Unset when none is recorded: not built or checked for this group
+       * yet, or the record expired.
+       */
+      watermark?: string | null;
     };
   }[];
 };
@@ -907,12 +919,20 @@ export class PreAggregations {
       return snapshots.get(key)!;
     };
 
-    return Promise.all(partitions.map(async ({ refreshGroups, partitionTableName, structureVersion, timezone, preAggregationsSchema }) => {
+    return Promise.all(partitions.map(async ({ refreshGroups, partitionTableName, structureVersion, timezone, preAggregationsSchema, versionEntries }) => {
+      const [newestEntry] = R.sortBy(
+        entry => -entry.last_updated_at,
+        (versionEntries || []).filter(entry => entry.structure_version === structureVersion),
+      );
+      const newestTable = newestEntry && PreAggregations.targetTableName(newestEntry);
       const groups = await Promise.all(refreshGroups.map(async refreshGroup => {
         const { id } = refreshGroup;
-        const indexed = await snapshotOf({ refreshGroup, timezone, preAggregationsSchema });
+        const [indexed, newestKeyValues] = await Promise.all([
+          snapshotOf({ refreshGroup, timezone, preAggregationsSchema }),
+          newestTable ? this.getRefreshGroupTableKeyValues(newestTable, id) : null,
+        ]);
         const entry = indexed?.byPartition.get(partitionTableName);
-        return { id, snapshot: indexed?.snapshot || null, entry, table: entry?.table || null };
+        return { id, snapshot: indexed?.snapshot || null, entry, table: entry?.table || null, newestKeyValues };
       }));
 
       const [first] = groups;
@@ -921,10 +941,16 @@ export class PreAggregations {
 
       return {
         servedTable: served ? first.table : null,
-        refreshGroups: groups.map(({ id, snapshot, table }) => ({
+        refreshGroups: groups.map(({ id, snapshot, table, newestKeyValues }) => ({
           id,
           ...(snapshot ? {
             snapshot: { watermark: watermarkValueFromResult(snapshot.refreshKeyValues[0]), updatedAt: snapshot.updatedAt, table },
+          } : {}),
+          ...(newestTable ? {
+            newestTable: {
+              table: newestTable,
+              ...(newestKeyValues ? { watermark: watermarkValueFromResult(newestKeyValues[0]) } : {}),
+            },
           } : {}),
         })),
       };

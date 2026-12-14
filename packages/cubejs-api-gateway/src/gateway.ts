@@ -1088,6 +1088,7 @@ class ApiGateway {
           refreshGroups: partition.refreshGroups,
           partitionTableName: partition.tableName,
           structureVersion: versionEntriesResult.structureVersionsByTableName[partition.tableName],
+          versionEntries: versionEntriesResult.versionEntriesByTableName[partition.tableName] || [],
           timezone: partition.timezone,
           preAggregationsSchema: partition.sourcePreAggregationsSchema || partition.preAggregationsSchema,
         }))),

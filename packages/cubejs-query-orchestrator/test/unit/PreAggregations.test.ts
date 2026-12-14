@@ -2450,6 +2450,38 @@ describe('PreAggregations', () => {
           await writeSales(months.map(target));
           expect((await status('s2')).servedTable).toBeNull();
         });
+
+        test('names the newest table of the current structure and the watermark each group recorded for it', async () => {
+          const entry = (contentVersion: string, structureVersion: string, lastUpdatedAt: number) => ({
+            table_name: partition('2024-02'), content_version: contentVersion, structure_version: structureVersion, last_updated_at: lastUpdatedAt,
+          });
+          const newest = `${partition('2024-02')}_c2_s_3`;
+          await preAggregations.setRefreshGroupTableKeyValues(newest, 'orders.etl', [[{ refresh_key: 2 }]]);
+          // A newer table of another structure isn't the partition's newest
+          await preAggregations.setRefreshGroupTableKeyValues(`${partition('2024-02')}_c3_s2_4`, 'orders.etl', [[{ refresh_key: 3 }]]);
+
+          const [result] = await preAggregations.refreshGroupPartitionStatuses([{
+            refreshGroups: inTwoGroups().refreshGroups!,
+            partitionTableName: partition('2024-02'),
+            structureVersion: 's',
+            versionEntries: [entry('c', 's', 1), entry('c3', 's2', 4), entry('c2', 's', 3)],
+            timezone: 'UTC',
+            preAggregationsSchema: 'stb_pre_aggregations',
+          }]);
+          expect(result.refreshGroups).toEqual([
+            {
+              id: 'orders.etl',
+              snapshot: { watermark: '1', updatedAt: 1, table: target('2024-02') },
+              newestTable: { table: newest, watermark: '2' },
+            },
+            // No value recorded for the table in this group
+            { id: 'orders.sales', newestTable: { table: newest } },
+          ]);
+        });
+
+        test('names no newest table for a partition with no table of its current structure', async () => {
+          expect((await status()).refreshGroups.every(group => !('newestTable' in group))).toBe(true);
+        });
       });
     });
 
