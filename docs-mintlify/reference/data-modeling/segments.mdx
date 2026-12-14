@@ -1,12 +1,15 @@
 ---
 title: Segments
-description: Segments are predefined, reusable filters that package common SQL predicates for use in queries and tooling.
+description: Look up a segment parameter's values, default and syntax, and decide when a segment fits better than a filter on a dimension.
 ---
 
-You can use the `segments` parameter within [cubes][ref-ref-cubes] to define segments.
-Segments are predefined filters. You can use segments to define complex filtering logic in SQL.
+A segment is a named filter that you define in a [cube][ref-ref-cubes] and
+apply to a query by name, such as "users from San Francisco". Use one for a
+filter that many queries reuse as a whole, such as a condition across several
+columns. For a value that changes from query to query, filter on a dimension
+instead (see [Segments vs. dimension filters](#segments-vs-dimension-filters)).
 
-For example, users for one particular city can be treated as a segment:
+Every segment needs a [`name`](#name) and [`sql`](#sql):
 
 <CodeGroup>
 
@@ -23,6 +26,7 @@ cubes:
 ```javascript title="JavaScript"
 cube(`users`, {
   // ...
+
   segments: {
     sf_users: {
       sql: `${CUBE}.location = 'San Francisco'`
@@ -33,63 +37,8 @@ cube(`users`, {
 
 </CodeGroup>
 
-Or use segments to implement cross-column `OR` logic:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: users
-    # ...
-
-    segments:
-      - name: sf_users
-        sql: |
-          {CUBE}.location = 'San Francisco' OR {CUBE}.state = 'CA'
-```
-
-```javascript title="JavaScript"
-cube(`users`, {
-  // ...
-
-  segments: {
-    sf_users: {
-      sql: `
-        ${CUBE}.location = 'San Francisco' OR
-        ${CUBE}.state = 'CA'
-      `
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-As with other cube member definitions, segments can be
-[generated][ref-schema-gen]:
-
-```javascript
-const userSegments = {
-  sf_users: ["San Francisco", "CA"],
-  ny_users: ["New York City", "NY"]
-}
-
-cube(`users`, {
-  // ...
-
-  segments: {
-    ...Object.keys(userSegments)
-      .map((segment) => ({
-        [segment]: {
-          sql: `${CUBE}.location = '${userSegments[segment][0]}' or ${CUBE}.state = '${userSegments[segment][1]}'`
-        }
-      }))
-      .reduce((a, b) => ({ ...a, ...b }))
-  }
-})
-```
-
-After defining a segment, you can pass it in [query object][ref-backend-query]:
+To apply the segment, list it in the `segments` of a
+[REST (JSON) API query][ref-backend-query]:
 
 ```json
 {
@@ -98,13 +47,30 @@ After defining a segment, you can pass it in [query object][ref-backend-query]:
 }
 ```
 
+When a query lists several segments, a row must meet all of them.
+
+In the [SQL API][ref-sql-api-segments], a segment is a `boolean` column that
+you filter on. To expose a segment through a view, list it in the view's
+[`includes`][ref-view-includes], or define it in the view's own
+[`segments`][ref-view-segments]. A [pre-aggregation][ref-preagg-segments] can
+store a segment, too.
+
 ## Parameters
 
 ### `name`
 
-The `name` parameter serves as the identifier of a segment. It must be unique
-among all segments, dimensions, and measures within a cube and follow the
-[naming conventions][ref-naming].
+The identifier of the segment, such as `sf_users` above. Required. It must be
+unique among the measures, dimensions, segments, hierarchies and
+pre-aggregations of the cube, and follow the [naming conventions][ref-naming].
+A name that's already taken fails to compile with
+`<name> defined more than once`.
+
+### `sql`
+
+The condition that rows must meet, as a SQL expression that's valid in a
+`WHERE` clause. Required. Reference the cube's columns with `{CUBE}`, as in
+`{CUBE}.location`, or its dimensions by name, as in `{location}`. A condition
+can span several columns, such as an `OR` across two of them:
 
 <CodeGroup>
 
@@ -114,8 +80,8 @@ cubes:
     # ...
 
     segments:
-      - name: sf_users
-        sql: "{CUBE}.location = 'San Francisco'"
+      - name: sf_or_ca_users
+        sql: "{CUBE}.location = 'San Francisco' OR {CUBE}.state = 'CA'"
 ```
 
 ```javascript title="JavaScript"
@@ -123,8 +89,8 @@ cube(`users`, {
   // ...
 
   segments: {
-    sf_users: {
-      sql: `${CUBE}.location = 'San Francisco'`
+    sf_or_ca_users: {
+      sql: `${CUBE}.location = 'San Francisco' OR ${CUBE}.state = 'CA'`
     }
   }
 })
@@ -132,11 +98,14 @@ cube(`users`, {
 
 </CodeGroup>
 
-### `description`
+The condition can also reference members of a joined cube, as in
+`{orders.status} = 'completed'`. A query that applies such a segment joins
+that cube.
 
-This parameter provides a human-readable description of a segment.
-When applicable, it will be displayed in [Playground][ref-playground] and exposed
-to data consumers via [APIs and integrations][ref-apis].
+### `title`
+
+The name that tools show for the segment. Defaults to a title made from
+[`name`](#name).
 
 <CodeGroup>
 
@@ -148,7 +117,7 @@ cubes:
     segments:
       - name: sf_users
         sql: "{CUBE}.location = 'San Francisco'"
-        description: Users from San Francisco
+        title: San Francisco users
 ```
 
 ```javascript title="JavaScript"
@@ -158,7 +127,40 @@ cube(`users`, {
   segments: {
     sf_users: {
       sql: `${CUBE}.location = 'San Francisco'`,
-      description: `Users from San Francisco`
+      title: `San Francisco users`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### `description`
+
+A description of the segment for the people who apply it. Cube passes it to
+tools through [`/v1/meta`][ref-meta].
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: users
+    # ...
+
+    segments:
+      - name: sf_users
+        sql: "{CUBE}.location = 'San Francisco'"
+        description: Users whose location is San Francisco
+```
+
+```javascript title="JavaScript"
+cube(`users`, {
+  // ...
+
+  segments: {
+    sf_users: {
+      sql: `${CUBE}.location = 'San Francisco'`,
+      description: `Users whose location is San Francisco`
     }
   }
 })
@@ -168,15 +170,25 @@ cube(`users`, {
 
 ### `public`
 
-The `public` parameter is used to manage the visibility of a segment. Valid
-values for `public` are `true` and `false`. When set to `false`, this segment
-**cannot** be queried through the API. Defaults to `true`.
+Whether the segment is listed in [`/v1/meta`][ref-meta], so that tools offer
+it. Defaults to `true`. A query can still apply a segment with `false` (see
+[Limitations](#limitations)).
+
+A view that includes the segment still lists it. To hide it there, leave the
+segment out of the view's [`includes`][ref-view-includes], or list it in
+`excludes`.
+
+When [`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, the segment stays
+listed, so you can test it. It also stays listed in Playground. To show a
+segment only to some people, see [Access control][ref-access-control].
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: users
+    # ...
+
     segments:
       - name: sf_users
         sql: "{CUBE}.location = 'San Francisco'"
@@ -185,6 +197,8 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`users`, {
+  // ...
+
   segments: {
     sf_users: {
       sql: `${CUBE}.location = 'San Francisco'`,
@@ -196,10 +210,11 @@ cube(`users`, {
 
 </CodeGroup>
 
-### `sql`
+### `meta`
 
-The `sql` parameter defines how a segment would filter out a subset of data. It
-takes any SQL expression that would be valid within a `WHERE` statement.
+Custom metadata, passed as is to tools through [`/v1/meta`][ref-meta]. Use the
+`ai_context` key to give the [AI agent][ref-ai-context] context about the
+segment without showing it to people.
 
 <CodeGroup>
 
@@ -211,6 +226,8 @@ cubes:
     segments:
       - name: sf_users
         sql: "{CUBE}.location = 'San Francisco'"
+        meta:
+          ai_context: Use when users ask about users in San Francisco.
 ```
 
 ```javascript title="JavaScript"
@@ -219,7 +236,10 @@ cube(`users`, {
 
   segments: {
     sf_users: {
-      sql: `${CUBE}.location = 'San Francisco'`
+      sql: `${CUBE}.location = 'San Francisco'`,
+      meta: {
+        ai_context: `Use when users ask about users in San Francisco.`
+      }
     }
   }
 })
@@ -227,52 +247,13 @@ cube(`users`, {
 
 </CodeGroup>
 
-## Segments vs Dimension Filters
+## Segments vs. dimension filters {#segments-vs-dimension-filters}
 
-As segments are simply predefined filters, it can be difficult to determine when
-to use segments instead of filters on dimensions.
+Filter on a dimension when people change the value from query to query, and
+define a segment when queries reuse the whole condition.
 
-Let's consider an example:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: users
-    # ...
-
-    dimensions:
-      - name: location
-        sql: location
-        type: string
-
-    segments:
-      - name: sf_users
-        sql: "{CUBE}.location = 'San Francisco'"
-```
-
-```javascript title="JavaScript"
-cube(`users`, {
-  // ...
-
-  dimensions: {
-    location: {
-      sql: `location`,
-      type: `string`
-    }
-  },
-
-  segments: {
-    sf_users: {
-      sql: `${CUBE}.location = 'San Francisco'`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-In this case following queries are equivalent:
+With a `location` dimension and the `sf_users` segment, these two queries
+return the same result:
 
 ```json
 {
@@ -287,8 +268,6 @@ In this case following queries are equivalent:
 }
 ```
 
-and
-
 ```json
 {
   "measures": ["users.count"],
@@ -296,12 +275,10 @@ and
 }
 ```
 
-This case is a bad candidate for segment usage and a filter on a dimension works
-better here. `users.location` filter value can change a lot for user queries and
-`users.sf_users` segment won't be used much in this case.
-
-A good candidate case for a segment is when you have a complex filtering
-expression which can be reused for a lot of user queries. For example:
+Here, the filter is the better choice: it works for any city, while the
+segment covers only one. A segment also takes SQL that filter operators can't
+express, such as a comparison of two columns. This one keeps the users who
+logged in more than 30 days after they signed up (in Postgres syntax):
 
 <CodeGroup>
 
@@ -311,9 +288,8 @@ cubes:
     # ...
 
     segments:
-      - name: sf_ny_users
-        sql: |
-          {CUBE}.location = 'San Francisco' OR {CUBE}.location like '%New York%'
+      - name: returning_users
+        sql: "{CUBE}.last_login_at > {CUBE}.created_at + INTERVAL '30 days'"
 ```
 
 ```javascript title="JavaScript"
@@ -321,11 +297,8 @@ cube(`users`, {
   // ...
 
   segments: {
-    sf_ny_users: {
-      sql: `
-        ${CUBE}.location = 'San Francisco' OR
-        ${CUBE}.location like '%New York%'
-      `
+    returning_users: {
+      sql: `${CUBE}.last_login_at > ${CUBE}.created_at + INTERVAL '30 days'`
     }
   }
 })
@@ -333,10 +306,48 @@ cube(`users`, {
 
 </CodeGroup>
 
+## Defining segments from a list
+
+To define many similar segments, generate them in a
+[dynamic data model][ref-dynamic], with JavaScript or Jinja. This JavaScript
+model defines one segment for each city and state pair in `userSegments`:
+
+```javascript
+const userSegments = {
+  sf_or_ca_users: ["San Francisco", "CA"],
+  nyc_or_ny_users: ["New York City", "NY"]
+}
+
+cube(`users`, {
+  // ...
+
+  segments: {
+    ...Object.keys(userSegments)
+      .map((segment) => ({
+        [segment]: {
+          sql: `${CUBE}.location = '${userSegments[segment][0]}' OR ${CUBE}.state = '${userSegments[segment][1]}'`
+        }
+      }))
+      .reduce((a, b) => ({ ...a, ...b }))
+  }
+})
+```
+
+## Limitations
+
+- The REST (JSON) API applies a segment with `public: false` when a query
+  lists it. Unlike a measure or a dimension with `public: false`, the query
+  isn't rejected.
 
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-backend-query]: /reference/core-data-apis/rest-api/query-format
-[ref-schema-gen]: /recipes/data-modeling/using-dynamic-measures
+[ref-sql-api-segments]: /reference/core-data-apis/sql-api/query-format#segments
+[ref-view-includes]: /reference/data-modeling/view#includes-and-excludes
+[ref-preagg-segments]: /reference/data-modeling/pre-aggregations#segments
+[ref-dynamic]: /docs/data-modeling/dynamic
+[ref-view-segments]: /reference/data-modeling/view#segments
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
-[ref-playground]: /docs/explore-analyze/playground
-[ref-apis]: /reference
+[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[ref-access-control]: /docs/data-modeling/access-control
+[ref-ai-context]: /docs/data-modeling/ai-context

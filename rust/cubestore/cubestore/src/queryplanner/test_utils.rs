@@ -1,7 +1,7 @@
 use crate::cachestore::{
-    CacheItem, CacheStore, QueueAddPayload, QueueAllItem, QueueCancelResponse, QueueGetResponse,
-    QueueItem, QueueItemStatus, QueueKey, QueueListItem, QueueResult, QueueResultResponse,
-    QueueRetrieveResponse,
+    CacheItem, CacheRemoveKey, CacheStore, QueueAddPayload, QueueAllItem, QueueCancelResponse,
+    QueueGetResponse, QueueItem, QueueItemStatus, QueueKey, QueueListItem, QueueResult,
+    QueueResultResponse, QueueRetrieveResponse,
 };
 use crate::metastore::job::{Job, JobRunnerPool, JobStatus, JobType};
 use crate::metastore::multi_index::{MultiIndex, MultiPartition};
@@ -800,7 +800,7 @@ impl CacheStore for CacheStoreMock {
         panic!("CacheStore mock!")
     }
 
-    async fn cache_delete(&self, _key: String) -> Result<(), CubeError> {
+    async fn cache_delete(&self, _identifier: CacheRemoveKey) -> Result<u64, CubeError> {
         panic!("CacheStore mock!")
     }
 

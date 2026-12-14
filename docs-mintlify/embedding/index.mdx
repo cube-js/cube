@@ -1,40 +1,82 @@
 ---
-description: Embed AI-powered analytics into your applications using iframes, the React Embed SDK, or a headless approach.
+description: Choose how to put Cube analytics into your application or internal tools, with iframes, the React Embed SDK, or Cube's APIs.
 title: Overview
 ---
 
-Cube provides multiple approaches for embedding AI-powered analytics into your applications — from iframe embeds to fully custom embedded analytics experiences built on Cube's APIs.
+You can put Cube dashboards, Analytics Chat and querying into your own
+application or internal tools in three ways. They differ in how much of the UI
+Cube ships and how much you build:
+
+| Approach | Cube ships | You build |
+| --- | --- | --- |
+| [Iframe embedding](#iframe-embedding) | The full UI: dashboards, Analytics Chat or the whole app | The page around an iframe |
+| [SDK embedding](#sdk-embedding) | React components and hooks that query and draw charts | The layout and controls, in your design system |
+| [Headless embedding](#headless-embedding) | APIs for data and AI answers | The whole UI |
 
 ## Iframe embedding
 
 <Note>
-  Available on [Premium and Enterprise plans](https://cube.dev/pricing).
+  Available on [Premium and above plans](https://cube.dev/pricing).
 </Note>
 
-Embed Cube content using iframes for the fastest integration with minimal code. This approach works with any frontend framework and requires no additional dependencies.
+With iframe embedding, you show Cube's own UI inside your page. You paste an
+iframe and Cube renders the full UI, so it works with any frontend framework.
 
-Iframe embedding supports [dashboards](/embedding/iframe/dashboards), [Analytics Chat](/embedding/iframe/analytics-chat), and the full Cube application in [Creator Mode](/embedding/iframe/creator-mode).
+{/* TODO: screenshot — a host application page with an embedded Cube dashboard and, beside it, embedded Analytics Chat */}
 
-**Authentication options:**
-- **[Private embedding](/embedding/iframe/auth/private)** – For internal use cases where users authenticate with their Cube accounts
-- **[Signed embedding](/embedding/iframe/auth/signed)** – For customer-facing applications using secure, server-generated sessions for authentication
+Choose what to embed:
+
+- [Dashboards](/embedding/iframe/dashboards): published dashboards, with
+  filters and controls your viewers can use.
+- [Analytics Chat](/embedding/iframe/analytics-chat): the chat where viewers ask
+  questions about their data.
+- [Creator Mode](/embedding/iframe/creator-mode), on the Enterprise plan: the
+  app where your customers build their own workbooks and dashboards.
+
+Then choose how viewers sign in:
+
+- [Private embedding](/embedding/iframe/auth/private): for your team, who sign
+  in with their Cube accounts. Use it in internal tools such as Notion or
+  Salesforce.
+- [Signed embedding](/embedding/iframe/auth/signed): for your customers, whom
+  your backend signs in with a session it generates.
+
+|                | Private embedding | Signed embedding |
+| -------------- | :---------------: | :--------------: |
+| Dashboards     | ✓                 | ✓                |
+| Analytics Chat | ✓                 | ✓                |
+| Creator Mode   | —                 | ✓                |
+
+To adapt an embed to your application, [hide features][ref-feature-visibility],
+[apply your brand][ref-customization], set the [language][ref-localization] and
+[time zone][ref-time-zones], and react to [events][ref-events] from the iframe.
 
 ## SDK embedding
 
 <Note>
-  Available on [Premium and Enterprise plans](https://cube.dev/pricing).
+  Available on [Premium and above plans](https://cube.dev/pricing).
 </Note>
 
-Embed Cube using the [React Embed SDK](/embedding/react-embed-sdk) for tighter integration with your React applications. Components provide more control over styling, theming, and user interactions.
+With the [React Embed SDK](/embedding/react-embed-sdk), you put Cube querying
+and charts into your own React components. Use it when your UI has to look and
+behave like the rest of your application. The SDK is in preview.
 
 ## Headless embedding
 
-Build fully custom embedded analytics experiences using Cube APIs directly. This headless approach gives you complete control over data fetching, visualization, and user interface.
+With headless embedding, your application calls Cube's APIs and draws
+everything itself:
 
-### Chat API
+- The [Chat API](/reference/embed-apis/chat-api), on Premium and above plans,
+  sends your users' questions to the agent and streams back its answers, so you
+  can build your own chat.
+- The [Core Data APIs](/reference/core-data-apis) query the semantic layer, so
+  you can build your own charts, reports and dashboards. Sign requests to the
+  REST (JSON) and GraphQL APIs with [JSON Web
+  Tokens](/embedding/authentication/jwt), and keep each customer's data apart
+  with [multitenancy](/embedding/multitenancy).
 
-Use the [Chat API](/reference/embed-apis/chat-api) to build custom conversational analytics experiences. Let your users ask questions in plain language and get trusted answers powered by your semantic layer — without building your own AI infrastructure.
-
-### Core Data APIs
-
-Use the [Core Data APIs](/reference/core-data-apis) to build fully custom visualization, reporting, and dashboarding experiences.
+[ref-feature-visibility]: /embedding/iframe/feature-visibility
+[ref-customization]: /embedding/iframe/customization
+[ref-localization]: /embedding/iframe/localization
+[ref-time-zones]: /embedding/iframe/time-zones
+[ref-events]: /embedding/iframe/events

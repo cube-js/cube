@@ -1,253 +1,218 @@
 ---
-description: Learn about Cube Core's production deployment architecture, including API instances, refresh workers, and Cube Store.
 title: Architecture
+description: How a production Cube Core deployment splits the work between API instances, a refresh worker and a Cube Store cluster, so you can plan, scale and secure it.
 ---
 
-A typical production deployment of Cube Core includes several components
-working together. This page describes the architecture and how each
-component fits in.
+A production Cube Core deployment runs three kinds of services: API instances
+that answer queries, a refresh worker that builds pre-aggregations in the
+background, and a Cube Store cluster, made of a router and workers, that keeps
+pre-aggregations and Cube's cache and queue. Use this page to decide which
+services to run, what each one connects to, and which one to scale. To set up
+the stack, follow [Deploying Cube Core with Docker][ref-deployment].
 
-## Components
+```mermaid actions={false}
+flowchart LR
+  accTitle: Production Cube Core deployment
+  accDescr: Queries go through a load balancer to the API instances. The API instances and the refresh worker read from the data source and connect to the Cube Store router, which sends work to the Cube Store workers. The router keeps its metadata and the workers keep pre-aggregations in persistent storage.
+  Q(["<b>Query</b>"]):::start
+  LB["<b>Load balancer</b>"]:::tile
+  DS["<b>Data source</b>"]:::out
+  API["<b>API instances</b><br/>Answer queries"]:::tile
+  RW["<b>Refresh worker</b><br/>Builds pre-aggregations"]:::tile
+  R["<b>Cube Store router</b><br/>Cache, queue, metadata"]:::tile
+  W["<b>Cube Store workers</b><br/>Pre-aggregations"]:::tile
+  S["<b>Persistent storage</b><br/>Parquet files"]:::out
+  Q -.-> LB
+  LB -.-> API
+  DS -.-> API
+  DS -.-> RW
+  API -.-> R
+  RW -.-> R
+  R -.-> W
+  R -.-> S
+  W -.-> S
+```
 
-As shown in the diagram below, a typical production deployment of Cube includes
-the following components:
+Your application sends each REST (JSON) or GraphQL API request to a load
+balancer, such as the NGINX reverse proxy in the [deployment
+guide][ref-deployment-proxy], which passes it to one of the API instances. SQL
+API clients use the Postgres wire protocol on a separate port, so they connect
+through a TCP load balancer in front of the same instances. The API instance
+returns the cached result if it's still up to date. Otherwise, it runs the
+query against the pre-aggregation that matches it, or against your data source
+if no pre-aggregation matches.
+Meanwhile, the refresh worker queries the data source to build pre-aggregations
+and writes them to Cube Store. [Pre-aggregations][ref-caching] explains how
+Cube chooses between the cache, pre-aggregations and the data source.
 
-- One or multiple API instances
-- A Refresh Worker
-- A Cube Store cluster
+| Service | Image | Connects to | How many |
+| --- | --- | --- | --- |
+| [API instance](#api-instances) | `cubejs/cube` | Data source, Cube Store router | 2 or more, behind a load balancer |
+| [Refresh worker](#refresh-worker) | `cubejs/cube`, with `CUBEJS_REFRESH_WORKER=true` | Data source, Cube Store router | 1 |
+| [Cube Store router](#cube-store) | `cubejs/cubestore` | Cube Store workers, persistent storage | 1 |
+| [Cube Store worker](#cube-store) | `cubejs/cubestore` | Cube Store router and other workers, persistent storage | At least 2, and at least as many as the Cube Store partitions that one query scans |
 
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Deployment Overview"
-    src="https://ucarecdn.com/b4695d0a-46a9-4552-93f8-71309de51a43/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
-**API Instances** process incoming API requests and query either Cube Store for
-pre-aggregated data or connected database(s) for raw data. The **Refresh
-Worker** builds and refreshes pre-aggregations in the background. **Cube Store**
-ingests pre-aggregations built by Refresh Worker and responds to queries from
-API instances.
-
-API instances and Refresh Workers can be configured via [environment
-variables][ref-config-env] or the [`cube.js` configuration file][ref-config-js].
-They also need access to the data model files. Cube Store clusters can be
-configured via environment variables.
-
-You can find an example Docker Compose configuration for a Cube deployment in
-the platform-specific guide for [Docker][ref-deploy-docker].
+For the memory and CPU to give each service, see [Size the
+cluster][ref-deployment-sizing].
 
 ## API instances
 
-API instances process incoming API requests and query either Cube Store for
-pre-aggregated data or connected data sources for raw data. It is possible to
-horizontally scale API instances and use a load balancer to balance incoming
-requests between multiple API instances.
+API instances answer the queries that your applications send over the REST
+(JSON), GraphQL and SQL APIs. The REST (JSON) and GraphQL APIs share one HTTP
+port. The SQL API listens on the port set in
+[`CUBEJS_PG_SQL_PORT`][ref-env-pg-sql-port], and stays off until you set it.
+Each instance compiles your data model from the `model` folder, or the folder
+set in [`schema_path`][ref-schema-path], and reads your [`cube.py` or `cube.js`
+file][ref-config-files]. In the Docker image, the `model` folder and the
+configuration file go in `/cube/conf`.
 
-The [Cube Docker image][dh-cubejs] is used for API Instance.
+To serve more queries at once, add API instances. In the Cube Docker image, API
+instances keep the cache and the queue in Cube Store, so every instance serves
+the same cached results and shares one queue. Because no instance keeps state
+of its own, the load balancer can send any query to any instance. Outside the
+image, share the cache and queue as described in [Set up Cube
+Store][ref-deployment-cubestore].
 
-API instances can be configured via environment variables or the `cube.js`
-configuration file, and **must** have access to the data model files (as
-specified by [`schema_path`][ref-conf-ref-schemapath].
+## Refresh worker
 
-## Refresh Worker
+The refresh worker is a Cube instance that keeps pre-aggregations and refresh
+keys up to date in the background, so builds don't slow down queries on the API
+instances. Run one in production: until it builds the pre-aggregation that
+matches a query, that query fails with [`No pre-aggregation partitions were
+built yet`][ref-no-partitions]. To make a Cube instance the refresh worker, set
+[`CUBEJS_REFRESH_WORKER`][ref-env-refresh-worker] to `true` on it.
 
-A Refresh Worker updates pre-aggregations and invalidates the in-memory cache in
-the background. They also keep the refresh keys up-to-date for all data models
-and pre-aggregations. Please note that the in-memory cache is just invalidated
-but not populated by Refresh Worker. In-memory cache is populated lazily during
-querying. On the other hand, pre-aggregations are eagerly populated and kept
-up-to-date by Refresh Worker.
+The refresh worker does two things:
 
-The [Cube Docker image][dh-cubejs] can be used for creating Refresh Workers; to
-make the service act as a Refresh Worker, `CUBEJS_REFRESH_WORKER=true` should be
-set in the environment variables.
+- **Builds pre-aggregations.** It builds each pre-aggregation and rebuilds it
+  when its [refresh key][ref-refresh-strategy] changes.
+- **Checks the refresh keys of cubes.** When a cube's [refresh
+  key][ref-refresh-keys] changes, cached results of data source queries that
+  use the cube become stale, and the next such query runs again on an API
+  instance. Results that a pre-aggregation serves stay cached until it's
+  rebuilt. Because the refresh worker runs refresh key queries in the
+  background, queries on API instances don't wait for them. It doesn't run your
+  queries ahead of time.
+
+Give the refresh worker the same data model, configuration file and data
+source settings as the API instances, and point it at the same Cube Store. Set
+the same [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`][ref-env-pre-aggs-schema] on all of
+them, so that API instances look for pre-aggregations where the refresh worker
+builds them. The refresh worker builds pre-aggregations only for the time zones
+in [`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`][ref-env-refresh-timezones] or the
+[`scheduled_refresh_time_zones`][ref-config-refresh-timezones] configuration
+option, `UTC` by default, so list every time zone that your queries use.
+
+`CUBEJS_REFRESH_WORKER` defaults to `true` when `NODE_ENV` isn't `production`.
+The Cube Docker image sets `NODE_ENV` to `production`, so API instances in it
+don't refresh pre-aggregations. Outside the image, set `CUBEJS_REFRESH_WORKER`
+to `false` on the API instances.
+
+To tune what the refresh worker builds and how many builds run at once, see
+[Refreshing pre-aggregations][ref-refreshing]. It also explains how to let API
+instances build pre-aggregations on demand, and what to do if your
+configuration file sets `scheduled_refresh_timer`.
 
 ## Cube Store
 
-Cube Store is the purpose-built pre-aggregations storage for Cube.
+Cube Store keeps pre-aggregations, the cache and the queue for all API
+instances and the refresh worker. In production, run it as a cluster: one
+router and two or more workers that share persistent storage.
 
-Cube Store uses a distributed query engine architecture. In every Cube Store
-cluster:
-
-- a one or many [router nodes](#cube-store-router) handle incoming
-  connections, manages database metadata, builds query plans, and orchestrates
-  their execution
-- multiple [worker nodes](#cube-store-worker) ingest warmed up data
-  and execute queries in parallel
-- a local or cloud-based blob storage keeps pre-aggregated data in columnar
-  format
-
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Cube Store Router with two Cube Store Workers"
-    src="https://cubedev-blog-images.s3.us-east-2.amazonaws.com/db0e1aeb-3101-4280-b4a4-902e21bcd9a0.png"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
-By default, Cube Store listens on the port `3030` for queries coming from Cube.
-The port could be changed by setting `CUBESTORE_HTTP_PORT` environment variable.
-In a case of using custom port, please make sure to change
-[`CUBEJS_CUBESTORE_PORT`](/reference/configuration/environment-variables#cubejs_cubestore_port) environment variable for Cube API Instances and Refresh
-Worker.
-
-Both the router and worker use the [Cube Store Docker image][dh-cubestore]. The
-following environment variables should be used to manage the roles:
-
-| Environment Variable    | Specify on Router? | Specify on Worker? |
-| ----------------------- | ------------------ | ------------------ |
-| `CUBESTORE_SERVER_NAME` | ✅ Yes              | ✅ Yes              |
-| `CUBESTORE_META_PORT`   | ✅ Yes              | —                  |
-| `CUBESTORE_WORKERS`     | ✅ Yes              | ✅ Yes              |
-| `CUBESTORE_WORKER_PORT` | —                  | ✅ Yes              |
-| `CUBESTORE_META_ADDR`   | —                  | ✅ Yes              |
-
-<Info>
-
-Looking for a deeper dive on Cube Store architecture? Check out
-[this presentation](https://docs.google.com/presentation/d/1oQ-koloag0UcL-bUHOpBXK4txpqiGl41rxhgDVrw7gw/)
-by our CTO, [Pavel][gh-pavel].
-
-</Info>
-
-### Cube Store Router
-
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Cube Store Router with two Cube Store Workers"
-    src="https://ucarecdn.com/bfc4f46a-09c2-4e2d-a8e8-8bb6177bb5ff/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
-The Router in a Cube Store cluster is responsible for receiving queries from
-Cube, managing metadata for the Cube Store cluster, and query planning and
-distribution for the Workers. It also [provides a MySQL-compatible
-interface][ref-caching-inspect-sql] that can be used to query pre-aggregations
-from Cube Store directly. Cube **only** communicates with the Router, and does
-not interact with Workers directly.
-
-[ref-caching-inspect-sql]: /docs/pre-aggregations/using-pre-aggregations#inspecting-pre-aggregations
-### Cube Store Worker
-
-<div style={{ textAlign: "center" }}>
-  <img
-    alt="Cube Store Router with two Cube Store Workers"
-    src="https://ucarecdn.com/bedc67d5-b8ab-447f-8d7a-0176487e02a5/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
-
-Workers in a Cube Store cluster receive and execute subqueries from the Router,
-and directly interact with the underlying distributed storage for insertions,
-selections and pre-aggregation warmup. Workers **do not** interact with each
-other directly, and instead rely on the Router to distribute queries and manage
-any associated metadata.
-
-### Scaling
-
-Although Cube Store _can_ be run in single-instance mode, this is often
-unsuitable for production deployments. For high concurrency and data throughput,
-we **strongly** recommend running Cube Store as a cluster of multiple instances
-instead. Because the storage layer is decoupled from the query processing
-engine, you can horizontally scale your Cube Store cluster for as much
-concurrency as you require.
-
-A sample Docker Compose stack setting Cube Store cluster up might look like:
-
-```yaml
-services:
-  cubestore_router:
-    image: cubejs/cubestore:latest
-    environment:
-      - CUBESTORE_WORKERS=cubestore_worker_1:10001,cubestore_worker_2:10002
-      - CUBESTORE_REMOTE_DIR=/cube/data
-      - CUBESTORE_META_PORT=9999
-      - CUBESTORE_SERVER_NAME=cubestore_router:9999
-    volumes:
-      - .cubestore:/cube/data
-    depends_on:
-      - cubestore_worker_1
-      - cubestore_worker_2
-
-  cubestore_worker_1:
-    image: cubejs/cubestore:latest
-    environment:
-      - CUBESTORE_WORKERS=cubestore_worker_1:10001,cubestore_worker_2:10002
-      - CUBESTORE_SERVER_NAME=cubestore_worker_1:10001
-      - CUBESTORE_WORKER_PORT=10001
-      - CUBESTORE_REMOTE_DIR=/cube/data
-      - CUBESTORE_META_ADDR=cubestore_router:9999
-    volumes:
-      - .cubestore:/cube/data
-
-  cubestore_worker_2:
-    image: cubejs/cubestore:latest
-    environment:
-      - CUBESTORE_WORKERS=cubestore_worker_1:10001,cubestore_worker_2:10002
-      - CUBESTORE_SERVER_NAME=cubestore_worker_2:10002
-      - CUBESTORE_WORKER_PORT=10002
-      - CUBESTORE_REMOTE_DIR=/cube/data
-      - CUBESTORE_META_ADDR=cubestore_router:9999
-    volumes:
-      - .cubestore:/cube/data
+```mermaid actions={false}
+flowchart LR
+  accTitle: Cube Store cluster
+  accDescr: A query goes to the Cube Store router, a single node, which plans it and hands the plan to one worker, the coordinator. The coordinator sends parts of the plan to the other workers, merges their results and returns the result through the router. The router keeps its metadata in persistent storage, such as a local folder or an S3 bucket, and the workers read pre-aggregated data from Parquet files there.
+  Q(["<b>Query</b>"]):::start
+  R["<b>Router</b><br/>One node"]:::tile
+  CO["<b>Coordinator</b><br/>One of the workers"]:::tile
+  W1["<b>Worker</b><br/>Its partitions"]:::tile
+  W2["<b>Worker</b><br/>Its partitions"]:::tile
+  S["<b>Persistent storage</b><br/>Parquet files"]:::out
+  Q -.-> R
+  R <-.->|Plan, result| CO
+  CO <-.->|Part of the plan| W1
+  CO <-.->|Part of the plan| W2
+  R -.-> S
+  CO -.-> S
+  W1 -.-> S
+  W2 -.-> S
 ```
 
-### Storage
+- **Router.** Accepts connections from the API instances and the refresh
+  worker, keeps the metadata about every table and file, plans each query, and
+  hosts the cache and queue. Cube connects only to the router: set
+  [`CUBEJS_CUBESTORE_HOST`][ref-env-cubestore-host] on every Cube instance to
+  the router's host name.
+- **Workers.** Each worker owns a share of the Cube Store partitions, keeps
+  local copies of their files, and scans and aggregates them in parallel. For
+  each query, one worker coordinates the others and merges their results. Add
+  workers so that a query scans more partitions at once.
+- **Persistent storage.** Holds the metadata and the pre-aggregations, which
+  are stored as Parquet files. Use AWS S3 or Google Cloud Storage, or a local folder when all nodes
+  run on one machine. See [Choose persistent storage][ref-rip-storage] for all
+  options.
 
-Cube Store makes use of a separate storage layer for storing metadata as well as
-for persisting pre-aggregations as Parquet files. Cube Store can use both AWS S3
-and Google Cloud, or if desired, a local path on the server if all nodes of a
-cluster run on a single machine.
+A single Cube Store instance with no workers does all the work itself. That's
+enough for development. To set the variables that make a node the router or a
+worker, see [Run a Cube Store cluster][ref-rip-cluster]. To learn how Cube Store
+stores data and runs queries, see [Cube Store architecture][ref-cubestore-arch].
+To keep serving queries when a Cube Store node goes down, see [Make Cube Core
+highly available][ref-rip-ha].
 
-A simplified example using AWS S3 might look like:
+### Network access
 
-```yaml
-services:
-  cubestore_router:
-    image: cubejs/cubestore:latest
-    environment:
-      - CUBESTORE_SERVER_NAME=cubestore_router:9999
-      - CUBESTORE_META_PORT=9999
-      - CUBESTORE_WORKERS=cubestore_worker_1:9001
-      - CUBESTORE_S3_BUCKET=<BUCKET_NAME_IN_S3>
-      - CUBESTORE_S3_REGION=<BUCKET_REGION_IN_S3>
-      - CUBESTORE_AWS_ACCESS_KEY_ID=<AWS_ACCESS_KEY_ID>
-      - CUBESTORE_AWS_SECRET_ACCESS_KEY=<AWS_SECRET_ACCESS_KEY>
-  cubestore_worker_1:
-    image: cubejs/cubestore:latest
-    environment:
-      - CUBESTORE_SERVER_NAME=cubestore_worker_1:9001
-      - CUBESTORE_WORKER_PORT=9001
-      - CUBESTORE_META_ADDR=cubestore_router:9999
-      - CUBESTORE_WORKERS=cubestore_worker_1:9001
-      - CUBESTORE_S3_BUCKET=<BUCKET_NAME_IN_S3>
-      - CUBESTORE_S3_REGION=<BUCKET_REGION_IN_S3>
-      - CUBESTORE_AWS_ACCESS_KEY_ID=<AWS_ACCESS_KEY_ID>
-      - CUBESTORE_AWS_SECRET_ACCESS_KEY=<AWS_SECRET_ACCESS_KEY>
-    depends_on:
-      - cubestore_router
-```
+Cube Store has no authentication, so let only the other Cube Store nodes, your
+API instances, the refresh worker, your health checks and the hosts you run a
+MySQL client from reach it (see [Restrict network access][ref-rip-auth]). Cube
+Store nodes listen on these ports:
 
-Instead of static access keys, Cube Store can authenticate to S3 using AWS Web
-Identity (for example, IRSA on Amazon EKS). Leave `CUBESTORE_AWS_ACCESS_KEY_ID`
-unset and provide
-[`CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE`][ref-config-env-cubestore-web-identity]
-and [`CUBESTORE_AWS_ROLE_ARN`][ref-config-env]; Cube Store then assumes the role
-via STS and refreshes credentials automatically before they expire or when the
-token file changes.
+| Port | Node | Who connects | Set with |
+| --- | --- | --- | --- |
+| `3030` | Router | API instances and the refresh worker | [`CUBESTORE_HTTP_PORT`][ref-env-cubestore-http-port] on the router, and the same value in [`CUBEJS_CUBESTORE_PORT`][ref-env-cubestore-port] on every Cube instance |
+| `3306` | Router | MySQL clients, to [inspect pre-aggregations][ref-inspect] | [`CUBESTORE_PORT`][ref-env-cubestore-mysql-port] |
+| `3031` | Router | Health checks, such as Kubernetes liveness and readiness probes, on `/livez` and `/readyz` | [`CUBESTORE_STATUS_PORT`][ref-env-status-port] |
+| No default; set it | Router | Workers, for metadata | [`CUBESTORE_META_PORT`][ref-env-meta-port] on the router, and its address in [`CUBESTORE_META_ADDR`][ref-env-meta-addr] on every worker |
+| No default; set it | Worker | The router and other workers | [`CUBESTORE_WORKER_PORT`][ref-env-worker-port] on the worker, and its address in [`CUBESTORE_WORKERS`][ref-env-workers] on every node |
+
+## Development mode
+
+In [development mode][ref-dev-mode], a single Cube instance does all of this.
+It answers queries and builds pre-aggregations, both in the background and when
+a query needs one. It keeps the cache and queue in memory, and starts its own
+Cube Store for pre-aggregations on port `3030` unless you set
+`CUBEJS_CUBESTORE_HOST`.
 
 
-[dh-cubejs]: https://hub.docker.com/r/cubejs/cube
-[dh-cubestore]: https://hub.docker.com/r/cubejs/cubestore
-[ref-config-env]: /reference/configuration/environment-variables
-[ref-config-env-cubestore-web-identity]: /reference/configuration/environment-variables#cubestore_aws_web_identity_token_file
-[ref-config-js]: /reference/configuration/config
-[ref-conf-ref-schemapath]: /reference/configuration/config#schema_path
-[gh-pavel]: https://github.com/paveltiunov
+[ref-caching]: /docs/pre-aggregations
+[ref-config-files]: /admin#cubepy-and-cubejs-files
+[ref-cubestore-arch]: /docs/pre-aggregations/cube-store-architecture
+[ref-deployment]: /cube-core/deployment
+[ref-deployment-cubestore]: /cube-core/deployment#set-up-cube-store
+[ref-deployment-proxy]: /cube-core/deployment#set-up-reverse-proxy
+[ref-deployment-sizing]: /cube-core/deployment#size-the-cluster
+[ref-dev-mode]: /admin#development-mode
+[ref-env-cubestore-host]: /reference/configuration/environment-variables#cubejs_cubestore_host
+[ref-env-cubestore-http-port]: /reference/configuration/environment-variables#cubestore_http_port
+[ref-env-cubestore-mysql-port]: /reference/configuration/environment-variables#cubestore_port
+[ref-env-cubestore-port]: /reference/configuration/environment-variables#cubejs_cubestore_port
+[ref-env-meta-addr]: /reference/configuration/environment-variables#cubestore_meta_addr
+[ref-env-meta-port]: /reference/configuration/environment-variables#cubestore_meta_port
+[ref-env-pg-sql-port]: /reference/configuration/environment-variables#cubejs_pg_sql_port
+[ref-env-pre-aggs-schema]: /reference/configuration/environment-variables#cubejs_pre_aggregations_schema
+[ref-env-refresh-timezones]: /reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones
+[ref-config-refresh-timezones]: /reference/configuration/config#scheduled_refresh_time_zones
+[ref-env-refresh-worker]: /reference/configuration/environment-variables#cubejs_refresh_worker
+[ref-env-status-port]: /reference/configuration/environment-variables#cubestore_status_port
+[ref-env-worker-port]: /reference/configuration/environment-variables#cubestore_worker_port
+[ref-env-workers]: /reference/configuration/environment-variables#cubestore_workers
+[ref-no-partitions]: /docs/pre-aggregations/getting-started-pre-aggregations#no-pre-aggregation-partitions-were-built-yet
+[ref-inspect]: /docs/pre-aggregations/using-pre-aggregations#inspecting-pre-aggregations
+[ref-refresh-keys]: /docs/pre-aggregations#refresh-keys
+[ref-refresh-strategy]: /reference/data-modeling/pre-aggregations#refresh_key
+[ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
+[ref-rip-auth]: /cube-core/running-in-production#authentication
+[ref-rip-cluster]: /cube-core/running-in-production#scaling
+[ref-rip-ha]: /cube-core/running-in-production#replication-and-high-availability
+[ref-rip-storage]: /cube-core/running-in-production#persistent-storage
+[ref-schema-path]: /reference/configuration/config#schema_path

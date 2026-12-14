@@ -3,8 +3,6 @@ title: REST (JSON) API
 description: "Deliver data from Cube over HTTP to front-end apps, notebooks, low-code tools, and automated jobs."
 ---
 
- REST (JSON) API
-
 REST (JSON) API enables Cube to deliver data over the HTTP protocol to certain kinds of
 data applications, including but not limited to the following ones:
 
@@ -45,7 +43,7 @@ The REST (JSON) API supports the following transports:
 | Transport | Description | When to use |
 | --- | --- | --- |
 | HTTP | HTTP-based protocol with long polling | Use by default |
-| WebSocket | [WebSocket][link-websocket]-based protocol with support for real-time updates | Use for applications that require subscriptions to real-time updates |
+| WebSocket | [WebSocket][link-websocket]-based protocol with support for real-time updates | Use to have the server push subscription updates instead of the client polling the API |
 
 ### HTTP transport
 
@@ -157,8 +155,13 @@ data fetch using the WebSocket transport.
 REST (JSON) API is enabled by default and secured using [API scopes][self-api-scopes]
 and [CORS][self-cors].
 
-To find your REST (JSON) API endpoint in Cube Cloud, go to the **Status**
-page, click **API credentials**, and choose the **REST (JSON) API** tab.
+To find your REST (JSON) API endpoint in Cube, go to the **Status**
+page, click **API credentials**, and choose the **REST API** tab.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
 
 ### Base path
 
@@ -168,7 +171,7 @@ By default, all REST (JSON) API endpoints are prefixed with a base path of
 
 <Info>
 
-Exception: `/livez` and `/readyz` endpoints are not prefixed with a base path.
+Exception: the [`/livez`][ref-ref-livez] and [`/readyz`][ref-ref-readyz] endpoints are not prefixed with a base path.
 
 </Info>
 
@@ -190,7 +193,7 @@ accessible for everyone.
 | `graphql` | `/graphql` | ✅ Yes |
 | `sql`     | [`/v1/sql`][ref-ref-sql], [`/v1/sql-filters`][ref-ref-sql-filters] (with `meta`) | ✅ Yes |
 | `jobs`    | [`/v1/pre-aggregations/jobs`][ref-ref-paj] | ❌ No |
-| No scope  | `/livez`, `/readyz` | ✅ Yes |
+| No scope  | [`/livez`][ref-ref-livez], [`/readyz`][ref-ref-readyz] | ✅ Yes |
 
 You can set accessible API scopes _for all requests_ using the
 [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) environment variable. For example, to disallow
@@ -245,12 +248,16 @@ security context, which can be used in the
 [`queryRewrite`][ref-config-queryrewrite] property in your [`cube.js`
 configuration file][ref-config-js].
 
-The API Token is passed via the Authorization Header. The token itself is a
-[JSON Web Token](https://jwt.io), the [Security section][ref-security] describes
-how to generate it.
+Send the token in the `Authorization` header, alone (`Authorization: <TOKEN>`) or
+after a `Bearer` prefix (`Authorization: Bearer <TOKEN>`). The token is a
+[JSON Web Token](https://jwt.io) (see [JWT authentication][ref-jwt] for how to
+generate it) or your [personal Core Data API token][ref-personal-token].
 
-In the development environment the token is not required for authorization, but
-you can still use it to pass a security context.
+In development mode (`CUBEJS_DEV_MODE=true`), Cube's own token check doesn't
+reject requests: a request without a token, or with a token that fails
+verification, runs with an empty security context. A valid token still sets
+the security context. Don't count on a [`check_auth`][ref-config-check-auth] function to reject
+requests in development mode either.
 
 ### Error handling
 
@@ -259,19 +266,16 @@ Cube REST (JSON) API has basic errors and HTTP Error codes for all requests.
 | Status | Error response                 | Description                                                                                          |
 | ------ | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | 400    | Error message                  | General error. It may be a database error, timeout, or other issue. Check error message for details. |
-| 403    | Authorization header isn't set | You didn't provide an auth token. Provide a valid API Token or disable authorization.                |
+| 403    | Authorization header isn't set | You didn't provide an auth token. Send a valid API token in the `Authorization` header.             |
 | 403    | Invalid token                  | The auth token provided is not valid. It may be expired or have invalid signature.                   |
 | 500    | Error message                  | Cube internal server error. Check error message for details.                                         |
 
 ### Request span annotation
 
-For monitoring tools such as Cube Cloud proper request span annotation should be
-provided in `x-request-id` header of a request. Each request id should consist
-of two parts: `spanId` and `requestSequenceId` which define `x-request-id` as
-whole: `${spanId}-span-${requestSequenceId}`. Values of `x-request-id` header
-should be unique for each separate request. `spanId` should define user
-interaction span such us `Continue wait` retry cycle and it's value shouldn't
-change during one single interaction.
+Set the `x-request-id` header so that Cube can tie together the requests of
+one user interaction, such as a `Continue wait` retry cycle. Its value is
+`${spanId}-span-${requestSequenceId}`: `spanId` stays the same for the whole
+interaction, and `requestSequenceId` makes each request's ID unique.
 
 <Warning>
 
@@ -292,16 +296,46 @@ with an invalid request ID, Cube sends an error reply with `status` set to `400`
 
 ## Cache control
 
-[`/v1/load`][ref-ref-load] and [`/v1/cubesql`][ref-ref-cubesql] endpoints of the REST (JSON) API
-allow to control the in-memory cache behavior. The following querying strategies with regards to
-the cache are supported:
+Set the `cache` parameter of [`/v1/load`][ref-ref-load] or
+[`/v1/cubesql`][ref-ref-cubesql] to choose how a query uses the
+[in-memory cache][ref-in-memory-cache]. It's `stale-if-slow` by default:
 
 | Strategy | Description |
 | --- | --- |
-| `stale-if-slow`         | If [refresh keys][ref-refresh-keys] are up-to-date, returns cached value. If expired, tries to return fresh value from the data source. If the data source query is slow (hits [`Continue wait`](#continue-wait)), returns stale value from cache. |
-| `stale-while-revalidate`| If [refresh keys][ref-refresh-keys] are up-to-date, returns cached value. If expired, returns stale data from cache and updates cache in background. |
-| `must-revalidate`       | If [refresh keys][ref-refresh-keys] are up-to-date, returns cached value. If expired, always waits for fresh value from the data source, even if slow (hits one or more [`Continue wait`](#continue-wait) intervals). |
-| `no-cache`              | Skips [refresh key][ref-refresh-keys] checks. Always returns fresh data from the data source, regardless of cache or query performance. |
+| `stale-if-slow`         | If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, runs the query to return a fresh value. If the query is slow (hits [`Continue wait`](#continue-wait)), returns the stale value from cache. |
+| `stale-while-revalidate`| If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, returns the stale value from cache and updates the cache in the background. |
+| `must-revalidate`       | If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, always waits for a fresh value, even if the query is slow (hits one or more [`Continue wait`](#continue-wait) intervals). |
+| `no-cache`              | Skips the in-memory cache and always runs the query. A query that a pre-aggregation serves still reads the pre-aggregation as of its last build. |
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: Cache control flowchart
+  accDescr: With no-cache, the query runs. Otherwise, an up-to-date cached value is returned. If there is none, stale-while-revalidate returns a cached value, if there is one, and refreshes it in the background. In every other case, the query runs against a pre-aggregation that serves it or against the data source. If it doesn't hit Continue wait, the fresh value is returned. If it does, stale-if-slow returns a cached value, if there is one. Otherwise, Continue wait is returned for the client to retry.
+  A(["<b>A query arrives</b>"]):::start
+  Q1{{"Is the cache mode<br/><code>no-cache</code>?"}}:::ask
+  Q2{{"Is there an up-to-date<br/>cached value?"}}:::ask
+  Q3{{"Is the cache mode<br/><code>stale-while-revalidate</code>,<br/>with a cached value?"}}:::ask
+  R1["<b>Return the cached value</b>"]:::out
+  R2["<b>Return the stale value,<br/>refresh it in the background</b>"]:::out
+  RUN["Run the query against a<br/>pre-aggregation or the data source"]:::tile
+  Q4{{"Does the query hit<br/><code>Continue wait</code>?"}}:::ask
+  R3["<b>Return the fresh value</b>"]:::out
+  Q5{{"Is the cache mode<br/><code>stale-if-slow</code>,<br/>with a cached value?"}}:::ask
+  R4["<b>Return the stale value</b>"]:::out
+  R5["<b>Return <code>Continue wait</code></b><br/>for the client to retry"]:::out
+  A -.-> Q1
+  Q1 -.->|<b class=yes>Yes</b>| RUN
+  Q1 -.->|<b class=no>No</b>| Q2
+  Q2 -.->|<b class=yes>Yes</b>| R1
+  Q2 -.->|<b class=no>No</b>| Q3
+  Q3 -.->|<b class=yes>Yes</b>| R2
+  Q3 -.->|<b class=no>No</b>| RUN
+  RUN -.-> Q4
+  Q4 -.->|<b class=no>No</b>| R3
+  Q4 -.->|<b class=yes>Yes</b>| Q5
+  Q5 -.->|<b class=yes>Yes</b>| R4
+  Q5 -.->|<b class=no>No</b>| R5
+```
 
 ## `Continue wait`
 
@@ -329,19 +363,21 @@ warehouse][ref-data-warehouses].
 
 [mdn-cors]: https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
 [ref-config-js]: /reference/configuration/config
-[ref-config-queryrewrite]: /reference/configuration/config#queryrewrite
-[ref-conf-queue-opts]: /reference/configuration/config#queueoptions
+[ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
+[ref-conf-queue-opts]: /reference/configuration/config#orchestrator_options
 [ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format#query-properties
 [ref-ref-meta-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
-[ref-config-cors]: /reference/configuration/config#http
+[ref-config-cors]: /reference/configuration/config#http-cors
 [ref-schema-ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
-[ref-security]: /docs/data-modeling/access-control
+[ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-config-check-auth]: /reference/configuration/config#check_auth
 [ref-notebooks]: /admin/connect-to-data/visualization-tools#notebooks
 [ref-observable]: /admin/connect-to-data/visualization-tools/observable
-[ref-low-code]: /admin/connect-to-data/visualization-tools#low-code-tools-internal-tool-builders
+[ref-low-code]: /admin/connect-to-data/visualization-tools#low-code-tools
 [ref-retool]: /admin/connect-to-data/visualization-tools/retool
-[ref-conf-basepath]: /reference/configuration/config#basepath
-[ref-conf-contexttoapiscopes]: /reference/configuration/config#contexttoapiscopes
+[ref-conf-basepath]: /reference/configuration/config#base_path
+[ref-conf-contexttoapiscopes]: /reference/configuration/config#context_to_api_scopes
 [ref-ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
 [ref-ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
 [ref-ref-sql]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
@@ -349,14 +385,16 @@ warehouse][ref-data-warehouses].
 [ref-ref-cubesql]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql
 [ref-ref-cubesql-params]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql/params
 [ref-ref-paj]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
+[ref-ref-livez]: /reference/core-data-apis/rest-api/reference#livez
+[ref-ref-readyz]: /reference/core-data-apis/rest-api/reference#readyz
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-orchestration-api]: /reference/orchestration-api
 [cube-ea]: https://cube.dev/use-cases/embedded-analytics
 [cube-rta]: https://cube.dev/use-cases/real-time-analytics
 [graphql]: https://graphql.org
-[self-api-scopes]: #configuration-api-scopes
-[self-cors]: #configuration-cors
+[self-api-scopes]: #api-scopes
+[self-cors]: #cors
 [ref-ref-rest-api]: /reference/core-data-apis/rest-api/reference
 [link-jq-utility]: https://jqlang.github.io/jq/
 [gh-cube-openspec]: https://github.com/cube-js/cube/blob/master/packages/cubejs-api-gateway/openspec.yml
@@ -367,6 +405,6 @@ warehouse][ref-data-warehouses].
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-javascript-sdk]: /reference/javascript-sdk
 [ref-recipe-real-time-data-fetch]: /recipes/core-data-api/real-time-data-fetch
-[ref-refresh-keys]: /reference/data-modeling/cube#refresh_key
+[ref-in-memory-cache]: /docs/pre-aggregations#in-memory-cache
 [link-websocat]: https://github.com/vi/websocat
 [ref-ref-metadata]: /reference/core-data-apis/rest-api/reference#metadata-api

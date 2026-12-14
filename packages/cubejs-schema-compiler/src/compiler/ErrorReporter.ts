@@ -16,6 +16,9 @@ export interface CompilerErrorInterface {
   fileName?: string;
   lineNumber?: string;
   position?: number;
+  // Stack frames of an error thrown by the compiler's own code. Not part of the message:
+  // the same error caught in two compile phases has two different stacks.
+  stack?: string;
 }
 
 export interface SyntaxErrorInterface {
@@ -49,6 +52,8 @@ export class ErrorReporter {
     protected readonly options: ErrorReporterOptions = {
       logger: (msg, _params) => console.log(msg),
     },
+    // Compilers report most errors after transpilation, when there is no current file to fall back to
+    protected readonly contextFileName?: string,
   ) {
   }
 
@@ -61,7 +66,7 @@ export class ErrorReporter {
   }
 
   public warning(e: SyntaxErrorInterface, fileName?: string) {
-    const targetFileName = fileName || e.fileName || this.file?.fileName;
+    const targetFileName = fileName || e.fileName || this.file?.fileName || this.contextFileName;
 
     if (this.file && e.loc) {
       const codeFrame = codeFrameColumns(this.file.content, e.loc, {
@@ -71,7 +76,7 @@ export class ErrorReporter {
       const plainMessage = `Warning: ${e.message}`;
       const message = `${plainMessage}\n${codeFrame}`;
 
-      if (this.rootReporter().warnings.find(m => (m.message || m) === message)) {
+      if (this.hasWarning(message, targetFileName)) {
         return;
       }
 
@@ -88,7 +93,7 @@ export class ErrorReporter {
         this.options.logger(message, {});
       }
     } else {
-      if (this.rootReporter().warnings.find(m => (m.message || m) === e.message)) {
+      if (this.hasWarning(e.message, targetFileName)) {
         return;
       }
 
@@ -106,7 +111,7 @@ export class ErrorReporter {
   }
 
   public syntaxError(e: SyntaxErrorInterface, fileName?: string) {
-    const targetFileName = fileName || e.fileName || this.file?.fileName;
+    const targetFileName = fileName || e.fileName || this.file?.fileName || this.contextFileName;
 
     if (this.file && e.loc) {
       const codeFrame = codeFrameColumns(this.file.content, e.loc, {
@@ -116,7 +121,7 @@ export class ErrorReporter {
       const plainMessage = `Syntax Error: ${e.message}`;
       const message = `${plainMessage}\n${codeFrame}`;
 
-      if (this.rootReporter().errors.find(m => (m.message || m) === message)) {
+      if (this.hasError(message, targetFileName)) {
         return;
       }
 
@@ -126,7 +131,7 @@ export class ErrorReporter {
         fileName: targetFileName,
       });
     } else {
-      if (this.rootReporter().errors.find(m => (m.message || m) === e.message)) {
+      if (this.hasError(e.message, targetFileName)) {
         return;
       }
 
@@ -138,9 +143,9 @@ export class ErrorReporter {
   }
 
   public error(e: any, fileName?: any, lineNumber?: any, position?: any) {
-    const targetFileName = fileName || this.file?.fileName;
+    const targetFileName = fileName || this.file?.fileName || this.contextFileName;
     const message = `${this.context.length ? `${this.context.join(' -> ')}: ` : ''}${e.message ? e.message : (e.stack || e)}`;
-    if (this.rootReporter().errors.find(m => (m.message || m) === message)) {
+    if (this.hasError(message, targetFileName)) {
       return;
     }
 
@@ -148,12 +153,26 @@ export class ErrorReporter {
       message,
       fileName: targetFileName,
       lineNumber,
-      position
+      position,
+      ...(e.compilerStack ? { stack: e.compilerStack } : {}),
     });
   }
 
-  public inContext(context: string) {
-    return new ErrorReporter(this, this.context.concat(context));
+  // The same message in another file is a different error: dropping it would hide that the file is broken
+  protected hasError(message: string, fileName?: string): boolean {
+    return this.rootReporter().errors.some(e => e.message === message && e.fileName === fileName);
+  }
+
+  protected hasWarning(message: string, fileName?: string): boolean {
+    return this.rootReporter().warnings.some(w => w.message === message && w.fileName === fileName);
+  }
+
+  public inContext(context: string, fileName?: string) {
+    return new ErrorReporter(this, this.context.concat(context), this.options, fileName || this.contextFileName);
+  }
+
+  public forFile(fileName?: string) {
+    return new ErrorReporter(this, this.context, this.options, fileName || this.contextFileName);
   }
 
   private groupErrors(): Map<string, CompilerErrorInterface[]> {
@@ -197,6 +216,9 @@ export class ErrorReporter {
 
       for (const error of fileErrors) {
         messageParts.push(error.message);
+        if (error.stack) {
+          messageParts.push(error.stack);
+        }
         if (error.plainMessage) {
           plainMessagesForFile.push(error.plainMessage);
         }

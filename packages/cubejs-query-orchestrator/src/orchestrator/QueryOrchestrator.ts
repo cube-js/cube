@@ -17,10 +17,13 @@ import {
   PreAggregationDescription,
   PreAggregationsOptions,
   VersionEntry,
-  getLastUpdatedAtTimestamp
+  getLastUpdatedAtTimestamp,
+  RefreshGroupPartition,
+  RefreshGroupPartitionStatus,
 } from './PreAggregations';
 import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { QueryStream } from './QueryStream';
+import { hasWatermarkParams } from './Watermarks';
 
 export type CacheAndQueryDriverType = 'memory' | 'cubestore' | /** removed, used for exception */ 'redis';
 
@@ -225,6 +228,17 @@ export class QueryOrchestrator {
       preAggregationsTablesToTempTables,
       values,
     } = await this.preAggregations.loadAllPreAggregationsIfNeeded(query);
+    // A streamed query reads no Cube Store pre-aggregation, so without a rollup in the
+    // data source it would query the source itself
+    if (this.rollupOnlyMode && preAggregationsTablesToTempTables.length === 0) {
+      throw new Error(
+        'No pre-aggregation stored in the data source serves this streamed query, a streamed ' +
+        'query can\'t read Cube Store pre-aggregations, and rollup only mode doesn\'t allow ' +
+        'querying the data source. If a Cube Store pre-aggregation matches the query, add a ' +
+        'LIMIT at or below CUBESQL_NON_STREAMING_QUERY_MAX_ROW_LIMIT to the outermost query, ' +
+        'outside any join, or turn off CUBESQL_STREAM_MODE, which caps results at that limit.'
+      );
+    }
     query.values = values || query.values;
     const _stream = await this.queryCache.cachedQueryResult(
       query,
@@ -246,11 +260,11 @@ export class QueryOrchestrator {
       values,
     } = await this.preAggregations.loadAllPreAggregationsIfNeeded(queryBody);
 
+    // The body as the caller built it, with the WATERMARKS params this run replaces
+    const placeholderBody = values && hasWatermarkParams(queryBody.values) ? { ...queryBody } : null;
     if (values) {
-      queryBody = {
-        ...queryBody,
-        values
-      };
+      // A copy: a stale-if-slow fallback finds a WATERMARKS query's last result by the caller's params
+      queryBody = { ...queryBody, values };
     }
 
     const usedPreAggregations: Record<string, unknown> = R.mapObjIndexed(
@@ -297,6 +311,11 @@ export class QueryOrchestrator {
       queryBody,
       preAggregationsTablesToTempTables
     );
+
+    if (placeholderBody && !(result instanceof QueryStream)) {
+      // For a fallback that times out before a later run has replaced its params
+      await this.queryCache.rememberWatermarkValues(placeholderBody, queryBody.values);
+    }
 
     lastRefreshTimestamp = getLastUpdatedAtTimestamp([
       lastRefreshTimestamp,
@@ -402,7 +421,9 @@ export class QueryOrchestrator {
         const { preAggregation } = p.preAggregation;
         const partition = p.partitions[0];
         preAggregation.dataSource = partition?.dataSource || 'default';
-        preAggregation.preAggregationsSchema = preAggregationsSchema;
+        // The compiler resolved the schema of its tables: Cube Store's, when it has one,
+        // for an external pre-aggregation
+        preAggregation.preAggregationsSchema = partition?.preAggregationsSchema || preAggregationsSchema;
         return preAggregation;
       }),
       requestId
@@ -437,6 +458,10 @@ export class QueryOrchestrator {
     };
   }
 
+  public getRefreshGroupPartitionStatuses(partitions: RefreshGroupPartition[]): Promise<RefreshGroupPartitionStatus[]> {
+    return this.preAggregations.refreshGroupPartitionStatuses(partitions);
+  }
+
   public async getPreAggregationPreview(requestId: string, preAggregation: PreAggregationDescription) {
     if (!preAggregation) {
       return [];
@@ -467,6 +492,10 @@ export class QueryOrchestrator {
 
   public async getPreAggregationQueueStates(dataSource = 'default') {
     return this.preAggregations.getQueueState(dataSource);
+  }
+
+  public async getPreAggregationQueueQueryDefs(dataSource = 'default') {
+    return this.preAggregations.getQueueQueryDefs(dataSource);
   }
 
   public async cancelPreAggregationQueriesFromQueue(queryKeys: string[], dataSource = 'default') {

@@ -1,93 +1,167 @@
 ---
 title: Generating the data model dynamically
-description: Generate measures programmatically from changing reference data so distribution and percentage metrics stay in sync without hand-editing each value.
+description: Generate a set of similar measures, such as a count and a percentage for each order status, from a list instead of writing each one by hand.
 ---
 
 ## Use case
 
-Let's assume that we want to understand the distribution of orders by their statuses.
-Let's imagine that new order statuses can be added in the future, or we get a list of
-statuses from an external API. To calculate the orders percentage distribution, we need
-to create several [measures][ref-measures] that refer to each other. But we don't want
-to manually change the data model for each new status.
+A report shows the share of orders in each status as its own column:
+processing, shipped and completed. Each column is a percentage measure, built
+on a count of the orders in that status. Written by hand, every new status
+means two more measures that repeat the others.
+
+Instead, keep the statuses in a list and generate the measures from it when
+Cube compiles the data model. To add a status, add it to the list. The list can
+also come from an API or another system: see [dynamic data
+models][ref-dynamic-data-models].
+
+To show each status's share as a row instead, use a multi-stage [share of
+total][ref-share-of-total] measure and group by the status. New statuses then
+need no change to the data model.
 
 ## Data modeling
 
-To calculate the number of orders as a percentage, we need to know the total
-number of orders and the number of orders with the desired status. We'll create
-two measures for this. To calculate a percentage, we'll create a measure that
-refers to another measure.
+The `statuses` list holds the order statuses. For each status, a loop
+generates a [filtered measure][ref-filtered-measures] that counts the orders in
+that status, and a [calculated measure][ref-calculated-measures] that divides
+it by `total_orders`. In YAML, the loop is a [Jinja `for` loop][ref-jinja-loops].
+In JavaScript, `reduce()` builds the measures inside the `cube()` call.
 
-```javascript
-const statuses = ["processing", "shipped", "completed"]
+- In YAML, apply the [`safe` filter][ref-jinja-safe] to each status. Without
+  it, Cube inserts the string in quotes, and the YAML fails to parse.
+- In JavaScript, give the loop variable a name that isn't the name of a
+  cube or a member of this cube. Inside `sql`, such a name refers to that cube
+  or member: `${status}`
+  would be the `status` dimension, and the filter would match no orders.
+- In JavaScript, reference a generated measure as `CUBE[total]`, since its
+  name is known only when the code runs.
 
-const createTotalByStatusMeasure = (status) => ({
-  [`total_${status}_orders`]: {
-    title: `Total ${status} orders`,
-    type: `count`,
-    filters: [
-      {
-        sql: (CUBE) => `${CUBE}."status" = '${status}'`
-      }
-    ]
-  }
-})
+<CodeGroup>
 
-const createPercentageMeasure = (status) => ({
-  [`percentage_of_${status}`]: {
-    title: `Percentage of ${status} orders`,
-    type: `number`,
-    format: `percent`,
-    sql: (CUBE) =>
-      `ROUND(${CUBE[`total_${status}_orders`]}::NUMERIC / ${
-        CUBE.total_orders
-      }::NUMERIC, 2)`
-  }
-})
+```yaml title="YAML"
+{%- set statuses = ["processing", "shipped", "completed"] -%}
+
+cubes:
+  - name: orders
+    sql_table: public.orders
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: status
+        sql: status
+        type: string
+
+    measures:
+      - name: total_orders
+        type: count
+
+      {%- for status in statuses %}
+
+      - name: total_{{ status | safe }}_orders
+        type: count
+        filters:
+          - sql: "{CUBE}.status = '{{ status | safe }}'"
+
+      - name: percentage_of_{{ status | safe }}
+        sql: "1.0 * {total_{{ status | safe }}_orders} / NULLIF({total_orders}, 0)"
+        type: number
+        format: percent
+      {%- endfor %}
+```
+
+```javascript title="JavaScript"
+const statuses = [`processing`, `shipped`, `completed`];
 
 cube(`orders`, {
-  sql_table: `orders`,
+  sql_table: `public.orders`,
 
-  measures: Object.assign(
-    {
-      total_orders: {
-        type: `count`,
-        title: `Total orders`
-      }
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
     },
-    statuses.reduce(
-      (all, status) => ({
-        ...all,
-        ...createTotalByStatusMeasure(status),
-        ...createPercentageMeasure(status)
-      }),
-      {}
-    )
-  )
-})
+
+    status: {
+      sql: `status`,
+      type: `string`
+    }
+  },
+
+  measures: {
+    total_orders: {
+      type: `count`
+    },
+
+    ...statuses.reduce((measures, orderStatus) => {
+      const total = `total_${orderStatus}_orders`;
+      return {
+        ...measures,
+
+        [total]: {
+          type: `count`,
+          filters: [{ sql: `${CUBE}.status = '${orderStatus}'` }]
+        },
+
+        [`percentage_of_${orderStatus}`]: {
+          sql: `1.0 * ${CUBE[total]} / NULLIF(${total_orders}, 0)`,
+          type: `number`,
+          format: `percent`
+        }
+      };
+    }, {})
+  }
+});
 ```
+
+</CodeGroup>
+
+## Query
+
+Query the generated percentage measures through the [SQL API][ref-sql-api] or
+the [`/v1/load` endpoint][ref-load] of the REST (JSON) API:
+
+<CodeGroup>
+
+```sql title="SQL"
+SELECT
+  MEASURE(percentage_of_processing),
+  MEASURE(percentage_of_shipped),
+  MEASURE(percentage_of_completed)
+FROM orders;
+```
+
+```json title="JSON"
+{
+  "measures": [
+    "orders.percentage_of_processing",
+    "orders.percentage_of_shipped",
+    "orders.percentage_of_completed"
+  ]
+}
+```
+
+</CodeGroup>
 
 ## Result
 
-Using the measures defined above, we can explore the orders percentage
-distribution and easily create new measures just by adding a new status.
+A quarter of the orders are processing, a quarter are shipped, and half are
+completed. Both APIs return each percentage as a ratio, and tools that read
+`format: percent` show it as a percentage:
 
-```javascript
-[
-  {
-    "orders.percentage_of_processing": "33.54",
-    "orders.percentage_of_shipped": "33.00",
-    "orders.percentage_of_completed": "33.46"
-  }
-]
-```
+| percentage_of_processing | percentage_of_shipped | percentage_of_completed |
+| -----------------------: | --------------------: | ----------------------: |
+|                     0.25 |                  0.25 |                     0.5 |
 
-## Source code
-
-Please feel free to check out the
-[full source code](https://github.com/cube-js/cube/tree/master/examples/recipes/referencing-dynamic-measures)
-or run it with the `docker-compose up` command. You'll see the result, including
-queried data, in the console.
-
-
-[ref-measures]: /docs/data-modeling/measures
+[ref-dynamic-data-models]: /docs/data-modeling/dynamic
+[ref-share-of-total]: /recipes/data-modeling/share-of-total#share-of-grand-total
+[ref-filtered-measures]: /docs/data-modeling/measures#filtered-measures
+[ref-calculated-measures]: /docs/data-modeling/measures#calculated-measures
+[ref-jinja-loops]: /docs/data-modeling/dynamic/jinja#loops
+[ref-jinja-safe]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load

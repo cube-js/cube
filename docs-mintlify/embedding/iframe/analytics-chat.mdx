@@ -3,11 +3,13 @@ title: Analytics Chat
 description: Embed Cube Analytics Chat into your applications via iframe.
 ---
 
-<Info>
-  Iframe embedding is available on [Premium and Enterprise plans](https://cube.dev/pricing).
-</Info>
+<Note>
+  Available on [Premium and above plans](https://cube.dev/pricing).
+</Note>
 
-Embed [Analytics Chat](/docs/explore-analyze/analytics-chat) into your application using an iframe. Let your users ask questions in plain language and get trusted answers powered by your semantic layer — without leaving your product.
+Embed [Analytics Chat](/docs/explore-analyze/analytics-chat) into your
+application with an iframe. Your users can ask questions about their data in
+plain language inside your application.
 
 Analytics Chat can be embedded with either authentication mode:
 
@@ -16,28 +18,33 @@ Analytics Chat can be embedded with either authentication mode:
 
 ## Embed with private embedding
 
-The embed URL for Analytics Chat is always the same:
+Point the iframe at your deployment's chat. Replace `{deploymentId}` with the
+number after `/d/` in your deployment's URL in Cube:
 
 ```html
 <iframe
   title="Analytics Chat"
-  src="https://your-account.cubecloud.dev/embed/chat"
+  src="https://your-tenant.cubecloud.dev/embed/d/{deploymentId}/chat"
   width="100%"
   height="800"
   allow="microphone; fullscreen"
 ></iframe>
 ```
 
-Users will be prompted to sign in with their Cube credentials when accessing the embedded chat. See [Private embedding](/embedding/iframe/auth/private) for details on the auth model.
+Users sign in with their Cube credentials to use the embedded chat. See
+[Private embedding](/embedding/iframe/auth/private) for details on the auth
+model.
 
 ## Embed with signed embedding
 
-To embed Analytics Chat for external/customer-facing applications, generate a session on your backend and pass the session ID into the iframe:
+Generate a session on your backend with the
+[Generate Session API](/reference/embed-apis/generate-session) and pass its
+`sessionId` into the iframe as `session`:
 
 ```html
 <iframe
   title="Analytics Chat"
-  src="https://your-tenant.cubecloud.dev/embed/chat?sessionId=YOUR_SESSION_ID"
+  src="https://your-tenant.cubecloud.dev/embed/chat?session=YOUR_SESSION_ID"
   width="100%"
   height="800"
   allow="microphone; fullscreen"
@@ -57,9 +64,25 @@ first time.
 
 ## Personalize chat with user attributes
 
-When using signed embedding, you can pass [user attributes](/embedding/iframe/auth/signed#user-attributes) during session generation to personalize chat responses for each user — for example, scoping answers to a specific region, department, or tenant.
+With signed embedding, you can limit each user's chat answers to their own rows,
+for example one region or department. Pass [user
+attributes](/embedding/iframe/auth/signed#user-attributes) when you generate the
+session, and filter by them in an [access
+policy](/admin/users-and-permissions/user-attributes#implementing-row-level-access-policy).
+Passing the attributes alone scopes nothing: without a policy, the chat answers
+from every row.
 
 ## Customize the chat
+
+By default, the chat header has a **Chat history** button and a **New chat**
+button. **Chat history** lists the user's past conversations, so they can go
+back to one instead of starting over. Under signed embedding, the list holds
+the conversations of the session's user, across sessions.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/analytics-chat/embedded-chat-light.png" alt="Embedded Analytics Chat with the Chat history and New chat buttons in the header and the message input below the conversation" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/analytics-chat/embedded-chat-dark.png" alt="Embedded Analytics Chat with the Chat history and New chat buttons in the header and the message input below the conversation" />
+</Frame>
 
 Add these query parameters to the embed URL to hide parts of the chat UI:
 
@@ -69,27 +92,32 @@ Add these query parameters to the embed URL to hide parts of the chat UI:
 | `showChatInput=false`   | Hides the message input, for a read-only transcript.  |
 | `showChatHistory=false` | Hides the **Chat history** button.                   |
 
-Only the exact literal string `false` hides a control, the same rule every other
-embed parameter follows — see [Show and hide
-features](/embedding/iframe/feature-visibility#parsing).
+Only the exact string `false` hides a control, as with every other `show…`
+parameter (see [How values are
+parsed](/embedding/iframe/feature-visibility#parsing)).
 
-<Note>
-These were originally `hideNewChat=1`, `hideChatInput=1`, and `hideHistory=1`.
-Those spellings still work, with both `1` and `true`, so existing embed URLs keep
-working — but they are no longer the documented form, and the `show…` parameter
-wins if you send both.
-</Note>
+These parameters only hide controls. To turn AI off for a session, set
+`settings.allowAi: false` when you generate it. To turn it off for every embed
+that doesn't set `allowAi`, including private embeds, turn off **Allow AI
+features in embeds** in [**Embed → Settings**](/embedding/iframe/feature-visibility#account-settings).
 
-These hide chrome only. Whether the session may use AI at all is decided when you
-generate it (`settings.allowAi`).
+## Open a past conversation
 
-By default, the chat header shows a **Chat history** button that lists the
-user's past conversations (matched by `externalId` under signed embedding) so
-they can resume one instead of always starting fresh.
-
-To deep-link directly into a specific past conversation, pass its ID as
-`chatId` alongside `sessionId` on the short embed URL:
+The embed reports a new conversation's ID as `chatId` in the
+[`cube:event:ai-query`](/embedding/iframe/events#cube-event-ai-query) event
+with `status: "completed"`.
+Store it to open the chat on that conversation later, for example from a link
+in your application. Store only the ID, not the URL: a session is single-use and
+expires 5 minutes after you generate it. When the link is followed, generate a
+new session with the [Generate Session API](/reference/embed-apis/generate-session)
+and pass the stored ID as `chatId` next to `session`:
 
 ```text
-https://your-tenant.cubecloud.dev/embed/chat?sessionId=YOUR_SESSION_ID&chatId=YOUR_CHAT_ID
+https://your-tenant.cubecloud.dev/embed/chat?session=YOUR_SESSION_ID&chatId=YOUR_CHAT_ID
+```
+
+With private embedding, add the ID to the path instead:
+
+```text
+https://your-tenant.cubecloud.dev/embed/d/{deploymentId}/chat/YOUR_CHAT_ID
 ```

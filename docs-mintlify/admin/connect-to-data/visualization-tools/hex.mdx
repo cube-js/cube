@@ -1,61 +1,82 @@
 ---
 title: Hex
-description: Hex is a collaborative, AI-powered workspace.
+description: Connect Hex to Cube to query your cubes and views from SQL cells and chart the results, through the SQL API.
+hidden: true
 ---
 
-Here's a short video guide on how to connect Hex to Cube.
+Connect [Hex](https://hex.tech) to Cube to query your cubes and views from SQL
+cells in Hex projects and chart the results. Hex connects to Cube's [SQL
+API][ref-sql-api] as it would to a PostgreSQL database, so you need the SQL API
+credentials first. Hex can connect to Cube, but not to Cube Core (see
+[Limitations](#limitations)).
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.loom.com/embed/8a35dfd4713947ddbfd4b7e0aa6142a1"
-  title="Loom video"
-  frameBorder="0"
-  allowFullScreen
-/>
+## Connect from Cube
 
-## Connect from Cube Cloud
+Click **API credentials** on the deployment's **Status** page, or go to
+**Settings → API credentials**, and open the **SQL API** tab. It shows the
+**Host**, **Port**, **Database**, **User** and **Password** that you enter in
+Hex. The database name differs for each [environment][ref-environments], so
+copy it from the environment you want Hex to query. Only users who can [manage
+the deployment's secrets][ref-custom-roles] see the password; others ask an
+admin for it. If the tab shows no credentials, see
+[Troubleshooting][ref-sql-api-no-credentials].
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Hex** to get
-detailed instructions.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6003ce07-3045-4791-b797-efeb4eac1c4d/-/format/auto/-/quality/smart/sql-api-credentials-light.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3beb006d-b9c8-4497-a5a3-8f72c48a6d4a/-/format/auto/-/quality/smart/sql-api-credentials-dark.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+</Frame>
 
-## Connect from Cube Core
+## Create the connection in Hex
 
-You can connect a Cube deployment to Hex using the [SQL API][ref-sql-api].
+You can add the connection for the whole workspace, which needs the **Admin**
+workspace role in Hex, or for one project, which needs **Can Edit** access to
+that project.
 
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to Hex.
+1. Open the new connection form:
+   - For the workspace, go to **Settings → Data sources** and click
+     **+ Connection**.
+   - For one project, open the **Warehouse** tab in the project's data browser
+     and click **Add a data connection**.
+2. Select **Postgres**, and enter a **Name**, such as `Cube`.
+3. Set **Authentication** to **Password**, and fill in the fields with the
+   values from the **SQL API** tab:
 
-## Connecting from Hex
+   | Hex field | Value from Cube |
+   | --- | --- |
+   | **Host** | **Host** |
+   | **Port** | **Port** |
+   | **Database** | **Database** |
+   | **Username** | **User** |
+   | **Password** | **Password** |
 
-Hex connects to Cube as to a Postgres database.
+4. Click **Create connection**.
 
-### Querying data
+## Query data
 
-Your cubes will be exposed as tables, where both your measures and dimensions
-are columns.
+Add a SQL cell to a project, pick the Cube connection as its data source, and
+write a query. Each cube and view is a table; its measures, dimensions and
+segments are columns. Wrap a measure in `MEASURE()` to aggregate it. See [query
+format][ref-sql-query-format] for the SQL that Cube accepts.
 
-You can write SQL in Hex that will be executed in Cube. Learn more about Cube
-SQL syntax on the [reference page][ref-sql-api].
+<Frame>
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/hex/93e1aa12.png" alt="Hex SQL cell with a Postgres connection to Cube as its source, a query that selects MEASURE(revenue) by year, and its result table" />
+</Frame>
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://ucarecdn.com/93e1aa12-b418-47a1-9567-c29384c25275/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+Hex stores the result as a dataframe and shows its name under the cell, such as
+`query_result` in the screenshot. To chart the result, add a chart cell and
+choose that dataframe as its **Data**.
 
-You can also create a visualization of the executed SQL query.
+<Frame>
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/hex/f59e28d5.png" alt="Hex chart cell that plots revenue by year as an area chart, with query_result as its data" />
+</Frame>
 
-<div style={{ textAlign: "center" }}>
-  <img
-    src="https://ucarecdn.com/f59e28d5-bc94-4052-85e1-4cf115e7fd19/"
-    style={{ border: "none" }}
-    width="100%"
-  />
-</div>
+## Limitations
+
+- Hex connects to PostgreSQL databases only over TLS, and the Cube Core SQL API
+  doesn't accept TLS connections. So Hex can't connect to Cube Core.
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
+[ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials

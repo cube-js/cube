@@ -1,106 +1,158 @@
 ---
-title: Implementing Entity-Attribute-Value Model (EAV)
-description: Shape sparse entity-attribute-value warehouse tables into queryable dimensions and joins while preserving flexibility across entities.
+title: Entity-attribute-value (EAV) model
+description: Turn the rows of an entity-attribute-value table into one dimension per attribute, from a fixed list of attributes or from a list loaded from the database.
 ---
 
 ## Use case
 
-We want to create a cube for a dataset which uses the
-[Entity-Attribute-Value](https://en.wikipedia.org/wiki/Entity–attribute–value_model)
-model (EAV). It stores entities in a table that can be joined to another table
-with numerous attribute-value pairs. Each entity is not guaranteed to have the
-same set of associated attributes, thus making the entity-attribute-value
-relation a sparse matrix. In the cube, we'd like every attribute to be modeled
-as a dimension.
+An [entity-attribute-value][wiki-eav] (EAV) table stores attributes as rows:
+one row for each entity, attribute and value. Each entity can have its own set
+of attributes. Here, the `user_attributes` table holds the attributes of the
+users in the `users` table: Alice (1), Bob (2), Carol (3) and Dan (4), who has
+none:
+
+| user_id | attribute | value  |
+| ------: | --------- | ------ |
+|       1 | plan      | pro    |
+|       1 | country   | US     |
+|       1 | referrer  | search |
+|       2 | plan      | free   |
+|       2 | country   | DE     |
+|       3 | country   | US     |
+|       3 | referrer  | ads    |
+
+To group and filter users by `plan`, `country` or `referrer`, each attribute
+has to be a dimension. This recipe turns the attribute rows into one column and
+one dimension per attribute, from a list in the data model or from a list
+loaded from the database.
 
 ## Data modeling
 
-Let's explore the `users` cube that contains the entities:
+The `user_profiles` cube pivots the EAV table in its `sql`: it returns one row
+per user, with a column for each attribute. `MAX` picks the attribute's value,
+and gives `NULL` when the user doesn't have the attribute. If a user has several
+rows for one attribute, `MAX` keeps the greatest value. The `users` cube joins
+`user_profiles` with a `one_to_one` [join][ref-joins], so each attribute is a
+dimension you can query next to the members of `users`. A user without any
+attribute rows still appears, with `NULL` in every attribute:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: users
-    sql_table: users
+    sql_table: public.users
 
     joins:
-      - name: orders
-        relationship: one_to_many
-        sql: "{CUBE}.id = {orders.user_id}"
+      - name: user_profiles
+        sql: "{CUBE}.id = {user_profiles.user_id}"
+        relationship: one_to_one
 
     dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
       - name: name
-        sql: "first_name || ' ' || last_name"
+        sql: name
+        type: string
+
+    measures:
+      - name: count
+        type: count
+
+  - name: user_profiles
+    sql: |
+      SELECT
+        user_id,
+        MAX(CASE WHEN attribute = 'plan' THEN value END) AS plan,
+        MAX(CASE WHEN attribute = 'country' THEN value END) AS country,
+        MAX(CASE WHEN attribute = 'referrer' THEN value END) AS referrer
+      FROM public.user_attributes
+      GROUP BY 1
+
+    dimensions:
+      - name: user_id
+        sql: user_id
+        type: number
+        primary_key: true
+
+      - name: plan
+        sql: plan
+        type: string
+
+      - name: country
+        sql: country
+        type: string
+
+      - name: referrer
+        sql: referrer
         type: string
 ```
 
 ```javascript title="JavaScript"
 cube(`users`, {
-  sql_table: `users`,
+  sql_table: `public.users`,
 
   joins: {
-    orders: {
-      relationship: "one_to_many",
-      sql: `${CUBE}.id = ${orders.user_id}`
+    user_profiles: {
+      sql: `${CUBE}.id = ${user_profiles.user_id}`,
+      relationship: `one_to_one`
     }
   },
 
   dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
     name: {
-      sql: `first_name || ' ' || last_name`,
+      sql: `name`,
       type: `string`
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
     }
   }
 })
-```
 
-</CodeGroup>
-
-The `users` cube is joined with the `orders` cube to reflect that there might be
-many orders associated with a single user. The orders remain in various
-statuses, as reflected by the `status` dimension, and their creation dates are
-available via the `created_at` dimension:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    sql_table: orders
-
-    dimensions:
-      - name: user_id
-        sql: user_id
-        type: string
-
-      - name: status
-        sql: status
-        type: string
-
-      - name: created_at
-        sql: created_at
-        type: time
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  sql_table: `orders`,
+cube(`user_profiles`, {
+  sql: `
+    SELECT
+      user_id,
+      MAX(CASE WHEN attribute = 'plan' THEN value END) AS plan,
+      MAX(CASE WHEN attribute = 'country' THEN value END) AS country,
+      MAX(CASE WHEN attribute = 'referrer' THEN value END) AS referrer
+    FROM public.user_attributes
+    GROUP BY 1
+  `,
 
   dimensions: {
     user_id: {
       sql: `user_id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    plan: {
+      sql: `plan`,
       type: `string`
     },
 
-    status: {
-      sql: `status`,
+    country: {
+      sql: `country`,
       type: `string`
     },
 
-    created_at: {
-      sql: `created_at`,
-      type: `time`
+    referrer: {
+      sql: `referrer`,
+      type: `string`
     }
   }
 })
@@ -108,218 +160,94 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Currently, the dataset contains orders in the following statuses:
+### Generate the dimensions from a list of attributes
 
-| status     |
-|------------|
-| completed  |
-| processing |
-| shipped    |
-
-Let's say that we'd like to know, for each user, the earliest creation date for
-their orders in any of these statuses. In terms of the EAV model:
-
-- the users serve as _entities_ and they should be modeled with a _cube_
-- order statuses serve as _attributes_ and they should be modeled as
-  _dimensions_
-- the earliest creation dates for each status serve as attribute _values_ and
-  they will be modeled as _dimension values_
-
-Let's explore some possible ways to model that.
-
-### Static attributes
-
-We already know that the following statuses are present in the dataset:
-`completed`, `processing`, and `shipped`. Let's assume this set of statuses is
-not going to change often.
-
-Then, modeling the cube is as simple as defining a few joins (one join per
-attribute):
+With many attributes, each one repeats in the `sql` and in the dimensions. To
+add an attribute in one place, keep the attributes in a list and generate both
+from it, with a [Jinja loop][ref-jinja-loops] in YAML or with JavaScript. This
+`user_profiles` cube is the same as the one above:
 
 <CodeGroup>
 
 ```yaml title="YAML"
+{%- set attributes = ["plan", "country", "referrer"] %}
+
 cubes:
-  - name: users_statuses_joins
+  - name: user_profiles
     sql: |
       SELECT
-        users.first_name,
-        users.last_name,
-        MIN(cOrders.created_at) AS cCreatedAt,
-        MIN(pOrders.created_at) AS pCreatedAt,
-        MIN(sOrders.created_at) AS sCreatedAt
-      FROM public.users AS users
-      LEFT JOIN public.orders AS cOrders
-        ON users.id = cOrders.user_id AND cOrders.status = 'completed'
-      LEFT JOIN public.orders AS pOrders
-        ON users.id = pOrders.user_id AND pOrders.status = 'processing'
-      LEFT JOIN public.orders AS sOrders
-        ON users.id = sOrders.user_id AND sOrders.status = 'shipped'
-      GROUP BY 1, 2
+        user_id,
+        {%- for attribute in attributes %}
+        MAX(CASE WHEN attribute = '{{ attribute | safe }}' THEN value END)
+          AS {{ attribute | safe }}
+        {%- if not loop.last %},{% endif %}
+        {%- endfor %}
+      FROM public.user_attributes
+      GROUP BY 1
 
     dimensions:
-      - name: name
-        sql: "first_name || ' ' || last_name"
+      - name: user_id
+        sql: user_id
+        type: number
+        primary_key: true
+      {%- for attribute in attributes %}
+
+      - name: {{ attribute }}
+        sql: {{ attribute }}
         type: string
-
-      - name: completed_created_at
-        sql: cCreatedAt
-        type: time
-
-      - name: processing_created_at
-        sql: pCreatedAt
-        type: time
-
-      - name: shipped_created_at
-        sql: sCreatedAt
-        type: time
+      {%- endfor %}
 ```
 
 ```javascript title="JavaScript"
-cube(`users_statuses_joins`, {
+const attributes = [`plan`, `country`, `referrer`]
+
+const column = (attribute) =>
+  `MAX(CASE WHEN attribute = '${attribute}' THEN value END) AS ${attribute}`
+
+cube(`user_profiles`, {
   sql: `
     SELECT
-      users.first_name,
-      users.last_name,
-      MIN(cOrders.created_at) AS cCreatedAt,
-      MIN(pOrders.created_at) AS pCreatedAt,
-      MIN(sOrders.created_at) AS sCreatedAt
-    FROM public.users AS users
-    LEFT JOIN public.orders AS cOrders
-      ON users.id = cOrders.user_id AND cOrders.status = 'completed'
-    LEFT JOIN public.orders AS pOrders
-      ON users.id = pOrders.user_id AND pOrders.status = 'processing'
-    LEFT JOIN public.orders AS sOrders
-      ON users.id = sOrders.user_id AND sOrders.status = 'shipped'
-    GROUP BY 1, 2
+      user_id,
+      ${attributes.map(column).join(`,\n`)}
+    FROM public.user_attributes
+    GROUP BY 1
   `,
 
   dimensions: {
-    name: {
-      sql: `first_name || ' ' || last_name`,
-      type: `string`
+    user_id: {
+      sql: `user_id`,
+      type: `number`,
+      primary_key: true
     },
 
-    completed_created_at: {
-      sql: `cCreatedAt`,
-      type: `time`
-    },
-
-    processing_created_at: {
-      sql: `pCreatedAt`,
-      type: `time`
-    },
-
-    shipped_created_at: {
-      sql: `sCreatedAt`,
-      type: `time`
-    }
+    ...Object.fromEntries(
+      attributes.map((attribute) => [
+        attribute,
+        { sql: attribute, type: `string` }
+      ])
+    )
   }
 })
 ```
 
 </CodeGroup>
 
-Querying the cube would yield data like this. As we can see, every user has
-attributes that show the earliest creation date for their orders in all three
-statuses. However, some attributes don't have values (meaning that a user
-doesn't have orders in this status).
+### Load the attributes from the database
 
-| name               | completed_created_at | processing_created_at | shipped_created_at |
-|--------------------|---------------------:|----------------------:|-------------------:|
-| Ally Blanda        | 2019-03-05           | —                     | 2019-04-06         |
-| Cayla Mayert       | 2019-06-14           | 2021-05-20            | —                  |
-| Concepcion Maggio  | —                    | 2020-07-14            | 2019-07-19         |
+To pick up new attributes without editing the data model, load the list of
+attributes from the database when Cube compiles the data model, and recompile
+when the list changes. Do it in a [JavaScript data model][ref-dynamic-js] (for
+YAML, see [Limitations](#limitations)). You need three files: a helper that
+queries the database, the cube file, and `cube.js`.
 
-The drawback is that when the set of statuses changes, we'll need to amend the
-cube definition in several places: update selected values and joins in SQL as
-well as update the dimensions. Let's see how to work around that.
+Model code runs in an [isolated context][ref-env] without environment
+variables, so query the database from a helper outside the `model` folder,
+which runs as a regular Node.js module. This one uses the `pg` package for
+Postgres and the credentials of the data source that Cube connects to; for
+another database, use its Node.js client. List the package in `package.json`
+(see [runtimes and dependencies][ref-dependencies]):
 
-### Static attributes, DRY version
-
-<Note>
-
-This approach uses JavaScript-specific features — programmatic code generation
-with helper functions and `Object.assign`. It is not available in YAML data
-models.
-
-</Note>
-
-We can embrace the
-[Don't Repeat Yourself](https://en.wikipedia.org/wiki/Don%27t_repeat_yourself)
-principle and eliminate the repetition by generating the cube definition
-dynamically based on the list of statuses. Let's create a new JavaScript model
-so we can move all repeated code patterns into handy functions and iterate over
-statuses in relevant parts of the cube's code.
-
-```javascript
-const statuses = ["completed", "processing", "shipped"]
-
-const createValue = (status, index) =>
-  `MIN(orders_${index}.created_at) AS created_at_${index}`
-
-const createJoin = (status, index) =>
-  `LEFT JOIN public.orders AS orders_${index}
-    ON users.id = orders_${index}.user_id
-    AND orders_${index}.status = '${status}'`;
-
-const createDimension = (status, index) => ({
-  [`${status}_created_at`]: {
-    sql: (CUBE) => `created_at_${index}`,
-    type: `time`
-  }
-})
-
-cube(`users_statuses_DRY`, {
-  sql: `
-    SELECT
-      users.first_name,
-      users.last_name,
-      ${statuses.map(createValue).join(",")}
-    FROM public.users AS users
-    ${statuses.map(createJoin).join("")}
-    GROUP BY 1, 2
-  `,
-
-  dimensions: Object.assign(
-    {
-      name: {
-        sql: `first_name || ' ' || last_name`,
-        type: `string`
-      }
-    },
-    statuses.reduce(
-      (all, status, index) => ({
-        ...all,
-        ...createDimension(status, index)
-      }),
-      {}
-    )
-  )
-})
-```
-
-The new `users_statuses_DRY` cube is functionally identical to the
-`users_statuses_joins` cube above. Querying this new cube would yield the same
-data. However, there's still a static list of statuses present in the cube's
-source code. Let's work around that next.
-
-### Dynamic attributes
-
-<Note>
-
-This approach uses JavaScript-specific features — `asyncModule`, `require`, and
-the Node.js `pg` package. It is not available in YAML data models.
-
-</Note>
-
-We can eliminate the list of statuses from the cube's code by loading this list
-from an external source, e.g., the data source. Here's the code from the
-`fetch.js` file that defines the `fetchStatuses` function that would load the
-statuses from the database. Note that it uses the `pg` package (Node.js client
-for Postgres) and reuses the credentials from Cube.
-
-```javascript
+```javascript title="fetch-attributes.js"
 const { Pool } = require("pg")
 
 const pool = new Pool({
@@ -330,76 +258,131 @@ const pool = new Pool({
   database: process.env.CUBEJS_DB_NAME
 })
 
-const statusesQuery = `
-  SELECT DISTINCT status
-  FROM public.orders
-`;
+exports.fetchAttributes = async () => {
+  const result = await pool.query(
+    "SELECT DISTINCT attribute FROM public.user_attributes ORDER BY 1"
+  )
 
-exports.fetchStatuses = async () => {
-  const client = await pool.connect()
-  const result = await client.query(statusesQuery)
-  client.release()
-
-  return result.rows.map((row) => row.status)
+  return result.rows.map((row) => row.attribute)
 }
 ```
 
-In the cube file, we will use the `fetchStatuses` function to load the list of
-statuses. We will also wrap the cube definition with the `asyncModule` built-in
-function that allows the data model to be created
-[dynamically](/docs/data-modeling/dynamic).
+In the cube file, load the list in [`asyncModule()`][ref-async-module], and
+generate the cube from it as above. Cube runs the file once per compilation
+stage, so [`memo()`][ref-memo] makes the query run once per compilation. In a
+model file, a [`../` path][ref-require] always points to the folder that holds
+`model`, where the helper is:
 
-```javascript
-const fetchStatuses = require("../fetch").fetchStatuses
+```javascript title="model/cubes/user_profiles.js"
+import { fetchAttributes } from "../fetch-attributes"
+
+const column = (attribute) =>
+  `MAX(CASE WHEN attribute = '${attribute}' THEN value END) AS ${attribute}`
 
 asyncModule(async () => {
-  const statuses = await fetchStatuses()
+  const attributes = await memo(fetchAttributes)
 
-  const createValue = (status, index) =>
-    `MIN(orders_${index}.created_at) AS created_at_${index}`
-
-  const createJoin = (status, index) =>
-    `LEFT JOIN public.orders AS orders_${index}
-      ON users.id = orders_${index}.user_id
-      AND orders_${index}.status = '${status}'`;
-
-  const createDimension = (status, index) => ({
-    [`${status}_created_at`]: {
-      sql: (CUBE) => `created_at_${index}`,
-      type: `time`
-    }
-  })
-
-  cube(`users_statuses_dynamic`, {
+  cube(`user_profiles`, {
     sql: `
       SELECT
-        users.first_name,
-        users.last_name,
-        ${statuses.map(createValue).join(",")}
-      FROM public.users AS users
-      ${statuses.map(createJoin).join("")}
-      GROUP BY 1, 2
+        user_id,
+        ${attributes.map(column).join(`,\n`)}
+      FROM public.user_attributes
+      GROUP BY 1
     `,
 
-    dimensions: Object.assign(
-      {
-        name: {
-          sql: `first_name || ' ' || last_name`,
-          type: `string`
-        }
+    dimensions: {
+      user_id: {
+        sql: `user_id`,
+        type: `number`,
+        primary_key: true
       },
-      statuses.reduce(
-        (all, status, index) => ({
-          ...all,
-          ...createDimension(status, index)
-        }),
-        {}
+
+      ...Object.fromEntries(
+        attributes.map((attribute) => [
+          attribute,
+          { sql: attribute, type: `string` }
+        ])
       )
-    )
+    }
   })
 })
 ```
 
-Again, the new `users_statuses_dynamic` cube is functionally identical to the
-previously created cubes. So, querying this new cube would yield the same data
-too.
+Each attribute becomes a dimension name, so it must be a valid [member
+name][ref-naming]. An attribute such as `sign-up source` makes the data model
+fail to compile.
+
+To pick up an attribute added to the table, make
+[`schema_version`][ref-schema-version] in `cube.js` return a new value when the
+list changes. Cube calls it on every request, and
+this one runs the `SELECT DISTINCT` query each time, which suits a small table.
+For a large one, return a version from a source that is cheaper to read:
+
+```javascript title="cube.js"
+const { fetchAttributes } = require("./fetch-attributes")
+
+module.exports = {
+  schemaVersion: async () => (await fetchAttributes()).join(",")
+}
+```
+
+## Query
+
+Query the users with their attributes through the [`/v1/load`
+endpoint][ref-load] of the REST (JSON) API:
+
+```json
+{
+  "dimensions": [
+    "users.name",
+    "user_profiles.plan",
+    "user_profiles.country",
+    "user_profiles.referrer"
+  ],
+  "order": {
+    "users.name": "asc"
+  }
+}
+```
+
+## Result
+
+Each attribute is a column, and a user without an attribute gets `null` in it:
+
+| users.name | user_profiles.plan | user_profiles.country | user_profiles.referrer |
+| ---------- | ------------------ | --------------------- | ---------------------- |
+| Alice      | pro                | US                    | search                 |
+| Bob        | free               | DE                    | null                   |
+| Carol      | null               | US                    | ads                    |
+| Dan        | null               | null                  | null                   |
+
+All three versions of `user_profiles` return the same result.
+
+## Limitations
+
+- In a YAML data model, a list of attributes that a [Python
+  function][ref-jinja-python] loads isn't loaded again when `schema_version`
+  returns a new value, so new attributes don't appear
+  ([#10383](https://github.com/cube-js/cube/issues/10383)). Use the JavaScript
+  form to load the attributes from the database.
+- In a YAML data model, `user_attributes` and `groups` also stand for the
+  [user attributes][ref-user-attributes] and groups of the user who runs the
+  query. So a reference to a cube with one of these names, such as
+  `{user_attributes.user_id}`, compiles to empty SQL, and the query fails. Give
+  the cube another name, such as `user_profiles`, or define it in JavaScript.
+
+[wiki-eav]: https://en.wikipedia.org/wiki/Entity%E2%80%93attribute%E2%80%93value_model
+[ref-joins]: /docs/data-modeling/joins
+[ref-jinja-loops]: /docs/data-modeling/dynamic/jinja#loops
+[ref-jinja-python]: /docs/data-modeling/dynamic/jinja#python
+[ref-dynamic-js]: /docs/data-modeling/dynamic/javascript
+[ref-async-module]: /docs/data-modeling/dynamic/schema-execution-environment#asyncmodule
+[ref-memo]: /docs/data-modeling/dynamic/javascript#caching-with-memo
+[ref-dependencies]: /admin#runtimes-and-dependencies
+[ref-naming]: /docs/data-modeling/concepts/syntax#naming
+[ref-schema-version]: /reference/configuration/config#schema_version
+[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-env]: /docs/data-modeling/dynamic/schema-execution-environment#nodejs-globals-processenv-consolelog-and-others
+[ref-require]: /docs/data-modeling/dynamic/schema-execution-environment#require
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes

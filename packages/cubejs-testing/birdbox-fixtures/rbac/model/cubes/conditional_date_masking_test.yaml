@@ -17,6 +17,13 @@ cubes:
         type: number
         mask: -1
 
+      # A number dimension over a text column: the database orders its bounds as text, so a
+      # narrower numeric bound lifts the mask on rows the policy hides. This is a data model
+      # error, not a masking bug: Cube trusts `type: number` and can't see the column type.
+      - name: price_text
+        sql: "CAST(price AS TEXT)"
+        type: number
+
     measures:
       - name: count
         type: count
@@ -33,6 +40,22 @@ cubes:
           - time_dimension: created_at
             interval: 1 month
             type: prior
+
+      - name: total_price_all_time
+        multi_stage: true
+        sql: "{total_price}"
+        type: sum
+        filter:
+          exclude:
+            - conditional_date_masking_test.created_at
+
+      - name: total_price_keep_only_id
+        multi_stage: true
+        sql: "{total_price}"
+        type: sum
+        filter:
+          keep_only:
+            - conditional_date_masking_test.id
 
     access_policy:
       - group: "*"
@@ -62,3 +85,13 @@ cubes:
               values:
                 - "2018-02-01"
                 - "2018-03-31"
+
+      - group: "conditional_text_number_mask_group"
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: price_text
+              operator: gt
+              values:
+                - "20"

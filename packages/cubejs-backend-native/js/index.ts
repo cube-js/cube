@@ -45,10 +45,15 @@ export interface ContextToApiScopesPayload {
 
 export type ContextToApiScopesResponse = string[];
 
-export interface CheckAuthPayloadRequestMeta extends BaseMeta {}
+// What the native gateway sends, as serialized from GatewayCheckAuthRequest
+export interface CheckAuthPayloadRequest {
+  protocol: string,
+  // Client's address, named like Express's req.ip; omitted when the transport doesn't know it
+  ip?: string,
+}
 
 export interface CheckAuthPayload {
-  request: Request<CheckAuthPayloadRequestMeta>,
+  request: CheckAuthPayloadRequest,
   token: string,
 }
 
@@ -103,6 +108,10 @@ export interface SqlApiLoadPayload {
   external?: boolean;
   /** Descriptions of the pre-aggregations `sqlQuery` reads, from the `sql` calls it was built on */
   preAggregations?: any[];
+  /** The watermark queries of the refresh groups whose params `sqlQuery` holds, from the `sql` calls it was built on */
+  watermarks?: Record<string, any>;
+  /** The time zone and schema `watermarks` were generated for */
+  watermarkScope?: { timezone?: string, preAggregationsSchema: string };
   streaming: boolean;
   cacheMode: CacheMode;
 }
@@ -140,8 +149,8 @@ export type SQLInterfaceOptions = {
   canSwitchUserForSession: (payload: CanSwitchUserPayload) => unknown | Promise<unknown>,
   // gateway options
   gatewayPort?: number,
-  /** Development mode as server-core resolved it; the native side can only read
-   * CUBEJS_DEV_MODE, which CreateOptions.devServer overrides */
+  /** Development mode as server-core resolved it (resolveDevMode); the native side can
+   * only read CUBEJS_DEV_MODE, which is not the whole rule */
   devServer?: boolean,
 };
 

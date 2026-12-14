@@ -1,71 +1,105 @@
 ---
 title: Authentication
-description: Authenticate REST and SCIM requests with a token sent using the Bearer prefix.
+description: Authenticate Platform API requests, including SCIM, and read the errors they return.
 ---
 
-How you authenticate depends on which API you call. The REST management API
-(`/api/v1/…` and `/build/api/v1/…`) and the SCIM API (`/api/scim/v2/…`) all take
-a token in the `Authorization` header with the `Bearer` prefix, and only HTTPS is
-accepted.
+Platform API endpoints take a token in the `Authorization` header with the
+`Bearer` prefix, with the exceptions below, and accept only HTTPS.
 
-## REST API (`/api/v1`)
-
-Authenticate deployment, report, and workbook requests with a token sent using
-the `Bearer` prefix:
+## Management endpoints (`/api/v1`, `/build/api/v1`) {#rest-api-apiv1}
 
 ```text
 Authorization: Bearer <YOUR_TOKEN>
 ```
 
-The token can be an API key generated in your Cube account settings, or an
-OAuth access token from Cube's OAuth flow — both are sent the same way.
+The token can be an [API key](/admin/account-billing/api-keys), an OAuth
+access token from Cube's OAuth flow, or, for endpoints that act for an embed
+user such as [Deployment token](/api-reference/deployments/deployment-token),
+the embed token of a signed session.
 
-If the API key is [scoped to specific deployments](/admin/account-billing/api-keys#deployment-scope),
-it only authorizes requests for those deployments. A request targeting a
-deployment outside the key's scope returns `403 Forbidden`. Unscoped keys
-(**All deployments**) authorize requests for every deployment.
+An API key can also be sent as `Api-Key <YOUR_API_KEY>`, as the [Generate
+Session](/reference/embed-apis/generate-session) examples do. Two kinds of
+endpoints take neither an API key nor an OAuth token:
+
+- The [dashboard comment
+  endpoints](/reference/embed-apis/dashboard-comments#authentication) take an
+  embed token instead, sent as `Embed-Token <YOUR_EMBED_TOKEN>`, and answer an
+  API key with `403`.
+- [Exchange a session for an embed
+  token](/api-reference/embed/exchange-a-session-for-an-embed-token) takes no
+  credential, because the session ID is the credential.
+
+If the API key is [limited to specific deployments](/admin/account-billing/api-keys#deployment-scope),
+a request for another deployment returns `403 Forbidden`. A key with **All
+deployments** works with every deployment its owner can access. Endpoints that
+act on the whole account, such as managing users or exporting the audit log,
+need a key with **All deployments**.
+
+For example, this request calls
+[Get deployments](/api-reference/deployments/get-deployments):
 
 ```bash
 curl --request GET \
-  --url 'https://<tenant>.cubecloud.dev/api/v1/deployments' \
+  --url 'https://<accountName>.cubecloud.dev/api/v1/deployments' \
   --header 'Authorization: Bearer <YOUR_TOKEN>'
 ```
 
-The [data model endpoints](/api-reference/introduction#platform-api) under
-`/build/api/v1/…` take the same token — only the path prefix differs.
+## SCIM endpoints (`/api/scim/v2`) {#scim-api-apiscimv2}
 
-## SCIM API (`/api/scim/v2`)
-
-Authenticate user and group provisioning requests with a SCIM bearer token,
-configured in your identity provider's SCIM integration:
+Authenticate user and group provisioning requests with a SCIM token:
 
 ```text
 Authorization: Bearer <YOUR_SCIM_TOKEN>
 ```
 
-The SCIM API requires the `Bearer` prefix because identity providers (Microsoft
-Entra ID, Okta, and others) send credentials this way per
-[RFC 7644](https://datatracker.ietf.org/doc/html/rfc7644). The SCIM token is a
-Cube API key, so `Api-Key <YOUR_SCIM_TOKEN>` is also accepted here.
+Create an [API key](/admin/account-billing/api-keys) as an admin, and leave
+**Deployments** and **Endpoints** on **All**: SCIM rejects a key limited to
+specific deployments, or to specific endpoints that leave out the SCIM ones.
+In your identity provider, enter it as the SCIM token and
+`https://<accountName>.cubecloud.dev/api/scim/v2` as the SCIM base URL. See
+[Okta](/admin/sso/okta/scim) or [Microsoft Entra ID](/admin/sso/microsoft-entra-id/scim).
 
-Generate a SCIM token in your Cube account settings, then configure it in
-your identity provider alongside the
-[base URL](/api-reference/introduction#platform-api).
+For example, this request calls [List users](/api-reference/scim-users/list-users):
 
 ```bash
 curl --request GET \
-  --url 'https://<tenant>.cubecloud.dev/api/scim/v2/Users?count=100&startIndex=1' \
+  --url 'https://<accountName>.cubecloud.dev/api/scim/v2/Users?count=100&startIndex=1' \
   --header 'Authorization: Bearer <YOUR_SCIM_TOKEN>'
 ```
 
 <Warning>
 
-Treat API keys and SCIM tokens like passwords — unless an API key is scoped to
-specific deployments, they grant full access to your account's resources. Store
-them securely and rotate them if they are exposed.
+Treat API keys and SCIM tokens like passwords: a key can do everything its owner
+can, within the [deployments](/admin/account-billing/api-keys#deployment-scope)
+and [endpoints](/admin/account-billing/api-keys#endpoint-scope) it's limited to.
+Store them securely, and delete a key if it's exposed.
 
 </Warning>
 
-A `401 Unauthorized` response means the credential is missing, malformed, or
-expired. A `403 Forbidden` response means the credential is valid but not
-authorized for the target — for example, an API key scoped to other deployments.
+## Errors
+
+When a Platform API request fails, the response has an HTTP error status and a
+JSON body. `message` says what went wrong, and `name` names the kind of error:
+
+```json
+{
+  "name": "NotFoundError",
+  "message": "Workbook is not found",
+  "error": "NotFoundError: Workbook is not found"
+}
+```
+
+A few errors also carry a machine-readable `code`. The SCIM
+API returns errors in the [SCIM error
+format](https://datatracker.ietf.org/doc/html/rfc7644#section-3.12) instead.
+
+These statuses are common:
+
+| Status | Meaning |
+| --- | --- |
+| `400` | The request is invalid, such as a missing field or a value out of range. |
+| `401` | The credential is missing, malformed, or expired. |
+| `403` | The credential is valid but not authorized for the target, such as an API key scoped to other deployments. |
+| `404` | The resource doesn't exist, or it isn't in the deployment the path names. |
+| `409` | The request conflicts with the resource's current state, such as downloading an export that is still rendering. |
+| `429` | A limit is reached, such as too many dashboard exports in flight. |

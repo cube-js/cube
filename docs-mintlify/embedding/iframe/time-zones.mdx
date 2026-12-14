@@ -1,17 +1,7 @@
 ---
 title: Time zones
-description: Set the time zone for embedded Cube surfaces — account-wide, per embed via URL, or at runtime.
+description: Make "today" and daily totals in embedded dashboards, Analytics Chat and Creator Mode match your customers' time zone, with an embed default, a zone per viewer or per embed, and runtime switching.
 ---
-
-Embedded Cube surfaces — dashboards, [Analytics Chat](/embedding/iframe/analytics-chat),
-and the full app in [Creator Mode](/embedding/iframe/creator-mode) — bucket time in a
-zone you control. You can set a default for the whole account, override it per embed with
-a URL parameter, or switch it at runtime from the host page.
-
-This matters most when your end users are not in your deployment's zone: without it,
-"today" in an embedded dashboard means today in the deployment's
-[default time zone](/docs/data-modeling/configuration#default-time-zone), not in your
-customer's.
 
 <Note>
 
@@ -19,92 +9,127 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-<Info>
-  Embedded time zones require **user time zones** to be enabled for the account. See
-  [Time zones](/admin/time-zones) for the account-wide policy, what a zone changes, and
-  the console-side behavior.
-</Info>
+Embedded dashboards, [Analytics Chat](/embedding/iframe/analytics-chat) and
+[Creator Mode](/embedding/iframe/creator-mode) run their queries in a time zone that you
+control. Use this when your customers work in a different time zone from your account.
+If you set nothing for the embed, "orders today" covers today in the dashboard's own time
+zone or your account-wide one, not in your customer's.
 
-## How the zone is resolved
+You can set a default time zone for every embed, a zone for each viewer, a zone for one
+embed, and switch it from your app at runtime. See [Time zones](/admin/time-zones) for
+what a time zone changes and for the account-wide settings.
 
-The time zone of an embedded surface is resolved from the following sources, highest
-priority first:
+## Prerequisites
 
-1. **Runtime override** — a [`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone)
-   message sent from the host page (see [At runtime](#at-runtime)).
-2. **URL parameter** — the `?timezone=` query parameter on the embed URL (see
-   [Per embed via URL](#per-embed-via-url)).
-3. **Session setting** — `settings.timezone` on the [Generate Session
-   API](/reference/embed-apis/generate-session#session-settings), for a zone that belongs
-   to the viewer rather than to one placement. Set it once when you mint the session and
-   every iframe that session opens buckets time in it.
-4. **Dashboard's own zone** — a dashboard pinned to a named zone, or set to resolve per
-   viewer (see [dashboard time zone](/admin/time-zones#dashboard-time-zone)). In
-   [signed embedding](/embedding/iframe/auth/signed) the viewer has no Cube account and
-   therefore no personal zone, so a viewer-resolved dashboard falls through to the next
-   step — supply `settings.timezone` or `?timezone=` if you want each end user's own zone.
-5. **Account default** — the zone configured in **Embed → Settings** (see
-   [Account-wide default](#account-wide-default)).
-6. **Account-wide zone**, then the deployment's default time zone.
+- **User time zones are turned on** in [Admin → Settings](/admin/time-zones#turn-it-on).
+  While they're off, embeds ignore every setting on this page and run their queries in
+  the deployment's default time zone.
+- **Pre-aggregations are built for each zone you use.** Add every zone your embeds run
+  in, including the embed default and zones pinned on dashboards, to
+  [`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones).
+  Otherwise, queries in that zone that use pre-aggregations
+  [fail in production](/docs/pre-aggregations/matching-pre-aggregations#common-pitfalls).
 
-A bare UTC offset (`+05:00`) or an unknown zone name falls through to the next source
-rather than failing. Cube cannot compute in such a zone — it would fall back to UTC and
-report nothing about it — so ignoring the value is safer than forwarding it.
+## Set a default time zone for all embeds {#account-wide-default}
 
-Everything the integrator supplies — the runtime message, the URL parameter, the session
-setting — outranks a dashboard's pinned zone by design: you are speaking for the whole
-frame, and you know your user's zone better than the dashboard's author does.
+The embed default applies to every embed in your account, in private and signed
+embedding, unless one of the [sources below](#how-the-zone-is-resolved) names another
+zone. Use it when most of your customers share one time zone that differs from your
+account-wide one.
 
-<Note>
-  If the account policy is disabled, none of this applies — Cube sends no zone and the
-  deployment's default time zone is used, exactly as before.
-</Note>
+1. Go to **Admin → Embed → Settings**.
+2. Pick a zone under **Time zone**.
 
-## Account-wide default
+{/* TODO: screenshot — the Time zone card under Admin → Embed → Settings, with the dropdown open on the Tenant default row, the Your device row, and named zones */}
 
-Set a default time zone for all embedded surfaces:
+The change saves as soon as you pick a zone. Picking **Your device** pins your browser's
+current zone by name. While user time zones are off, the card shows a note that points to
+**Admin → Settings** instead of the dropdown.
 
-1. Go to **Embed → Settings**.
-2. In the **Time zone** card, pick a zone from the dropdown.
+Until you pick a zone, embeds follow the account-wide time zone. To make them follow it
+again, pick the first row of the dropdown. It shows the account-wide time zone tagged
+**Tenant default**, or **Deployment default** when your account has no time zone of its
+own. Picking a zone by name elsewhere in the list pins it instead, so embeds keep that
+zone even after an admin changes the account-wide time zone.
 
-The selected zone applies to every embedded surface across the account, unless something
-higher in the ladder above overrides it: a session's own `settings.timezone`, a
-`?timezone=` URL parameter, a runtime `cube:action:set-timezone` message, or a zone the
-dashboard's author pinned. Re-selecting the account-wide zone clears the embed-specific value, so
-embeds follow the account-wide zone again.
+## Set the time zone for each viewer {#per-session}
 
-The picker is inert while user time zones are off for the account — a zone stored there
-would be one nothing applies.
+In [signed embedding](/embedding/iframe/auth/signed), pass `settings.timezone` to the
+[Generate Session API](/reference/embed-apis/generate-session#session-settings) when you
+create a viewer's session. Every embed opened with that session then runs in that zone.
+Use it when you know each viewer's time zone, such as from their profile in your app:
 
-## Per embed via URL
-
-Override the account default for an individual embed by adding the `?timezone=` query
-parameter to the embed URL:
-
-```text
-https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&timezone=America/New_York
+```javascript
+body: JSON.stringify({
+  deploymentId: DEPLOYMENT_ID,
+  externalId: "user@example.com",
+  settings: {
+    timezone: "America/New_York",
+  },
+}),
 ```
 
-The parameter is read once when the embed loads and pinned for the session, so in-app
-navigation won't drop it.
+A private embed has no session, so use the URL parameter or the runtime message there.
 
-Values must be [IANA time zone names](/admin/time-zones#valid-time-zone-values). An
-unusable value — including a bare UTC offset like `+05:30` — is ignored, and the embed
-falls through to the next source in the ladder above (`settings.timezone`, then the
-dashboard's own zone, then the account default) rather than quietly shifting every
-number.
+## Set the time zone of one embed {#per-embed-via-url}
 
-## At runtime
+Add the `timezone` parameter to the embed URL to set the zone of that one embed:
 
-Switch the zone after the embed has loaded by sending a
+```text
+https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&timezone=America/New_York
+```
+
+The embed reads the parameter when it loads and keeps it while it stays open, so
+navigating inside the embed doesn't drop it.
+
+## Switch the time zone at runtime {#at-runtime}
+
+When a viewer changes their time zone in your app, send a
 [`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone) message
-from the host page. This takes precedence over every other source — the URL parameter, a
-session's `settings.timezone`, a dashboard's own pinned zone, and the account default —
-use it when your own user changes their zone:
+to the embed. It switches without reloading the iframe. `sendAction` is the helper from
+[Sending actions](/embedding/iframe/events#sending-actions):
 
 ```js
 sendAction("cube:action:set-timezone", { timezone: "Asia/Tokyo" });
 ```
 
-See [Events and actions](/embedding/iframe/events) for the full host ↔ embed messaging
-contract.
+## How the zone is resolved {#how-the-zone-is-resolved}
+
+While user time zones are on, an embed runs its queries in the first of these that is
+set:
+
+1. The last [`cube:action:set-timezone`](#at-runtime) message from your app.
+2. The [`timezone` URL parameter](#per-embed-via-url).
+3. The session's [`settings.timezone`](#per-session), in signed embedding.
+4. On a dashboard or a saved exploration, the zone its author pinned it to (see
+   [dashboard time zone](/admin/time-zones#dashboard-time-zone)).
+5. The [embed default](#account-wide-default).
+6. The account-wide time zone, set under **Tenant time zone** in **Admin → Settings**.
+7. The deployment's default time zone.
+
+The first three outrank a zone an author pinned. Your app speaks for every dashboard in
+the frame, and it knows its viewer's time zone better than the author does. Leave them
+unset to let a pinned dashboard keep its zone.
+
+An embed never uses a viewer's personal time zone, even in private embedding. A
+dashboard or saved exploration set to **Viewer time zone** skips to step 5, the same as
+one set to **Deployment default**. To show each viewer their own day, pass their zone in
+`settings.timezone`, the URL parameter, or the runtime message.
+
+The runtime message, the URL parameter and `settings.timezone` take an
+[IANA time zone name](/admin/time-zones#valid-time-zone-values), such as
+`America/New_York`. A bare UTC offset, such as `+05:30`, or an unknown name is
+ignored, and the next source applies.
+
+## Troubleshooting
+
+### The embed ignores the time zone I pass
+
+- **User time zones are off.** Turn them on in
+  [Admin → Settings](/admin/time-zones#turn-it-on): until then, embeds use none of the
+  sources on this page.
+- **The value isn't an IANA name.** A bare UTC offset or a misspelled name is ignored.
+  Use a name such as `America/New_York`.
+- **A higher source sets another zone.** A runtime message outranks the URL parameter,
+  which outranks `settings.timezone` (see [How the zone is resolved](#how-the-zone-is-resolved)).
+  Pass the zone through the highest source your app uses, or stop sending the others.

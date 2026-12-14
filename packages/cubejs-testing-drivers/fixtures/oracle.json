@@ -142,6 +142,7 @@
     ]
   },
   "skip": [
+    "SQL API: BTRIM filters with default and explicit spaces",
     "---------------------------------------",
     "SKIPPED FOR ORACLE (streaming download not implemented)",
     "downloadQueryResults ignores streamImport and always returns rows in memory,",
@@ -234,10 +235,10 @@
     "filtering ECommerce: equals several whole numbers beyond double precision",
     "filtering ECommerce: gt a fractional number on a whole-number column",
     "filtering ECommerce: lt a whole number beyond INT64",
-    "filtering ECommerce: gte a number in exponent notation",
-    "filtering ECommerce: equals a whole number with leading zeros"
+    "filtering ECommerce: gte a number in exponent notation"
   ],
   "tesseractSkip": [
+    "SQL API: BTRIM filters with default and explicit spaces",
     "querying Products: dimensions -- doesn't work wo ordering",
     "querying ECommerce: total quantity, avg discount, total sales, total profit by product + order + total -- rounding in athena",
     "querying ECommerce: total quantity, avg discount, total sales, total profit by product + order + total -- noisy test",
@@ -303,7 +304,6 @@
     "filtering ECommerce: equals several whole numbers beyond double precision",
     "filtering ECommerce: gt a fractional number on a whole-number column",
     "filtering ECommerce: lt a whole number beyond INT64",
-    "filtering ECommerce: gte a number in exponent notation",
-    "filtering ECommerce: equals a whole number with leading zeros"
+    "filtering ECommerce: gte a number in exponent notation"
   ]
 }

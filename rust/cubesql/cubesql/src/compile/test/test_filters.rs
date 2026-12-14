@@ -799,3 +799,77 @@ GROUP BY dim_str0
         );
     }
 }
+
+/// A long OR of ANDs, as row level security filters of BI tools send it, nested both ways
+/// in SQL: it plans within the limits as one `or` of every `and`, in their order
+#[tokio::test]
+async fn test_filter_long_or_of_and() {
+    init_testing_logger();
+
+    fn or_tree(pairs: &[String]) -> String {
+        match pairs {
+            [pair] => pair.clone(),
+            _ => {
+                let (left, right) = pairs.split_at(pairs.len() / 2);
+                format!("({}) OR ({})", or_tree(left), or_tree(right))
+            }
+        }
+    }
+    let pairs = (0..32)
+        .map(|i| format!("dim_str0 IN ('a{i}') AND dim_str1 IN ('b{i}')"))
+        .collect::<Vec<_>>();
+    let query_plan = convert_select_to_query_plan(
+        format!(
+            "SELECT dim_str0 FROM MultiTypeCube WHERE ({}) AND dim_date0 >= '2026-08-21' GROUP BY 1",
+            or_tree(&pairs)
+        ),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+
+    let equals = |member: &str, value: String| {
+        serde_json::json!(V1LoadRequestQueryFilterItem {
+            member: Some(format!("MultiTypeCube.{member}")),
+            operator: Some("equals".to_string()),
+            values: Some(vec![value]),
+            or: None,
+            and: None,
+        })
+    };
+    assert_eq!(
+        query_plan
+            .as_logical_plan()
+            .find_cube_scan()
+            .request
+            .filters,
+        Some(vec![
+            V1LoadRequestQueryFilterItem {
+                member: None,
+                operator: None,
+                values: None,
+                or: Some(
+                    (0..32)
+                        .map(|i| serde_json::json!(V1LoadRequestQueryFilterItem {
+                            member: None,
+                            operator: None,
+                            values: None,
+                            or: None,
+                            and: Some(vec![
+                                equals("dim_str0", format!("a{i}")),
+                                equals("dim_str1", format!("b{i}")),
+                            ]),
+                        }))
+                        .collect()
+                ),
+                and: None,
+            },
+            V1LoadRequestQueryFilterItem {
+                member: Some("MultiTypeCube.dim_date0".to_string()),
+                operator: Some("afterOrOnDate".to_string()),
+                values: Some(vec!["2026-08-21T00:00:00.000Z".to_string()]),
+                or: None,
+                and: None,
+            },
+        ])
+    );
+}

@@ -10,7 +10,7 @@ homepage = "https://cube.dev"
 
 [dependencies]
 arc-swap = "1"
-datafusion = { git = 'https://github.com/cube-js/arrow-datafusion.git', rev = "7cec1ce3ce03832e34a6e45e80c1a06b7906446e", default-features = false, features = [
+datafusion = { git = 'https://github.com/cube-js/arrow-datafusion.git', rev = "c78c080ea5c8fd52fd6a27900cf9e50b9ab6fb84", default-features = false, features = [
     "regex_expressions",
     "unicode_expressions",
 ] }

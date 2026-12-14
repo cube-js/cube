@@ -117,14 +117,16 @@ const EXTRA_PATHS = {
                   description:
                     'In-memory cache strategy (see ' +
                     '[Cache control](/reference/core-data-apis/rest-api#cache-control)):\n\n' +
-                    '- `stale-if-slow` (default): if refresh keys are up to date, return the cached ' +
-                    'value; if expired, fetch fresh data but fall back to the stale value when the ' +
-                    'source query is slow.\n' +
-                    '- `stale-while-revalidate`: if expired, return stale data immediately and ' +
-                    'refresh the cache in the background.\n' +
-                    '- `must-revalidate`: if expired, always wait for fresh data from the source, ' +
-                    'even if slow.\n' +
-                    '- `no-cache`: skip refresh-key checks and always query the data source.',
+                    '- `stale-if-slow` (default): if the cached value is up to date, return it; ' +
+                    'if expired, run the query, but fall back to the stale value when the query ' +
+                    'is slow.\n' +
+                    '- `stale-while-revalidate`: if expired, return the stale value immediately ' +
+                    'and refresh the cache in the background.\n' +
+                    '- `must-revalidate`: if expired, always wait for a fresh value, even if the ' +
+                    'query is slow.\n' +
+                    '- `no-cache`: skip the in-memory cache and always run the query. A query ' +
+                    'that a pre-aggregation serves still reads the pre-aggregation as of its last ' +
+                    'build.',
                 },
               },
             },
@@ -221,9 +223,7 @@ for (const [key, val] of Object.entries(collected)) {
   for (const m of METHODS) {
     if (!val[m]) continue;
     val[m].tags = [TAG];
-    // The data API authenticates with a Cube API token sent directly in the
-    // Authorization header (no "Bearer" prefix), not the http-bearer scheme the
-    // upstream spec declares. Pin each operation to the apiToken scheme.
+    // Pin to apiToken, not the upstream http-bearer scheme: the gateway also accepts the token without a Bearer prefix.
     val[m].security = [{ apiToken: [] }];
     const override = SUMMARY_OVERRIDES[`${m.toUpperCase()} ${key}`];
     if (override) val[m].summary = override;
@@ -299,8 +299,8 @@ const out = {
     {
       url: 'https://{deployment}.{region}.cubecloudapp.dev/cubejs-api',
       description:
-        'Cube Cloud deployment REST API. The host includes your deployment slug and ' +
-        'region; copy the exact URL from your deployment\'s API settings. The ' +
+        'Cube Cloud deployment REST (JSON) API. Copy the Endpoint from the REST API ' +
+        'tab of Settings → API credentials and drop its trailing /v1. The ' +
         '/cubejs-api base path is configurable.',
       variables: {
         deployment: { default: 'your-deployment', description: 'Your Cube Cloud deployment slug' },
@@ -325,8 +325,9 @@ const out = {
         in: 'header',
         name: 'Authorization',
         description:
-          'Cube API token (a JWT). Sent directly in the Authorization header, ' +
-          'e.g. `Authorization: <CUBE_API_TOKEN>` (no "Bearer" prefix).',
+          'A JWT or a personal Core Data API token in the Authorization header, ' +
+          'alone (`Authorization: <TOKEN>`) or after a `Bearer` prefix ' +
+          '(`Authorization: Bearer <TOKEN>`).',
       },
     },
     ...(Object.keys(parameters).length ? { parameters } : {}),

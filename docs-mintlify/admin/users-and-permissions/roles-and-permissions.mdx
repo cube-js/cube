@@ -1,91 +1,161 @@
 ---
-title: "Roles & Permissions"
-description: _Understanding user roles and permissions in Cube._
+title: Roles and permissions
+description: Choose a built-in role for each user, see what each role can do, and restrict data downloads.
 ---
 
-Cube has four built-in default roles: Admin, Developer, Explorer, and Viewer. Each role has specific permissions and access levels designed to support different responsibilities within the platform.
+A role decides what a user can do in Cube. Cube has four built-in roles:
 
-The Enterprise tier allows creation of custom roles with a customized set of permissions tailored to your organization's specific needs.
+| Role | Who it's for |
+| --- | --- |
+| **Admin** | People who manage the account: users, settings and billing. |
+| **Developer** | Data engineers who build the data model and manage deployments. |
+| **Explorer** | Analysts who explore data and build workbooks. |
+| **Viewer** | Business users who read dashboards and ask the agent questions. |
+
+You give users a role when you [invite or edit them][ref-manage-users], through
+a [user group][ref-groups-roles], or through your identity provider: SAML and
+SCIM give a role to the users they create, and SCIM also gives the mapped role
+when it adds an existing user to a mapped group (see [SAML and
+SCIM][ref-sso-roles]). When no built-in role fits,
+create a [custom role][ref-custom-roles] with exactly the permissions a user
+needs. Custom roles are available on the [Enterprise plan](https://cube.dev/pricing).
+
+Each active user counts as one seat, at the highest tier among their roles.
+Admins count as Developer seats (see [How are seats counted?][ref-seats]).
 
 ## Permissions matrix
 
-| Permission                          | Admin | Developer | Explorer | Viewer |
-| ----------------------------------- | :---: | :-------: | :------: | :----: |
-| Manage users and account settings           |   ✅   |     ❌     |    ❌     |   ❌    |
-| Manage deployments and their settings |   ✅   |     ✅     |    ❌     |   ❌    |
-| Edit semantic model     |   ✅   |     ✅     |    ❌     |   ❌    |
-| Execute SQL queries against data sources |   ✅   |     ✅     |    ❌     |   ❌    |
-| Explore and query semantic models               |   ✅   |     ✅     |    ✅     |   ❌    |
-| Create and edit workbooks           |   ✅   |     ✅     |    ✅     |   ❌    |
-| View published dashboards           |   ✅   |     ✅     |    ✅     |   ✅    |
-| Export data from dashboards (CSV, PDF, PNG) |   ✅   |     ✅     |    ✅     |   ✅    |
-| Access Analytics Chat               |   ✅   |     ✅     |    ✅     |   ✅    |
-| Query from external tools (Tableau, Power BI) |   ✅   |     ✅     |    ✅     |   ✅    |
+| Permission | Admin | Developer | Explorer | Viewer |
+| --- | :---: | :---: | :---: | :---: |
+| Manage users and account settings | ✅ | ❌ | ❌ | ❌ |
+| See other users' chats and every automation | ✅ | ❌ | ❌ | ❌ |
+| Have the agent email other workspace members | ✅ | ❌ | ❌ | ❌ |
+| Manage deployments and their settings | ✅ | ✅ | ❌ | ❌ |
+| Edit the data model | ✅ | ✅ | ❌ | ❌ |
+| Run SQL queries against data sources | ✅ | ✅ | ❌ | ❌ |
+| Explore the data model in Cube | ✅ | ✅ | ✅ | ❌ |
+| Create and edit workbooks | ✅ | ✅ | ✅ | ❌ |
+| View published dashboards | ✅ | ✅ | ✅ | ✅ |
+| Use Analytics Chat | ✅ | ✅ | ✅ | ✅ |
+| Query from BI tools, such as Tableau or Power BI | ✅ | ✅ | ✅ | ✅ |
+| Create automations | ✅ | ✅ | ✅ | ✅ |
+| Download data as CSV, PNG or PDF | ✅ | ✅ | ✅ | ✅ |
+| Have the agent email you | ✅ | ✅ | ✅ | ✅ |
 
-What a user can do with dashboard comments depends on their
-[access level][ref-sharing-comments] to the dashboard's workbook.
-
-<Info>
-
-Admin roles are billed at the developer rate.
-
-</Info>
+What a user can do with dashboard comments depends on their [access
+level][ref-sharing-comments] to the dashboard's workbook.
 
 ## Restricting data downloads
 
-By default, all roles can download query results as CSV from workbooks, Analytics Chat, and published dashboards. Two controls restrict this:
+By default, every role can download query results as CSV files from workbooks,
+Analytics Chat and published dashboards, and PNG or PDF files of dashboards,
+their charts and workbook reports. You can restrict this for everyone or for
+some users.
 
-- **Account-wide** — the **Allow data downloads** switch on the **Admin → Settings** page. Turning it off hides export controls everywhere, for all users — including admins and embeds.
-- **Per user** — the **Download data** action in [custom roles][ref-custom-roles]. Built-in roles grant it by default; to remove download access for a group of users, assign them a custom role without it. Admins and anonymous embed viewers bypass it.
+**For everyone:** go to **Admin → Settings** and turn off **Allow data
+downloads**. Download controls then disappear everywhere, for admins and in
+embedded dashboards too.
 
-The account-wide switch always wins; the permission applies only while downloads are allowed account-wide. Both govern the download button, not data access — query results are still rendered on screen.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/c66ad80d-4bde-4c7a-a5bc-194bc2a5cb6f/-/format/auto/-/quality/smart/data-downloads-light.png"
+    alt="Data downloads section of the Settings page with the Allow data downloads switch turned on"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/f823999a-109c-4692-a5dd-c85203d62efc/-/format/auto/-/quality/smart/data-downloads-dark.png"
+    alt="Data downloads section of the Settings page with the Allow data downloads switch turned on"
+  />
+</Frame>
 
-[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+**For some users:** on the [Enterprise plan](https://cube.dev/pricing),
+[assign them a custom role][ref-assign-custom-role] that grants what they need
+without the **Download data** permission, and take away their built-in role,
+which grants it. For many users at once, see [Replacing a
+built-in role](#replacing-a-built-in-role). The **Download data** permission
+doesn't apply to admins: they can download unless **Allow data downloads** is
+off. In an embedded dashboard, the [`allowExport`][ref-embed-export] parameter
+decides instead of the user's role.
 
-## Agent Permissions
+**Allow data downloads** and the **Download data** permission only hide download
+actions: users still see query results on screen.
 
-Agents are connected to Semantic Model Deployments and inherit the permission level of the user they are operating under.
+## What the agent can do for a user
 
-Each agent can be configured to use the _Restrict views_ feature which allows to select the views that are visible to the agent.
-This feature should not be used as a security measure. Configure [access policies][ref-data-access-policies] instead.
+The agent works with the permissions of the user it answers. It sees only the
+data that the user's [access policies][ref-access-policies] allow.
 
-## Typical Usage Scenarios
+You can limit the views the agent searches with
+[`accessible_views`][ref-agent-views]. This guides its answers but isn't a security control:
+restrict data with access policies instead.
 
-- Viewers: Business users who consume published dashboards, use Analytics Chat, and query data through external tools like Tableau or Power BI
-- Explorers: Typically data consumers and analysts
-- Developers: Usually data stewards and data engineers
-- Admins: Typically assigned to data engineers managing the entire Cube instance (billed at the developer rate with additional privileges)
+Who the agent can email depends on the user's role. Admins can have it email
+any active workspace member. The other built-in roles can have it email only
+themselves. Custom roles grant this with the [email
+permissions][ref-custom-roles-email]. Either way, the agent's email tool must be
+on for your account: to turn it on, contact the [Cube support team][ref-support].
 
 ## Built-in role IDs
 
-The [REST API][ref-api-assign-role] and the [CLI][ref-cli] refer to roles by numeric ID. Built-in roles have fixed negative IDs, the same in every Cube account:
+The [Platform API][ref-api-assign-role] and the [CLI][ref-cli] refer to roles by
+numeric ID. Built-in roles have fixed negative IDs, the same in every Cube
+account:
 
-| Role      | ID   | API name        | What it is for                                                                    |
-| --------- | :--: | --------------- | --------------------------------------------------------------------------------- |
-| Developer | `-3` | `AIBIDeveloper` | Edit the semantic model, manage deployments, query data sources, build workbooks. |
-| Explorer  | `-4` | `AIBIUser`      | Explore semantic models, build workbooks, use Analytics Chat.                     |
-| Viewer    | `-6` | `AIBIViewer`    | View published dashboards, use Analytics Chat, query from external tools.         |
+| Role | ID | API name |
+| --- | :---: | --- |
+| Developer | `-3` | `AIBIDeveloper` |
+| Explorer | `-4` | `AIBIUser` |
+| Viewer | `-6` | `AIBIViewer` |
 
-**Admin** cannot be assigned by ID: `PUT /api/v1/roles/{roleId}/users/{userId}` answers `404` for it. Grant it to a user with the `isAdmin` flag on [`PUT /api/v1/users/{id}`][ref-api-update-user], or through a [group][ref-user-groups].
+You can't assign **Admin** by ID: `PUT /api/v1/roles/{roleId}/users/{userId}`
+answers `404` for it. Make a user an admin with the `isAdmin` flag of [Update
+user][ref-api-update-user], or through a [group][ref-groups-roles].
 
-<Note>
-
-Users created before the current role set may hold the legacy **Developer** role, ID `-1`. It is the predecessor of `-3`, and the console replaces it whenever a user's role is changed there. When replacing Developer over the API, handle `-1` as well as `-3`: both IDs work with the calls below.
-
-</Note>
+Some users hold Developer under the ID `-1`. When you change a user's role in
+Cube, Cube replaces `-1` with `-3`. When you script role changes, handle `-1`
+as well as `-3`: both IDs work with the calls below.
 
 ### Replacing a built-in role
 
-Permissions stack, so giving a user a [custom role][ref-custom-roles] does not take away what a built-in role grants. To move a user from Explorer to a custom role, assign the custom role first, then remove Explorer:
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+Roles add up, so giving a user a custom role doesn't take away what their
+built-in role grants. To move many users from Explorer to a custom role with a
+script, assign the custom role first, then remove Explorer. Find the custom
+role's ID with `cube roles list`, and `USER_ID` as described in
+[Users][ref-cli-users]:
+
+<Tabs>
+  <Tab title="CLI">
 
 ```bash
 cube roles assign "$CUSTOM_ROLE_ID" "$USER_ID"
 cube roles unassign -4 "$USER_ID"
 ```
 
-Over the API, the same two calls are `PUT` and `DELETE` on `/api/v1/roles/{roleId}/users/{userId}`. Both are idempotent, so a script can run them for every user and be re-run after a failure.
+  </Tab>
+  <Tab title="API">
 
-To find who still holds a role, call `GET /api/v1/roles/-4/users`. It returns users newest first in `items`; pass `first` for the page size and, while `pageInfo.hasNextPage` is `true`, pass `pageInfo.endCursor` as `after` for the next page. Each user carries `roles`, every role they hold, so "holds Explorer but not the custom role yet" is a filter over those pages:
+Call [Assign a role to a user][ref-api-assign-role]
+(`PUT /api/v1/roles/{roleId}/users/{userId}`) with the custom role, then
+[Remove a role from a user][ref-api-unassign-role]
+(`DELETE /api/v1/roles/-4/users/{userId}`).
+
+  </Tab>
+</Tabs>
+
+Both calls are idempotent, so a script can run them for every user and run
+again after a failure.
+
+To find who still holds a role, page through [List the users holding a
+role][ref-api-role-holders] (`GET /api/v1/roles/-4/users`). Each user carries
+`roles`, every role they hold, so you can filter for users who hold Explorer
+but not the custom role yet:
 
 ```json
 {
@@ -106,19 +176,37 @@ To find who still holds a role, call `GET /api/v1/roles/-4/users`. It returns us
 }
 ```
 
-`GET /api/v1/users/{userId}/roles` returns the same `isAdmin` and `roles` for one user. In both, `isAdmin` is `true` whether Admin comes from the user's own flag or from a group. Deactivated users are included, so a swap reaches them too before anyone reactivates them.
+[`GET /api/v1/users/{userId}/roles`][ref-api-user-roles] returns the same
+`isAdmin` and `roles` for one user. In both responses:
 
-`direct: true` marks a role assigned to the user, which `DELETE` removes. A role held through a [group][ref-user-groups] shows `direct: false` and the granting `groupIds`; `DELETE` leaves it in place. Remove it from the group in the console instead, which revokes it from every member of that group.
+- `isAdmin` is `true` whether the user's own flag or a group makes them an
+  admin.
+- `direct: true` marks a role assigned to the user, which `DELETE` removes.
+- `direct: false` marks a role the user holds through a [group][ref-groups-roles],
+  with the granting groups in `groupIds`. `DELETE` leaves it in place: remove
+  the role from the group instead, which takes it away from every member.
+- Deactivated users are included, so a script reaches them before anyone
+  reactivates them.
 
-All of these calls are admin-only and need an account-wide API key: a key scoped to specific deployments answers `403`.
+These calls are admin-only and need an account-wide API key: a key scoped to
+specific deployments gets `403`.
 
-Single sign-on never removes roles: a later sign-in only adds the roles your identity provider maps, so a role removed this way stays removed unless a mapping grants it again.
-
-[ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user
-[ref-api-update-user]: /api-reference/users-admin/update-user
-[ref-cli]: /reference/cli
-[ref-user-groups]: /admin/users-and-permissions/user-groups
-
-
-[ref-data-access-policies]: /docs/data-modeling/data-access-policies
+[ref-manage-users]: /admin/users-and-permissions/manage-users
+[ref-groups-roles]: /admin/users-and-permissions/user-groups#assign-roles-to-a-group
+[ref-sso-roles]: /admin/sso#advanced-settings
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-assign-custom-role]: /admin/users-and-permissions/custom-roles#assigning-roles-to-users
+[ref-support]: /admin/account-billing/support
+[ref-custom-roles-email]: /admin/users-and-permissions/custom-roles#email-permissions
+[ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-sharing-comments]: /docs/organize-content/sharing#dashboard-comments
+[ref-embed-export]: /embedding/iframe/dashboards#allow-csv-export
+[ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-agent-views]: /admin/ai#properties
+[ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user
+[ref-api-unassign-role]: /api-reference/roles/remove-a-role-from-a-user
+[ref-api-role-holders]: /api-reference/roles/list-the-users-holding-a-role
+[ref-api-user-roles]: /api-reference/users-admin/list-a-users-roles
+[ref-api-update-user]: /api-reference/users-admin/update-user
+[ref-cli]: /reference/cli/users-and-access#roles
+[ref-cli-users]: /reference/cli/users-and-access#users

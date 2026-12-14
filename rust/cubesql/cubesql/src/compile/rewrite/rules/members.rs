@@ -2058,6 +2058,22 @@ impl MemberRules {
             .any(|m| !kept_members.contains(&key(m)))
     }
 
+    fn references_measure(
+        egraph: &mut CubeEGraph,
+        members_id: Id,
+        columns: &HashSet<String>,
+    ) -> bool {
+        let Some(members) = &mut egraph.index_mut(members_id).data.member_name_to_expr else {
+            return false;
+        };
+        columns.iter().any(|c| {
+            matches!(
+                LogicalPlanData::do_find_member_by_alias(members, c),
+                Some(((_, Member::Measure { .. }, _), _))
+            )
+        })
+    }
+
     pub fn replace_alias(
         alias_to_cube: &Vec<(String, String)>,
         projection_alias: &Option<String>,
@@ -2226,11 +2242,33 @@ impl MemberRules {
                 }
             }
 
-            let mut columns = HashSet::new();
-            columns.extend(referenced_columns(referenced_group_expr));
-            columns.extend(referenced_columns(referenced_aggr_expr));
+            let group_columns: HashSet<_> = referenced_columns(referenced_group_expr)
+                .into_iter()
+                .collect();
+            let aggr_columns = referenced_columns(referenced_aggr_expr);
 
             let new_pushdown_join = referenced_aggr_expr.is_empty();
+
+            // Regrouping a grouped scan by a measure must keep its grouping members,
+            // otherwise Cube reaggregates the measure over them
+            let members_id = subst[members_var];
+            if enable_ungrouped
+                && !egraph[members_id].data.all_members
+                && var_iter!(egraph[subst[ungrouped_var]], CubeScanUngrouped).any(|u| !*u)
+                && Self::references_measure(egraph, members_id, &group_columns)
+                && Self::projection_drops_member(
+                    egraph,
+                    members_id,
+                    &group_columns,
+                    true,
+                    Some(&[]),
+                )
+            {
+                return false;
+            }
+
+            let mut columns = group_columns;
+            columns.extend(aggr_columns);
 
             let aliases_to_cube: Vec<_> =
                 var_iter!(egraph[subst[alias_to_cube_var]], CubeScanAliasToCube)
@@ -2660,6 +2698,10 @@ impl MemberRules {
                         .data
                         .find_member_by_alias(&alias_name)
                     {
+                        let member_relation = match &member.2 {
+                            Expr::Column(column) => column.relation.clone(),
+                            _ => None,
+                        };
                         let member = &member.1;
 
                         let cube_to_filter = if let Some(cube) = member.cube() {
@@ -2670,7 +2712,7 @@ impl MemberRules {
                                 .find(|((alias, _), _)| alias == member_alias)
                                 .map(|(_, cube)| cube.to_string())
                         };
-                        let filtered_alias_to_cube = if cube_to_filter.is_some() {
+                        let mut filtered_alias_to_cube: Vec<_> = if cube_to_filter.is_some() {
                             alias_to_cube
                                 .clone()
                                 .into_iter()
@@ -2679,6 +2721,16 @@ impl MemberRules {
                         } else {
                             alias_to_cube.clone()
                         };
+                        // A cube joined under several aliases has an entry per alias, and the
+                        // column rules take the first one, so keep the alias the column reads
+                        if let Some(relation) = &member_relation {
+                            if filtered_alias_to_cube
+                                .iter()
+                                .any(|((alias, _), _)| alias == relation)
+                            {
+                                filtered_alias_to_cube.retain(|((alias, _), _)| alias == relation);
+                            }
+                        }
 
                         if !Self::can_remove_cast(&meta, member, cast_types.as_ref()) {
                             continue;

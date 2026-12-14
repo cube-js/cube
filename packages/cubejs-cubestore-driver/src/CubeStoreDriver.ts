@@ -19,7 +19,7 @@ import {
   TableColumnQueryResult,
   TableStructure,
 } from '@cubejs-backend/base-driver';
-import { AsyncDebounce, escapeStringMySql, formatMySql, getEnv, isVersionGte } from '@cubejs-backend/shared';
+import { AsyncDebounce, escapeStringMySql, formatCubeStore, getEnv, isVersionGte } from '@cubejs-backend/shared';
 import fetch from 'node-fetch';
 
 import { ConnectionConfig } from './types';
@@ -111,7 +111,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     const { inlineTables, sendParameters, responseFormat, ...queryTracingObj } = options ?? {};
 
     if (!sendParameters) {
-      query = formatMySql(query, values || []);
+      query = formatCubeStore(query, values || []);
     }
 
     const tracingObj = { ...queryTracingObj, instance: getEnv('instanceId') };

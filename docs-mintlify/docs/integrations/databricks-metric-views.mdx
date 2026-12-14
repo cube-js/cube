@@ -1,6 +1,6 @@
 ---
 title: Databricks Metric Views
-description: Preview and publish Cube views as native Databricks Metric Views.
+description: Publish Cube views as native Databricks Metric Views, so Databricks users and apps query the metrics your Cube data model defines.
 ---
 
 <Warning>
@@ -11,11 +11,33 @@ to activate this feature for your account.
 
 </Warning>
 
-Cube publishes selected, deployed Cube views as native Metric Views in your Databricks Unity
-Catalog. Databricks applications query those objects directly; they do not query Cube at runtime.
-Your Cube model remains the source of truth. Publication is **one-way**: it does not import
-Databricks definitions into Cube. You start it from Console or the public REST API, or have Cube
-[publish after each deployment](#publish-after-each-deployment).
+Cube can publish the views of your deployed data model as native Metric Views in your Databricks
+Unity Catalog. Use it to give people and apps that work in Databricks the same metrics your Cube
+data model defines, without defining them again. Databricks queries the published Metric Views
+directly, not through Cube.
+
+Publication is one-way: your Cube data model stays the source of truth, and nothing is imported
+from Databricks. Cube converts the latest successful build of the deployment, not unsaved changes
+in the IDE. You start a run from the **Databricks Metric View sync** card, the
+[Cube CLI](/reference/cli/databricks-metric-views) or the API, or have Cube
+[publish automatically](/docs/integrations/databricks-metric-views/automate).
+
+This page covers setting up publication and checking the result. The other pages of this section
+cover the rest:
+
+- [What can be published](/docs/integrations/databricks-metric-views/what-can-be-published) and
+  [Fix a blocked view](/docs/integrations/databricks-metric-views/fix-a-blocked-view): which model features convert, and what to change
+  when Preview blocks a view.
+- [Publish automatically](/docs/integrations/databricks-metric-views/automate): after each deployment, from CI, and checks on pull
+  requests.
+- [Staging and production](/docs/integrations/databricks-metric-views/targets): several destinations per data source, and promoting a
+  tested build.
+- [Databricks connections](/docs/integrations/databricks-metric-views/connections): another workspace, another catalog name, and data
+  sources that `driver_factory` serves.
+- [Views with access policies](/docs/integrations/databricks-metric-views/access-policies): publishing governed views under Unity Catalog
+  grants.
+- [Manage published Metric Views](/docs/integrations/databricks-metric-views/manage): catching up with the deployed model, taking over
+  existing objects, removed views and rollback.
 
 <iframe
   width="100%"
@@ -27,790 +49,273 @@ Databricks definitions into Cube. You start it from Console or the public REST A
   allowFullScreen
 />
 
-## Before you start
+## Prerequisites {#before-you-start}
 
-- Configure a [Databricks data source](/admin/connect-to-data/data-sources/databricks-jdbc)
-  and deploy a YAML data model with public views. This workflow reads the latest successful
-  deployed build, not unsaved IDE changes. If
-  [`driver_factory`](/reference/configuration/config#driver_factory) in `cube.py` serves the
-  data source instead of environment variables, see
-  [Data sources served by `driver_factory`](#data-sources-served-by-driver_factory).
-- If a Cube source uses a two-part `schema.table` name, set
+- A [Databricks data source](/admin/connect-to-data/data-sources/databricks-jdbc) and a deployed
+  YAML data model with views. If `driver_factory` in `cube.py` serves the data source, see
+  [Data sources served by `driver_factory`](/docs/integrations/databricks-metric-views/connections#data-sources-served-by-driver_factory).
+- If a cube's `sql_table` uses a two-part `schema.table` name, the catalog it resolves in:
   [`CUBEJS_DB_DATABRICKS_CATALOG`](/reference/configuration/environment-variables#cubejs_db_databricks_catalog)
-  for that data source so Preview can resolve its catalog, or the **Default catalog** of a
-  [publication target with its own connection](#publish-to-another-workspace). Without it, those
-  views are blocked.
-- Ask your Databricks administrator for a **dedicated target catalog and schema** for the
-  published Metric Views.
-  The Databricks identity Cube publishes with (the data source's, or a publication target's own
-  service principal) needs `CAN USE` on its SQL warehouse,
-  `USE CATALOG` and `USE SCHEMA` on the target and source namespaces, `SELECT` on source
-  relations, and `CREATE TABLE` on the target schema. The same identity must own any existing
-  Cube-managed Metric View it needs to update. It owns the temporary views it creates for the
-  access test. See the [Databricks Metric View prerequisites](https://docs.databricks.com/aws/en/uc-semantics/metric-views/create)
-  and [Metric View ownership guidance](https://docs.databricks.com/aws/en/uc-semantics/metric-views/manage)
-  (AWS documentation; use the equivalent pages for Azure or Google Cloud).
-- Arrange target access for Databricks consumers separately. Publishing an object does not
-  grant them `SELECT` on it or access to its catalog and schema.
-- Databricks evaluates access to the published object under Unity Catalog permissions, not
-  Cube's query-time authorization. A view with a Cube access policy, or one that references a cube
-  with an access policy, is blocked from publication; Cube access policies are never transferred
-  to Databricks. Review the **Preview** result and configure Databricks grants before exposing a
-  target to consumers.
-- Cube uses Databricks credentials only server-side. Preview returns generated YAML to authorized
-  users for review.
+  on the data source, or the **Default catalog** of a publication target with
+  [its own connection](/docs/integrations/databricks-metric-views/connections). Without it, the
+  views that read such a cube are blocked.
+- A target catalog and schema in Databricks dedicated to the published Metric Views.
+- A Databricks identity for Cube to publish with: the data source's, or a publication target's
+  own service principal. It needs `CAN USE` on the SQL warehouse, `USE CATALOG` and `USE SCHEMA`
+  on the target and source namespaces, `SELECT` on the source tables, and `CREATE TABLE` on the
+  target schema. It must own any existing Metric View Cube manages that it needs to update. See the
+  Databricks [Metric View prerequisites](https://docs.databricks.com/aws/en/uc-semantics/metric-views/create)
+  and [ownership guidance](https://docs.databricks.com/aws/en/uc-semantics/metric-views/manage)
+  (for AWS; use the equivalent pages for Azure or Google Cloud).
+- [Deployment access](/admin/users-and-permissions/custom-roles) in Cube: `SchemaUpdate` to save
+  settings, test access and publish. `SchemaRead` is enough to run and inspect **Preview**. A data
+  model with Jinja templates also needs **Access SQL Runner** (`SqlRunnerRead`).
 
-## Publish a view
+Publishing a Metric View doesn't grant Databricks users access to it. Databricks evaluates access
+under Unity Catalog permissions, not Cube's, so grant `SELECT` on the Metric Views, and access to
+their catalog and schema, to the groups that should query them. Cube never transfers its access
+policies: a view with an `access_policy` is blocked unless an admin chooses to
+[publish it without the policy](/docs/integrations/databricks-metric-views/access-policies).
 
-The full publication flow requires `SchemaUpdate`
-[deployment access](/admin/users-and-permissions/custom-roles). `SchemaRead` is enough to run and
-inspect Preview, but not to save settings, test access, or sync. A data model with Jinja templates
-also needs **Access SQL Runner** (`SqlRunnerRead`); see [Jinja templates](#jinja-templates).
+## Publish a view {#publish-a-view}
 
 <Steps>
   <Step title="Configure publication">
-    Open your deployment's **Settings → Data Sources** and edit the Databricks data source.
-    Expand **Databricks Metric View sync**. Enter the target catalog and schema. Choose all public
-    views, selected views, or a name pattern; optionally add a target-name prefix. Choose what
-    happens when a view leaves the scope (see [Removed views](#removed-views)). Turn publication
-    on and save. This alone does not start a write.
+    In your deployment's **Settings → Data sources**, edit the Databricks data source and expand
+    **Databricks Metric View sync**. Turn on **Publish to Databricks**, enter the **Target
+    catalog** and **Target schema**, and choose the [views to publish](#choose-the-views-to-publish).
+    Optionally, enter a **Metric View name prefix** for the Databricks object names. Under **When
+    a view leaves the scope**, choose whether Cube keeps or deletes the Metric View of a view you
+    stop publishing (see [Removed views](/docs/integrations/databricks-metric-views/manage#removed-views)).
+    Select **Save settings**. Saving writes nothing to Databricks.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-settings-light.png" alt="Databricks Metric View sync card with Publish to Databricks turned on, the Target catalog and Target schema fields, Views to publish set to Specific views, and the When a view leaves the scope options" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-settings-dark.png" alt="Databricks Metric View sync card with Publish to Databricks turned on, the Target catalog and Target schema fields, Views to publish set to Specific views, and the When a view leaves the scope options" />
+    </Frame>
   </Step>
-  <Step title="Preview the deployed model">
-    Run **Preview**. Inspect every view's generated YAML, source relation, warnings, and blocking
-    issues. It reads the deployed model and **does not write to Databricks**. Preview payloads and
-    results are retained for at most seven days; run it again if an older result is gone.
+  <Step title="Preview the views">
+    Under **Preview**, select **Generate preview** to see what would publish, without writing to
+    Databricks. For each view, check its generated YAML, source tables, warnings and blocking
+    issues, and any **Members not published**.
+    [Fix a blocked view](/docs/integrations/databricks-metric-views/fix-a-blocked-view) explains
+    each issue code and its fix.
+    [What can be published](/docs/integrations/databricks-metric-views/what-can-be-published)
+    explains which model features convert. A preview result is kept for seven days.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/preview-result-light.png" alt="Preview section of the Databricks Metric View sync card with the Generate preview button, the Ready, With warnings and Blocked counts, and a view expanded to its Metric View name, source tables, warnings and Generated Metric View YAML section" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/preview-result-dark.png" alt="Preview section of the Databricks Metric View sync card with the Generate preview button, the Ready, With warnings and Blocked counts, and a view expanded to its Metric View name, source tables, warnings and Generated Metric View YAML section" />
+    </Frame>
   </Step>
   <Step title="Test access">
-    With a completed preview selected, run **Test access**. It checks source reads as well as
-    warehouse, target-schema, and temporary create/replace/drop access. The test creates and
-    cleans up a uniquely named temporary view; it does not change a final target.
+    Select **Test access** to check that Cube can use the SQL warehouse and the target schema, and
+    create, replace and drop a view there. With a current preview, it also checks that Cube can read
+    the source tables of the previewed views. The test uses a temporary view with a unique name and
+    doesn't touch a published Metric View. If a check fails, grant what the
+    [prerequisites](#before-you-start) list and test again.
+
+    {/* TODO: screenshot — Access test result on the Databricks Metric View sync card, listing the Warehouse connection, Target schema, Source tables, Create a view, Replace a view and Clean up checks with their status. */}
   </Step>
-  <Step title="Publish and inspect each result">
-    Select **Publish now**. Review the result for **each view** in run history. **Created**,
-    **Updated**, and **Unchanged** are successful outcomes; **Blocked**, **Rejected by Databricks**,
-    and **Write failed** need investigation. A run can be **Partial** if some views succeeded and
-    others did not.
+  <Step title="Publish and check each view">
+    Select **Publish now**. Run history then lists the run with the outcome of each view.
+    **Created**, **Updated** and **Unchanged** views published. **Blocked**, **Rejected by
+    Databricks** and **Write failed** views didn't, and keep their previous Metric View, if any
+    (see [Fix a blocked view](/docs/integrations/databricks-metric-views/fix-a-blocked-view)). A run
+    is **Partial** when some views published and others didn't, or when a drop of an obsolete
+    Metric View was held or failed, and **Failed** when no view published.
+
+    {/* TODO: screenshot — Run history on the Databricks Metric View sync card with a Partial run expanded, showing Created, Blocked and Rejected by Databricks views, a Statement ID, and Members not published. */}
   </Step>
 </Steps>
 
-Preview and sync each resolve the latest successful deployed build when started. If a new build
-lands between them, preview again before syncing. To test Metric Views in a staging catalog and
-then publish that same build to production, see
-[Publish to staging, then production](#publish-to-staging-then-production) or the
-[Cube CLI](/reference/cli#databricks-metric-views).
+**Preview** and each run read the latest successful build when they start. If a new build lands in
+between, preview again before you publish.
 
-Scope rules:
+### Choose the views to publish
 
-- The name pattern supports literals, `^`, `$`, a bare `.` that matches any single character, and
-  at most one `.*` wildcard. It is not a general regular expression and is limited to 128
-  characters. Review the matched views in Preview before syncing.
-- Each preview or sync resolves at most 128 views per data source, whether the scope is **all**,
-  **selected**, or **pattern**. If **all** or **pattern** resolves more, preview and sync reject
-  the request; narrow the scope and try again.
-- A newly deployed view enters an **all** or matching **pattern** scope on the next sync: the
-  deployment's own run when you [publish after each deployment](#publish-after-each-deployment).
-  A **selected** scope changes only when you edit it.
-- Renaming a view or target creates a new target. The old one is kept, or dropped under
-  **Delete the Metric View Cube created** (see [Removed views](#removed-views)).
-- Per-view target-name and root-source overrides are available through the configuration API,
-  but are not editable in the card.
+Under **Views to publish**, choose one of these. The card shows how many deployed views are in
+scope.
 
-The public REST API documents [reading settings](/api-reference/databricks-metric-view-integration/get-databricks-metric-view-publication-settings),
-[saving settings](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings),
-[starting a preview](/api-reference/databricks-metric-view-publication/start-a-databricks-metric-view-publication-preview),
-[checking preview status](/api-reference/databricks-metric-view-publication/get-databricks-metric-view-preview-status),
-[getting the completed preview result](/api-reference/databricks-metric-view-publication/get-a-completed-databricks-metric-view-preview-result),
-and [cancelling a preview](/api-reference/databricks-metric-view-publication/cancel-a-databricks-metric-view-preview).
-The same API supports [starting a publication run](/api-reference/databricks-metric-view-integration/start-a-databricks-metric-view-publication-run),
-[inspecting a run](/api-reference/databricks-metric-view-integration/get-a-databricks-metric-view-publication-run),
-[listing runs](/api-reference/databricks-metric-view-integration/list-databricks-metric-view-publication-runs),
-and [cancelling a run](/api-reference/databricks-metric-view-integration/cancel-a-databricks-metric-view-publication-run).
-Contact [Cube support](/admin/account-billing/support) for help with access.
+- **All views:** every view in the deployed data model, including views with `public: false`.
+  Views over another data source's cubes are blocked with
+  [`CUBE_DATA_SOURCE_MISMATCH`](/docs/integrations/databricks-metric-views/fix-a-blocked-view#cube-data-source-mismatch),
+  so every run ends **Partial** or **Failed**. If the model has such views, choose another option.
+- **Specific views:** the views you select. The scope changes only when you edit it. A view you
+  remove from the data model or rename stays selected, is blocked with
+  [`CUBE_VIEW_NOT_FOUND`](/docs/integrations/databricks-metric-views/fix-a-blocked-view#cube-view-not-found),
+  and keeps its Metric View, until you deselect it.
+- **Views matching a pattern:** the views whose names match a **Name pattern** of up to 128
+  characters. It supports literal characters, `^`, `$`, a `.` that matches any single character,
+  and at most one `.*` wildcard. Check the matched views in **Preview** before you publish.
 
-When saving settings through the API, `deletionPolicy` is `retain`, the default, or
-`delete-managed`, which drops obsolete Metric Views as [Removed views](#removed-views) describes.
-A save that omits it stores `retain`, even when `delete-managed` was stored before.
+A view you add to the data model enters an **All views** or a matching pattern scope at the next
+run. A preview or run resolves at most 128 views, counting the views of every data source for
+**All views** and patterns; past that, it's refused, so narrow the scope. Under **All views**, or a
+pattern that still matches the new name, renaming a view publishes it under the new name, and the
+old Metric View becomes [obsolete](/docs/integrations/databricks-metric-views/manage#removed-views).
+Changing the name prefix does the same for every view in scope.
 
-## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
+### Publish from the CLI or the API
 
-Publication can't use a connection that
-[`driver_factory`](/reference/configuration/config#driver_factory) creates: Preview, Test access,
-and sync run without a user for the factory to act for. So every
-[publication target](#publish-to-staging-then-production) of such a data source needs a Databricks
-service principal connection of its own: the card requires its fields, with no
-**Use a separate connection** switch. Your users' queries keep going through `driver_factory`.
+Scripts can set up and publish through the CLI or the API. The CLI has no **Preview** or **Test
+access** command: run both through the API.
 
-<Warning>
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube dbx-mv target set DEPLOYMENT_ID default --enabled --catalog main --schema metrics \
+      --selection-mode selected --views orders,customers --deletion-policy retain
+    cube dbx-mv sync DEPLOYMENT_ID default --wait
+    ```
 
-Don't give the data source a service principal with **+ Add data source** or **Edit**. The
-Databricks driver prefers a data source's OAuth client variables over the per-user `token` that
-`driver_factory` returns, so every query on it would run as the service principal. See
-[Data sources served by `driver_factory`](/admin/connect-to-data/multiple-data-sources#data-sources-served-by-driver_factory).
+    See [Databricks Metric View commands](/reference/cli/databricks-metric-views) for every command
+    and option.
+  </Tab>
+  <Tab title="API">
+    - Settings: [read](/api-reference/databricks-metric-view-integration/get-databricks-metric-view-publication-settings)
+      and [save](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings).
+      A save replaces the settings, so start from the saved ones: a save that omits
+      `syncOnDeploy` turns publishing after each deployment off, and one that omits
+      `deletionPolicy` stores `retain`. A save that omits `connection`, `catalogMap` or
+      `accessPolicyMode` keeps the saved value.
+    - Preview: [start](/api-reference/databricks-metric-view-publication/start-a-databricks-metric-view-publication-preview),
+      [check the status](/api-reference/databricks-metric-view-publication/get-databricks-metric-view-preview-status),
+      [get the result](/api-reference/databricks-metric-view-publication/get-a-completed-databricks-metric-view-preview-result),
+      and [cancel](/api-reference/databricks-metric-view-publication/cancel-a-databricks-metric-view-preview).
+    - Test access: `POST /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/access-test`
+      with the settings' `configurationVersion`, and the `previewId` of a completed preview to
+      also check the source tables.
+    - Runs: [start](/api-reference/databricks-metric-view-integration/start-a-databricks-metric-view-publication-run),
+      [get](/api-reference/databricks-metric-view-integration/get-a-databricks-metric-view-publication-run),
+      [list](/api-reference/databricks-metric-view-integration/list-databricks-metric-view-publication-runs),
+      and [cancel](/api-reference/databricks-metric-view-integration/cancel-a-databricks-metric-view-publication-run).
 
-</Warning>
+    Two settings have no field in the card or flag in the CLI, so save them in the request body,
+    with `cube dbx-mv target set -d` or the API: `targetNames` publishes a view under another
+    Metric View name, and `sourceOverrides` picks the root cube of a view whose root would
+    otherwise be ambiguous.
+  </Tab>
+</Tabs>
 
-1. In Databricks, create a
-   [service principal with an OAuth secret](https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m)
-   and grant it the privileges listed in [Before you start](#before-you-start).
-2. In **Settings → Data Sources**, select **Set up Metric View sync for a cube.py data source**.
-   Enter the data source name your cubes set in `data_source` (`default` for cubes that set none)
-   and select **Continue**.
-3. In **Databricks Metric View sync**, under **Databricks connection**, enter the SQL warehouse's
-   **Server hostname** and **HTTP path** and the service principal's **OAuth client ID** and
-   **OAuth client secret**. If a cube uses a two-part `schema.table` name, also enter the
-   **Default catalog** it resolves in; it replaces `CUBEJS_DB_DATABRICKS_CATALOG` for this
-   publication target.
-4. Configure and run publication as in [Publish a view](#publish-a-view). Preview is available
-   once the credential is saved.
+## Verify results {#verify-results}
 
-Cube stores the secret encrypted and never returns it. To rotate it, enter a new secret and save;
-changing the hostname or client ID also requires the secret again. A data source whose
-environment variables configure another driver can't take a credential until you remove them.
+Cube doesn't compare a Metric View's numbers with Cube's. To check them, run the same query on both
+sides and compare the rows. In Databricks,
+[query the Metric View](https://docs.databricks.com/aws/en/uc-semantics/metric-views/query) with
+`MEASURE()`:
 
-Through the API, pass the credential as `connection` (`host`, `httpPath`, `clientId`,
-`clientSecret`, and an optional `catalog`) when
-[saving settings](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings).
-Omit it to keep the stored credential, or pass `null` to remove it.
+```sql
+SELECT status, MEASURE(count), MEASURE(total_amount)
+FROM main.metrics.sales
+GROUP BY ALL
+```
+
+Then query the Cube view through the [SQL API](/reference/core-data-apis/sql-api):
+
+```sql
+SELECT status, MEASURE(count), MEASURE(total_amount)
+FROM sales
+GROUP BY 1
+```
+
+Take member names from the generated YAML in **Preview**, and compare filtered and time-grouped
+queries too. These publish without an issue and can still return different numbers:
+
+- a join condition that isn't a plain column equality and matches several rows of the joined cube
+  (see [Joins](/docs/integrations/databricks-metric-views/what-can-be-published#joins));
+- a bare `type: count` measure on a cube whose primary key isn't unique;
+- a table name that isn't `catalog.schema.table` inside a cube's `sql`, or a member's `sql` or
+  `filters`, which Databricks reads in the catalog the Metric View is published to;
+- a [catalog map](/docs/integrations/databricks-metric-views/connections#read-sources-from-another-catalog)
+  to a catalog that holds other data.
 
 ## Publish after each deployment {#publish-after-each-deployment}
 
-Cube can publish every time a build of the deployment succeeds, so Databricks follows your Cube
-model without a manual sync or a CI step. Set up publication as in [Publish a view](#publish-a-view),
-including **Preview**, **Test access**, and a first sync. Then turn on **Publish after each
-deployment** in the **Databricks Metric View sync** card and save. Through the API, save
-`syncOnDeploy: true`. The setting is off by default, and a save that omits it turns it off.
+To have Databricks follow your Cube model without a manual run, turn on **Publish after each
+deployment**. See [Publish automatically](/docs/integrations/databricks-metric-views/automate#publish-after-each-deployment).
 
-After each successful build, Cube starts a run for every Databricks data source of the deployment,
-and for every [publication target](#publish-to-staging-then-production) of such a data source, that
-has publication and this setting turned on. Changes in development mode publish nothing until they
-are deployed. Each run:
+## Trigger publication from CI {#trigger-publication-from-ci}
 
-- Converts the build that just succeeded, with the saved settings: scope, target, and what happens
-  when a view leaves the scope. Under **Delete the Metric View Cube created**, a deployment that
-  removes a view drops its Metric View (see [Removed views](#removed-views)).
-- Runs as the user who deployed. A build started by a Git push has no user, so the run uses
-  whoever last saved the settings. For a data model with [Jinja templates](#jinja-templates), that
-  user needs **Access SQL Runner**, or the build is not published.
-- Shows **Deployment** under **Triggered by** in run history (`trigger: DEPLOYMENT` in the API).
-  Runs you start from the card or the API show **Manual** (`MANUAL`).
-- Starts the SQL warehouse if it's stopped, as every sync does, even for a build that changes no
-  view.
-
-If another run is active, or the deployment is still rolling out a build with Jinja templates,
-the run retries for about 30 minutes. If a newer build succeeds first, only the newer build
-publishes.
-
-A run that can't start leaves no entry in run history. This happens when no user can render the
-model's Jinja templates, when the publication target has no Databricks connection to use, or when
-the retry runs out. Databricks then keeps the Metric Views of an earlier build, and the card
-[warns that Databricks is behind](#databricks-behind-the-deployed-model).
-
-A run that completes sends no notification. A run that fails, ends **Partial**, or withholds a
-measure notifies its user in the [Inbox](/docs/inbox).
-
-## Trigger publication from CI
-
-The [Cube CLI](/reference/cli#databricks-metric-views) can start a run and wait for it with
-`cube dbx-mv sync --wait`, and publish a tested staging build to production. Unlike the recipe
-below, it doesn't retry a start refused with `409`, and it checks only that the run is `COMPLETED`
-with an `incompleteViewCount` of 0.
-
-Run publication from CI after a successful Cube deployment when CI should check the result. To
-just publish after each deployment, [turn on the setting](#publish-after-each-deployment) instead;
-don't do both for one publication target, or each build starts two runs there. First, configure
-**All views**, a dedicated target catalog and schema, and publication enabled in
-**Settings → Data Sources**. With **When a view leaves the scope** set to
-**Delete the Metric View Cube created**, each CI run also drops the Metric Views the deployment
-made obsolete (see [Removed views](#removed-views)). Run **Preview** and **Test access** before the
-first write. CI uses these saved settings; the API call does not override the scope or destination.
-For a [publication target](#publish-to-staging-then-production) other than `default`, pick it under
-**Publication target** in the card first.
-
-Store a [Platform API key](/api-reference/authentication) with deployment `SchemaUpdate` access as
-a CI secret. The recipe reads the saved settings, starts a run with their `configurationVersion`,
-then polls the returned `statusUrl`. The start endpoint returns `202` with a `runId`, `buildJobId`,
-optional `commit`, and root-relative `statusUrl`. It accepts an optional UUID `idempotencyKey` for
-safe retries. A start returns `409` while another run of that publication target is active, while
-a [take-over](#take-over-an-existing-metric-view) runs in your account, and, for a data model with
-[Jinja templates](#jinja-templates), while the deployment is still rolling out the new build. The
-recipe retries a `409` for up to `MAX_START_ATTEMPTS` attempts, 10 seconds apart (default: 30).
-Run statuses are `QUEUED`, `RUNNING`, `CANCELLING`, `COMPLETED`, `PARTIAL`, `FAILED`, and `CANCELLED`.
-
-To reject incompatible changes before writing, CI can [preview](/api-reference/databricks-metric-view-publication/start-a-databricks-metric-view-publication-preview)
-with `{"dataSourceName": "default", "selectionMode": "all"}`, plus `"target": "<name>"` for a
-[publication target](#publish-to-staging-then-production) other than `default`, and
-[inspect the result](/api-reference/databricks-metric-view-publication/get-a-completed-databricks-metric-view-preview-result).
-Require eligible views with no `withheldMembers`; avoid overlapping deployments because preview
-and sync can resolve different builds.
-
-This Bash step requires `curl` and `jq`. Set `CUBE_API_URL` to your tenant host without a trailing
-slash, `DEPLOYMENT_ID` to the deployment that just succeeded, and `CUBE_API_TOKEN` to the CI secret.
-Set `EXPECTED_BUILD_JOB_ID` if the deployment step returns one. The example uses the `default`
-data source; URL-encode a different name in the path. For a
-[publication target](#publish-to-staging-then-production) other than `default`, request
-`"$integration?target=<name>"` for the settings and `"$integration/syncs?target=<name>"` to start
-the run; the status poll needs no change. Set `SYNC_IDEMPOTENCY_KEY` to a UUID unique to this CI
-publication attempt and keep it unchanged across retries of that attempt. Do not reuse it for a
-later pipeline run: the API would return the earlier run without publishing again. Set `MAX_POLLS`
-to scale the wait for your view count and warehouse start-up time (default: 180 attempts, 10
-seconds apart, plus request time).
-
-```bash
-set -euo pipefail
-
-integration="$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/databricks-metric-view-integrations/default"
-auth_header="Authorization: Bearer $CUBE_API_TOKEN"
-: "${SYNC_IDEMPOTENCY_KEY:?Set a unique UUID for this publication attempt}"
-settings=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
-  -H "$auth_header" "$integration")
-if ! jq -e '.configuration.enabled == true and .configuration.selectionMode == "all"' <<<"$settings" >/dev/null; then
-  echo 'Enable publication with All views before running CI.' >&2
-  exit 1
-fi
-version=$(jq -r '.configurationVersion' <<<"$settings")
-
-request=$(jq -n --argjson version "$version" --arg key "$SYNC_IDEMPOTENCY_KEY" \
-  '{configurationVersion: $version, idempotencyKey: $key}')
-max_start_attempts=${MAX_START_ATTEMPTS:-30}
-[[ "$max_start_attempts" =~ ^[1-9][0-9]*$ ]] || { echo 'MAX_START_ATTEMPTS must be a positive integer.' >&2; exit 1; }
-for ((attempt=1; ; attempt++)); do
-  response=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-    --write-out '\n%{http_code}' -X POST -H "$auth_header" \
-    -H 'Content-Type: application/json' --data-binary "$request" "$integration/syncs") || response=$'\n000'
-  http_code=${response##*$'\n'}
-  start=${response%$'\n'*}
-  [[ "$http_code" == 202 ]] && break
-  echo "Starting the run returned HTTP $http_code: $start" >&2
-  [[ "$http_code" == 409 ]] && ((attempt < max_start_attempts)) || exit 1
-  sleep 10
-done
-status_url=$(jq -r '.statusUrl' <<<"$start")
-if [[ -n "${EXPECTED_BUILD_JOB_ID:-}" ]]; then
-  if ! jq -e --argjson expected "$EXPECTED_BUILD_JOB_ID" '.buildJobId == $expected' <<<"$start" >/dev/null; then
-    jq '{runId, buildJobId, commit, statusUrl}' <<<"$start" >&2
-    echo 'Run started against a different build; inspect or cancel it before retrying.' >&2
-    exit 1
-  fi
-fi
-
-max_polls=${MAX_POLLS:-180}
-[[ "$max_polls" =~ ^[1-9][0-9]*$ ]] || { echo 'MAX_POLLS must be a positive integer.' >&2; exit 1; }
-for ((attempt=0; attempt<max_polls; attempt++)); do
-  run=''
-  response=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-    --write-out '\n%{http_code}' \
-    -H "$auth_header" "$CUBE_API_URL$status_url") || response=$'\n000'
-  http_code=${response##*$'\n'}
-  case "$http_code" in
-    200) run=${response%$'\n'*} ;;
-    000|429|5??)
-      echo "Status poll returned HTTP $http_code; retrying $CUBE_API_URL$status_url" >&2
-      sleep 10
-      continue ;;
-    *) echo "Status poll returned HTTP $http_code: $CUBE_API_URL$status_url" >&2; exit 1 ;;
-  esac
-  case "$(jq -r '.status' <<<"$run")" in
-    QUEUED|RUNNING|CANCELLING) sleep 10 ;;
-    *) break ;;
-  esac
-done
-
-if [[ -z "$run" ]]; then
-  echo "Last status poll returned HTTP $http_code after $max_polls attempts: $CUBE_API_URL$status_url" >&2
-  exit 1
-fi
-case "$(jq -r '.status' <<<"$run")" in
-  QUEUED|RUNNING|CANCELLING)
-    echo "No terminal run status observed after $max_polls attempts: $CUBE_API_URL$status_url" >&2
-    exit 1 ;;
-esac
-
-if ! jq -e '.status == "COMPLETED" and .incompleteViewCount == 0 and
-  (.viewNames | length > 0) and
-  (.views | length > 0) and
-  all(.views[]; .outcome == "created" or .outcome == "updated" or
-    .outcome == "unchanged" or .outcome == "deleted_obsolete" or
-    (.outcome == "retained_obsolete" and .detail == null))' \
-  <<<"$run" >/dev/null; then
-  jq '{status, buildJobId, commit, incompleteViewCount, viewNames, views}' <<<"$run" >&2
-  exit 1
-fi
-```
-
-The expected-build check runs **after** publication starts; a mismatch cannot prevent or undo a
-write. `viewNames` lists planned views; `retained_obsolete` means an obsolete target was left in
-place, and `deleted_obsolete` that Cube dropped it. A `retained_obsolete` target with a `detail` is
-a drop that was held or failed, so the recipe rejects it. A hold that repeats keeps CI failing
-until you clear it: for `deletion-cap-exceeded`, restore views or revert the target-name change as
-[Removed views](#removed-views) describes; drop a `precondition-failed` Metric View in Databricks
-yourself; or switch **When a view leaves the scope** to **Keep its Metric View in Databricks**,
-which reports obsolete targets without a `detail`. Publication-run `views[].outcome` values are
-`unchanged`, `created`, `updated`, `blocked`, `validation_failed`, `publish_failed`,
-`retained_obsolete`, and `deleted_obsolete`; these differ from preview outcomes. The recipe
-accepts only the successful outcomes.
-Each `views[]` entry carries its destination as `target` (`catalog.schema.name`, or `null` when
-conversion blocked the view), and a run carries the `takeOverTargets` it was started with. A
-`blocked` view whose `detail` is `unmanaged-target` or `ownership-conflict` collides with an object
-this publication target does not manage, and a `detail` of `taken-over` marks a view a take-over
-published. After you confirm that a blocked destination should belong to this publication target,
-a CI job can pass its `target` in `takeOverTargets` to
-[take it over](#take-over-an-existing-metric-view). A `detail` of `metastore-changed` means the
-data source [moved to another metastore](#move-to-another-metastore) during the run; start
-another run.
-`incompleteViewCount` counts `created`, `updated`, and `unchanged` views whose `withheldMembers`
-list is nonempty; requiring zero rejects definitions missing measures.
-
-Failed checks do not roll back writes. Inspect `views[]` for errors or `withheldMembers`. List
-older runs with
-`GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/syncs`
-and request cancellation of an active run with `DELETE {statusUrl}`. Cancellation stops further
-writes but does not undo completed ones. `curl --fail` exits with code 22 and omits the response
-body on HTTP errors.
+To publish from a pipeline and fail it when a view doesn't publish, run
+`cube dbx-mv sync DEPLOYMENT_ID default --wait`.
+See [Publish from CI](/docs/integrations/databricks-metric-views/automate#trigger-publication-from-ci).
 
 ## Publish to staging, then production {#publish-to-staging-then-production}
 
-A data source can have several publication targets, such as `staging` and `production`. Each has
-its own settings (target catalog and schema, scope, target-name overrides, `deletionPolicy`,
-`syncOnDeploy`, and a [Databricks connection](#publish-to-another-workspace) of its own, if any),
-its own run history, and its own Metric Views. What this page says about a data source's settings,
-runs, and Metric Views holds for each publication target. Give each one its own catalog or schema:
-a Metric View belongs to one publication target, so another that publishes to the same name is
-blocked with `ownership-conflict`.
-
-Every data source has the `default` publication target. In the **Databricks Metric View sync** card,
-pick one under **Publication target**: the settings, **Preview**, **Test access**, and run history
-below it are that target's own. To create one, select **Add target**, enter its name, then save its
-settings. Through the API, add `?target=<name>` when
-[reading settings](/api-reference/databricks-metric-view-integration/get-databricks-metric-view-publication-settings),
-[saving settings](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings),
-[starting a run](/api-reference/databricks-metric-view-integration/start-a-databricks-metric-view-publication-run),
-or [listing runs](/api-reference/databricks-metric-view-integration/list-databricks-metric-view-publication-runs),
-and pass `target` in a [preview](/api-reference/databricks-metric-view-publication/start-a-databricks-metric-view-publication-preview)
-request body. Without it, a request uses `default`. Reading or cancelling a run by its `runId`
-needs no `target`.
-
-- **Names:** a name starts with a letter and has up to 63 letters, digits, `_`, and `-`; Cube
-  lower-cases it.
-- **Creating:** through the API, only saving with `expectedConfigurationVersion: 0` creates a
-  publication target, so a misspelled name there creates a new one. Reading settings, starting or
-  listing runs, or previewing with a name that doesn't exist returns `404`.
-- **Listing:**
-  `GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/targets`
-  returns every publication target of the data source, `default` included, sorted by name: its
-  `targetName`, `enabled`, `syncOnDeploy`, `targetCatalog`, `targetSchema`, `configurationVersion`,
-  and `lastRun` (its newest run's `runId` and `status`, or `null` if it never ran). Use it to find
-  one created by a misspelled name.
-- **Turning off:** saving `enabled: false` drops nothing, and the publication target keeps its
-  Metric Views: another that publishes to the same names is blocked with `ownership-conflict`
-  until it [takes them over](#take-over-an-existing-metric-view).
-- **Deleting:** turn off **Publish to Databricks** and save, then select **Delete target**, or send
-  `DELETE /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}?target=<name>&expectedConfigurationVersion=<n>`.
-  `default` can't be deleted (`400`), and an unknown name returns `404`. A delete returns `409`
-  while the target is enabled, while it has an active run or one that ended `CANCELLED` or `FAILED`
-  in the last 10 minutes, or when the version is stale. The deleted target's Metric Views stay in
-  Databricks, managed by no publication target, and the card lists them, as does the response's
-  `retainedMetricViews`: drop them, or name them in another target's `takeOverTargets` before it
-  publishes there. The deleted target's runs stay readable by `runId` and keep their `targetName`,
-  but can't be promoted from. Its name can be used for a new publication target.
-
-To publish to production the build you tested in staging:
-
-1. Create `staging` and `production` with **Add target**, each with its own catalog or schema and
-   **Publish to Databricks** on, and run **Test access** for each. Through the API, save each with
-   `?target=<name>`, `expectedConfigurationVersion: 0`, and `enabled: true`. Leave
-   `syncOnDeploy` off for production, so that no deployment publishes there untested.
-2. Publish to staging: turn on [Publish after each deployment](#publish-after-each-deployment)
-   for it with `syncOnDeploy: true`, or start its runs yourself.
-3. Once a staging run is **Completed**, run your own checks against the staging Metric Views. Cube
-   doesn't know whether they passed.
-4. Promote the staging run: in staging's run history, select **Promote run to…** on that run,
-   choose `production`, and confirm, which switches the card to production. The menu lists only
-   the other publication targets with **Publish to Databricks** on. Through the API, start a
-   production run with production's `configurationVersion` and `promoteFromRunId` set to the
-   staging run's `runId`, here `STAGING_RUN_ID`. Set `PROMOTION_IDEMPOTENCY_KEY` to a UUID unique
-   to this promotion, so that retrying the step doesn't start a second run:
-
-```bash
-set -euo pipefail
-
-integration="$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/databricks-metric-view-integrations/default"
-auth_header="Authorization: Bearer $CUBE_API_TOKEN"
-version=$(curl --fail --silent --show-error -H "$auth_header" \
-  "$integration?target=production" | jq -r '.configurationVersion')
-request=$(jq -n --argjson version "$version" --arg source "$STAGING_RUN_ID" \
-  --arg key "$PROMOTION_IDEMPOTENCY_KEY" \
-  '{configurationVersion: $version, promoteFromRunId: $source, idempotencyKey: $key}')
-curl --fail-with-body -X POST -H "$auth_header" -H 'Content-Type: application/json' \
-  --data-binary "$request" "$integration/syncs?target=production"
-```
-
-The request returns once the run starts: poll its `statusUrl` and check the result as the
-[CI recipe](#trigger-publication-from-ci) does. The promoted run converts the staging run's build
-with production's settings. Starting it fails when:
-
-- the source run is one of production's own (`400`) or of another data source (`404`);
-- the source run didn't end `COMPLETED`, or a view in production's scope didn't publish in it as
-  `created`, `updated`, or `unchanged` with no `withheldMembers` (`409`);
-- a newer build has succeeded since (`409`): publish it to staging and test it;
-- Cube would convert other model files, or with another converter version, than the source run
-  did (`409`), as after a Cube update or with Jinja that renders differently: publish to staging
-  again. A converter change found only during conversion fails the run before it writes to
-  Databricks.
-
-A promotion can also get a temporary `409`, such as while a production run is active; a staging
-run doesn't block it (see [Trigger publication from CI](#trigger-publication-from-ci)). Only the
-message in the response body, which `--fail-with-body` prints, tells a temporary `409` from a
-refusal, so read it before you retry.
-
-A run returns its `targetName` and, when promoted, `promotedFromRunId`, which run history shows as
-**Promoted from run**. Its `sourceSha256` hashes the model files it converted, and `runtime` names
-the converter version it used.
+To test Metric Views in a staging schema, then publish the same build to production, add
+publication targets and promote a run. See
+[Staging and production](/docs/integrations/databricks-metric-views/targets).
 
 ### Publish to another workspace {#publish-to-another-workspace}
 
-On a data source with a Databricks connection in its environment variables, a publication target
-uses that connection unless it has one of its own, so one data source can publish to several
-workspaces, such as staging to one and production to another. Create a
-[service principal with an OAuth secret](https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m)
-for the other workspace and grant it the privileges listed in [Before you start](#before-you-start).
-Then pick the target in the card, turn on **Use a separate connection** under
-**Databricks connection**, enter the connection as in
-[Data sources served by `driver_factory`](#data-sources-served-by-driver_factory), and save. That
-target's Preview, Test access, and runs use this connection; targets without one, and your users'
-queries, keep using the data source's.
+A publication target can publish with its own Databricks connection. See
+[Publish to another workspace](/docs/integrations/databricks-metric-views/connections#publish-to-another-workspace).
 
-A target with its own connection doesn't read `CUBEJS_DB_DATABRICKS_CATALOG`: if a cube uses a
-two-part `schema.table` name, enter its **Default catalog**. To go back to the data source's
-connection, turn **Use a separate connection** off and save, which removes the target's connection
-and deletes its secret. Through the API, send `connection` as for a data source
-[served by `driver_factory`](#data-sources-served-by-driver_factory).
+### Read sources from another catalog {#read-sources-from-another-catalog}
 
-## Check a pull request before it merges
+A publication target can read your source tables under another catalog name, as with Delta
+Sharing. See [Read sources from another catalog](/docs/integrations/databricks-metric-views/connections#read-sources-from-another-catalog).
 
-A preview can convert YAML files sent with the request instead of the deployed model, so CI can
-catch a change that breaks conversion before it reaches Databricks. Send `"source": "files"` and
-`files`, a map of `.yml` or `.yaml` paths to their contents, such as your pull request's data model
-folder: at most 512 files, 2 MiB each and 20 MiB in all, as for the deployed model. Paths are
-relative to that folder, have no `.` or `..` segments, and use only letters, digits, `_`, `-`, `.`
-and `/`. A preview of files is read-only like any other preview, has no `buildJobId` in its
-response, and cannot be synced.
+## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
 
-To find regressions, preview the pull request's files and the deployment, then compare the two
-results view by view. A view regressed when it converts in the deployment but no longer converts
-in the pull request (`eligibleForPublication` turned `false`), or when its `withheldMembers` gained
-a measure. A view the pull request removes isn't compared.
+A data source that `driver_factory` serves publishes with a service principal of its own. See
+[Data sources served by `driver_factory`](/docs/integrations/databricks-metric-views/connections#data-sources-served-by-driver_factory).
 
-Files sent with the request aren't rendered, so a file with [Jinja templates](#jinja-templates)
-fails the preview with `400`, and the step below stops on a `.yml.jinja` or `.yaml.jinja` file.
-Preview such a data model after it's deployed.
+## Views with access policies {#views-with-access-policies}
 
-This Bash step requires `curl` 7.76 and `jq` 1.6 or later. Set `CUBE_API_URL` to your tenant host
-without a trailing slash, `DEPLOYMENT_ID` to the production deployment, `CUBE_API_TOKEN` to a
-[Platform API key](/api-reference/authentication) with deployment `SchemaRead` access, and
-`MODEL_DIR` to the data model folder in your checkout. The example previews every view of the
-`default` data source; send the same selection in both previews. To preview a deployed data
-model with Jinja templates, the key also needs `SqlRunnerRead`. Set `MAX_POLLS` to scale the wait
-for your view count and warehouse start-up time (default: 60 attempts per preview, 10 seconds
-apart, plus request time).
+An admin can let Cube publish views that have access policies, governed by Unity Catalog grants
+instead. See [Views with access policies](/docs/integrations/databricks-metric-views/access-policies).
 
-```bash
-set -euo pipefail
-
-previews="$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/databricks-metric-view-previews"
-auth_header="Authorization: Bearer $CUBE_API_TOKEN"
-selection='{"dataSourceName": "default", "selectionMode": "all"}'
-MODEL_DIR=${MODEL_DIR%/}
-max_polls=${MAX_POLLS:-60}
-[[ "$max_polls" =~ ^[1-9][0-9]*$ ]] || { echo 'MAX_POLLS must be a positive integer.' >&2; exit 1; }
-results=$(mktemp -d)
-trap 'rm -rf "$results"' EXIT
-
-# Prints the completed result of the preview the request body on stdin starts.
-preview() {
-  local start status_url result_url status=''
-  start=$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 60 -X POST \
-    -H "$auth_header" -H 'Content-Type: application/json' --data-binary @- "$previews") ||
-    { echo "$start" >&2; return 1; }
-  status_url=$(jq -r '.statusUrl' <<<"$start")
-  result_url=$(jq -r '.resultUrl' <<<"$start")
-  for ((attempt=0; attempt<max_polls; attempt++)); do
-    status=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
-      --retry 3 --retry-delay 5 -H "$auth_header" "$CUBE_API_URL$status_url")
-    case "$(jq -r '.status' <<<"$status")" in
-      QUEUED|RUNNING) sleep 10 ;;
-      COMPLETED) jq -e '.resultAvailable' <<<"$status" >/dev/null && break; sleep 5 ;;
-      *) jq '{status, error}' <<<"$status" >&2; return 1 ;;
-    esac
-  done
-  if ! jq -e '.status == "COMPLETED" and .resultAvailable' <<<"$status" >/dev/null; then
-    echo "The preview didn't finish within $max_polls polls; raise MAX_POLLS." >&2
-    return 1
-  fi
-  curl --fail --silent --show-error --connect-timeout 10 --max-time 60 \
-    --retry 3 --retry-delay 5 -H "$auth_header" "$CUBE_API_URL$result_url"
-}
-
-jinja=$(find "$MODEL_DIR" -type f \( -name '*.yml.jinja' -o -name '*.yaml.jinja' \) -print -quit)
-[[ -z "$jinja" ]] || { echo "$jinja has Jinja templates; preview after deploying." >&2; exit 1; }
-
-# Previews write to files, not $(...), so set -e stops the step when a request fails.
-preview <<<"$selection" >"$results/deployed.json"
-find "$MODEL_DIR" -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 |
-  while IFS= read -r -d '' file; do
-    jq -n --arg path "${file#"$MODEL_DIR"/}" --rawfile content "$file" \
-      '{key: $path, value: $content}'
-  done |
-  jq -s --argjson selection "$selection" '$selection + {source: "files", files: from_entries}' |
-  preview >"$results/proposed.json"
-
-regressions=$(jq -n '
-  def members: [.withheldMembers[] | "\(.cube).\(.member)"];
-  input as $deployed | input as $proposed
-  | ($proposed.views | map({key: .cubeViewName, value: .}) | from_entries) as $after
-  | [$deployed.views[] | select(.eligibleForPublication) | . as $before
-      | $after[.cubeViewName] | select(. != null)
-      | if .eligibleForPublication | not then
-          {view: .cubeViewName, regression: "no longer converts",
-           issues: [.issues[] | select(.severity == "ERROR") | .message]}
-        elif (members - ($before | members)) != [] then
-          {view: .cubeViewName, regression: "newly withheld",
-           members: (members - ($before | members))}
-        else empty end]' "$results/deployed.json" "$results/proposed.json")
-
-if [[ "$regressions" != '[]' ]]; then
-  jq . <<<"$regressions" >&2
-  exit 1
-fi
-```
-
-## What can be published
-
-The **Preview** result is the authority for your deployed model. This preview release supports
-YAML models, [Jinja-templated](#jinja-templates) ones included, `extends` between YAML cubes,
-one Databricks data source per published view, scalar dimensions, common aggregates and supported
-calculated measures, and many-to-one and one-to-one joins. A join condition that is not a plain
-column equality, such as an SCD2 date range, an expression like `CAST(...)` or `date_trunc(...)`,
-or a comparison with a literal, is published as written in the Metric View join's `on`. The target
-uses Databricks Metric View YAML 1.1.
-
-These categories reflect the current preview release. Capabilities may change between releases, so
-run a new **Preview** after a Cube upgrade.
-
-- **Supported** — a view with a clear root source and representable dimensions, measures,
-  and joins. Review the generated YAML, then test access and sync.
-- **Warning** — behavior-neutral metadata Databricks cannot represent, or a fan-out-unsafe measure
-  withheld as `CUBE_MEMBER_WITHHELD`. Review the exact difference before accepting publication;
-  for a withheld measure, publish it from a view rooted at its own cube.
-
-Preview **blocks** a view when it finds any of these conditions:
-
-- JavaScript or TypeScript models: use YAML.
-- A referenced cube that `extends` a cube outside the YAML model, such as a JavaScript cube:
-  extend a YAML cube instead, or flatten the inherited definitions.
-- A view that `extends` another view: define its cubes and members in the view itself.
-- A Cube access policy on the view or a referenced cube, including one a cube inherits through
-  `extends`: keep that governed view in Cube; the policy cannot be transferred to a Databricks
-  Metric View.
-- Mixed data sources or an ambiguous root dataset: use one data source and a clear root.
-- A two-part `schema.table` source without a default catalog: set `CUBEJS_DB_DATABRICKS_CATALOG`
-  for the selected Databricks data source, or the **Default catalog** of a publication target with
-  its own connection, and preview again.
-- Cyclic or one-to-many joins, or a join condition that reads a measure or a cube other than the
-  two it joins, including a `table.column` whose table is neither of them: simplify the join. For
-  `CUBE_VIEW_JOIN_NOT_REPRESENTABLE`, root the view at the many-side cube.
-- A cube `sql` that reads [context variables](/reference/data-modeling/context-variables), such
-  as `{FILTER_PARAMS…}`, `{SECURITY_CONTEXT…}`, or `{COMPILE_CONTEXT…}` (`CUBE_CONTEXT_IN_SQL`):
-  only Cube can fill them in, so remove them from the cube's `sql` or keep that view in Cube.
-- Unsupported expressions or types, or multi-stage, window, or ranking calculations: simplify
-  the model or keep that view in Cube.
-
-An unsafe joined measure can be **withheld while the rest of its view is published**. That view
-may show **Created**, **Updated**, or **Unchanged**, and the run may show **Completed**, even
-though some measures are missing in Databricks. Check **Measures not published** in Preview and
-beside each view in run history before treating a run as complete. There is no opt-in gate for
-incomplete publication yet.
-
-### Jinja templates
-
-Preview and sync render [Jinja-templated](/docs/data-modeling/dynamic/jinja) YAML
-files (`.yml`, `.yaml`, `.yml.jinja`, or `.yaml.jinja`) in the deployment, as Cube compiles
-them, before converting the views. A file that only defines macros is left out. Rendering
-requires all of these:
-
-- You have **Access SQL Runner** (`SqlRunnerRead`)
-  [access](/admin/users-and-permissions/custom-roles) to the deployment.
-- The deployment runs Cube v1.3.11 or later.
-- The request does not come from an embedded analytics session.
-
-Otherwise, a preview or sync of a data model with Jinja templates fails with `400`, and the message
-says what rendering needs.
-
-Templates render with the deployment's default context, so Jinja that branches on the security
-context or `COMPILE_CONTEXT` publishes only one variant. A braced `{COMPILE_CONTEXT…}` or other
-[context variable](#what-can-be-published) left in a cube's `sql` blocks the view.
-
-If a file fails to render, the preview or sync fails with `400` and names the file. A rendered file
-can be up to 2 MiB, the rendered data model up to 20 MiB, and rendering can take up to 2 minutes.
-
-For a few minutes after a build succeeds, the deployment's Cube runtime can still serve the
-previous build while it rolls out the new one. Until the rollout finishes, starting a preview or
-sync that renders templates fails with `409` and names both builds, so that a view is never
-converted from a mix of the two. Try again once the rollout finishes.
-
-## Ownership, failures, and rollback
-
-Cube records ownership after a confirmed write. It refuses a view whose destination already
-holds an object this publication target does not manage. Resolve the collision with the owner of the
-Databricks object, by [taking over the destination](#take-over-an-existing-metric-view), or with
-[Cube support](/admin/account-billing/support). Cube never deletes or overwrites an object it does
-not manage unless you take over that exact destination. Cube does not compare a Metric View it
-manages with its current definition in Databricks: a sync skips the view while its generated
-definition is unchanged and otherwise replaces it, edits made in Databricks included. A failed
-conversion, validation, or write leaves that view's previous Databricks definition in place.
-Other views in the same run may still publish.
-
-You can request cancellation of an active run. It prevents further writes but does not undo
-views already published. To roll back a bad definition, restore the desired Cube model and
-deploy it. Then preview and sync again or, with [Publish after each deployment](#publish-after-each-deployment)
-on, wait for that build's run to finish, then check that the card shows no
-[Databricks is behind](#databricks-behind-the-deployed-model) warning, and select **Publish now**
-if it does. Inspect run history and the Databricks target
-afterward.
-If publication is unavailable, contact [Cube support](/admin/account-billing/support) with
-the deployment, data source, run ID, and per-view issue codes. Do not send credentials or
-sensitive source data.
+## Manage published Metric Views
 
 ### Databricks behind the deployed model {#databricks-behind-the-deployed-model}
 
-Databricks serves the Metric Views of the last build that a **Completed** or **Partial** run
-published. When the deployment runs a newer build, the **Databricks Metric View sync** card shows
-**Databricks is behind the deployed model**. The warning names the commit Databricks was last
-published from and the commit the deployment runs. When both builds share a commit, as after a
-redeploy, it names their build numbers instead. Select **Publish now** in the warning to publish
-the deployed build; the warning clears once that run publishes it. A **Partial** run also
-clears the warning, but its **Blocked**, **Rejected by Databricks**, and **Write failed** views
-keep their earlier definitions, so check run history for them.
+When the deployment runs a newer build than Databricks serves, the card shows a warning with a
+**Publish now** button. See
+[Databricks behind the deployed model](/docs/integrations/databricks-metric-views/manage#databricks-behind-the-deployed-model).
 
-The warning doesn't show while publication is turned off, while a run is active, before the
-first run publishes, or when the last run to publish predates build tracking. In that last case,
-check run history to confirm a run published the deployed build. It can show briefly after a
-deployment with [Publish after each deployment](#publish-after-each-deployment) on, until that run
-starts.
+### Take over an existing Metric View {#take-over-an-existing-metric-view}
 
-Through the API, [reading the settings](/api-reference/databricks-metric-view-integration/get-databricks-metric-view-publication-settings)
-returns `deployedBuild`, the deployment's newest successful build, and `publishedBuild`, the build
-the newest **Completed** or **Partial** run converted. Each has a `buildJobId` and a `commit`.
-`deployedBuild` is `null` when the deployment has no successful build. `publishedBuild` is `null`
-until a run publishes, or when that run recorded no build, as a run from before these fields
-existed does. When run history can't be read, the response leaves out `publishedBuild`.
-Databricks is behind when both fields hold a build and their `buildJobId` values differ. The card
-doesn't show the warning when either field is `null` or missing, so automation can apply the same
-rule.
+To let Cube replace a Databricks object it doesn't manage, take over its destination. See
+[Take over an existing Metric View](/docs/integrations/databricks-metric-views/manage#take-over-an-existing-metric-view).
 
-### Take over an existing Metric View
+### Removed views {#removed-views}
 
-A sync labels a view **Blocked**, with one of these codes, when its destination already holds an
-object this publication target does not manage:
+Cube can keep or drop the Metric View of a view that leaves the scope. See
+[Removed views](/docs/integrations/databricks-metric-views/manage#removed-views).
 
-- `unmanaged-target`: an object no publication in your Cube account manages, such as a Metric View
-  made by hand, one your own pipeline writes to Databricks directly, or one a deleted
-  [publication target](#publish-to-staging-then-production) left.
-- `ownership-conflict`: another publication in your Cube account manages it: another
-  [publication target](#publish-to-staging-then-production) of this data source, or another
-  Databricks data source in this or another deployment.
+## Issue codes {#issue-codes}
 
-To hand that destination to this publication target, take it over, which needs the same
-`SchemaUpdate` access as any sync. The run replaces the object at that exact destination with the
-view's Metric View and records it as managed by this publication target. The object's current
-definition is lost. Later runs treat it like any other Metric View Cube manages. A publication
-target that managed it before stops managing it, and its next sync reports that view **Blocked**
-with `ownership-conflict`: remove the view from that target's scope or change where it publishes.
-There is no option to take over everything: each take-over names its destinations, and without one
-Cube overwrites nothing it does not manage.
+{/* The spans keep the issue-code anchors that links from before the page split still use. */}
+<span id="cube-view-not-found" />
+<span id="cube-view-invalid" />
+<span id="cube-model-invalid" />
+<span id="cube-duplicate-cube" />
+<span id="cube-duplicate-view" />
+<span id="cube-referenced-cube-not-found" />
+<span id="cube-extends-unsupported" />
+<span id="cube-access-policy-unsupported" />
+<span id="cube-access-policy-ignored" />
+<span id="cube-context-in-sql" />
+<span id="cube-multiple-data-sources" />
+<span id="cube-data-source-mismatch" />
+<span id="cube-source-unsupported" />
+<span id="cube-view-join-path-unsupported" />
+<span id="cube-view-join-not-representable" />
+<span id="cube-member-unsupported" />
+<span id="cube-member-sql-unsupported" />
+<span id="cube-member-name-conflict" />
+<span id="cube-member-not-public" />
+<span id="cube-primary-key-required" />
+<span id="cube-view-fully-withheld" />
+<span id="cube-member-withheld" />
+<span id="cube-presentation-metadata-ignored" />
+<span id="cube-execution-metadata-ignored" />
+<span id="cube-projected-dataset-unknown" />
+<span id="cube-view-projection-failed" />
+<span id="rejected-by-databricks" />
 
-- **In Console**: in the newest run in run history, select **Take over** next to the blocked view.
-  The **Take over this destination?** confirmation names the destination; select
-  **Take over destination**. This starts a sync with the saved settings that takes over only that
-  destination. The run lists it under **Take-over requested**, and the view shows **Updated** with
-  `taken-over`.
-- **Through the API**: [start a run](/api-reference/databricks-metric-view-integration/start-a-databricks-metric-view-publication-run)
-  with `takeOverTargets`, a list of destinations as `catalog.schema.name`, for example
-  `{"configurationVersion": 12, "takeOverTargets": ["main.metrics.orders"]}`. Each must be exactly
-  where a Cube view in the run's scope publishes, ignoring case; otherwise the start returns `400`
-  and no run starts.
-
-Databricks lets only a view's owner, or a principal with `MANAGE` on it, replace the view, and the
-principal that replaces it becomes its owner (see
-[`CREATE VIEW`](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-view)).
-Before taking over an object, give the identity Cube publishes with ownership of it or `MANAGE` on
-it; otherwise the view ends **Write failed** and the object keeps its definition. The replaced
-object may not keep its Databricks grants, so check afterward that its consumers can still query
-it.
-
-A take-over runs alone in your Cube account. Starting one returns `409` while a run of another data
-source or publication target is in flight, and starting such a run returns `409` while a take-over
-is in flight. A run that ended `CANCELLED` or `FAILED` in the last 10 minutes counts as in flight,
-because a write it sent may still land. A [deployment's run](#publish-after-each-deployment) retries
-a `409` for about 30 minutes. The [CI recipe](#trigger-publication-from-ci) retries for about 5
-minutes by default; if CI may start while a take-over runs, raise `MAX_START_ATTEMPTS`, for example
-to 90 (about 15 minutes).
-
-A failed take-over holds the run's drops, as a failed creation does (see
-[Removed views](#removed-views)). Cancelling a take-over does not stop a write already sent to
-Databricks. If that write lands, the new definition is live but Cube's record does not change: the
-destination stays unmanaged, or stays managed by the other publication target, which skips it
-while that view's model is unchanged and replaces it with its own definition once the model
-changes. Run the take-over again to record it.
-
-### Removed views
-
-A Metric View becomes obsolete when its view leaves the scope (you remove the view from the data
-model, rename it, deselect it, or edit the pattern so it no longer matches) or the view's target
-name changes (a target-name override or prefix change). By default an obsolete Metric View stays in
-Databricks, and run history labels it **Obsolete, kept**. To have syncs drop obsolete Metric Views,
-choose **Delete the Metric View Cube created** under **When a view leaves the scope**, or save
-`deletionPolicy: delete-managed` through the API. The next sync drops each one and labels it
-**Obsolete, deleted**. A dropped Metric View loses its Databricks grants; if its target comes back,
-the next sync creates it again without them.
-
-Cube drops a Metric View only when all of these hold:
-
-- Cube created it and still records it as its own, in the catalog and schema its publication
-  target publishes to now, in the same Unity Catalog metastore. After you change the target
-  catalog or schema, the Metric Views in the old location stay in Databricks and every sync
-  labels them **Obsolete, kept** without a `detail`, so CI still passes. Drop them in Databricks
-  yourself; run history keeps listing them.
-- It is obsolete: its Cube view left the scope, or the view now publishes to another target
-  name. A view still in scope whose conversion or write failed keeps its Metric View.
-- The object at that name is still a view, owned by the Databricks principal Cube publishes with.
-  Cube checks this just before it drops it. If you transfer ownership of Cube's Metric Views,
-  Cube no longer drops them: each sync labels such a Metric View **Obsolete, kept** with
-  `precondition-failed`. Drop it in Databricks yourself, and the next sync labels it
-  **Obsolete, deleted** and stops tracking it.
-
-A sync drops nothing, and labels each Metric View it would have dropped **Obsolete, kept** with the
-reason, when:
-
-- `no-views`: no view in the sync converted to a Metric View definition;
-- `create-failed`: Databricks rejected or failed the creation of a new view's Metric View, or a
-  [take-over](#take-over-an-existing-metric-view), so a renamed view would otherwise lose both
-  names;
-- `deletion-cap-exceeded`: it would drop more than 20 Metric Views. Remove views in batches of
-  at most 20 per sync. The hold repeats on every sync while more than 20 are obsolete, and
-  dropping them in Databricks yourself does not clear it. Restore views or revert the target-name
-  change until 20 or fewer are obsolete, or switch to **Keep its Metric View in Databricks**,
-  which keeps them all.
-
-A failed drop is labeled **Obsolete, kept** with its failure code, and the next sync tries again. A
-data model file that fails to load stops the sync before anything is written or dropped. Disabling
-publication, or Cube support deactivating the preview for your account, drops nothing. Dropping
-needs the same Databricks privileges on the target schema as replacing a view.
-
-### Move to another metastore
-
-After you point the data source, or a publication target's own connection, at a workspace on
-another Unity Catalog metastore, the next sync creates its Metric Views there, or labels a view
-**Blocked** with `unmanaged-target` when an object there already holds its name; if that object
-should belong to this publication target, [take it over](#take-over-an-existing-metric-view). The
-Metric Views in the old metastore stay, and syncs no longer list them: drop them in Databricks
-yourself.
+Each issue that blocks a view or warns about it has a code, such as `CUBE_VIEW_NOT_FOUND`. See
+[Fix a blocked view](/docs/integrations/databricks-metric-views/fix-a-blocked-view) for each code
+and its fix.

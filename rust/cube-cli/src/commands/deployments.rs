@@ -287,7 +287,7 @@ enum Cmd {
         /// Deployment id
         deployment: i64,
     },
-    /// Show the latest build status for a branch
+    /// Show the latest build status for a branch and the Cube version it runs
     BuildStatus {
         /// Deployment id
         deployment: i64,

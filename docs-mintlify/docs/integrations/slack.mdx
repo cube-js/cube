@@ -1,6 +1,6 @@
 ---
 title: Slack
-description: Connect Cube to Slack for notifications and AI-powered analytics chat.
+description: Connect Cube to Slack to post dashboards and automation results to channels and direct messages, and to let people ask the agent questions in Slack.
 ---
 
 <Note>
@@ -9,65 +9,120 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-Cube's Slack integration enables two capabilities:
+Connect your Slack workspace to Cube to do two things:
 
-- **[Notifications](#notifications)** — Deliver scheduled dashboard screenshots
-  to Slack channels.
-- **[Slack Agent](#slack-agent)** — Let your team ask data questions directly in
-  Slack and get AI-powered answers from the
-  [Analytics Chat][ref-analytics-chat] agent.
+- [Post to Slack](#notifications): send dashboards, alerts and automation
+  results to Slack channels and direct messages.
+- [Ask the agent in Slack](#slack-agent): people send the Cube app a direct
+  message and get answers from the agent, grounded in your data model.
 
-## Setup
+## Connect Slack {#setup}
 
-A workspace admin connects Slack from the **Settings → Integrations → Slack**
-page. The setup flow authorizes Cube to interact with your Slack workspace via
-OAuth.
+A Cube admin connects one Slack workspace to the Cube account:
 
-Once connected, the admin selects:
+1. Go to **Admin → Integrations**, and click **Connect** on the **Slack** card.
+2. Approve the Cube app in Slack.
+3. Under **Configuration**, pick the **Deployment** whose data the agent
+   queries in Slack, and the **Agent** that answers direct messages.
 
-- A **deployment** that the Slack integration will use.
-- An **agent** that will respond to questions in Slack.
+To change these later, click **Manage** on the **Slack** card.
 
-<Frame>
-  <img src="https://lgo0ecceic.ucarecd.net/adde089b-454b-4c7d-ad1b-0fbb930963ea/" />
-</Frame>
-
-## Notifications
-
-A [dashboard delivery or alert][ref-dashboard-deliveries] can post a dashboard
-screenshot to any number of Slack channels, alongside or instead of its emails.
-See [Slack channels][ref-slack-channels] for connecting your workspace and
-picking the channels.
-
-## Slack Agent
-
-The Slack Agent brings [Analytics Chat][ref-analytics-chat] into Slack.
-Anyone in your Slack workspace can send a direct message to the Cube app and
-get AI-powered answers grounded in your semantic layer — without leaving Slack.
-
-### How it works
-
-1. A user sends a direct message to the Cube Slack app.
-2. Cube matches the user by **email address** — the email in Slack must match
-   an existing Cube user.
-3. An [Analytics Chat][ref-analytics-chat] session is created, and the agent
-   responds in a **Slack thread**.
+{/* TODO: screenshot — Admin → Integrations page with the Slack card and its Connect button */}
 
 <Frame>
-  <img src="https://lgo0ecceic.ucarecd.net/bf19e3bf-98fd-4f6d-9db5-964696280cf3/" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/slack/slack-integration-configuration-light.png" alt="Slack integration page with the Connected workspace card and the Configuration panel, where you pick the deployment and the agent" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/slack/slack-integration-configuration-dark.png" alt="Slack integration page with the Connected workspace card and the Configuration panel, where you pick the deployment and the agent" />
 </Frame>
 
-Follow-up questions can be asked by replying in the same Slack thread, keeping
-the conversation contextual.
+### Share a Slack workspace with other Cube accounts
 
-### Customizing responses with rules
+Each account connects the workspace from its own **Admin → Integrations**
+page, with its own deployment and agent. Each account's automations, dashboard
+deliveries and alerts post to Slack as usual.
 
-The agent is aware when it's responding in Slack, so you can use [rules][ref-rules]
-to tailor its behavior on this surface. For example, to suppress charts in Slack
-unless the user explicitly asks for one, add an `always` rule:
+Only one Cube account answers direct messages to the Cube app in a Slack
+workspace, even when several accounts connect it. At first, it's the account
+that connected the workspace first. You can see on the **Connected workspace**
+card whether your account answers them. To move direct messages to your
+account, an admin clicks **Answer direct messages here** on the card.
 
-```markdown
-<!-- agents/rules/slack-no-charts.md -->
+{/* TODO: screenshot — Connected workspace card in a workspace another Cube account answers, with Answer direct messages here and the Connected menu open on Disconnect */}
+
+### Disconnect Slack
+
+To disconnect, an admin opens the **Connected** menu on the **Connected
+workspace** card, selects the **Disconnect** item that names your workspace,
+and clicks **Yes, disconnect**. Cube removes only your account's Slack
+settings:
+
+- If your account answered direct messages for a shared workspace, the
+  remaining account that connected it earliest takes over.
+- When the last account disconnects, the Cube app leaves the workspace.
+
+If someone removes the Cube app in Slack itself, every Cube account loses its
+connection to the workspace.
+
+## Post to Slack {#notifications}
+
+Once Slack is connected, these post through the Cube app:
+
+- The **Deliver a dashboard** and **Alert when a metric changes**
+  [automations](/docs/explore-analyze/automations/create) send the dashboard
+  to the Slack channels and people you pick. A person gets it as a direct
+  message.
+- An automation that runs your instructions can post to a Slack channel you
+  link with `@`.
+- A failing automation can notify Slack channels, and people by **Slack DM**.
+  See [Get notified when it fails](/docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails).
+- Existing [dashboard deliveries and alerts][ref-dashboard-deliveries] and
+  [scheduled tasks][ref-scheduled-tasks] keep posting to their saved channels.
+- Existing [report deliveries][ref-report-deliveries] post to their saved Slack
+  channel when they fail and when they work again.
+
+### Post to a private channel
+
+The Cube app joins a public channel on its own the first time it posts there.
+A private channel gets posts only while the app is a member, so invite it: type
+`/invite @Cube` in the channel.
+
+## Ask the agent in Slack {#slack-agent}
+
+Anyone in your Slack workspace whose Slack email belongs to a user in the Cube
+account that answers direct messages can ask the agent about your data (see
+[User matching](#user-matching)):
+
+1. Send a direct message to the Cube app.
+2. The agent answers in a thread on your message. When a chart helps, the
+   answer includes it as an image.
+3. Reply in the thread to ask a follow-up. The agent keeps the context of the
+   conversation.
+
+Click **View in Cube** on an answer to open the conversation in
+[Analytics Chat][ref-analytics-chat], where it's saved with your other chats.
+
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/slack/bf19e3bf.png" alt="Direct message to the Cube app asking for monthly orders as a pink bar chart, and the app's reply in a thread with a summary, a View in Cube button and the chart as an image" />
+</Frame>
+
+### User matching
+
+Cube finds the Cube user by the email in the Slack profile. The agent answers
+only when that email belongs to a user with at least the Viewer role in the
+Cube account that [answers direct messages](#share-a-slack-workspace-with-other-cube-accounts).
+Otherwise, the Cube app replies in the thread with the reason, for example
+that there's no Cube account for that email. To fix it, add the person to that
+Cube account with the email from their Slack profile, or give their user the
+Viewer role.
+
+The agent queries the data with the matched user's data access.
+
+### Customize answers in Slack
+
+The agent knows when it's answering in Slack, so the text of a
+[rule][ref-rules] can tell it how to answer there. For example, this `always`
+rule leaves charts out of Slack answers unless the user asks for one:
+
+```markdown agents/rules/slack-no-charts.md
 ---
 type: always
 ---
@@ -75,33 +130,17 @@ When responding in Slack, do not include charts in the response unless the user
 has explicitly asked for them.
 ```
 
-### User matching
+## Limitations
 
-Cube identifies Slack users by their email address. For the integration to work,
-a user with the **same email** must exist in both Cube and the connected Slack
-workspace. Every Slack user who wants to use the agent must have a Cube account
-(a Viewer role is sufficient). If no matching Cube user is found, the agent will
-not respond.
-
-### Limitations
-
-<Warning>
-
-Slack Agent is in active development. The following limitations apply:
-
-- **DMs only** — The Slack Agent currently works only in direct messages with
-  the Cube app. Channel mentions are not supported.
-- **One agent** — Only one agent can be active at a time. Admins can change the
-  selected agent in the Slack integration settings.
-- **One-way message sync** — Chats initiated from Slack are visible in the Cube
-  UI, and you can post messages from the Cube UI, but those messages will not
-  appear in the corresponding Slack thread.
-- **Email matching required** — Users must have the same email address in both
-  Cube and Slack.
-
-</Warning>
+- The agent answers only direct messages to the Cube app. Mentioning the app
+  in a channel gets no answer.
+- All direct messages in a Slack workspace go to one agent, so you can't route
+  different people to different agents.
+- Messages you send in Cube to a chat started in Slack don't appear in the
+  Slack thread.
 
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
 [ref-dashboard-deliveries]: /docs/explore-analyze/dashboard-deliveries
-[ref-slack-channels]: /docs/explore-analyze/dashboard-deliveries#slack-notifications
+[ref-report-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-scheduled-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-rules]: /admin/ai/rules

@@ -1,34 +1,66 @@
 ---
 title: Tooltips
-description: Control which fields appear when a user hovers over a chart mark.
+description: Choose which fields a chart shows when you hover over a bar, a point, a slice or a region.
 ---
 
-Tooltips appear when a user hovers over a data point in a chart. By default, Cube automatically populates the tooltip with all fields mapped to chart channels. You can customize which fields are shown and in what order.
+A tooltip shows the values behind the mark under the cursor, so readers can check a number
+without a data label or a trip to the results table. You choose which fields it lists. Bar, line,
+area, scatter, pie, funnel, heatmap, boxplot, map and sankey charts have tooltips.
 
-{/* TODO screenshot: tooltip displayed on a bar chart showing multiple fields (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/tooltips/bar-tooltip-light.png"
+    alt="Tooltip on a stacked bar showing the month, the count and the status"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/tooltips/bar-tooltip-dark.png"
+    alt="Tooltip on a stacked bar showing the month, the count and the status"
+  />
+</Frame>
 
-## Default behavior
+On a stacked bar, the tooltip shows the segment under the cursor: the value of that series at that
+point, not the total of the stack. To show the totals, turn on
+[data labels](/docs/explore-analyze/charts/configuration/data-labels), which label each bar with
+its whole value.
 
-When a chart is first created, all fields assigned to the chart (X, Y, color, size) are included in the tooltip automatically. The tooltip is enabled by default on all Vega-based chart types (bar, line, area, scatter, heatmap, boxplot), on map charts, and on sankey charts.
+## Choose the fields
 
-[Sankey](/docs/explore-analyze/charts/chart-types/sankey) is the exception to the first rule: it seeds the tooltip with every column *except* the source, target and value it already draws.
+On the **Fields** tab of the chart settings, click the **Tooltips** row (**Tooltip fields** on a
+sankey chart) to open the list of the query's fields. Check a field to add it to the tooltip, or
+uncheck it to remove it. The row then shows how many fields the tooltip lists: **All fields**, a
+count such as **2 fields**, or **None**.
 
-## Configuring tooltip fields
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/tooltips/tooltips-picker-light.png"
+    alt="Tooltips menu in the Fields tab with checkboxes for Created at (Month), Status and Count"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/charts/configuration/tooltips/tooltips-picker-dark.png"
+    alt="Tooltips menu in the Fields tab with checkboxes for Created at (Month), Status and Count"
+  />
+</Frame>
 
-Open the **Fields** tab of the chart configuration panel. The **Tooltip** section shows the list of fields currently included in the tooltip.
+A new chart starts with every field it draws checked. Three chart types start differently:
 
-| Action | How |
-|---|---|
-| **Add a field** | Drag a field from **Available fields** into the Tooltip slot |
-| **Remove a field** | Click the **×** on a field token in the Tooltip list |
-| **Reorder fields** | Drag field tokens within the Tooltip list |
+- A [pie chart](/docs/explore-analyze/charts/chart-types/pie) checks every field of the query,
+  including measures the pie doesn't draw.
+- A [funnel chart](/docs/explore-analyze/charts/chart-types/funnel) lists only the stage and the
+  value, and checks both.
+- A [sankey chart](/docs/explore-analyze/charts/chart-types/sankey) checks every field except the
+  source, target and value it already draws.
 
-{/* TODO screenshot: Tooltip section in the Fields tab with field list (hidden — replace this comment with <Frame><img src="..." /></Frame> when image is ready) */}
+## Turn tooltips off
 
-## Disabling tooltips
+Uncheck every field in the list. Hovering the chart then shows no tooltip.
 
-To turn off tooltips entirely, remove all fields from the Tooltip slot. When the Tooltip slot is empty, no tooltip is shown on hover.
+A [funnel chart](/docs/explore-analyze/charts/chart-types/funnel#data-labels) with no fields
+checked still shows the conversion percentages turned on under **Data labels**. To hide its
+tooltip, also turn off **First** and **Prev**, which removes the percentages from the chart too.
 
-## Tooltip behavior on stacked charts
-
-On stacked bar charts, the tooltip is scoped to the individual stack segment under the cursor — it shows the value for that specific series at that X position, not the total stack value. To display the stack total, use [data labels](/docs/explore-analyze/charts/configuration/data-labels) with the **Simple totals** option.
+A sankey chart always has tooltips. With no fields checked, hovering a ribbon shows its source,
+target and value, and hovering a node always shows its name and value.

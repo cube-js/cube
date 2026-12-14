@@ -638,6 +638,7 @@ mod tests {
                 method: reqwest::Method::GET,
                 path: "/api/v1/deployments/7/evaluations/150".to_string(),
                 detail: detail.to_string(),
+                credential_rejected: false,
             })
         };
 

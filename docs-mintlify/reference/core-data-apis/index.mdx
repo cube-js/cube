@@ -1,82 +1,94 @@
 ---
 title: Core Data APIs
 sidebarTitle: Overview
-description: "Query the Cube semantic layer using SQL, DAX, REST (JSON), or GraphQL protocols depending on your application needs."
+description: "Choose the Core Data API for your tool or application, and see which tools show each data modeling feature and which authentication methods each API supports."
 ---
 
- Core Data APIs
+Core Data APIs let applications and tools query the Cube semantic layer over SQL, MDX,
+REST (JSON), or GraphQL.
 
-Core Data APIs enable you to query and retrieve data from your Cube semantic layer using various protocols and formats, including SQL, DAX, REST (JSON), and GraphQL.
+## Choose an API
 
-## Choosing the Right API
+* To connect Microsoft Excel, use [Cube for Excel][ref-cube-cloud-for-excel]. For the
+  native PivotTable in Excel on Windows, use the [MDX API][ref-mdx-api].
 
-* To connect to [Microsoft Excel][ref-excel], use [Cube for Excel][ref-cube-cloud-for-excel]
+* To connect Google Sheets, use [Cube for Sheets][ref-cube-cloud-for-sheets].
 
-* To connect to [Google Sheets][ref-sheets], use [Cube for Sheets][ref-cube-cloud-for-sheets]
+* To connect AI assistants, use the [Model Context Protocol (MCP) server][ref-mcp-server].
 
-* To connect to AI assistants, use the [Model Context Protocol (MCP) server][ref-mcp-server]
+* For internal or self-serve [business intelligence][cube-issbi], connect through the
+  [SQL API][ref-sql-api].
 
-* For internal or self-serve [business intelligence][cube-issbi], connect via the [SQL API][ref-sql-api]
+* For [embedded analytics][cube-ea] and [real-time analytics][cube-rta], use the
+  [REST (JSON) API][ref-rest-api] or the [GraphQL API][ref-graphql-api]. With the
+  REST (JSON) API, use the [JavaScript SDK][ref-js-sdk] in your front-end code.
 
-* For [embedded analytics][cube-ea] and [real-time analytics][cube-rta], use [REST (JSON) API][ref-rest-api] or [GraphQL API][ref-graphql-api]. When using the REST (JSON) API, the [JavaScript SDK][ref-js-sdk] can simplify integration with your front-end code
+All Core Data APIs share the same [querying concepts][ref-queries]. They all apply your
+data model's access policies, using the security context of each request.
 
-All Core Data APIs share common [querying concepts][ref-queries] and support authentication, security contexts, and access policies defined in your semantic layer.
+<Info>
 
-<Note>
+For Python, there's an unofficial, community-maintained [client
+library](https://github.com/mharrisb1/cube-http-client) for the REST (JSON) API. See
+this [GitHub issue](https://github.com/cube-js/cube/issues/1744#issuecomment-2291680777)
+for details.
 
-See this [GitHub issue](https://github.com/cube-js/cube/issues/1744#issuecomment-2291680777)
-for an unofficial, community-maintained [client library for Python](https://github.com/mharrisb1/cube-http-client).
-
-</Note>
+</Info>
 
 ## Data modeling
 
-Support for data modeling features differ across APIs, integrations, and [visualization
-tools][ref-viz-tools]. Some of the features with partial support are listed below:
+Some data modeling features show only in some tools:
 
-| Feature | ✅ Supported in |
+| Feature | Supported in |
 | --- | --- |
-| [Hierarchies][ref-hierarchies] | [Cube for Excel][ref-cube-cloud-for-excel]<br/>[Cube for Sheets][ref-cube-cloud-for-sheets]<br/><br/>Also, supported in [Playground][ref-playground] |
-| Flat [folders][ref-folders] | [Cube for Excel][ref-cube-cloud-for-excel]<br/>[Cube for Sheets][ref-cube-cloud-for-sheets]<br/><br/>Also, supported in [Playground][ref-playground] |
-| [Custom time formats][ref-custom-time-formats] | [Playground][ref-playground] and [Workbooks][ref-workbooks] |
+| [Hierarchies][ref-hierarchies] | [MDX API][ref-mdx-api]<br/>[Cube for Excel][ref-cube-cloud-for-excel]<br/>[Cube for Sheets][ref-cube-cloud-for-sheets]<br/>[Workbooks][ref-workbooks]<br/>[Explore][ref-explore]<br/>[Playground][ref-playground] (Cube Core) |
+| Flat [folders][ref-folders] | [MDX API][ref-mdx-api]<br/>[Cube for Excel][ref-cube-cloud-for-excel]<br/>[Cube for Sheets][ref-cube-cloud-for-sheets]<br/>[Workbooks][ref-workbooks]<br/>[Explore][ref-explore]<br/>[Playground][ref-playground] (Cube Core) |
+| [Nested folders][ref-nested-folders] | [MDX API][ref-mdx-api]<br/>[Workbooks][ref-workbooks]<br/>[Explore][ref-explore] |
+| [Custom time formats][ref-custom-time-formats] | [Workbooks][ref-workbooks]<br/>[Playground][ref-playground] (Cube Core) |
 
-## Personal Core Data API Token
+For tools that show only flat folders, Cube flattens nested folders. By default, it
+merges their members into the top-level folder; see [Nesting][ref-nested-folders].
 
-Cube users can generate a personal token to authenticate SQL API and
-[REST (JSON) API][ref-rest-api] connections from external tools like BI
-dashboards, notebooks, and SQL clients. Navigate to **Preferences → Personal
-Core Data API token** and click **Generate token**.
+## Personal Core Data API token
 
-The token authenticates as that user, so all [groups][ref-groups],
-[user attributes][ref-user-attributes], and [data access policies][ref-dap]
-are applied to queries made with this token. The page also provides connection
-instructions for your deployment: host, port, and database name for the SQL
-API, and a sample `curl` request using the token as a bearer token for the
-REST (JSON) API:
+A personal Core Data API token connects an external tool, such as a BI tool, a
+notebook, a SQL client, or Excel, to the [SQL API][ref-sql-api], the [REST (JSON)
+API][ref-rest-api], or the [MDX API][ref-auth-mdx] as you. Queries made with the token
+apply your [groups][ref-groups], [user attributes][ref-user-attributes], and [data
+access policies][ref-dap]. Use one for tools that can't get a token from your
+identity provider.
 
-```bash
-curl <deployment-url>/cubejs-api/v1/meta \
-  -H "Authorization: Bearer YOUR-CORE-DATA-API-TOKEN"
-```
+You generate, regenerate and revoke your token on the
+[**Preferences**](/docs/preferences#get-a-personal-core-data-api-token) page. The
+page also shows each deployment's connection details. Pass the token this way:
 
-Personal tokens are not JSON Web Tokens and are validated by the platform before
-the deployment's own [JWT verification][ref-auth-jwt] runs. They keep working
-when the deployment verifies JWTs with a [JWKS][ref-jwks] or a custom
-[`check_auth`][ref-config-check-auth], so tools that can't obtain a token from
-your identity provider can still connect.
+* **SQL API:** sign in with your Cube email as the user name and the token as the
+  password.
+* **REST (JSON) API:** send the token as a bearer token:
+
+  ```bash
+  curl <deployment-url>/cubejs-api/v1/meta \
+    -H "Authorization: Bearer YOUR-CORE-DATA-API-TOKEN"
+  ```
+
+* **MDX API:** in Excel, sign in with your Cube email as the user name and the token
+  as the password, the same as for the SQL API.
+
+Personal tokens aren't JSON Web Tokens, and Cube checks them before the deployment's
+own [JWT verification][ref-auth-jwt] runs. So they work even when the deployment
+verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-check-auth].
 
 ## Authentication methods
 
-Support for authentication methods differ across APIs, integrations, and [visualization
-tools][ref-viz-tools]:
-
-| Method | ✅ Supported in |
+| Method | Supported in |
 | --- | --- |
-| [User name and password][ref-auth-user-pass] | [MDX API][ref-mdx-api]<br/>[SQL API][ref-sql-api] |
-| Kerberos and NTLM | [MDX API][ref-mdx-api] |
-| [Identity provider][ref-auth-idp] | [Cube for Excel][ref-cube-cloud-for-excel]<br/>[Cube for Sheets][ref-cube-cloud-for-sheets] |
+| User name and password | [MDX API][ref-auth-mdx]<br/>[DAX API][ref-auth-dax]<br/>[SQL API][ref-auth-sql] |
+| Kerberos | [MDX API][ref-auth-mdx]<br/>[DAX API][ref-auth-dax] |
+| NTLM, for Power BI | [DAX API][ref-auth-dax] |
+| Personal connection URL (preview), for Power BI Desktop | [DAX API][ref-personal-urls] |
+| Cube account sign-in | [Cube for Excel][ref-auth-excel]<br/>[Cube for Sheets][ref-auth-sheets] |
 | [JSON Web Token][ref-auth-jwt] | [REST (JSON) API][ref-rest-api]<br/>[GraphQL API][ref-graphql-api] |
-| [Personal Core Data API Token](#personal-core-data-api-token) | [SQL API][ref-sql-api]<br/>[REST (JSON) API][ref-rest-api] |
+| [Personal Core Data API token](#personal-core-data-api-token) | [MDX API][ref-auth-mdx]<br/>[SQL API][ref-sql-api]<br/>[REST (JSON) API][ref-rest-api] |
 
 [cube-issbi]: https://cube.dev/use-cases/semantic-layer
 [cube-ea]: https://cube.dev/use-cases/embedded-analytics
@@ -90,17 +102,20 @@ tools][ref-viz-tools]:
 [ref-cube-cloud-for-excel]: /docs/integrations/microsoft-excel
 [ref-cube-cloud-for-sheets]: /docs/integrations/google-sheets
 [ref-mcp-server]: /docs/integrations/mcp-server
-[ref-viz-tools]: /admin/connect-to-data/visualization-tools
 [ref-hierarchies]: /reference/data-modeling/hierarchies
 [ref-folders]: /reference/data-modeling/view#folders
-[ref-excel]: /admin/connect-to-data/visualization-tools/excel
-[ref-sheets]: /admin/connect-to-data/visualization-tools/google-sheets
-[ref-auth-user-pass]: /embedding/authentication/jwt
-[ref-auth-idp]: /embedding/authentication/jwt
+[ref-nested-folders]: /reference/data-modeling/view#nesting
+[ref-auth-mdx]: /reference/core-data-apis/mdx-api#authentication-and-authorization
+[ref-auth-dax]: /reference/core-data-apis/dax-api#authentication
+[ref-personal-urls]: /reference/core-data-apis/dax-api#personal-connection-urls
+[ref-auth-sql]: /reference/core-data-apis/sql-api/security
+[ref-auth-excel]: /docs/integrations/microsoft-excel#authentication
+[ref-auth-sheets]: /docs/integrations/google-sheets#authentication
 [ref-auth-jwt]: /embedding/authentication/jwt
 [ref-playground]: /docs/explore-analyze/playground
 [ref-custom-time-formats]: /reference/data-modeling/dimensions#format
 [ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-explore]: /docs/explore-analyze/explore
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-dap]: /docs/data-modeling/data-access-policies

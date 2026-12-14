@@ -8,6 +8,7 @@ import {
   ServerCoreInitializedOptions
 } from '../../src';
 import { OptsHandler } from '../../src/core/OptsHandler';
+import { RefreshScheduler } from '../../src/core/RefreshScheduler';
 import { DatabaseType } from '../../src/core/types';
 import { CompilerApi } from '../../src/core/CompilerApi';
 import { OrchestratorApiOptions } from '../../src/core/OrchestratorApi';
@@ -1008,6 +1009,31 @@ describe('index.test', () => {
     await cubejsServerCore.shutdown();
 
     jest.restoreAllMocks();
+  });
+
+  test('Scheduled refresh passes share one RefreshScheduler', async () => {
+    const schedulers: RefreshScheduler[] = [];
+    jest.spyOn(RefreshScheduler.prototype, 'runScheduledRefresh').mockImplementation(async function (this: RefreshScheduler) {
+      schedulers.push(this);
+      return { finished: true };
+    });
+
+    const cubejsServerCore = new CubejsServerCoreOpen({
+      driverFactory: () => (<any>{ type: 'mysql' }),
+      apiSecret: 'secret',
+    });
+    try {
+      await cubejsServerCore.runScheduledRefresh(null);
+      await cubejsServerCore.runScheduledRefresh(null);
+
+      expect(schedulers).toHaveLength(2);
+      expect(schedulers[1]).toBe(schedulers[0]);
+      expect(cubejsServerCore.getRefreshScheduler()).toBe(schedulers[0]);
+    } finally {
+      await cubejsServerCore.beforeShutdown();
+      await cubejsServerCore.shutdown();
+      jest.restoreAllMocks();
+    }
   });
 
   test('scheduledRefreshTimeZones option', async () => {

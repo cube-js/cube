@@ -1,0 +1,301 @@
+---
+title: Connect AI clients
+description: Add Cube to Claude, ChatGPT, Codex, Cursor, Visual Studio Code, Windsurf, Zed, Microsoft 365 Copilot or another MCP client, and sign in with your Cube account.
+---
+
+You add Cube to your AI client once and sign in with your Cube account. After that, you
+can ask the client data questions, have it build dashboards or edit the data model, with
+your permissions in Cube.
+
+Claude, ChatGPT and Codex can install Cube from their directories with no URL to enter.
+These entries use the single endpoint. If your admin hands out a region-specific
+endpoint, use the client's custom setup instead.
+Every other client needs the MCP server's [endpoint][ref-endpoints]: the single endpoint,
+`https://cubecloud.dev/mcp`, or a region-specific one. Admins copy it on
+**Admin → MCP server**, which also has setup instructions for each client under
+**AI clients**. If you can't open that page, ask an admin for the endpoint.
+
+When you sign in, you choose the Cube account to connect if you belong to more than one.
+The client then works on your account's [default deployment][ref-deployment-access], and
+it can [target another deployment or agent][ref-select] on each request.
+
+## Connect to Claude
+
+Cube is in the [Claude Connectors Directory](https://claude.ai/customize/connectors).
+You connect it once and use it in Claude on the web, on desktop and in Claude Code.
+
+1. In Claude on the web or desktop, open **Customize → Connectors**.
+2. Click **+**, choose **Browse connectors** and search for **Cube**.
+3. Select Cube, click **Connect** and complete the Cube sign-in.
+
+On Claude Team and Enterprise plans, an owner may need to enable Cube first under
+**Admin settings → Connectors**.
+
+To use Cube in a chat, enable the Cube connector in the tools menu and ask a data
+question. In Claude Code, run `/mcp` to check that the connector is there, and sign in if
+Claude Code asks. You can also install the
+[Cube plugin](/docs/integrations/agent-skills#claude-code), which bundles this server with
+Cube agent skills.
+
+### Custom connector {#claude-custom-connector}
+
+To connect Claude to a region-specific endpoint or your own console domain, add Cube as a
+custom connector:
+
+1. In **Customize → Connectors**, click **+** and choose **Add custom connector**.
+2. Name it **Cube** and enter the endpoint as the URL.
+3. Click **Add**, then **Connect**, and complete the Cube sign-in.
+
+On Claude Team and Enterprise plans, only an owner can add a custom connector, under
+**Admin settings → Connectors**. Members can then connect to it.
+
+In Claude Code, add the endpoint with the CLI, then run `/mcp` to sign in:
+
+```bash
+claude mcp add --transport http cube-mcp-server <mcp-endpoint>
+```
+
+<Frame>
+  <img src="https://static.cube.dev/docs/integrations/mcp-server/68c3e7e2.png" alt="Claude Code /mcp screen listing cube-mcp-server as connected" />
+</Frame>
+
+## Connect to ChatGPT
+
+Cube is in ChatGPT's plugin directory. The Cube plugin there connects ChatGPT to the MCP
+server on the single endpoint. It's a different package from the Cube plugin for Claude
+Code, which bundles [Cube agent skills](/docs/integrations/agent-skills).
+
+1. In ChatGPT, open **Customize → Plugins**.
+2. In **Search plugins**, enter **Cube**. More than one plugin is named Cube: pick the
+   one described as "Query governed business data".
+3. Click **+** to install it, then complete the Cube sign-in.
+
+On ChatGPT Business and Enterprise plans, a workspace admin may need to enable the Cube plugin
+first.
+
+### Custom app {#chatgpt-custom-app}
+
+To connect ChatGPT to a region-specific endpoint or your own console domain, create a
+custom app in Developer mode:
+
+1. In **Settings → Apps → Advanced settings**, turn on **Developer mode**.
+2. Click **Create app**, name it **Cube** and enter the endpoint as the MCP server URL.
+3. Choose **OAuth** for authentication, create the app and complete the Cube sign-in.
+
+On ChatGPT Business and Enterprise plans, a workspace admin may need to enable Developer mode or
+create the app for the workspace.
+
+## Connect to Codex
+
+Cube is in Codex's plugin directory too. The Cube plugin there connects Codex to the MCP
+server on the single endpoint.
+
+1. In Codex, open **Customize → Plugins**.
+2. In **Search plugins**, enter **Cube**. More than one plugin is named Cube: pick the
+   one described as "Query governed business data".
+3. Click **+** to install it, then complete the Cube sign-in.
+
+### Custom MCP server {#codex-custom-connector}
+
+To connect Codex to a region-specific endpoint or your own console domain, add the
+endpoint as an MCP server. The IDE extension and the CLI share this configuration, so you
+set it up once for both.
+
+Codex needs `rmcp_client` for remote MCP servers such as Cube's. Unless it's already on,
+turn it on in `~/.codex/config.toml`:
+
+```toml
+[features]
+rmcp_client = true
+```
+
+Then add the server with the CLI. The command asks you to sign in to Cube:
+
+```bash
+codex mcp add cube-mcp-server --url <mcp-endpoint>
+```
+
+To set it up by hand instead, add this to `~/.codex/config.toml`, then run
+`codex mcp login cube-mcp-server` to sign in:
+
+```toml
+[features]
+rmcp_client = true
+
+[mcp_servers."cube-mcp-server"]
+url = "<mcp-endpoint>"
+```
+
+## Connect to Cursor, Visual Studio Code, Windsurf or Zed {#connect-to-cursor}
+
+These editors connect through the [`mcp-remote`](https://www.npmjs.com/package/mcp-remote)
+package, which `npx` runs for you, so Node.js must be installed. The first time the editor
+starts the server, a browser window opens for the Cube sign-in. In each configuration
+below, replace `<mcp-endpoint>` with the endpoint.
+
+<Tabs>
+  <Tab title="Cursor">
+    In Cursor settings, open the MCP settings, add a new global MCP server, and add this
+    configuration:
+
+    ```json
+    {
+      "mcpServers": {
+        "cube-mcp-server": {
+          "command": "npx",
+          "args": ["-y", "mcp-remote", "<mcp-endpoint>", "--transport", "http"]
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Visual Studio Code">
+    1. Open the Command Palette and run **MCP: Add Server**.
+    2. Select **Command (stdio)**, enter this command and press Enter:
+
+       ```bash
+       npx -y mcp-remote <mcp-endpoint> --transport http
+       ```
+
+    3. Name the server **Cube MCP** and press Enter.
+    4. Run **MCP: List Servers**, select **Cube MCP** and click **Start Server**.
+  </Tab>
+  <Tab title="Windsurf">
+    In Windsurf settings, go to **Cascade → MCP servers**, select
+    **Add Server → Add custom server**, and add this configuration:
+
+    ```json
+    {
+      "mcpServers": {
+        "cube-mcp-server": {
+          "command": "npx",
+          "args": ["-y", "mcp-remote", "<mcp-endpoint>", "--transport", "http"]
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Zed">
+    Open Zed settings and add this configuration:
+
+    ```json
+    {
+      "context_servers": {
+        "cube-mcp-server": {
+          "command": {
+            "path": "npx",
+            "args": ["-y", "mcp-remote", "<mcp-endpoint>", "--transport", "http"],
+            "env": {}
+          },
+          "settings": {}
+        }
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Connect to Microsoft 365 Copilot
+
+<Warning>
+
+Microsoft 365 Copilot setup is currently in preview. Reach out to the
+[Cube support team](/admin/account-billing/support) to activate it for your account.
+
+</Warning>
+
+Microsoft 365 Copilot needs an OAuth client registration in the Teams developer portal
+before users can connect. An admin gets its details from **Admin → MCP server**, under
+**Microsoft 365 Copilot setup**.
+
+1. On the MCP server page, choose the endpoint for Copilot: turn
+   [**Use the centralized endpoint**](/docs/integrations/mcp-server#open-the-mcp-server-page)
+   on for the single endpoint, or off for the region-specific endpoint. Without the switch,
+   **MCP endpoint** shows the region-specific endpoint. Then click
+   **Get OAuth client details**. The values that appear belong to the endpoint that
+   **MCP endpoint** shows.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/mcp-server/copilot-setup-light.png" alt="Microsoft 365 Copilot setup card after Get OAuth client details, with the MCP endpoint, Client ID, masked Client secret, Authorization URL and Token URL" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/mcp-server/copilot-setup-dark.png" alt="Microsoft 365 Copilot setup card after Get OAuth client details, with the MCP endpoint, Client ID, masked Client secret, Authorization URL and Token URL" />
+   </Frame>
+
+2. In the [Teams developer portal](https://dev.teams.microsoft.com/), open
+   **Tools → OAuth client registration** and create a registration with these values:
+
+   | Cube | Teams OAuth client registration |
+   | --- | --- |
+   | **Client ID**, **Client secret**, **Scope** | Fields with the same names |
+   | **Authorization URL** | Authorization endpoint |
+   | **Token URL** | Token endpoint |
+   | **Refresh URL** | Refresh endpoint |
+   | **MCP endpoint** | Base URL |
+
+   Set **Restrict usage by app** to **Any Teams app** and leave PKCE enabled.
+   [Microsoft warns](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/plugin-authentication-oauth#use-the-teams-developer-portal)
+   that binding an MCP registration to an existing Teams app ID makes Copilot tool calls
+   return `404`. For **Restrict usage by org**, choose **My organization only** for one
+   Microsoft 365 organization, or **Any Microsoft 365 organization** to use it across
+   organizations.
+3. Save the registration. In your Microsoft 365 Copilot plugin manifest, set the MCP
+   server `url` to the **MCP endpoint** you entered as **Base URL**, use `OAuthPluginVault`
+   as the runtime authentication type, and set `reference_id` to the OAuth client
+   registration ID from the portal. Follow
+   [Microsoft's OAuth setup guide](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/plugin-authentication-oauth)
+   for the rest of the plugin configuration.
+
+Cube allows the Teams callback, `https://teams.microsoft.com/api/platform/v1.0/oAuthRedirect`,
+for this client. The client secret is shared by every Cube account and can't be rotated
+for one account. Access is still granted per user: each user signs in to Cube to
+authorize Copilot. If your deployments are served by
+[more than one endpoint][ref-regions], each endpoint needs its own registration. The
+region-specific endpoint the page shows is the one that serves your
+[default deployment](/docs/integrations/mcp-server#2-configure-deployment-access). To get
+the details for another endpoint, set **Default deployment** to a deployment it serves,
+turn the switch off, and click **Get OAuth client details** again. Then set
+**Default deployment** back, since it decides where every MCP client lands.
+
+## Connect to other MCP clients
+
+Any MCP client that supports remote servers with OAuth can connect to Cube:
+
+1. In your client, add a server with the MCP endpoint.
+2. The client discovers Cube's OAuth configuration and asks you to sign in.
+3. Complete the sign-in to give the client access to Cube.
+
+Cube uses the OAuth authorization code flow with PKCE and the `mcp-agent-access` scope.
+Clients that discover OAuth on their own use the public client ID `cube-mcp-client`. A
+backend app with no browser can [authenticate with an API key][ref-api-keys] instead.
+
+A hosted AI tool that signs in from its own domain needs its callback URL on the
+[OAuth redirect URIs][ref-redirect-uris] list first. An admin, or a user whose role has
+**Manage MCP server and connectors**, adds it there.
+
+## Connect to more than one endpoint
+
+If your deployments are [served by more than one endpoint][ref-regions], add one connector
+per endpoint through your client's custom setup: Claude's custom connector, ChatGPT's
+custom app, or the configuration for Codex, Cursor or another client. The Cube directory
+connector and plugins use the single endpoint only. Give each connector its own name, such
+as **Cube** and **Cube EU**, instead of the names in the steps above.
+
+## Troubleshooting
+
+### Sign-in fails with "Invalid redirect_uri"
+
+Cube doesn't allow the callback URL your client signs in from. Ask an admin, or a user
+whose role has **Manage MCP server and connectors**, to add it under
+[OAuth redirect URIs][ref-redirect-uris].
+
+### A deployment "is served by the Cube MCP endpoint …, which this session cannot reach"
+
+The deployment is served by another endpoint than the one this connector signed in on.
+[Add a connector](#connect-to-more-than-one-endpoint) for the endpoint the message names.
+If the connector already uses that endpoint, reconnect it so it signs in there again.
+
+[ref-endpoints]: /docs/integrations/mcp-server#endpoints
+[ref-regions]: /docs/integrations/mcp-server#deployments-in-more-than-one-region
+[ref-deployment-access]: /docs/integrations/mcp-server#2-configure-deployment-access
+[ref-redirect-uris]: /docs/integrations/mcp-server#allow-other-oauth-clients
+[ref-select]: /docs/integrations/mcp-server/tools#select-a-deployment-and-agent
+[ref-api-keys]: /docs/integrations/mcp-server/api-keys

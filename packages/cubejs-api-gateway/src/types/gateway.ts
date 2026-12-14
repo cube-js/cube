@@ -68,7 +68,7 @@ interface ApiGatewayOptions {
   requestLoggerMiddleware?: RequestLoggerMiddlewareFn;
   queryRewrite?: QueryRewriteFn;
   subscriptionStore?: any;
-  /** Resolved by server-core from CreateOptions.devServer; defaults to CUBEJS_DEV_MODE */
+  /** Passed through resolveDevMode, so an explicit CUBEJS_DEV_MODE=false overrides true */
   devServer?: boolean;
   enforceSecurityChecks?: boolean;
   playgroundAuthSecret?: string;

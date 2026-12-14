@@ -1,10 +1,13 @@
 ---
 title: Introduction
-description: Cube is the agentic analytics platform for business intelligence and embedded analytics, built on an open-source semantic layer.
-hideTableOfContents: true
+description: Learn what Cube is and how its semantic layer works, find your way around the Cube app, and pick where to start.
 ---
 
-Cube is the agentic analytics platform built on a semantic layer. One product, two primary use cases: internal business intelligence and embedded analytics.
+Cube is an agentic analytics platform built on a semantic layer. Use it for
+internal business intelligence, where your teams explore data in workbooks,
+dashboards and [Analytics Chat](/docs/explore-analyze/analytics-chat), and for
+embedded analytics, where you ship the same surfaces, or the APIs under them,
+inside your own product.
 
 <iframe
   width="100%"
@@ -16,24 +19,197 @@ Cube is the agentic analytics platform built on a semantic layer. One product, t
   allowFullScreen
 />
 
-For internal BI, data teams and business users explore data with workbooks, dashboards, and Analytics Chat — natural-language analysis grounded in a governed data model. For embedded analytics, software companies ship the same surfaces, and the underlying APIs, inside their own products to deliver customer-facing experiences.
+Everyone works from the same governed data model:
 
-Cube is built for both humans and AI agents:
+- **Data engineers** build and maintain the data model in code, with AI
+  assistance.
+- **Data analysts** explore data in depth and get trusted answers without
+  writing ad-hoc SQL.
+- **Business users** ask questions in plain language and get answers based on
+  the data model that the data team owns.
+- **AI agents**, such as Claude, ChatGPT or your own, query that data model
+  through the [MCP server](/docs/integrations/mcp-server). Your application can
+  also ask the agent questions through the
+  [Chat API](/reference/embed-apis/chat-api).
 
-- **Data engineers** build and maintain semantic models in code, with AI assistance.
-- **Data analysts** explore deeply and get trusted answers without writing ad-hoc SQL.
-- **Business users** ask questions in natural language and get answers grounded in the same data model the data team owns.
-- **AI agents** like Claude, ChatGPT, or your own connect through the MCP server or Chat API to get analytics answers grounded in the same governed data model.
+## Get started
+
+<CardGroup cols={2}>
+  <Card title="Connect your data" icon="database" href="/docs/getting-started/connect-your-data">
+    Create a deployment, connect a data source, and generate a data model.
+  </Card>
+  <Card title="Use Analytics Chat" icon="message-chatbot" href="/docs/getting-started/use-analytics-chat">
+    Ask a question about your data in plain language.
+  </Card>
+  <Card title="Create workbooks and dashboards" icon="layout-dashboard" href="/docs/getting-started/create-workbooks-and-dashboards">
+    Analyze data in a workbook and publish a dashboard.
+  </Card>
+  <Card title="Develop in the IDE" icon="code" href="/docs/getting-started/develop-in-ide">
+    Edit the data model in the browser and deploy your changes.
+  </Card>
+  <Card title="Embed analytics" icon="app-window" href="/docs/getting-started/embed-analytics">
+    Put dashboards, chat or data from Cube into your own application.
+  </Card>
+  <Card title="Migrate from Cube Core" icon="git-branch" href="/docs/getting-started/migrate-from-core/upload-with-cli">
+    Bring an existing Cube Core project to Cube.
+  </Card>
+</CardGroup>
+
+## Find your way around Cube
+
+You reach everything in Cube from the sidebar on the left. Its sections
+belong to the deployment you have open. You see only the sections your role
+gives you access to and that are turned on for your account. For example, **Model**, **Monitoring** and
+**Settings** appear for Developers and Admins, and **Explore** doesn't appear
+for Viewers. See [Roles and permissions](/admin/users-and-permissions/roles-and-permissions)
+for what each role can do.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f3cc5108-527d-4ede-a0c1-1cab76046027/-/format/auto/-/quality/smart/introduction-sidebar-light.png" alt="Cube home page with the sidebar open: the deployment switcher, Inbox, New chat, Workspace, Explore, Automations, Model, Monitoring, Settings, Recent chats, Admin, Documentation, Changelog and the user menu" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/33852625-7974-45bf-a308-ef9aeb7a845a/-/format/auto/-/quality/smart/introduction-sidebar-dark.png" alt="Cube home page with the sidebar open: the deployment switcher, Inbox, New chat, Workspace, Explore, Automations, Model, Monitoring, Settings, Recent chats, Admin, Documentation, Changelog and the user menu" />
+</Frame>
+
+### Switch deployments
+
+Each [deployment](/admin/deployment) has its own data model, content and
+settings. To open another one, click the deployment's name at the top of the
+sidebar and pick a deployment from the list, or type to search it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cce292d3-5a29-4a3a-b8da-c738676cd04d/-/format/auto/-/quality/smart/introduction-switcher-light.png" alt="Deployment switcher open with a search box, a list of deployments with the current one checked, and the Create new and View all buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5e6be460-7e35-4893-b38b-f5731643a941/-/format/auto/-/quality/smart/introduction-switcher-dark.png" alt="Deployment switcher open with a search box, a list of deployments with the current one checked, and the Create new and View all buttons" />
+</Frame>
+
+To [create a deployment](/docs/getting-started/connect-your-data), click
+**Create new**. You need a role that can create deployments, such as Developer
+or Admin. Admins can also click **View all** to see every deployment in the
+account.
+
+### Open a section
+
+**Inbox**, at the top of the sidebar, collects your
+[notifications](/docs/inbox) from the whole account. The number next to it
+counts the unread ones. The entries below it open the sections of the
+deployment:
+
+| Entry | What you do there |
+| --- | --- |
+| **New chat** | Start a chat on the home page, and ask about your data in [Analytics Chat](/docs/explore-analyze/analytics-chat). |
+| **Workspace** | Find, open and [organize](/docs/organize-content/folders) workbooks, dashboards and explorations. |
+| **Explore** | Build a query from the data model in [Explore](/docs/explore-analyze/explore). |
+| **Automations** | [Set up recurring work](/docs/explore-analyze/automations), such as a metric alert, a dashboard delivery or data model fixes from the agent, and choose the trigger that starts it. |
+| **Scheduled** | See the deployment's [dashboard schedules](/docs/explore-analyze/dashboard-deliveries#viewing-all-scheduled-refreshes), [scheduled tasks](/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks) and [report deliveries](/docs/explore-analyze/report-deliveries). |
+| **Model** | Edit the data model in the [IDE](/docs/data-modeling/data-model-ide), and open the [Visual Model](/docs/data-modeling/visual-modeler), [Access Policies](/docs/data-modeling/access-policies-viewer), [Content Validator](/docs/data-modeling/content-validator), [Evals](/admin/ai/evals), [Change requests](/docs/explore-analyze/automations/review-changes), [Playground](/docs/explore-analyze/playground) and [SQL Runner](/docs/data-modeling/sql-runner). |
+| **Monitoring** | Check the deployment's [status](/admin/deployment#deployment-status), [Query History](/admin/monitoring/query-history), [chat history](/admin/monitoring/chats-history), [pre-aggregations](/admin/monitoring/pre-aggregations) and [performance](/admin/monitoring/performance). |
+| **Settings** | Change the [deployment's settings](/admin/deployment#deployment-settings), such as environment variables. |
+
+**Model**, **Monitoring** and **Settings** each hold several pages. Click the
+arrow next to one to list its pages under it.
+
+You can pin Visual Model, Change requests, Query History, Pre-Aggregations and
+Performance to the top level of the sidebar, so they're one click away. Hover
+over the page in its section and click the pin icon. To put the page back in
+its section, hover over it at the top level and click the unpin icon.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/967b3046-43e9-493b-8fb4-ae4b8d50e744/-/format/auto/-/quality/smart/introduction-sections-light.png" alt="Sidebar with the Model section open, listing IDE, Visual Model, Access Policies, Evals, Change requests, Playground and SQL Runner, with the pin icon on Visual Model" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8e11f994-b94e-46c2-8a71-1a2a5e4b345b/-/format/auto/-/quality/smart/introduction-sections-dark.png" alt="Sidebar with the Model section open, listing IDE, Visual Model, Access Policies, Evals, Change requests, Playground and SQL Runner, with the pin icon on Visual Model" />
+</Frame>
+
+Below the sections, **Favorites** lists the workbooks you
+[starred](/docs/explore-analyze/workbooks), and **Recent chats** lists your
+chats, the most recent first. To [search all your chats](/docs/explore-analyze/analytics-chat#history),
+click the magnifier next to **Recent chats**.
+
+### Open your preferences, account settings and help
+
+To change your [personal settings](/docs/preferences), such as the theme or
+the language, click your name at the bottom of the sidebar, then click
+**Preferences**. To sign out, click **Log out** in the same menu.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/dfce1d31-62f7-433b-9a2d-85cfa801a73b/-/format/auto/-/quality/smart/introduction-usermenu-light.png" alt="User menu open at the bottom of the sidebar, with the email and role, Preferences and Log out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ebcfc9d7-6a87-4339-886d-c2f3331d8d94/-/format/auto/-/quality/smart/introduction-usermenu-dark.png" alt="User menu open at the bottom of the sidebar, with the email and role, Preferences and Log out" />
+</Frame>
+
+The other entries at the bottom of the sidebar are the same in every
+deployment:
+
+- **Admin** or **Account:** Admins see **Admin**. Click it to manage the
+  account, such as its [users](/admin/users-and-permissions/manage-users),
+  [deployments](/admin/deployment) and [billing](/admin/account-billing/billing).
+  Everyone else sees **Account**. Click it to open the account-wide pages you
+  have access to, such as [Billing](/admin/account-billing/billing),
+  [Audit log](/admin/monitoring/audit-log), [Alerts](/admin/monitoring/alerts)
+  on deployment health, or [API keys](/admin/account-billing/api-keys). If you
+  have none, it opens your [Preferences](/docs/preferences).
+- **Upgrade:** if you manage billing on the Free plan, click it to
+  [upgrade to a paid plan](/admin/account-billing/billing#upgrade).
+- **Documentation:** click it to open these docs in a new tab.
+- **Changelog:** click it to see the three latest product updates. Click an
+  update to read it, or click **Full changelog** to see all updates on the
+  Cube website.
+- **Support:** click it to chat with the Cube support team. See
+  [Support](/admin/account-billing/support) for what support each plan
+  includes.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ef6fb8ee-356a-4598-a8e6-f277a1df9033/-/format/auto/-/quality/smart/introduction-changelog-light.png" alt="Changelog menu open with three recent updates and Full changelog" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d220ca57-6978-4348-87dc-e1561fbdd801/-/format/auto/-/quality/smart/introduction-changelog-dark.png" alt="Changelog menu open with three recent updates and Full changelog" />
+</Frame>
+
+### Show, hide or keep the sidebar open
+
+Workbooks, dashboards, Explore and most **Model** pages, such as the IDE, need
+the whole width of the window. On these pages, a collapsed sidebar hides
+completely. To bring it back, hover over the Cube logo in the top-left corner,
+or click it.
+
+On other pages, the collapsed sidebar is a strip of icons. Hover over it to
+slide it open, and move the pointer away to collapse it again.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e3f5f139-ae5c-4555-b1f5-b7a14e03cf2e/-/format/auto/-/quality/smart/introduction-strip-light.png" alt="Collapsed sidebar as a strip of icons under the Cube logo, next to the home page" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fb384cbf-f663-4413-951b-cabc477f3394/-/format/auto/-/quality/smart/introduction-strip-dark.png" alt="Collapsed sidebar as a strip of icons under the Cube logo, next to the home page" />
+</Frame>
+
+To keep the sidebar open on every page, full-width pages included, hover over
+it and click the panel icon next to the deployment switcher. Click the icon
+again to collapse the sidebar.
+
+To keep the strip of icons from sliding open when you hover over it, turn off
+**Expand sidebar on hover** in your [Preferences](/docs/preferences). The panel
+icon then sits at the top of the strip: click it to open the sidebar.
 
 ## How is Cube different?
 
-At the foundation of Cube is an [open-source semantic layer](https://github.com/cube-js/cube) — **Cube Core** — that provides the shared context every consumer works from. It centralizes metric definitions, joins, access rules, and caching upstream of every BI tool, application, and AI agent that queries the data. The same Cube Core that powers Cube is what we maintain as open-source; data models port unchanged between the two.
+At the foundation of Cube is an [open-source semantic
+layer](https://github.com/cube-js/cube), **Cube Core**. It holds metric
+definitions, joins, access rules and caching in one place, upstream of every BI
+tool, application and AI agent that queries your data. Cube runs the same Cube
+Core, so a data model [moves from Cube Core to
+Cube](/docs/getting-started/migrate-from-core/upload-with-cli) unchanged.
 
-The semantic layer is what makes AI useful. Without one, agents writing SQL against a warehouse end up with inconsistent metrics and ungoverned access — numbers that don't match how your business defines them. With one, agents get a stable, governed surface to reason over.
+The semantic layer is what makes AI answers trustworthy. An agent that writes
+SQL directly against a warehouse can define a metric differently from your
+business, and it bypasses your access rules. An agent that queries the
+semantic layer uses your definitions, and your access policies apply to every
+query it runs.
 
 ### Semantic SQL
 
-Cube AI agents don't query the warehouse directly. They query the semantic layer using Semantic SQL — a Postgres-compatible interface that extends SQL with the `MEASURE` function. Every query passes through the semantic layer runtime, where it's validated against the data model and has access policies applied deterministically before reaching the warehouse.
+When the agent answers a question about your data, it doesn't write SQL for
+your warehouse. It queries the semantic layer with Semantic SQL: a
+Postgres-compatible SQL that adds the `MEASURE` function for the measures in
+your data model. The semantic layer runtime checks every query against the data model, applies the access policies, and only then
+generates the SQL that runs in the warehouse. For example, this query counts
+orders by status, using the `count` measure as the data model defines it:
+
+```sql
+SELECT status, MEASURE(count)
+FROM orders
+GROUP BY 1
+```
 
 <iframe
   width="100%"
@@ -45,49 +221,73 @@ Cube AI agents don't query the warehouse directly. They query the semantic layer
   allowFullScreen
 />
 
-Semantic SQL gives agents the full expressiveness of SQL to build ad-hoc derived calculations on top of governed metrics — flexibility on a stable foundation, instead of one or the other.
+Because Semantic SQL is SQL, the agent can still build ad-hoc calculations on
+top of your governed measures. You can read and edit the Semantic SQL behind a
+result in a workbook ([Semantic SQL](/docs/explore-analyze/workbooks/semantic-sql)).
 
-<Frame>
-  <img src="https://lgo0ecceic.ucarecd.net/97dd04e5-f534-424e-8d6b-e6e0c19fd95f/" />
-</Frame>
+```mermaid actions={false}
+flowchart TB
+  accTitle: How an agent queries the semantic layer
+  accDescr: The semantic layer gives the agent definitions to generate Semantic SQL. The agent sends Semantic SQL to the semantic layer runtime, which sends warehouse SQL to the data warehouse.
+  L["<b>Semantic layer</b>"]:::tile
+  A["<b>Agent</b>"]:::tile
+  R["<b>Semantic layer runtime</b>"]:::tile
+  W[("<b>Data warehouse</b>")]:::tile
+  L -->|Definitions to generate Semantic SQL| A
+  A -->|Semantic SQL| R
+  R -->|Warehouse SQL| W
+```
 
 ### Semantic layer architecture
 
-The semantic layer is built on four pillars: data modeling, access control, caching, and APIs.
-
-#### Code-first
-
-Everything in Cube — data models, configurations, access control policies — is managed as code. That brings version control, code review, CI, and isolated environments to the semantic layer, the same way modern software teams already manage application code.
-
-Code-first also makes AI assistance practical: agents can read, propose, and edit the model through normal git workflows. Humans review the change before it lands.
+Everything in the semantic layer is code: data models, configuration and
+access policies. So you get version control, code review, CI and separate
+environments, the way software teams manage application code. AI agents can
+read the data model and propose changes on a branch, which a person reviews
+before it reaches production.
 
 #### Data modeling
 
-The data model is the knowledge graph the platform — and any AI agent — uses to understand your business. It defines metrics, entities, joins, and how they relate, upstream of any consumer.
+The data model describes your business to people and AI agents alike: its
+metrics, entities and the joins between them. You
+[write it](/docs/data-modeling/overview) in YAML or JavaScript, with two kinds
+of objects:
 
-Cube's model is **dataset-centric**, expanding on dimensional modeling. You work with two object types:
-
-- **Cubes** represent business entities — customers, orders, line items. They define measures, dimensions, and joins between entities.
-- **Views** sit on top of cubes and present curated, query-ready datasets. Views are what data consumers — humans and agents — interact with.
-
-Models are written in YAML or JavaScript and managed in version control.
+- [Cubes](/docs/data-modeling/cubes) represent business entities, such as
+  customers, orders and line items. They define measures, dimensions and the
+  joins between entities.
+- [Views](/docs/data-modeling/views) sit on top of cubes and present curated,
+  query-ready datasets. People and AI agents query views.
 
 #### Access control
 
-Access control runs at the semantic layer, so the same policies apply to every consumer: AI agents, BI tools, embedded applications. Define the rule once; it's enforced everywhere.
-
-Policies are code (Python or JavaScript) and range from row-level rules to fully tenant-aware models backed by different data sources.
+[Access control](/docs/data-modeling/access-control) runs in the semantic layer,
+so the same policies apply to every consumer: AI agents, BI tools and embedded
+applications. Access control ranges from row-level rules in access policies to
+a separate data model or data source for each tenant
+([multitenancy](/embedding/multitenancy)).
 
 #### Caching
 
-Cube's caching is built on **pre-aggregations** — rollup tables declared in the data model and refreshed in the background, stored in Cube Store (Cube's distributed caching engine).
-
-When a query comes in, Cube's aggregate awareness engine routes it to a matching pre-aggregation when one exists. This is what keeps interactive workflows fast and warehouse costs predictable.
+Cube caches with [pre-aggregations](/docs/pre-aggregations): rollup tables that
+you declare in the data model, that Cube refreshes in the background and stores
+in Cube Store, its caching engine. Cube answers a query from a matching
+pre-aggregation when there is one, which keeps queries fast and warehouse costs
+predictable.
 
 #### APIs
 
-The semantic layer exposes standard APIs so any consumer can plug in:
+[Core Data APIs](/reference/core-data-apis) let any tool or application query
+the semantic layer:
 
-- **SQL** — Postgres-compatible, with `MEASURE` and related extensions. Any tool that talks to Postgres or Redshift can talk to Cube.
-- **REST (JSON)** and **GraphQL** — for custom applications and programmatic access.
-- **Meta API** — model introspection. Lets AI agents discover what's queryable, and lets BI tools auto-map to the data model.
+- The [SQL API](/reference/core-data-apis/sql-api) speaks the Postgres
+  protocol, with Semantic SQL extensions, so BI tools that connect to Postgres
+  connect to Cube.
+- The [DAX API](/reference/core-data-apis/dax-api) connects Power BI, and the
+  [MDX API](/reference/core-data-apis/mdx-api) connects PivotTables in Excel.
+- The [REST (JSON) API](/reference/core-data-apis/rest-api) and the
+  [GraphQL API](/reference/core-data-apis/graphql-api) serve custom
+  applications. The REST (JSON) API's
+  [`/v1/meta` endpoint](/reference/core-data-apis/rest-api/reference#base_path/v1/meta)
+  describes the data model, so AI agents and tools can discover what they can
+  query.

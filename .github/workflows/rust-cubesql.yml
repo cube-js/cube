@@ -33,7 +33,7 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt, clippy
@@ -155,7 +155,7 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
@@ -234,29 +234,11 @@ jobs:
       matrix:
         # We do not need to test under all versions, we do it under linux
         node-version: [24.x]
-        target: ["x86_64-apple-darwin", "aarch64-apple-darwin"]
+        target: ["aarch64-apple-darwin"]
+        python-version: ["3.13", "fallback"]
         include:
-          - target: x86_64-apple-darwin
-            os-version: macos-15-intel
-            python-version: "3.9"
-          - target: x86_64-apple-darwin
-            os-version: macos-15-intel
-            python-version: "3.10"
-          - target: x86_64-apple-darwin
-            os-version: macos-15-intel
-            python-version: "3.11"
-          - target: x86_64-apple-darwin
-            os-version: macos-15-intel
-            python-version: "3.12"
-          - target: x86_64-apple-darwin
-            os-version: macos-15-intel
-            python-version: "3.13"
-          - target: x86_64-apple-darwin
-            os-version: macos-15-intel
-            python-version: "fallback"
           - target: aarch64-apple-darwin
             os-version: macos-15
-            python-version: "fallback"
       fail-fast: false
 
     steps:
@@ -265,7 +247,7 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt
@@ -316,8 +298,6 @@ jobs:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
         run: cd packages/cubejs-backend-native && yarn run native:build-debug-python
       - name: Tests
-        # We cannot test x64 on arm64
-        if: (matrix.target == 'aarch64-apple-darwin')
         env:
           CUBESQL_STREAM_MODE: true
           CUBEJS_NATIVE_INTERNAL_DEBUG: true
@@ -346,7 +326,7 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: 1.98.1
+          toolchain: 1.100.0
           # override: true # this is by default on
           rustflags: ""
           components: rustfmt

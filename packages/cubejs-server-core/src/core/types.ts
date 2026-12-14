@@ -143,6 +143,8 @@ export type OrchestratorOptionsFn = (context: RequestContext) => OrchestratorOpt
 
 export type PreAggregationsSchemaFn = (context: RequestContext) => string | Promise<string>;
 
+export type CubeStorePreAggregationsSchemaFn = (context: RequestContext) => string | undefined | Promise<string | undefined>;
+
 export type ScheduledRefreshTimeZonesFn = (context: RequestContext) => string[] | Promise<string[]>;
 
 /**
@@ -225,6 +227,11 @@ export interface CreateOptions {
   queryTransformer?: QueryRewriteFn;
   queryRewrite?: QueryRewriteFn;
   preAggregationsSchema?: string | PreAggregationsSchemaFn;
+  /**
+   * Schema of the pre-aggregation tables Cube Store holds. Unset: `preAggregationsSchema`.
+   * Tables built in the data source keep `preAggregationsSchema`.
+   */
+  cubeStorePreAggregationsSchema?: string | CubeStorePreAggregationsSchemaFn;
   schemaVersion?: (context: RequestContext) => string | Promise<string>;
   extendContext?: ExtendContextFn;
   scheduledRefreshTimer?: boolean | number;

@@ -3,10 +3,10 @@ title: "`cube_dbt` package"
 description: cube_dbt is a Python package for loading dbt project metadata and generating Cube data models from dbt models.
 ---
 
-`cube_dbt` package simplifies defining the data model in the semantic layer
-on top of [dbt][link-dbt-docs] models. It provides convenient tools for
-loading the metadata of a dbt project, inspecting dbt models, and rendering
-them as [cubes][ref-cubes] in [YAML][ref-model-syntax].
+The `cube_dbt` package loads the metadata of a [dbt][link-dbt-docs] project
+and renders its models as [cubes][ref-cubes] in [YAML][ref-model-syntax]
+templates, so your cubes take their names, descriptions, types and primary
+keys from dbt. See [Using Cube with dbt][ref-recipe-dbt] for a complete setup.
 
 * Install [`cube_dbt`][link-cube-dbt-pypi] package from PyPI
 * Check the source code in [`cube_dbt`][link-cube-dbt-repo] on GitHub
@@ -14,32 +14,22 @@ them as [cubes][ref-cubes] in [YAML][ref-model-syntax].
 
 ## Installation
 
-{/*
-
 ### Cube Core
 
-Run the following command in the root directory of your Cube project:
+Add the `cube_dbt` package to the `requirements.txt` file in the root
+directory of your Cube project, then install it in a [custom Docker
+image][ref-custom-docker-image].
 
-```bash
-echo "cube_dbt" > requirements.txt
-pip install -r requirements.txt
-```
-
-*/}
-
-{/* TODO: test and uncomment Cube Core installation instructions */}
-
-### Cube Cloud
+### Cube
 
 Add the `cube_dbt` package to the `requirements.txt` file in the root
-directory of your Cube project. Cube Cloud will install the dependencies
-automatically.
+directory of your Cube project. Cube installs it when it deploys.
 
 ## Reference
 
 ### `Dbt` class
 
-Encapsulates tools for working with the metadata of a dbt project.
+Loads the manifest of a dbt project and returns its models.
 
 #### `Dbt.__init__`
 
@@ -102,9 +92,12 @@ dbt = Dbt.from_url(manifest_url).filter(
 )
 ```
 
-Use to expose only necessary dbt models to the semantic layer.
+- `paths` keeps the models under any of these folders. Don't prefix the
+  values with `models/`.
+- `tags` keeps the models that have all of these tags.
+- `names` keeps the models with any of these names.
 
-Note that values in `paths` should not be prefixed with `models/`.
+A model has to match every argument you pass.
 
 #### `Dbt.models`
 
@@ -146,7 +139,7 @@ materialized as [ephemeral][link-dbt-materializations] will be returned.
 
 ### `Model` class
 
-Encapsulates tools for working with the metadata of a dbt model.
+Returned by `Dbt.models` and `Dbt.model`. Renders a dbt model as a cube.
 
 #### `Model.name`
 
@@ -161,7 +154,7 @@ dbt = Dbt.from_url(manifest_url)
 model = dbt.model('orders')
 
 print(model.name)
-# For example, 'orders'
+# For example, orders
 ```
 
 #### `Model.description`
@@ -177,7 +170,7 @@ dbt = Dbt.from_url(manifest_url)
 model = dbt.model('orders')
 
 print(model.description)
-# For example, 'All Jaffle Shop orders'
+# For example, All Jaffle Shop orders
 ```
 
 #### `Model.sql_table`
@@ -194,7 +187,7 @@ dbt = Dbt.from_url(manifest_url)
 model = dbt.model('orders')
 
 print(model.sql_table)
-# For example, '"db"."public"."orders"'
+# For example, "db"."public"."orders"
 ```
 
 #### `Model.columns`
@@ -233,9 +226,9 @@ print(column)
 
 #### `Model.primary_key`
 
-This method returns the primary key column, if this dbt model has any, as an
-instance of the `Column` class. Returns `None` if there's no primary key in
-this dbt model.
+This property exposes a list of the primary key columns of this dbt model as
+instances of the `Column` class. The list is empty if this dbt model has no
+primary key.
 
 ```python
 from cube_dbt import Dbt
@@ -248,8 +241,10 @@ model = dbt.model('orders')
 print(model.primary_key)
 ```
 
-See [`Column.primary_key`][self-column-pk] for details on the detection of
-primary key columns.
+When the model lists a `primary_key` constraint under its own `constraints`,
+the list holds the columns of that constraint. A `primary_key` constraint set on
+a column isn't read. Otherwise, the list holds the columns that
+[`Column.primary_key`][self-column-pk] detects.
 
 #### `Model.as_cube`
 
@@ -330,8 +325,8 @@ cubes:
 
 ### `Column` class
 
-Encapsulates tools for working with the metadata of a column that belongs
-to a dbt model.
+Returned by `Model.columns` and `Model.column`. Renders a column of a dbt
+model as a dimension.
 
 #### `Column.name`
 
@@ -347,7 +342,7 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.name)
-# For example, 'status'
+# For example, status
 ```
 
 #### `Column.description`
@@ -364,7 +359,7 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.description)
-# For example, 'Order execution status: new, in progress, delivered'
+# For example, Order execution status: new, in progress, delivered
 ```
 
 #### `Column.sql`
@@ -382,7 +377,7 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.sql)
-# For example, 'status'
+# For example, status
 ```
 
 #### `Column.type`
@@ -400,16 +395,16 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.type)
-# For example, 'string'
+# For example, string
 ```
 
-`cube_dbt` package applies a set of heuristics to map database-specific
-types to [dimension types][ref-dimension-types]. You can check the [source
-code](https://github.com/cube-js/cube_dbt/blob/main/src/cube_dbt/column.py#L217-L233)
-for implementation details.
-
-If a column type is not defined in the metadata of a dbt project, `string`
-is used by default.
+`cube_dbt` maps the column's `data_type` to a [dimension
+type][ref-dimension-types]: for example, `integer` becomes `number`, and `date`
+and `timestamp` become `time`. A column with no `data_type` becomes `string`. A
+`data_type` with no matching dimension type, such as `uuid` or `jsonb`, stops
+the data model from compiling. See the [source
+code](https://github.com/cube-js/cube_dbt/blob/main/src/cube_dbt/column.py) for
+the full mapping.
 
 #### `Column.meta`
 
@@ -426,7 +421,7 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.meta)
-# For example, '{some: "data"}'
+# For example, {'some': 'data'}
 ```
 
 #### `Column.primary_key`
@@ -444,11 +439,12 @@ model = dbt.model('orders')
 column = model.column('status')
 
 print(column.primary_key)
-# For example, 'False'
+# For example, False
 ```
 
-By convention, the column is considered a primary key if it has the
-`primary_key` tag in the metadata of a dbt project.
+The column is a primary key if it has both `unique` and `not_null` tests in the
+dbt project. A `primary_key` constraint, on the model or on the column, doesn't
+make it one; see [`Model.primary_key`][self-model-pk].
 
 #### `Column.as_dimension`
 
@@ -477,7 +473,7 @@ cubes:
   - {{ model.as_cube() }}
 
     dimensions:
-      {% for column in model.columns() %}
+      {% for column in model.columns %}
       - {{ column.as_dimension() }}
       {% endfor %}
 
@@ -510,6 +506,8 @@ cubes:
 [link-dbt-materializations]: https://docs.getdbt.com/docs/build/materializations
 
 [ref-cubes]: /reference/data-modeling/cube
+[ref-recipe-dbt]: /recipes/data-modeling/dbt
+[ref-custom-docker-image]: /cube-core/deployment#extend-the-docker-image
 [ref-model-syntax]: /docs/data-modeling/concepts/syntax#model-syntax
 [ref-cube-sql-table]: /reference/data-modeling/cube#sql_table
 [ref-dimension-sql]: /reference/data-modeling/dimensions#sql
@@ -517,4 +515,5 @@ cubes:
 [ref-dimension-meta]: /reference/data-modeling/dimensions#meta
 [ref-dimension-types]: /reference/data-modeling/dimensions#type
 [self-column-pk]: #columnprimary_key
+[self-model-pk]: #modelprimary_key
 [self-column-as-dimension]: #columnas_dimension

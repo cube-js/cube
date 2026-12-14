@@ -40,13 +40,6 @@ cube(`orders`, {
 
   access_policy: [
     {
-      // For all groups, restrict access entirely
-      group: `*`,
-      member_level: {
-        includes: []
-      }
-    },
-    {
       // For the `manager` group,
       //   allow access to all members
       //   but filter rows by the user's country
@@ -82,7 +75,7 @@ and `query_rewrite` filters for row-level security.
 
 ### The permission space
 
-It helps to think of access control as a **two-dimensional permission space** —
+Think of access control as a **two-dimensional permission space** —
 a grid of **members** (the columns a user may query: dimensions and measures)
 and **rows** (the records a user may see):
 
@@ -96,8 +89,8 @@ a policy with no `row_level` (or with `row_level: { allow_all: true }`) spans
 **every row**, and a policy with no `member_level` spans **every member** (an
 empty `member_level` block is rejected — write `includes: "*"` to say that
 explicitly).
-`member_masking` marks part of a region as **visible but masked** rather than
-fully readable.
+`member_masking` adds members that are outside `member_level` to the region as
+visible but masked.
 
 A user usually matches more than one policy (for example, through multiple
 [groups](#custom-mapping)), so their effective access is the combination of
@@ -110,11 +103,17 @@ every region granted by every matching policy:
   the visible rows are the **union** of the row filters of the policies that
   grant that member (a policy with no row filter adds no restriction). A row is
   returned only when it is visible for **every** queried member.
-- **A member is masked** when no granting policy gives it unconditional full
-  access through `member_level`, but some matching policy lists it under
-  `member_masking`.
-- **Access is denied** (an empty result) only when a queried member is granted
-  by **no** matching policy at all.
+- **A member is masked on a row** when some matching policy lists it under
+  `member_masking` and no matching policy gives it full access on that row. A
+  policy gives full access to the members in its `member_level`, or to every
+  member when it has no `member_level`. That access covers the rows its
+  `row_level` filter matches, or every row when it has none. See
+  [Masking across multiple policies](#masking-across-multiple-policies), and
+  for measures,
+  [Conditional masking on measures](#conditional-masking-on-measures).
+- **Access is denied** (an empty result) when a queried member is granted by
+  no matching policy. A query can also return no rows when its members' row
+  filters don't overlap (see [Diagram and behavior](#diagram-and-behavior)).
 
 #### Diagram and behavior
 
@@ -191,7 +190,7 @@ with member-level security rules defined in relevant cubes.
 <Info>
 
 This is consistent with how column-level security works in SQL databases. If you have
-a view that exposes a subset of columns from a table, it doesnt matter if the
+a view that exposes a subset of columns from a table, it doesn't matter if the
 columns in the table are public or not, the view will expose them anyway.
 
 </Info>
@@ -216,13 +215,16 @@ filtered by the row-level security rules of both views.
 ### Data masking
 
 With data masking, you can return masked values for restricted members instead
-of denying access entirely. Users who don't have full access to a member will
-see a transformed value (e.g., `***`, `-1`, `NULL`) rather than receiving an error.
+of denying access entirely. Users who don't have full access to a member see a
+transformed value (e.g., `***`, `-1`, `NULL`) instead of getting an empty result.
 
 To use data masking, define a [`mask` parameter][ref-ref-mask-dim] on dimensions
 or measures, and add `member_masking` to your access policy alongside `member_level`.
-Members in `member_level` get real values; members not in `member_level` but in
-`member_masking` get masked values; members in neither are denied.
+Members in `member_level` get real values. Members not in `member_level` but in
+`member_masking` get masked values. Members in neither are denied. A policy with
+a `row_level` filter returns only the rows that filter matches. To learn which
+of its members it still masks, and how to return the other rows with masked
+values, see [Masking with a row filter](#masking-with-a-row-filter).
 
 <CodeGroup>
 
@@ -337,24 +339,43 @@ dimension in your query.
 
 </Warning>
 
+#### Masking with a row filter
+
+If a masking policy also has a `row_level` filter, it returns only the rows
+that filter matches. On those rows, the dimensions it lists in both
+`member_level` and `member_masking` show real values. A measure it lists in both
+can show only its mask value when the query doesn't group by the filter's
+members. See
+[Conditional masking on measures](#conditional-masking-on-measures).
+
+To also return the rows outside the filter, with masked values, add a second
+policy for the same group with no `row_level` and
+`member_level: { includes: [] }`. Its `member_masking` lists every member the
+first policy lists in `member_level` or `member_masking`. If that is every
+member, write `member_masking: { includes: "*" }`. Otherwise, list them, because
+`"*"` would also return the members the first policy denies, in masked form. The
+second policy also masks the measures the
+first policy lists only in `member_level`, so they too can show only their mask
+value when the query doesn't group by the filter's members.
+
 #### Masking across multiple policies
 
 Because member access is [unioned](#the-permission-space), **full access wins
-over masking**. If any matching policy grants a member unconditional full access
-through `member_level` (with no `row_level` filter), the user sees the **real**
-value — even if another matching policy lists that member under `member_masking`.
+over masking**. A member that any matching policy lists in `member_level` with
+no `row_level` filter shows its real value, even if another matching policy
+lists it under `member_masking`. A policy with no `member_level` and no
+`row_level` filter gives every member this full access.
 
-Masking only takes effect when **no** matching policy grants unconditional full
-access. There are two sub-cases:
+Otherwise, a member listed under `member_masking` is masked in one of two ways:
 
-- **Masked only.** The member is exposed solely through `member_masking` (or any
-  full-access policy is itself row-restricted). The member is masked for **all**
-  rows.
-- **Conditionally unmasked.** Another policy grants full access _and_ defines a
-  `row_level` filter — full access is conditional on that filter. Masking then
-  becomes **conditional on the row filter**: rows matching the filter show the
-  real value, while the rest show the masked value. The generated SQL is roughly
-  `CASE WHEN {rowFilter} THEN {value} ELSE {mask} END`.
+- **Masked only.** The member is exposed solely through `member_masking`. The
+  member is masked for **all** rows.
+- **Conditionally unmasked.** A matching policy gives the member full access
+  and has a `row_level` filter. For a dimension, rows that match the filter
+  show the real value, and rows outside it show the masked value. The generated
+  SQL is roughly `CASE WHEN {rowFilter} THEN {value} ELSE {mask} END`. For
+  measures, see
+  [Conditional masking on measures](#conditional-masking-on-measures).
 
 <Info>
 
@@ -371,6 +392,37 @@ mask's row filter — an equally or more restrictive filter on the same member
 In that case the `CASE WHEN` is unnecessary and the member is **unmasked**. This
 also lets a conditionally-masked _aggregate measure_ render its real value
 instead of being masked, even without grouping by the filter's member.
+
+This does not apply when the query reads, directly or through another member,
+a member that reads rows outside the query filters:
+
+- a measure with a [`time_shift`](/reference/data-modeling/measures#time_shift),
+  which shifts the query's time filters;
+- a multi-stage measure or dimension whose
+  [`filter`](/reference/data-modeling/measures#filter) has `exclude` or
+  `keep_only`, which drops query filters from its inner stage. This holds
+  whatever members it lists. A `filter` with only `include` only adds filters
+  and lets the mask lift.
+
+The query filters then no longer prove that every row matches the mask's row
+filter, so conditional masks stay in place for all members of the query. For
+example, a prior-period comparison or an all-time total shows the conditional
+or masked value even when the query filters match the mask's row filter.
+
+A range filter (`gt`, `gte`, `lt`, `lte`) lifts the mask only on a dimension
+with `type: number` and bounds written as plain decimals. An inclusive query
+bound (`gte`, `lte`) never lifts a mask with an exclusive bound (`gt`, `lt`).
+
+<Warning>
+
+Cube compares range bounds as numbers because the dimension is declared with
+`type: number`; it does not see the type of the underlying column. If a `number`
+dimension is defined over a text column, the database orders its values as text
+(`'1000'` sorts below `'20'`), and a narrower query filter can unmask rows that
+the policy hides. Declare such a dimension with `type: string`, or cast the
+column to a numeric type in its `sql`.
+
+</Warning>
 
 #### Conditional masking on measures
 
@@ -701,8 +753,12 @@ view(`country_data_view`, {
 
 ## Custom mapping
 
-Cube cloud platform automatically maps authenticated users to groups for access policies.
-If you are using Cube Core or authenticating against [Core Data APIs][ref-core-data-apis] directly, you might need to map the security context to groups manually.
+On the Cube cloud platform, Cube takes groups from `cubeCloud.groups` in the security context.
+Cube users get them when they sign in, and a JWT you sign can carry them (see [this recipe][ref-recipe-cubecloud-claims]).
+
+In Cube Core, requests have no groups until you map the security context to groups with [`context_to_groups`][ref-context-to-groups].
+The example below reads them from the `cubeCloud.groups` claim of your JWT, so the same tokens work in Cube Core and on the Cube cloud platform.
+On the Cube cloud platform, `context_to_groups` replaces the `cubeCloud.groups` mapping. Return `securityContext.cubeCloud.groups` from it, as the example does, to keep Cube users' groups.
 
 <CodeGroup>
 
@@ -712,25 +768,24 @@ from cube import config
 
 @config('context_to_groups')
 def context_to_groups(ctx: dict) -> list[str]:
-  return ctx['securityContext'].get('groups', ['default'])
+  security_context = ctx.get('securityContext') or {}
+  return (security_context.get('cubeCloud') or {}).get('groups', [])
 ```
 
 ```javascript title="JavaScript"
 // cube.js
 module.exports = {
   contextToGroups: ({ securityContext }) => {
-    return securityContext.groups || ['default']
+    return securityContext?.cubeCloud?.groups ?? []
   }
 }
 ```
 
 </CodeGroup>
 
-A user can have more than one group.
-
 ## Using securityContext
 
-The [`userAttributes`][ref-sec-ctx] object is only available in Cube Cloud platform. If you are using Cube Core or authenticating against [Core Data APIs][ref-core-data-apis] directly, you won't have access to `userAttributes`. Instead, you need to use `securityContext` directly when referencing user attributes in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
+The [`userAttributes`][ref-user-attributes] object reads `cubeCloud.userAttributes` in the security context. Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
 
 <CodeGroup>
 
@@ -774,7 +829,10 @@ cube(`orders`, {
 
 [ref-mls-public]: /docs/data-modeling/access-control/member-level-security#managing-member-level-access
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
-[ref-ref-dap-masking]: /reference/data-modeling/data-access-policies#member-masking
+[ref-ref-dap-masking]: /reference/data-modeling/data-access-policies#member_masking
 [ref-ref-mask-dim]: /reference/data-modeling/dimensions#mask
 [ref-core-data-apis]: /reference/core-data-apis
+[ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
+[ref-context-to-groups]: /reference/configuration/config#context_to_groups
