@@ -151,7 +151,10 @@ to **Signed-in user**, and fill in:
   `session:role-any` uses each user's default role, and a user attribute can
   pick the role per user (see below).
 
-{/* TODO: screenshot — Create OIDC token config dialog with Token subject set to Signed-in user */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/78dcbfce-fe9a-44f9-9e39-e7c273e115e8/-/format/auto/-/quality/smart/oidc-per-user-token-config-light.png" alt="Create OIDC token config dialog with Token subject set to Signed-in user, the locked Custom audience type, Name, Custom audience and Subject claim format set to {user_email}" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e733fa45-3b58-47c1-9fac-75bc92ed35f8/-/format/auto/-/quality/smart/oidc-per-user-token-config-dark.png" alt="Create OIDC token config dialog with Token subject set to Signed-in user, the locked Custom audience type, Name, Custom audience and Subject claim format set to {user_email}" />
+</Frame>
 
 You can't change **Token subject** after you create the config.
 
@@ -181,7 +184,10 @@ Playground and Analytics Chat and from the REST (JSON), SQL, DAX and MDX APIs.
 When an admin clicks **Impersonate** on a user in **Admin → Users**, the
 admin's queries carry that user's token.
 
-{/* TODO: screenshot — Admin → Users with the Impersonate action on a user */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/22bfcdbf-fdac-4ae4-8fdb-855079467da5/-/format/auto/-/quality/smart/users-impersonate-light.png" alt="Users page with the actions menu of a user open, showing Edit, Impersonate, Deactivate and Delete" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0322db0a-ca1e-41d7-9b88-c6ce93b5ce46/-/format/auto/-/quality/smart/users-impersonate-dark.png" alt="Users page with the actions menu of a user open, showing Edit, Impersonate, Deactivate and Delete" />
+</Frame>
 
 The token is at `securityContext.cubeCloud.oidcTokens.<name>`, in one of two
 shapes:

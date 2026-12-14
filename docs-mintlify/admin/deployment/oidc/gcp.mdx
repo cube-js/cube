@@ -32,6 +32,11 @@ Your Own Model.
   yours differs, use it wherever this page has
   `https://<tenant-name>.cubecloud.dev`.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c46804ba-5013-4128-9e22-0aa32a629ab3/-/format/auto/-/quality/smart/oidc-issuer-url-light.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bb477718-9736-4ab8-83bc-58c66c90a313/-/format/auto/-/quality/smart/oidc-issuer-url-dark.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
+</Frame>
+
 The commands on this page use placeholders. Replace each one with your value
 before you run a command:
 
@@ -138,7 +143,10 @@ and paste the full audience from Step 1 into **WIF provider audience**. Cube put
 of every GCP token, and the provider rejects a token with any other
 audience.
 
-{/* TODO: screenshot — Edit OIDC token config dialog for GCP with the WIF provider audience field */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2977a050-0d6d-4e4f-a9e5-daa8e9da704e/-/format/auto/-/quality/smart/oidc-gcp-token-config-light.png" alt="Create OIDC token config dialog with the GCP audience type, the locked Name gcp and the WIF provider audience field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/778e0506-607f-4b6b-a7a6-77a3be4b2a5e/-/format/auto/-/quality/smart/oidc-gcp-token-config-dark.png" alt="Create OIDC token config dialog with the GCP audience type, the locked Name gcp and the WIF provider audience field" />
+</Frame>
 
 The bindings on this page use the `cube:component` and `cube:deployment_id`
 claims, so you can keep the default **Subject claim format**.
@@ -221,14 +229,8 @@ account it impersonates. To skip the service account, use
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or the deployment's data source settings,
-    select **Google BigQuery**:
-
-    <Frame>
-      <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-light.png" alt="Google BigQuery connection form with the authentication options, the key file upload and paste fields, Project ID and Location" />
-      <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-dark.png" alt="Google BigQuery connection form with the authentication options, the key file upload and paste fields, Project ID and Location" />
-    </Frame>
-
-    Select **OIDC workload identity federation**, then fill in:
+    select **Google BigQuery**, then **OIDC workload identity federation**,
+    and fill in:
 
     - **WIF pool audience:** the full audience from
       [Step 1](#step-1-create-a-workload-identity-pool-and-provider).
@@ -236,12 +238,17 @@ account it impersonates. To skip the service account, use
       `cube-deployment@<project-id>.iam.gserviceaccount.com`. Leave it empty
       for [direct federation](#direct-federation).
 
-    {/* TODO: screenshot — Google BigQuery connection form with OIDC workload identity federation selected, showing the WIF pool audience and Service account email fields */}
+    <Frame>
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/26c228c4-3340-453d-9178-6ba259da4c7d/-/format/auto/-/quality/smart/oidc-bigquery-connection-light.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Test & create button" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8bcea615-ec45-44f3-a2c0-c27822d50f60/-/format/auto/-/quality/smart/oidc-bigquery-connection-dark.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Test & create button" />
+    </Frame>
 
     The two fields set the `GCP_POOL_AUDIENCE` and
-    `GCP_SERVICE_ACCOUNT_EMAIL` environment variables. Click
-    **Test connection** to check that Cube can authenticate and list the
-    project's datasets. See
+    `GCP_SERVICE_ACCOUNT_EMAIL` environment variables. Click **Test & create**
+    to save the form. Cube first checks that it can authenticate and list the
+    project's datasets, and saves nothing if that fails. When you edit a data
+    source, the button is **Test & save**, and in the deployment wizard it's
+    **Apply**. See
     [Google BigQuery][ref-bigquery] for the other connection fields.
   </Step>
 </Steps>
@@ -482,10 +489,17 @@ requests tokens for the whole account, with `cube:component` set to
 
 ## Troubleshooting
 
-To check a setup, click **Test connection** in the deployment wizard or the
-data source settings for BigQuery, or in **Pre-aggregation storage** for a
-CSPS bucket. Cube issues a real token, exchanges it with GCP, impersonates
-the service account if one is set, and shows GCP's error if a step fails.
+To check a BigQuery setup, save its connection form: Cube tests the
+connection before it saves. For a CSPS bucket, click **Test connection** in
+**Pre-aggregation storage**. Cube issues a real token, exchanges it with
+GCP, impersonates the service account if one is set, and shows GCP's error if
+a step fails.
+
+Vertex AI models and the GCS export bucket have no such check. A wrong
+audience or a missing binding on a model makes the chat fail with an error the
+first time the agent calls the model. A service account that can't read or
+write the export bucket, or sign URLs for it, fails the first pre-aggregation
+build that unloads to it.
 
 | Error                                                        | Cause and fix                                                                                                                              |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
