@@ -1275,10 +1275,11 @@ To find these partitions, the refresh worker loads their build ranges, at most
 once per quarter of
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
 Each load runs the `refresh_key` queries of the first and last partition. It
-reuses the cached results of the build range queries for a day, or for
+reuses the cached build range for a day, or for
 `queryCacheOptions.refreshKeyRenewalThreshold` in
 [`orchestrator_options`](/reference/configuration/config#orchestrator_options)
-when that is set, unless one of those values changes first.
+when you set it. When the result of either `refresh_key` query changes, it
+loads the build range again sooner.
 
 For other security contexts or time zones, or if you run no refresh worker,
 [trigger a build job](/reference/core-data-apis/rest-api/reference#triggering-jobs)

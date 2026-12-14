@@ -327,7 +327,8 @@ default. On each refresh run, at most once per quarter of this timeout, a
 refresh worker touches the built tables of every pre-aggregation in its data
 model, for the security contexts and time zones it refreshes. So keep
 [`scheduled_refresh_timer`](/reference/configuration/config#scheduled_refresh_timer)
-well below this timeout. For other tables, see
+well below this timeout. For tables of other security contexts or time zones,
+or if you run no refresh worker, trigger build jobs as described under
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch).
 Cube doesn't clean up export buckets.
 

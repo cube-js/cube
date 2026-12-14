@@ -1251,9 +1251,6 @@ export class PreAggregations {
     }
   }
 
-  /**
-   * The load cache for a data source and pre-aggregations schema, created in `loadCacheByDataSource` on first use.
-   */
   protected loadCacheFor(
     loadCacheByDataSource: Record<string, PreAggregationLoadCache>,
     dataSource: string = 'default',
@@ -1277,7 +1274,6 @@ export class PreAggregations {
     return this.queryCache.getKey('SQL_PRE_AGGREGATIONS_TOUCH_PASS', scope);
   }
 
-  /** Whether the scope's last complete touch pass is old enough to run another one */
   public async isTouchPassDue(scope: string): Promise<boolean> {
     return !(await this.queryCache.getCacheDriver().get(this.touchPassRedisKey(scope)));
   }
