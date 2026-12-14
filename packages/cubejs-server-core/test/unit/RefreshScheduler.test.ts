@@ -2305,6 +2305,13 @@ cubes:
       // Records only the expansions of the touch flow, not the refresh's
       protected recording = false;
 
+      // Shifts the ids of the app's compiler and orchestrator, so the next runs act as another app's
+      public appIdOffset = 0;
+
+      protected instanceId(instance: object): number {
+        return super.instanceId(instance) + this.appIdOffset;
+      }
+
       protected async touchPreAggregationPartitions(
         context: RequestContext,
         compilerApi: CompilerApi,
@@ -2371,6 +2378,19 @@ cubes:
     refreshScheduler.expansions = [];
     await run();
     expect(refreshScheduler.expansions).toEqual([]);
+    await removeTouchPasses(serverCore, ctx);
+
+    // Another app with the same scope doesn't skip what this app's pending pass touched
+    refreshScheduler.expansions = [];
+    refreshScheduler.pendingExpansion = 2;
+    await run();
+    expect(refreshScheduler.expansions).toEqual(all.slice(0, 3));
+
+    refreshScheduler.expansions = [];
+    refreshScheduler.pendingExpansion = null;
+    refreshScheduler.appIdOffset = 1000;
+    await run();
+    expect(refreshScheduler.expansions).toEqual(all);
   });
 
   test('Touch passes run once per interval and retry when incomplete', async () => {

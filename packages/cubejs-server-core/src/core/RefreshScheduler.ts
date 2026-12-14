@@ -493,13 +493,15 @@ export class RefreshScheduler {
 
       // A pass still waiting for partitions is retried on the next run instead of the next interval, and the retry
       // skips what it already touched. Touches older than an interval may be due again, so its progress expires.
-      let touched = this.pendingTouchPasses.get(scope);
+      // Apps sharing this server core can share a scope but not their tables, so progress is kept per app.
+      const pendingKey = JSON.stringify([this.instanceId(compilerApi), this.instanceId(orchestratorApi), scope]);
+      let touched = this.pendingTouchPasses.get(pendingKey);
       if (!touched) {
         touched = new Set();
-        this.pendingTouchPasses.set(scope, touched, { ttl: preAggsInstance.touchPassInterval() * 1000 });
+        this.pendingTouchPasses.set(pendingKey, touched, { ttl: preAggsInstance.touchPassInterval() * 1000 });
       }
       if (await this.touchPreAggregationPartitions(context, compilerApi, queryingOptions, caches, touched)) {
-        this.pendingTouchPasses.delete(scope);
+        this.pendingTouchPasses.delete(pendingKey);
         await preAggsInstance.touchPassCompleted(scope);
       }
     } catch (e: any) {
@@ -940,7 +942,7 @@ export class RefreshScheduler {
   // How many times a check after build jobs runs before it gives up on a group that fails
   protected refreshGroupJobAttempts = 3;
 
-  // Pre-aggregation and time zone pairs that a touch pass still waiting for partitions already touched, by scope
+  // Pre-aggregation and time zone pairs that a touch pass still waiting for partitions already touched, by app and scope
   protected readonly pendingTouchPasses = new LRUCache<string, Set<string>>({ max: 1000 });
 
   // Kept with the stored iterators, so the refresh group step reuses the partitions they expanded
