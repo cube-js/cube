@@ -38,11 +38,19 @@ describe('DevServer /playground/env', () => {
     projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dev-server-env-'));
     jest.spyOn(process, 'cwd').mockReturnValue(projectDir);
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    delete process.env.CUBEJS_SCHEMA_PATH;
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
-    process.env = { ...envBackup };
+
+    // Restore in place: `getEnv` keeps a reference to the original `process.env` object
+    for (const key of Object.keys(process.env)) {
+      if (!(key in envBackup)) {
+        delete process.env[key];
+      }
+    }
+    Object.assign(process.env, envBackup);
     fs.removeSync(projectDir);
   });
 
