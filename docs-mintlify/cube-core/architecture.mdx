@@ -13,7 +13,7 @@ the stack, follow [Deploying Cube Core with Docker][ref-deployment].
 ```mermaid actions={false}
 flowchart LR
   accTitle: Production Cube Core deployment
-  accDescr: Queries go through a load balancer to the API instances. The API instances and the refresh worker read from the data source and connect to the Cube Store router, which sends work to the Cube Store workers. The workers keep pre-aggregations in persistent storage.
+  accDescr: Queries go through a load balancer to the API instances. The API instances and the refresh worker read from the data source and connect to the Cube Store router, which sends work to the Cube Store workers. The router keeps its metadata and the workers keep pre-aggregations in persistent storage.
   Q(["<b>Query</b>"]):::start
   LB["<b>Load balancer</b>"]:::tile
   DS["<b>Data source</b>"]:::out
@@ -29,14 +29,18 @@ flowchart LR
   API -.-> R
   RW -.-> R
   R -.-> W
+  R -.-> S
   W -.-> S
 ```
 
-Your application sends each query to a load balancer, such as the NGINX reverse
-proxy in the [deployment guide][ref-deployment-proxy], which passes it to one of
-the API instances. The API instance returns the cached result if it's still up
-to date. Otherwise, it runs the query against the pre-aggregation that
-matches it, or against your data source if no pre-aggregation matches.
+Your application sends each REST (JSON) or GraphQL API request to a load
+balancer, such as the NGINX reverse proxy in the [deployment
+guide][ref-deployment-proxy], which passes it to one of the API instances. SQL
+API clients use the Postgres wire protocol on a separate port, so they connect
+through a TCP load balancer in front of the same instances. The API instance
+returns the cached result if it's still up to date. Otherwise, it runs the
+query against the pre-aggregation that matches it, or against your data source
+if no pre-aggregation matches.
 Meanwhile, the refresh worker queries the data source to build pre-aggregations
 and writes them to Cube Store. [Pre-aggregations][ref-caching] explains how
 Cube chooses between the cache, pre-aggregations and the data source.
@@ -54,10 +58,13 @@ cluster][ref-deployment-sizing].
 ## API instances
 
 API instances answer the queries that your applications send over the REST
-(JSON), GraphQL and SQL APIs. Each instance compiles your data model from the
-`model` folder, or the folder set in [`schema_path`][ref-schema-path], and
-reads your [`cube.py` or `cube.js` file][ref-config-files]. In the Docker image,
-the `model` folder and the configuration file go in `/cube/conf`.
+(JSON), GraphQL and SQL APIs. The REST (JSON) and GraphQL APIs share one HTTP
+port. The SQL API listens on the port set in
+[`CUBEJS_PG_SQL_PORT`][ref-env-pg-sql-port], and stays off until you set it.
+Each instance compiles your data model from the `model` folder, or the folder
+set in [`schema_path`][ref-schema-path], and reads your [`cube.py` or `cube.js`
+file][ref-config-files]. In the Docker image, the `model` folder and the
+configuration file go in `/cube/conf`.
 
 To serve more queries at once, add API instances. In the Cube Docker image, API
 instances keep the cache and the queue in Cube Store, so every instance serves
@@ -115,7 +122,7 @@ router and two or more workers that share persistent storage.
 ```mermaid actions={false}
 flowchart LR
   accTitle: Cube Store cluster
-  accDescr: A query goes to the Cube Store router, a single node, which plans it and hands the plan to one worker, the coordinator. The coordinator sends parts of the plan to the other workers, merges their results and returns the result through the router. The workers read pre-aggregated data from Parquet files in persistent storage, such as a local folder or an S3 bucket.
+  accDescr: A query goes to the Cube Store router, a single node, which plans it and hands the plan to one worker, the coordinator. The coordinator sends parts of the plan to the other workers, merges their results and returns the result through the router. The router keeps its metadata in persistent storage, such as a local folder or an S3 bucket, and the workers read pre-aggregated data from Parquet files there.
   Q(["<b>Query</b>"]):::start
   R["<b>Router</b><br/>One node"]:::tile
   CO["<b>Coordinator</b><br/>One of the workers"]:::tile
@@ -126,6 +133,7 @@ flowchart LR
   R <-.->|Plan, result| CO
   CO <-.->|Part of the plan| W1
   CO <-.->|Part of the plan| W2
+  R -.-> S
   CO -.-> S
   W1 -.-> S
   W2 -.-> S
@@ -190,6 +198,7 @@ Cube Store for pre-aggregations on port `3030` unless you set
 [ref-env-cubestore-port]: /reference/configuration/environment-variables#cubejs_cubestore_port
 [ref-env-meta-addr]: /reference/configuration/environment-variables#cubestore_meta_addr
 [ref-env-meta-port]: /reference/configuration/environment-variables#cubestore_meta_port
+[ref-env-pg-sql-port]: /reference/configuration/environment-variables#cubejs_pg_sql_port
 [ref-env-pre-aggs-schema]: /reference/configuration/environment-variables#cubejs_pre_aggregations_schema
 [ref-env-refresh-timezones]: /reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones
 [ref-config-refresh-timezones]: /reference/configuration/config#scheduled_refresh_time_zones
