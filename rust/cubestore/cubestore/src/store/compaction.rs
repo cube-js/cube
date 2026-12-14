@@ -506,11 +506,14 @@ pub async fn table_imports_pending(
     meta_store: &dyn MetaStore,
     table: &IdRow<Table>,
 ) -> Result<bool, CubeError> {
+    // Imports run roughly in location order, so the lookup that stops at the first active job
+    // starts from the last locations, which finish last.
     let imports = table
         .get_row()
         .locations()
         .into_iter()
         .flatten()
+        .rev()
         .map(|location| JobType::TableImportCSV(location.clone()))
         .collect::<Vec<_>>();
     if imports.is_empty() {
