@@ -10,12 +10,27 @@ pre-aggregations and Cube's cache and queue. Use this page to decide which
 services to run, what each one connects to, and which one to scale. To set up
 the stack, follow [Deploying Cube Core with Docker][ref-deployment].
 
-<Frame>
-  <img
-    src="https://static.cube.dev/docs/cube-core/architecture/b4695d0a.png"
-    alt="Queries go through a load balancer to the API instances. The API instances and the refresh worker read from the data source and connect to the Cube Store router, which sends work to the Cube Store workers. Cube Store holds the query queue, the cache and pre-aggregations."
-  />
-</Frame>
+```mermaid actions={false}
+flowchart LR
+  accTitle: Production Cube Core deployment
+  accDescr: Queries go through a load balancer to the API instances. The API instances and the refresh worker read from the data source and connect to the Cube Store router, which sends work to the Cube Store workers. The workers keep pre-aggregations in persistent storage.
+  Q(["<b>Query</b>"]):::start
+  LB["<b>Load balancer</b>"]:::tile
+  DS["<b>Data source</b>"]:::out
+  API["<b>API instances</b><br/>Answer queries"]:::tile
+  RW["<b>Refresh worker</b><br/>Builds pre-aggregations"]:::tile
+  R["<b>Cube Store router</b><br/>Cache, queue, metadata"]:::tile
+  W["<b>Cube Store workers</b><br/>Pre-aggregations"]:::tile
+  S["<b>Persistent storage</b><br/>Parquet files"]:::out
+  Q -.-> LB
+  LB -.-> API
+  DS -.-> API
+  DS -.-> RW
+  API -.-> R
+  RW -.-> R
+  R -.-> W
+  W -.-> S
+```
 
 Your application sends each query to a load balancer, such as the NGINX reverse
 proxy in the [deployment guide][ref-deployment-proxy], which passes it to one of
@@ -68,9 +83,9 @@ The refresh worker does two things:
   key][ref-refresh-keys] changes, cached results of data source queries that
   use the cube become stale, and the next such query runs again on an API
   instance. Results that a pre-aggregation serves stay cached until it's
-  rebuilt. Because the refresh worker
-  runs refresh key queries in the background, queries on API instances don't
-  wait for them. It doesn't run your queries ahead of time.
+  rebuilt. Because the refresh worker runs refresh key queries in the
+  background, queries on API instances don't wait for them. It doesn't run your
+  queries ahead of time.
 
 Give the refresh worker the same data model, configuration file and data
 source settings as the API instances, and point it at the same Cube Store. Set
@@ -96,12 +111,21 @@ Cube Store keeps pre-aggregations, the cache and the queue for all API
 instances and the refresh worker. In production, run it as a cluster: one
 router and two or more workers that share persistent storage.
 
-<Frame>
-  <img
-    src="https://static.cube.dev/docs/cube-core/architecture/db0e1aeb.png"
-    alt="A query goes to the Cube Store router, a single node, which sends parts of the execution plan to several workers. The workers read pre-aggregated data from Parquet files in persistent storage, such as a local file system or an S3 bucket."
-  />
-</Frame>
+```mermaid actions={false}
+flowchart LR
+  accTitle: Cube Store cluster
+  accDescr: A query goes to the Cube Store router, a single node, which sends parts of the execution plan to several workers. The workers read pre-aggregated data from Parquet files in persistent storage, such as a local folder or an S3 bucket.
+  Q(["<b>Query</b>"]):::start
+  R["<b>Router</b><br/>One node"]:::tile
+  W1["<b>Worker</b><br/>Its partitions"]:::tile
+  W2["<b>Worker</b><br/>Its partitions"]:::tile
+  S["<b>Persistent storage</b><br/>Parquet files"]:::out
+  Q -.-> R
+  R -.->|Part of the plan| W1
+  R -.->|Part of the plan| W2
+  W1 -.-> S
+  W2 -.-> S
+```
 
 - **Router.** Accepts connections from the API instances and the refresh
   worker, keeps the metadata about every table and file, plans each query, and
@@ -126,14 +150,15 @@ highly available][ref-rip-ha].
 ### Network access
 
 Cube Store has no authentication, so let only the other Cube Store nodes, your
-API instances, the refresh worker and the hosts you run a MySQL client from
-reach it (see [Restrict
-network access][ref-rip-auth]). Cube Store nodes listen on these ports:
+API instances, the refresh worker, your health checks and the hosts you run a
+MySQL client from reach it (see [Restrict network access][ref-rip-auth]). Cube
+Store nodes listen on these ports:
 
 | Port | Node | Who connects | Set with |
 | --- | --- | --- | --- |
 | `3030` | Router | API instances and the refresh worker | [`CUBESTORE_HTTP_PORT`][ref-env-cubestore-http-port] on the router, and the same value in [`CUBEJS_CUBESTORE_PORT`][ref-env-cubestore-port] on every Cube instance |
 | `3306` | Router | MySQL clients, to [inspect pre-aggregations][ref-inspect] | [`CUBESTORE_PORT`][ref-env-cubestore-mysql-port] |
+| `3031` | Router | Health checks, such as Kubernetes liveness and readiness probes, on `/livez` and `/readyz` | `CUBESTORE_STATUS_PORT` |
 | No default; set it | Router | Workers, for metadata | [`CUBESTORE_META_PORT`][ref-env-meta-port] on the router, and its address in [`CUBESTORE_META_ADDR`][ref-env-meta-addr] on every worker |
 | No default; set it | Worker | The router and other workers | [`CUBESTORE_WORKER_PORT`][ref-env-worker-port] on the worker, and its address in [`CUBESTORE_WORKERS`][ref-env-workers] on every node |
 
