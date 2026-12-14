@@ -18,10 +18,9 @@ its subfolders to the Trash, but deletes the folders themselves permanently.
 Explorations don't go to the Trash: deleting one, on its own or in a folder, is
 permanent. Workbooks and dashboards deleted in [Creator Mode](#creator-mode)
 don't go to the Trash either. The [Cube CLI and the Platform
-API](#deleting-with-the-cli-or-the-api) delete workbooks permanently. To move
-one to the Trash instead, pass `trash=true` to the API, also through
-`cube api`. Cube also deletes [empty workbooks][ref-empty-workbooks]
-permanently, a day after anyone last opened them.
+API](#deleting-with-the-cli-or-the-api) delete workbooks permanently. Cube also
+deletes [empty workbooks][ref-empty-workbooks] permanently, a day after anyone
+last opened them.
 
 This video shows moving a workbook to the Trash, finding it on the Trash page,
 and restoring it, along with certifying and deprecating content:
@@ -103,8 +102,9 @@ To get back a workbook you deleted or a dashboard you unpublished, open the
 [Trash page](#the-trash-page) and click **Restore** on its row. Right after the
 move, **Undo** in the notification does the same. Cube puts the item back where
 it was: in its folder, or at the workspace root if it had no folder or its
-folder was deleted. Cube then opens that folder, so you see the item in its
-place. A restored workbook brings its published dashboard back with it.
+folder was deleted. Cube then opens that folder, or the **Workspace** page for
+an item at the root, so you see the item in its place. A restored workbook
+brings its published dashboard back with it.
 
 To restore several items at once, select their rows and click **Restore** in
 the bar at the bottom. You stay on the Trash page.
@@ -139,9 +139,6 @@ comments, reviews, schedules, and alerts, and a workbook with its tabs.
 After you delete a dashboard permanently, its workbook stays in the workspace.
 Publishing the workbook again creates a new dashboard, with a new link.
 
-A dashboard in the Trash without its workbook can be deleted permanently only
-by its creator: see [Limitations](#limitations).
-
 ## Opening an item in the Trash
 
 A link to a workbook or a dashboard in the Trash still opens it, read-only,
@@ -162,9 +159,8 @@ unpublishing a dashboard there is permanent, after a confirmation.
 ## Deleting with the CLI or the API
 
 In the [Cube CLI][ref-cli] and the [Platform API][ref-platform-api], deleting a
-workbook deletes it permanently, with its dashboard. The API moves it to the
-Trash only when you ask. Neither can list the Trash or restore an item: use the
-Trash page for that.
+workbook deletes it permanently, with its dashboard. Neither can list the
+Trash or restore an item: use the Trash page for that.
 
 To move a workbook to the Trash, pass `trash=true`. `cube workbooks delete` has
 no Trash option, so send the request with [`cube api`][ref-cli-api]:
