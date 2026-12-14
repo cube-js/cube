@@ -49,19 +49,18 @@ Excel lists each public view as an Analysis Services cube. Data model cubes and 
 3. Paste the XMLA endpoint as the **Server name**, without any `?token=…` at its end:
    while it's there, the MDX API ignores the user name and password you enter.
 4. Under **Log on credentials**, select **Use the following User Name and Password**,
-   enter the user name and password from the **MDX API** tab, and click **Next**. If
-   the tab doesn't show both, enter your Cube email and your [personal Core Data API
-   token][ref-personal-token] instead (see [Troubleshooting](#the-mdx-api-tab-shows-no-user-name-or-password)).
+   enter one of these, and click **Next**:
+   * To query with your own permissions, your Cube email and your [personal Core Data
+     API token][ref-personal-token].
+   * To query as the deployment's [XMLA service account][ref-ntlm-verify], the user
+     name and password from the **MDX API** tab. If the tab doesn't show them, see
+     [Troubleshooting](#the-mdx-api-tab-shows-no-user-name-or-password).
 5. Select the `multidimensional` database, select the view to analyze, and click
    **Next**, then **Finish**.
 6. In the **Import Data** dialog, select **PivotTable Report** and click **OK**.
 
 The PivotTable Fields list shows the view's measures under **Measures**, and its
 dimensions grouped by the data model cube each one comes from.
-
-The user name and password on the **MDX API** tab belong to the deployment's [XMLA
-service account][ref-ntlm-verify], not to a Cube user. To query with your own
-permissions, sign in as yourself instead (see [Authentication and authorization](#authentication-and-authorization)).
 
 ## Data model options
 
@@ -237,10 +236,8 @@ Integration** in **Settings → Configuration**, which is on by default.
 
 You set up Kerberos on the **Settings → Power BI** page of the deployment. The same
 page sets the XMLA service account and sets up [NTLM][ref-ntlm] for Power BI. Without
-Kerberos, **Use Windows Authentication** signs in over NTLM, which doesn't accept your
-Windows password: it [checks the password][ref-ntlm-verify] against the XMLA service
-account's or, with personal credentials, against your Power BI Desktop secret. Sign in
-with your Cube email and token instead.
+Kerberos, **Use Windows Authentication** signs in over NTLM, which never accepts your
+Windows password. Sign in with your Cube email and token instead.
 
 {/* TODO: screenshot — Settings → Power BI page with the XMLA service account settings */}
 
