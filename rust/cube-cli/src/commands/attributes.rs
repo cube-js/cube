@@ -95,7 +95,8 @@ enum ValuesCmd {
         #[arg(long)]
         attribute: i64,
         /// Value: true or false for a boolean attribute; comma-separated items for an
-        /// array, with `\,` for a literal comma
+        /// array, with `\,` for a literal comma. Write a value that starts with `-` and
+        /// isn't a single number as `--value=-a,-b`
         #[arg(long, allow_negative_numbers = true, value_parser = util::nonempty_attribute_value)]
         value: String,
     },
@@ -255,7 +256,7 @@ mod tests {
         assert!(value(&["--value", ""]).is_err());
         assert!(value(&["--value", " "]).is_err());
         assert!(value(&["--value", "-5"]).is_ok());
-        assert!(value(&["--value=-x"]).is_ok());
+        assert!(value(&["--value=-5,-6"]).is_ok());
         // A forgotten value must not swallow the next flag as the value.
         assert!(value(&["--value", "--json"]).is_err());
     }

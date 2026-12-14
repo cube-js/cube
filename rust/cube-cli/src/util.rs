@@ -163,9 +163,9 @@ pub fn body(map: Map<String, Value>) -> Value {
     Value::Object(map)
 }
 
-/// The phrase both refusal messages open with, and what
+/// The phrase every `nonempty_*` refusal opens with, and what
 /// `only_the_listed_branch_arguments_refuse_an_empty_value` partitions on — written once
-/// so the three cannot drift apart.
+/// so they cannot drift apart.
 const EMPTY_VALUE_REFUSED: &str = "an empty value";
 
 /// Reject a supplied-but-empty branch at parse time.
