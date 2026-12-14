@@ -153,6 +153,12 @@ const RESOURCE_PATH_OVERRIDES = {
   },
 };
 
+// The intro table links each tag to its first operation. These tags link to the
+// operation their guides link to instead, by summary.
+const LINK_SUMMARY_OVERRIDES = {
+  Automations: 'List automations',
+};
+
 // The v1 REST API, on both path families it is served under: /api/v1/… on the
 // main console-server pods, and /build/api/v1/… routed to the build pods (which
 // own the data-model / dev-mode / upload surface). Same host, same Bearer token.
@@ -996,6 +1002,13 @@ for (const [tag, { prefixes }] of Object.entries(RESOURCE_PATH_OVERRIDES)) {
   }
 }
 
+for (const [tag, summary] of Object.entries(LINK_SUMMARY_OVERRIDES)) {
+  if (!summariesForTag[tag]?.includes(summary)) {
+    console.error(`Aborting: LINK_SUMMARY_OVERRIDES entry for ${tag} names no operation ("${summary}").`);
+    process.exit(1);
+  }
+}
+
 writeOrCheck(OUT, yaml.dump(out, { lineWidth: 100, noRefs: true }));
 console.log('paths:', Object.keys(paths).length, '| schemas:', Object.keys(schemas).length, '| tags:', orderedTags.length);
 if (autoExcludedCount) {
@@ -1005,11 +1018,11 @@ if (previewExcludedCount) {
   console.log(`(${previewExcludedCount} preview operation(s) excluded via ${PREVIEW_MARKER})`);
 }
 
-// The tag's representative page for the intro table: its first operation, unless
-// that summary contains a character Mintlify percent-encodes into the route
-// (typically "/"), in which case the first operation with a clean slug reads
-// better in the table. Both resolve; this just avoids `%2F` in the docs source.
+// The tag's intro-table page: its LINK_SUMMARY_OVERRIDES entry, else its first
+// operation whose slug Mintlify doesn't percent-encode (e.g. "/"): the link
+// resolves either way, but `%2F` should not land in the docs source.
 function linkSummaryForTag(tag) {
+  if (LINK_SUMMARY_OVERRIDES[tag]) return LINK_SUMMARY_OVERRIDES[tag];
   const summaries = summariesForTag[tag] || [''];
   return summaries.find((s) => !kebab(s).includes('%')) ?? summaries[0];
 }
