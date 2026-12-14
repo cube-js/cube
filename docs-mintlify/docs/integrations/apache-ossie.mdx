@@ -128,14 +128,13 @@ cube ossie export DEPLOYMENT_ID --from-dir . --wait
 ## Import an Ossie model {#import}
 
 An import converts an Ossie model to Cube data model files: one cube per dataset under
-`model/cubes/`, and a view under `model/views/`. An Ossie model exported from your whole Cube data
-model gets back its original files, views and Cube-only features. Ossie features with no Cube
-equivalent are kept under `meta.ossie` where Cube has room for them, and reported as
-[warnings](#issues) where it doesn't.
+`model/cubes/`, and a view under `model/views/`. Ossie features with no Cube equivalent are kept
+under `meta.ossie` where Cube has room for them, and reported as [warnings](#issues) where it
+doesn't.
 
-An Ossie model can hold each expression in several SQL dialects. An import takes the one for the
-deployment's data source (Snowflake, Databricks or BigQuery), and ANSI SQL for other data sources
-or where the model has none for that source.
+An Ossie model can hold each expression in several SQL dialects. By default, an import takes the
+expressions for the deployment's default data source when it's Snowflake, Databricks or BigQuery.
+It takes ANSI SQL for other data sources, or where the model has no expression for that dialect.
 
 In the IDE, the import saves files to your development branch, so
 [enter development mode](/docs/data-modeling/dev-mode#enter-and-exit-development-mode) first.
@@ -211,9 +210,10 @@ for it, then fetches the result:
    `statusUrl` and a `resultUrl`. A `409` on an export means the deployment is rolling out a new
    build: retry, as in [Jinja templates](#jinja-templates).
 2. [Get the status](/api-reference/ossie-conversion/get-an-apache-ossie-conversion-status) from
-   the `statusUrl` until it's no longer `QUEUED` or `RUNNING`. `COMPLETED` means the conversion
-   produced a result, whose `outcome` is `success` or `failed`. `FAILED` means it ended without a
-   result, and `error` gives the reason. `CANCELLED` means someone
+   the `statusUrl` until it's no longer `QUEUED` or `RUNNING`. For a short time after the
+   conversion starts, the `statusUrl` can return `404`, so keep retrying it. `COMPLETED` means the
+   conversion produced a result, whose `outcome` is `success` or `failed`. `FAILED` means it ended
+   without a result, and `error` gives the reason. `CANCELLED` means someone
    [cancelled it](/api-reference/ossie-conversion/cancel-an-apache-ossie-conversion) with `DELETE`
    on the `statusUrl`.
 3. [Get the result](/api-reference/ossie-conversion/get-an-apache-ossie-conversion-result) from the
@@ -241,14 +241,18 @@ done
 [[ "$code" == 202 ]] || { cat conversion.json; exit 1; }
 id=$(jq -er '.conversionId' conversion.json)
 
+missing=0
 while :; do
-  status=$(curl --fail --silent --show-error -H "$auth" "$api/$id" | jq -r '.status')
+  code=$(curl --silent --show-error -o status.json -w '%{http_code}' -H "$auth" "$api/$id")
+  if [[ "$code" == 404 && $((missing += 1)) -le 30 ]]; then sleep 2; continue; fi
+  [[ "$code" == 200 ]] || { cat status.json; exit 1; }
+  status=$(jq -r '.status' status.json)
   [[ "$status" == QUEUED || "$status" == RUNNING ]] || break
   sleep 5
 done
 
 if [[ "$status" != COMPLETED ]]; then
-  curl --fail --silent --show-error -H "$auth" "$api/$id" | jq '{status, error}'
+  jq '{status, error}' status.json
   exit 1
 fi
 

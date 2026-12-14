@@ -54,7 +54,7 @@ npx skills add cube-js/cube-agent-skills
 ```
 
 This installs the skills only. Then [install the Cube CLI](#install-the-cube-cli), and if you like,
-[connect the agent to the Cube MCP server](/docs/integrations/mcp-server#connect-to-other-mcp-clients).
+[connect the agent to the Cube MCP server](/docs/integrations/mcp-server/clients#connect-to-other-mcp-clients).
 
 ## Install the Cube CLI
 
@@ -109,7 +109,7 @@ Use cube-build-model to add a churn measure.
 The skills that explore only read. Before a skill writes, it checks the current state and confirms
 the deployment with you. A skill that edits the data model works on a development branch, and the
 change reaches production only when you ask to publish it. See
-[How model edits stay safe](/docs/integrations/mcp-server#how-model-edits-stay-safe) for the one
+[How model edits stay safe](/docs/integrations/mcp-server/tools#how-model-edits-stay-safe) for the one
 case where a commit can land on the deploy branch directly.
 
 Every MCP call and CLI command runs as you, with your permissions and security context.
