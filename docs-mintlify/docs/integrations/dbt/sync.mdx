@@ -37,6 +37,9 @@ history](/docs/integrations/dbt#review-sync-history).
 ## Prerequisites
 
 - An [API key](/admin/account-billing/api-keys) for syncs from CI.
+- Your deployment's ID, which the commands below call `DEPLOYMENT_ID`. It's the
+  number in the **Trigger via API** endpoint of the dbt project card, or run
+  `cube deployments list`.
 - The [Cube CLI](/reference/cli#installation) in your CI job, or a way to send
   HTTP requests. The CLI reads your Cube URL and API key from `CUBE_API_URL` and
   `CUBE_API_KEY`.
@@ -93,8 +96,14 @@ your deployment.
 </Frame>
 
 If your job has no manifest and Cube has access to your repository, sync the
-branch under review instead. `--ref` (`ref` in the API) can't be combined with a
-manifest:
+branch the dbt project card tracks:
+
+```bash
+cube dbt sync DEPLOYMENT_ID --wait
+```
+
+In a pull request's job, add `--ref` (`ref` in the API) to sync the branch under
+review instead. `--ref` can't be combined with a manifest:
 
 ```bash
 cube dbt sync DEPLOYMENT_ID --ref "$GITHUB_HEAD_REF" --wait
@@ -363,9 +372,10 @@ cube dbt history DEPLOYMENT_ID --trigger webhook
 An unchanged sync is **Completed** with no branch. If no sync is listed, see
 [A push to the dbt repository doesn't start a sync](#a-push-doesnt-start-a-sync).
 
-If there's a branch but an admin got no email, they may have turned off **Model
-syncs** in Preferences or unsubscribed. The notification is still in their
-[inbox](/docs/inbox).
+If there's a branch, the project has no notification list, and an admin got no
+email, they may have turned off **Model syncs** in Preferences or unsubscribed.
+The notification is still in their [inbox](/docs/inbox). With a notification
+list, only the addresses on it get the email.
 
 ### A webhook sync failed, but nobody got an email
 

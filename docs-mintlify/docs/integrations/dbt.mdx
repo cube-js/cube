@@ -131,6 +131,12 @@ Choose the tab for how Cube authenticates to your Git host:
 - **HTTPS token:** paste a personal access token with read access to the
   repository into **Access token (PAT)**. On later edits, leave it blank to keep
   the stored token.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-light.png" alt="dbt project card in Settings → Data sources with the HTTPS token tab selected and the Repository URL, Access token and Project path fields" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-dark.png" alt="dbt project card in Settings → Data sources with the HTTPS token tab selected and the Repository URL, Access token and Project path fields" />
+  </Frame>
+
 - **SSH key:** click **Generate SSH key**, then add the public key from
   **Deploy key** to the repository as a read-only deploy key. **Regenerate SSH key** replaces
   the key pair, so you register the new public key afterwards.
@@ -138,11 +144,6 @@ Choose the tab for how Cube authenticates to your Git host:
   {/* TODO: screenshot — dbt project card on the SSH key tab, with the Deploy key field and the Regenerate SSH key button */}
 
 Cube stores the credential encrypted and uses it only on the server.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-light.png" alt="dbt project card in Settings → Data sources with the HTTPS token tab selected and the Repository URL, Access token and Project path fields" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-dark.png" alt="dbt project card in Settings → Data sources with the HTTPS token tab selected and the Repository URL, Access token and Project path fields" />
-</Frame>
 
 </Step>
 

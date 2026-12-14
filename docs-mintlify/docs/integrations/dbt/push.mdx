@@ -21,7 +21,8 @@ dbt push turns a cube into a dbt model and delivers it to your dbt repository as
 a pull request. Use it to prototype a model quickly in Cube on inline SQL, then
 hand it to dbt, where your analytics engineers materialize, test and own it.
 Cube runs dbt on the model before anything reaches your repository, so a model
-that fails the check of your [**Validation level**](#turn-on-push) never lands.
+that fails validation never lands. How far validation goes depends on the
+[**Validation level**](#turn-on-push) and your warehouse.
 
 <iframe
   width="100%"
