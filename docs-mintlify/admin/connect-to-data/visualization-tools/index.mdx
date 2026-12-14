@@ -1,28 +1,26 @@
 ---
-title: Connecting to Visualization Tools
-description: Find connection guides for BI and visualization tools that integrate with Cube.
+title: Visualization tools
+description: Connect a BI tool, notebook, spreadsheet, AI assistant or other app to Cube, or build your own integration with the JavaScript SDK or the Core Data APIs.
 hidden: true
 ---
 
-Choose a tool to get started with below.
+Connect BI tools, notebooks, spreadsheets, low-code tools and other apps to
+Cube, and query your cubes and views from them. Pick a tool below for its
+connection steps. A tool that isn't listed can connect through the
+[SQL API](/reference/core-data-apis/sql-api) if it can connect to a Postgres
+database. To ask for a guide to another tool,
+[file an issue](https://github.com/cube-js/cube/issues) on GitHub.
 
-<Info>
-
-If you'd like to connect to a tool which is not yet present on this
-page, please [file an issue](https://github.com/cube-js/cube/issues) on GitHub.
-
-</Info>
-
-## BI & data exploration
+## BI and data exploration {#bi-data-exploration-tools}
 
 <CardGroup cols={2}>
   <Card title="Amazon QuickSight" img="https://static.cube.dev/icons/quicksight.svg" href="/admin/connect-to-data/visualization-tools/quicksight">
   </Card>
+  <Card title="Data Studio" img="https://lgo0ecceic.ucarecd.net/4b61412f-ef63-42e0-ac58-c24d23e68e2a/data-studio.svg" href="/admin/connect-to-data/visualization-tools/looker-studio">
+  </Card>
   <Card title="Hashboard" img="https://static.cube.dev/icons/hashboard.svg" href="/admin/connect-to-data/visualization-tools/hashboard">
   </Card>
-  <Card title="Klipfolio" img="https://static.cube.dev/icons/klipfolio-light.svg" href="/admin/connect-to-data/visualization-tools/klipfolio">
-  </Card>
-  <Card title="Looker Studio" img="https://static.cube.dev/icons/looker.svg" href="/admin/connect-to-data/visualization-tools/looker-studio">
+  <Card title="Klipfolio PowerMetrics" img="https://static.cube.dev/icons/klipfolio-light.svg" href="/admin/connect-to-data/visualization-tools/klipfolio">
   </Card>
   <Card title="Metabase" img="https://static.cube.dev/icons/metabase.svg" href="/admin/connect-to-data/visualization-tools/metabase">
   </Card>
@@ -38,15 +36,12 @@ page, please [file an issue](https://github.com/cube-js/cube/issues) on GitHub.
   </Card>
 </CardGroup>
 
-You might be able to connect to BI tools not listed here via the [SQL
-API](/reference/core-data-apis/sql-api).
-
 ## Spreadsheets
 
 <CardGroup cols={2}>
-  <Card title="Google Sheets" img="https://static.cube.dev/icons/google-sheets.svg" href="/docs/integrations/google-sheets">
+  <Card title="Cube for Sheets" img="https://static.cube.dev/icons/google-sheets.svg" href="/docs/integrations/google-sheets">
   </Card>
-  <Card title="Microsoft Excel" img="https://static.cube.dev/icons/excel.svg" href="/docs/integrations/microsoft-excel">
+  <Card title="Cube for Excel" img="https://static.cube.dev/icons/excel.svg" href="/docs/integrations/microsoft-excel">
   </Card>
 </CardGroup>
 
@@ -67,6 +62,8 @@ API](/reference/core-data-apis/sql-api).
 
 ## Customer data platforms
 
+Sync rows from your views to CRMs, ad platforms and other business tools.
+
 <CardGroup cols={2}>
   <Card title="Hightouch" img="https://static.cube.dev/icons/hightouch-dark.svg" href="/admin/connect-to-data/visualization-tools/hightouch">
   </Card>
@@ -76,6 +73,8 @@ API](/reference/core-data-apis/sql-api).
 
 ## Data governance
 
+Query your views from Databricks through Unity Catalog.
+
 <CardGroup cols={2}>
   <Card title="Databricks Unity Catalog" img="https://static.cube.dev/icons/databricks.svg" href="/admin/connect-to-data/visualization-tools/unity-catalog">
   </Card>
@@ -83,10 +82,12 @@ API](/reference/core-data-apis/sql-api).
 
 ## AI & LLM
 
-The following tools deliver data insights closer to end users, e.g., by
-providing a conversational interface for semantic layer:
+Connect AI assistants to Cube, or build AI applications on your semantic
+model.
 
 <CardGroup cols={2}>
+  <Card title="MCP server" img="https://lgo0ecceic.ucarecd.net/43946c77-7fb3-4219-8707-40e91e949458/mcp.svg" href="/docs/integrations/mcp-server">
+  </Card>
   <Card title="LangChain" img="https://static.cube.dev/icons/langchain.svg" href="/admin/connect-to-data/visualization-tools/langchain">
   </Card>
 </CardGroup>
@@ -104,12 +105,13 @@ providing a conversational interface for semantic layer:
   </Card>
 </CardGroup>
 
-You can also find <a href="https://cube.dev/blog/category/low-code">relevant
-step-by-step guides</a> in the blog.
+To build a dashboard with one of these tools step by step, follow its guide on
+the [Cube blog](https://cube.dev/blog/category/low-code).
 
 ## Frontend integrations
 
-Cube provides integration libraries for popular front-end frameworks:
+Show Cube data in your own frontend app with the JavaScript SDK for your
+framework:
 
 <CardGroup cols={2}>
   <Card title="Angular" img="https://static.cube.dev/icons/angular.svg" href="/reference/javascript-sdk/angular">
@@ -120,11 +122,11 @@ Cube provides integration libraries for popular front-end frameworks:
   </Card>
 </CardGroup>
 
-## APIs references
+## API references
 
-All integrations above are powered by the following APIs. If you're a data
-engineer, please explore the SQL API. If you're an application developer, check
-out the REST (JSON) and GraphQL APIs.
+To build your own integration, use the Core Data APIs directly. SQL clients
+connect through the SQL API, and applications query the REST (JSON) or GraphQL
+API. Excel's native PivotTable on Windows connects through the MDX API.
 
 <CardGroup cols={2}>
   <Card title="SQL API" img="https://static.cube.dev/icons/sql.svg" href="/reference/core-data-apis/sql-api">
@@ -132,5 +134,7 @@ out the REST (JSON) and GraphQL APIs.
   <Card title="REST (JSON) API" img="https://static.cube.dev/icons/rest.svg" href="/reference/core-data-apis/rest-api">
   </Card>
   <Card title="GraphQL API" img="https://static.cube.dev/icons/graphql.svg" href="/reference/core-data-apis/graphql-api">
+  </Card>
+  <Card title="MDX API" img="https://static.cube.dev/icons/mdx.svg" href="/reference/core-data-apis/mdx-api">
   </Card>
 </CardGroup>
