@@ -1892,6 +1892,10 @@
       "destination": "/reference/core-data-apis/sql-api"
     },
     {
+      "source": "/admin/connect-to-data/visualization-tools/push-ai",
+      "destination": "/reference/core-data-apis/rest-api"
+    },
+    {
       "source": "/configuration/overview",
       "destination": "/admin"
     },
