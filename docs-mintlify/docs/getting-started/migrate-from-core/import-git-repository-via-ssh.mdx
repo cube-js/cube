@@ -17,7 +17,7 @@ SSH key and webhook settings, see the [GitLab][ref-import-gitlab] or
 - A Cube Core project in a Git repository, with the data model in a `model`
   or `schema` folder.
 - Permission to add a webhook to the repository, and to give Cube read and
-  write access to it: with a deploy key, or with a personal access token.
+  write access to it: with an SSH key, or with a personal access token.
 
 ## What carries over from Cube Core
 
@@ -209,8 +209,8 @@ curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
   [branches already added to Cube][ref-cd-branches]. In
   [**Deploy with Git**][ref-cd-deploy-mode] mode, a sync of the production
   branch builds and deploys production when the Cube project changed since the
-  last build. It also does when the last build failed. A sync of any other
-  branch leaves production unchanged.
+  last build. A sync that finds no change starts no build, unless the last
+  build failed. A sync of any other branch leaves production unchanged.
 
 Cube answers before it syncs the branch, with one of these status codes:
 
