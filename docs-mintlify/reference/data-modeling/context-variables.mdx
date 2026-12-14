@@ -17,6 +17,7 @@ Use these context variables in your data model:
 Use `CUBE` to [reference][ref-syntax-references] the columns and members of the
 current cube without repeating its name. `{CUBE}.status` is the `status` column
 of the cube's table or query, and `{CUBE.status}` is the cube's `status` member.
+In a join, `{CUBE}` is the cube that declares the join.
 
 <CodeGroup>
 
@@ -103,10 +104,14 @@ cube(`contacts`, {
 
 Use `FILTER_PARAMS` to put the [filter][ref-query-filter] values of a query into
 the cube's `sql`, so the database reads fewer rows: it can use an index, or skip
-the partitions or shards that your warehouse bills you for scanning. In the
-`sql` of a pre-aggregation's [`refresh_key`][ref-preagg-refresh-key-sql], it
-gives each partition a refresh key of its own, so Cube rebuilds only the
-partitions whose data changed (see [Refreshing select partitions][ref-recipe-select-partitions]).
+the partitions or shards that your warehouse bills you for scanning. A
+[partitioned pre-aggregation][ref-partition-granularity] passes each
+partition's date range as a filter on its time dimension, so `FILTER_PARAMS` on
+that dimension narrows each partition's build to its own rows (see
+[Incrementally building pre-aggregations][ref-recipe-incremental]). In the `sql`
+of its [`refresh_key`][ref-preagg-refresh-key-sql], `FILTER_PARAMS` gives each
+partition a refresh key of its own, so Cube rebuilds only the partitions whose
+data changed (see [Refreshing select partitions][ref-recipe-select-partitions]).
 Keep it to these uses: other transformations
 built on it make the data model hard to maintain, so do them upstream.
 
@@ -843,48 +848,40 @@ GROUP BY 1, 2
 
 ### `convertTz`
 
-Use `SQL_UTILS.convertTz()` to convert a timestamp column to the query's
-[time zone][ref-query-timezone] in the cube's `sql` or a member's `sql`. Cube
-already converts the time dimensions in the query's `timeDimensions`.
-
-Don't put a dimension that uses `convertTz()` in a query's `timeDimensions`:
-Cube converts it a second time, and the result is wrong. To query a column both in
-`dimensions` and in `timeDimensions`, define a dimension for each:
+`SQL_UTILS.convertTz(<column>)` converts a timestamp column to the query's
+[time zone][ref-query-timezone]. Use it where a member's SQL computes something
+from a timestamp, such as the hour of the day:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: visitors
-    # ...
+  - name: orders
+    sql_table: orders
 
     dimensions:
-      # Do not use in timeDimensions query property
-      - name: created_at_converted
-        sql: "{SQL_UTILS.convertTz('created_at')}"
-        type: time
-
-      # Use in timeDimensions query property
       - name: created_at
         sql: created_at
         type: time
+
+      - name: hour_of_day
+        sql: "EXTRACT(HOUR FROM {SQL_UTILS.convertTz('created_at')})"
+        type: number
 ```
 
 ```javascript title="JavaScript"
-cube(`visitors`, {
-  // ...
+cube(`orders`, {
+  sql_table: `orders`,
 
   dimensions: {
-    // Do not use in timeDimensions query property
-    created_at_converted: {
-      sql: SQL_UTILS.convertTz(`created_at`),
-      type: `time`
-    },
-
-    // Use in timeDimensions query property
     created_at: {
       sql: `created_at`,
       type: `time`
+    },
+
+    hour_of_day: {
+      sql: `EXTRACT(HOUR FROM ${SQL_UTILS.convertTz(`created_at`)})`,
+      type: `number`
     }
   }
 })
@@ -892,13 +889,18 @@ cube(`visitors`, {
 
 </CodeGroup>
 
+Don't use it in a `time` dimension. Cube already converts a `time` dimension to
+the query's time zone, in `timeDimensions` and in `dimensions` alike, so its
+value would be converted twice.
+
 ## `QUERY_CONTEXT`
 
 Use `QUERY_CONTEXT` in the `context` condition of a `case` measure to pick its
 expression by the dimensions, measures, filters and segments in the query. For
 example, a measure can sum local-currency amounts only when the query groups by
-`country` or filters it to one country. See [conditions on the
-query][ref-query-context].
+`country` or filters it to one country. It works only there: anywhere else in
+the data model, it fails with an error. See [conditions on the
+query][ref-query-context] for its functions and an example.
 
 ## `WATERMARKS`
 
@@ -1055,7 +1057,8 @@ of the first request that maps to it. So `COMPILE_CONTEXT` is the same for every
 request with that app ID. Read only the fields that `context_to_app_id`
 maps to the app ID. Without `context_to_app_id`, reading `COMPILE_CONTEXT` is an
 error. To filter data for each user, use [data access policies][ref-dap]
-instead.
+instead. [Read claims in the data model][ref-context-compile] shows the whole
+setup.
 
 In YAML, read it in a [Jinja][ref-dynamic-jinja] expression, with the
 [`safe`][ref-jinja-safe] filter so that a string arrives without quotes. In
@@ -1111,3 +1114,6 @@ cube(`orders`, {
 [ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-query-context]: /reference/data-modeling/measures#conditions-on-the-query
 [ref-dap]: /docs/data-modeling/data-access-policies
+[ref-context-compile]: /docs/data-modeling/access-control/context#using-compile_context
+[ref-recipe-incremental]: /recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
