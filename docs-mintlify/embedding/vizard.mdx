@@ -75,16 +75,18 @@ your deployment.
 ### The app stops loading data after its token expires
 
 The token in `.env.local` expires 24 hours after Cube started. Playground runs
-only in development mode, where the default [`check_auth`][ref-check-auth]
-accepts an expired token, so the app keeps working. A custom `check_auth` that
-rejects expired tokens refuses it.
+only when [`CUBEJS_DEV_MODE`][ref-dev-mode] is `true`, and then the default
+[`check_auth`][ref-check-auth] accepts an expired token, so the app keeps
+working. A custom `check_auth` that rejects expired tokens refuses it.
 
 To get a new token, restart Cube, reload Playground, and download **Config**
 again. Without a restart, **Config** gives you the same token.
 
-If you set a security context in Playground, the token expires only if its
-payload sets `exp`. After that, the default `check_auth` serves the app without
-the security context.
+A token made from a security context you set in Playground expires only when
+its payload sets `exp`, and restarting Cube doesn't replace it. Once that time
+passes, the default `check_auth` still serves the app, but without the security
+context. To get a new token, click **Edit Security Context**, change or remove
+`exp`, click **Save**, and download **Config** again.
 
 ## Limitations
 
@@ -94,6 +96,7 @@ the security context.
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-check-auth]: /reference/configuration/config#check_auth
+[ref-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-playground]: /docs/explore-analyze/playground
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
 [ref-websockets]: /reference/core-data-apis/rest-api#websocket-transport
