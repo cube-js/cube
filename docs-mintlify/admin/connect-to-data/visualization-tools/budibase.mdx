@@ -106,8 +106,7 @@ are columns (see the [SQL query format][ref-sql-query-format]).
 ## Query Cube with JSON queries
 
 With the REST (JSON) API, Budibase sends a JSON query to the
-[`/v1/load`][ref-load] endpoint, and Cube returns the rows under `data` in the
-response.
+[`/v1/load`][ref-load] endpoint.
 
 ### Create the REST API connection in Budibase
 
@@ -153,9 +152,14 @@ response.
    response body, and Cube puts the rows under its own `data` key. Each row's
    keys are member names, with the granularity added to a time dimension, such
    as `orders.created_at.month`. Cube returns measures as strings, so convert
-   each one to a number, and give each column a short name:
+   each one to a number, and give each column a short name. When Cube returns
+   an `error` instead of rows, throw it, so that the query fails with Cube's
+   message:
 
    ```javascript
+   if (data.error) {
+     throw new Error(data.error);
+   }
    return data.data.map((row) => ({
      month: row["orders.created_at.month"],
      orders: Number(row["orders.count"]),
@@ -179,11 +183,9 @@ Both queries above return a `month` column and a numeric `orders` column.
    Data Provider.
 3. Set **Label column** to `month` and **Data columns** to `orders`.
 
-The chart shows the number of orders by month.
-
 ## Troubleshooting
 
-### A JSON query returns `Continue wait` instead of rows
+### A JSON query fails with `Continue wait`
 
 The query ran longer than the [`Continue wait`][ref-continue-wait] interval.
 Cube keeps running it and returns the rows once it finishes, so send the query
