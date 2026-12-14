@@ -10,6 +10,8 @@ Controls are widgets that let dashboard viewers change what's shown without leav
 - [Field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) — Swap which dimension or measure the charts are built on
 - [Parent](/docs/explore-analyze/dashboards/widgets/parent-controls) — Re-point several other controls at once from a single dropdown
 
+In the [dashboard builder][ref-workbooks], add a control from the **Controls** menu in the toolbar.
+
 A [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget goes one step further: instead of placing a control yourself, you let viewers add their own filters, time granularity switchers and field switchers on the published dashboard. Viewers can also save the values they pick as presets of [parent controls of their own](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls).
 
 The first three each target a member from your semantic model, and apply the viewer's choice to every [chart][ref-charts] on the dashboard built on that member's semantic view, or, for a control placed in a tab, to every such chart in that tab ([Controls in a tab](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab)). Filters and time granularity switchers change *how a member is queried* — which rows come back, which buckets they fall into. A field switcher goes further and changes *which member is queried at all*. A parent control works one level up: it targets no member of its own and drives *other controls* instead. A filter can also [fill a parameter](/docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters) instead of targeting a member; it then reaches charts through their SQL.
@@ -156,7 +158,7 @@ Set the visibility from the **Visibility** dropdown when editing the control. **
 {/* TODO: screenshot — a control's edit sidebar with the Visibility dropdown open on Visible, Hidden and Disabled */}
 
 <Warning>
-To keep a Hidden control's value out of a downloaded file, download it with the **Snapshot** layout, which captures only what the published dashboard shows. The [print version][ref-print-version] states every control holding a value in the summary line under the dashboard title, or under its tab's heading for a control placed in a tab, Hidden ones included, because those values still filter the printed data. A value a Hidden control takes from a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), such as the viewer's region, therefore appears as text in the file.
+To keep a Hidden control's value out of a downloaded file, download the dashboard with the **Snapshot** layout, which captures only what the published dashboard shows. The [print version][ref-print-version] states every control holding a value in the summary line under the dashboard title, or under its tab's heading for a control placed in a tab, Hidden ones included, because those values still filter the printed data. A value a Hidden control takes from a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), such as the viewer's region, therefore appears as text in the file.
 </Warning>
 
 ## Clearing and resetting
