@@ -221,7 +221,6 @@ for it, then fetches the result:
    `resultUrl` for the counts and [issues](#issues), and
    [get the files](/api-reference/ossie-conversion/get-the-files-of-an-apache-ossie-conversion)
    from `…/{conversionId}/files`: `ossie.yaml` for an export, or the Cube files for an import.
-   Both return `409` until the result is ready, so retry them briefly.
 
 This script exports the deployment's data model to `ossie.yaml`. It needs `curl` and `jq`. Set
 `CUBE_API_URL` to your tenant URL, such as `https://TENANT.cubecloud.dev`, with no path and no
@@ -346,6 +345,8 @@ finishes.
   conversion starts. A rendered file can be up to 2 MiB, and the rendered data model up to 20 MiB.
 - Right after a conversion starts, its `statusUrl` can return `404` for up to a minute. Retry it,
   as the [export script](#convert-with-the-platform-api) does.
+- Right after a conversion reaches `COMPLETED`, its result and files can return `409` for a few
+  seconds. Retry them, as the [export script](#convert-with-the-platform-api) does.
 - Each conversion has 60 seconds to run. Conversions and their results are kept for at most
   one day.
 - Each user can run two conversions at a time and start six a minute. Over either limit, the API
