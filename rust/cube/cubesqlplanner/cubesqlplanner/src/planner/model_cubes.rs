@@ -89,6 +89,21 @@ impl ModelCubes {
             .cloned())
     }
 
+    /// The cube reached from `current` through its join `name`, named the way a
+    /// query names it.
+    pub fn step(&self, current: &CubeId, name: &str) -> Result<Option<CubeId>, CubeError> {
+        let Some(join) = self.find_join(current.target(), name)? else {
+            return Ok(None);
+        };
+        // Inside an instance every join leads to an instance, at the root only an
+        // aliased join does.
+        Ok(Some(if current.is_joined() || join.alias().is_some() {
+            CubeId::joined(current.clone(), name, join.name().clone())
+        } else {
+            CubeId::cube(join.name().clone())
+        }))
+    }
+
     /// The name SQL aliases of a cube instance are built from: the cube's
     /// `sql_alias` or name, extended by the join names of an instance, so no
     /// two instances of one cube share it.

@@ -161,7 +161,7 @@ impl<'a> SqlCallBuilder<'a> {
             )));
         }
         for step in steps {
-            let Some(join) = self.model_cubes.find_join(current.target(), step)? else {
+            let Some(next) = self.model_cubes.step(&current, step)? else {
                 return Err(CubeError::user(format!(
                     "FILTER_PARAMS.{}.{}: `{}` is not a join of cube `{}`",
                     item.cube_name,
@@ -170,13 +170,7 @@ impl<'a> SqlCallBuilder<'a> {
                     current.target()
                 )));
             };
-            // Named the way a query names the member: inside an instance every
-            // join leads to an instance, at the root only an aliased join does.
-            current = if current.is_joined() || join.alias().is_some() {
-                CubeId::joined(current, *step, join.name().clone())
-            } else {
-                CubeId::cube(join.name().clone())
-            };
+            current = next;
         }
         Ok(format!("{}.{}", current, item.name))
     }
