@@ -617,6 +617,59 @@ pub fn ends_in_line_comment(sql: &str) -> bool {
     tokenizer.open_line_comment
 }
 
+/// Returns `true` if a `SqlCall` template reads nothing but its placeholders, so
+/// it can be evaluated where no table column is in scope. Any word that is not a
+/// function name, a keyword or a type name is taken for a column.
+pub fn template_reads_only_placeholders(template: &str) -> bool {
+    const KEYWORDS: &[&str] = &["NULL", "TRUE", "FALSE", "DISTINCT", "INTERVAL"];
+    let tokens = tokenize_all(template);
+    let mut in_type_name = false;
+    for (i, tok) in tokens.iter().enumerate() {
+        let after_type_marker = in_type_name;
+        in_type_name = false;
+        match tok.kind {
+            TokenKind::Word => {
+                let is_call = matches!(
+                    tokens.get(i + 1).map(|t| t.kind),
+                    Some(TokenKind::Open('('))
+                );
+                if tok.text.eq_ignore_ascii_case("AS") {
+                    in_type_name = true;
+                } else if after_type_marker {
+                    in_type_name = true;
+                } else if !(is_call
+                    || is_operator_keyword(tok.text)
+                    || is_case_keyword(tok.text)
+                    || matches_any_keyword(tok.text, KEYWORDS))
+                {
+                    return false;
+                }
+            }
+            TokenKind::CastOp => in_type_name = true,
+            TokenKind::QuotedIdent
+            | TokenKind::Dot
+            | TokenKind::Semicolon
+            | TokenKind::OpaqueBraces
+            | TokenKind::Unknown => return false,
+            TokenKind::Placeholder { kind, .. } => {
+                if matches!(
+                    kind,
+                    PlaceholderKind::FilterParam | PlaceholderKind::FilterGroup
+                ) {
+                    return false;
+                }
+            }
+            TokenKind::Number
+            | TokenKind::StringLit
+            | TokenKind::Open(_)
+            | TokenKind::Close(_)
+            | TokenKind::Comma
+            | TokenKind::Operator => {}
+        }
+    }
+    true
+}
+
 // ---------- Template analyzer: compile-time placeholder contexts ----------
 
 /// Analyses an `SqlCall` template and returns, for each `{arg:N}` index present,
@@ -1198,5 +1251,36 @@ mod tests {
     fn multiple_occurrences_merge_with_or() {
         // One occurrence safe, another unsafe — overall must be unsafe.
         assert!(is_unsafe("FN({arg:0}) + {arg:0}", 0));
+    }
+
+    #[test]
+    fn reads_only_placeholders() {
+        assert!(template_reads_only_placeholders(
+            "{arg:0} / NULLIF({arg:1}, 0)"
+        ));
+        assert!(template_reads_only_placeholders(
+            "ROUND(100.0 * {arg:0} / NULLIF({arg:1}, 0), 2)"
+        ));
+        assert!(template_reads_only_placeholders(
+            "CASE WHEN {arg:0} IS NULL THEN 'none' ELSE {arg:1} END"
+        ));
+        assert!(template_reads_only_placeholders(
+            "CAST({arg:0} AS DOUBLE PRECISION) / {arg:1}::numeric"
+        ));
+    }
+
+    #[test]
+    fn reads_columns() {
+        assert!(!template_reads_only_placeholders(
+            "{arg:0} / NULLIF(MAX(amount), 0)"
+        ));
+        assert!(!template_reads_only_placeholders(
+            "COUNT(*) FILTER (WHERE answered)"
+        ));
+        assert!(!template_reads_only_placeholders(
+            "{arg:0} / {arg:1}.amount"
+        ));
+        assert!(!template_reads_only_placeholders("{arg:0} + \"amount\""));
+        assert!(!template_reads_only_placeholders("{arg:0} + {fp:0}"));
     }
 }

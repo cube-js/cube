@@ -6,7 +6,9 @@ use crate::physical_plan::{SqlEvaluatorVisitor, VisitorContext};
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::{CubeId, CubeNameSymbol, CubeTableSymbol};
-use crate::utils::sql_expression_scanner::analyze_template_arg_contexts;
+use crate::utils::sql_expression_scanner::{
+    analyze_template_arg_contexts, template_reads_only_placeholders,
+};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
 use lazy_static::lazy_static;
@@ -334,8 +336,16 @@ impl SqlCall {
         }
     }
 
-    pub fn has_filter_params(&self) -> bool {
-        !self.filter_params.is_empty() || !self.filter_groups.is_empty()
+    /// Whether the template reads nothing but its dependencies: no column of
+    /// any table and no `FILTER_PARAMS` binding.
+    pub fn reads_only_dependencies(&self) -> bool {
+        if !self.filter_params.is_empty() || !self.filter_groups.is_empty() {
+            return false;
+        }
+        match &self.template {
+            SqlTemplate::String(s) => template_reads_only_placeholders(s),
+            SqlTemplate::StringVec(v) => v.iter().all(|s| template_reads_only_placeholders(s)),
+        }
     }
 
     /// All `CubeRef::Name` dependencies — cube-name placeholders the

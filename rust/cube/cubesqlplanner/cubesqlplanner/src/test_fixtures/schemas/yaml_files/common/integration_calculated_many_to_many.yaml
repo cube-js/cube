@@ -99,6 +99,10 @@ cubes:
           - name: interested_rate_bound
             type: number
             sql: "CASE WHEN {FILTER_PARAMS_COLUMN:phone_calls.user_id:user_id} THEN {interested_rate} END"
+          # Reads a bare column of the cube next to its component.
+          - name: interested_per_answered
+            type: number
+            sql: "ROUND(100.0 * {interested_count} / NULLIF(SUM(CASE WHEN answered THEN 1 ELSE 0 END), 0), 2)"
           - name: interested_per_connected
             type: number
             sql: "ROUND({interested_rate} / NULLIF({connected_rate}, 0), 2)"
