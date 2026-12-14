@@ -279,8 +279,8 @@ You're not in development mode. Enter it in the IDE, then open
 ### The dialog says you can't pull from dbt or push to dbt here
 
 Pulling and pushing in the IDE need the **Manage deployments (account-wide)**
-permission. The Admin and Developer roles have it. Ask an admin to give you one
-of them, or a custom role with this permission (see
+permission. Ask an admin to give you the Admin or Developer role or, on the
+Enterprise plan, a custom role with this permission (see
 [Global permissions](/admin/users-and-permissions/custom-roles#global-permissions)).
 
 ### The pull dialog says the database type is unsupported
@@ -294,8 +294,7 @@ The default data source has no dbt repository or target schema. Add them in the
 dbt project card (see
 [Connect your dbt repository](#connect-your-dbt-repository)); **Configure in data
 sources** in the dialog takes you there. Only users with the **Manage
-deployments (account-wide)** permission see this message; without it, the dialog
-says you can't pull from dbt here.
+deployments (account-wide)** permission see this message.
 
 ### Test connection fails
 
