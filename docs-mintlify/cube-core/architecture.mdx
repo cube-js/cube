@@ -20,11 +20,11 @@ the stack, follow [Deploying Cube Core with Docker][ref-deployment].
 Your application sends each query to a load balancer, such as the NGINX reverse
 proxy in the [deployment guide][ref-deployment-proxy], which passes it to one of
 the API instances. The API instance returns the cached result if it's still up
-to date. Otherwise, it runs the query against a pre-aggregation, or against
-your data source if no pre-aggregation can serve it. Meanwhile, the
-refresh worker queries the data source to build pre-aggregations and writes
-them to Cube Store. [Pre-aggregations][ref-caching] explains how Cube chooses
-between the cache, pre-aggregations and the data source.
+to date. Otherwise, it runs the query against the pre-aggregation that
+matches it, or against your data source if no pre-aggregation matches.
+Meanwhile, the refresh worker queries the data source to build pre-aggregations
+and writes them to Cube Store. [Pre-aggregations][ref-caching] explains how
+Cube chooses between the cache, pre-aggregations and the data source.
 
 | Service | Image | Connects to | How many |
 | --- | --- | --- | --- |
@@ -42,7 +42,7 @@ API instances answer the queries that your applications send over the REST
 (JSON), GraphQL and SQL APIs. Each instance compiles your data model from the
 `model` folder, or the folder set in [`schema_path`][ref-schema-path], and
 reads your [`cube.py` or `cube.js` file][ref-config-files]. In the Docker image,
-both live in `/cube/conf`.
+the `model` folder and the configuration file go in `/cube/conf`.
 
 To serve more queries at once, add API instances. In the Cube Docker image, API
 instances keep the cache and the queue in Cube Store, so every instance serves
@@ -50,9 +50,6 @@ the same cached results and shares one queue. Because no instance keeps state
 of its own, the load balancer can send any query to any instance. Outside the
 image, share the cache and queue as described in [Set up Cube
 Store][ref-deployment-cubestore].
-
-In the Docker image, API instances don't build pre-aggregations: they read the
-ones that the [refresh worker](#refresh-worker) builds.
 
 ## Refresh worker
 
@@ -69,9 +66,9 @@ The refresh worker does two things:
   when its [refresh key][ref-refresh-strategy] changes.
 - **Checks the refresh keys of cubes.** When a cube's [refresh
   key][ref-refresh-keys] changes, cached results for that cube become stale,
-  and the next query runs again on an API instance. The refresh worker only
-  checks the keys, so queries don't wait for refresh key queries. It doesn't
-  run your queries ahead of time.
+  and the next query runs again on an API instance. Because the refresh worker
+  runs refresh key queries in the background, queries on API instances don't
+  wait for them. It doesn't run your queries ahead of time.
 
 Give the refresh worker the same data model, configuration file and data
 source settings as the API instances, and point it at the same Cube Store. Set
