@@ -983,10 +983,8 @@ if (previewExcludedCount) {
   console.log(`(${previewExcludedCount} preview operation(s) excluded via ${PREVIEW_MARKER})`);
 }
 
-// The tag's intro-table page: its LINK_SUMMARY_OVERRIDES entry, else its first
-// operation whose route has no percent-encoding, which a summary character that
-// operationHref() doesn't fold or drop still produces. The link resolves either
-// way, but reads badly.
+// The tag's intro-table page. Prefer a route without percent-encoding: it resolves
+// either way, but reads badly in the source.
 function linkHrefForTag(tag) {
   if (LINK_SUMMARY_OVERRIDES[tag]) return operationHref(tag, LINK_SUMMARY_OVERRIDES[tag]);
   const hrefs = (summariesForTag[tag] || ['']).map((s) => operationHref(tag, s));

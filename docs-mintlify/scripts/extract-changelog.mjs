@@ -134,10 +134,19 @@ if (!fs.existsSync(SPEC)) {
   process.exit(1);
 }
 const SPEC_TEXT = fs.readFileSync(SPEC, 'utf8');
+const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
+// Compare paths with parameter names and trailing slashes dropped.
+const pathKey = (p) => p.replace(/\?.*$/, '').replace(/\{[^}]*\}/g, '{}').replace(/\/+$/, '');
+function operations(specText) {
+  const ops = [];
+  for (const [p, item] of Object.entries(yaml.load(specText).paths || {})) {
+    for (const m of METHODS) if (item[m]) ops.push({ method: m.toUpperCase(), key: pathKey(p), op: item[m] });
+  }
+  return ops;
+}
+const SOURCE_OPS = operations(SPEC_TEXT);
 const OPERATION_IDS = new Set(
-  [...SPEC_TEXT.matchAll(/^\s*operationId:\s*["']?(?:\w+\.)?(\w+)["']?\s*$/gm)]
-    .map((m) => m[1])
-    .filter((id) => /[A-Z]/.test(id))
+  SOURCE_OPS.map((o) => String(o.op.operationId ?? '').replace(/^\w+\./, '')).filter((id) => /[A-Z]/.test(id))
 );
 if (!OPERATION_IDS.size) {
   console.error(`Aborting: found no operationIds in ${SPEC}, so the leak check would pass anything.`);
@@ -166,23 +175,12 @@ if (leaks.length) {
 
 // Link an endpoint's first mention in each release, outside `### Removed`, only when
 // it resolves to exactly one operation in both the source spec and api.yaml.
-const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
-// Compare paths with parameter names and trailing slashes dropped.
-const pathKey = (p) => p.replace(/\?.*$/, '').replace(/\{[^}]*\}/g, '{}').replace(/\/+$/, '');
-function operations(specText) {
-  const ops = [];
-  for (const [p, item] of Object.entries(yaml.load(specText).paths || {})) {
-    for (const m of METHODS) if (item[m]) ops.push({ method: m.toUpperCase(), key: pathKey(p), op: item[m] });
-  }
-  return ops;
-}
 function matches(ops, method, mention) {
   const ellipsis = mention.match(/^(?:…|\.\.\.)(\/.*)$/);
   const key = pathKey(ellipsis ? ellipsis[1] : mention);
   // The key after `…` starts with `/`, so endsWith() only matches whole segments.
   return ops.filter((o) => o.method === method && (ellipsis ? key && o.key.endsWith(key) : o.key === key));
 }
-const SOURCE_OPS = operations(SPEC_TEXT);
 const REFERENCE_OPS = operations(
   fs.readFileSync(path.join(import.meta.dirname, '..', 'api-reference', 'api.yaml'), 'utf8')
 );

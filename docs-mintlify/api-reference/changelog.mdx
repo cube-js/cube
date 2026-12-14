@@ -231,7 +231,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-10-08" description="v0.19.0" tags={["Added","Fixed"]}>
   ### Added
 
-  - `layout` on the body of [`POST /api/v1/deployments/{deploymentId}/dashboard-exports`](/api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf): `print` returns the paginated A4 PDF the dashboard's Print version menu item produces (one column, every table row, the filter state as a summary line instead of filter controls); `screenshot`, the default, captures the dashboard as it looks on screen. `print` requires `format: 'pdf'` — with `png` the request answers `400`.
+  - `layout` on the body of [`POST /api/v1/deployments/{deploymentId}/dashboard-exports`](/api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf): `print` returns the paginated A4 PDF the dashboard's **Print version** menu item produces (one column, every table row, the filter state as a summary line instead of filter controls); `screenshot`, the default, captures the dashboard as it looks on screen. `print` requires `format: 'pdf'` — with `png` the request answers `400`.
 
   ### Fixed
 
@@ -327,7 +327,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-09-15" description="v0.11.0" tags={["Added"]}>
   ### Added
 
-  - `Folder` gained `user` — the folder's owner, resolved the same way workbook owners are; `null` on a folder shared from the main workspace, which stays masked.
+  - `Folder` gained `user` — the folder's owner, resolved the same way workbook owners are; `null` on folders from the shared workspace, where the API hides owners.
   - `GenerateSession` gained `branchName`, the deployment branch an embed session queries.
     - Omit it, or pass the production branch, for the production environment, which stays the default. Any other branch of the deployment points every Cube query of the embedded dashboards, Creator Mode workspace, chat and AI widgets at that branch's runtime (`<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1`). Content isn't branch-scoped: the same dashboards and workbooks render against the branch's data model.
     - The branch must be running when the session is generated. A name that isn't a branch of the deployment answers `404`, and a branch that isn't running answers `400`. A branch without a staging environment runs only while someone has it open in Cube, so enable a staging environment for a branch an embedded app should always reach.
