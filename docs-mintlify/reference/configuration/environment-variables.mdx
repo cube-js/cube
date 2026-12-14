@@ -1706,8 +1706,9 @@ driver-specific ones, such as `CUBEJS_PRE_AGGREGATIONS_JDBC_URL` and
 source][ref-config-multiple-ds-decorating-env], use
 `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_*`: the segment goes before the `DB_`,
 `JDBC_`, `AWS_`, `DATABASE` or `FIREBOLT_` part of the variable's name. A data
-source whose name contains one of these parts, such as `sales_db`, can't have a
-dedicated connection (see [Limitations][ref-preagg-limitations]).
+source can't have a dedicated connection when a part of its name after an
+underscore is `db`, `jdbc`, `aws` or `firebolt`, or starts with `database`, as
+in `sales_db` (see [Limitations][ref-preagg-limitations]).
 
 | Possible Values                                  | Default in Development | Default in Production |
 | ------------------------------------------------ | ---------------------- | --------------------- |

@@ -4,10 +4,10 @@ description: Run the refresh worker so that pre-aggregations are built before qu
 ---
 
 The _refresh worker_ is the Cube instance that builds pre-aggregations and
-rebuilds them when their [`refresh_key`][ref-refresh-strategy] changes. Run one
-so that queries never wait for a build. Outside development mode, API
-instances only read the pre-aggregations that the refresh worker has built.
-Until the refresh worker has built the pre-aggregation that a query matches,
+rebuilds them when their [`refresh_key`][ref-refresh-strategy] changes, so that
+they're ready before queries need them. Outside development mode and Shared
+deployments, API instances only read the pre-aggregations that the refresh
+worker has built. Until the refresh worker has built the pre-aggregation that a query matches,
 the query fails with [`No pre-aggregation partitions were built
 yet`][ref-no-partitions-built].
 
@@ -97,12 +97,13 @@ interval, set [`scheduled_refresh_timer`][ref-scheduled-refresh-timer]. The
 wait up to one interval. When API instances load the same configuration file,
 also set
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timer_interval_only)
-to `true` on every instance. Otherwise, the option makes each of them a refresh
-worker too.
+to `true` on every instance. Otherwise, a number in `scheduled_refresh_timer`
+makes each of them a refresh worker too.
 
 ## Build missing pre-aggregations on API instances
 
-Outside development mode, an API instance doesn't build pre-aggregations. To let
+Outside development mode and Shared deployments, an API instance doesn't build
+pre-aggregations. To let
 it build them on demand, set
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
 to `true` on it. Such an instance builds a missing pre-aggregation while it
@@ -169,9 +170,11 @@ with the segment added, such as `_DB_PORT` and `_DB_SSL`, and driver-specific
 ones such as `CUBEJS_PRE_AGGREGATIONS_JDBC_URL`,
 `CUBEJS_PRE_AGGREGATIONS_AWS_REGION` or the export bucket variables. It always
 uses the data source's driver, so `CUBEJS_PRE_AGGREGATIONS_DB_TYPE` has no
-effect. A build is still cancelled at `CUBEJS_DB_QUERY_TIMEOUT`, and with most
-drivers, sooner if `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` is lower. Both
-default to `10m`, so to let builds run longer, raise both.
+effect. A build is still cancelled at `CUBEJS_DB_QUERY_TIMEOUT`. With the
+Athena, BigQuery, ClickHouse, Pinot, Postgres, Presto, Redshift, Snowflake and
+Trino drivers, it's cancelled sooner if
+`CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` is lower. Both default to `10m`, so
+to let builds run longer, raise both.
 
 Cube runs the build queries over the dedicated connection. It still runs
 [`refresh_key`][ref-refresh-strategy] and build range queries over the data
