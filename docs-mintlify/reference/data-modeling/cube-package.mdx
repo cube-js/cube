@@ -228,7 +228,8 @@ def table_name(name: str) -> SafeString:
   same name in a tenant's folder, such as `cubes/products.yml` and
   `views/products.yml`, Cube compiles only one and reports no error. When the
   tenant's folder has no `globals.py` at its root, Cube reads one from a
-  subfolder instead. Give every file in the folder a unique name.
+  subfolder instead. Give every file in the folder a unique name, and keep
+  `globals.py` only at the root of the tenant's folder.
 - `add_function` and `@template.function` skip any callable that isn't a plain
   Python function, such as a bound method (`client.load`), a built-in function
   (`str.upper`), a `functools.partial` or an object with `__call__`, without an
