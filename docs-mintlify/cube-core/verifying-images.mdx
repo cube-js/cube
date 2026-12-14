@@ -36,8 +36,20 @@ LTS releases included, have none and fail verification.
 ## Verify an image
 
 Verify a version tag, such as `v1.8.41`: the check pins the Git tag the image was
-built from. A minor, major or `latest` tag moves to each new release, so verify the
-version tag it points to.
+built from. A minor, major or `latest` tag moves as new releases are published, so
+verify the version it points to. Read that version from the label of the image you
+pulled:
+
+```bash
+docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' cubejs/cube:latest
+```
+
+```text
+v1.8.41
+```
+
+If it prints a v1.6 version, the image is an LTS patch release and has no
+attestations: `v1` and `latest` move to LTS patch releases too.
 
 <Tabs>
   <Tab title="GitHub CLI">
@@ -139,10 +151,9 @@ image's SBOM its Debian packages. Neither lists Rust crates (see
 
 Release tags of `cubejs/cube` and `cubejs/cubestore`, and `cubejs/cubestore:edge`,
 cover both `linux/amd64` and `linux/arm64`; `-jdk` and `-non-avx` tags cover
-`linux/amd64` only. The SBOM attested on a multi-architecture tag describes the
-`linux/amd64` image. Each platform's image carries its own
-provenance and SBOM. To verify the image your `linux/arm64` nodes run, or read its
-SBOM, verify it by its digest.
+`linux/amd64` only. Each platform's image carries its own provenance and SBOM. To
+verify the image your `linux/arm64` nodes run, or read its SBOM, verify it by its
+digest.
 
 List the platform digests:
 
