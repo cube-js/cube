@@ -1909,6 +1909,30 @@
     {
       "source": "/embedding/authentication/security-context",
       "destination": "/docs/data-modeling/access-control/context"
+    },
+    {
+      "source": "/admin/deployment/core",
+      "destination": "/cube-core/deployment"
+    },
+    {
+      "source": "/docs/pre-aggregations/overview",
+      "destination": "/docs/pre-aggregations"
+    },
+    {
+      "source": "/admin/deployment/providers",
+      "destination": "/admin/deployment/infrastructure"
+    },
+    {
+      "source": "/admin/deployment/providers/aws",
+      "destination": "/admin/connect-to-data/data-sources"
+    },
+    {
+      "source": "/admin/deployment/providers/gcp",
+      "destination": "/admin/connect-to-data/data-sources"
+    },
+    {
+      "source": "/admin/deployment/providers/azure",
+      "destination": "/admin/connect-to-data/data-sources"
     }
   ]
 }
