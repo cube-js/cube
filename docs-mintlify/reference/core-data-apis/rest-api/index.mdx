@@ -100,7 +100,9 @@ from your JavaScript applications.
 
 ### WebSocket transport
 
-You can configure the WebSocket transport via the [`CUBEJS_WEB_SOCKETS`](/reference/configuration/environment-variables#cubejs_web_sockets) environment variable.
+The WebSocket transport is off by default. To turn it on, set
+[`CUBEJS_WEB_SOCKETS`](/reference/configuration/environment-variables#cubejs_web_sockets)
+to `true`.
 
 You can use the [`websocat` utility][link-websocat] to test the WebSocket transport:
 
@@ -391,13 +393,34 @@ default, these are left out.
 `include_private` needs a token with the `meta-private` scope as well as
 `meta`. Without it, the request fails with `403`.
 
-To get such a token, call [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
-with a `security_context` and `"scopes": ["meta-private"]`; it always adds `meta`.
+To get such a token, request a metadata sync token with the `meta-private`
+scope. It always carries `meta` too.
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
+  --meta-sync --scope meta-private --security-context '{"tenant_id": "acme"}'
+```
+
+See [`environments create-token`][ref-cli-create-token].
+
+</Tab>
+<Tab title="API">
+
+Call [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
+with a `security_context` and `"scopes": ["meta-private"]`.
+
+</Tab>
+</Tabs>
+
 Cube grants `meta-private` only to admins and to users whose
 [custom role][ref-custom-roles] has the **View data model** permission on the
 deployment. For anyone else, it leaves the scope out of the token without an
-error, so check the `scopes` property of the response. Tokens from the
-general-purpose [token endpoint][ref-cpa-create-token] never carry `meta-private`.
+error, so check `scopes` in the API response or in the CLI's `--json` output.
+Tokens from the general-purpose [token endpoint][ref-cpa-create-token] never
+carry `meta-private`.
 
 `include_private` doesn't bypass [data access policies][ref-dap]. Whatever a data
 access policy hides from the token's security context is never returned by the
@@ -468,6 +491,7 @@ curl \
 [ref-ref-model-export]: /api-reference/data/export-the-data-model
 [ref-cpa-meta-sync-token]: /api-reference/environments/create-deployment-environment-token-for-meta-sync
 [ref-cpa-create-token]: /api-reference/environments/create-deployment-environment-token
+[ref-cli-create-token]: /reference/cli/deployments#environments-create-token
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-cubes-public]: /reference/data-modeling/cube#public
