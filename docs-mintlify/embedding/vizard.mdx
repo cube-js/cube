@@ -33,6 +33,9 @@ result on the **Preview** tab:
   when the results change. See [Real-time data fetch][ref-real-time] for when
   that happens.
 
+In the downloaded app, the last two options take effect only after the fix
+under [Limitations](#limitations).
+
 <Frame>
   <img src="https://lgo0ecceic.ucarecd.net/74269154-9d41-45d6-a905-5f43d8488c8d/-/format/auto/-/quality/smart/chart-prototyping-preview-tab.png" alt="Chart Prototyping dialog on the Preview tab with a bar chart and the Visualization, Framework and Library options, and the Use WebSockets and Use Subscription checkboxes" />
 </Frame>
@@ -68,10 +71,14 @@ Open the URL that `npm run dev` prints to see the chart with live data from
 your deployment.
 
 The token in `.env.local` is the one Playground uses. It expires 24 hours after
-Cube started, and downloading **Config** again gives you the same token. To get
-a new one, restart Cube, reload Playground, and download **Config** again. If
-you set a security context in Playground, the token expires only if its payload
-sets `exp`.
+Cube started, but the app keeps working: Playground runs only in development
+mode, where Cube accepts an expired token. If your `check_auth` rejects expired
+tokens, get a new one: restart Cube, reload Playground, and download **Config**
+again. Without a restart, **Config** gives you the same token.
+
+If you set a security context in Playground, the token expires only if its
+payload sets `exp`. After that, Cube still serves the app, but without the
+security context.
 
 ## Limitations
 
