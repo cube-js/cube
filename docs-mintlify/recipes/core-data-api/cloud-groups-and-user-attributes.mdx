@@ -60,11 +60,12 @@ cube(`orders`, {
 
 </CodeGroup>
 
-`userAttributes` reads `cubeCloud.userAttributes` in the security context. On
-the Cube cloud platform, Cube also matches `group` against `cubeCloud.groups`.
-Cube Core doesn't read `cubeCloud.groups`, so a request has no groups until you
-return them from [`context_to_groups`][ref-context-to-groups] in your
-`cube.py` or `cube.js` file:
+`userAttributes` reads `cubeCloud.userAttributes` in the security context.
+On the Cube cloud platform with the [authentication
+integration][ref-auth-integration] on, Cube also matches `group` against
+`cubeCloud.groups`, and you need nothing more. Otherwise, a request has no
+groups until you return them from [`context_to_groups`][ref-context-to-groups]
+in your `cube.py` or `cube.js` file:
 
 <CodeGroup>
 
@@ -181,7 +182,8 @@ such as [`/v1/load`][ref-load], and with the [GraphQL API][ref-graphql-api].
 
 On the Cube cloud platform, you can apply a Cube user's own groups and
 attributes by authenticating as that user instead of passing groups and
-attributes in a token:
+attributes in a token. Each of these ways needs the [authentication
+integration][ref-auth-integration]:
 
 - **REST (JSON) API:** send the user's [personal Core Data API
   token][ref-personal-token] as a bearer token: `Authorization: Bearer <token>`.
@@ -195,7 +197,8 @@ attributes in a token:
 
 ### Group-based policies deny every query
 
-The request reaches Cube with no groups. Check how it authenticates:
+The request reaches Cube with no groups. Check how it authenticates and how
+Cube maps its groups:
 
 - **SQL API with the deployment's credentials.** A connection that signs in
   with the deployment's [SQL API user name and password][ref-sql-api-creds]
@@ -204,15 +207,20 @@ The request reaches Cube with no groups. Check how it authenticates:
   [Query as a Cube user](#query-as-a-cube-user)). In Cube Core, return the
   user's `cubeCloud` groups and attributes in the security context from
   [`check_sql_auth`][ref-check-sql-auth].
+- **The authentication integration is off.** On the Cube cloud platform, Cube
+  reads `cubeCloud.groups` only with the [authentication
+  integration][ref-auth-integration]. Turn on **Enable Cloud Auth Integration**
+  in your deployment's settings, or map groups with `context_to_groups` (see
+  [Data modeling](#data-modeling)).
 - **Cube Core without `context_to_groups`.** Requests have no groups until you
   map them (see [Data modeling](#data-modeling)).
 - **A JWT without `cubeCloud.groups`.** The `context_to_groups` above, and the
-  Cube cloud platform's mapping, read groups only from `cubeCloud.groups`, so
+  authentication integration, read groups only from `cubeCloud.groups`, so
   groups at the top level of the payload, such as `{ "groups": ["marketing"] }`,
   don't match policies. Move them under `cubeCloud`.
-- **A custom `context_to_groups` on the Cube cloud platform.** When your
-  configuration defines [`context_to_groups`][ref-context-to-groups], Cube takes
-  groups from it and not from `cubeCloud.groups`. Return
+- **A custom `context_to_groups` with the authentication integration on.**
+  When your configuration defines [`context_to_groups`][ref-context-to-groups],
+  Cube takes groups from it and not from `cubeCloud.groups`. Return
   `securityContext.cubeCloud.groups` from it, or remove it.
 
 [ref-groups]: /admin/users-and-permissions/user-groups
@@ -230,3 +238,4 @@ The request reaches Cube with no groups. Check how it authenticates:
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-context-to-groups]: /reference/configuration/config#context_to_groups
 [ref-check-sql-auth]: /reference/configuration/config#check_sql_auth
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
