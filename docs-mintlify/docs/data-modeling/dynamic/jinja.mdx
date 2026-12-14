@@ -322,8 +322,11 @@ rendered for whoever called first.
 You can declare Python functions and variables and use them in every template:
 to load definitions from an API, or to share logic that's easier to write in
 Python than in Jinja. Declare them in `model/globals.py` and register them in a
-`TemplateContext`. Cube reads only this file, and only from the root of the
-`model` folder. Functions in `cube.py` aren't available to templates. See the
+`TemplateContext`. Cube reads only `globals.py` at the root of the `model`
+folder. With [`repository_factory`][ref-repository-factory], it reads the first
+`globals.py` among the files the factory returns instead, such as
+`model/<tenant_id>/globals.py`. Functions in `cube.py` aren't available to
+templates. See the
 [`TemplateContext` reference][ref-cube-template-context] for every way to
 register functions, variables and filters.
 
@@ -491,3 +494,4 @@ always available, so don't list it.
 [ref-compile-context]: /docs/data-modeling/access-control/context#using-compile_context
 [ref-docker-image-extension]: /cube-core/deployment#extend-the-docker-image
 [ref-schema-version]: /reference/configuration/config#schema_version
+[ref-repository-factory]: /reference/configuration/config#repository_factory

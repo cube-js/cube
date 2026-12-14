@@ -1,82 +1,250 @@
 ---
 title: "`lkml2cube` package"
-description: lkml2cube is a command-line tool for converting LookML models into Cube data models during a Looker-to-Cube migration.
+description: Convert LookML views and explores into Cube cubes and views with the lkml2cube command-line tool, to start a migration from Looker.
 ---
 
-`lkml2cube` package facilitates the migration from [Looker][link-looker]
-to Cube. It provides a convenient command-line tool for converting
-[LookML][link-lookml] models into the Cube data model.
+`lkml2cube` converts a [LookML][link-lookml] project into a Cube data model:
+LookML views become [cubes][ref-cubes], and explores become [views][ref-views].
+Use it to start a migration from [Looker][link-looker] with a generated data
+model instead of writing every cube by hand, then review the result (see
+[Limitations](#limitations)).
 
-* Install [`lkml2cube`][link-lkml2cube-pypi] package from PyPI
-* Check the source code in [`lkml2cube`][link-lkml2cube-repo] on GitHub
-* Submit issues to [`cube`][link-cube-repo-issues] on GitHub
+- Install the [`lkml2cube`][link-lkml2cube-pypi] package from PyPI
+- Check the source code in [`lkml2cube`][link-lkml2cube-repo] on GitHub
+- Submit issues to [`cube`][link-cube-repo-issues] on GitHub
 
 ## Installation
 
-Run the following command:
+`lkml2cube` needs Python 3.10 or later. This page describes version 0.2.10:
 
 ```bash
 pip install lkml2cube
 ```
 
-## Usage
+## Commands
 
-There are two commands: `cubes` and `views`. Both commands read all the
-files in the provided input parameter, including those referenced by the
-LookML keyword `include`.
+Each command reads the LookML file at the path you pass, and every file that
+its `include` statements reference. To read several files, pass a glob pattern
+in quotes, such as `"views/*.view.lkml"`.
+
+To convert a whole Looker project, pass its `.model.lkml` file to `views`, with
+the project root as `--rootdir`. The model file references the views and
+defines or references the explores, so one run reads them all:
+
+```bash
+lkml2cube views ecommerce.model.lkml --rootdir . --outputdir model/
+```
 
 ### `cubes`
 
-The `cubes` command would inspect LookML [views][link-lookml-views] and
-generate [cubes][ref-cubes].
-
-Since join relationships are defined at the `explore` level in LookML
-syntax, generated cubes would not have [join][ref-joins] definitions.
-
-#### Debugging
-
-Run the following command to display a representation of a LookML object
-as a Python dictionary:
+Converts LookML views into cubes, and writes one YAML file per cube to the
+`cubes` folder in [`--outputdir`](#options):
 
 ```bash
-lkml2cube cubes --parseonly path/to/file.view.lkml
+lkml2cube cubes views/orders.view.lkml --outputdir model/
 ```
 
-#### Converting
+If the files you convert contain explores, their joins are added to the cubes.
+Before you query the cubes together, fix the joins and their conditions as
+[Limitations](#limitations) describes. Without explores, the cubes have no
+joins, because LookML defines joins in explores.
 
-Run the following command to convert LookML [views][link-lookml-views]
-into [cubes][ref-cubes]:
+For example, this prints the cube for a `users` view instead of writing it:
 
 ```bash
-lkml2cube cubes path/to/file.view.lkml --outputdir ./
+lkml2cube cubes views/users.view.lkml --printonly
+```
+
+```yaml
+cubes:
+- description: users
+  dimensions:
+  - name: id
+    primary_key: true
+    sql: '{CUBE}.id'
+    type: number
+  - name: city
+    sql: '{CUBE}.city'
+    type: string
+  joins: []
+  measures: []
+  name: users
+  sql_table: public.users
 ```
 
 ### `views`
 
-The `views` command would inspect LookML [explores][link-lookml-explores]
-and generate [cubes][ref-cubes] and [views][ref-views].
-
-Since join relationships are defined at the `explore` level in LookML
-syntax, generated cubes and views would have [join][ref-joins] definitions.
-
-#### Converting
-
-Run the following command to convert LookML [explores][link-lookml-explores]
-into [cubes][ref-cubes] and [views][ref-views]:
+Converts LookML explores into views, and every LookML view it reads into a
+cube, with the explores' joins. A view that no explore references still becomes
+a cube, without joins. Writes cubes to the `cubes` folder and views to the
+`views` folder in [`--outputdir`](#options):
 
 ```bash
-lkml2cube views path/to/file.explore.lkml --outputdir ./
+lkml2cube views explores/orders.explore.lkml --rootdir . --outputdir model/
 ```
 
+Each view includes every member of the explore's base view and of each joined
+view. The view's name is the explore's `label` in snake case, such as
+`order_analysis` for `Order Analysis`, or its name if it has no label. With
+`--use-explores-name`, the view is named `<explore>_view` instead. If the files
+you convert have no explore, the command fails with `LookML explores are needed
+to generate Cube Views`.
+
+Before you query the generated views, fix the problems listed under
+[Limitations](#limitations). Otherwise the data model fails to compile, or
+queries fail with [`Can't find join path`][ref-cant-find-join-path].
+
+### Options
+
+Both commands take these options, except `--use-explores-name`, which only
+`views` takes. Each boolean option also has a `--no-` form, such as
+`--no-printonly`.
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--outputdir <path>` | Folder to write the generated files to. | `.` |
+| `--rootdir <path>` | Folder that `include` paths are resolved against. Set it to the root of the LookML project when `include` paths start with `/`, as they do in Looker. | The folder of the file with the `include` |
+| `--printonly` | Print the generated YAML instead of writing files, to check a conversion first. | Off |
+| `--parseonly` | Print the LookML that was read, as a Python `dict`, without converting it. Use it to check which files and includes were read. | Off |
+| `--use-explores-name` | Name each view `<explore>_view`. | Off |
+
+For example, this prints the LookML that a conversion of a view reads:
+
+```bash
+lkml2cube cubes views/users.view.lkml --parseonly
+```
+
+```text
+{'views': [{'dimensions': [{'name': 'id',
+                            'primary_key': 'yes',
+                            'sql': '${TABLE}.id',
+                            'type': 'number'},
+                           {'name': 'city',
+                            'sql': '${TABLE}.city',
+                            'type': 'string'}],
+            'name': 'users',
+            'sql_table_name': 'public.users'}]}
+```
+
+To set up shell completion, run `--install-completion`. To print the completion
+script and add it to your shell yourself, run `--show-completion`:
+
+```bash
+lkml2cube --install-completion
+lkml2cube --show-completion
+```
+
+## What gets converted
+
+A LookML view becomes a cube with the same name:
+
+| LookML | Cube |
+| --- | --- |
+| `sql_table_name` | `sql_table` |
+| `derived_table` with `sql` | `sql` |
+| View `label`, or the view's name if it has none | Cube `description` |
+| `extends` | The parent views' members, copied into the cube |
+| `dimension`, `dimension_group`, `filter` | A dimension. A `dimension_group` becomes one `time` dimension, without its `timeframes`. A `filter` becomes a `boolean` dimension |
+| `measure` | A measure with the same `sql`. `hidden: yes` becomes `public: false`. Its `label` and `description` aren't copied |
+| `primary_key: yes`, `label`, `description`, `hidden: yes` on a dimension | `primary_key: true`, `title`, `description`, `public: false` |
+| `drill_fields` on a `count` measure, including sets | `drill_members` |
+| `${TABLE}` and `${field}` in SQL | `{CUBE}` and `{field}` |
+| `@{constant}` | The constant's value, if the file that defines it, such as `manifest.lkml`, is among the files read |
+
+Types map like this:
+
+- **Dimensions:** `string` and `zipcode` become `string`; `number` becomes
+  `number`; `tier` becomes a `number` dimension with a `CASE` expression;
+  `yesno` becomes `boolean`; `date` and `time` become `time`. A dimension
+  without a type becomes `string`.
+- **Measures:** `count` stays `count`; `sum` and `sum_distinct` become `sum`;
+  `average` and `average_distinct` become `avg`; `count_distinct` becomes
+  `count_distinct_approx`, which is approximate. Change it to `count_distinct`
+  for exact counts.
+
+An explore's joins become joins with the same `relationship` and `sql_on`
+condition (see [Limitations](#limitations)).
+
+## Use from Python
+
+The `LookMLConverter` class runs the same conversions from Python code, for
+example in a pipeline that converts many files. Its constructor takes the
+options above as keyword arguments: `outputdir`, `rootdir`, `parseonly`,
+`printonly` and `use_explores_name`:
+
+```python
+from lkml2cube.converter import LookMLConverter
+
+converter = LookMLConverter(outputdir='model/', rootdir='.')
+
+result = converter.views('explores/orders.explore.lkml')
+print(result['summary'])
+```
+
+- `cubes(path)` and `views(path)` run the commands of the same name. A path
+  with no files raises `ValueError`.
+- `set_config(...)` changes options. It takes the same keyword arguments as the
+  constructor, and options you don't pass keep their values. `get_config()` returns
+  the options as a `dict`.
+- `validate_files(paths)` returns a `dict` of each path and whether it was read
+  as LookML.
+- `clear_cache()` forgets the files read so far.
+
+`cubes` and `views` return a `dict` with these keys:
+
+| Key | Holds | Present |
+| --- | --- | --- |
+| `lookml_model` | The LookML that was read | Always |
+| `parsed_model` | The LookML as text | With `parseonly` |
+| `cube_def` | The generated data model | Without `parseonly` |
+| `yaml_output` | The generated YAML | With `printonly` |
+| `summary` | The names and paths of the written files | When files are written |
+
+## Limitations
+
+- An unsupported dimension type, such as `location` or `duration`, or a
+  dimension without `sql`, stops the command with `TypeError: Console.print()
+  got an unexpected keyword argument 'style'`. Remove those dimensions from the
+  input and add them to the cubes by hand
+  ([lkml2cube#14](https://github.com/cube-js/lkml2cube/issues/14)).
+- Measure types other than those in [What gets converted](#what-gets-converted),
+  such as `max`, are skipped, with a message that names each one. Add those
+  measures to the cubes by hand.
+- Each join is added to the joined cube and named after the other view in its
+  `sql_on`, with the LookML `relationship` copied as is. Queries to the
+  generated views then fail with
+  [`Can't find join path`][ref-cant-find-join-path]. Move each join to the cube
+  it's named after, rename it after the cube it was on, and keep its
+  `relationship`. For example, for an `orders` explore that joins `users`, and
+  then `cities` on `${users.city_id} = ${cities.id}`, move the `orders` join
+  from `users` to `orders` and name it `users`, and move the `users` join from
+  `cities` to `users` and name it `cities`.
+- A `many_to_many` join is copied as is, and Cube rejects the generated cube,
+  because Cube joins take only `one_to_one`, `one_to_many` and `many_to_one`.
+  Model it through an associative cube instead, as in
+  [many-to-many relationships][ref-many-to-many]. A join without `relationship`
+  stops the command with the `TypeError` above. Set its `relationship` to the
+  one the data has.
+- Join conditions keep LookML references, such as `${orders.user_id} =
+  ${users.id}`, which produce invalid SQL. Replace `${` with `{` in them.
+- If `views` generates only one view, the view's file also holds every
+  generated cube and a `cube_name_look_up` key. Cube then fails with
+  `Unexpected YAML key: cube_name_look_up` and `Found duplicate cube name`. Keep
+  only the `views` key in that file.
+- A view includes all members of each cube, so members with the same name in
+  two cubes, such as `id`, fail with `Included member 'id' conflicts with
+  existing member`. Add `prefix: true` to the joined cubes in the view, or list
+  the members in `includes`.
+- A `LookMLConverter` fails with `No files were found on path` when it converts
+  a file it has already read. Call `clear_cache()` first, or create a new
+  converter.
 
 [link-looker]: https://cloud.google.com/looker/
 [link-lookml]: https://cloud.google.com/looker/docs/reference/lookml-quick-reference
-[link-lookml-views]: https://cloud.google.com/looker/docs/reference/param-view
-[link-lookml-explores]: https://cloud.google.com/looker/docs/reference/param-explore
 [link-lkml2cube-repo]: https://github.com/cube-js/lkml2cube
 [link-lkml2cube-pypi]: https://pypi.org/project/lkml2cube/
 [link-cube-repo-issues]: https://github.com/cube-js/cube/issues
-
 [ref-cubes]: /reference/data-modeling/cube
 [ref-views]: /reference/data-modeling/view
-[ref-joins]: /reference/data-modeling/joins
+[ref-cant-find-join-path]: /docs/data-modeling/joins#cant-find-join-path
+[ref-many-to-many]: /docs/data-modeling/joins#many-to-many-relationships
