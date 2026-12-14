@@ -129,8 +129,8 @@ answer.
 To keep a query the agent ran, click **Certify** on its result card in chat.
 When the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true`, Cube
 saves the query as a file on a development branch. Otherwise, only admins see
-**Certify**, and only on agents other than Auto. It then adds the query to the
-agent's space in Cube. An agent whose space is linked to the configuration
+**Certify**, and only on agents other than Auto. There, **Certify** adds the
+query to the agent's space in Cube. An agent whose space is linked to the configuration
 doesn't use that query, and the query shows as **Not used**. See
 [Reading a query result](/docs/explore-analyze/analytics-chat#reading-a-query-result)
 for who can certify and where the query goes.
@@ -192,8 +192,8 @@ the space yet.
 
 A change to the data model can break a certified query, for example when it
 removes or renames a member the query uses. After you deploy such a change, go
-to **Admin → Certified content**, pick the deployment at the top, and set the
-**Status** filter to **Broken**. Only admins can open this page.
+to **Admin → Certified content**, pick the deployment at the top, open the
+**Queries** tab, and set the **Status** filter to **Broken**. Only admins can open this page.
 
 <iframe
   width="100%"
@@ -227,19 +227,19 @@ and checks again as soon as the data model changes. The **Status** column shows:
 | Status | Meaning |
 |--------|---------|
 | _empty_ | **Valid**: the query still runs on the data model. |
-| **Broken** | The query no longer runs on the data model. Point to the status to see the error. |
-| **Not checked** | Cube couldn't check the query, for example because the data model doesn't compile or the check ran out of time. Point to the status to see why. If the check ran out of time, reload the page. |
+| **Broken** | The query no longer runs on the data model. Hover the status to see the error. |
+| **Not checked** | Cube couldn't check the query, for example because the data model doesn't compile or the check ran out of time. Hover the status to see why. If the check ran out of time, reload the page. |
 | **Not used** | The query was added in the UI to a space linked to the agent configuration. Agents ignore it. |
 
 The **Dashboards and workbooks** tab lists the deployment's
-[certified workbooks and dashboards](/docs/organize-content/certification).
+[certified workbooks and dashboards](/docs/organize-content/certification#reviewing-certified-dashboards-and-workbooks).
 
 ## Fixing or removing a certified query
 
-Click a query on the **Certified content** page to open it. The dialog shows
-its SQL, its space and where it's stored. For a broken query, it also shows
-the error. The buttons next to the space and the source show their names when
-you point to them:
+Click a query on the **Queries** tab of the **Certified content** page to open
+it. The dialog shows its SQL, its space and where it's stored. For a broken
+query, it also shows the error. The buttons next to the space and the source
+show their names when you hover them:
 
 - **Ask in chat**, next to the space: open a chat with the space's agent on
   this deployment, with the query's question typed in for you to send. Use it
@@ -267,8 +267,8 @@ update the eval questions that refer to it.
 ## Moving a UI query into the data model
 
 To make agents use a **Not used** query, move it into the data model. On the
-**Certified content** page, set the **Status** filter to **Not used** and
-click the query:
+**Queries** tab of the **Certified content** page, set the **Status** filter to
+**Not used** and click the query:
 
 1. Click **Add to data model**. Cube shows the file it will add to
    `agents/certified_queries/`, with the query's space set. Edit the file name
