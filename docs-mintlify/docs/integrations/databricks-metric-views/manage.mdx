@@ -31,7 +31,10 @@ a **Databricks is behind the deployed model** warning with the commit Databricks
 published from and the commit the deployment runs. When both builds share a commit, as after a
 redeploy, it names their build numbers instead.
 
-{/* TODO: screenshot — Databricks Metric View sync card with the Databricks is behind the deployed model warning, naming the published and the deployed commit, and its Publish now button. Deploy a new build with Publish to Databricks on and Publish after each deployment off to get it. */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d9523faa-cdbf-42e3-9953-9603c1cf4470/-/format/auto/-/quality/smart/dbx-mv-databricks-behind-light.png" alt="Databricks Metric View sync card with the Fully synchronized state and the Databricks is behind the deployed model warning, naming the published and the deployed commit, with the Publish now button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7f4cf0a1-d867-461b-ad29-3a869dd7b2b6/-/format/auto/-/quality/smart/dbx-mv-databricks-behind-dark.png" alt="Databricks Metric View sync card with the Fully synchronized state and the Databricks is behind the deployed model warning, naming the published and the deployed commit, with the Publish now button" />
+</Frame>
 
 Select **Publish now** in the warning to publish the deployed build. The warning clears once that
 run publishes it. A **Partial** run also clears it, but its **Blocked**, **Rejected by Databricks**
@@ -80,11 +83,14 @@ by this publication target, so the object's current definition is lost. A public
 next run blocks that view with `ownership-conflict`: remove the view from that target's scope, or
 change where it publishes.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/16e65278-dd4e-48fb-8d29-d33142dbca8e/-/format/auto/-/quality/smart/dbx-mv-take-over-light.png" alt="Take over this destination? confirmation with the Take over destination button, over run history with a Partial run whose orders_view is Blocked with unmanaged-target next to its Take over button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ca01f83a-057e-4154-ae49-75edb2c290bb/-/format/auto/-/quality/smart/dbx-mv-take-over-dark.png" alt="Take over this destination? confirmation with the Take over destination button, over run history with a Partial run whose orders_view is Blocked with unmanaged-target next to its Take over button" />
+</Frame>
+
 Confirming starts a run with the saved settings that takes over only that destination. The run
 lists it under **Take-over requested**, and the view shows **Updated** with `taken-over`. A
 take-over needs the same `SchemaUpdate` access as any run.
-
-{/* TODO: screenshot — run history with a Blocked view and its Take over button, and the Take over this destination? confirmation over it with the Take over destination button. */}
 
 To take over from a script, start a run with `takeOverTargets`, a list of destinations as
 `catalog.schema.name`. Each must be exactly where a Cube view in the run's scope publishes,
