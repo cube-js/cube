@@ -995,7 +995,7 @@ The `status` of each job is one of these:
 | `scheduled` | The job hasn't run yet |
 | `processing` | The job is running. A job whose build stopped can report `processing` for a while too, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
 | `stalled` | The instance running the build stopped. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
-| `orphaned` | The job was queued, but its instance stopped before the build started. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
+| `orphaned` | The build waited in the queue for an hour without starting: its instance stopped, or too many builds were queued ahead of it. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
 | `done` | The build finished and its data is in the pre-aggregation storage. A partition with no matching source data is built with zero rows and reported as `done` too |
 | `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the build hasn't finished within twice the build timeout, for example because its instance restarted; see [Jobs of stopped builds](#jobs-of-stopped-builds) |
 | `missing_partition` | No table exists for this partition, and Cube has no error for its build: the build stopped before it published the table, for example because its instance restarted. Trigger the job again |
@@ -1006,8 +1006,12 @@ The `status` of each job is one of these:
 
 When an instance restarts, the jobs of its running builds report `stalled`
 within a few minutes. The jobs of builds that hadn't started yet keep reporting
-`scheduled` for about an hour, then report `orphaned`. Most of them then report
-`missing_partition`: trigger those jobs again.
+`scheduled` for about an hour, then report `orphaned`. A build that waits in the
+queue for an hour reports `orphaned` too, even when nothing restarted, so trigger
+at most as many partitions at once as the queue can build within an hour.
+
+Once Cube removes a build from its queue, its job reports `missing_partition`:
+trigger the job again. The two cases below are the exceptions.
 
 A stopped build can leave an incomplete table behind in two cases: it builds a
 pre-aggregation with `external: false`, or it uses the
