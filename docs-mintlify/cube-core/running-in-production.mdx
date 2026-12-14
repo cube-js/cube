@@ -325,12 +325,12 @@ but doesn't clean up export buckets. A table is orphaned when nothing has
 touched it for [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout] seconds,
 one day by default.
 
-On its refresh runs, a refresh worker renews the touch of the table that
-serves every pre-aggregation, `scheduled_refresh: false` ones included. For a
-partitioned pre-aggregation, it renews the touch of each built partition in the
-build range. It does this at most once per quarter of the timeout, so keep
+A refresh worker renews the touch of each pre-aggregation's table,
+`scheduled_refresh: false` ones included. For a partitioned pre-aggregation, it
+renews the touch of each built partition in the build range. It renews them
+only during a run, and at most once per quarter of the timeout. So keep
 [`scheduled_refresh_timer`](/reference/configuration/config#scheduled_refresh_timer)
-well below it. The worker covers only the security contexts and time zones it
+well below the timeout. The worker covers only the security contexts and time zones it
 refreshes. For other ones, or if you run no refresh worker, trigger build jobs
 as described under
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch).

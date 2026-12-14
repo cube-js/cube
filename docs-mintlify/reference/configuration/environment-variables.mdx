@@ -2123,8 +2123,8 @@ touched when:
 - it is rebuilt;
 - a refresh worker checks its freshness;
 - a refresh worker renews touches, at most once per quarter of
-  `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. It renews the table that serves every
-  pre-aggregation in the data model, including `scheduled_refresh: false` ones.
+  `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. It renews the table of each pre-aggregation
+  in the data model, including `scheduled_refresh: false` ones.
   For a partitioned pre-aggregation, it renews the table of each built
   partition in the build range. It covers only the security contexts and time
   zones it refreshes;
