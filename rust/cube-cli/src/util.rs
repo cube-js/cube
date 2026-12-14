@@ -206,6 +206,19 @@ pub fn nonempty_ref(s: &str) -> Result<String, String> {
     Ok(s.to_string())
 }
 
+/// `nonempty` with a message specific to `attributes values set --value`, where a blank
+/// value clears a boolean attribute and is stored as-is for the other types.
+pub fn nonempty_attribute_value(s: &str) -> Result<String, String> {
+    if s.trim().is_empty() {
+        return Err(format!(
+            "{EMPTY_VALUE_REFUSED} would clear a boolean attribute and store a blank value \
+             for any other type — pass the value to set"
+        ));
+    }
+
+    Ok(s.to_string())
+}
+
 /// Reject a supplied-but-empty file path while preserving meaningful whitespace in
 /// names that really contain it. `-` remains valid for commands that use it as stdin.
 pub fn nonempty_path(s: &str) -> Result<String, String> {
@@ -831,6 +844,9 @@ mod tests {
         assert!(nonempty_ref("main").is_ok());
         assert!(nonempty_ref("").is_err());
         assert!(nonempty_ref("\t").is_err());
+        assert_eq!(nonempty_attribute_value(" APAC").unwrap(), " APAC");
+        assert!(nonempty_attribute_value("").is_err());
+        assert!(nonempty_attribute_value(" ").is_err());
         assert_eq!(nonempty_path("manifest.json").unwrap(), "manifest.json");
         assert_eq!(nonempty_path("-").unwrap(), "-");
         assert!(nonempty_path("").is_err());

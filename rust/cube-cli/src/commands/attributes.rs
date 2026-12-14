@@ -96,7 +96,7 @@ enum ValuesCmd {
         attribute: i64,
         /// Value: true or false for a boolean attribute; comma-separated items for an
         /// array, with `\,` for a literal comma
-        #[arg(long, allow_hyphen_values = true, value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        #[arg(long, allow_hyphen_values = true, value_parser = util::nonempty_attribute_value)]
         value: String,
     },
 }
@@ -258,8 +258,8 @@ mod tests {
         let value =
             |args: &[&str]| parse_set(&[&["--user", "42", "--attribute", "7"], args].concat());
         assert!(value(&[]).is_err());
-        // An empty string would clear a boolean and store "" for other types.
         assert!(value(&["--value", ""]).is_err());
+        assert!(value(&["--value", " "]).is_err());
         assert!(value(&["--value", "-5"]).is_ok());
     }
 }
