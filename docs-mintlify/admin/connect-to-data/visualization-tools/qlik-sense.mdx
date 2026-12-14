@@ -72,7 +72,10 @@ distinct count is correct only at the grain you loaded it.
 Cube returns at most the [maximum row limit][ref-row-limit] (50,000 rows by
 default) for each query and drops the rest without an error. If a query can
 return more rows, turn on [streaming mode][ref-sql-api-streaming], which returns
-every row of a query without a `LIMIT`.
+every row of a query without a `LIMIT`. Streaming mode applies to the whole
+deployment, and streamed queries read the data source instead of
+pre-aggregations in Cube Store, so turn it on only if you need more rows than
+the limit.
 
 For example, this load script loads the order count by status and month from
 an `orders` view:
@@ -111,6 +114,11 @@ table's columns. Upgrade Cube Core to v1.7.33 or later. On Cube, check the
 version][ref-cube-version]). If it's older than v1.7.33, choose a later version
 in the **Version** drop-down, or switch to the regular [update
 channel][ref-update-channels] if your channel doesn't have one yet.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-light.png" alt="Deployment section in Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-dark.png" alt="Deployment section in Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+</Frame>
 
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
