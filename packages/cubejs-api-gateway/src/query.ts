@@ -545,6 +545,8 @@ const normalizeQuery = (
     newLimit = query.limit;
   }
 
+  const { rowLevelFilter } = query as Partial<NormalizedQuery>;
+
   return {
     ...query,
     // order stays in [member, direction] tuple form until remapToQueryAdapterFormat, despite NormalizedQuery['order']
@@ -553,6 +555,7 @@ const normalizeQuery = (
     timezone,
     // NormalizedQueryFilter does not model and/or groups
     filters: normalizeQueryFilters(query.filters || [], timezone) as NormalizedQueryFilter[],
+    ...(rowLevelFilter ? { rowLevelFilter: normalizeQueryFilters([rowLevelFilter], timezone)[0] } : {}),
     dimensions: dimensionsAsTimeDimensions.filter(([, td]) => !td).map(([d]) => d),
     // compareDateRange becomes an array of ranges here, which QueryTimeDimension does not model
     timeDimensions: (query.timeDimensions || []).map((td): any => {

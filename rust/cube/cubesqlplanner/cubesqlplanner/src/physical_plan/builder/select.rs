@@ -376,8 +376,17 @@ impl SelectBuilder {
         } else {
             Rc::new(self.result_schema)
         };
+        // A binding renders shifted under a time shift, while the read filter
+        // never moves.
+        let read_filter_bindings = self
+            .read_filter
+            .clone()
+            .filter(|_| nodes_factory.filter_params_time_shifts().is_empty());
         let binding_filters = Self::binding_filters(
-            self.binding_filter.unwrap_or(self.filter.clone()),
+            Self::binding_filters(
+                self.binding_filter.unwrap_or(self.filter.clone()),
+                read_filter_bindings,
+            ),
             self.filter_params_filters,
         );
         let read_filter =

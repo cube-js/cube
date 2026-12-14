@@ -75,12 +75,16 @@ impl<'a> FilterCompiler<'a> {
 
     /// A filter that constrains the rows read, so it can't reference a measure.
     pub fn compile_row_filter(&mut self, item: &NativeFilterItem) -> Result<FilterItem, CubeError> {
-        match self.get_item_type(item, &None)? {
-            Some(FilterType::Dimension) => self.compile_item(item, &FilterType::Dimension),
-            _ => Err(CubeError::user(
+        self.resolve_relative_dates = true;
+        let result = match self.get_item_type(item, &None) {
+            Ok(Some(FilterType::Dimension)) => self.compile_item(item, &FilterType::Dimension),
+            Ok(_) => Err(CubeError::user(
                 "A row filter can only reference dimensions and segments".to_string(),
             )),
-        }
+            Err(error) => Err(error),
+        };
+        self.resolve_relative_dates = false;
+        result
     }
 
     /// Like `add_item`, but a date range on a time dimension goes to

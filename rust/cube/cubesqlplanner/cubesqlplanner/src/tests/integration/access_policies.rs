@@ -224,6 +224,40 @@ fn test_denied_query_over_a_rollup_reads_no_rows() {
     assert!(sql.contains("1 = 0"), "got: {sql}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn test_relative_date_of_a_row_filter_is_resolved() {
+    let ctx = create_context();
+    let query = for_groups(COUNT_BY_STATUS, &["until_next_years"]);
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// The cube's own SQL narrows its scan to the rows the policies grant.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_row_filter_reaches_filter_params_of_the_cube_sql() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - regional_orders.count
+            dimensions:
+              - regional_orders.status
+            order:
+              - id: regional_orders.status
+        "},
+        &["eu"],
+    );
+
+    let (sql, _) = ctx.build_sql_and_params(&query).unwrap();
+    assert!(!sql.contains("1 = 1"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 // The shifted stage reads the month before, and only the rows of it the
 // policies grant: none, since they grant February alone.
 #[tokio::test(flavor = "multi_thread")]

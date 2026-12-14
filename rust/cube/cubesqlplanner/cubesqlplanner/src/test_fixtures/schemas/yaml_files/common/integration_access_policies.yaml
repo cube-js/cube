@@ -126,6 +126,12 @@ cubes:
           - group: big
             row_level:
                 allow_all: true
+          - group: until_next_years
+            row_level:
+                filters:
+                    - member: created_at
+                      operator: beforeDate
+                      values: ["next 2 years"]
 
     - name: line_items
       sql: "SELECT * FROM ap_line_items"
@@ -150,6 +156,30 @@ cubes:
                     - member: qty
                       operator: gt
                       values: ["1"]
+
+    - name: regional_orders
+      sql: "SELECT * FROM ap_orders WHERE {FILTER_PARAMS_COLUMN:regional_orders.region:region}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: status
+            type: string
+            sql: status
+          - name: region
+            type: string
+            sql: region
+      measures:
+          - name: count
+            type: count
+      access_policy:
+          - group: eu
+            row_level:
+                filters:
+                    - member: region
+                      operator: equals
+                      values: ["eu"]
 
     - name: transfers
       sql: "SELECT * FROM ap_transfers"

@@ -216,6 +216,10 @@ pub struct FilterParamsTimeShifts {
 }
 
 impl FilterParamsTimeShifts {
+    pub fn is_empty(&self) -> bool {
+        self.interval_shifts.is_empty() && self.calendar_cubes.is_empty()
+    }
+
     fn add_interval(&mut self, key: MemberId, interval: SqlInterval) {
         self.interval_shifts.insert(key, interval);
     }

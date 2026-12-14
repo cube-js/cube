@@ -1,0 +1,9 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+assertion_line: 257
+expression: result
+---
+regional_orders__status | regional_orders__count
+------------------------+-----------------------
+completed               | 2                     
+pending                 | 1
