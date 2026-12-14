@@ -2493,12 +2493,13 @@ This cuts the rewrites of large imported tables. Set it on the router and every 
 
 ## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`
 
-The maximum number of chunks one compaction reads while a table builds with
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build). While imports
+With [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build), the
+maximum number of chunks one compaction of a new table's partition reads before the
+table is ready. While imports
 run, Cube Store merges a partition's smallest chunks once this many chunks of at most
 [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows pile up; after
 the last import, a partition with more than this many chunks first has its smallest
-ones merged until it has at most this many. Larger values use more memory per build; values below `2` are raised to
+ones merged until it has at most this many. Larger values use more memory per compaction; values below `2` are raised to
 `2`. Set it on every worker. See [compaction](/docs/pre-aggregations/cube-store-architecture#compaction-in-detail).
 
 | Possible Values | Default in Development | Default in Production |
@@ -2508,8 +2509,9 @@ ones merged until it has at most this many. Larger values use more memory per bu
 ## `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
 
 With [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build), the
-maximum number of rows one compaction rewrites while a table builds: a merge of a
-partition's chunks, or the partition's first split after its imports. Rows past it in
+maximum number of rows one compaction of a new table's partition rewrites before the
+table is ready: a merge of the partition's chunks, or its first split after its
+imports. These compactions have no limit on bytes. Rows past it in
 that split are moved into the new partitions afterwards and compacted the regular
 way. Lower it if these compactions time out: each one is cancelled after
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout). Set it on every

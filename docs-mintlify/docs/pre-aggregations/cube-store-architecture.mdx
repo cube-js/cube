@@ -173,11 +173,11 @@ unmerged chunks. Streaming tables don't wait.
 With that threshold set and
 [`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build)
 at its default of `true`, a new table's partitions split only after all its files
-are loaded. Each partition then splits once, with no 16-partition cap. The number of new
-partitions is the larger of what the rows it reads need against the table's row
-threshold and what their chunk files need against
-`CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`. So rows aren't rewritten at each level of
-repeated splits. A build reads at most
+are loaded. Each partition then splits once, with no 16-partition cap, so rows aren't
+rewritten at each level of repeated splits. The split makes as many partitions as the
+larger of two numbers: the rows it merges divided by the table's row threshold, and
+the size of their chunk files divided by `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`.
+Each partition's first split reads at most
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_rows)
 rows. Rows past it are moved into the new partitions afterwards and compacted the
 regular way, which can split those partitions again.
@@ -249,13 +249,6 @@ chunks of at most
 rows pile up in it. When the
 last file is loaded, Cube Store compacts every partition that has chunks, even if none of the
 three conditions at the start of this section holds.
-
-Both these merges and that compaction replace the budgets from step 1: each reads at
-most `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks and
-`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS` rows, with no limit on bytes. After the
-last file loads, a partition with more than
-`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks first has its smallest ones merged
-until it has at most that many.
 
 ### Streaming data and unique keys
 
