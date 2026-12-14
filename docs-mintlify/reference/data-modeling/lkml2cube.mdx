@@ -144,7 +144,7 @@ A LookML view becomes a cube with the same name:
 | View `label`, or the view's name if it has none | Cube `description` |
 | `extends` | The parent views' members, copied into the cube |
 | `dimension`, `dimension_group`, `filter` | A dimension. A `dimension_group` becomes one `time` dimension, without its `timeframes`. A `filter` becomes a `boolean` dimension |
-| `measure` | A measure with the same `sql` and `hidden` setting. Its `label` and `description` aren't copied |
+| `measure` | A measure with the same `sql`. `hidden: yes` becomes `public: false`. Its `label` and `description` aren't copied |
 | `primary_key: yes`, `label`, `description`, `hidden: yes` on a dimension | `primary_key: true`, `title`, `description`, `public: false` |
 | `drill_fields` on a `count` measure, including sets | `drill_members` |
 | `${TABLE}` and `${field}` in SQL | `{CUBE}` and `{field}` |
@@ -182,7 +182,9 @@ print(result['summary'])
 
 - `cubes(path)` and `views(path)` run the commands of the same name. A path
   with no files raises `ValueError`.
-- `set_config(...)` changes options and `get_config()` returns them.
+- `set_config(...)` changes options. It takes the same keyword arguments as the
+  constructor, and options you don't pass keep their values. `get_config()` returns
+  the options as a `dict`.
 - `validate_files(paths)` returns a `dict` of each path and whether it was read
   as LookML.
 - `clear_cache()` forgets the files read so far.
@@ -213,6 +215,10 @@ print(result['summary'])
   each join to the cube it's named after, rename it after the cube it was on,
   and keep its `relationship`. For example, for an `orders` explore that joins
   `users`, move the `orders` join from `users` to `orders` and name it `users`.
+- A join with `relationship: many_to_many` keeps it, and Cube rejects the
+  generated cube: Cube joins take only `one_to_one`, `one_to_many` and
+  `many_to_one`. A join without `relationship` stops the command with the
+  `TypeError` above. Set a supported `relationship` on each such join.
 - Join conditions keep LookML references, such as `${orders.user_id} =
   ${users.id}`, which produce invalid SQL. Replace `${` with `{` in them.
 - If `views` generates only one view, the view's file also holds every

@@ -68,7 +68,8 @@ It returns a list with a `dict` for each `.yml`, `.yaml`, `.jinja`, `.js` and
 `.py` file in the folder and its subfolders. Each `dict` holds the file's
 `fileName`, without the folder, and its `content`. See [Load data models from a
 folder per tenant][ref-recipe-folder-per-tenant] for a complete setup, and
-[Limitations](#limitations) for what the missing folder leads to.
+[Limitations](#limitations) for what dropping the folder from file names leads
+to.
 
 ### `TemplateContext` class
 
@@ -187,10 +188,9 @@ def load_tables(schema: str) -> list:
   return MyApiClient().tables(schema)
 ```
 
-The first call with a set of arguments runs the function. Every later call with
-the same arguments, from any template, gets the stored result, or the stored
-exception if the function raised one. The next compilation starts with an
-empty cache.
+Every later call with the same arguments, from any template, gets the stored
+result, or the stored exception if the function raised one. The next
+compilation starts with an empty cache.
 
 - **Functions:** `memo` works with sync and `async` functions. Concurrent calls
   to an `async` function with the same arguments share one run.
@@ -229,12 +229,13 @@ def table_name(name: str) -> SafeString:
   `views/products.yml`, Cube compiles only one and reports no error. When the
   tenant's folder has no `globals.py` at its root, Cube reads one from a
   subfolder instead. Give every file in the folder a unique name.
-- `add_function` and `@template.function` skip a callable that isn't a function
-  defined with `def` or `lambda`, such as a built-in function (`str.upper`) or an
-  object with `__call__`, without an error. Templates that call it then fail with
-  `unknown function`. `add_filter` and `@template.filter` accept such a callable,
-  and the compilation fails with `TypeError: ... is not an instance of
-  'function'`. Wrap it in a `lambda` instead.
+- `add_function` and `@template.function` skip any callable that isn't a plain
+  Python function, such as a bound method (`client.load`), a built-in function
+  (`str.upper`), a `functools.partial` or an object with `__call__`, without an
+  error. Templates that call it then fail with `unknown function`. `add_filter`
+  and `@template.filter` accept such a callable, and the compilation fails with
+  `TypeError: ... is not an instance of 'function'`. Wrap it in a `lambda`
+  instead.
 - A `SafeString` passed to `add_variable` is still inserted in quotes. Apply the
   `safe` filter in the template, or return the `SafeString` from a function.
 
