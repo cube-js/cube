@@ -24,13 +24,13 @@ In the [dashboard builder][ref-workbooks], open the **Charts** picker, the first
 
 ### Create a chart from the builder {#creating-a-chart-from-the-builder}
 
-When the chart you need has no workbook tab yet, click **Create in workbook**, the first row of the **Charts** picker. Cube adds a tab at the end of the workbook and opens it on the [new tab page][ref-new-tab-page]. The tab is named **Tab** and a number, such as **Tab 3**, until its first query [names it][ref-tab-names].
+When the chart you need has no workbook tab yet, click **Create in workbook**, the first row of the **Charts** picker. Cube adds a tab at the end of the workbook and opens it on the [new tab page][ref-new-tab-page]. The tab is named **Tab** and a number, such as **Tab 3**, until its first query [names it][ref-tab-names]. Creating the tab doesn't change the charts already on the dashboard. To remove the tab before you build its query, press <kbd>⌘Z</kbd> (macOS) or <kbd>Ctrl+Z</kbd> (Windows and Linux) once in the workbook.
 
-Build the chart's query on that tab. Then return to the builder with the **Builder** tab or the browser's back button, and select the tab in the **Charts** picker. Creating the tab doesn't change the charts already on the dashboard. To remove the new tab, use **Undo** once in the workbook.
+Build the chart's query on that tab. Then return to the builder with the **Builder** tab or the browser's back button, and select the tab in the **Charts** picker.
 
 ## Filter charts with dashboard controls {#interaction-with-controls}
 
-Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, map the control in the chart's [Controls mapping][ref-controls-mapping], in the chart's gear menu (`⚙`) in the builder. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever its view. A control [placed in a tab][ref-controls-in-a-tab] applies only to the charts in that tab.
+Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, map the control in the chart's [Controls mapping][ref-controls-mapping], in the chart's gear menu (`⚙`) in the builder. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever its view. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
 
 When a chart's query can't take a control, the chart skips every control of that type and shows a warning icon. A `top` or `bottom` filter that can't run beside the chart's Top N field is the exception: the chart skips only that filter. When the chart can't take a field switcher, it shows a notice instead of the icon. See [Incompatible controls][ref-incompatible-controls].
 
@@ -189,6 +189,7 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls#incompatible-controls
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls#parameter-filters
+[ref-layout-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
 [ref-text]: /docs/explore-analyze/dashboards/widgets/text
 [ref-comments]: /docs/explore-analyze/dashboards/comments
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
