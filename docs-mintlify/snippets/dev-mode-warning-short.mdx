@@ -17,9 +17,9 @@ reject them. Playground's endpoints have no authentication at all. Anyone who ca
 gets a ready-to-use API token and can mint others with any security context. They can also read
 your data model files and overwrite your data model and your `.env`.
 
-If development mode is on through `CUBEJS_DEV_MODE=true`, the SQL API accepts any user name and
-password. Anyone who can reach it can then query your cubes and views with an empty security
-context. To require credentials, set [`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user) and
+If development mode is on and `CUBEJS_DEV_MODE=true` is set, the SQL API accepts any user name
+and password. Anyone who can reach it can then query your cubes and views with an empty
+security context. To require credentials, set [`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user) and
 [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password). A
 custom [`check_sql_auth`](/reference/configuration/config#check_sql_auth) replaces these checks.
 
