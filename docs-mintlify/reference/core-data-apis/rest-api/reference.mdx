@@ -1002,30 +1002,6 @@ The `status` of each job is one of these:
 | `not_found` | The token is unknown, or the job record expired. Job records are kept for 24 hours |
 | `pre_agg_not_found` | The data model no longer defines the pre-aggregation the job was triggered for |
 
-#### Jobs of stopped builds
-
-When an instance restarts, the jobs of its running builds report `stalled`
-within a few minutes. The jobs of builds that hadn't started yet keep reporting
-`scheduled` for about an hour, then report `orphaned`. A build that waits in the
-queue for an hour reports `orphaned` too, even when nothing restarted, so trigger
-at most as many partitions at once as the queue can build within an hour.
-
-Once Cube removes a build from its queue, its job reports `missing_partition`:
-trigger the job again. The two cases below are the exceptions.
-
-A stopped build can leave an incomplete table behind in two cases: it builds a
-pre-aggregation with `external: false`, or it uses the
-[simple build strategy][ref-build-strategies] and has started inserting rows
-into Cube Store. Its job reports `processing` after `stalled`. Twice the build
-timeout after the table build or the row insert started, the job reports
-`failure: the build has not completed`, and you can trigger it again.
-
-The build timeout is
-[`orchestratorOptions.preAggregationsOptions.queueOptions.executionTimeout`][ref-config-orchestrator-options],
-or [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout] when it isn't set, 10
-minutes by default. So by default, the job reports `failure` 20 minutes after
-the table build or the row insert started.
-
 For a pre-aggregation in [refresh groups][ref-cube-refresh-groups], each status
 also has a `refreshGroupSnapshots` property for the job's partition:
 
@@ -1120,6 +1096,31 @@ curl \
   }
 ]
 ```
+
+#### Jobs of stopped builds
+
+When an instance restarts, the jobs of its running builds report `stalled`
+within a few minutes. The jobs of builds that hadn't started yet keep reporting
+`scheduled` for about an hour, then report `orphaned`. A build that waits in the
+queue for an hour reports `orphaned` too, even when nothing restarted, so trigger
+at most as many partitions at once as the queue can build within an hour.
+
+Once Cube removes a build from its queue, its job reports `missing_partition`:
+trigger the job again. The two cases below are the exceptions.
+
+A stopped build can leave an incomplete table behind in two cases: it builds a
+pre-aggregation with `external: false`, or it uses the
+[simple build strategy][ref-build-strategies] and has started inserting rows
+into Cube Store. Its job reports `processing` after `stalled`. Twice the build
+timeout after the table build or the row insert started, the job reports
+`failure: the build has not completed`. Until then, a job triggered with
+`"force": false` doesn't rebuild the partition, so trigger it with
+`"force": true`, the default, to rebuild it right away.
+
+The build timeout is
+[`orchestratorOptions.preAggregationsOptions.queueOptions.executionTimeout`][ref-config-orchestrator-options],
+or [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout] when it isn't set, 10
+minutes by default, so the job reports `failure` after 20 minutes.
 
 ## Metadata API
 
