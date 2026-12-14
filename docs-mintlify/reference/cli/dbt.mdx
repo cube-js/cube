@@ -93,8 +93,8 @@ cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out . \
 The conversion runs in Cube with the deployment's saved pull settings, so `generate`
 needs a deployment and an API key, but no access to your dbt repository.
 
-If a file under `--out` imports a dbt metric that this run can't import exactly,
-`generate` stops before writing anything, so the metric's measure doesn't disappear.
+If a file that `generate` would overwrite imports a dbt metric that this run can't
+import exactly, it stops before writing anything, so the metric's measure doesn't disappear.
 The error lists the metrics. Make them importable in dbt, or delete their measures
 from your cube files, then run `generate` again.
 

@@ -235,14 +235,21 @@ fn defined_metric_ids(manifest: &Value) -> HashSet<String> {
         .unwrap_or_default()
 }
 
-/// The metric IDs a cube file imports. Generated cubes put each on its own
-/// `metric_unique_id:` line, so a line scan needs no YAML parser.
+/// Every dbt metric ID (`metric.<package>.<name>`) a cube file names. A token scan
+/// rather than a YAML parse, so a hand-edited or invalid file that still names the
+/// metric counts, as it does for a pull.
 fn imported_metric_ids(content: &str) -> impl Iterator<Item = &str> {
-    content.lines().filter_map(|line| {
-        let id = line.trim().strip_prefix("metric_unique_id:")?.trim();
-        let id = id.trim_matches(|c| c == '"' || c == '\'');
-        (!id.is_empty()).then_some(id)
-    })
+    let is_id_char = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.';
+    content
+        .match_indices("metric.")
+        .filter_map(move |(start, _)| {
+            if content[..start].ends_with(is_id_char) {
+                return None;
+            }
+            let rest = &content[start..];
+            let end = rest.find(|c: char| !is_id_char(c)).unwrap_or(rest.len());
+            Some(rest[..end].trim_end_matches('.'))
+        })
 }
 
 /// Metrics the files on disk import and no generated file does, though the manifest
@@ -271,8 +278,8 @@ fn read_existing(root: &Path, files: &[(String, String)]) -> Result<Vec<String>>
     let mut contents = Vec::new();
     for (path, _) in files {
         let target = util::resolve_within(root, path)?;
-        match std::fs::read_to_string(&target) {
-            Ok(content) => contents.push(content),
+        match std::fs::read(&target) {
+            Ok(bytes) => contents.push(String::from_utf8_lossy(&bytes).into_owned()),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
             Err(err) => {
                 return Err(
@@ -299,8 +306,16 @@ fn ensure_imported_metrics_kept(dropped: &BTreeSet<String>, result: &Value) -> R
     }
 
     let skipped = output::items(stats.get("skippedMetrics").unwrap_or(&Value::Null));
+    let skipped_ids: HashSet<&str> = skipped
+        .iter()
+        .filter_map(|metric| metric.get("uniqueId")?.as_str())
+        .collect();
+    // The list holds the first 25 only; when it is whole, a metric it lacks was not
+    // skipped, so it is not this guard's to keep.
+    let complete = skipped_ids.len() as u64 == unsupported;
     let lines: Vec<String> = dropped
         .iter()
+        .filter(|id| !complete || skipped_ids.contains(id.as_str()))
         .map(|id| {
             let reason = skipped
                 .iter()
@@ -312,6 +327,9 @@ fn ensure_imported_metrics_kept(dropped: &BTreeSet<String>, result: &Value) -> R
             }
         })
         .collect();
+    if lines.is_empty() {
+        return Ok(());
+    }
 
     bail!(
         "your cube files import these dbt metrics, and this run could not import them \
@@ -319,6 +337,26 @@ fn ensure_imported_metrics_kept(dropped: &BTreeSet<String>, result: &Value) -> R
          or delete their measures from your cube files to drop them, then run again",
         lines.join("\n")
     )
+}
+
+/// Reads the files the generated ones would replace, and stops when that would drop a
+/// skipped metric's measure. The run result is read only when a metric would go.
+async fn ensure_generate_keeps_metrics(
+    api: &Client,
+    deployment: i64,
+    sync_job_id: &str,
+    poll: Duration,
+    root: &Path,
+    files: &[(String, String)],
+    defined: &HashSet<String>,
+) -> Result<()> {
+    let dropped = dropped_metric_ids(&read_existing(root, files)?, files, defined);
+    if dropped.is_empty() {
+        return Ok(());
+    }
+    let result = fetch_result(api, deployment, sync_job_id, poll).await?;
+
+    ensure_imported_metrics_kept(&dropped, &result)
 }
 
 /// A server that predates `output` accepts the unknown field and commits to a branch
@@ -1212,20 +1250,22 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             }
             let root = Path::new(&out);
 
-            let dropped =
-                dropped_metric_ids(&read_existing(root, &files)?, &files, &defined_metrics);
-            if !dropped.is_empty() {
-                let kept = match fetch_result(&api, deployment, &sync_job_id, poll).await {
-                    Ok(result) => ensure_imported_metrics_kept(&dropped, &result),
-                    Err(err) => Err(err),
-                };
-                if let Err(err) = kept {
-                    if ctx.json {
-                        output::print_json(&failed_json());
-                    }
-
-                    return Err(err.context("nothing was written"));
+            if let Err(err) = ensure_generate_keeps_metrics(
+                &api,
+                deployment,
+                &sync_job_id,
+                poll,
+                root,
+                &files,
+                &defined_metrics,
+            )
+            .await
+            {
+                if ctx.json {
+                    output::print_json(&failed_json());
                 }
+
+                return Err(err.context("nothing was written"));
             }
 
             if check {
@@ -2133,12 +2173,33 @@ mod tests {
     }
 
     #[test]
-    fn a_quoted_metric_id_still_counts_as_imported() {
-        let ids: Vec<&str> = imported_metric_ids(
-            "metric_unique_id: \"metric.a.b\"\nmetric_unique_id: 'metric.a.c'\nname: x",
-        )
-        .collect();
-        assert_eq!(ids, ["metric.a.b", "metric.a.c"]);
+    fn a_metric_id_counts_however_the_file_spells_it() {
+        let content = "metric_unique_id: \"metric.a.b\"\n\
+                       metric_unique_id: metric.a.c  # finance\n\
+                       dbt: {\"metric_unique_id\": metric.a.d}\n\
+                       sql: '{CUBE}.custom_metric.amount'\n";
+        let ids: Vec<&str> = imported_metric_ids(content).collect();
+        assert_eq!(ids, ["metric.a.b", "metric.a.c", "metric.a.d"]);
+    }
+
+    #[test]
+    fn a_metric_the_whole_skipped_list_lacks_is_not_kept_by_this_guard() {
+        let dropped = BTreeSet::from(["metric.shop.other".to_string()]);
+        let skipped = json!({ "manifestStats": {
+            "unsupportedMetrics": 1,
+            "skippedMetrics": [{ "uniqueId": "metric.shop.revenue", "reason": "filters" }],
+        }});
+        assert!(ensure_imported_metrics_kept(&dropped, &skipped).is_ok());
+
+        // A truncated list cannot rule a metric out, so it stops without a reason.
+        let truncated = json!({ "manifestStats": {
+            "unsupportedMetrics": 30,
+            "skippedMetrics": [{ "uniqueId": "metric.shop.revenue", "reason": "filters" }],
+        }});
+        let message = ensure_imported_metrics_kept(&dropped, &truncated)
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("  - metric.shop.other\n"), "{message}");
     }
 
     #[test]
@@ -2176,7 +2237,7 @@ mod tests {
             std::env::temp_dir().join(format!("cube-cli-dbt-existing-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("model/cubes/dbt")).unwrap();
-        std::fs::write(root.join("model/cubes/dbt/orders.yml"), "on disk").unwrap();
+        std::fs::write(root.join("model/cubes/dbt/orders.yml"), b"on disk \xff").unwrap();
         let files = vec![
             ("model/cubes/dbt/orders.yml".to_string(), "new".to_string()),
             (
@@ -2185,7 +2246,7 @@ mod tests {
             ),
         ];
 
-        assert_eq!(read_existing(&root, &files).unwrap(), ["on disk"]);
+        assert_eq!(read_existing(&root, &files).unwrap(), ["on disk \u{fffd}"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
