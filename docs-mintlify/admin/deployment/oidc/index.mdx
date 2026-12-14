@@ -268,9 +268,8 @@ applies to the agent too: with
 A config stores `cube:deployment:{deployment_id}` as its `subFormat` if it was
 set through the CLI or API, or if the config was last saved in the token config
 dialog by an earlier version of the console. The agent's `sub` is then
-`cube:deployment:global`. To find out whether yours does, find the ID of your
-`AWS` config, then get that config. `subFormat` is `null` when the config
-stores none.
+`cube:deployment:global`. To find out whether yours does, read your `AWS`
+config's `subFormat`. It's `null` when the config stores none.
 
 <Tabs>
   <Tab title="CLI">
@@ -282,16 +281,20 @@ stores none.
     See [`oidc get`][ref-cli-oidc-get].
   </Tab>
   <Tab title="API">
-    Read `subFormat` with [Get OIDC token config][ref-api-get-config].
+    Read your `AWS` config's `subFormat` in the response of
+    [List OIDC token configs][ref-api-list-configs].
   </Tab>
 </Tabs>
 
-Clearing the stored `subFormat`, whether you save the dialog with the default
-template or set `subFormat` to `null`, switches the agent to its own default.
-Turning the config's **Enabled** switch off and on doesn't clear it. Before you
-clear it, add `cube:component:ai_engineer:deployment_id:global` to the trust
-policy of your [Bedrock role][ref-oidc-aws-bedrock], or use the policy in the
-AWS guide, which matches both.
+Clearing the stored format, by saving the dialog with the default template or
+by setting `subFormat` to `null`, switches the agent to
+`cube:component:ai_engineer:deployment_id:global`. Before you clear it, add that
+`sub` to the trust policy of your [Bedrock role][ref-oidc-aws-bedrock], or use
+the policy in the AWS guide, which already matches it. If the stored format is
+`cube:deployment:{deployment_id}`, deployments keep the same `sub`. Clearing any
+other format changes every deployment's `sub` too, as the warning below
+describes. Turning the config's **Enabled** switch off and on doesn't clear a
+stored format.
 
 To change the format from the command line or the API, set `subFormat`. To go
 back to the default, set it to `null`:
@@ -560,7 +563,6 @@ audience and `sub`. Your cloud records the other side:
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
 [ref-api-create-config]: /api-reference/oidc-token-configs/create-oidc-token-config
 [ref-api-list-configs]: /api-reference/oidc-token-configs/list-oidc-token-configs
-[ref-api-get-config]: /api-reference/oidc-token-configs/get-oidc-token-config
 [ref-api-update-config]: /api-reference/oidc-token-configs/update-oidc-token-config
 [ref-api-delete-config]: /api-reference/oidc-token-configs/delete-oidc-token-config
 [ref-cli-oidc-update]: /reference/cli/administration#oidc-update
