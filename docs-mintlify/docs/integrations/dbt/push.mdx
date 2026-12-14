@@ -151,8 +151,6 @@ A cube can be pushed when:
 - its dimensions reference only its own columns, not other cubes;
 - its dimension names don't collide with column names in its SQL.
 
-Push only adds files and never force-pushes.
-
 ## What gets pushed
 
 Each push adds two files to the models path:
@@ -168,6 +166,6 @@ Each push adds two files to the models path:
 
 ## Limitations
 
-- Push only creates files. If a file with the model's name already exists in the
+- Push only creates files and never force-pushes. If a file with the model's name already exists in the
   dbt repository, the push fails. To change a model you pushed, edit it in dbt,
   or push it under a new name.

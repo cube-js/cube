@@ -126,7 +126,7 @@ gh pr create --fill   # needs contents: write and pull-requests: write
 Run it from the root of your data model repository: `--out .` is the project root, and
 `--output-path` is relative to it.
 
-For the dbt project that uses the deployment's saved **Output path**
+For the dbt project that uses the deployment's saved **Path**
 (`model/cubes/dbt` here), leave out `--output-path` and `--name-prefix`. Clear only
 the files directly in that folder, as a pull does, so the subfolders of other projects
 survive:

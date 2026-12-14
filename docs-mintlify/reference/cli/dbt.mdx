@@ -54,7 +54,7 @@ cube dbt sync DEPLOYMENT_ID --ref feature/orders-model --wait
 
 ### Several dbt projects in one deployment
 
-`--output-path` and `--name-prefix` override the deployment's saved **Output path** and
+`--output-path` and `--name-prefix` override the deployment's saved **Path** and
 **Name prefix** for one run. Give each dbt project its own folder and prefix, and the
 projects' syncs leave each other's cubes alone:
 
@@ -82,7 +82,7 @@ cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out .
 
 `--out` is the root of your data model project, not the cube folder. The generated
 paths are project-relative, such as `model/cubes/dbt/orders.yml`, so the deployment's
-**Output path** decides where the cubes land. To choose the folder for one run, pass
+**Path** decides where the cubes land. To choose the folder for one run, pass
 `--output-path`:
 
 ```bash
@@ -256,7 +256,7 @@ cube dbt sync DEPLOYMENT_ID --manifest target/manifest.json \
 | `--manifest PATH` | Upload this dbt manifest instead of cloning the dbt repository and running dbt. Pass `-` to read it from standard input. |
 | `--ref REF` | Branch or tag of the dbt repository to sync, instead of the branch saved on the integration. A commit SHA isn't accepted. Can't be combined with `--manifest`. |
 | `--branch BRANCH` | Name of the Cube branch for the generated cubes. It must not exist yet. Defaults to a generated `dbt-sync/…` name. |
-| `--output-path PATH` | Folder for the generated cubes in this run, such as `model/cubes/dbt/sales`. Defaults to the deployment's **Output path**. |
+| `--output-path PATH` | Folder for the generated cubes in this run, such as `model/cubes/dbt/sales`. Defaults to the deployment's **Path**. |
 | `--name-prefix PREFIX` | Prefix for the generated cube names in this run, such as `sales_`. Pass `''` for no prefix. Defaults to the deployment's **Name prefix**. |
 | `--wait` | Wait for the sync to finish, then print what it generated. Exits non-zero if the sync fails. |
 | [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | How long to wait (default `30m`) and how often to check (default `5s`). Need `--wait`. |
@@ -277,7 +277,7 @@ cube dbt generate DEPLOYMENT_ID --manifest target/manifest.json --out . --check
 | --- | --- |
 | `--manifest PATH` | dbt manifest to convert. Required. Pass `-` to read it from standard input. |
 | `--out DIR` | Root of your data model project, where the generated paths are written. Defaults to the current directory. |
-| `--output-path PATH` | Folder for the generated cubes in this run. Defaults to the deployment's **Output path**. |
+| `--output-path PATH` | Folder for the generated cubes in this run. Defaults to the deployment's **Path**. |
 | `--name-prefix PREFIX` | Prefix for the generated cube names in this run. Pass `''` for no prefix. Defaults to the deployment's **Name prefix**. |
 | `--check` | Compare the generated cubes with the files under `--out` instead of writing them. Exits non-zero if any file is missing or differs. |
 | [`--timeout`, `--poll`](/reference/cli#waiting-for-a-result) | How long to wait for the conversion (default `30m`) and how often to check (default `5s`). |

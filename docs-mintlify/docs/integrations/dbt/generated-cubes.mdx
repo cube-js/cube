@@ -144,8 +144,7 @@ cubes:
 When dbt changes, the next pull updates `dbt_orders`, and `orders` keeps your
 measure on top of the updated cube. If the generated cube is
 [private](/docs/integrations/dbt/pull-settings#cube-visibility), `orders` is too,
-so set `public: true` on it to expose it. dbt stays the source of truth for tables and
-columns; Cube holds the semantics you add.
+so set `public: true` on it to expose it.
 
 ## Re-run a pull {#re-running-a-pull}
 

@@ -128,19 +128,19 @@ projects](#multiple-dbt-projects)).
 
 The conversion still runs in Cube with the deployment's pull settings, so
 `generate` needs the deployment ID and an API key, but no access to your dbt
-repository. Here is a complete GitHub Actions job that gets the manifest from the
-dbt pipeline as an artifact:
+repository. Here is a complete GitHub Actions workflow for your dbt repository.
+On every push to `main`, it parses the dbt project and commits the regenerated
+cubes to your data model repository:
 
 ```yaml
 name: Sync dbt models into the data model
-on: [push]
+on:
+  push:
+    branches: [main]
 
 jobs:
   generate:
     runs-on: ubuntu-latest
-    # The job commits, so the default read-only GITHUB_TOKEN is not enough.
-    permissions:
-      contents: write
     env:
       CUBE_API_URL: https://your-tenant.cubecloud.dev
       CUBE_API_KEY: ${{ secrets.CUBE_API_KEY }}
@@ -148,18 +148,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Set up Python, your dbt adapter, and profiles.yml here.
+      - run: dbt parse
+
+      # The token needs write access to the data model repository.
+      - uses: actions/checkout@v4
+        with:
+          repository: your-org/your-cube-model
+          token: ${{ secrets.CUBE_MODEL_REPO_TOKEN }}
+          path: cube-model
+
       - name: Install the Cube CLI
         run: curl -fsSL https://raw.githubusercontent.com/cube-js/cube/master/install-cli.sh | sh
 
-      # The dbt project does not need to be here. Only its manifest does.
-      - uses: actions/download-artifact@v4
-        with:
-          name: dbt-manifest
-          path: /tmp
-
-      - run: cube dbt generate "$DEPLOYMENT_ID" --manifest /tmp/manifest.json --out .
+      - run: cube dbt generate "$DEPLOYMENT_ID" --manifest target/manifest.json --out cube-model
 
       - name: Commit the regenerated cubes
+        working-directory: cube-model
         run: |
           # The CLI writes only under the Path setting (or --output-path), so `-A`
           # avoids hard-coding it here.
