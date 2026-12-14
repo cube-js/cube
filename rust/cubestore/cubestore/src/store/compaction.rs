@@ -607,8 +607,7 @@ impl CompactionService for CompactionServiceImpl {
         let building = deferred && !table.get_row().is_ready();
         let imports_pending =
             building && table_imports_pending(self.meta_store.as_ref(), &table).await?;
-        // The first build of a deferred table writes all its chunks into final partitions at
-        // once, so it may split into any number of partitions.
+        // A first build sizes its split by the rows it reads, without the 16-partition cap.
         let first_build = building && partition.get_row().main_table_row_count() == 0;
         let mut all_pending_chunks = self
             .meta_store
