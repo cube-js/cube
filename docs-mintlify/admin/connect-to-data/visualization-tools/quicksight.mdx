@@ -34,9 +34,7 @@ credentials with the `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and
 `CUBEJS_SQL_PASSWORD` environment variables (see [SQL API
 configuration][ref-sql-api-config]). Over a public network, QuickSight
 connects from the IP address range of its AWS Region, so the host where Cube
-runs must accept connections from that range on the SQL API port. Over a VPC
-connection, it connects from the VPC connection's security group instead, so
-allow connections from that security group.
+runs must accept connections from that range on the SQL API port.
 
 ## Create the connection in QuickSight
 
@@ -47,9 +45,11 @@ allow connections from that security group.
    Cube over the internet, as it does with Cube's SQL API endpoint. Choose a
    VPC connection when Cube is reachable only inside your AWS network, such as
    a deployment with [private API connectivity][ref-private-api] or a Cube
-   Core host in a private subnet. In that case, enter the SQL API's private
-   hostname as **Database server** in the next step: the region's SQL domain
-   override, or the private address of the Cube Core host.
+   Core host in a private subnet. QuickSight then connects from the VPC
+   connection's security group, so allow inbound connections from that
+   security group on the SQL API port: with private API connectivity, in the
+   security group of the SQL VPC endpoint in your AWS account; on Cube Core,
+   in the security group of the host where Cube runs.
 4. Fill in the connection fields:
 
    | QuickSight field | Cube | Cube Core |
@@ -61,11 +61,15 @@ allow connections from that security group.
    | **Password** | **Password** | `CUBEJS_SQL_PASSWORD` |
 
 5. **Enable SSL** is selected by default. On Cube, leave it selected: the SQL
-   API's `cubecloudapp.dev` hostnames have a certificate that QuickSight
-   accepts. With private API connectivity, that holds only when you reuse the
-   Cube hostname through private DNS (see [TLS options][ref-private-api-tls]),
-   because the certificate doesn't cover a custom hostname. On Cube Core,
-   clear it: the Cube Core SQL API doesn't accept SSL connections.
+   API's certificate covers its `cubecloudapp.dev` hostnames, and QuickSight
+   accepts it. With private API connectivity, the region's **SQL domain
+   override** can be a custom hostname, such as `sql.cube.example.com`.
+   **Host** then shows that hostname, which the certificate doesn't cover.
+   Instead, point `sql.<cube-region>.cubecloudapp.dev`, where `<cube-region>`
+   is the [region identifier][ref-region-id], at the SQL VPC endpoint in your
+   private DNS ([Option A][ref-private-api-tls]), and enter that hostname as
+   **Database server**. On Cube Core, clear **Enable SSL**:
+   the Cube Core SQL API doesn't accept SSL connections.
 6. Choose **Validate connection**, then **Create data source**.
 7. Under **Choose tables**, select the `public` schema. Your cubes and views
    appear as tables, and their measures and dimensions appear as columns.
@@ -85,3 +89,4 @@ allow connections from that security group.
 [ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
 [ref-private-api]: /admin/deployment/dedicated/aws/private-api-connectivity
 [ref-private-api-tls]: /admin/deployment/dedicated/aws/private-api-connectivity#tls-options-for-https
+[ref-region-id]: /admin/deployment/dedicated#find-your-region-identifier-and-set-its-domains
