@@ -371,15 +371,38 @@ Cube, not in Cube Core.
 Its endpoints list the [data sources][ref-ref-data-sources] and the
 [cubes and views][ref-ref-entities], return [one][ref-ref-entity] or
 [several][ref-ref-entities-all] of them with their members and lineage, and
-[export the whole data model][ref-ref-model-export]. Authenticate with a token
-from the [Platform API][ref-platform-api]'s
+[export the whole data model][ref-ref-model-export]. Authenticate with a
+metadata sync token, with the `Bearer` prefix:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
+  --meta-sync --security-context '{"tenant_id": "acme"}' --json
+```
+
+Take `ENVIRONMENT_ID` from
+[`cube environments list`](/reference/cli/deployments#environments-list). See
+[`environments create-token`][ref-cli-create-token].
+
+</Tab>
+<Tab title="API">
+
+Call the [Platform API][ref-platform-api]'s
 [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
-endpoint, with the `Bearer` prefix.
+endpoint with a `security_context`. Take the environment's `id` from
+[Get deployment environments][ref-cpa-environments].
+
+</Tab>
+</Tabs>
 
 ### Private cubes and members
 
-By default, the entity endpoints return only the cubes, views, and members that
-are public (see `public` for [cubes][ref-cubes-public], [views][ref-views-public],
+By default, the entity endpoints ([`GET /v1/entities`][ref-ref-entities],
+[`GET /v1/entities/{name}`][ref-ref-entity] and
+[`POST /v1/entities/all`][ref-ref-entities-all]) return only the cubes, views,
+and members that are public (see `public` for [cubes][ref-cubes-public], [views][ref-views-public],
 [measures][ref-measures-public], and [dimensions][ref-dimensions-public]).
 References to anything they don't return are omitted: every entry in
 `member_references`, `cube_references`, and `joins` names a cube, view, or
@@ -396,30 +419,8 @@ default, these are left out.
 `include_private` needs a token with the `meta-private` scope as well as
 `meta`. Without it, the request fails with `403`.
 
-To get such a token, request a metadata sync token with the `meta-private`
-scope. It always carries `meta` too.
-
-<Tabs>
-<Tab title="CLI">
-
-```bash
-cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
-  --meta-sync --scope meta-private --security-context '{"tenant_id": "acme"}' --json
-```
-
-Take `ENVIRONMENT_ID` from
-[`cube environments list`](/reference/cli/deployments#environments-list). See
-[`environments create-token`][ref-cli-create-token].
-
-</Tab>
-<Tab title="API">
-
-Call [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
-with a `security_context` and `"scopes": ["meta-private"]`. Take the environment's
-`id` from [Get deployment environments][ref-cpa-environments].
-
-</Tab>
-</Tabs>
+To get such a token, add `--scope meta-private` to the CLI command above, or
+`"scopes": ["meta-private"]` to the request. The token always carries `meta` too.
 
 Cube grants `meta-private` only to admins and to users whose
 [custom role][ref-custom-roles] has the **View data model** permission on the

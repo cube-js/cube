@@ -1843,9 +1843,10 @@ paths:
           ## Triggering jobs
 
 
-          Send `"action": "post"` with a `selector`. Leave out `preAggregations` and `dateRange`
+          Send `"action": "post"` with a `selector`. Leave out `dataSources`, `cubes`,
 
-          to build every pre-aggregation in full. The response is an array of tokens, one for
+          `preAggregations` and `dateRange` to build every pre-aggregation in full. The response is
+          an array of tokens, one for
 
           each job. A selector that matches no pre-aggregation returns `400`.
 
