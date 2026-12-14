@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import csvWriter from 'csv-write-stream';
 import { LRUCache } from 'lru-cache';
-import { pipeline } from 'stream';
+import { pipeline, Readable } from 'stream';
 import {
   AsyncDebounce,
   getEnv,
@@ -933,7 +933,7 @@ export class QueryCache {
               };
 
               // target closes last in every outcome: fully read, failed, or abandoned by its reader
-              target.once('close', async () => {
+              const onClose = async () => {
                 // Not the pipeline() callback's error: there an abandoned target is a premature close
                 const error = target.errored;
 
@@ -957,7 +957,21 @@ export class QueryCache {
                   });
                   resolve(req.requestId);
                 }
-              });
+              };
+
+              // 'close' is emitted once, and the reader may give up while the driver is still
+              // opening the stream.
+              if (target.closed) {
+                onClose();
+              } else {
+                target.once('close', onClose);
+              }
+
+              if (target.destroyed) {
+                // pipeline() throws on a destroyed destination and leaves the source open
+                (source.rowStream as Readable).destroy();
+                return;
+              }
 
               // Not pipe(): it forwards neither a source error to target nor target's destroy()
               // to the source, so every driver had to wire both by hand.

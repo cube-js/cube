@@ -5,7 +5,10 @@ import { QueryOrchestrator } from '../../src/orchestrator/QueryOrchestrator';
 class StreamMockDriver {
   public released = 0;
 
-  public constructor(public readonly source: Readable) {}
+  public constructor(
+    public readonly source: Readable,
+    protected readonly ready: Promise<void> = Promise.resolve()
+  ) {}
 
   public capabilities() {
     return {};
@@ -16,6 +19,8 @@ class StreamMockDriver {
   }
 
   public async stream() {
+    await this.ready;
+
     return {
       rowStream: this.source,
       release: async (): Promise<void> => {
@@ -42,8 +47,8 @@ describe('QueryCache stream handler', () => {
   const uncaught: unknown[] = [];
   const onUncaught = (err: unknown) => uncaught.push(err);
 
-  const streamFrom = async (source: Readable) => {
-    const driver = new StreamMockDriver(source);
+  const streamFrom = async (source: Readable, ready?: Promise<void>) => {
+    const driver = new StreamMockDriver(source, ready);
     counter += 1;
     orchestrator = new QueryOrchestrator(
       `STREAM_TEST_${counter}`,
@@ -154,6 +159,27 @@ describe('QueryCache stream handler', () => {
     await tick();
 
     expect(logged('Streaming done with error')).toHaveLength(1);
+    expect(uncaught).toEqual([]);
+  });
+
+  test('settles when the reader abandons the stream before the driver returns one', async () => {
+    let open: () => void = () => undefined;
+    const ready = new Promise<void>((resolve) => { open = resolve; });
+    const source = new Readable({ objectMode: true, read() { this.push({ id: 1 }); } });
+    const { driver, target } = await streamFrom(source, ready);
+
+    target.destroy();
+    await tick();
+
+    expect(target.closed).toBe(true);
+
+    open();
+    await tick();
+
+    expect(source.destroyed).toBe(true);
+    expect(driver.released).toBe(1);
+    expect(logged('Streaming successfully completed')).toHaveLength(1);
+    expect(logged('Streaming done with error')).toHaveLength(0);
     expect(uncaught).toEqual([]);
   });
 });
