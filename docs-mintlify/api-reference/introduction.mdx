@@ -59,7 +59,8 @@ without the trailing `/chat/stream-chat-state`:
 https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}
 ```
 
-A second base URL, the deployment's, reaches its Auto agent, or its default agent
+A second base URL, the deployment's, reaches its
+[**Auto** agent](/admin/ai/multi-agent#default-agent-and-auto), or its default agent
 when an admin has turned Auto off. It accepts only a
 [Cube token](/reference/embed-apis/chat-api#cube-token-authentication). Turn on
 **Use Cube authentication for Chat and embedding APIs** under **Settings →
@@ -110,6 +111,7 @@ Automations replace notifications, report deliveries and scheduled tasks. These 
 Pausing is the exception: to pause a notification or scheduled task, update it with
 `{"isEnabled": false}`. To pause a report delivery, use
 [Pause a report delivery](/api-reference/report-deliveries/pause-a-report-delivery).
+It's in preview: ask the [Cube support team](/admin/account-billing/support) to turn it on.
 Other calls on existing items still work. To schedule new work, create an
 [automation](/docs/explore-analyze/automations/create).
 

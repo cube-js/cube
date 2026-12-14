@@ -1002,6 +1002,13 @@ for (const [tag, { prefixes }] of Object.entries(RESOURCE_PATH_OVERRIDES)) {
   }
 }
 
+for (const [tag, summary] of Object.entries(LINK_SUMMARY_OVERRIDES)) {
+  if (!summariesForTag[tag]?.includes(summary)) {
+    console.error(`Aborting: LINK_SUMMARY_OVERRIDES entry for ${tag} names no operation ("${summary}").`);
+    process.exit(1);
+  }
+}
+
 writeOrCheck(OUT, yaml.dump(out, { lineWidth: 100, noRefs: true }));
 console.log('paths:', Object.keys(paths).length, '| schemas:', Object.keys(schemas).length, '| tags:', orderedTags.length);
 if (autoExcludedCount) {
@@ -1015,15 +1022,8 @@ if (previewExcludedCount) {
 // operation whose slug Mintlify doesn't percent-encode (e.g. "/"): the link
 // resolves either way, but `%2F` should not land in the docs source.
 function linkSummaryForTag(tag) {
+  if (LINK_SUMMARY_OVERRIDES[tag]) return LINK_SUMMARY_OVERRIDES[tag];
   const summaries = summariesForTag[tag] || [''];
-  const preferred = LINK_SUMMARY_OVERRIDES[tag];
-  if (preferred) {
-    if (!summaries.includes(preferred)) {
-      console.error(`Aborting: LINK_SUMMARY_OVERRIDES entry for ${tag} names no operation ("${preferred}").`);
-      process.exit(1);
-    }
-    return preferred;
-  }
   return summaries.find((s) => !kebab(s).includes('%')) ?? summaries[0];
 }
 

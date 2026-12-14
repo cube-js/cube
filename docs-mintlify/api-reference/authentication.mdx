@@ -4,10 +4,7 @@ description: Authenticate Platform API requests, including SCIM, with a token se
 ---
 
 All Platform API endpoints take a token in the `Authorization` header with the
-`Bearer` prefix, and accept only HTTPS. The management endpoints (`/api/v1/…` and
-`/build/api/v1/…`) take an API key or an OAuth access token. The SCIM endpoints
-(`/api/scim/v2/…`) take an API key, which you enter in your identity provider as
-its SCIM token.
+`Bearer` prefix, and accept only HTTPS.
 
 ## Management endpoints (`/api/v1`, `/build/api/v1`) {#rest-api-apiv1}
 
@@ -25,6 +22,9 @@ a request for another deployment returns `403 Forbidden`. A key with **All
 deployments** works with every deployment its owner can access. Endpoints that
 act on the whole account, such as managing users or exporting the audit log,
 need a key with **All deployments**.
+
+For example, this request calls
+[Get deployments](/api-reference/deployments/get-deployments):
 
 ```bash
 curl --request GET \
@@ -44,6 +44,8 @@ Create an [API key](/admin/account-billing/api-keys) for the SCIM integration.
 In your identity provider, enter it as the SCIM token and
 `https://<accountName>.cubecloud.dev/api/scim/v2` as the SCIM base URL. See
 [Okta](/admin/sso/okta/scim) or [Microsoft Entra ID](/admin/sso/microsoft-entra-id/scim).
+
+For example, this request calls [List users](/api-reference/scim-users/list-users):
 
 ```bash
 curl --request GET \

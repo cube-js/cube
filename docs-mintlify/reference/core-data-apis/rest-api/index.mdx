@@ -171,7 +171,7 @@ By default, all REST (JSON) API endpoints are prefixed with a base path of
 
 <Info>
 
-Exception: `/livez` and `/readyz` endpoints are not prefixed with a base path.
+Exception: the [`/livez`][ref-ref-livez] and [`/readyz`][ref-ref-readyz] endpoints are not prefixed with a base path.
 
 </Info>
 
@@ -193,7 +193,7 @@ accessible for everyone.
 | `graphql` | `/graphql` | ✅ Yes |
 | `sql`     | [`/v1/sql`][ref-ref-sql], [`/v1/sql-filters`][ref-ref-sql-filters] (with `meta`) | ✅ Yes |
 | `jobs`    | [`/v1/pre-aggregations/jobs`][ref-ref-paj] | ❌ No |
-| No scope  | `/livez`, `/readyz` | ✅ Yes |
+| No scope  | [`/livez`][ref-ref-livez], [`/readyz`][ref-ref-readyz] | ✅ Yes |
 
 You can set accessible API scopes _for all requests_ using the
 [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) environment variable. For example, to disallow
@@ -385,6 +385,8 @@ warehouse][ref-data-warehouses].
 [ref-ref-cubesql]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql
 [ref-ref-cubesql-params]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql/params
 [ref-ref-paj]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
+[ref-ref-livez]: /reference/core-data-apis/rest-api/reference#livez
+[ref-ref-readyz]: /reference/core-data-apis/rest-api/reference#readyz
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-orchestration-api]: /reference/orchestration-api
