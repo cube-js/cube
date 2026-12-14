@@ -30,12 +30,12 @@ export function normalizeTypography(s) {
 // Mintlify's route slug for a tag group or operation page. The slugifier
 // percent-encodes a comma (`%2C`), but the routes Mintlify serves drop it, so
 // strip commas first.
-export function kebab(s) {
+function kebab(s) {
   return mintSlugify(normalizeTypography(String(s).trim()).replace(/,/g, ''));
 }
 
 // An operation page's route. Mintlify drops `/` and `.` from the summary before
 // slugifying it: "Latest build/compile status" -> `latest-buildcompile-status`.
-export function operationSlug(summary) {
-  return kebab(String(summary).replace(/[/.]/g, ''));
+export function operationHref(tag, summary) {
+  return `/api-reference/${kebab(tag)}/${kebab(String(summary).replace(/[/.]/g, ''))}`;
 }

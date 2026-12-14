@@ -34,7 +34,7 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
-import { kebab, operationSlug } from './mintlify-slug.mjs';
+import { operationHref } from './mintlify-slug.mjs';
 
 // Load docs-mintlify/.env (SRC_CHANGELOG etc.) if present. A real env var or CLI
 // arg still wins, since loadEnvFile does not clobber already-set process.env keys.
@@ -112,9 +112,11 @@ for (const r of releases) {
 
 // Names a Platform API reader can't use: server controller names, the console's
 // GraphQL API, feature flags. Fail closed so a leak in the source never ships.
+// Public uses of GraphQL pass: the query history `apiType` value, and a link to Cube's GraphQL API docs.
+const PUBLIC_GRAPHQL_RE = /`graphql`|\[(?:Cube's |the )?GraphQL API\]\(\/reference\/core-data-apis\/graphql-api(?:\/reference)?(?:#[\w-]*)?\)/g;
 const INTERNAL_RE = [
   [/\b\w+Controller\b/, 'a server controller name'],
-  [/GraphQL|\bmutations?\b/i, 'the GraphQL API'],
+  [/GraphQL|\bmutations?\b/i, 'the GraphQL API', PUBLIC_GRAPHQL_RE],
   [/`use[A-Z]\w*`\s+(tenant[- ](level[- ])?)?flags?\b|\bfeature[- ]flags?\b/i, 'a feature flag'],
   [/@OpenAPI\b/, 'a server decorator'],
 ];
@@ -144,8 +146,8 @@ if (!OPERATION_IDS.size) {
 const leaks = [];
 for (const r of releases) {
   for (const l of r.body) {
-    for (const [re, what] of INTERNAL_RE) {
-      const m = l.match(re);
+    for (const [re, what, allowed] of INTERNAL_RE) {
+      const m = (allowed ? l.replace(allowed, '') : l).match(re);
       if (m) leaks.push(`  v${r.version}: ${what}: ${m[0]}`);
     }
     for (const [id] of l.matchAll(/\b[a-z]\w*[A-Z]\w*/g)) {
@@ -190,7 +192,7 @@ function referenceHref(method, mention) {
   if (found.length !== 1) return null;
   const { op } = found[0];
   if (!op.summary) return null;
-  return `/api-reference/${kebab(op.tags?.[0] || 'Other')}/${operationSlug(op.summary)}`;
+  return operationHref(op.tags?.[0] || 'Other', op.summary);
 }
 const ENDPOINT_RE = /`(GET|POST|PUT|PATCH|DELETE) ([^`\s]+)`/g;
 // Bare methods listed before an endpoint share its path: "`GET`, `PUT` and `DELETE …/{id}`".

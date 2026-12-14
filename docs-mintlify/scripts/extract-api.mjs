@@ -30,7 +30,7 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
-import { kebab, normalizeTypography } from './mintlify-slug.mjs';
+import { normalizeTypography, operationHref } from './mintlify-slug.mjs';
 
 // Load docs-mintlify/.env (SRC_SPEC etc.) if present. A real env var or CLI arg
 // still wins, since loadEnvFile does not clobber already-set process.env keys.
@@ -939,7 +939,7 @@ if (leakedLegacyLinks.length) {
 }
 
 // 5. Group operations by tag (pages in source order within a tag) and capture,
-//    per tag, its paths + the first operation's summary — used to build both the
+//    per tag, its paths + its operations' summaries — used to build both the
 //    docs.json nav and the intro-table rows.
 const byTag = {};
 const pathsForTag = {};
@@ -984,12 +984,12 @@ if (previewExcludedCount) {
 }
 
 // The tag's intro-table page: its LINK_SUMMARY_OVERRIDES entry, else its first
-// operation whose slug Mintlify doesn't percent-encode (e.g. "/"): the link
+// operation whose route Mintlify doesn't percent-encode (e.g. "/"): the link
 // resolves either way, but `%2F` should not land in the docs source.
-function linkSummaryForTag(tag) {
-  if (LINK_SUMMARY_OVERRIDES[tag]) return LINK_SUMMARY_OVERRIDES[tag];
-  const summaries = summariesForTag[tag] || [''];
-  return summaries.find((s) => !kebab(s).includes('%')) ?? summaries[0];
+function linkHrefForTag(tag) {
+  if (LINK_SUMMARY_OVERRIDES[tag]) return operationHref(tag, LINK_SUMMARY_OVERRIDES[tag]);
+  const hrefs = (summariesForTag[tag] || ['']).map((s) => operationHref(tag, s));
+  return hrefs.find((h) => !h.includes('%')) ?? hrefs[0];
 }
 
 const groups = orderedTags
@@ -1018,10 +1018,9 @@ platformGroup.pages = [...groups, ...nonApi];
 writeOrCheck(DOCS_JSON, JSON.stringify(docs, null, 2) + '\n');
 
 // 7. Regenerate the introduction's endpoint table between the AUTOGEN markers.
-//    The entity link mirrors Mintlify's page slug (/api-reference/{kebab tag}/
-//    {kebab summary}); the resource is the tag's common path prefix. The table
-//    is emitted whole (header + rows + SCIM tail) because the markers have to
-//    stay outside it — see INTRO_START above.
+//    The entity link is an operation page's route; the resource is the tag's
+//    common path prefix. The table is emitted whole (header + rows + SCIM tail)
+//    because the markers have to stay outside it — see INTRO_START above.
 const intro = fs.readFileSync(INTRO_MDX, 'utf8');
 const s = intro.indexOf(INTRO_START);
 const e = intro.indexOf(INTRO_END);
@@ -1036,7 +1035,7 @@ if (s < 0 || e < 0 || e < s) {
 const rows = groups
   .map(
     (g) =>
-      `| [${g.group}](/api-reference/${kebab(g.group)}/${kebab(linkSummaryForTag(g.group))}) ` +
+      `| [${g.group}](${linkHrefForTag(g.group)}) ` +
       `| \`${RESOURCE_PATH_OVERRIDES[g.group]?.display ?? commonPathPrefix(pathsForTag[g.group])}\` | v1 |`
   )
   .join('\n');
