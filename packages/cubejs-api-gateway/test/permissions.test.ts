@@ -16,6 +16,7 @@ function createApiGateway(
   process.env.NODE_ENV = 'production';
 
   const app = express();
+  app.use(express.json());
   const adapterApi: any = new AdapterApiMock();
   const dataSourceStorage: any = new DataSourceStorageMock();
   const apiGateway = new ApiGateway(API_SECRET, compilerApi, () => adapterApi, logger, {
@@ -143,9 +144,27 @@ describe('Gateway Api Scopes', () => {
     apiGateway.release();
   });
 
-  test.each(['data', 'meta'])('/v1/cubesql/params declined without %s scope', async (missing) => {
+  test('/v1/cubesql declined without cubesql scope', async () => {
     const { app, apiGateway } = createApiGateway({
-      contextToApiScopes: async () => (missing === 'data' ? ['meta', 'sql'] : ['data', 'sql']),
+      contextToApiScopes: async () => ['graphql', 'meta', 'data', 'sql', 'jobs'],
+    });
+
+    const res = await request(app)
+      .post('/cubejs-api/v1/cubesql')
+      .set('Content-type', 'application/json')
+      .set('Authorization', AUTH_TOKEN)
+      .send({ query: 'SELECT 1' })
+      .expect(403);
+
+    expect(res.body && res.body.error)
+      .toStrictEqual('API scope is missing: cubesql');
+
+    apiGateway.release();
+  });
+
+  test.each(['cubesql', 'meta'])('/v1/cubesql/params declined without %s scope', async (missing) => {
+    const { app, apiGateway } = createApiGateway({
+      contextToApiScopes: async () => (missing === 'cubesql' ? ['meta', 'data', 'sql'] : ['cubesql', 'data', 'sql']),
     });
 
     const res = await request(app)
