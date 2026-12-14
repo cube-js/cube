@@ -247,9 +247,10 @@ off: use [`CUBEJS_DEV_MODE`](#cubejs_dev_mode).
 | `production`, any other | Set by `cubejs-server` |
 
 `cubejs-server`, which the Docker images run, sets it to `production`, or to
-`development` when development mode is on. So, with `cubejs-server`, these
-defaults follow development mode. Your own value takes effect when you run Cube
-from your own code.
+`development` when development mode is on, so these defaults follow development
+mode. `cubejs-server dev-server` sets it to `development` when development mode
+is on, and otherwise leaves it as you set it. Your own value also takes effect
+when you run Cube from your own code.
 
 ### `NODE_EXTRA_CA_CERTS`
 
@@ -762,11 +763,12 @@ Cube cancels it. On the Cube cloud platform, set it with **Query timeout** in
 | --------------------------------------------------------------------- | ------- |
 | A number of seconds, or a number followed by `s`, `m` or `h`, e.g., `20m` | `10m`   |
 
-A named data source and a dedicated pre-aggregation connection
-(`CUBEJS_PRE_AGGREGATIONS_DB_*`) also have their own forms of this variable,
-which some data sources read for their own timeout. A longer timeout in the
-plain variable then doesn't reach them: see the
-[Model configuration limitations][ref-model-config-limitations].
+Drivers that also read this variable for their own timeout, such as Postgres,
+BigQuery and Snowflake, read `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` for a named
+data source and `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` for a dedicated
+pre-aggregation connection. Each has its own `10m` default, so when you raise
+`CUBEJS_DB_QUERY_TIMEOUT`, set those forms too (see
+[Model configuration limitations][ref-model-config-limitations]).
 
 Cube Store has its own limit for loading a pre-aggregation's data: each import
 job may run for [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout),
@@ -2354,8 +2356,8 @@ builds pre-aggregations. It still serves the APIs.
 | --------------- | ------------------------------------------ | --------------------------------------- |
 | `true`, `false` | `true`                                     | `false`                                 |
 
-With `cubejs-server`, which the Docker images run, the default follows
-development mode (see [`NODE_ENV`](#node_env)). The
+With the `cubejs-server` command that the Docker images run, the default
+follows development mode (see [`NODE_ENV`](#node_env)). The
 [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer] configuration
 option takes precedence over this variable, unless
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](#cubejs_scheduled_refresh_timer_interval_only)
@@ -2447,9 +2449,9 @@ process keeps its own, so use it only with a single instance.
 | --------------------- | ------------------------------------------ | --------------------------------------- |
 | `cubestore`, `memory` | `memory`                                   | `cubestore`                             |
 
-With `cubejs-server`, which the Docker images run, the default follows
-development mode (see [`NODE_ENV`](#node_env)). With `cubestore`, queries fail
-until you connect Cube to Cube Store (see
+With the `cubejs-server` command that the Docker images run, the default
+follows development mode (see [`NODE_ENV`](#node_env)). With `cubestore`,
+queries fail until you connect Cube to Cube Store (see
 [`CUBEJS_CUBESTORE_HOST`](#cubejs_cubestore_host)). The
 [`cache_and_queue_driver`][ref-config-cache-and-queue-driver] configuration
 option takes precedence over this variable.
@@ -2573,6 +2575,10 @@ takes precedence over the variable.
 | ------------------------- | --------------------------- | -------------------------------- |
 | A port number, or `false` | `15432`                     | None                             |
 
+The development mode default applies only with `CUBEJS_DEV_MODE=true`, not when
+`dev_server` or `cubejs-server dev-server` turns development mode on (see
+[Limitations](#limitations)).
+
 `false` turns the SQL API off.
 On the Cube cloud platform, the SQL API listens on port `5432`; see [SQL
 API][ref-sql-api-cloud].
@@ -2585,6 +2591,10 @@ The password the [SQL API][ref-sql-api] accepts for
 | Possible values | Default in development mode | Default outside development mode |
 | --------------- | --------------------------- | -------------------------------- |
 | A string        | Any password accepted       | Generated and printed at startup |
+
+The development mode default applies only with `CUBEJS_DEV_MODE=true`, not when
+`dev_server` or `cubejs-server dev-server` turns development mode on (see
+[Limitations](#limitations)).
 
 A generated password changes at each restart. These are Cube Core defaults;
 for the Cube cloud platform, see [SQL API][ref-sql-api-cloud].
@@ -2613,6 +2623,10 @@ The user name the [SQL API][ref-sql-api] accepts.
 | Possible values | Default in development mode | Default outside development mode |
 | --------------- | --------------------------- | -------------------------------- |
 | A user name     | Any user name accepted      | `cube`                           |
+
+The development mode default applies only with `CUBEJS_DEV_MODE=true`, not when
+`dev_server` or `cubejs-server dev-server` turns development mode on (see
+[Limitations](#limitations)).
 
 These are Cube Core defaults; for the Cube cloud platform, see [SQL
 API][ref-sql-api-cloud].
