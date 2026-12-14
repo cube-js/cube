@@ -73,6 +73,8 @@ cube ossie export DEPLOYMENT_ID --wait
 cube ossie export DEPLOYMENT_ID --view orders --wait --out orders.ossie.yaml
 ```
 
+`DEPLOYMENT_ID` is the deployment's ID, which `cube deployments list` shows.
+
 `--strict-fanout=false` exports a view with warnings instead of failing. See
 [`ossie export`](/reference/cli/ossie#ossie-export) for every option.
 
@@ -210,10 +212,9 @@ for it, then fetches the result:
    `statusUrl` and a `resultUrl`. A `409` on an export means the deployment is rolling out a new
    build: retry, as in [Jinja templates](#jinja-templates).
 2. [Get the status](/api-reference/ossie-conversion/get-an-apache-ossie-conversion-status) from
-   the `statusUrl` until it's no longer `QUEUED` or `RUNNING`. For a short time after the
-   conversion starts, the `statusUrl` can return `404`, so keep retrying it. `COMPLETED` means the
-   conversion produced a result, whose `outcome` is `success` or `failed`. `FAILED` means it ended
-   without a result, and `error` gives the reason. `CANCELLED` means someone
+   the `statusUrl` until it's no longer `QUEUED` or `RUNNING`. `COMPLETED` means the conversion
+   produced a result, whose `outcome` is `success` or `failed`. `FAILED` means it ended without a
+   result, and `error` gives the reason. `CANCELLED` means someone
    [cancelled it](/api-reference/ossie-conversion/cancel-an-apache-ossie-conversion) with `DELETE`
    on the `statusUrl`.
 3. [Get the result](/api-reference/ossie-conversion/get-an-apache-ossie-conversion-result) from the
@@ -223,8 +224,8 @@ for it, then fetches the result:
    Both return `409` until the result is ready, so retry them briefly.
 
 This script exports the deployment's data model to `ossie.yaml`. It needs `curl` and `jq`. Set
-`CUBE_API_URL` to your tenant URL without a trailing slash, `DEPLOYMENT_ID` to the deployment, and
-`CUBE_API_KEY` to the API key.
+`CUBE_API_URL` to your tenant URL without a trailing slash, `DEPLOYMENT_ID` to the deployment's
+ID, and `CUBE_API_KEY` to the API key.
 
 ```bash
 set -euo pipefail
@@ -342,6 +343,8 @@ finishes.
   An Ossie model is at most 2 MiB.
 - Rendering an export's [Jinja templates](#jinja-templates) can take up to 2 minutes, before the
   conversion starts. A rendered file can be up to 2 MiB, and the rendered data model up to 20 MiB.
+- Right after a conversion starts, its `statusUrl` can return `404` for up to a minute. Retry it,
+  as the [export script](#convert-with-the-platform-api) does.
 - Each conversion has 60 seconds to run. Conversions and their results are kept for at most
   one day.
 - Each user can run two conversions at a time and start six a minute. Over either limit, the API
