@@ -101,7 +101,8 @@ Base URL — your account host:
 https://{accountName}.cubecloud.dev
 ```
 
-Endpoints live under three path prefixes on that host:
+Endpoints live under three path prefixes on that host. Most take the same token;
+[Authentication](/api-reference/authentication) lists the exceptions.
 
 | Prefix | What it covers |
 | --- | --- |
@@ -216,9 +217,9 @@ curl \
 
 `first` sets the page size. It defaults to 100, and a value over 200 returns 200
 items. Some lists, such as a deployment's environments or the Cube versions it
-can run, return every item as one page when you omit `first`, but a client that
-loops on `hasNextPage` works on every list. On an empty page, both cursors are
-`null`.
+can run, return every item as one page when you omit `first`, and their
+`pageInfo` can be `null`: treat a missing `pageInfo` as the last page. On an
+empty page, both cursors are `null` or absent.
 
 A list whose reference entry has no `first` parameter, such as [List OIDC token
 configs](/api-reference/oidc-token-configs/list-oidc-token-configs), returns

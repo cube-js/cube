@@ -611,7 +611,7 @@ const DROPPED_PARAMS = [
       '- `429`: the embed tenant reached its limit of 50,000 external users.',
     ].join('\n')],
     ['/api/v1/embed/dashboard/{publicId}/comments', 'get',
-      "Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`: on an empty page, both cursors are `null`. Filter with `includeResolved` and `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come back empty while matching threads sit on later pages. A thread carries all of its replies, so keep `first` modest where threads run long."],
+      "Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`: on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come back empty while matching threads sit on later pages. A thread carries all of its replies, so keep `first` modest where threads run long."],
   ];
   const PROP_DESCRIBE = [
     ['CreateDeploymentEnvironmentTokenInput', 'security_context', '[Security context](/docs/data-modeling/access-control/context) to sign into the token.'],

@@ -13,10 +13,7 @@
 // The spec is generated in cubejs-enterprise/packages/ai-engineer via
 // `yarn generate:open-api:spec`.
 //
-// chat.yaml carries hand edits the source spec lacks (request and response field
-// rules, the error reference, examples), and the guide no longer repeats them. So
-// the script refuses to replace chat.yaml unless you pass --overwrite, after you
-// have carried those edits into the source spec.
+// chat.yaml carries hand edits the source spec lacks; --overwrite only once they are upstream.
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');

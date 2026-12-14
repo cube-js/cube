@@ -3,8 +3,8 @@ title: Authentication
 description: Authenticate Platform API requests, including SCIM, with a token sent using the Bearer prefix.
 ---
 
-All Platform API endpoints take a token in the `Authorization` header with the
-`Bearer` prefix, and accept only HTTPS.
+Platform API endpoints take a token in the `Authorization` header with the
+`Bearer` prefix, with the exceptions below, and accept only HTTPS.
 
 ## Management endpoints (`/api/v1`, `/build/api/v1`) {#rest-api-apiv1}
 
@@ -16,10 +16,16 @@ The token can be an [API key](/admin/account-billing/api-keys) or an OAuth
 access token from Cube's OAuth flow.
 
 An API key can also be sent as `Api-Key <YOUR_API_KEY>`, as the [Generate
-Session](/reference/embed-apis/generate-session) examples do. The [dashboard
-comment endpoints](/reference/embed-apis/dashboard-comments#authentication) are
-the exception: they take an embed token instead, sent as `Embed-Token
-<YOUR_EMBED_TOKEN>`, and answer an API key with `403`.
+Session](/reference/embed-apis/generate-session) examples do. Two kinds of
+endpoints are exceptions:
+
+- The [dashboard comment
+  endpoints](/reference/embed-apis/dashboard-comments#authentication) take an
+  embed token instead, sent as `Embed-Token <YOUR_EMBED_TOKEN>`, and answer an
+  API key with `403`.
+- [Exchange a session for an embed
+  token](/api-reference/embed/exchange-a-session-for-an-embed-token) takes no
+  credential, because the session ID is the credential.
 
 If the API key is [limited to specific deployments](/admin/account-billing/api-keys#deployment-scope),
 a request for another deployment returns `403 Forbidden`. A key with **All

@@ -124,10 +124,10 @@ paths:
         Authentication and session errors are a JSON-RPC error object with HTTP status `200`, the
         only line of the response. They cover a missing or invalid credential, or a missing
         `sessionSettings` with an API key; an unknown agent; a `chatId` that isn't a UUID or belongs
-        to another user; an agent whose Enable Chat API switch is off; a rejected `sessionSettings`
+        to another user; an agent whose **Enable Chat API** switch is off; a rejected `sessionSettings`
         field; and AI turned off for the user: with an API key, `allowAi: false` in
-        `sessionSettings.settings`, or no `allowAi` while Allow AI features in embeds is off for the
-        account; with a Cube token, Allow AI features in embeds turned off.
+        `sessionSettings.settings`, or no `allowAi` while **Allow AI features in embeds** is off for the
+        account; with a Cube token, **Allow AI features in embeds** turned off.
 
 
         Suspensions: when the server serving a run shuts down (a deployment, a scale-down), the run
@@ -503,7 +503,7 @@ paths:
             already holds 50 queued messages.
         '403':
           description: >-
-            AI features aren't enabled for the account's plan. The Allow AI features in embeds
+            AI features aren't enabled for the account's plan. The **Allow AI features in embeds**
             setting doesn't cause it: a request it refuses gets a JSON-RPC error object with HTTP
             status `200`.
         '429':
