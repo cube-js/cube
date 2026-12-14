@@ -469,6 +469,15 @@ hour.
   </Tab>
 </Tabs>
 
+To stop every token in your account, turn off the switch in **Admin → OIDC**,
+or set `oidcEnabled` to `false` the way you
+[turned it on](#enabling-oidc-for-your-tenant). Cube stops issuing tokens to
+every deployment, and the [endpoints](#endpoints-served-by-cube) return `404`,
+so your cloud can no longer fetch the keys that verify a token. Credentials
+that your cloud already exchanged for a token stay valid until they expire,
+within an hour. Your token configs are kept, but **Admin → OIDC** hides them
+until you turn the switch back on.
+
 ## Audit trail
 
 When your account's [audit log][ref-audit-log] is on, it records each token
