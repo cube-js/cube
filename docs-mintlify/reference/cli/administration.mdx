@@ -235,11 +235,14 @@ cube embed tenant groups acme-corp --first 50
 ### `embed tenant delete-group`
 
 Delete one of an embed tenant's groups. Admins only. A group that still has
-members can't be deleted, so remove them first with [Remove embed group
+members can't be deleted. Find its members with [List embed group
+members](/api-reference/embed-tenants/list-embed-group-members), then remove
+them with [Remove embed group
 members](/api-reference/embed-tenants/remove-embed-group-members):
 
 ```bash
-cube api DELETE /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users --data '{"members": [{"externalId": "alice"}]}'
+cube api GET /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users
+cube api DELETE /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users --data '{"members": [{"externalId": "alice"}, {"externalId": "bob"}]}'
 cube embed tenant delete-group acme-corp GROUP_ID
 ```
 
