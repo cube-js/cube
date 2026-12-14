@@ -234,3 +234,61 @@ fn test_rollup_of_plain_members_serves_the_plain_cube() {
     assert_eq!(pre_aggregations.len(), 1, "{sql}");
     assert_eq!(pre_aggregations[0].name(), "by_product");
 }
+
+fn filter_params_scan(join_path_instances: bool) -> String {
+    let schema = MockSchema::from_yaml(indoc! {"
+        cubes:
+            - name: products
+              sql_table: products
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+                  - name: name
+                    type: string
+                    sql: name
+            - name: orders
+              sql: \"SELECT * FROM orders WHERE {FILTER_PARAMS_COLUMN:orders.products.name:product_name}\"
+              joins:
+                  - name: products
+                    relationship: many_to_one
+                    sql: \"{CUBE}.product_id = {products.id}\"
+              dimensions:
+                  - name: id
+                    type: number
+                    sql: id
+                    primary_key: true
+              measures:
+                  - name: count
+                    type: count
+        views:
+            - name: orders_products
+              cubes:
+                  - join_path: orders
+                    includes:
+                        - count
+                  - join_path: orders.products
+                    prefix: true
+                    includes:
+                        - name
+    "})
+    .unwrap();
+    let sql = TestContext::new(schema)
+        .unwrap()
+        .build_sql(&format!(
+            "measures: [orders_products.count]\nfilters:\n  - member: orders_products.products_name\n    operator: equals\n    values: [\"Acme\"]\njoin_path_instances: {join_path_instances}\n"
+        ))
+        .unwrap();
+    let start = sql.find("SELECT * FROM orders WHERE ").expect(&sql);
+    let scan = &sql[start..];
+    scan[..scan.find(")  AS").unwrap_or(scan.len())].to_string()
+}
+
+#[test]
+fn test_filter_params_path_binds_a_view_filter_through_the_path() {
+    for join_path_instances in [false, true] {
+        let scan = filter_params_scan(join_path_instances);
+        assert!(scan.contains("(product_name = "), "{scan}");
+    }
+}
