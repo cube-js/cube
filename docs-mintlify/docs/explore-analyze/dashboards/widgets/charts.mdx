@@ -118,19 +118,9 @@ Under its title, the dialog lists the filters that reach the chart. The **Query*
 - **Semantic SQL** is shown to everyone who gets **Inspect**.
 - **Generated SQL** is shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission.
 
-{/* TODO: screenshot — the dialog with the Query and Lineage tabs; the images below predate them */}
-
 <Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/charts/inspect-dialog-light.png"
-    alt="Inspect dialog for a filtered chart, with the applied Status filter under the title and the Semantic SQL and Generated SQL tabs"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/charts/inspect-dialog-dark.png"
-    alt="Inspect dialog for a filtered chart, with the applied Status filter under the title and the Semantic SQL and Generated SQL tabs"
-  />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0ce7511d-0874-4514-8c65-06dd20027c38/-/format/auto/-/quality/smart/inspect-dialog-query-light.png" alt="Inspect dialog of a chart with the Users State is us-tx filter under the title, the Query and Lineage tabs, and the Semantic SQL and Generated SQL tabs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b8efcc08-42be-4234-ad9f-b5b2ff5f2a1e/-/format/auto/-/quality/smart/inspect-dialog-query-dark.png" alt="Inspect dialog of a chart with the Users State is us-tx filter under the title, the Query and Lineage tabs, and the Semantic SQL and Generated SQL tabs" />
 </Frame>
 
 When a chart's query fails on a published dashboard, **Inspect** also appears as a button next to the error, so you can read the query that failed.
@@ -150,6 +140,13 @@ Open the **Lineage** tab of the **Inspect** dialog to see where a chart's number
 - **Cubes**: the cubes behind the view's fields, or the cube the query reads directly.
 - **Source tables**: the tables each cube reads, under the data source that holds them, colored as in the data source legend of **Generated SQL**. A cube defined with `sql` shows **Custom SQL** when Cube can't read a table from its SQL statement.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/14885989-a213-4b4b-a37b-0ab3c398a71c/-/format/auto/-/quality/smart/inspect-dialog-lineage-light.png" alt="Lineage tab of the Inspect dialog with the Fields, Views, Cubes and Source tables columns, and a filter on Users State" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc9e9def-c3ba-4fb3-98b0-a7e3fb0ceb8c/-/format/auto/-/quality/smart/inspect-dialog-lineage-dark.png" alt="Lineage tab of the Inspect dialog with the Fields, Views, Cubes and Source tables columns, and a filter on Users State" />
+</Frame>
+
+Hover a row to highlight its path, or click it to keep the path highlighted. To start from the query, click a field, a view or a cube in **Semantic SQL**: **Lineage** opens with its path highlighted.
+
 <iframe
   width="100%"
   height="400"
@@ -159,8 +156,6 @@ Open the **Lineage** tab of the **Inspect** dialog to see where a chart's number
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
-
-Hover a row to highlight its path, or click it to keep the path highlighted. To start from the query, click a field, a view or a cube in **Semantic SQL**: **Lineage** opens with its path highlighted.
 
 When a [pre-aggregation][ref-pre-aggregations] served the query, **Source tables** lists it under **Cube Store**, or under the data source that stores it. Lines to source tables that this run of the query didn't read, such as those a pre-aggregation replaced, are dashed.
 
@@ -175,7 +170,10 @@ A chart's title is the name of its workbook tab. To rename the chart, rename the
 
 To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the builder. Hide it when the chart already makes its subject clear, or when a [text widget][ref-text] next to it gives the heading. **Show title** in the same menu brings it back. The published dashboard shows the change once you publish.
 
-{/* TODO: screenshot — a chart's gear menu in the dashboard builder with Edit in workbook, Inspect, Controls mapping, Reset sort, Hide title and Remove chart */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1c20c49f-9612-4adc-8e3b-783e12fcc07a/-/format/auto/-/quality/smart/chart-gear-menu-hide-title-light.png" alt="Gear menu of a chart in the dashboard builder with Hide title" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/71babef1-930e-408a-b00f-94e74ba3a8a6/-/format/auto/-/quality/smart/chart-gear-menu-hide-title-dark.png" alt="Gear menu of a chart in the dashboard builder with Hide title" />
+</Frame>
 
 ## Limitations
 
