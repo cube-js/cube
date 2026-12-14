@@ -27,8 +27,8 @@ Cube data model files instead of rebuilding it by hand.
 
 You can convert in the [IDE](/docs/data-modeling/data-model-ide), with the
 [Cube CLI](/reference/cli/ossie), or through the [Platform API](#convert-with-the-platform-api).
-Converting changes nothing by itself: an export gives you a file, and an import gives you Cube
-files to review before they reach your data model.
+Converting doesn't change your deployment: an export gives you a file, and an import gives you
+Cube files that you review and commit like any other change.
 
 ## Prerequisites
 
@@ -282,9 +282,9 @@ Use this mapping to see what another tool gets from an export, and what an impor
 | Join | Relationship |
 | View, in a view export | The model's name, description and AI context |
 
-Cube features with no Ossie equivalent, such as segments, pre-aggregations, hierarchies, access
-policies and views, are kept in the Ossie model's Cube extensions. Importing the model back into
-Cube restores them, and other tools ignore them.
+Cube features with no Ossie equivalent, such as segments, pre-aggregations, hierarchies and access
+policies, are kept in the Ossie model's Cube extensions, and a whole-model export keeps its views
+there too. Importing the model back into Cube restores them, and other tools ignore them.
 
 ## Issues
 
