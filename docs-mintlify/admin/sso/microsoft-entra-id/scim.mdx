@@ -1,145 +1,287 @@
 ---
 title: SCIM provisioning with Microsoft Entra ID
 sidebarTitle: SCIM
-description: Automates user and group lifecycle in Cube by connecting SCIM provisioning to Microsoft Entra ID.
+description: Create, update and deactivate Cube users from Microsoft Entra ID, and keep Cube groups and user attributes in sync with Entra.
 ---
-
-With SCIM (System for Cross-domain Identity Management) enabled, you can
-automate user provisioning in Cube and keep user groups synchronized
-with Microsoft Entra ID (formerly Azure Active Directory).
 
 <Note>
 
-Available on [Enterprise plan](https://cube.dev/pricing).
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
+With SCIM provisioning, you manage who can use Cube from Microsoft Entra ID.
+When you assign someone to the Cube enterprise application, Entra creates their
+Cube user. When their profile changes, Entra updates it. When you unassign
+them, Entra deactivates their Cube user. Entra also syncs the groups you
+assign, so you can give their members a role in Cube, and it can fill in
+users' [user attributes][ref-user-attributes].
+
 ## Prerequisites
 
-Before proceeding, ensure you have the following:
+- SAML sign-in with Entra is set up. If not, follow the [SAML
+  guide][ref-saml] first: SCIM provisioning works only while SAML is on.
+- You're an admin in Cube.
+- You can manage enterprise applications in Entra.
 
-- Microsoft Entra SAML authentication already configured. If not, complete
-  the [SAML setup][ref-saml] first.
-- Admin permissions in Cube.
-- Sufficient permissions in Microsoft Entra to manage Enterprise Applications.
+## Turn on SCIM provisioning in Cube
 
-## Enable SCIM provisioning in Cube
+1. Go to **Admin → Settings**.
+2. In the **SCIM provisioning** section, below the **SAML** section, turn on
+   **SCIM provisioning**. The section appears only while **Enable SAML** is on.
+3. Copy the **SCIM base URL**. Entra sends its requests there.
 
-Before configuring SCIM in Microsoft Entra, you need to enable SCIM
-provisioning in Cube:
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/e47506eb-c411-4f9a-b38c-bce9aceaf84f/-/format/auto/-/quality/smart/scim-provisioning-section-light.png"
+    alt="SCIM provisioning section with the SCIM provisioning toggle turned on, the SCIM base URL with its copy button, and the Authentication note that links to API keys"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/b217641d-fcc6-46ae-a0a7-de492d48ed11/-/format/auto/-/quality/smart/scim-provisioning-section-dark.png"
+    alt="SCIM provisioning section with the SCIM provisioning toggle turned on, the SCIM base URL with its copy button, and the Authentication note that links to API keys"
+  />
+</Frame>
 
-1. In Cube, navigate to **Admin → Settings**.
-2. In the **SAML** section, enable **SCIM provisioning**.
+The SCIM base URL is your account's address followed by `/api/scim/v2`, such
+as `https://your-account.cubecloud.dev/api/scim/v2`. It's the same for every
+deployment in the account. The [SCIM API reference][ref-scim-api] lists the
+endpoints that the identity provider calls.
 
-## Generate an API key in Cube
+## Create an API key for Entra
 
-To allow Entra ID to communicate with Cube via SCIM, you'll need to
-create a dedicated API key:
+Entra authenticates its requests with a Cube API key. The key acts with your
+permissions, so provisioning works only while you're an active admin.
 
-1. In Cube, navigate to **Settings → API Keys**.
-2. Create a new API key. Give it a descriptive name such as **Entra SCIM**.
-3. Copy the generated key and store it securely — you'll need it in the
-   next step.
+1. Go to **Admin → API keys** and click **Create API key**.
+2. Enter a **Name** that says what uses the key, such as `entra-scim`.
+3. Leave **Deployments** and **Endpoints** on **All**. SCIM rejects a key
+   that is limited to specific deployments, or to specific endpoints that
+   leave out the SCIM ones.
+4. Click **Create**, then copy the key. Cube shows it only once.
 
-## Set up provisioning in Microsoft Entra
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/5c635d15-2d8d-4ed7-ba44-1a160b72a8ed/-/format/auto/-/quality/smart/api-keys-page-light.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/f894f1bc-49c0-4b7f-9e9c-137c6201fe5a/-/format/auto/-/quality/smart/api-keys-page-dark.png"
+    alt="API keys page with the Create API key button and a table with the Name, User, Key, Deployments, Endpoints and Last active columns"
+  />
+</Frame>
 
-This section assumes you already have a Cube Enterprise Application
-in Microsoft Entra. If you haven't created one yet, follow the
-[SAML setup guide][ref-saml] first.
+You can also create the key from the CLI or the API. Leave out
+`deploymentIds` and `allowedEndpoints`: a key without them has the **All**
+scope that SCIM needs.
 
-1. Sign in to the [Microsoft Entra admin center](https://entra.microsoft.com).
-2. Go to **Applications → Enterprise Applications** and open your
-   Cube application.
-3. Navigate to **Manage → Provisioning**.
-4. Set the **Provisioning Mode** to **Automatic**.
-5. Under **Admin Credentials**, fill in the following:
-   - **Tenant URL** — Your Cube deployment URL with `/api/scim/v2`
-     appended. For example: `https://your-deployment.cubecloud.dev/api/scim/v2`
-   - **Secret Token** — The API key you generated in the previous step.
-6. Click **Test Connection** to verify that Entra ID can reach
-   Cube. Proceed once the test is successful.
+<Tabs>
+<Tab title="CLI">
 
-## Configure attribute mappings
+```bash
+cube api-keys create --name entra-scim
+```
 
-Next, configure which user and group attributes are synchronized with
-Cube:
+Copy the key from `token` in the output.
 
-1. In the **Mappings** section, select the object type you want to
-   configure — either users or groups.
-2. Remove all default attribute mappings **except** the following:
-   - **For users**: keep `userName`, `displayName` and `active`.
-   - **For groups**: keep `displayName` and `members`.
-3. Click **Save**.
+</Tab>
+<Tab title="API">
 
-<Info>
+Send `POST /api/v1/api-keys` ([Create API key](/api-reference/api-keys/create-api-key)):
 
-Users provisioned via SCIM receive the **Viewer** role by default. To
-choose a different default role (including [custom roles][ref-custom-roles]),
-see [Default role for new users][ref-saml-default-role] on the SAML setup
-page — the setting is shared between SAML and SCIM.
+```json
+{
+  "name": "entra-scim"
+}
+```
 
-Admin permissions cannot be assigned through this setting. To grant admin
-permissions, update the user's role manually in Cube under **Admin →
-Users**.
+The response carries the key in `token`.
 
-</Info>
+</Tab>
+</Tabs>
 
-## Map roles by SCIM group
+See [API keys][ref-api-keys] for how keys work.
 
-If you have configured [Map roles by group][ref-saml-map-roles-by-group]
-on the SAML setup page, the same mapping is applied when SCIM provisions
-group memberships from Entra — when Entra adds a user to a synchronized
-group, Cube assigns the mapped role to that user. Role assignment is
-**additive**: removing a user from an Entra group does not strip the
-corresponding role; adjust the user's roles in Cube manually.
+## Connect Entra to Cube
 
-No separate configuration is required on the SCIM side — once the
-mapping is defined on the SAML page, it drives both SAML SSO and SCIM
-group sync. Match is on the group **display name** Entra pushes (the
-`displayName` attribute in the **Group** mapping, case-insensitive).
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to
+   **Applications → Enterprise applications** and open your Cube application.
+2. Go to **Manage → Provisioning** and set **Provisioning Mode** to
+   **Automatic**.
+3. Under **Admin Credentials**, fill in the fields:
+   - **Tenant URL:** the **SCIM base URL** from Cube.
+   - **Secret Token:** the API key.
+4. Click **Test Connection**. Once the test passes, save the settings.
 
-## Syncing user attributes
+## Match Entra users to Cube users
 
-You can sync [user attributes][ref-user-attributes] from Microsoft Entra to
-Cube via SCIM, allowing you to centralize user management in Entra.
+Cube identifies each user by `userName`, and it must be the user's email
+address: the same address that SAML sends in the `email` claim. Cube users that
+you invited or that signed in with SAML have their email as their `userName`,
+so Entra finds them and takes them over instead of creating a second user.
 
-### Create a user attribute in Cube
+Entra looks up each user in Cube by the attribute you mark as the matching
+attribute. If `userName` comes from another Entra attribute, such as
+`objectId`, the lookups find no Cube user. Groups still sync, but users aren't
+provisioned.
 
-In Cube, navigate to **Admin → Settings → User Attributes** and
-create a new attribute. Take note of the attribute **reference** name — you will
-need it when configuring Entra.
+1. In your Cube application, go to **Manage → Provisioning → Mappings** and
+   open **Provision Microsoft Entra ID Users**.
+2. Delete every default mapping except `userName`, `displayName` and `active`.
+3. Edit the `userName` mapping:
+   - **Source attribute:** the attribute your SAML `email` claim uses:
+     `userPrincipalName` when the claim's source is `user.userprincipalname`,
+     or `mail` when it's `user.mail`.
+   - **Match objects using this attribute:** **Yes**.
+   - **Matching precedence:** `1`.
+4. Save the mappings.
+5. Open **Provision Microsoft Entra ID Groups**, delete every mapping except
+   `displayName` and `members`, and save.
 
-### Create an Entra user attribute
+## Start provisioning
 
-1. In the [Microsoft Entra admin center](https://entra.microsoft.com), navigate
-   to **Applications → Enterprise Applications** and open your Cube
-   application.
-2. Go to **Manage → Provisioning → Mappings**.
-3. Select the user mapping you want to add the attribute to.
-4. At the bottom of the page, select **Show advanced options**.
-5. Select **Edit attribute list for customappsso**.
-6. Add a new attribute with the following settings:
-   - **Name** — The reference of the attribute you created in Cube,
-     prefixed with `urn:cube:params:1.0:UserAttribute:`.
-     For example, for an attribute with the reference `country`, enter
-     `urn:cube:params:1.0:UserAttribute:country`.
-   - **Type** — Select the matching type (`string` or `integer`).
-7. Save the changes.
+1. On the **Provisioning** page, under **Settings**, set **Scope** to **Sync
+   only assigned users and groups**.
+2. Set **Provisioning Status** to **On** and save.
+3. Assign the users and groups that need Cube to the application, under
+   **Manage → Users and groups**.
 
-### Create attribute mapping
+Entra runs a sync cycle every 40 minutes. To provision one user right away and
+see the result, click **Provision on demand** on the **Provisioning** page.
 
-1. After saving, click **Yes** when prompted.
-2. In the **Attribute Mapping** page, click **Add New Mapping**.
-3. In the **Target attribute** dropdown, select the attribute you created
-   in the previous step.
-4. Configure the source mapping to the appropriate Entra field.
-5. Click **OK**, then **Save**.
+## What Entra changes in Cube
 
-The next time the Entra application syncs, the attribute values will be
-provisioned as [user attributes][ref-user-attributes] in Cube.
+Once provisioning runs, Entra keeps Cube in step with the assignments:
+
+- **Assigned users:** Entra creates a Cube user for each, with the [default
+  role](#roles-for-provisioned-users), and updates their name when it changes.
+- **Unassigned users:** Entra deactivates their Cube user. A deactivated user
+  can't sign in, keeps their content, and isn't billed as a [seat][ref-seats].
+  Assigning them again reactivates the user.
+- **Users deleted from Entra for good:** Entra deletes their Cube user, which
+  can't be undone.
+- **Assigned groups:** each group appears on **Admin → Groups** with its
+  members. See [user groups][ref-user-groups] for what you can do with them.
+
+## Roles for provisioned users
+
+Users that Entra creates get the **Default role** set in the **Advanced
+settings** of the **SAML** section, which is **Viewer** unless you change it.
+SAML and SCIM share this setting. See [Choose the role of new
+users][ref-saml-default-role].
+
+If you set up [Map roles by group][ref-saml-map-roles-by-group], Cube also gives
+a role to each user that Entra adds to a listed group. Cube matches the group's
+display name in Entra, ignoring case, so map each group by that name. A
+mapping by group object ID, or by an `sAMAccountName` that differs from the
+display name, applies only when SAML creates a user at their first sign-in.
+Cube only adds roles this way: removing a user from the group in Entra keeps
+the role, so remove it on **Admin → Users**.
+
+Neither setting can make a user an admin. To make someone an admin, change
+their role on **Admin → Users**.
+
+## Sync user attributes
+
+Entra can fill in a user's [user attributes][ref-user-attributes], such as
+their country, so you can use them in access policies without setting them by
+hand.
+
+1. In Cube, go to **Admin → Attributes**, click **Create user attribute**, and
+   note its **Name**, such as `country`. Cube rejects an update that carries an
+   attribute it doesn't have.
+
+   <Frame>
+     <img
+       className="block dark:hidden"
+       src="https://static.cube.dev/docs/admin/users-and-permissions/user-attributes/create-attribute-dialog-light.png"
+       alt="Create user attribute dialog with the Name, Display name, Type, Description, and Default value fields"
+     />
+     <img
+       className="hidden dark:block"
+       src="https://static.cube.dev/docs/admin/users-and-permissions/user-attributes/create-attribute-dialog-dark.png"
+       alt="Create user attribute dialog with the Name, Display name, Type, Description, and Default value fields"
+     />
+   </Frame>
+
+2. In Entra, go to **Manage → Provisioning → Mappings** in your Cube
+   application and open **Provision Microsoft Entra ID Users**.
+3. Select **Show advanced options**, then **Edit attribute list for
+   customappsso**.
+4. Add an attribute. Set its name to `urn:cube:params:1.0:UserAttribute:`
+   followed by the attribute's **Name** in Cube, such as
+   `urn:cube:params:1.0:UserAttribute:country`. Pick the type that matches the
+   attribute in Cube: `String`, `Integer` for a Number attribute, or `Boolean`.
+   For a String Array or Number Array attribute, pick `String` or `Integer`:
+   Cube stores the value as a list with one item. Save.
+5. Click **Add New Mapping**, pick the Entra attribute that holds the value as
+   **Source attribute**, pick the new attribute as **Target attribute**, and
+   click **OK**. Save the mappings.
+
+Cube converts each value to the attribute's type. Entra sends a user's values
+only when that user changes in Entra. To send them for every user now, click
+**Restart provisioning**.
+
+## Sync an alternate username
+
+An alternate username is another name Cube accepts for a user, such as the
+principal name `alice@INTERNAL.REALM` that the [DAX API with
+Kerberos][ref-kerberos-scim] sends instead of their email. A user's alternate
+username appears under **User aliases** on their page in **Admin → Users**
+(see [Manage users][ref-manage-users]).
+
+In Entra, add it as in steps 2–5 of [Sync user
+attributes](#sync-user-attributes), with the name
+`urn:cube:params:1.0:UserAliases:alternateUserName` and the type `String`. You
+don't create anything in Cube for it.
+For hybrid Active Directory users, the source is usually
+`onPremisesUserPrincipalName`. The [Kerberos guide][ref-kerberos-scim] walks
+through the mapping.
+
+Cube stores the alternate username in lowercase. It must not match another
+user's email or alternate username: Cube rejects such an update with
+`409 Conflict`.
+
+## Troubleshooting
+
+### Groups sync, but users are never created or updated
+
+`userName` doesn't carry the user's email, so no Cube user matches. Set it up
+as [Match Entra users to Cube users](#match-entra-users-to-cube-users) says,
+then click **Restart provisioning** so that Entra syncs every user again.
+
+When Entra's provisioning logs skip users with *User does not have value for at
+least one matching attribute*, the source of `userName` is empty for those
+users. This happens with `mail` for users who have no mailbox. Give those users
+a mailbox. Or, if your users' principal names are their email addresses, switch
+both the SAML `email` claim and the source of `userName` to
+`userPrincipalName`. Changing only one of them breaks the match between SAML
+and SCIM users.
+
+### The connection test fails with 403 Forbidden
+
+The error message names the cause:
+
+- SCIM provisioning or SAML is off in **Admin → Settings**. Turn them on.
+- The API key is limited to specific deployments. Create a key with **All**
+  deployments.
+- The API key is limited to specific endpoints that leave out the SCIM ones.
+  Create a key with **All** endpoints.
+- The key's owner isn't an admin, or was deactivated. Create a key as an admin.
+- SCIM isn't turned on for your account. Contact the [Cube support
+  team][ref-support].
 
 [ref-saml]: /admin/sso/microsoft-entra-id/saml
 [ref-saml-default-role]: /admin/sso/microsoft-entra-id/saml#default-role-for-new-users
 [ref-saml-map-roles-by-group]: /admin/sso/microsoft-entra-id/saml#map-roles-by-group
-[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
+[ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-manage-users]: /admin/users-and-permissions/manage-users
+[ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
+[ref-support]: /admin/account-billing/support
+[ref-scim-api]: /api-reference/scim-users/list-users
