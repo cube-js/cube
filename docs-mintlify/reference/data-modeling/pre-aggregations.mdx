@@ -1488,9 +1488,10 @@ Choose the queries so that the build range changes as rarely as your
 partitions allow:
 
 - For `build_range_end`, use a point in the future that changes rarely, such
-  as `CURRENT_DATE + INTERVAL '1 day'`. An end at the current timestamp moves
-  with each check, so the last partition can be rebuilt more often than the
-  `refresh_key` says, or never refreshed (see [Limitations](#limitations)).
+  as `CURRENT_DATE + INTERVAL '1 day'`. An end at the current timestamp, such
+  as `NOW()`, also works, unless the `refresh_key` uses a small
+  `update_window` or `FILTER_PARAMS`. Then the last partition can stop
+  refreshing (see [Limitations](#limitations)).
 - For `build_range_start`, use an expression such as `CURRENT_DATE` rather than
   `NOW()` for daily or coarser partitions.
 
@@ -1918,7 +1919,9 @@ pre-aggregations][ref-ksqldb-streaming].
 ### `unique_key_columns`
 
 The columns that identify a row of a streaming pre-aggregation, used to
-deduplicate rows. See [unique key columns and
+deduplicate rows. List them as strings by dimension name, such as `user_id`,
+not as members. Name the time dimension `<time_dimension>_<granularity>`, such
+as `created_at_second`. See [unique key columns and
 deduplication][ref-ksqldb-unique-key].
 
 ### `output_column_types`
