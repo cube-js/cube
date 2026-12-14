@@ -68,6 +68,9 @@ const ROW_FILTERS: Record<string, Record<string, any[]>> = {
     completed: [{ member: 'status', operator: 'equals', values: ['completed'] }],
     feb: [{ member: 'created_at', operator: 'inDateRange', values: ['2025-02-01', '2025-02-28'] }],
     gold_buyers: [{ member: 'user_tier', operator: 'equals', values: ['gold'] }],
+    // Read from the security context as the API received it, before `u` is flattened into it
+    own_status: [{ member: 'status', operator: 'equals', values: ['{ securityContext.u.status }'] }],
+    until_next_years: [{ member: 'created_at', operator: 'beforeDate', values: ['next 2 years'] }],
     pending_or_big_completed: [{
       or: [
         { member: 'status', operator: 'equals', values: ['pending'] },
@@ -332,6 +335,8 @@ const model = (withRollups: boolean) => JSON.stringify({
 const planner = process.env.CUBEJS_TESSERACT_SQL_PLANNER === 'false' ? 'legacy' : 'tesseract';
 // Join aliases, calendar time shifts and facts joined through a dimension cube they share
 const tesseractOnlyTest = planner === 'tesseract' ? test : test.skip;
+// The legacy planner filters the query as a whole rather than each cube where it is read
+const legacyGapTest = planner === 'tesseract' ? test : test.failing;
 
 // Numbers come back as strings; compare them as numbers
 const normalize = (rows: any[]) => rows.map(row => Object.fromEntries(
@@ -522,6 +527,21 @@ describe(`access policies (${planner})`, () => {
         .toEqual([{ 'orders.count': 5 }]);
     });
 
+    test('a row filter value read from the security context', async () => {
+      const response = await loadResponse(
+        { orders: 'own_status' },
+        { measures: ['orders.count'] },
+        gateway,
+        { u: { status: 'completed' } },
+      );
+      expect(normalize(response.data)).toEqual([{ 'orders.count': 4 }]);
+    });
+
+    test('a relative date in a row filter', async () => {
+      expect(await load({ orders: 'until_next_years' }, { measures: ['orders.count'] }))
+        .toEqual([{ 'orders.count': 6 }]);
+    });
+
     test('no policy hides the cube', async () => {
       await expect(load({ orders: null }, { measures: ['orders.count'] }))
         .rejects.toThrow("You requested hidden member: 'orders.count'");
@@ -579,7 +599,7 @@ describe(`access policies (${planner})`, () => {
       ]);
     });
 
-    test('a query rewrite that replaces the query filters', async () => {
+    legacyGapTest('a query rewrite that replaces the query filters', async () => {
       expect(normalize((await loadResponse(
         { orders: 'completed' },
         { measures: ['orders.count'] },
@@ -619,7 +639,7 @@ describe(`access policies (${planner})`, () => {
       ]);
     });
 
-    test('a cube joined by a condition that names no member of it', async () => {
+    legacyGapTest('a cube joined by a condition that names no member of it', async () => {
       expect(await load({ users: 'gold' }, {
         measures: ['returns.total'],
         dimensions: ['countries.code'],
@@ -650,7 +670,7 @@ describe(`access policies (${planner})`, () => {
       ]);
     });
 
-    test('the root of a view queried by a joined cube member', async () => {
+    legacyGapTest('the root of a view queried by a joined cube member', async () => {
       expect(await load({ orders: 'completed' }, {
         dimensions: ['orders_view.users_name'],
         order: { 'orders_view.users_name': 'asc' },
@@ -690,7 +710,7 @@ describe(`access policies (${planner})`, () => {
       ]);
     });
 
-    test('the cube a sub-query dimension aggregates', async () => {
+    legacyGapTest('the cube a sub-query dimension aggregates', async () => {
       expect(await load({ orders: 'completed' }, {
         dimensions: ['users.name', 'users.total_spent'],
         order: { 'users.name': 'asc' },
@@ -702,7 +722,7 @@ describe(`access policies (${planner})`, () => {
       ]);
     });
 
-    test('the cube a sub-query dimension aggregates, with filters propagated', async () => {
+    legacyGapTest('the cube a sub-query dimension aggregates, with filters propagated', async () => {
       expect(await load({ orders: 'completed' }, {
         dimensions: ['users.name', 'users.total_spent_propagated'],
         order: { 'users.name': 'asc' },
@@ -714,7 +734,7 @@ describe(`access policies (${planner})`, () => {
       ]);
     });
 
-    test('the cube a sub-query dimension the query only filters by aggregates', async () => {
+    legacyGapTest('the cube a sub-query dimension the query only filters by aggregates', async () => {
       expect(await load({ orders: 'completed' }, {
         dimensions: ['users.name'],
         filters: [{ member: 'users.total_spent', operator: 'gt', values: ['0'] }],
@@ -726,7 +746,7 @@ describe(`access policies (${planner})`, () => {
       ]);
     });
 
-    test('the cube a sub-query dimension aggregates, read by the query too', async () => {
+    legacyGapTest('the cube a sub-query dimension aggregates, read by the query too', async () => {
       expect(await load({ orders: 'completed' }, {
         measures: ['orders.count'],
         dimensions: ['users.name', 'users.total_spent'],
@@ -740,7 +760,7 @@ describe(`access policies (${planner})`, () => {
     });
 
     // The users are still granted, their orders are not.
-    test('a denied cube a sub-query dimension aggregates', async () => {
+    legacyGapTest('a denied cube a sub-query dimension aggregates', async () => {
       expect(await load({ orders: null }, {
         dimensions: ['users.name', 'users.total_spent'],
         order: { 'users.name': 'asc' },
@@ -752,7 +772,7 @@ describe(`access policies (${planner})`, () => {
       ]);
     });
 
-    test('the cube a sub-query dimension of a view aggregates', async () => {
+    legacyGapTest('the cube a sub-query dimension of a view aggregates', async () => {
       expect(await load({ orders: 'completed' }, {
         dimensions: ['users_view.name', 'users_view.total_spent'],
         order: { 'users_view.name': 'asc' },
@@ -766,7 +786,7 @@ describe(`access policies (${planner})`, () => {
   });
 
   describe('multi-stage and multi-fact reads', () => {
-    test('a time shift does not move the row filter', async () => {
+    legacyGapTest('a time shift does not move the row filter', async () => {
       const rows = await load({ orders: 'feb' }, {
         measures: ['orders.total', 'orders.total_prev_month'],
         timeDimensions: [{
@@ -985,7 +1005,7 @@ describe(`access policies (${planner})`, () => {
       ]);
     });
 
-    test('a rollup storing a sub-query dimension over all rows is not read filtered', async () => {
+    legacyGapTest('a rollup storing a sub-query dimension over all rows is not read filtered', async () => {
       const members = { dimensions: ['users.name', 'users.total_spent'], order: { 'users.name': 'asc' } };
       const open = await loadResponse({}, members, rollupGateway);
       expect(Object.keys(open.usedPreAggregations || {})).toHaveLength(1);
@@ -1028,12 +1048,12 @@ describe(`access policies (${planner})`, () => {
   });
 
   describe('SQL API', () => {
-    test('COUNT(*) of a cube', async () => {
+    legacyGapTest('COUNT(*) of a cube', async () => {
       expect(await sql({ returns: 'small' }, 'SELECT COUNT(*) AS n FROM returns'))
         .toEqual([{ n: 3 }]);
     });
 
-    test('an expression over a joined cube member of a view', async () => {
+    legacyGapTest('an expression over a joined cube member of a view', async () => {
       expect(await sql(
         { orders: 'completed' },
         'SELECT UPPER(users_name) AS name FROM orders_view GROUP BY 1 ORDER BY 1'
@@ -1056,7 +1076,7 @@ describe(`access policies (${planner})`, () => {
       ]);
     });
 
-    test('a view grouped by a joined cube member', async () => {
+    legacyGapTest('a view grouped by a joined cube member', async () => {
       expect(await sql(
         { orders: 'completed' },
         'SELECT users_name FROM orders_view GROUP BY 1 ORDER BY 1'
