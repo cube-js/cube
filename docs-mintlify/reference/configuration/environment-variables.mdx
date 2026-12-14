@@ -3912,10 +3912,14 @@ it on every worker. See [compaction][ref-cubestore-compaction].
 With [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build), the
 maximum number of rows that a new table's partition rewrites in its first
 compaction after its imports, and in each merge of its chunks before that. These
-compactions have no limit on bytes. Rows past it in that compaction are moved into
-the new partitions afterwards and compacted the regular way, which can split
-those partitions again. Lower it if these compactions time out: each one is
-cancelled after [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
+compactions have no limit on bytes. Chunks that the first compaction leaves out
+because of this cap are moved into the new partitions afterwards and compacted the
+regular way, which can split those partitions again. Lower it if these compactions
+time out: each one is cancelled after
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout). Each compaction
+still takes at least one chunk, so a value below
+[`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) doesn't make it
+smaller than one imported chunk.
 Set it on every worker. See [partition splits][ref-cubestore-partition-splits].
 
 | Possible values                                                         | Default     |
