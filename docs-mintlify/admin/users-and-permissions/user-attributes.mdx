@@ -121,7 +121,9 @@ While [LDAP][ref-ldap] is connected, Cube takes user attributes only from your
 directory. It ignores default values and every value set in Cube: on a user's
 page, with the CLI or API, through SCIM, or in a signed embedding session, so
 your access policies never see those values. Users who aren't linked to the
-directory get only the built-in `email` attribute.
+directory get only the built-in `email` attribute. To link them, have each of
+them connect once to the SQL, DAX, or MDX API with their directory username and
+password.
 
 </Warning>
 
@@ -233,7 +235,7 @@ Angeles orders. See [Row-level security][ref-rls] for more examples.
 [ref-api-upsert]: /api-reference/user-attribute-values/upsert-user-attribute-value
 [ref-api-values]: /api-reference/user-attribute-values/get-user-attribute-values
 [ref-okta-scim]: /admin/sso/okta/scim#sync-user-attributes-and-an-alternate-username
-[ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
+[ref-entra-scim]: /admin/sso/microsoft-entra-id/scim#sync-user-attributes
 [ref-ldap]: /admin/sso/ldap
 [ref-signed]: /embedding/iframe/auth/signed#user-attributes
 [ref-dap]: /docs/data-modeling/data-access-policies
