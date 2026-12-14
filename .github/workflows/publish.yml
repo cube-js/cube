@@ -407,7 +407,7 @@ jobs:
           command: cp -f packages/cubejs-backend-native/native.tar.gz "$RELEASE_ASSET" && gh release upload "$GITHUB_REF_NAME" "$RELEASE_ASSET" --clobber
 
   docker-default:
-    needs: [npm-wait, cubestore_linux, native_linux, detect_branch]
+    needs: [npm-wait, cubestore_linux, native_linux, detect_release]
     name: Debian docker image
     runs-on: ${{ matrix.os }}
     strategy:
@@ -448,12 +448,12 @@ jobs:
 
           TAGS="${DOCKER_IMAGE}:${VERSION}"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
             TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:latest"
           fi
 
@@ -520,7 +520,7 @@ jobs:
           platform: linux/arm64
 
   docker-debian-jdk:
-    needs: [npm-wait, cubestore_linux, native_linux, detect_branch]
+    needs: [npm-wait, cubestore_linux, native_linux, detect_release]
     name: Debian with jdk docker image
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -554,14 +554,14 @@ jobs:
 
           TAGS="${DOCKER_IMAGE}:${VERSION}-jdk"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
             TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}-jdk"
           elif [ "${{ github.event_name }}" = "push" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:sha-${GITHUB_SHA::8}-jdk"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:jdk"
           fi
 
@@ -710,7 +710,7 @@ jobs:
   docker-cubestore-non-avx:
     name: Cube Store Docker (non-AVX)
     runs-on: ${{ matrix.os }}
-    needs: [docker-cubestore-prepare, detect_branch]
+    needs: [docker-cubestore-prepare, detect_release]
     strategy:
       matrix:
         include:
@@ -745,12 +745,12 @@ jobs:
 
           TAGS="${DOCKER_IMAGE}:${VERSION}${{ matrix.postfix }}"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
             TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}${{ matrix.postfix }}"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:${{ matrix.tag }}"
           fi
 
@@ -794,7 +794,7 @@ jobs:
   docker-cubestore-manifest:
     name: Cube Store Docker (multi-arch manifest)
     runs-on: ubuntu-24.04
-    needs: [docker-cubestore-prepare, docker-cubestore, detect_branch]
+    needs: [docker-cubestore-prepare, docker-cubestore, detect_release]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -826,12 +826,12 @@ jobs:
 
           TAGS="${DOCKER_IMAGE}:${VERSION}${{ matrix.postfix }}"
 
-          if [[ $VERSION =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+          if [ "${{ needs.detect_release.outputs.is_stable }}" = "true" ]; then
             MINOR=${VERSION%.*}
             TAGS="$TAGS,${DOCKER_IMAGE}:${MINOR}${{ matrix.postfix }}"
           fi
 
-          if [ "${{ needs['detect_branch'].outputs.is_master }}" = "true" ]; then
+          if [ "${{ needs.detect_release.outputs.is_latest }}" = "true" ]; then
             TAGS="$TAGS,${DOCKER_IMAGE}:${{ matrix.tag }}"
           fi
 
@@ -1313,7 +1313,7 @@ jobs:
               workflow_id: 'test_and_run_test_suites.yml',
               ref: 'main',
               inputs: {
-                'cube-image': 'cubejs/cube:latest',
+                'cube-image': `cubejs/cube:${process.env.GITHUB_REF_NAME}`,
                 'source-repo': context.repo.repo,
                 'source-pr-url': prUrl,
                 'source-commit-url': commitUrl,
@@ -1321,25 +1321,80 @@ jobs:
               }
             })
 
-  detect_branch:
+  detect_release:
+    name: Detect release kind
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
-      is_master: ${{ steps.detect_branch.outputs.is_master }}
-      branch: ${{ steps.detect_branch.outputs.branch }}
+      is_stable: ${{ steps.detect.outputs.is_stable }}
+      is_latest: ${{ steps.detect.outputs.is_latest }}
+      branch: ${{ steps.detect.outputs.branch }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Detect branch name
-        id: detect_branch
+      - name: Compare the tag with the released versions
+        id: detect
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          # Git & GitHub (for now) doesn't provide an easy/stable way to detect branch name from tag.
-          echo "branch=master" >> "$GITHUB_OUTPUT"
-          echo "is_master=true" >> "$GITHUB_OUTPUT"
+          # A tag doesn't say which branch it was cut from, so compare versions instead: an LTS
+          # patch (v1.6.78 after v1.8.34) must not move the floating Docker tags.
+          #
+          # The comparison uses the tags that exist when this job runs, not what reached Docker
+          # Hub. If the highest release fails to publish, re-run its workflow to move the
+          # floating tags: re-running an older one won't.
+          VERSION=${GITHUB_REF#refs/tags/}
+          STABLE_RE='^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$'
+
+          for attempt in 1 2 3 4 5; do
+            if REFS=$(git ls-remote --tags --refs "$REPO_URL" 'v*'); then
+              break
+            fi
+            if [ "$attempt" = 5 ]; then
+              echo "::error::Can't list tags of $REPO_URL"
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
+
+          RELEASES=$(echo "$REFS" | sed 's|.*refs/tags/||' | { grep -E "$STABLE_RE" || true; } | sort -V)
+          HIGHEST=$(echo "$RELEASES" | tail -n 1)
+
+          if [ -z "$HIGHEST" ]; then
+            echo "::error::No release tags found in $REPO_URL"
+            exit 1
+          fi
+
+          IS_STABLE=false
+          IS_LATEST=false
+
+          if [[ $VERSION =~ $STABLE_RE ]]; then
+            IS_STABLE=true
+            if [ "$VERSION" = "$HIGHEST" ]; then
+              IS_LATEST=true
+            fi
+          fi
+
+          # Releases of an older minor version are cut from its LTS branch.
+          BASE=${VERSION%%-*}
+          MINOR=${BASE%.*}
+          HIGHEST_MINOR=${HIGHEST%.*}
+          BRANCH=master
+          if [ "$MINOR" != "$HIGHEST_MINOR" ] \
+            && [ "$(printf '%s\n%s\n' "$MINOR" "$HIGHEST_MINOR" | sort -V | head -n 1)" = "$MINOR" ]; then
+            BRANCH="lts/${MINOR}"
+          fi
+
+          echo "Tag: $VERSION, highest release: $HIGHEST, stable: $IS_STABLE, latest: $IS_LATEST, branch: $BRANCH"
+
+          {
+            echo "is_stable=${IS_STABLE}"
+            echo "is_latest=${IS_LATEST}"
+            echo "branch=${BRANCH}"
+          } >> "$GITHUB_OUTPUT"
 
   trigger-repo-sync:
     name: Trigger runtime repo
     runs-on: ubuntu-24.04
-    needs: [docker-default, detect_branch]
+    needs: [docker-default, detect_release]
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -1350,7 +1405,7 @@ jobs:
           github-token: ${{ secrets.GH_TRIGGER_TOKEN }}
           script: |
             const tagName = process.env.GITHUB_REF.replace('refs/tags/', '');
-            const branchName = '${{ needs['detect_branch'].outputs.branch }}';
+            const branchName = '${{ needs.detect_release.outputs.branch }}';
 
             await github.rest.actions.createWorkflowDispatch({
               owner: 'cubedevinc',
