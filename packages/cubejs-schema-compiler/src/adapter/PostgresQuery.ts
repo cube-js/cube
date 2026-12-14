@@ -39,7 +39,23 @@ export class PostgresQuery extends BaseQuery {
    * This implementation should also work for AWS RedShift.
    */
   public dateBin(interval: string, source: string, origin: string): string {
+    const parsed = parseSqlInterval(interval);
+    const totalMonths = (parsed.year || 0) * 12 + (parsed.quarter || 0) * 3 + (parsed.month || 0);
+    const isMonthBased = totalMonths > 0 && Object.keys(parsed).every(unit => ['year', 'quarter', 'month'].includes(unit));
+
     const intervalStr = this.intervalString(interval);
+
+    // Months differ in length, so counting them through epoch seconds drifts by days.
+    if (isMonthBased) {
+      const originTs = `'${origin}'::timestamp`;
+      const monthsCrossed = `((EXTRACT(YEAR FROM ${source}) - EXTRACT(YEAR FROM ${originTs})) * 12 +
+        EXTRACT(MONTH FROM ${source}) - EXTRACT(MONTH FROM ${originTs}))`;
+      const wholeMonthsElapsed = `(${monthsCrossed} -
+        CASE WHEN ${originTs} + INTERVAL '1 month' * ${monthsCrossed} > ${source} THEN 1 ELSE 0 END)`;
+
+      return `(${originTs} + INTERVAL ${intervalStr} * FLOOR(${wholeMonthsElapsed} / ${totalMonths}))`;
+    }
+
     return `('${origin}'::timestamp + INTERVAL ${intervalStr} *
       FLOOR(
         EXTRACT(EPOCH FROM (${source} - '${origin}'::timestamp)) /

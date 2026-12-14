@@ -71,10 +71,17 @@ export class RedshiftQuery extends PostgresQuery {
         totalMonths += intervalParsed.month;
       }
 
+      const originTs = this.dateTimeCast(`'${origin}'`);
+      // DATEDIFF counts month boundaries crossed: one too many when the origin sits
+      // later within its month than the source does.
+      const monthsCrossed = `DATEDIFF(month, ${originTs}, ${source})`;
+      const wholeMonthsElapsed = `(${monthsCrossed} -
+        CASE WHEN DATEADD(month, ${monthsCrossed}, ${originTs}) > ${source} THEN 1 ELSE 0 END)`;
+
       return `DATEADD(
       month,
-      (FLOOR(DATEDIFF(month, ${this.dateTimeCast(`'${origin}'`)}, ${source}) / ${totalMonths}) * ${totalMonths})::int,
-      ${this.dateTimeCast(`'${origin}'`)}
+      (FLOOR(${wholeMonthsElapsed}::float / ${totalMonths}) * ${totalMonths})::int,
+      ${originTs}
     )`;
     }
 
