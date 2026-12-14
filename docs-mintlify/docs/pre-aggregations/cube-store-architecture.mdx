@@ -251,8 +251,7 @@ chunks of at most
 rows pile up in it. When the last file is loaded, Cube Store compacts every partition
 that has chunks, even if none of the three conditions at the start of this section
 holds. A partition with more than `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks
-first has its smallest ones merged until it has at most that many, unless its two
-smallest chunks together are over the row cap below. These merges and that compaction take up to
+first has its smallest ones merged until it has at most that many. These merges and that compaction take up to
 `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks and
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_rows)
 rows, with no byte limit, instead of the budget in step 1.

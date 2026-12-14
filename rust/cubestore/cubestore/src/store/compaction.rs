@@ -1906,6 +1906,26 @@ pub async fn merge_replay_handles(
 mod tests {
     use super::*;
 
+    use crate::cluster::MockCluster;
+    use crate::config::Config;
+    use crate::config::MockConfigObj;
+    use crate::metastore::{
+        BaseRocksStoreFs, Column, ColumnType, IndexDef, IndexType, RocksMetaStore,
+    };
+    use crate::queryplanner::metadata_cache::BasicMetadataCacheFactory;
+    use crate::remotefs::LocalDirRemoteFs;
+    use crate::store::MockChunkDataStore;
+    use crate::table::data::rows_to_columns;
+    use crate::table::parquet::CubestoreMetadataCacheFactoryImpl;
+    use crate::table::{cmp_same_types, Row, TableValue};
+    use cuberockstore::rocksdb::{Options, DB};
+    use datafusion::arrow::array::{ArrayRef, Decimal128Array, Int64Array, StringArray};
+    use datafusion::arrow::datatypes::{Field, Schema};
+    use datafusion::arrow::record_batch::RecordBatch;
+    use datafusion::physical_plan::collect;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
     #[test]
     fn chunks_to_merge_limits() {
         assert_eq!(chunks_to_merge(&[1, 2, 3], usize::MAX, 3), 2);
@@ -1957,25 +1977,6 @@ mod tests {
             DeferredMerge::Build(3)
         );
     }
-    use crate::cluster::MockCluster;
-    use crate::config::Config;
-    use crate::config::MockConfigObj;
-    use crate::metastore::{
-        BaseRocksStoreFs, Column, ColumnType, IndexDef, IndexType, RocksMetaStore,
-    };
-    use crate::queryplanner::metadata_cache::BasicMetadataCacheFactory;
-    use crate::remotefs::LocalDirRemoteFs;
-    use crate::store::MockChunkDataStore;
-    use crate::table::data::rows_to_columns;
-    use crate::table::parquet::CubestoreMetadataCacheFactoryImpl;
-    use crate::table::{cmp_same_types, Row, TableValue};
-    use cuberockstore::rocksdb::{Options, DB};
-    use datafusion::arrow::array::{ArrayRef, Decimal128Array, Int64Array, StringArray};
-    use datafusion::arrow::datatypes::{Field, Schema};
-    use datafusion::arrow::record_batch::RecordBatch;
-    use datafusion::physical_plan::collect;
-    use std::fs;
-    use std::path::{Path, PathBuf};
 
     #[tokio::test]
     async fn compaction() {
