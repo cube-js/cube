@@ -235,7 +235,7 @@ fills in `cube:deployment:{deployment_id}`, which identifies the deployment
 only. To admit only part of a deployment, such as Cube Store,
 choose one of the **Common templates** that add more:
 
-- `cube:deployment:{deployment_id}` (default)
+- `cube:deployment:{deployment_id}` (default for deployments)
 - `cube:deployment:{deployment_id}:component:{component}`
 - `cube:deployment:{deployment_id}:component:{component}:region:{region}`
 
@@ -266,17 +266,19 @@ applies to the agent too: with
 `cube:deployment:global:component:ai_engineer`.
 
 A config can also store `cube:deployment:{deployment_id}` as its `subFormat`.
-The agent's `sub` is then `cube:deployment:global`. Saving the config in the
-console clears that value, which switches the agent to its own default. So
-before you save such a config for any reason, add
+The agent's `sub` is then `cube:deployment:global`. If you save the token config
+dialog with the default template, the console clears that value, and the agent
+switches to its own default. The **Enabled** switch doesn't change it. So
+before you save such a config in the dialog, add
 `cube:component:ai_engineer:deployment_id:global` to the trust policy of your
 [Bedrock role][ref-oidc-aws-bedrock]. The policy in the AWS guide already
-matches both. To see the stored format, get the config. `subFormat` is `null`
-when the config stores none.
+matches both. To see the stored format, find the ID of your `AWS` config, then
+get that config. `subFormat` is `null` when the config stores none.
 
 <Tabs>
   <Tab title="CLI">
     ```bash
+    cube oidc list
     cube oidc get CONFIG_ID
     ```
 
@@ -286,6 +288,10 @@ when the config stores none.
     Read `subFormat` with [Get OIDC token config][ref-api-get-config].
   </Tab>
 </Tabs>
+
+Through the CLI or API, setting `subFormat` to `cube:deployment:{deployment_id}`
+stores it, and the agent's `sub` is then `cube:deployment:global`. To go back to
+the default, set `subFormat` to `null`.
 
 To change the format from the command line or the API, set `subFormat`:
 
