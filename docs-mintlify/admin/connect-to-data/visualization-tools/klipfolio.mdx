@@ -112,10 +112,18 @@ data.
 
 ## Limitations
 
-- A deployment that [accepts tokens from an identity provider][ref-jwks] or
-  verifies them against one key in `CUBEJS_JWT_KEY` rejects tokens signed with
-  the API secret, so PowerMetrics can't connect to it. To accept PowerMetrics'
-  tokens as well, verify tokens in a [custom `check_auth`][ref-check-auth].
+- A deployment that [accepts tokens from an identity provider][ref-jwks], or
+  sets [`CUBEJS_JWT_KEY`][ref-jwt-key] to a public key, rejects tokens signed
+  with the API secret. To accept PowerMetrics' tokens as well, verify tokens in
+  a [custom `check_auth`][ref-check-auth]. If `CUBEJS_JWT_KEY` holds a shared
+  secret, Cube verifies tokens with it instead of the API secret: enter that
+  value as the **API key**.
+- Cube checks [`CUBEJS_JWT_AUDIENCE`][ref-jwt-audience],
+  [`CUBEJS_JWT_ISSUER`][ref-jwt-issuer], [`CUBEJS_JWT_SUBJECT`][ref-jwt-subject]
+  and [`CUBEJS_JWT_ALGS`][ref-jwt-algs] on tokens signed with the API secret
+  too. PowerMetrics has no settings for claims or the signing algorithm, so a
+  deployment that sets any of them can reject its tokens with a `403`. Unset
+  them, or verify tokens in a custom `check_auth`.
 - Weeks in Cube [start on Monday][ref-time-dimensions]. If the first day of the
   week in PowerMetrics' account settings is another day, weekly metrics fail
   with an error. Set it to Monday.
@@ -129,4 +137,9 @@ data.
 [ref-views]: /docs/data-modeling/views
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
 [ref-check-auth]: /embedding/authentication/jwt#verify-tokens-your-own-way
+[ref-jwt-key]: /reference/configuration/environment-variables#cubejs_jwt_key
+[ref-jwt-audience]: /reference/configuration/environment-variables#cubejs_jwt_audience
+[ref-jwt-issuer]: /reference/configuration/environment-variables#cubejs_jwt_issuer
+[ref-jwt-subject]: /reference/configuration/environment-variables#cubejs_jwt_subject
+[ref-jwt-algs]: /reference/configuration/environment-variables#cubejs_jwt_algs
 [ref-time-dimensions]: /docs/data-modeling/dimensions#time-dimensions
