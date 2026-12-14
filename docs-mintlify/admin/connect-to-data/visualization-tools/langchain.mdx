@@ -59,10 +59,16 @@ flowchart LR
     <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
   </Frame>
 - **The API secret**, which the examples use to sign a
-  [JSON Web Token][ref-jwt]. In Cube, it's the value of `CUBEJS_API_SECRET` in
-  **Settings → Environment variables**. Only users who can
-  [manage the deployment's secrets][ref-custom-roles] see it. In Cube Core,
-  it's the value you set in `CUBEJS_API_SECRET`.
+  [JSON Web Token][ref-jwt]. In Cube, open **Settings → Environment
+  variables**, click **Show variables** and **Reveal all values** in
+  **General variables**, and copy the value of `CUBEJS_API_SECRET`. Only users
+  who can [manage the deployment's secrets][ref-custom-roles] see it. In Cube
+  Core, it's the value you set in `CUBEJS_API_SECRET`.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  </Frame>
 - Python 3.11 or later, and an OpenAI API key in `OPENAI_API_KEY`. Install the
   packages the examples use. The vector store needs `numpy` to compare
   embeddings:
@@ -79,8 +85,9 @@ vector store matches questions against that text, so write descriptions for
 your views' members.
 
 The token's payload becomes the [security context][ref-security-context]. If
-your access policies match on claims in it, add those claims to the payload.
-Otherwise, Cube leaves out the members that those policies grant access to.
+your access policies match on claims in it, add those claims to the payload:
+without them, `/v1/meta` leaves out the members that those policies grant
+access to.
 
 Set `CUBE_API_URL` and `CUBEJS_API_SECRET` in the environment, then run:
 
@@ -141,7 +148,7 @@ such as `orders_view.total_amount`.
 
 Put the matching members' full names and texts in your LLM's prompt, and ask
 it to answer with a query in the [REST (JSON) API query format][ref-query-format].
-The prompt depends on your app. Then send the query to the
+Then send the query to the
 [`/v1/load` endpoint][ref-load] with the same token. A slow query returns
 [`Continue wait`][ref-continue-wait] instead of the result, so the function
 sends the query again until the result is ready:
@@ -166,8 +173,7 @@ print(run_query({
 }))
 ```
 
-The function returns the result as a list of rows, one dictionary per row,
-keyed by the members' full names. Numeric values come back as strings:
+Numeric values come back as strings:
 
 ```text
 [{'orders_view.product_line': 'Laptops', 'orders_view.total_amount': '2700'},
