@@ -224,6 +224,8 @@ In the dashboard builder, clicking the warning icon opens the filter's settings,
 
 Make a filter required when the dashboard only makes sense with a value applied, such as a **Status** filter on a dashboard whose charts would otherwise mix every status. Viewers can change a required filter's value, but the control offers no way to clear it. Turn it on with the **Required** switch, **Require a value**, in the filter's edit sidebar, below **Default value**.
 
+Required applies only while viewers can change the filter. When the filter's [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**, or its default is [resolved from the data](#defaults-resolved-from-the-data), the switch keeps its setting but is unavailable. Such a filter is not a required filter, so nothing below applies to it. A parent preset offers **Clear** for it, and a link can empty it unless it is **Disabled**.
+
 {/* TODO: screenshot — Configure filter sidebar with the Required switch on, below Default value */}
 
 On a required filter:
@@ -236,11 +238,9 @@ On a required filter:
   {/* TODO: screenshot — a required filter's operator menu at `is not null`, with `is` and the other operators that take a value unavailable */}
 - Every other way of emptying a filter puts a required one back on the value it opens on for that viewer: their [user attribute](#user-attribute-default) value, or, when none resolves, the value saved on the widget. That covers a link that [clears it](/docs/explore-analyze/dashboards/widgets/control-values-in-links), a clear on another filter on the [same field](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field), a [parent control's](/docs/explore-analyze/dashboards/widgets/parent-controls#children) preset set to **Clear**, a [dashboard delivery][ref-schedule-control-values] that clears it, and an embedding host's [`cube:action:set-filter`][ref-action-set-filter] with an empty value. Asked to clear the filters, the [Dashboard Agent][ref-dashboard-agent] leaves a required filter's value as it is.
 
-A parent preset and a download's [custom values][ref-downloads] don't offer **Clear** for a required filter. A preset that saved **Clear** for the filter before it became required keeps it, and on the published dashboard that **Clear** puts the filter on its default. Picking that preset in the dashboard builder is different: the builder saves the preset's result as each child's default, as [Default preset](/docs/explore-analyze/dashboards/widgets/parent-controls#default-option) describes, so the filter loses its saved value. To keep it, set that preset's row for the filter to another state before you pick the preset.
+A parent preset and a download's [custom values][ref-downloads] don't offer **Clear** for a required filter. A preset that saved **Clear** for the filter before it became required keeps it, and on the published dashboard that **Clear** puts the filter on its default. Picking that preset in the dashboard builder works differently, as [Limitations](#limitations) describes.
 
-You can make a filter required, and save it, without giving it a default. On **Saved widget value** with no value saved, it then opens empty. So does a [`top` or `bottom`](#top-n-and-bottom-n) filter with no count saved. On **From user attribute**, a viewer whose attribute resolves to nothing gets the value saved on the widget. With none saved, the filter opens empty for them. Once a viewer picks a value, they can't clear it. Because such a filter's default is no value, every other way of emptying a filter listed above does empty it, and so does a parent preset set to **Reset to default**. Only the Dashboard Agent keeps its value.
-
-Required applies only while viewers can change the filter. When the filter's [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**, or its default is [resolved from the data](#defaults-resolved-from-the-data), the switch keeps its setting but is unavailable. Such a filter can be emptied like any other, for example by a parent preset set to **Clear**. A link can empty it too, unless it is **Disabled**.
+A required filter with no default opens empty: on **Saved widget value** with nothing saved, as a [`top` or `bottom`](#top-n-and-bottom-n) filter with no count saved, or on **From user attribute** for a viewer who gets no value from the attribute or from the widget. Every way of emptying a filter listed above then empties it, and so does a parent preset set to **Reset to default**. Only the Dashboard Agent keeps its value.
 
 In the dashboard builder, a required filter has no **Clear** either. To remove the value saved on the widget, turn **Required** off, which brings back **Clear**, then clear the filter, and turn **Required** back on if the filter should stay required. Controls that viewers [add](/docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control) themselves have no **Required** setting.
 
@@ -433,6 +433,10 @@ after you change a default.
 ## Switch dimensions
 
 A filter on a [`switch` dimension][ref-switch-dimensions] lists the values the data model declares, in the order it declares them, rather than alphabetically. The list doesn't depend on the data, so [faceting](#faceted-filters) doesn't narrow it, and under the **Database** order the first and last values are the first and last declared ones. This needs Cube v1.8.19 or later; on an older version, the values are listed alphabetically.
+
+## Limitations
+
+- A parent preset that saved **Clear** for a filter before it became [required](#required-filters) still removes the filter's saved value when you pick that preset in the dashboard builder. The builder saves the preset's result as each child's default, as [Default preset](/docs/explore-analyze/dashboards/widgets/parent-controls#default-option) describes. To keep the value, set that preset's row for the filter to another state before you pick the preset.
 
 [ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
 [ref-api-update-calculated-field]: /api-reference/workbooks/update-a-workbook-calculated-field
