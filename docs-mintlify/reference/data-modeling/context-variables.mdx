@@ -3,7 +3,7 @@ title: Context variables
 description: Make a cube's SQL depend on the query's filters, the tenant or the state of its source data.
 ---
 
-Use these context variables in a cube's definition:
+Use these context variables in your data model:
 
 - [`CUBE`](#cube) references the columns and members of the current cube.
 - [`FILTER_PARAMS`](#filter_params) and [`FILTER_GROUP`](#filter_group) push the query's filters down into the cube's SQL. In a pre-aggregation's `refresh_key`, `FILTER_PARAMS` also gives each partition a refresh key of its own.
@@ -285,17 +285,18 @@ JavaScript, collect them with a rest parameter, such as
 
 The function gets the filter's values, not its operator. It renders the same
 condition for `inDateRange` and `notInDateRange`, or for `equals` and
-`notEquals`, so use a function only for a member that every query filters with
-the same operator and that no measure shifts by an interval (see
-[Limitations](#limitations)). For any other member,
-pass a column to `filter()`: Cube then renders the condition with the query's
-operator and all of its values.
+`notEquals`. So use a function only for a member that every query filters with
+the same operator. Don't use one for a member that a measure shifts by an
+interval (see [Limitations](#limitations)). For any other member, pass a column
+to `filter()`: Cube then renders the condition with the query's operator and all
+of its values.
 
 ### Example with a segment
 
-A `FILTER_PARAMS` argument can also name a [segment][ref-ref-segments]. Then the
-expression in `filter()` is the whole predicate, not a column. It renders as is
-when the query selects the segment, and as `1 = 1` when it doesn't:
+A binding can also name a [segment][ref-ref-segments] instead of a dimension:
+`FILTER_PARAMS.<cube>.<segment>.filter(...)`. Then the expression in `filter()`
+is the whole predicate, not a column. It renders as is when the query selects the
+segment, and as `1 = 1` when it doesn't:
 
 <CodeGroup>
 
@@ -444,8 +445,8 @@ every row.
   dimension. The binding applies whether the measure names the shift or gives the
   interval that the calendar declares it with.
 - The function gets the reported bounds, unshifted, and returns the condition for
-  the rows your table holds for that period. A `time_shifts` binding takes only a
-  function, not a column.
+  the rows that your calendar maps that period to. A `time_shifts` binding takes
+  only a function, not a column.
 - When a query applies the shift, filtering the member with anything other than
   a date range returns an error.
 - An interval shift on a dimension outside a calendar cube needs no
@@ -740,8 +741,8 @@ Use `SQL_UTILS.convertTz()` to convert a timestamp column to the query's
 [time zone][ref-query-timezone] in the cube's `sql` or a member's `sql`. Cube
 already converts the time dimensions in the query's `timeDimensions`.
 
-Don't query a dimension that uses `convertTz()` in `timeDimensions`: Cube
-converts it a second time, and the result is wrong. To query a column both in
+Don't put a dimension that uses `convertTz()` in a query's `timeDimensions`:
+Cube converts it a second time, and the result is wrong. To query a column both in
 `dimensions` and in `timeDimensions`, define a dimension for each:
 
 <CodeGroup>
