@@ -31,7 +31,7 @@ Each preset is a tab across the top of the editor. Add one with **+** at the end
 
 A parent control created without presets opens on a single tab named **Default**. That is a real preset — saved with the control and offered in the viewer's dropdown like any other — so rename it if that label isn't what viewers should see.
 
-Renaming a preset later doesn't disturb the values you've mapped to it, so you can reword a label without redoing the mapping — but if the control has a [user attribute default](#parent-user-attribute-default), that match is by label, so rename the attribute's values with it.
+Renaming a preset later doesn't disturb the values you've mapped to it, so you can reword a label without redoing the mapping.
 
 ## Children
 
@@ -149,10 +149,6 @@ Renaming a preset leaves its child mappings intact, but the attribute match is b
 | **String array**, **Number array** | The first entry that names a preset wins. A parent control is single-select, so the rest are ignored. |
 
 If the value matches no preset — or is empty, `null`, or unresolvable — the control falls back to the [default preset](#default-option) you picked, and the children keep the arrangement that goes with it.
-
-<Note>
-The attribute is resolved for the viewer, not baked into the dashboard. Editing the attribute's value changes what that viewer opens on the next time the dashboard loads; it never rewrites the published dashboard, so the default you picked in the builder stays intact for everyone else.
-</Note>
 
 Viewers can still switch to another preset unless the control's [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**, and their own pick outranks the attribute for the rest of the session. A shared link never changes which preset the recipient opens on: a parent control has no parameter of its own, so they resolve their own attribute, or the [default preset](#default-option), exactly as they would without a link. What a link does carry is the children of a preset the sharer picked **by hand** — the values of the ones it **Set to**, and a clear for the ones it **Clear**s — and [those win at load](/docs/explore-analyze/dashboards/widgets/control-values-in-links) over what the recipient's own preset would have set. A preset that resolved from the sharer's own attribute puts [nothing in the link](/docs/explore-analyze/dashboards/widgets/control-values-in-links), children included, so the recipient's own preset decides every child it drives. A control the sharer set by hand still travels by the ordinary rules.
 

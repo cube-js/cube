@@ -86,7 +86,7 @@ The attribute value is matched against the **granularity names** the switcher [a
 | **String**, **Number** | Matched against the granularity names as a single value. |
 | **String array**, **Number array** | The first entry that names an allowed granularity wins. The switcher is single-select, so the rest are ignored. |
 
-A value that isn't one of the switcher's [allowed granularities](#allowed-granularities) — or is empty, `null`, or unresolvable — is ignored rather than forced, and the control falls back to the [default granularity](#default-granularity). Attributes are set per user and the allowed list per dashboard, so the two can drift apart without anyone editing either; the safe reading of an unusable value is "no opinion".
+A value that isn't one of the switcher's [allowed granularities](#allowed-granularities) — or is empty, `null`, or unresolvable — is ignored rather than forced, and the control falls back to the [default granularity](#default-granularity).
 
 <Note>
 The attribute is resolved for the viewer, not baked into the dashboard. Editing the attribute's value changes what that viewer opens on the next time the dashboard loads; it never rewrites the published dashboard, so the default granularity you set in the builder stays intact for everyone else.
@@ -165,11 +165,11 @@ When a dimension switcher offers **time** dimensions, each of them can carry its
 
 This exists because a swap otherwise inherits whatever granularity the chart already had. A viewer moving from **Created at** to a **Completed at** that only makes sense monthly would get the replaced dimension's daily buckets, and the author would have no way to say otherwise.
 
-Each time option is either pinned to a granularity or left at **Inherit from the chart**, which is the default and the behavior of every control configured before this setting existed. Non-time options don't have the setting, and a measure switcher has no granularities to speak of.
+Each time option is either pinned to a granularity or left at **Inherit from the chart**, the default. Non-time options don't have the setting, and a measure switcher has no granularities to speak of.
 
 An option's list offers the [custom granularities][ref-custom-granularities] its dimension defines first, by their titles, then the built-in granularities its column type allows, as a [time granularity switcher](#allowed-granularities) does. A custom granularity the option's dimension [no longer defines](#granularities-no-longer-defined) stays selected under its name, such as **Fiscal_year**, greyed out with "This time granularity is no longer defined in the data model." under it; pick **Inherit from the chart** or another granularity and **Save** to replace it.
 
-If the dashboard also has a [time granularity switcher](#time-granularity-switcher) pointed at the swapped-in dimension, the viewer's own pick wins over the per-option granularity — a granularity a viewer actively chose outranks one the author set as a starting point. A granularity control nobody has touched does not.
+If the dashboard also has a [time granularity switcher](#time-granularity-switcher) pointed at the swapped-in dimension, the viewer's own pick wins over the per-option granularity. A granularity control nobody has touched does not.
 
 ### User attribute default {#field-switcher-user-attribute-default}
 
@@ -177,7 +177,7 @@ Like [filters](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-d
 
 This is how one dashboard opens on the breakdown each audience cares about — a **Breakdown** switcher opening on `region` for one team and `channel` for another, from a single published dashboard.
 
-The attribute seeds the *selection*, exactly as the [default option](#field-switcher-default-option) does, and loses to a pick the viewer has already made. A member passed [in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links) outranks both, so deep links keep working. If a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) drives this switcher and the option the viewer is on maps a member to it, that mapping decides the member — unless a member for this switcher came [in the link](/docs/explore-analyze/dashboards/widgets/control-values-in-links), which wins at load. An option that [keeps the switcher as-is](/docs/explore-analyze/dashboards/widgets/parent-controls#children) has no opinion, so the attribute still seeds it. One set to **Reset to default** returns the switcher to the member it opens on *for that viewer* — the attribute member when the switcher still offers it, otherwise its [default option](#field-switcher-default-option), and the member it replaces when no default option is set. A value that isn't among the **Alternatives** is ignored rather than forced: the attribute is set per user and the options are set per dashboard, so the two can drift apart without anyone editing either, and the safe reading of an unusable value is "no opinion" — the control falls back to the default option.
+The attribute seeds the *selection*, exactly as the [default option](#field-switcher-default-option) does, and loses to a pick the viewer has already made. A member passed [in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links) outranks both, so deep links keep working. If a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) drives this switcher and the preset the viewer is on maps a member to it, that mapping decides the member — unless a member for this switcher came [in the link](/docs/explore-analyze/dashboards/widgets/control-values-in-links), which wins at load. A preset that [keeps the switcher as-is](/docs/explore-analyze/dashboards/widgets/parent-controls#children) has no opinion, so the attribute still seeds it. One set to **Reset to default** returns the switcher to the member it opens on *for that viewer* — the attribute member when the switcher still offers it, otherwise its [default option](#field-switcher-default-option), and the member it replaces when no default option is set. A value that isn't among the **Alternatives** is ignored rather than forced, and the control falls back to the default option.
 
 ### What the swap preserves
 

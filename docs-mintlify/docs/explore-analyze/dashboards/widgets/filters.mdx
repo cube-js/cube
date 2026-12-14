@@ -47,7 +47,7 @@ A `between` filter also reads a range typed in the search field. Each reading is
 
 A phrase with two common meanings gives two rows: "last 3 months" reads as **Past 3 months** and **Last 3 whole months**.
 
-When neither these rules nor the presets read the text, and AI features are available for your account, Cube asks the Auto agent's [small LLM][ref-small-llm], or the [default agent][ref-default-agent]'s when Auto is turned off. It reads phrases such as "Q3", "H1 2026", "since Black Friday" or "same 30 days last year", and gives at most two readings. They are rows like any other reading, with their dates, and Enter or a click applies one. While Cube is asking, the list reads "Reading “…”…". A named period, such as a quarter, a month or a holiday, is stored as specific dates, so "Q3" typed in 2026 stays Q3 2026 after the year turns. Without AI features, the search field reads only the phrases above, and no text is sent to a model.
+When neither these rules nor the presets read the text, and AI features are available for your account, Cube asks the Auto agent's [small LLM][ref-small-llm], or the [default agent][ref-default-agent]'s when Auto is turned off. It reads phrases such as "Q3", "H1 2026", "since Black Friday" or "same 30 days last year", and gives at most two readings. They are rows like any other reading, with their dates, and Enter or a click applies one. A named period, such as a quarter, a month or a holiday, is stored as specific dates, so "Q3" typed in 2026 stays Q3 2026 after the year turns. Without AI features, the search field reads only the phrases above, and no text is sent to a model.
 
 <Frame>
   <img
@@ -129,8 +129,6 @@ Where the default comes from is set by the **Default value** dropdown in the fil
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-v2-dark.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
 </Frame>
 
-Static defaults are configured by interacting with the filter in the dashboard builder — the value you select is saved on the widget and applied to every viewer when the dashboard loads.
-
 <Warning>
 Saving the filter with a different **Default value** discards the value saved on the widget. Switching back to **Saved widget value** later does not restore it: the filter has no default until you pick a value in it again.
 </Warning>
@@ -148,7 +146,7 @@ To configure it:
    In the dashboard builder, open the filter's settings menu and choose **Edit control**.
  </Step>
  <Step title="Choose From user attribute">
-   Set the **Default value** dropdown to **From user attribute**. The sidebar explains the option and shows the attribute picker below it.
+   Set the **Default value** dropdown to **From user attribute**.
  </Step>
  <Step title="Pick the attribute">
    Select the [user attribute][ref-user-attributes] whose value should be used as the default. Only attributes defined in your account appear in the picker. Until you pick one, the sidebar reads *Pick an attribute — otherwise the saved value is kept.*, and saving without one keeps the filter on **Saved widget value**.
@@ -164,7 +162,7 @@ How the attribute value is matched to the filter:
 
 Empty, `null`, or unresolvable attribute values are skipped — the filter falls back to whatever static default it has, or no default if none is set. Saving the filter on **From user attribute** discards the value saved on the widget, as the warning above says, so a filter has this fallback only when you pick a value in it in the dashboard builder after that save.
 
-The user attribute default only seeds the filter's *initial* value. Viewers can't change the filter on the dashboard while its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**. A filter value passed in the URL still replaces the attribute value, so deep links keep working, unless every filter on the field is **Disabled**: then the link value is [ignored](/docs/explore-analyze/dashboards/widgets/control-values-in-links). A filter doesn't limit what a viewer can see. To do that, use [row-level security](/docs/data-modeling/access-control/row-level-security).
+The user attribute default only seeds the filter's *initial* value. Viewers can't change the filter on the dashboard while its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**. A filter value passed in the URL still replaces the attribute value, so deep links keep working, unless this filter is **Disabled**: a link [never sets a Disabled filter](/docs/explore-analyze/dashboards/widgets/control-values-in-links). A filter doesn't limit what a viewer can see. To do that, use [row-level security](/docs/data-modeling/access-control/row-level-security).
 
 If a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) drives this filter, the preset the viewer is on decides it — unless the link they opened carries a value for this filter, which [wins at load](/docs/explore-analyze/dashboards/widgets/control-values-in-links). One that [keeps the filter as-is](/docs/explore-analyze/dashboards/widgets/parent-controls#children) lets the attribute seed it, and one set to **Reset to default** returns the filter to the value it opens on *for that viewer* — the attribute value when one resolves, otherwise its own static default; with neither, its default is no value, so the reset clears it. One set to **Clear** empties it and the attribute does *not* seed it back: the filter stays unfiltered until the viewer sets it or a value arrives [in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links).
 
@@ -196,9 +194,9 @@ Until you pick a measure, the sidebar reads *Pick a measure — otherwise the sa
 A filter with a default resolved from the data cannot be changed by hand — in the dashboard builder or on the published dashboard, whatever its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility). Its operator and value are greyed out, and the action that [clears or resets](/docs/explore-analyze/dashboards/widgets/controls#clearing-and-resetting) it is unavailable. To change the value, change the **Default value** in the filter's settings.
 </Warning>
 
-A muted note right after the filter's title, on the same line, names the source of its value, such as *First value of Status* or *Max by Count*. When the title leaves it too little room, the note is cut off with an ellipsis, and hovering it shows the whole note. On a published dashboard, the information icon at the end of the title line says the same: *This filter's value comes from First value of Status. Change it in the filter's settings.*
+A muted note right after the filter's title, on the same line, names the source of its value, such as *First value of Status* or *Max by Count*. On a published dashboard, the information icon at the end of the title line says the same: *This filter's value comes from First value of Status. Change it in the filter's settings.*
 
-The value is resolved for each viewer and never saved on the dashboard, so a published dashboard keeps following the data without being republished. A value set elsewhere still wins: a preset of a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) that sets this filter to a value replaces the resolved one, and so does a filter value passed [in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links), unless every filter on the field is **Disabled**. The resolved value itself is never written into the URL.
+The value is resolved for each viewer and never saved on the dashboard, so a published dashboard keeps following the data without being republished. A value set elsewhere still wins: a preset of a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) that sets this filter to a value replaces the resolved one, and so does a filter value passed [in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links), unless this filter is **Disabled**. The resolved value itself is never written into the URL.
 
 A parent control's preset set to [**Reset to default**](/docs/explore-analyze/dashboards/widgets/parent-controls#children) returns the filter to the value the data resolves to, as if the dashboard had just opened. One set to **Clear** does not:
 
