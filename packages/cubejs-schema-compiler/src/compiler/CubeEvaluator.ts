@@ -375,6 +375,12 @@ export class CubeEvaluator extends CubeSymbols {
    */
   public relativeDateFilterCubes: Set<string> = new Set();
 
+  /**
+   * Whether some access policy filters rows by a date. Its values are evaluated per
+   * request, so whether they are relative isn't known here.
+   */
+  public hasDateRowFilters: boolean = false;
+
   public constructor(
     protected readonly cubeValidator: CubeValidator,
     protected readonly options: { internStrings?: boolean } = {},
@@ -384,6 +390,7 @@ export class CubeEvaluator extends CubeSymbols {
 
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
+    this.hasDateRowFilters = false;
     this.cubeRefreshGroups = {};
     this.refreshGroupMembersByPath = null;
     super.compile(cubes, errorReporter);
@@ -585,6 +592,9 @@ export class CubeEvaluator extends CubeSymbols {
 
     const filterEvaluator = (filter: any) => {
       if (filter.member) {
+        if (DATE_OPERATORS.includes(filter.operator)) {
+          this.hasDateRowFilters = true;
+        }
         filter.memberReference = this.evaluateReferences(cube.name, filter.member);
         filter.memberReference = memberMapper('a filter member reference')(filter.memberReference);
       } else {

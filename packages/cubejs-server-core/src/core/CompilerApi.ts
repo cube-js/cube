@@ -459,10 +459,11 @@ export class CompilerApi {
       // SQL reaching a cube with one is reused within the minute only.
       const { cubeEvaluator } = compilers;
       const { relativeDateFilterCubes } = cubeEvaluator;
-      const isRelative = relativeDateFilterCubes.size > 0 &&
+      // Tesseract resolves the dates of access policy row filters on its own
+      const isRelative = (!!query.userGroups && cubeEvaluator.hasDateRowFilters) || (relativeDateFilterCubes.size > 0 &&
         sql.memberNames?.some((member: string) => relativeDateFilterCubes.has(
           cubeEvaluator.resolveMemberPath(member)?.targetCube ?? member.split('.')[0]
-        ));
+        )));
       if (!isRelative) {
         return sql;
       }
