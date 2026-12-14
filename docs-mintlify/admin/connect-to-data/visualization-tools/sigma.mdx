@@ -56,7 +56,9 @@ type with the **Manage connections** permission.
    Cube Core SQL API doesn't accept TLS connections.
 5. If Sigma reaches Cube Core through a bastion host, turn on **SSH Tunnel**
    and enter the **Tunnel host** and **Tunnel port**.
-6. Leave **Enable write access** off. The SQL API is read-only.
+6. Leave **Enable write access** off. Cubes and views are read-only, and the
+   SQL API keeps tables only for the session, so Sigma has nowhere to keep the
+   tables it writes.
 7. Click **Create**, then **Browse Connection**. Your cubes and views appear
    as tables, and their measures and dimensions appear as columns.
 8. Click **Add Permission** to let other Sigma users build on the connection.
