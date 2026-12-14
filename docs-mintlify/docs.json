@@ -139,9 +139,20 @@
                     "pages": [
                       "docs/explore-analyze/dashboards/widgets/charts",
                       "docs/explore-analyze/dashboards/widgets/text",
-                      "docs/explore-analyze/dashboards/widgets/controls",
                       "docs/explore-analyze/dashboards/widgets/analysis",
                       "docs/explore-analyze/dashboards/widgets/layout"
+                    ]
+                  },
+                  {
+                    "group": "Controls",
+                    "root": "docs/explore-analyze/dashboards/widgets/controls",
+                    "pages": [
+                      "docs/explore-analyze/dashboards/widgets/filters",
+                      "docs/explore-analyze/dashboards/widgets/switchers",
+                      "docs/explore-analyze/dashboards/widgets/parent-controls",
+                      "docs/explore-analyze/dashboards/widgets/dynamic-controls",
+                      "docs/explore-analyze/dashboards/widgets/controls-and-charts",
+                      "docs/explore-analyze/dashboards/widgets/control-values-in-links"
                     ]
                   },
                   "docs/explore-analyze/dashboards/cross-filtering",
@@ -386,7 +397,8 @@
                   "admin/sso/okta/saml",
                   "admin/sso/okta/scim"
                 ]
-              }
+              },
+              "admin/sso/ldap"
             ]
           },
           {

@@ -1,25 +1,32 @@
 ---
 title: View groups
-description: Reference for view group parameters — the name, title, description, included views and nested groups that sort views for people in workbooks, Explore and your apps.
+description: Look up a view group parameter's values and syntax, to sort views into folders that people browse in workbooks, Explore and your apps.
 ---
 
-View groups organize [views][ref-views] into named collections. Workbooks and
-Explore show them as folders.
+A view group sorts [views][ref-views] into a named collection, such as the
+views for the sales team, so that people find the views they need. Workbooks
+and Explore show view groups as folders. You define view groups at the top
+level of the data model, next to cubes and views. To learn how people browse
+them, see [View groups][ref-view-groups-guide].
 
-View groups are returned as a top-level `viewGroups` array in the
-[`/v1/meta`][ref-meta-endpoint] response, alongside the `cubes` array.
-Each view that belongs to at least one group also carries a `viewGroups`
-string array on its own entry.
+Every view group needs a [`name`](#name), and lists its views in
+[`includes`](#includes).
 
-A view group should have the following parameter: [`name`](#name).
+Unless the request sets `extended`, the [`/v1/meta`][ref-meta-endpoint]
+response has a top-level `viewGroups` array, next to the `cubes` array. Each
+view in a group also lists its groups in a `viewGroups` array of its own. A view
+that isn't visible to the request is left out of its groups, and a group with
+no visible view is left out of the response.
 
 ## Parameters
 
 ### `name`
 
-The `name` parameter serves as the identifier of a view group. It must be
-unique among all view groups in the data model. It can contain spaces and other
-characters (see [Naming][ref-naming]).
+The identifier of the view group. It must be unique among all view groups of
+the data model, nested ones included: a duplicate fails to compile with
+`View group "<name>" already exists!`. Unlike the names of cubes, views and
+members (see [naming conventions][ref-naming]), it can contain spaces and other
+characters, as in `Sales & Marketing`.
 
 <CodeGroup>
 
@@ -36,8 +43,8 @@ view_group(`sales`, {})
 
 ### `title`
 
-Use the `title` parameter to set a human-readable display name for the
-view group.
+The name that people see for the view group. Without it, they see the
+[`name`](#name), and `/v1/meta` returns no title for the group.
 
 <CodeGroup>
 
@@ -57,8 +64,7 @@ view_group(`sales`, {
 
 ### `description`
 
-The `description` says what the group is for. People see it under the group's
-title.
+What the group is for. People see it under the group's title.
 
 <CodeGroup>
 
@@ -80,8 +86,9 @@ view_group(`sales`, {
 
 ### `includes`
 
-A list of [views][ref-views] that belong to this group. It can also contain
-nested view groups (see [Nesting](#nesting) below).
+The views that belong to the group, and any [nested groups](#nesting), in the
+order people see them. An entry that isn't the name of a view fails to
+compile. A view can belong to several groups.
 
 <CodeGroup>
 
@@ -105,10 +112,10 @@ view_group(`sales`, {
 
 #### Nesting
 
-View groups can be nested, similar to [nested folders][ref-view-nesting]. The
-`includes` parameter can contain not only references to views but also other
-view groups. A nested view group needs a `name` and `includes`, and can have a
-`title` and `description`.
+To nest a group, define it as an entry of another group's `includes`, the way
+you nest [folders][ref-view-nesting] in a view. A nested group needs a
+[`name`](#name) and its own `includes`, and can have a [`title`](#title) and a
+[`description`](#description).
 
 <CodeGroup>
 
@@ -147,9 +154,9 @@ view_group(`sales`, {
 
 ## Example
 
-The following model defines two view groups. The `sales` group lists
-`orders_overview` and `revenue` in its `includes` parameter, while the
-`people` group lists `customers_view`.
+This model defines two view groups. The `sales` group includes the
+`orders_overview` and `revenue` views, and the `people` group includes
+`customers_view`.
 
 <CodeGroup>
 
@@ -341,7 +348,7 @@ view_group(`people`, {
 
 </CodeGroup>
 
-With this model, the `/v1/meta` response includes a `viewGroups` array:
+With this model, the `/v1/meta` response has this `viewGroups` array:
 
 ```json
 {
@@ -364,11 +371,12 @@ With this model, the `/v1/meta` response includes a `viewGroups` array:
 }
 ```
 
-Each view group carries a `views` array with the views it lists directly, and an
-`includes` array that preserves the authoring order and contains the group's
-views as well as any nested view groups. A nested view group has the same
-fields.
+In each group, `views` lists the views the group includes directly, and
+`includes` lists its views and nested groups in the order of the data model. A
+nested group has the same fields. The `viewGroups` array of a view in a nested
+group names the nested group, not its parent.
 
+[ref-view-groups-guide]: /docs/data-modeling/view-groups
 [ref-views]: /docs/data-modeling/views
 [ref-view-nesting]: /reference/data-modeling/view#nesting
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming

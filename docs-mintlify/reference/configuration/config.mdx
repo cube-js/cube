@@ -735,7 +735,7 @@ Each queue takes these options. Times are in seconds:
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `concurrency` | The maximum number of items the queue runs at once, across all Cube instances that share it. For a driver with a connection pool, keep [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) at least twice the total concurrency of all queues. | See [concurrency][ref-queue-concurrency] |
+| `concurrency` | The maximum number of items the queue runs at once, across all Cube instances that share it. Cube sizes a driver's connection pool to twice the total concurrency of all queues. If your [`driver_factory`](#driver_factory) returns options other than `type`, return `maxPoolSize` or set [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) to at least that. | See [concurrency][ref-queue-concurrency] |
 | `executionTimeout` | The maximum time a query may run. | `CUBEJS_DB_QUERY_TIMEOUT`, `600` |
 | `orphanedTimeout` | A queued query that no client has asked for within this time is removed from the queue. | `120` |
 | `heartBeatInterval` | How often the instance that runs a query reports that it's still running. A query with no heartbeat for four intervals is removed from the queue as [stalled][ref-stalled-queries]. | `30` |
@@ -998,8 +998,9 @@ Database Name][link-wiki-tz] format, e.g., `America/Los_Angeles`. The default is
 `UTC`. Cube fails to start if a name isn't valid.
 
 Outside development mode, API instances don't build pre-aggregations by default.
-So a query in a time zone that isn't listed fails with *No pre-aggregation
-partitions were built yet*. See [Matching time
+So a query that a pre-aggregation would serve fails with *No pre-aggregation
+partitions were built yet* when its time zone isn't listed. See
+[Matching time
 dimensions][ref-matching-preaggs-time-dimensions].
 
 Takes a list, or a function that returns a list for a request context, so that
@@ -1144,8 +1145,9 @@ module.exports = {
 
 </CodeGroup>
 
-You can also set it with the `CUBEJS_SCHEDULED_REFRESH_BATCH_SIZE` environment
-variable. The option takes precedence.
+You can also set it with the
+[`CUBEJS_SCHEDULED_REFRESH_BATCH_SIZE`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_batch_size)
+environment variable. The option takes precedence.
 
 ## Querying
 
@@ -1574,7 +1576,7 @@ exception to reject the user. Return an object with these fields:
 
 | Field | Description |
 | --- | --- |
-| `password` | The user's password. Cube compares it with the password the client sent (over NTLM, Cube checks the client's NTLM response against it). If you can't get the clear-text password, return the `password` argument once you have validated it. |
+| `password` | The user's password. Cube compares it with the password the client sent. If you can't get the clear-text password, return the `password` argument once you have validated it. |
 | `securityContext` | The security context of the connection. |
 | `superuser` | If `true`, the user can switch to any other user, and sees all sessions in system views such as `pg_stat_activity`. |
 | `skipPasswordCheck` | If `true`, Cube doesn't compare passwords, so any password is accepted. |
@@ -2023,8 +2025,9 @@ module.exports = {
 
 </CodeGroup>
 
-You can also set it with the `CUBEJS_GRACEFUL_SHUTDOWN` environment variable.
-The option takes precedence.
+You can also set it with the
+[`CUBEJS_GRACEFUL_SHUTDOWN`](/reference/configuration/environment-variables#cubejs_graceful_shutdown)
+environment variable. The option takes precedence.
 
 ### `serverHeadersTimeout`
 

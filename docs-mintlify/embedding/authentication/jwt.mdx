@@ -197,12 +197,13 @@ module.exports = {
 
 <Warning>
 
-In [development mode][ref-env-dev-mode] (`CUBEJS_DEV_MODE=true`), Cube doesn't require a
-token. A valid token still sets the security context, but a request without a token,
-or with a token that fails verification, runs with an empty security context instead
-of failing. Development mode also exposes Playground's endpoints, which issue valid
-tokens with any security context without authentication. Use it only on your own
-machine, never in production.
+In [development mode][ref-env-dev-mode] (`CUBEJS_DEV_MODE=true`), Cube doesn't reject
+requests it can't authenticate: a request without a token, or with a token that fails
+verification, runs with an empty security context. A valid token still sets the security
+context. Don't count on a [`check_auth`][ref-config-check-auth] function to reject
+requests either. Development mode also exposes Playground's endpoints, which issue valid tokens with
+any security context without authentication. Use it only on your own machine, never in
+production.
 
 </Warning>
 

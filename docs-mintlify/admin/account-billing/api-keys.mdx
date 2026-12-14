@@ -8,7 +8,8 @@ An API key lets a script, a CI job or an integration call Cube's
 without signing in. Each key acts with its owner's permissions, and you can limit it to
 some deployments or to some endpoints, so a leaked key reaches only what its job
 needs. See [Authentication](/api-reference/authentication) for how to send a key
-with a request.
+to the Platform API, and [Chat API authentication](/reference/embed-apis/chat-api#api-key-authentication)
+for the Chat API.
 
 The **API keys** page lists each key with its owner, the last characters of
 the key, what it's limited to, and when it was last used, so you can find keys
@@ -104,7 +105,7 @@ The response carries the secret in `token`.
 
 ## Limit a key to some deployments {#deployment-scope}
 
-A key works with every deployment in your account by default (**All
+A key works with every deployment its owner can access by default (**All
 deployments**). To limit it, pick **Specific deployments** under
 **Deployments** and choose the deployments. Someone who isn't an admin can only
 pick deployments they have access to.
@@ -136,6 +137,7 @@ against. They need a key with **All deployments** and reject any other key with
 - [managing roles](/api-reference/roles/list-custom-roles) and their assignments
 - [managing OIDC token configs](/api-reference/oidc-token-configs/list-oidc-token-configs)
 - [sending email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups)
+- [provisioning users and groups over SCIM](/api-reference/authentication#scim-api-apiscimv2)
 
 From the CLI or the API, set the scope with `deploymentIds`: a list of
 deployment IDs, which `cube deployments list` shows.

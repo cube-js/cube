@@ -189,7 +189,8 @@ their role on **Admin → Users**.
 
 Okta can fill in a user's [user attributes][ref-user-attributes], such as
 their country, so you can use them in access policies without setting them by
-hand. It can also sync an alternate username, which Cube accepts as another
+hand. While [LDAP][ref-ldap] is connected, Cube ignores the values Okta sends.
+Okta can also sync an alternate username, which Cube accepts as another
 way to identify the user. An
 alternate username lets a user connect through the [DAX API with
 Kerberos][ref-kerberos-scim], which sends a principal name such as
@@ -260,6 +261,7 @@ The error message names the cause:
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-ldap]: /admin/sso/ldap
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-support]: /admin/account-billing/support
