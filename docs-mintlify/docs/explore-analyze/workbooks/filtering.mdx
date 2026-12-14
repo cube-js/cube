@@ -80,8 +80,9 @@ and `≤`. **top** and **bottom** are offered on dimensions only; see
 
 - **contains**, **starts with**, **ends with** and their negations match a
   substring, prefix or suffix, ignoring case.
-- **between** includes both bounds. A range from `start of …` or `now` to the
-  start of a period, such as **Last month**, stops just before that period; see
+- **between** includes both bounds. A range from `now` or the start of a period
+  to the start of another period, such as **Last month**, stops just before that
+  period; see
   [`default_ui_filters`][ref-default-ui-filters] for the exact rule. A range
   that excludes its end, such as one carried from a dashboard, is named by the
   days it includes, such as **Jan 1 – Jan 2**. If an end falls inside a day, the
