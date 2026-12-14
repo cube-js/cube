@@ -218,8 +218,9 @@ A workbook is **Broken** when one of its reports uses a member or a view that
 the data model no longer has. Cube checks both the draft reports in the
 workbook and the charts on its published dashboard, which keep their own copy
 until the dashboard is published again. Hover **Broken** to see what's
-missing. A member hidden with [`public: false`][ref-cube-public] still exists,
-so it doesn't make a workbook broken.
+missing. A measure or dimension hidden with
+[`public: false`][ref-member-public] still exists, so it doesn't make a
+workbook broken.
 
 To fix a broken workbook, select **Open Content Validator** in the row's ⋯
 menu. The [Content Validator][ref-content-validator-fixing] lists each broken
@@ -232,9 +233,10 @@ there only if you can open the
 
 - A report's query can't be fully read, such as an
   [advanced semantic query][ref-advanced-queries] with a `WITH` clause, a join
-  or a subquery. Open that report in the workbook, or its chart on the
-  dashboard, and check it yourself. If something
-  else in the workbook is broken, the row shows **Broken** instead.
+  or a subquery. Cube checks only the views such a query names: a missing view
+  makes the row **Broken**, but a missing field goes unnoticed. Open that report
+  in the workbook, or its chart on the dashboard, and check it yourself. If
+  something else in the workbook is broken, the row shows **Broken** instead.
 - The data model on the production branch doesn't compile or can't be loaded.
   Then every row is **Not checked**, and an alert above the table says why.
   Click **Open the data model** in the alert to fix the model.
@@ -261,6 +263,6 @@ there only if you can open the
 [ref-content-validator-fixing]: /docs/data-modeling/content-validator#fixing-broken-references
 [ref-content-validator-prerequisites]: /docs/data-modeling/content-validator#prerequisites
 [ref-content-validator-branch]: /docs/data-modeling/content-validator#comparing-with-production-in-dev-mode
-[ref-cube-public]: /reference/data-modeling/cube#public
+[ref-member-public]: /reference/data-modeling/dimensions#public
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [self-reviewing]: #reviewing-certified-dashboards-and-workbooks

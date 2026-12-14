@@ -51,8 +51,8 @@ Validation uses the data model of where you are: your
 the top of the page names it, so you know which version of the model the
 findings apply to.
 
-The Content Validator checks against the full data model. A member hidden with
-[`public: false`][ref-cube-public] or restricted by an
+The Content Validator checks against the full data model. A measure or
+dimension hidden with [`public: false`][ref-member-public] or restricted by an
 [access policy][ref-access-policies] still exists, so a report that references
 it isn't flagged.
 
@@ -195,7 +195,7 @@ report is deleted, and validation runs again afterwards.
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
 [ref-chart-lineage]: /docs/explore-analyze/dashboards/widgets/charts#tracing-a-charts-lineage
 [ref-dev-mode]: /docs/data-modeling/dev-mode
-[ref-cube-public]: /reference/data-modeling/cube#public
+[ref-member-public]: /reference/data-modeling/dimensions#public
 [ref-access-policies]: /docs/data-modeling/data-access-policies
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#actions
