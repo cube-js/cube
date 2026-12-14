@@ -1114,10 +1114,10 @@ builds, 12.
 Once Cube removes a build from its queue, its job reports `missing_partition`,
 unless the build is one of the two kinds below. Trigger the job again.
 
-Two kinds of build can leave an incomplete table behind when they stop: a build
-of a pre-aggregation stored in the data source (`external: false`, the default
-for `original_sql` pre-aggregations), and a
-[simple build strategy][ref-build-strategies] build that has started inserting
+Two kinds of build that had started can leave an incomplete table behind when
+they stop: a build of a pre-aggregation stored in the data source
+(`external: false`, the default for `original_sql` pre-aggregations), and a
+[simple build strategy][ref-build-strategies] build that had started inserting
 rows into Cube Store. The job of such a build reports `processing` after
 `stalled`, not `missing_partition`. Twice the build timeout after the table
 build or the row insert started, the job reports
