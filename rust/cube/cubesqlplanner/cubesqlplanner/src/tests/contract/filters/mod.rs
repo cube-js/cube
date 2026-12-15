@@ -265,10 +265,8 @@ pub fn values(values: &[FilterValue]) -> String {
     )
 }
 
-/// A leaf as `Variant("member") Operator [values]`, the member as given. A
-/// time dimension also shows its granularity and, when it carries one, its
-/// date range as `{from..to}`: its name alone reads `_day` without a
-/// granularity too.
+/// A leaf as `Variant("member") Operator [values]`, the member as given. A time
+/// dimension adds `[granularity]` and `{from..to}`: its name reads `_day` either way.
 pub fn leaf(filter: &BaseFilter) -> String {
     let member = filter.raw_member_evaluator();
     let time_dimension = match member.as_time_dimension() {

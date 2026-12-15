@@ -1,7 +1,6 @@
-//! How request-shaped filters become compiled filter trees: which bucket each
-//! lands in, how dates are treated, and what a multi-stage `include` and a mask
-//! filter compile to. The query compiler, `State` and multi-stage symbols read
-//! these buckets.
+//! How request-shaped filters compile: the bucket each lands in, how dates are
+//! treated, and what a multi-stage `include` and a mask filter compile to, as
+//! the query compiler, `State` and multi-stage symbols read them.
 
 use super::{item, tree, values, Model};
 use crate::cube_bridge::base_query_options::FilterValue;
@@ -64,52 +63,44 @@ fn leaf_types(items: &[FilterItem]) -> Vec<FilterType> {
 
 enum Path {
     Request,
-    Include,
-}
-
-/// Compiles `items` the way the query compiler (`Request`) or a multi-stage
-/// `include` (`Include`) does.
-fn compile(model: &Model, path: Path, items: &[&str]) -> Result<Buckets, String> {
-    let (dimension, time, measure) = compile_items(model, path, items)?;
-    Ok(Buckets {
-        dimension: trees(&dimension),
-        time: trees(&time),
-        measure: trees(&measure),
-    })
+    /// A multi-stage `include`, of a member of the owner cube when given.
+    Include(Option<CubeId>),
 }
 
 type Compiled = (Vec<FilterItem>, Vec<FilterItem>, Vec<FilterItem>);
+
+impl Buckets {
+    fn of((dimension, time, measure): &Compiled) -> Self {
+        Self {
+            dimension: trees(dimension),
+            time: trees(time),
+            measure: trees(measure),
+        }
+    }
+}
+
+/// Compiles `items` the way the query compiler (`Request`) or a multi-stage
+/// symbol (`Include`) does.
+fn compile(model: &Model, path: Path, items: &[&str]) -> Result<Buckets, String> {
+    compile_items(model, path, items).map(|compiled| Buckets::of(&compiled))
+}
 
 fn compile_items(model: &Model, path: Path, items: &[&str]) -> Result<Compiled, String> {
     let query_tools = model.query_tools();
     let mut compiler = model.compiler();
     let mut filter_compiler = FilterCompiler::new(&mut compiler, query_tools);
+    if let Path::Include(Some(owner)) = &path {
+        filter_compiler = filter_compiler.for_owner(owner.clone());
+    }
     for json in items {
         let native = item(json);
         let result = match &path {
             Path::Request => filter_compiler.add_item(&native),
-            Path::Include => filter_compiler.add_include_item(&native),
+            Path::Include(_) => filter_compiler.add_include_item(&native),
         };
         result.map_err(|e| e.message)?;
     }
     Ok(filter_compiler.extract_result())
-}
-
-fn compile_include(model: &Model, owner: CubeId, items: &[&str]) -> Result<Buckets, String> {
-    let query_tools = model.query_tools();
-    let mut compiler = model.compiler();
-    let mut filter_compiler = FilterCompiler::new(&mut compiler, query_tools).for_owner(owner);
-    for json in items {
-        filter_compiler
-            .add_include_item(&item(json))
-            .map_err(|e| e.message)?;
-    }
-    let (dimension, time, measure) = filter_compiler.extract_result();
-    Ok(Buckets {
-        dimension: trees(&dimension),
-        time: trees(&time),
-        measure: trees(&measure),
-    })
 }
 
 /// The bucket a request filter lands in. A filter on a measure is a measure
@@ -237,17 +228,10 @@ const BUCKETS: &[(&str, Expected)] = &[
 fn test_buckets() {
     let model = Model::new("compilation");
     check_table("buckets", BUCKETS, |input, expected, cells| {
-        let (dimension, time, measure) = compile_items(&model, Path::Request, &[input])
+        let compiled = compile_items(&model, Path::Request, &[input])
             .unwrap_or_else(|e| panic!("{input} does not compile: {e}"));
-        cells.eq(
-            "buckets",
-            Buckets {
-                dimension: trees(&dimension),
-                time: trees(&time),
-                measure: trees(&measure),
-            },
-            expected.buckets(),
-        );
+        cells.eq("buckets", Buckets::of(&compiled), expected.buckets());
+        let (dimension, _, measure) = compiled;
         // A leaf's `filter_type` follows the bucket it lands in.
         assert!(
             leaf_types(&dimension)
@@ -555,7 +539,7 @@ fn test_dates() {
         );
         cells.eq(
             "include",
-            date_outcome(&model, Path::Include, input),
+            date_outcome(&model, Path::Include(None), input),
             expected.include.clone(),
         );
     });
@@ -770,7 +754,7 @@ const INCLUDE: &[(&str, Expected)] = &[
 fn test_include() {
     let model = Model::new("compilation");
     check_table("include", INCLUDE, |input, expected, cells| {
-        let buckets = compile_include(&model, CubeId::cube("base"), &[input])
+        let buckets = compile(&model, Path::Include(Some(CubeId::cube("base"))), &[input])
             .unwrap_or_else(|e| panic!("{input} does not compile: {e}"));
         cells.eq("buckets", buckets, expected.buckets());
     });
@@ -813,7 +797,7 @@ fn test_include_owners() {
             let owner = owner_cube(&model, owner_path);
             let input =
                 format!(r#"{{"member": "{member}", "operator": "equals", "values": ["a"]}}"#);
-            let buckets = compile_include(&model, owner, &[&input]);
+            let buckets = compile(&model, Path::Include(Some(owner)), &[&input]);
             cells.eq(
                 &format!("{member} dimension bucket"),
                 buckets.map(|b| b.dimension),
