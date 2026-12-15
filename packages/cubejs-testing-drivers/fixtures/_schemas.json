@@ -162,6 +162,11 @@
               "name": "monthly_from_15th",
               "interval": "1 month",
               "origin": "2024-01-15"
+            },
+            {
+              "name": "two_days_from_noon",
+              "interval": "2 days",
+              "origin": "2019-12-31 12:00:00"
             }
           ]
         },
@@ -616,7 +621,14 @@
           "sql": "date_val",
           "type": "time",
           "primary_key": true,
-          "shown": true
+          "shown": true,
+          "granularities": [
+            {
+              "name": "monthly_from_31st",
+              "interval": "1 month",
+              "origin": "2019-12-31"
+            }
+          ]
         },
         {
           "name": "retail_date",

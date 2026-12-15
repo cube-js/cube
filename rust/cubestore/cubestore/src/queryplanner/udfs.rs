@@ -214,23 +214,23 @@ fn interval_dt_duration(interval_days: i32, interval_nanos: i64) -> Duration {
     Duration::days(interval_days as i64) + Duration::nanoseconds(interval_nanos)
 }
 
+fn add_months(dt: NaiveDateTime, months: i32) -> Option<NaiveDateTime> {
+    if months >= 0 {
+        dt.checked_add_months(Months::new(months as u32))
+    } else {
+        dt.checked_sub_months(Months::new(months.unsigned_abs()))
+    }
+}
+
 fn calc_intervals(start: NaiveDateTime, end: NaiveDateTime, interval: i32) -> i32 {
-    let years_diff = end.year() - start.year();
-    let months_diff = end.month() as i32 - start.month() as i32;
-    let mut total_months = years_diff * 12 + months_diff;
-
-    if total_months > 0 && end.day() < start.day() {
-        total_months -= 1; // If the day in the final date is less, reduce by 1 month
+    let mut whole_months =
+        (end.year() - start.year()) * 12 + end.month() as i32 - start.month() as i32;
+    // Compare against the clamped step: from a 31st origin, Nov 30 is a whole month past Oct 31.
+    if add_months(start, whole_months).map_or(false, |step| step > end) {
+        whole_months -= 1;
     }
 
-    let rem = months_diff % interval;
-    let mut num_intervals = total_months / interval;
-
-    if num_intervals < 0 && rem == 0 && end.day() < start.day() {
-        num_intervals -= 1;
-    }
-
-    num_intervals
+    whole_months.div_euclid(interval)
 }
 
 /// Calculate date_bin timestamp for source date for year-month interval
@@ -1011,4 +1011,37 @@ pub fn convert_tz_precomputed_shift(
         ScalarBuffer::<i64>::from(result),
         timestamps.nulls().map(|null_buffer| null_buffer.clone()),
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bin_ym(interval: i32, source: &str, origin: &str) -> String {
+        let parse = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap();
+        let source = parse(source).and_utc().timestamp_nanos_opt().unwrap();
+        calc_bin_timestamp_ym(parse(origin), &source, interval)
+            .format("%Y-%m-%d %H:%M")
+            .to_string()
+    }
+
+    #[test]
+    fn year_month_bin_starts_at_or_before_its_row() {
+        // From a 31st origin, short months clamp their bucket start to the last day.
+        let origin = "2019-12-31 00:00";
+        assert_eq!(bin_ym(1, "2020-11-30 00:00", origin), "2020-11-30 00:00");
+        assert_eq!(bin_ym(1, "2020-02-29 00:00", origin), "2020-02-29 00:00");
+        assert_eq!(bin_ym(1, "2020-03-30 00:00", origin), "2020-02-29 00:00");
+        assert_eq!(bin_ym(1, "2019-11-30 00:00", origin), "2019-11-30 00:00");
+        assert_eq!(bin_ym(1, "2019-11-29 00:00", origin), "2019-10-31 00:00");
+        assert_eq!(bin_ym(2, "2020-02-29 00:00", origin), "2020-02-29 00:00");
+        assert_eq!(bin_ym(2, "2020-02-28 00:00", origin), "2019-12-31 00:00");
+        assert_eq!(bin_ym(2, "2019-12-30 00:00", origin), "2019-10-31 00:00");
+
+        // The time of day decides a row on the origin's day of month.
+        let origin = "2000-01-15 12:00";
+        assert_eq!(bin_ym(1, "2020-02-15 06:00", origin), "2020-01-15 12:00");
+        assert_eq!(bin_ym(1, "2020-02-15 12:00", origin), "2020-02-15 12:00");
+        assert_eq!(bin_ym(1, "1999-12-15 06:00", origin), "1999-11-15 12:00");
+    }
 }

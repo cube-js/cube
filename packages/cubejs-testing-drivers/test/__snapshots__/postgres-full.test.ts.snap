@@ -23407,12 +23407,6 @@ Array [
 exports[`Queries with the @cubejs-backend/postgres-driver querying custom granularities ECommerce: count by half_year + dimension 1`] = `
 Array [
   Object {
-    "ECommerce.city": "Lorain",
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2019-07-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year": "2019-07-01T00:00:00.000",
-  },
-  Object {
     "ECommerce.city": "Auburn",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
@@ -23444,6 +23438,12 @@ Array [
   },
   Object {
     "ECommerce.city": "Houston",
+    "ECommerce.count": "1",
+    "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year": "2020-01-01T00:00:00.000",
+  },
+  Object {
+    "ECommerce.city": "Lorain",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-01-01T00:00:00.000",
@@ -23592,12 +23592,7 @@ Array [
 exports[`Queries with the @cubejs-backend/postgres-driver querying custom granularities ECommerce: count by half_year + no dimension 1`] = `
 Array [
   Object {
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2019-07-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year": "2019-07-01T00:00:00.000",
-  },
-  Object {
-    "ECommerce.count": "17",
+    "ECommerce.count": "18",
     "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-01-01T00:00:00.000",
   },
@@ -23642,12 +23637,6 @@ Array [
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2019-10-01T00:00:00.000",
   },
   Object {
-    "ECommerce.city": "Philadelphia",
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2019-10-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2019-10-01T00:00:00.000",
-  },
-  Object {
     "ECommerce.city": "Arlington",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
@@ -23679,12 +23668,6 @@ Array [
   },
   Object {
     "ECommerce.city": "Detroit",
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
-  },
-  Object {
-    "ECommerce.city": "Lakewood",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
@@ -23726,6 +23709,12 @@ Array [
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
   },
   Object {
+    "ECommerce.city": "Philadelphia",
+    "ECommerce.count": "1",
+    "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
+  },
+  Object {
     "ECommerce.city": "Provo",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
@@ -23757,6 +23746,12 @@ Array [
   },
   Object {
     "ECommerce.city": "Lafayette",
+    "ECommerce.count": "1",
+    "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
+  },
+  Object {
+    "ECommerce.city": "Lakewood",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
@@ -23803,7 +23798,7 @@ Array [
 exports[`Queries with the @cubejs-backend/postgres-driver querying custom granularities ECommerce: count by half_year_by_1st_april + no dimension 1`] = `
 Array [
   Object {
-    "ECommerce.count": "6",
+    "ECommerce.count": "5",
     "ECommerce.customOrderDateNoPreAgg": "2019-10-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2019-10-01T00:00:00.000",
   },
@@ -23813,7 +23808,7 @@ Array [
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
   },
   Object {
-    "ECommerce.count": "19",
+    "ECommerce.count": "20",
     "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
   },

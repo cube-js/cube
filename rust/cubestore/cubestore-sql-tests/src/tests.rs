@@ -7570,6 +7570,13 @@ async fn date_bin(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
     )
     .await?;
     check_fn(
+        "1 month",
+        "2020-11-30T00:00:00Z",
+        "2019-12-31T00:00:00Z",
+        "2020-11-30T00:00:00Z",
+    )
+    .await?;
+    check_fn(
         "10 day",
         "2024-01-25T01:00:00Z",
         "2024-01-01T01:00:00Z",

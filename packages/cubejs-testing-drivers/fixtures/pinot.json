@@ -281,6 +281,7 @@
     "querying custom granularities ECommerce: count by fiscal_year_by_1st_april + no dimension",
     "querying custom granularities ECommerce: count by fiscal_year_by_15th_april + no dimension",
     "querying custom granularities ECommerce: count by monthly_from_15th + no dimension",
+    "querying custom granularities RetailCalendar: monthly_from_31st + day",
     "---- Time-shifted measure rolled up from a rollup: native planner, Postgres and BigQuery only ----",
     "querying RetailOrders: named prior month by category for one day (pre-aggregation in CubeStore)",
     "querying RetailOrders: named prior month by category over two months (pre-aggregation in CubeStore)",

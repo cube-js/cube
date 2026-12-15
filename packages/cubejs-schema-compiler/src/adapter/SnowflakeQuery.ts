@@ -54,10 +54,16 @@ export class SnowflakeQuery extends BaseQuery {
     const intervalFormatted = this.formatInterval(interval);
     const timeUnit = this.diffTimeUnitForInterval(interval);
     const beginOfTime = 'TIMESTAMP_FROM_PARTS(1970, 1, 1, 0, 0, 0)';
+    const originTs = this.dateTimeCast(`'${origin}'`);
+    // DATEDIFF counts unit boundaries crossed: one too many when the origin sits
+    // later within its unit than the source does.
+    const boundariesCrossed = `DATEDIFF(${timeUnit}, ${originTs}, ${source})`;
+    const wholeUnitsElapsed = `(${boundariesCrossed} -
+          IFF(DATEADD(${timeUnit}, ${boundariesCrossed}, ${originTs}) > ${source}, 1, 0))`;
 
     return `DATEADD(${timeUnit},
         FLOOR(
-          DATEDIFF(${timeUnit}, ${this.dateTimeCast(`'${origin}'`)}, ${source}) /
+          ${wholeUnitsElapsed} /
           DATEDIFF(${timeUnit}, ${beginOfTime}, (${beginOfTime} + interval '${intervalFormatted}'))
         ) * DATEDIFF(${timeUnit}, ${beginOfTime}, (${beginOfTime} + interval '${intervalFormatted}')),
         ${this.dateTimeCast(`'${origin}'`)})`;
