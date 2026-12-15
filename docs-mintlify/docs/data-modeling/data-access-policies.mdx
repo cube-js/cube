@@ -114,6 +114,10 @@ every region granted by every matching policy:
 - **Access is denied** (an empty result) when a queried member is granted by
   no matching policy. A query can also return no rows when its members' row
   filters don't overlap (see [Diagram and behavior](#diagram-and-behavior)).
+  With Tesseract and `CUBEJS_TESSERACT_JOIN_PATH_INSTANCES` on, access is also
+  denied when a query reads a cube whose policy filters rows or masks members
+  through a copy that a join path creates (see [joining a cube once per join
+  path][ref-join-path-instances]).
 
 #### Diagram and behavior
 
@@ -836,3 +840,4 @@ cube(`orders`, {
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-context-to-groups]: /reference/configuration/config#context_to_groups
+[ref-join-path-instances]: /reference/data-modeling/joins#joining-a-cube-once-per-join-path

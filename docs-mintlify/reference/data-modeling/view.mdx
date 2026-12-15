@@ -561,7 +561,8 @@ the join's [alias][ref-join-alias].
 
 To reach one cube by two paths from the same root, such as `orders.users` and
 `orders.products.users`, give the join on one path an alias and use it in that
-path, such as `orders.products.owner` (see [Limitations](#limitations)).
+path, such as `orders.products.owner`, or [join a cube once per join
+path][ref-join-path-instances] (see [Limitations](#limitations)).
 
 #### `prefix`
 
@@ -1413,9 +1414,9 @@ roles and groups can see which members and rows of the view.
 ## Limitations
 
 - A view can reach one cube by two join paths from the same root, such as
-  `orders.users` and `orders.products.users`, and the data model compiles. A
-  query that uses members from both paths reads the cube along one path only,
-  so its results are wrong. See [`join_path`](#join_path).
+  `orders.users` and `orders.products.users`, and the data model compiles. By
+  default, a query that uses members from both paths reads the cube along one
+  path only, so its results are wrong. See [`join_path`](#join_path).
 - A `time` [shared view dimension](#shared) doesn't carry over granularities
   defined with `sql`, such as those of a [calendar cube][ref-calendar-cubes]. A
   query by such a granularity, such as `month`, gets the default one, with no
@@ -1475,3 +1476,4 @@ roles and groups can see which members and rows of the view.
 [ref-matching-preaggs]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-ref-segments]: /reference/data-modeling/segments
 [ref-env-nested-folders]: /reference/configuration/environment-variables#cubejs_nested_folders_delimiter
+[ref-join-path-instances]: /reference/data-modeling/joins#joining-a-cube-once-per-join-path

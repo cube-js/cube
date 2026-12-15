@@ -399,7 +399,8 @@ different rows.
 - A `rollup` pre-aggregation of `a` that lists `b.name` also serves the copy of
   `b` on the path `a.b`, unless the query reads `b` itself too. A `rollup_join`
   or `rollup_lambda` serves only `b` itself.
-- Access policies don't reach these copies, so some queries on a cube whose
+- Member-level access is checked against the cube, but row filters and masks
+  don't reach these copies, so some queries on a cube whose
   [access policy][ref-access-policies] filters rows or masks members return an
   empty result, as when a policy denies access. That happens when the query
   reads such a cube through a view's join path of two or more cubes, or through
@@ -418,8 +419,9 @@ different rows.
 - [Pre-aggregations][ref-pre-aggregations] defined in a joined cube don't
   serve queries that reach it through an alias or, with
   [`CUBEJS_TESSERACT_JOIN_PATH_INSTANCES`][ref-env-join-path-instances] on,
-  through a join path. A
-  `rollup_join` can't reference a member through an alias.
+  through a [copy that a join path creates](#joining-a-cube-once-per-join-path),
+  such as a view's `join_path: orders.products`. A `rollup_join` can't
+  reference a member through an alias.
 
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-joins-guide]: /docs/data-modeling/joins
