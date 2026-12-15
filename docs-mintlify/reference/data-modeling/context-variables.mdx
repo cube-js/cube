@@ -890,8 +890,9 @@ cube(`orders`, {
 </CodeGroup>
 
 Don't use it in a `time` dimension. Cube already converts a `time` dimension to
-the query's time zone, in `timeDimensions` and in `dimensions` alike, so its
-value would be converted twice.
+the query's time zone, so its value would be converted twice. Cube converts a
+`time` dimension in `timeDimensions`, and also in `dimensions` unless
+[`CUBESQL_SQL_PUSH_DOWN`][ref-env-sql-push-down] is set to `false`.
 
 ## `QUERY_CONTEXT`
 
@@ -1114,6 +1115,7 @@ cube(`orders`, {
 [ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-query-context]: /reference/data-modeling/measures#conditions-on-the-query
 [ref-dap]: /docs/data-modeling/data-access-policies
+[ref-env-sql-push-down]: /reference/configuration/environment-variables#cubesql_sql_push_down
 [ref-context-compile]: /docs/data-modeling/access-control/context#using-compile_context
 [ref-recipe-incremental]: /recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
