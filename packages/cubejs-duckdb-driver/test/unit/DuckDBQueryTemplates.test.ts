@@ -1,4 +1,3 @@
-import { getEnv } from '@cubejs-backend/shared';
 import { prepareCompiler as originalPrepareCompiler } from '@cubejs-backend/schema-compiler';
 import { DuckDBDriver } from '../../src';
 import { DuckDBQuery } from '../../src/DuckDBQuery';
@@ -11,18 +10,15 @@ const prepareCompiler = (content: string) => originalPrepareCompiler({
 }, { adapter: 'postgres' });
 
 describe('DuckDBQuery SQL templates', () => {
-  const nativeSqlPlanner = getEnv('nativeSqlPlanner');
-  const itNative = nativeSqlPlanner ? it : it.skip;
-
   // DuckDB has no default LIKE escape character - the `default_escape` gate on
   // its `expressions.like`/`ilike` templates is the repo's own record of that.
   // The native planner escapes `%`, `_` and `\` in the filter value (BaseQuery's
   // `like_escape_char`), so the statement has to carry the clause that
   // interprets that escaping; without one a user searching for a literal `%`
   // matches nothing instead of the rows containing a percent sign.
-  it(
-    'escapes LIKE wildcards in filter values',
-    async () => {
+  it.each([['legacy', false], ['tesseract', true]])(
+    'escapes LIKE wildcards in filter values on the %s planner',
+    async (_name, useNativeSqlPlanner) => {
       const compilers = prepareCompiler(`
         cube('orders', {
           sql_table: 'orders',
@@ -52,6 +48,7 @@ describe('DuckDBQuery SQL templates', () => {
       const query = compilers.createQuery(DuckDBQuery, {
         measures: ['orders.count'],
         filters: [{ member: 'orders.status', operator: 'contains', values: ['%'] }],
+        useNativeSqlPlanner,
       });
 
       const [sql, params] = query.buildSqlAndParams();
@@ -61,7 +58,7 @@ describe('DuckDBQuery SQL templates', () => {
       // Only the native planner emits the clause: the legacy path relies on
       // DuckDB reading a bare backslash as the escape character, which is the
       // behaviour it has always had here.
-      if (nativeSqlPlanner) {
+      if (useNativeSqlPlanner) {
         // eslint-disable-next-line quotes -- double quotes keep the SQL readable
         expect(sql).toContain("ESCAPE '\\'");
       } else {
@@ -72,9 +69,8 @@ describe('DuckDBQuery SQL templates', () => {
 
   // A custom granularity bucket starts at the last origin-aligned step at or before
   // the row, so its label is never later than the rows it holds, rows before the origin
-  // included. Each origin sits later within its unit than some rows. The legacy planner
-  // still starts a month_from_31st bucket after some of its rows.
-  itNative.each([
+  // included. Each origin sits later within its unit than some rows.
+  it.each([
     ['month_from_31st', ['1999-11-30 00', '2026-01-31 00', '2026-02-28 00', '2026-02-28 00', '2026-02-28 00']],
     ['two_years', ['1998-05-01 00', '2024-05-01 00', '2024-05-01 00', '2024-05-01 00', '2024-05-01 00']],
     ['two_days', ['1999-12-14 12', '2026-01-30 12', '2026-02-27 12', '2026-03-03 12', '2026-03-19 12']],
@@ -117,6 +113,7 @@ describe('DuckDBQuery SQL templates', () => {
         timeDimensions: [{ dimension: 'orders.created_at', granularity }],
         order: [{ id: 'orders.id', desc: false }],
         timezone: 'UTC',
+        useNativeSqlPlanner: true,
       });
       const [sql, params] = query.buildSqlAndParams();
 

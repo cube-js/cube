@@ -75,7 +75,7 @@ describe('pre-aggregation references interpolating the cube', () => {
     },
   }`;
 
-  async function buildQuery(preAggregations: string) {
+  async function buildQuery(preAggregations: string, useNativeSqlPlanner: boolean) {
     const compilers = prepareJsCompiler(model(preAggregations));
     await compilers.compile();
 
@@ -88,30 +88,35 @@ describe('pre-aggregation references interpolating the cube', () => {
         dateRange: ['2020-01-01', '2020-03-31'],
       }],
       timezone: 'UTC',
+      useNativeSqlPlanner,
     });
   }
 
-  it('resolves an interpolated time dimension', async () => {
-    const query = await buildQuery(preAggregationsWithInterpolatedTimeDimension);
-    query.buildSqlAndParams();
+  for (const useNativeSqlPlanner of [false, true]) {
+    const planner = useNativeSqlPlanner ? 'tesseract' : 'legacy';
 
-    const descriptions: any = query.preAggregations?.preAggregationsDescription();
-    expect(descriptions.map((d: { preAggregationId: string }) => d.preAggregationId)).toEqual(['invoices.by_org_and_issued_date']);
-  });
+    it(`resolves an interpolated time dimension (${planner})`, async () => {
+      const query = await buildQuery(preAggregationsWithInterpolatedTimeDimension, useNativeSqlPlanner);
+      query.buildSqlAndParams();
 
-  it('resolves interpolated measure and dimension references', async () => {
-    const query = await buildQuery(preAggregationsWithInterpolatedMembers);
-    query.buildSqlAndParams();
+      const descriptions: any = query.preAggregations?.preAggregationsDescription();
+      expect(descriptions.map((d: { preAggregationId: string }) => d.preAggregationId)).toEqual(['invoices.by_org_and_issued_date']);
+    });
 
-    const descriptions: any = query.preAggregations?.preAggregationsDescription();
-    expect(descriptions.map((d: { preAggregationId: string }) => d.preAggregationId)).toEqual(['invoices.by_org_and_issued_date']);
-  });
+    it(`resolves interpolated measure and dimension references (${planner})`, async () => {
+      const query = await buildQuery(preAggregationsWithInterpolatedMembers, useNativeSqlPlanner);
+      query.buildSqlAndParams();
 
-  it('reports the member an interpolated reference names when it does not exist', async () => {
-    const query = await buildQuery(preAggregationWithGranularitySuffix);
+      const descriptions: any = query.preAggregations?.preAggregationsDescription();
+      expect(descriptions.map((d: { preAggregationId: string }) => d.preAggregationId)).toEqual(['invoices.by_org_and_issued_date']);
+    });
 
-    expect(() => query.buildSqlAndParams()).toThrow(
-      /'issued_date_day' not found for path 'invoices.issued_date_day'/
-    );
-  });
+    it(`reports the member an interpolated reference names when it does not exist (${planner})`, async () => {
+      const query = await buildQuery(preAggregationWithGranularitySuffix, useNativeSqlPlanner);
+
+      expect(() => query.buildSqlAndParams()).toThrow(
+        /'issued_date_day' not found for path 'invoices.issued_date_day'/
+      );
+    });
+  }
 });

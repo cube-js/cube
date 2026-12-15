@@ -59,17 +59,21 @@ cube(\`sales\`, {
 `,
   );
 
-  const buildSqlAndParams = (filters: any[], options: any = {}) => {
+  const buildSqlAndParams = (filters: any[], useNativeSqlPlanner: boolean, options: any = {}) => {
     const query = compilers.createQuery(DatabricksQuery, {
       measures: ['sales.count'],
       filters,
       timezone: 'UTC',
+      useNativeSqlPlanner,
       ...options,
     });
     return query.buildSqlAndParams();
   };
 
-  describe('filters', () => {
+  describe.each([
+    ['tesseract', true],
+    ['legacy', false],
+  ])('%s planner', (_name, useNativeSqlPlanner) => {
     beforeAll(() => compilers.compile());
 
     it.each([
@@ -80,6 +84,7 @@ cube(\`sales\`, {
     ])('casts both sides of a time dimension %s list', (operator, keyword) => {
       const [sql, params] = buildSqlAndParams(
         [{ member: 'sales.soldAt', operator, values: ISO_VALUES }],
+        useNativeSqlPlanner,
       );
 
       expect(sql).toContain(`try_cast(\`sales\`.sold_at AS TIMESTAMP) ${keyword} ${CAST_PARAMS}`);
@@ -90,6 +95,7 @@ cube(\`sales\`, {
     it.each(['sales.soldDay', 'sales.soldDayText'])('casts the column of a string-backed time dimension %s too', (member) => {
       const [sql] = buildSqlAndParams(
         [{ member, operator: 'in', values: ['2026-06-24', '2026-06-25'] }],
+        useNativeSqlPlanner,
       );
 
       expect(sql).toContain(`try_cast(\`sales\`.sold_day AS TIMESTAMP) IN ${CAST_PARAMS}`);
@@ -101,6 +107,7 @@ cube(\`sales\`, {
     ])('checks the cast column for null with %s', (operator, values, keyword) => {
       const [sql] = buildSqlAndParams(
         [{ member: 'sales.soldDay', operator, values }],
+        useNativeSqlPlanner,
       );
 
       expect(sql).toContain(`${keyword} ${CAST_PARAMS} OR try_cast(\`sales\`.sold_day AS TIMESTAMP) IS NULL`);
@@ -109,6 +116,7 @@ cube(\`sales\`, {
     it('adds no null check to a notIn list that contains null', () => {
       const [sql] = buildSqlAndParams(
         [{ member: 'sales.soldDay', operator: 'notIn', values: [...ISO_VALUES, null] }],
+        useNativeSqlPlanner,
       );
 
       expect(sql).toContain(`NOT IN ${CAST_PARAMS}`);
@@ -118,6 +126,7 @@ cube(\`sales\`, {
     it('leaves a single-value time dimension equals as is', () => {
       const [sql] = buildSqlAndParams(
         [{ member: 'sales.soldAt', operator: 'equals', values: [ISO_VALUES[0]] }],
+        useNativeSqlPlanner,
       );
 
       expect(sql).toContain('`sales`.sold_at = ?');
@@ -129,6 +138,7 @@ cube(\`sales\`, {
           { member: 'sales.category', operator: 'in', values: ['a', 'b'] },
           { member: 'sales.lastSale', operator: 'in', values: ISO_VALUES },
         ],
+        useNativeSqlPlanner,
       );
 
       expect(sql).toContain('`sales`.category IN (?, ?)');
@@ -139,6 +149,7 @@ cube(\`sales\`, {
     it('leaves a time dimension list as is in Cube Store pre-aggregation SQL', () => {
       const [sql] = buildSqlAndParams(
         [{ member: 'sales.soldAt', operator: 'in', values: ISO_VALUES }],
+        useNativeSqlPlanner,
         { measures: ['sales.rollupCount'], dimensions: ['sales.soldAt'], externalQueryClass: CubeStoreQuery },
       );
 

@@ -1,5 +1,4 @@
 /* eslint-disable no-restricted-syntax, quotes */
-import { getEnv } from '@cubejs-backend/shared';
 import { BigqueryQuery } from '../../src/adapter/BigqueryQuery';
 import { ClickHouseQuery } from '../../src/adapter/ClickHouseQuery';
 import { CubeStoreQuery } from '../../src/adapter/CubeStoreQuery';
@@ -42,12 +41,13 @@ describe('LIKE filter wildcard escaping', () => {
     });
   `);
 
-  const buildFilter = async (QueryClass: any, value = '%') => {
+  const buildFilter = async (QueryClass: any, useNativeSqlPlanner: boolean, value = '%') => {
     await compilers.compile();
 
     const query = compilers.createQuery(QueryClass, {
       dimensions: ['Names.id'],
       filters: [{ member: 'Names.name', operator: 'contains', values: [value] }],
+      useNativeSqlPlanner,
     });
 
     const [sql, params] = query.buildSqlAndParams();
@@ -76,9 +76,9 @@ describe('LIKE filter wildcard escaping', () => {
     ['Snowflake', SnowflakeQuery, "ESCAPE '\\\\'"],
   ];
 
-  describe('value escaping', () => {
+  describe.each([['legacy', false], ['tesseract', true]])('%s planner', (_name, native) => {
     it.each(BACKSLASH_BY_DEFAULT)('%s escapes the value and needs no clause', async (dialect, QueryClass) => {
-      const { sql, params } = await buildFilter(QueryClass);
+      const { sql, params } = await buildFilter(QueryClass, native);
 
       // MSSQL aside (covered below), every dialect escapes with a backslash.
       expect(params).toEqual(['\\%']);
@@ -86,9 +86,9 @@ describe('LIKE filter wildcard escaping', () => {
     });
 
     it.each(NEEDS_EXPLICIT_CLAUSE)('%s escapes the value and emits an explicit ESCAPE clause', async (dialect, QueryClass, clause) => {
-      const { sql, params } = await buildFilter(QueryClass);
+      const { sql, params } = await buildFilter(QueryClass, native);
 
-      if (dialect === 'MSSQL' && !getEnv('nativeSqlPlanner')) {
+      if (dialect === 'MSSQL' && !native) {
         // MSSQL's legacy path escapes by bracketing rather than by backslash, so
         // it carries no clause. Both forms are correct; pin each rather than
         // skipping, so this case still asserts something.
@@ -100,19 +100,19 @@ describe('LIKE filter wildcard escaping', () => {
     });
 
     it('escapes underscores and backslashes too, not just percent', async () => {
-      expect((await buildFilter(PostgresQuery, '_')).params).toEqual(['\\_']);
-      expect((await buildFilter(PostgresQuery, '\\')).params).toEqual(['\\\\']);
+      expect((await buildFilter(PostgresQuery, native, '_')).params).toEqual(['\\_']);
+      expect((await buildFilter(PostgresQuery, native, '\\')).params).toEqual(['\\\\']);
     });
 
     it('leaves values with no special characters untouched', async () => {
-      expect((await buildFilter(PostgresQuery, 'plain')).params).toEqual(['plain']);
+      expect((await buildFilter(PostgresQuery, native, 'plain')).params).toEqual(['plain']);
     });
   });
 
   // Cube Store before v1.6 fails any query that contains `||`, and a deployment can run an
   // older Cube Store than its Cube API. A Cube Store integration test can't catch a regression
   // here because current Cube Store accepts `||`, so this checks the generated SQL instead.
-  describe('Cube Store pattern', () => {
+  describe.each([['legacy', false], ['tesseract', true]])('Cube Store pattern on the %s planner', (_name, native) => {
     it.each([
       ['contains', "ILIKE CONCAT('%', ?, '%')"],
       ['notContains', "NOT ILIKE CONCAT('%', ?, '%')"],
@@ -124,6 +124,7 @@ describe('LIKE filter wildcard escaping', () => {
       const query = compilers.createQuery(CubeStoreQuery, {
         dimensions: ['Names.id'],
         filters: [{ member: 'Names.name', operator, values: ['abc'] }],
+        useNativeSqlPlanner: native,
       });
 
       const [sql] = query.buildSqlAndParams();
