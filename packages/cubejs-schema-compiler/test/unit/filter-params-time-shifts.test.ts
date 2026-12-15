@@ -1,4 +1,5 @@
 /* eslint-disable no-template-curly-in-string */
+import { getEnv } from '@cubejs-backend/shared';
 import { PostgresQuery } from '../../src/adapter/PostgresQuery';
 import { prepareJsCompiler, prepareYamlCompiler } from './PrepareCompiler';
 
@@ -79,7 +80,7 @@ const modelWith = (bindings: string) => [
   '});',
 ].join('\n');
 
-async function queryFor(bindings: string, useNativeSqlPlanner: boolean, options = {}) {
+async function queryFor(bindings: string, options = {}) {
   const compilers = prepareJsCompiler(modelWith(bindings));
   await compilers.compile();
 
@@ -91,7 +92,6 @@ async function queryFor(bindings: string, useNativeSqlPlanner: boolean, options 
       dateRange: ['2025-01-01', '2025-01-07'],
     }],
     timezone: 'UTC',
-    useNativeSqlPlanner,
     ...options,
   });
 }
@@ -101,9 +101,12 @@ const SHIFTED_BAND = /day_d >= \$\d+::timestamptz - interval '364 day'/g;
 // The reporting band, stated by the plain binding.
 const REPORTING_BAND = /day_d >= \$\d+::timestamptz AND day_d <= \$\d+::timestamptz/g;
 
+const nativeSqlPlanner = getEnv('nativeSqlPlanner');
+const itNative = nativeSqlPlanner ? it : it.skip;
+
 describe('FILTER_PARAMS addressing a time shift', () => {
-  it('binds the shift its stage applies, and the plain column nowhere else', async () => {
-    const query = await queryFor(group(PLAIN, SHIFTED), true);
+  itNative('binds the shift its stage applies, and the plain column nowhere else', async () => {
+    const query = await queryFor(group(PLAIN, SHIFTED));
     const [sql] = query.buildSqlAndParams();
 
     // One stage reads the reporting week, the other the same week of the
@@ -114,17 +117,17 @@ describe('FILTER_PARAMS addressing a time shift', () => {
 
   // The plain binding narrows to the reporting period, which is not where a
   // calendar-shifted stage reads, so it must not step in there.
-  it('leaves a shifted stage unrestricted when no binding addresses its shift', async () => {
-    const query = await queryFor(PLAIN, true);
+  itNative('leaves a shifted stage unrestricted when no binding addresses its shift', async () => {
+    const query = await queryFor(PLAIN);
     const [sql] = query.buildSqlAndParams();
 
     expect(sql.match(REPORTING_BAND)).toHaveLength(1);
     expect(sql).toContain('1 = 1');
   });
 
-  it('picks the binding by the shift it names rather than by its position', async () => {
-    const [straight] = (await queryFor(group(PLAIN, SHIFTED), true)).buildSqlAndParams();
-    const [reversed] = (await queryFor(group(SHIFTED, PLAIN), true)).buildSqlAndParams();
+  itNative('picks the binding by the shift it names rather than by its position', async () => {
+    const [straight] = (await queryFor(group(PLAIN, SHIFTED))).buildSqlAndParams();
+    const [reversed] = (await queryFor(group(SHIFTED, PLAIN))).buildSqlAndParams();
 
     expect(reversed).toEqual(straight);
   });
@@ -135,7 +138,7 @@ describe('FILTER_PARAMS addressing a time shift', () => {
   // planner still compiles and answers: the legacy planner is reached on every
   // request, to match and build pre-aggregations.
   it('compiles under the legacy planner, where a shift binding states nothing', async () => {
-    const query = await queryFor(group(PLAIN, SHIFTED), false);
+    const query = await queryFor(group(PLAIN, SHIFTED), { useNativeSqlPlanner: false });
     const [sql] = query.buildSqlAndParams();
 
     expect(sql.match(REPORTING_BAND)).toHaveLength(2);
@@ -143,7 +146,7 @@ describe('FILTER_PARAMS addressing a time shift', () => {
   });
 
   it('compiles under the legacy planner with only a shift binding', async () => {
-    const query = await queryFor(SHIFTED, false);
+    const query = await queryFor(SHIFTED, { useNativeSqlPlanner: false });
     const [sql] = query.buildSqlAndParams();
 
     expect(sql).not.toMatch(SHIFTED_BAND);
@@ -152,24 +155,19 @@ describe('FILTER_PARAMS addressing a time shift', () => {
 
   // Every string under `time_shifts` reads as a shift name, so leaving the name
   // off has to say so rather than fail somewhere inside the compiler.
-  describe.each([
-    ['legacy planner', false],
-    ['native planner', true],
-  ])('%s', (_name, useNativeSqlPlanner) => {
-    it.each([
-      ['coerced without a shift name', '${FILTER_PARAMS.fiscal_calendar.reportD.time_shifts}'],
-      ['given filter as the shift name', '${FILTER_PARAMS.fiscal_calendar.reportD.time_shifts.filter(\'day_d\')}'],
-    ])('reports time_shifts %s', async (_case, binding) => {
-      const query = await queryFor(binding, useNativeSqlPlanner);
+  it.each([
+    ['coerced without a shift name', '${FILTER_PARAMS.fiscal_calendar.reportD.time_shifts}'],
+    ['given filter as the shift name', '${FILTER_PARAMS.fiscal_calendar.reportD.time_shifts.filter(\'day_d\')}'],
+  ])('reports time_shifts %s', async (_case, binding) => {
+    const query = await queryFor(binding);
 
-      expect(() => query.buildSqlAndParams()).toThrow(/needs the name of a time shift/);
-    });
+    expect(() => query.buildSqlAndParams()).toThrow(/needs the name of a time shift/);
   });
 
   // A YAML model states the callback as a Python lambda, which is what the
   // documented form uses — and `from` is a keyword there, so the bounds cannot
   // even be named the way the JavaScript form names them.
-  it('binds the shift from a YAML model', async () => {
+  itNative('binds the shift from a YAML model', async () => {
     const model = `
 cubes:
   - name: fiscal_calendar
@@ -240,24 +238,19 @@ cubes:
 
   // A build query carries no user filters, so the group has nothing to state
   // and the scan stays open.
-  describe.each([
-    ['legacy planner', false],
-    ['native planner', true],
-  ])('%s', (_name, useNativeSqlPlanner) => {
-    it('builds a pre-aggregation over the model', async () => {
-      const query = await queryFor(group(PLAIN, SHIFTED), useNativeSqlPlanner, {
-        measures: ['sales.amount'],
-        timeDimensions: [{
-          dimension: 'sales.dayD',
-          granularity: 'day',
-          dateRange: ['2025-01-01', '2025-01-07'],
-        }],
-      });
-      const [description]: any = query.preAggregations?.preAggregationsDescription();
-      const [loadSql] = description.loadSql;
-
-      expect(loadSql).toContain('1 = 1');
-      expect(loadSql).not.toMatch(SHIFTED_BAND);
+  it('builds a pre-aggregation over the model', async () => {
+    const query = await queryFor(group(PLAIN, SHIFTED), {
+      measures: ['sales.amount'],
+      timeDimensions: [{
+        dimension: 'sales.dayD',
+        granularity: 'day',
+        dateRange: ['2025-01-01', '2025-01-07'],
+      }],
     });
+    const [description]: any = query.preAggregations?.preAggregationsDescription();
+    const [loadSql] = description.loadSql;
+
+    expect(loadSql).toContain('1 = 1');
+    expect(loadSql).not.toMatch(SHIFTED_BAND);
   });
 });

@@ -39,7 +39,7 @@ const model = [
   '});',
 ].join('\n');
 
-async function queryFor(QueryClass: typeof PostgresQuery | typeof BigqueryQuery, useNativeSqlPlanner: boolean, options = {}) {
+async function queryFor(QueryClass: typeof PostgresQuery | typeof BigqueryQuery, options = {}) {
   const compilers = prepareJsCompiler(model);
   await compilers.compile();
 
@@ -49,13 +49,12 @@ async function queryFor(QueryClass: typeof PostgresQuery | typeof BigqueryQuery,
     contextSymbols: {
       securityContext: { tenantId: 'acme' },
     },
-    useNativeSqlPlanner,
     ...options,
   });
 }
 
-function bigQueryFor(useNativeSqlPlanner: boolean, options = {}) {
-  return queryFor(BigqueryQuery, useNativeSqlPlanner, options);
+function bigQueryFor(options = {}) {
+  return queryFor(BigqueryQuery, options);
 }
 
 function placeholdersCount(sql: string) {
@@ -83,40 +82,35 @@ describe('positional params', () => {
     expect(reusingPositionalDialects).toEqual([]);
   });
 
-  describe.each([
-    ['legacy planner', false],
-    ['native planner', true],
-  ])('%s', (_name, useNativeSqlPlanner) => {
-    it('allocates a param per placeholder in a query', async () => {
-      const query = await bigQueryFor(useNativeSqlPlanner, { dimensions: ['orders.id'] });
-      const [sql, params] = query.buildSqlAndParams();
+  it('allocates a param per placeholder in a query', async () => {
+    const query = await bigQueryFor({ dimensions: ['orders.id'] });
+    const [sql, params] = query.buildSqlAndParams();
 
-      expect(placeholdersCount(sql)).toEqual(params.length);
-      expect(params).toEqual(['acme', 'acme']);
+    expect(placeholdersCount(sql)).toEqual(params.length);
+    expect(params).toEqual(['acme', 'acme']);
+  });
+
+  it('shares one param between placeholders when the placeholder carries its index', async () => {
+    const query = await queryFor(PostgresQuery, { dimensions: ['orders.id'] });
+    const [sql, params] = query.buildSqlAndParams();
+
+    // `$1` names the value it binds, so both occurrences can point at it.
+    expect((sql.match(/\$1\b/g) || []).length).toEqual(2);
+    expect(params).toEqual(['acme']);
+  });
+
+  it('allocates a param per placeholder in a pre-aggregation build query', async () => {
+    const query = await bigQueryFor({
+      timeDimensions: [{
+        dimension: 'orders.createdAt',
+        granularity: 'day',
+        dateRange: ['2024-01-01', '2024-01-31'],
+      }],
     });
+    const [description]: any = query.preAggregations?.preAggregationsDescription();
+    const [loadSql, params] = description.loadSql;
 
-    it('shares one param between placeholders when the placeholder carries its index', async () => {
-      const query = await queryFor(PostgresQuery, useNativeSqlPlanner, { dimensions: ['orders.id'] });
-      const [sql, params] = query.buildSqlAndParams();
-
-      // `$1` names the value it binds, so both occurrences can point at it.
-      expect((sql.match(/\$1\b/g) || []).length).toEqual(2);
-      expect(params).toEqual(['acme']);
-    });
-
-    it('allocates a param per placeholder in a pre-aggregation build query', async () => {
-      const query = await bigQueryFor(useNativeSqlPlanner, {
-        timeDimensions: [{
-          dimension: 'orders.createdAt',
-          granularity: 'day',
-          dateRange: ['2024-01-01', '2024-01-31'],
-        }],
-      });
-      const [description]: any = query.preAggregations?.preAggregationsDescription();
-      const [loadSql, params] = description.loadSql;
-
-      expect(placeholdersCount(loadSql)).toEqual(params.length);
-      expect(params).toEqual(['acme', 'acme', '__FROM_PARTITION_RANGE', '__TO_PARTITION_RANGE']);
-    });
+    expect(placeholdersCount(loadSql)).toEqual(params.length);
+    expect(params).toEqual(['acme', 'acme', '__FROM_PARTITION_RANGE', '__TO_PARTITION_RANGE']);
   });
 });

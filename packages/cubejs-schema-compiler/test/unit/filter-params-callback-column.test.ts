@@ -1,4 +1,5 @@
 /* eslint-disable no-template-curly-in-string */
+import { getEnv } from '@cubejs-backend/shared';
 import { PostgresQuery } from '../../src/adapter/PostgresQuery';
 import { prepareJsCompiler } from './PrepareCompiler';
 
@@ -59,7 +60,9 @@ const model = [
 // bound as params.
 const PUSHED_DOWN_PREDICATE = /"commission"\.reconciliation_date >= \$\d+ AND "commission"\.reconciliation_date < \$\d+/;
 
-async function queryFor(useNativeSqlPlanner: boolean, options = {}) {
+const itNative = getEnv('nativeSqlPlanner') ? it : it.skip;
+
+async function queryFor(options = {}) {
   const compilers = prepareJsCompiler(model);
   await compilers.compile();
 
@@ -77,48 +80,42 @@ async function queryFor(useNativeSqlPlanner: boolean, options = {}) {
       dateRange: ['2025-07-01', '2026-06-30'],
     }],
     timezone: 'UTC',
-    useNativeSqlPlanner,
     ...options,
   });
 }
 
 describe('FILTER_PARAMS callback column', () => {
-  describe.each([
-    ['legacy planner', false],
-    ['native planner', true],
-  ])('%s', (_name, useNativeSqlPlanner) => {
-    it('renders the callback of a measure filter against the cube table', async () => {
-      // `pricingDuration` is outside the pre-aggregation, so the query reads the
-      // cube itself and the measure filter is rendered.
-      const query = await queryFor(useNativeSqlPlanner, {
-        dimensions: ['commission.partner', 'commission.pricingDuration'],
-      });
-      const [sql] = query.buildSqlAndParams();
-
-      expect(sql).toMatch(PUSHED_DOWN_PREDICATE);
+  it('renders the callback of a measure filter against the cube table', async () => {
+    // `pricingDuration` is outside the pre-aggregation, so the query reads the
+    // cube itself and the measure filter is rendered.
+    const query = await queryFor({
+      dimensions: ['commission.partner', 'commission.pricingDuration'],
     });
+    const [sql] = query.buildSqlAndParams();
 
-    it('renders the callback of a measure filter in a pre-aggregation build query', async () => {
-      const query = await queryFor(useNativeSqlPlanner);
-      const [description]: any = query.preAggregations?.preAggregationsDescription();
-      const [loadSql] = description.loadSql;
+    expect(sql).toMatch(PUSHED_DOWN_PREDICATE);
+  });
 
-      expect(loadSql).toMatch(PUSHED_DOWN_PREDICATE);
+  it('renders the callback of a measure filter in a pre-aggregation build query', async () => {
+    const query = await queryFor();
+    const [description]: any = query.preAggregations?.preAggregationsDescription();
+    const [loadSql] = description.loadSql;
+
+    expect(loadSql).toMatch(PUSHED_DOWN_PREDICATE);
+  });
+
+  // The column applies what its filter supplies, so an operator carrying no
+  // values leaves nothing to apply.
+  it('applies nothing when the filter on the column carries no values', async () => {
+    const query = await queryFor({
+      dimensions: ['commission.partner', 'commission.pricingDuration'],
+      timeDimensions: [],
+      filters: [{ member: 'commission.reconciliationDate', operator: 'set' }],
     });
+    const [sql] = query.buildSqlAndParams();
 
-    // The column applies what its filter supplies, so an operator carrying no
-    // values leaves nothing to apply.
-    it('applies nothing when the filter on the column carries no values', async () => {
-      const query = await queryFor(useNativeSqlPlanner, {
-        dimensions: ['commission.partner', 'commission.pricingDuration'],
-        timeDimensions: [],
-        filters: [{ member: 'commission.reconciliationDate', operator: 'set' }],
-      });
-      const [sql] = query.buildSqlAndParams();
-
-      expect(sql).not.toMatch(PUSHED_DOWN_PREDICATE);
-      expect(sql).toContain('1 = 1');
-    });
+    expect(sql).not.toMatch(PUSHED_DOWN_PREDICATE);
+    expect(sql).toContain('1 = 1');
   });
 
   // A one-sided date operator carries one bound where this column takes both, so
@@ -129,8 +126,8 @@ describe('FILTER_PARAMS callback column', () => {
   // which for `beforeDate` lands the given value on the opposite side of the
   // range and leaves the measure empty for every row the query keeps — so this
   // is a divergence on purpose.
-  it('applies nothing for a filter carrying fewer values than the column takes', async () => {
-    const query = await queryFor(true, {
+  itNative('applies nothing for a filter carrying fewer values than the column takes', async () => {
+    const query = await queryFor({
       dimensions: ['commission.partner', 'commission.pricingDuration'],
       timeDimensions: [],
       filters: [{
@@ -197,7 +194,7 @@ describe('FILTER_PARAMS callback column', () => {
       '});',
     ].join('\n');
 
-    async function sqlFor(useNativeSqlPlanner: boolean, withFilter: boolean) {
+    async function sqlFor(withFilter: boolean) {
       const compilers = prepareJsCompiler(schema);
       await compilers.compile();
       const query = compilers.createQuery(PostgresQuery, {
@@ -206,27 +203,20 @@ describe('FILTER_PARAMS callback column', () => {
           ? [{ member: 'orders.createdAt', operator: 'inDateRange', values: ['2025-07-01', '2026-06-30'] }]
           : [],
         timezone: 'UTC',
-        useNativeSqlPlanner,
       });
 
       return query.buildSqlAndParams()[0];
     }
 
-    it.each([
-      ['legacy planner', false],
-      ['native planner', true],
-    ])('joins that cube for %s when the filter reaches the query', async (_planner, useNativeSqlPlanner) => {
-      const sql = await sqlFor(useNativeSqlPlanner, true);
+    it('joins that cube when the filter reaches the query', async () => {
+      const sql = await sqlFor(true);
 
       expect(sql).toMatch(/join\s+users/i);
       expect(sql).toContain('"users".city IS NOT NULL');
     });
 
-    it.each([
-      ['legacy planner', false],
-      ['native planner', true],
-    ])('leaves that cube out for %s when the filter does not', async (_planner, useNativeSqlPlanner) => {
-      const sql = await sqlFor(useNativeSqlPlanner, false);
+    it('leaves that cube out when the filter does not', async () => {
+      const sql = await sqlFor(false);
 
       expect(sql).not.toMatch(/join\s+users/i);
       expect(sql).toContain('1 = 1');
@@ -273,7 +263,6 @@ describe('member references in a cube\'s sql', () => {
         : [],
       timezone: 'UTC',
       contextSymbols: { securityContext: { tenantId: 'acme' } },
-      useNativeSqlPlanner: true,
     });
 
     return query.buildSqlAndParams()[0];
@@ -284,7 +273,7 @@ describe('member references in a cube\'s sql', () => {
   // Each spelling reaches the same place, so each has to be reported the same
   // way rather than resolved or left to render a qualifier for a table the query
   // does not read.
-  it.each([
+  itNative.each([
     ['a direct reference', 'SELECT * FROM commission WHERE ${CUBE.reconciliationDate} IS NOT NULL'],
     ['a string filter param column', 'SELECT * FROM commission WHERE ${FILTER_PARAMS.commission.reconciliationDate.filter(`${CUBE.reconciliationDate}`)}'],
     ['a filter param column callback', 'SELECT * FROM commission WHERE ${FILTER_PARAMS.commission.reconciliationDate.filter((from, to) => `${CUBE.reconciliationDate} >= ${from}`)}'],
@@ -295,7 +284,7 @@ describe('member references in a cube\'s sql', () => {
     await expect(sqlFor(cubeWith(cubeSql), true)).rejects.toThrow(REJECTED);
   });
 
-  it('keeps a filter param column that reads plain columns', async () => {
+  itNative('keeps a filter param column that reads plain columns', async () => {
     const schema = cubeWith('SELECT * FROM commission WHERE ${FILTER_PARAMS.commission.reconciliationDate.filter((from, to) => `reconciliation_date >= ${from} AND reconciliation_date < ${to}`)}');
 
     expect(await sqlFor(schema, false)).toContain('WHERE 1 = 1');
@@ -304,13 +293,13 @@ describe('member references in a cube\'s sql', () => {
 
   // A security context value needs no member in scope — it becomes a query
   // param — so the row-level-security shape keeps working.
-  it('keeps a security context value inside a filter param column', async () => {
+  itNative('keeps a security context value inside a filter param column', async () => {
     const schema = cubeWith('SELECT * FROM commission WHERE ${FILTER_PARAMS.commission.reconciliationDate.filter((from, to) => `reconciliation_date >= ${from} AND tenant = ${SECURITY_CONTEXT.tenantId.unsafeValue()}`)}');
 
     expect(await sqlFor(schema, true)).toContain('tenant = acme');
   });
 
-  it('keeps a reference to another cube\'s sql', async () => {
+  itNative('keeps a reference to another cube\'s sql', async () => {
     const base = [
       'cube(\'base\', {',
       '  sql: `SELECT * FROM raw`,',
@@ -394,14 +383,13 @@ describe('a column reached through something other than a selected member', () =
 
   const RANGE = { member: 'orders.createdAt', operator: 'inDateRange', values: ['2025-07-01', '2026-06-30'] };
 
-  async function sqlFor(query: any, useNativeSqlPlanner: boolean) {
+  async function sqlFor(query: any) {
     const compilers = prepareJsCompiler(schema);
     await compilers.compile();
 
     return compilers.createQuery(PostgresQuery, {
       ...query,
       timezone: 'UTC',
-      useNativeSqlPlanner,
     }).buildSqlAndParams()[0];
   }
 
@@ -413,23 +401,21 @@ describe('a column reached through something other than a selected member', () =
     // an OR group survives only when every member of it matches the query.
     ['a filter group under an or filter', { measures: ['orders.grouped'], filters: [{ or: [RANGE, { member: 'orders.status', operator: 'equals', values: ['x'] }] }] }],
   ])('joins the cube read through %s', async (_name, query) => {
-    for (const useNativeSqlPlanner of [false, true]) {
-      const sql = await sqlFor(query, useNativeSqlPlanner);
+    const sql = await sqlFor(query);
 
-      expect(sql).toContain('"users".city IS NOT NULL');
-      expect(sql).toMatch(/join\s+users/i);
-    }
+    expect(sql).toContain('"users".city IS NOT NULL');
+    expect(sql).toMatch(/join\s+users/i);
   });
 
   // The legacy planner cannot build this one at all: collecting its join hints
   // recurses until the stack runs out.
-  it('joins the cube read through a filter group under an and filter', async () => {
+  itNative('joins the cube read through a filter group under an and filter', async () => {
     const query = {
       measures: ['orders.grouped'],
       filters: [RANGE, { member: 'orders.status', operator: 'equals', values: ['x'] }],
     };
 
-    const sql = await sqlFor(query, true);
+    const sql = await sqlFor(query);
 
     expect(sql).toContain('"users".city IS NOT NULL');
     expect(sql).toMatch(/join\s+users/i);

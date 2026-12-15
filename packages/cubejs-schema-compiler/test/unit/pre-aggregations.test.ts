@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { FROM_PARTITION_RANGE, MAX_SOURCE_ROW_LIMIT } from '@cubejs-backend/shared';
+import { FROM_PARTITION_RANGE, getEnv, MAX_SOURCE_ROW_LIMIT } from '@cubejs-backend/shared';
 import { Compilers } from '../../src/compiler/PrepareCompiler';
 import { prepareJsCompiler, prepareYamlCompiler } from './PrepareCompiler';
 import { createECommerceSchema, createSchemaYaml } from './utils';
@@ -32,6 +32,9 @@ class OpenedPostgresQuery extends PostgresQuery {
 }
 
 describe('pre-aggregations', () => {
+  const nativeSqlPlanner = getEnv('nativeSqlPlanner');
+  const itNative = nativeSqlPlanner ? it : it.skip;
+
   it('rollupJoin scheduledRefresh', async () => {
     process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
     const compilers = prepareJsCompiler(
@@ -253,10 +256,7 @@ describe('pre-aggregations', () => {
   // The SQL API asks for output aliases through `memberToAlias`. A rollup table was built
   // by a query asking for none, so its columns keep their own names: the aliases apply
   // to the query's output only, never to the columns it reads from the rollup.
-  it.each([
-    ['tesseract', true],
-    ['legacy planner', false],
-  ])('rollup query with memberToAlias reads rollup columns by their own names (%s)', async (_, useNativeSqlPlanner) => {
+  it('rollup query with memberToAlias reads rollup columns by their own names', async () => {
     const compilers = prepareJsCompiler(
       `
         cube('Orders', {
@@ -299,7 +299,6 @@ describe('pre-aggregations', () => {
         'Orders.status': 'status',
         'Orders.count': 'cnt',
       },
-      useNativeSqlPlanner,
     });
 
     const [sql] = query.buildSqlAndParams();
@@ -1031,10 +1030,7 @@ describe('pre-aggregations', () => {
 
   // The SQL API pushes queries down to Cube Store as member expressions, which only
   // Tesseract reads from a rollup: the legacy planner must not report a match for them
-  it.each([
-    ['tesseract', true, true],
-    ['legacy planner', false, false],
-  ])('member expression query over an external rollup (%s)', async (_, useNativeSqlPlanner, external) => {
+  it('member expression query over an external rollup', async () => {
     const compilers = prepareYamlCompiler(
       createSchemaYaml({
         cubes: [
@@ -1082,10 +1078,9 @@ describe('pre-aggregations', () => {
       }],
       dimensions: ['orders.status'],
       externalQueryClass: PostgresQuery,
-      useNativeSqlPlanner,
     });
 
-    expect(query.externalPreAggregationQuery()).toBe(external);
+    expect(query.externalPreAggregationQuery()).toBe(nativeSqlPlanner);
   });
 
   // https://github.com/cube-js/cube/issues/12571
@@ -2093,29 +2088,23 @@ cubes:
       await compilers.compile();
     });
 
-    describe.each([
-      ['legacy planner', false],
-      ['native planner', true],
-    ])('%s', (_name, useNativeSqlPlanner) => {
-      it('plans a multi-cube query along its own join hints', async () => {
-        const query = compilers.createQuery(OpenedPostgresQuery, {
-          measures: ['base_orders.count', 'line_items.count'],
-          dimensions: ['users.state'],
-          joinHints: [
-            ['base_orders', 'users'],
-            ['base_orders', 'line_items'],
-          ],
-          timezone: 'UTC',
-          preAggregationsSchema: '',
-          useNativeSqlPlanner,
-        });
-
-        const [sql] = query.buildSqlAndParams();
-
-        expect(query.preAggregations.preAggregationMatch).toBeNull();
-        expect(sql).toMatch(/FROM\s+orders\s+AS/);
-        expect(sql).toMatch(/LEFT JOIN\s+line_items/);
+    it('plans a multi-cube query along its own join hints', async () => {
+      const query = compilers.createQuery(OpenedPostgresQuery, {
+        measures: ['base_orders.count', 'line_items.count'],
+        dimensions: ['users.state'],
+        joinHints: [
+          ['base_orders', 'users'],
+          ['base_orders', 'line_items'],
+        ],
+        timezone: 'UTC',
+        preAggregationsSchema: '',
       });
+
+      const [sql] = query.buildSqlAndParams();
+
+      expect(query.preAggregations.preAggregationMatch).toBeNull();
+      expect(sql).toMatch(/FROM\s+orders\s+AS/);
+      expect(sql).toMatch(/LEFT JOIN\s+line_items/);
     });
   });
 
@@ -2179,11 +2168,10 @@ cubes:
         dimensions: ['cube_w.dim_w', 'cube_x.dim_x', 'cube_y.dim_y', 'cube_z.dim_z'],
         timezone: 'UTC',
         preAggregationsSchema: '',
-        useNativeSqlPlanner: true,
       } as any);
     };
 
-    it('matches a four-cube chain when every leg rollup declares its own keys', async () => {
+    itNative('matches a four-cube chain when every leg rollup declares its own keys', async () => {
       const query = await chainQuery(chainSchema('dim_w, dim_x'));
 
       // A matched rollupJoin is described by its leg rollups, which are what get built; the
@@ -2196,7 +2184,7 @@ cubes:
       expect(query.buildSqlAndParams()[0]).toMatch(/"cube_w__dim_w" = "cube_x__dim_w"/);
     });
 
-    it('names the hop an interior rollup has no key for', async () => {
+    itNative('names the hop an interior rollup has no key for', async () => {
       const query = await chainQuery(chainSchema('dim_x'));
 
       // Without the hop, the member and the rollupJoin, the author has nothing to act on —
@@ -2249,14 +2237,13 @@ cubes:
       await compilers.compile();
     });
 
-    it('rejects the join instead of comparing differently truncated columns', async () => {
+    itNative('rejects the join instead of comparing differently truncated columns', async () => {
       const query = compilers.createQuery(PostgresQuery, {
         measures: ['td_facts.total_amount'],
         dimensions: ['td_dates.quarter_label'],
         timeDimensions: [{ dimension: 'td_facts.day', granularity: 'day' }],
         timezone: 'UTC',
         preAggregationsSchema: '',
-        useNativeSqlPlanner: true,
       } as any);
 
       for (const expected of [
@@ -2395,27 +2382,23 @@ cubes:
       await compilers.compile();
     });
 
-    const sqlFor = (useNativeSqlPlanner: boolean, query: Record<string, unknown>) => compilers.createQuery(PostgresQuery, { ...query, timezone: 'UTC', preAggregationsSchema: '', useNativeSqlPlanner } as any).buildSqlAndParams()[0];
+    const sqlFor = (query: Record<string, unknown>) => compilers.createQuery(PostgresQuery, { ...query, timezone: 'UTC', preAggregationsSchema: '' } as any).buildSqlAndParams()[0];
 
-    for (const useNativeSqlPlanner of [true, false]) {
-      const planner = useNativeSqlPlanner ? 'tesseract' : 'legacy';
-
-      it(`[${planner}] serves a rollup whose only hub member is a measure`, () => {
-        const sql = sqlFor(useNativeSqlPlanner, {
-          measures: ['hub.count', 'ledger.amount'],
-          dimensions: ['ledger.category_id', 'categories.name', 'entities.name'],
-        });
-        expect(sql).toMatch(/hub_income_by_category/);
+    it('serves a rollup whose only hub member is a measure', () => {
+      const sql = sqlFor({
+        measures: ['hub.count', 'ledger.amount'],
+        dimensions: ['ledger.category_id', 'categories.name', 'entities.name'],
       });
+      expect(sql).toMatch(/hub_income_by_category/);
+    });
 
-      it(`[${planner}] is not failed by a pre-aggregation whose members can't be joined`, () => {
-        const sql = sqlFor(useNativeSqlPlanner, { dimensions: ['hub.org_id'] });
-        expect(sql).toMatch(/hub_hub_rollup/);
-      });
-    }
+    it('is not failed by a pre-aggregation whose members can\'t be joined', () => {
+      const sql = sqlFor({ dimensions: ['hub.org_id'] });
+      expect(sql).toMatch(/hub_hub_rollup/);
+    });
 
-    it('[tesseract] reports a pre-aggregation that can\'t be joined when it is asked for by id', () => {
-      expect(() => sqlFor(true, {
+    itNative('reports a pre-aggregation that can\'t be joined when it is asked for by id', () => {
+      expect(() => sqlFor({
         measures: ['ledger.amount'],
         dimensions: ['ledger.category_id', 'categories.name', 'entities.name'],
         preAggregationId: 'hub.spoke_only_join',
@@ -2452,7 +2435,6 @@ cubes:
         timezone: 'UTC',
         preAggregationsSchema: '',
         externalQueryClass: PostgresQuery,
-        useNativeSqlPlanner: true,
       } as any);
       const matchOnlyRun = jest.spyOn(query, 'findPreAggregationForQueryRust');
 
@@ -2466,7 +2448,7 @@ cubes:
       };
     };
 
-    it('on a hit', () => {
+    itNative('on a hit', () => {
       const { sql, match, external, matchOnlyRuns } = buildThenMatch('visits.source');
 
       expect(sql).toContain('visits_by_source');
@@ -2475,7 +2457,7 @@ cubes:
       expect(matchOnlyRuns).toEqual(0);
     });
 
-    it('on a miss', () => {
+    itNative('on a miss', () => {
       const { sql, match, external, matchOnlyRuns } = buildThenMatch('visits.browser');
 
       expect(sql).not.toContain('visits_by_source');
@@ -2507,14 +2489,13 @@ cubes:
       await compilers.compile();
     });
 
-    const build = (useNativeSqlPlanner: boolean, dimension: string, disableExternalPreAggregations: boolean) => {
+    const build = (dimension: string, disableExternalPreAggregations: boolean) => {
       const query = compilers.createQuery(PostgresQuery, {
         measures: ['visits.count'],
         dimensions: [dimension],
         timezone: 'UTC',
         preAggregationsSchema: '',
         externalQueryClass: PostgresQuery,
-        useNativeSqlPlanner,
         disableExternalPreAggregations,
       } as any);
       const [sql] = query.buildSqlAndParams();
@@ -2525,31 +2506,27 @@ cubes:
       };
     };
 
-    for (const useNativeSqlPlanner of [true, false]) {
-      const planner = useNativeSqlPlanner ? 'tesseract' : 'legacy';
+    it('reads the source instead of a Cube Store pre-aggregation', () => {
+      const { sql, external, preAggregations } = build('visits.source', true);
 
-      it(`[${planner}] reads the source instead of a Cube Store pre-aggregation`, () => {
-        const { sql, external, preAggregations } = build(useNativeSqlPlanner, 'visits.source', true);
+      expect(sql).not.toContain('visits_by_source');
+      expect(external).toEqual(false);
+      expect(preAggregations).toEqual([]);
+    });
 
-        expect(sql).not.toContain('visits_by_source');
-        expect(external).toEqual(false);
-        expect(preAggregations).toEqual([]);
-      });
+    it('still reads a Cube Store pre-aggregation when allowed', () => {
+      const { sql, external } = build('visits.source', false);
 
-      it(`[${planner}] still reads a Cube Store pre-aggregation when allowed`, () => {
-        const { sql, external } = build(useNativeSqlPlanner, 'visits.source', false);
+      expect(sql).toContain('visits_by_source');
+      expect(external).toEqual(true);
+    });
 
-        expect(sql).toContain('visits_by_source');
-        expect(external).toEqual(true);
-      });
+    it('still reads a pre-aggregation in the data source', () => {
+      const { sql, external } = build('visits.browser', true);
 
-      it(`[${planner}] still reads a pre-aggregation in the data source`, () => {
-        const { sql, external } = build(useNativeSqlPlanner, 'visits.browser', true);
-
-        expect(sql).toContain('visits_by_browser');
-        expect(external).toEqual(false);
-      });
-    }
+      expect(sql).toContain('visits_by_browser');
+      expect(external).toEqual(false);
+    });
   });
 
   describe('rollupJoin leg read on its own by another part of the query', () => {
@@ -2632,7 +2609,6 @@ cubes:
         dimensions: ['SecondaryCube.location_id'],
         timezone: 'UTC',
         preAggregationsSchema: '',
-        useNativeSqlPlanner: true,
       } as any);
       const [sql] = query.buildSqlAndParams();
 
@@ -2648,12 +2624,12 @@ cubes:
       expect(loadedTables).toEqual(expect.arrayContaining(readTables));
     };
 
-    it('serves a measure of the base cube by a dimension of the joined cube', () => {
+    itNative('serves a measure of the base cube by a dimension of the joined cube', () => {
       expectEveryReadTableLoaded(['PrimaryCube.total_count']);
     });
 
     // The joined cube's measure reads SecondaryCube.main on its own, next to the rollupJoin.
-    it('loads a leg rollup for each usage that reads it', () => {
+    itNative('loads a leg rollup for each usage that reads it', () => {
       expectEveryReadTableLoaded(['PrimaryCube.total_count', 'SecondaryCube.total_contract_value']);
     });
 

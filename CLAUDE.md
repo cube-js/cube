@@ -103,6 +103,11 @@ yarn dev    # Start the Mintlify dev server
   method to `public` (`class TestFoo extends Foo { public bar() { return super.bar(); } }`)
   instead of casting the instance to `any`. Casts hide signature changes from the compiler;
   the subclass keeps the call type-checked. `private` members cannot be widened this way.
+- Don't run a test under both SQL planners from inside the test file (`describe.each` over
+  Tesseract and the legacy planner, or setting `CUBEJS_TESSERACT_SQL_PLANNER` in a hook). The
+  planner comes from the environment: CI runs the `integration` and `integration-smoke` jobs
+  once per planner, and a local run takes `CUBEJS_TESSERACT_SQL_PLANNER=false`. Where the
+  planners differ, branch on `getEnv('nativeSqlPlanner')`.
 
 ### Integration Tests
 - Driver-specific integration tests in `/packages/cubejs-testing-drivers`

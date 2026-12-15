@@ -1,3 +1,4 @@
+import { getEnv } from '@cubejs-backend/shared';
 import { PostgresQuery } from '../../src/adapter/PostgresQuery';
 import { prepareYamlCompiler } from './PrepareCompiler';
 
@@ -59,40 +60,35 @@ ${granularity}
     await expect(compile(sqlOverride('Week'))).resolves.toBeDefined();
   });
 
-  describe.each([
-    ['legacy planner', false],
-    ['native planner', true],
-  ])('%s', (_name, useNativeSqlPlanner) => {
-    const newQuery = (compilers: any, query: any) => compilers.createQuery(PostgresQuery, { ...query, timezone: 'UTC', useNativeSqlPlanner });
+  const newQuery = (compilers: any, query: any) => compilers.createQuery(PostgresQuery, { ...query, timezone: 'UTC' });
 
-    it('keeps queries that do not touch the calendar cube working', async () => {
-      const compilers = await compile(sqlOverride('week'));
-      const query = newQuery(compilers, { measures: ['sales.total_amount'] });
+  it('keeps queries that do not touch the calendar cube working', async () => {
+    const compilers = await compile(sqlOverride('week'));
+    const query = newQuery(compilers, { measures: ['sales.total_amount'] });
 
-      expect(() => query.preAggregations.canUseTransformedQuery()).not.toThrow();
-      expect(() => query.buildSqlAndParams()).not.toThrow();
+    expect(() => query.preAggregations.canUseTransformedQuery()).not.toThrow();
+    expect(() => query.buildSqlAndParams()).not.toThrow();
+  });
+
+  it('keeps queries using the overridden granularity working', async () => {
+    const compilers = await compile(sqlOverride('week'));
+    const query = newQuery(compilers, {
+      measures: ['sales.total_amount'],
+      timeDimensions: [{ dimension: 'fiscal_calendar.date', granularity: 'week' }],
     });
 
-    it('keeps queries using the overridden granularity working', async () => {
-      const compilers = await compile(sqlOverride('week'));
-      const query = newQuery(compilers, {
-        measures: ['sales.total_amount'],
-        timeDimensions: [{ dimension: 'fiscal_calendar.date', granularity: 'week' }],
-      });
+    expect(() => query.preAggregations.canUseTransformedQuery()).not.toThrow();
+    expect(() => query.buildSqlAndParams()).not.toThrow();
+  });
 
-      expect(() => query.preAggregations.canUseTransformedQuery()).not.toThrow();
-      expect(() => query.buildSqlAndParams()).not.toThrow();
-    });
-
-    it('keeps hierarchies of interval based granularities', async () => {
-      const compilers = await compile(`          - name: fortnight
+  it('keeps hierarchies of interval based granularities', async () => {
+    const compilers = await compile(`          - name: fortnight
             interval: 2 week
             origin: "2025-01-01"`);
-      const query = newQuery(compilers, { measures: ['sales.total_amount'] });
+    const query = newQuery(compilers, { measures: ['sales.total_amount'] });
 
-      expect(query.granularityHierarchies()['fiscal_calendar.date.fortnight'])
-        .toEqual(['fortnight', 'day', 'hour', 'minute', 'second']);
-    });
+    expect(query.granularityHierarchies()['fiscal_calendar.date.fortnight'])
+      .toEqual(['fortnight', 'day', 'hour', 'minute', 'second']);
   });
 
   describe('granularity without an interval reaching the query', () => {
@@ -127,13 +123,14 @@ ${granularity}
     });
   });
 
-  it('renders the calendar sql for the overridden granularity', async () => {
+  const itNative = getEnv('nativeSqlPlanner') ? it : it.skip;
+
+  itNative('renders the calendar sql for the overridden granularity', async () => {
     const compilers = await compile(sqlOverride('week'));
     const query = compilers.createQuery(PostgresQuery, {
       measures: ['sales.total_amount'],
       timeDimensions: [{ dimension: 'fiscal_calendar.date', granularity: 'week' }],
       timezone: 'UTC',
-      useNativeSqlPlanner: true,
     });
 
     expect(query.buildSqlAndParams()[0]).toContain('wk_start_dt');

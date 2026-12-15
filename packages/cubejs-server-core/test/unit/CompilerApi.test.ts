@@ -1068,34 +1068,32 @@ views:
 
     const builtDataSources = () => builds.mock.calls.map(([, , dataSource]) => dataSource);
 
-    describe.each([true, false])('useNativeSqlPlanner: %s', (useNativeSqlPlanner) => {
-      test.each([
-        ['member SQL that references another cube', {
-          measures: ['bq_orders.count'],
-          dimensions: ['bq_orders.customer_name'],
+    test.each([
+      ['member SQL that references another cube', {
+        measures: ['bq_orders.count'],
+        dimensions: ['bq_orders.customer_name'],
+      }],
+      ['a view', {
+        measures: ['bq_view.count'],
+        dimensions: ['bq_view.bq_customers_name'],
+      }],
+      ['a cube it only filters by', {
+        measures: ['bq_orders.count'],
+        filters: [{
+          or: [
+            { member: 'bq_customers.name', operator: 'equals', values: ['a'] },
+            { member: 'bq_orders.status', operator: 'set' },
+          ],
         }],
-        ['a view', {
-          measures: ['bq_view.count'],
-          dimensions: ['bq_view.bq_customers_name'],
-        }],
-        ['a cube it only filters by', {
-          measures: ['bq_orders.count'],
-          filters: [{
-            or: [
-              { member: 'bq_customers.name', operator: 'equals', values: ['a'] },
-              { member: 'bq_orders.status', operator: 'set' },
-            ],
-          }],
-        }],
-      ])('builds a query on %s once, in its data source\'s dialect from the plan', async (_, query) => {
-        const { sqlGenerator, sql, dataSource } = await generate({ ...query, useNativeSqlPlanner });
+      }],
+    ])('builds a query on %s once, in its data source\'s dialect from the plan', async (_, query) => {
+      const { sqlGenerator, sql, dataSource } = await generate(query);
 
-        expect(sqlGenerator.constructor.name).toEqual('BigqueryQuery');
-        expect(dataSource).toEqual('analytics');
-        expect(builtDataSources()).toEqual(['analytics']);
-        expect(builds.mock.calls[0][1].plan.dataSource).toEqual('analytics');
-        expect(sql).toEqual(await generateWithoutPlan({ ...query, useNativeSqlPlanner }, 'analytics'));
-      });
+      expect(sqlGenerator.constructor.name).toEqual('BigqueryQuery');
+      expect(dataSource).toEqual('analytics');
+      expect(builtDataSources()).toEqual(['analytics']);
+      expect(builds.mock.calls[0][1].plan.dataSource).toEqual('analytics');
+      expect(sql).toEqual(await generateWithoutPlan(query, 'analytics'));
     });
 
     test('looks up the dbType of the planned data source only', async () => {

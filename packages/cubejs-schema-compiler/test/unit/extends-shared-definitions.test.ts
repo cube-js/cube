@@ -92,11 +92,10 @@ describe('Multi-stage members of a cube that another cube extends', () => {
     return compilers;
   };
 
-  const buildSql = async (withChild: boolean, query: any, useNativeSqlPlanner: boolean) => {
+  const buildSql = async (withChild: boolean, query: any) => {
     const compilers = await compile(withChild);
     return compilers.createQuery(PostgresQuery, {
       timezone: 'UTC',
-      useNativeSqlPlanner,
       ...query,
     }).buildSqlAndParams();
   };
@@ -119,21 +118,18 @@ describe('Multi-stage members of a cube that another cube extends', () => {
       .toEqual(['child_fact.d']);
   });
 
-  describe.each([
-    ['native', true],
-    ['legacy', false],
-  ])('%s planner', (_name, useNativeSqlPlanner) => {
+  describe('planning', () => {
     // Planning the parent's member must not depend on the extending cube being
     // there at all, so the plan is compared against the same model without it.
     const expectSamePlanWithAndWithoutChild = async (query: any) => {
-      const [withoutChild] = await buildSql(false, query, useNativeSqlPlanner);
-      const [withChild] = await buildSql(true, query, useNativeSqlPlanner);
+      const [withoutChild] = await buildSql(false, query);
+      const [withChild] = await buildSql(true, query);
       expect(withChild).toEqual(withoutChild);
     };
 
     it('plans a multi-stage measure with an explicit grain', async () => {
       await expectSamePlanWithAndWithoutChild({ measures: ['base_fact.linked'] });
-      await expect(buildSql(true, { measures: ['child_fact.linked'] }, useNativeSqlPlanner)).resolves.toBeDefined();
+      await expect(buildSql(true, { measures: ['child_fact.linked'] })).resolves.toBeDefined();
     });
 
     it('plans a chained multi-stage measure reading a grain dimension', async () => {
@@ -156,7 +152,7 @@ describe('Multi-stage members of a cube that another cube extends', () => {
     });
 
     it('plans a plain measure of a cube that another cube extends', async () => {
-      await expect(buildSql(true, { measures: ['base_fact.v_sum'] }, useNativeSqlPlanner)).resolves.toBeDefined();
+      await expect(buildSql(true, { measures: ['base_fact.v_sum'] })).resolves.toBeDefined();
     });
   });
 });
