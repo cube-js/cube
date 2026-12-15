@@ -3,8 +3,8 @@ title: Access policies
 description: Declares group-scoped policies that combine member access, row filters, and masking rules directly in the data model.
 ---
 
-Access policies provide a holistic mechanism to manage [member-level](#member-level-access),
-[row-level](#row-level-access) security, and [data masking](#data-masking) for
+Access policies manage [member-level](#member-level-access) and
+[row-level](#row-level-access) security and [data masking](#data-masking) for
 different user groups. You can define access control rules in data model files,
 allowing for an organized and maintainable approach to security.
 
@@ -168,20 +168,10 @@ on _which_ members the query selects:
   only on `US` rows and `revenue` only on `EU` rows, and no record is in both.
   The result is empty rather than leaking US-only members onto EU rows.
 
-<Info>
-
-A policy without a `row_level` filter defaults to **all rows** (allow-all). So
-when every policy that grants the queried members is filter-less, there is no
-row restriction at all — the members are simply unioned and all rows are
-returned. Row filters only narrow the result when a granting policy defines them.
-
-</Info>
-
 ### Member-level access
 
 Member-level security rules in access policies are _combined together_
 with `public` parameters of cube and view members using the _AND_ semantics.
-Both will apply to the request.
 
 _When querying a view,_ member-level security rules defined in the view are _**not** combined together_
 with member-level security rules defined in relevant cubes.
@@ -199,7 +189,6 @@ columns in the table are public or not, the view will expose them anyway.
 
 Row-level filters in access policies are _combined together_ with filters defined
 using the `query_rewrite` configuration option.
-Both will apply to the request.
 
 _When querying a view,_ row-level filters defined in the view are _combined together_
 with row-level filters defined in relevant cubes. Both will apply to the request.
@@ -326,6 +315,12 @@ customize defaults with the `CUBEJS_ACCESS_POLICY_MASK_STRING`,
 `CUBEJS_ACCESS_POLICY_MASK_NUMBER`, `CUBEJS_ACCESS_POLICY_MASK_BOOLEAN`, and
 `CUBEJS_ACCESS_POLICY_MASK_TIME` environment variables.
 
+_When querying a view,_ data masking follows the same pattern as row-level
+security: masking rules from both the view and relevant cubes are applied.
+
+For more details on available parameters, check out the
+[`member_masking` reference][ref-ref-dap-masking].
+
 <Warning>
 
 SQL masks (`mask: { sql: "..." }`) on measures are not applied in ungrouped
@@ -451,12 +446,6 @@ filter's member (the dimension it filters on) to your query's dimensions so it
 becomes part of the `GROUP BY`.
 
 </Tip>
-
-_When querying a view,_ data masking follows the same pattern as row-level
-security: masking rules from both the view and relevant cubes are applied.
-
-For more details on available parameters, check out the
-[`member_masking` reference][ref-ref-dap-masking].
 
 ### Subquery dimensions
 
