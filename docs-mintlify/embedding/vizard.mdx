@@ -28,21 +28,45 @@ result on the **Preview** tab:
 - **Framework** and **Library:** the stack of the app, set by the
   visualization: React and Chart.js for a chart, React and Ant Design for a
   table.
-- **Use WebSockets:** the app gets the results over WebSockets instead of HTTP.
-  Turn on the [WebSocket transport][ref-websockets] in your deployment first.
-- **Use Subscription:** the app subscribes to the query and redraws the chart
-  or table when the results change. See [Real-time data fetch][ref-real-time]
-  for when that happens.
+
+Under them, you can have the app redraw the chart when the data changes (see
+[Keep the chart up to date](#keep-the-chart-up-to-date)).
 
 <Frame>
   <img src="https://lgo0ecceic.ucarecd.net/74269154-9d41-45d6-a905-5f43d8488c8d/-/format/auto/-/quality/smart/chart-prototyping-preview-tab.png" alt="Chart Prototyping dialog on the Preview tab with a bar chart and the Visualization, Framework and Library options, and the Use WebSockets and Use Subscription checkboxes" />
 </Frame>
 
+## Keep the chart up to date
+
+To have the app redraw the chart or table when the data changes, check
+**Use Subscription**. It doesn't need **Use WebSockets**: the app sends the
+query again over HTTP 5 seconds after each response, and redraws with each
+result. Pick the options before you download **Config**, which saves them to
+`.env.local`.
+
+A result changes only after Cube's cache picks up the new data. To make that
+happen within seconds, set the cube's refresh key as
+[Real-time data fetch][ref-real-time] shows.
+
+To cut the traffic, have the app use the
+[WebSocket transport][ref-websockets] too. First, turn on the WebSocket server
+of your deployment with [`CUBEJS_WEB_SOCKETS`][ref-env-web-sockets], and
+restart Cube:
+
+```bash
+CUBEJS_WEB_SOCKETS=true
+```
+
+Then check **Use WebSockets**. The app keeps one connection open at the API
+URL in `.env.local`, and Cube sends a new result only when it differs from the
+last one. With **Use WebSockets** alone, the app fetches the results once, over
+that connection.
+
 ## Browse the code
 
 On the **Code** tab, open any file of the app to read it or copy it into your
 own app. The settings are in `.env.local`: your deployment's API URL and an API
-token, the query, and the options you picked.
+token, the query and its pivot settings, and the options you picked.
 
 <Frame>
   <img src="https://lgo0ecceic.ucarecd.net/c1bcf3fb-8eba-4300-9a32-de029ddbdf37/-/format/auto/-/quality/smart/chart-prototyping-code-tab.png" alt="Chart Prototyping dialog on the Code tab with the app's file tree, App.tsx open in the editor, and the Source, Config and Docs buttons under the file tree" />
@@ -65,31 +89,36 @@ run it on your machine:
    npm run dev
    ```
 
-Open the URL that `npm run dev` prints to see the chart with live data from
-your deployment.
+Open the URL that `npm run dev` prints to see the chart with data from your
+deployment.
 
 ## Troubleshooting
 
-### The token in `.env.local` expires
+### The app's requests fail or ignore the security context
 
-The token in `.env.local` expires 24 hours after Cube started. Playground runs
-only when [`CUBEJS_DEV_MODE`][ref-dev-mode] is `true`. In that mode, the
-default [`check_auth`][ref-check-auth] still serves the app after the token
-expires. A custom `check_auth` that rejects expired tokens refuses the app's
-requests once the token expires.
+The API token in `.env.local` expires 24 hours after Cube started. With a
+custom [`check_auth`][ref-check-auth] that rejects expired tokens, the app's
+requests then fail. With the default `check_auth`, they keep working:
+Playground runs only in [development mode][ref-dev-mode], where Cube serves a
+request even when its token fails verification.
 
 To get a new token, restart Cube, reload Playground, and download **Config**
 again. Without a restart, **Config** gives you the same token.
 
-A token made from a security context you set in Playground is kept in your
-browser, so restarting Cube doesn't replace it. Once its `exp` passes, the
-default `check_auth` still serves the app, but without the security context. To
-get a new token, click **Edit Security Context**, change or remove `exp`, click
+A token made from a security context that you set with
+[**Edit Security Context**][ref-security-context] is kept in your browser, so
+restarting Cube doesn't replace it. Once its `exp` passes, the default
+`check_auth` still serves the app, but without the security context. To get a
+new token, click **Edit Security Context**, change or remove `exp`, click
 **Save**, and download **Config** again.
+
+{/* TODO: screenshot — Cube Core Security Context dialog with exp in the JSON payload and the Save button (one image: Core's Playground has no dark theme) */}
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-check-auth]: /reference/configuration/config#check_auth
 [ref-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[ref-env-web-sockets]: /reference/configuration/environment-variables#cubejs_web_sockets
 [ref-playground]: /docs/explore-analyze/playground
 [ref-real-time]: /recipes/core-data-api/real-time-data-fetch
+[ref-security-context]: /docs/explore-analyze/playground#switching-the-security-context
 [ref-websockets]: /reference/core-data-apis/rest-api#websocket-transport
