@@ -1,10 +1,7 @@
 CREATE EXTENSION IF NOT EXISTS hll;
 
 -- The test templates cast to STRING, which Postgres does not know.
-DO $$ BEGIN
-    CREATE DOMAIN string AS TEXT;
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
+CREATE DOMAIN string AS TEXT;
 
 DROP TABLE IF EXISTS measure_kinds_facts CASCADE;
 

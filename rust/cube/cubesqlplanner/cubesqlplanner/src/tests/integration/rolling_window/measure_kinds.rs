@@ -28,10 +28,8 @@ fn window_merge(sql: &str, measure: &str) -> String {
         .lines()
         .find(|line| line.contains(&input))
         .unwrap_or_else(|| panic!("no window stage reads {input}:\n{sql}"));
-    let start = line
-        .find(&format!("\"{cube}__created_at_day\", "))
-        .map(|i| i + cube.len() + "\"__created_at_day\", ".len())
-        .unwrap();
+    let key = format!("\"{cube}__created_at_day\", ");
+    let start = line.find(&key).map(|i| i + key.len()).unwrap();
     let end = line.rfind(&format!(" \"{alias}\"")).unwrap();
     line[start..end].replace(&input, "$")
 }
