@@ -161,9 +161,7 @@ These rules decide whether a rollup's time dimension serves a query:
   don't divide months. A granularity overridden with `sql`, as in a [calendar
   cube][ref-calendar-cubes], is served only by a rollup at exactly that
   granularity: a `day` rollup doesn't serve a fiscal `month` defined with
-  `sql`. A rollup at such a granularity serves no other granularity, and no
-  rollup serves a [rolling-window measure](#matching-rolling-window-measures)
-  by such a granularity. Any other
+  `sql`. A rollup at such a granularity serves no other granularity. Any other
   [custom granularity][ref-custom-granularity] is served when each of its periods,
   offset included, starts on a period boundary of the rollup: a `month` rollup
   serves a fiscal quarter of `3 months` with a `1 month` offset, and a `day`
@@ -516,8 +514,8 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 - **A rollup is never built.** It holds a rolling-window measure that it can't
   serve at its own granularity: its granularity doesn't divide the window unit
   or `to_date` period, it is a `week` rollup with a `1 week` window and
-  `offset: start`, or its granularity is defined with `sql`, which no rollup
-  serves a rolling-window measure by (see [Limitations](#limitations)).
+  `offset: start`, or its granularity is defined with `sql` (see
+  [Limitations](#limitations)).
 - **Non-additive measures.** `count_distinct` and `avg` need the query to group
   by every dimension of the rollup. [This recipe][ref-non-additive-recipe]
   shows how to make them additive.

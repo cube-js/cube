@@ -333,10 +333,11 @@ GROUP BY 1
 
 An override applies only to the dimension and the granularity it is defined on. It
 doesn't need `calendar: true`: a granularity with `sql` works on a time dimension of
-any cube. Only rolling-window measures need it on a calendar cube (see
-[Limitations](#limitations)). Here, `day` isn't overridden, so `fiscal_calendar.date` with the `day` granularity
+any cube. Here, `day` isn't overridden, so `fiscal_calendar.date` with the `day` granularity
 still uses `DATE_TRUNC`. The [custom calendar recipe][ref-recipe-custom-calendar]
-models a 4-5-4 retail calendar in full.
+models a 4-5-4 retail calendar in full. A rolling-window measure steps by these
+periods only when the granularity is defined on a calendar cube (see
+[Limitations](#limitations)).
 
 **A [pre-aggregation][ref-pre-aggregations] serves an overridden granularity only if
 it declares that granularity.** A rollup with `granularity: month` is built from

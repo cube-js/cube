@@ -178,6 +178,14 @@ cubes:
         time_dimension: retail_calendar.retail_date
         granularity: day
 
+      # The same at day, keyed on this cube's own date and its `sql` week.
+      - name: trailing_demand_by_demand_day
+        type: rollup
+        measures:
+          - gross_demand_trailing_two_weeks
+        time_dimension: demand_date
+        granularity: day
+
       # Rolled up by the calendar's own (non primary key) time dimension.
       - name: demand_by_item_hierarchies1
         type: rollup
