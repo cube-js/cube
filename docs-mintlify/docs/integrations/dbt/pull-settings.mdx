@@ -43,9 +43,9 @@ expand **dbt project (optional) → Pull options**. Change the options, then cli
 | **Path** | `/model/cubes/dbt` | The folder the cube files are written to. Each pull replaces the files directly in it, never in its subfolders. The default follows your data model folder, if you changed it. |
 | **Name prefix** | `dbt_` | Added to each cube's name and file name. |
 | **Title prefix** | `(dbt) ` | Added to each cube's title. |
-| **Model selector** | Empty | **Git source only.** A dbt selector, in `dbt ls --select` syntax, that limits which models are pulled, such as `tag:cube` or `marts.*`. Empty pulls all models. |
-| **Only pull marts** | Off | Pulls only the models whose path starts with **Marts folder**. |
-| **Marts folder** | `marts` | The path prefix that **Only pull marts** keeps. Shown when that option is on. |
+| **Model selector** | Empty | **Git source only.** A dbt selector, in `dbt ls --select` syntax, that limits which models are pulled, such as `tag:cube` or `marts.*`. Empty pulls all models. A [versioned model](/docs/integrations/dbt/generated-cubes#versioned-models) is pulled when the selector picks its latest version: by the model's name, such as `dim_customers`, or by the version, such as `dim_customers.v2`. Selecting only an older version, such as `dim_customers.v1`, pulls nothing for that model. |
+| **Only pull marts** | Off | Pulls only the models in **Marts folder**. |
+| **Marts folder** | `marts` | The folder that **Only pull marts** keeps, relative to your dbt models folder, such as `marts` or `marts/core`. It matches whole folder names: `marts` keeps `marts/` and `marts/core/`, not `marts_legacy/`. Shown when that option is on. |
 | **Add default count measures** | On | Adds a `count` measure to every cube, and a sum measure for numeric columns whose names suggest an amount (see [Measures](/docs/integrations/dbt/generated-cubes#measures)). |
 | **Import dbt semantic metrics** | Off | Turns supported dbt metrics into measures. See [Import dbt semantic metrics](#import-dbt-semantic-metrics). |
 | **Auto-detect primary keys from column names** | On | Marks a key column by its name when dbt declares no key. See [Primary keys](#primary-key-detection). |
@@ -186,6 +186,9 @@ cubes:
 The pull imports a metric only if Cube can reproduce it exactly:
 
 - It's a `simple` metric over one semantic model.
+- The semantic model's dbt model gets a cube. A model that's ephemeral, or an
+  older version of a [versioned
+  model](/docs/integrations/dbt/generated-cubes#versioned-models), doesn't.
 - Its aggregation is `sum`, `average`, `min`, `max` or `count_distinct` over one
   column of the model, or `count` with `expr: 1`. The column must be listed in
   the model's `columns:`.
@@ -202,6 +205,12 @@ If a metric that an earlier pull imported can no longer be imported, the pull
 stops before writing any files, so a measure that dashboards use doesn't
 disappear. Its error lists the metrics. Make them importable in dbt, or delete
 their measures from the generated files, then pull again.
+
+The exception is a metric whose semantic model's dbt model no longer gets a
+cube, because you made it ephemeral or made a newer version the latest. The pull
+drops that metric's measure and goes on, so check the views and dashboards that
+use it. To keep the measure, materialize the model as a table or view, or point
+the semantic model at the latest version.
 
 ## Cube visibility
 

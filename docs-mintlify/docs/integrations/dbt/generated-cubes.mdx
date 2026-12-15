@@ -9,10 +9,10 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-[dbt pull](/docs/integrations/dbt) turns each dbt model into one cube file. Use
-this page to check what a pull made of your project, to fix a cube that points
-at the wrong table, and to add your own semantics on top in a way the next pull
-doesn't undo.
+[dbt pull](/docs/integrations/dbt) turns your dbt models into cube files. Use this
+page to check what a pull made of your project, to fix a cube that points at the
+wrong table, and to add your own semantics on top in a way the next pull doesn't
+undo.
 
 ## What gets generated
 
@@ -30,10 +30,25 @@ packages, it writes one `.yml` file with one cube:
   in dbt's manifest, so it gets no dimension; document it in dbt to get one.
 - **Measures, primary key, joins and visibility,** described below.
 
-The pull skips models named `metricflow_time_spine`, and all sources, seeds and
-snapshots. Each file starts with a header that says it's generated, because the
-next pull overwrites it (see [Build on top of the generated
-cubes](#build-on-top-of-the-generated-cubes)).
+The pull skips models named `metricflow_time_spine`, ephemeral models, and all
+sources, seeds and snapshots. dbt inlines an
+[ephemeral](https://docs.getdbt.com/docs/build/materializations#ephemeral) model
+into the models that use it, so there's no table for a cube to read. Each file starts with a header that says it's
+generated, because the next pull overwrites it (see [Build on top of the
+generated cubes](#build-on-top-of-the-generated-cubes)).
+
+### Versioned models
+
+A [versioned model](https://docs.getdbt.com/docs/mesh/govern/model-versions)
+gets one cube, named after the model, such as `dbt_dim_customers`. Its
+`sql_table` is the latest version's relation, the one `ref('dim_customers')`
+resolves to. Older versions get no cube.
+
+When you make a newer version the latest in dbt, the next pull points the same
+cube at it. Cubes and views built on the cube keep working, as long as the new
+version has the columns they use. An imported dbt metric whose semantic model
+still uses the older version loses its measure (see [Import dbt semantic
+metrics](/docs/integrations/dbt/pull-settings#import-dbt-semantic-metrics)).
 
 ### Dimension types
 
@@ -152,14 +167,15 @@ Each pull makes the output folder match your current dbt project:
 
 - It overwrites the files of the models it pulls.
 - It deletes every other file directly in the output folder, including files you
-  added there yourself. The exception is a model outside a **Model selector** or
-  **Only pull marts** scope that's still in dbt: its file stays.
+  added there yourself. The exception is a model that a **Model selector** or
+  **Only pull marts** leaves out: its file stays while the model is in dbt and
+  isn't ephemeral. So the cube of a model you made ephemeral goes either way.
 - It never touches subfolders of the output folder or files elsewhere, which
   lets [several dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)
   pull into folders of their own.
 
 `cube dbt generate` writes files but deletes none, so remove the cubes of deleted
-models yourself. Changing **Path** leaves the files in the old folder; delete
+and ephemeral models yourself. Changing **Path** leaves the files in the old folder; delete
 them yourself too.
 Changing **Name prefix** renames every cube and its file, so the next pull
 deletes the old files and writes new ones. Update the cubes and views that
