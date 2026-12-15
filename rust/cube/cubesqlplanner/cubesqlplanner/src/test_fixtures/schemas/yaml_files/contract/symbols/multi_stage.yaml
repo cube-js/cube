@@ -98,7 +98,7 @@ cubes:
         sql: "{sum}"
         grain:
           include:
-            - other_col
+            - other_time
       - name: grain_over_legacy_keys
         type: sum
         multi_stage: true

@@ -98,7 +98,7 @@ const GRAINS: &[(&str, Grain)] = &[
     (
         "base.grain_include",
         Grain {
-            include: Some(OTHER_COL),
+            include: Some(&[r#"Dimension("base.other_time")"#]),
             ..INHERITS_GRAIN
         },
     ),

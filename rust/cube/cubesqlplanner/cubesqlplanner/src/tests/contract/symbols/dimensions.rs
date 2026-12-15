@@ -105,13 +105,7 @@ const CASES: &[(&str, CaseAnswers)] = &[
             ..OVER_SWITCH
         },
     ),
-    (
-        "base.case_switch_unknown_value",
-        CaseAnswers {
-            when_values: &["a"],
-            ..OVER_SWITCH
-        },
-    ),
+    ("base.case_switch_unknown_value", OVER_SWITCH),
     (
         "base.case_switch_one_value",
         CaseAnswers {
