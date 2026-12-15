@@ -1412,6 +1412,7 @@ Each custom granularity has a `name` and these parameters:
 | `interval` | Required, except for a granularity that [overrides a default one](#calendar-cubes) with `sql`. The length of each period, as `quantity unit [quantity unit ...]`, such as `15 minutes` or `1 year 6 months`. Units are `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` and `year`, or their plurals. |
 | `offset` | How far the periods are shifted from the start of each unit, in the format of `interval`. Quantities can be negative, as in `-1 day` or `1 month -10 days`. |
 | `origin` | A date that one of the periods starts on, as an ISO 8601 [date time string][link-date-time-string], such as `2024-01-02` or `2024-01-02T12:00:00.000Z`. |
+| `sql` | Overrides a default granularity: a SQL expression that returns the start of each date's period. Only for a granularity named after a default one; see [Overriding default granularities](#calendar-cubes). |
 | `title` | The name that tools show for the granularity. |
 
 Without `origin`, `interval` must be a single quantity and unit, one of these:
@@ -1499,7 +1500,7 @@ cube(`orders`, {
 
 A granularity with `sql` instead of `interval` overrides a default granularity:
 `sql` maps each date to the start of its period, read from a precomputed column.
-This works in any cube with Tesseract, the default SQL planner, and is most useful
+With Tesseract, the default SQL planner, this works in any cube. It is most useful
 in [calendar cubes][ref-calendar-cubes], for custom calendars such as fiscal
 calendars.
 
