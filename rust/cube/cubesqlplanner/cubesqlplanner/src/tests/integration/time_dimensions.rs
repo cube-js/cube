@@ -411,8 +411,10 @@ fn test_raw_time_dimension_converted_once() {
 
 async fn assert_same_rows_as_lowercase(ctx: &TestContext, query: &str, seed: &str, spelled: &str) {
     let lowercase = query.replace(spelled, &spelled.to_lowercase());
+    let alias = format!("created_at_{spelled}");
 
-    ctx.build_sql(query).unwrap();
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(sql.contains(&alias), "{alias} not in:\n{sql}");
 
     if let (Some(result), Some(expected)) = (
         ctx.try_execute_pg(query, seed).await,
@@ -423,7 +425,6 @@ async fn assert_same_rows_as_lowercase(ctx: &TestContext, query: &str, seed: &st
             table_rows(&expected),
             "{spelled}:\n{result}\nlowercase:\n{expected}"
         );
-        let alias = format!("created_at_{spelled}");
         assert!(result.contains(&alias), "{alias} not in:\n{result}");
     }
 }

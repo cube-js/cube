@@ -754,7 +754,11 @@ async fn test_count_by_retail_week_spelled_in_another_case() {
         )
     };
 
-    ctx.build_sql(&query("Week")).unwrap();
+    let sql = ctx.build_sql(&query("Week")).unwrap();
+    assert!(
+        sql.contains("retail_week_begin_date"),
+        "the calendar's week SQL must be used:\n{sql}"
+    );
 
     if let (Some(result), Some(expected)) = (
         ctx.try_execute_pg(&query("Week"), SEED).await,
