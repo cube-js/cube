@@ -71,15 +71,26 @@ impl SelectReadFilter {
                 .iter()
                 .map(|key| key.to_sql(templates, self.context.clone()))
                 .collect::<Result<Vec<_>, _>>()?;
-            let keys = if keys.len() == 1 {
-                keys[0].clone()
-            } else {
-                format!("({})", keys.join(", "))
-            };
+            let select = semi_join.select.to_sql(templates)?;
+            if let [key] = keys.as_slice() {
+                result.push(format!("{key} IN ({select})"));
+                continue;
+            }
+            // Not every dialect has a row-value `IN`, so a composite key is matched column by column.
+            let alias = templates.quote_identifier("semi_join_keys")?;
+            let matches = keys
+                .iter()
+                .zip(semi_join.select.projection_columns.iter())
+                .map(|(key, column)| {
+                    Ok(format!(
+                        "{alias}.{} = {key}",
+                        templates.quote_identifier(&column.alias)?
+                    ))
+                })
+                .collect::<Result<Vec<_>, CubeError>>()?;
             result.push(format!(
-                "{} IN ({})",
-                keys,
-                semi_join.select.to_sql(templates)?
+                "EXISTS (SELECT 1 FROM ({select}) {alias} WHERE {})",
+                matches.join(" AND ")
             ));
         }
         Ok(result)

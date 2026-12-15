@@ -176,6 +176,36 @@ cubes:
             row_level:
                 allow_all: true
 
+    - name: order_lines
+      sql: "SELECT * FROM ap_line_items"
+      joins:
+          - name: orders
+            relationship: many_to_one
+            sql: "{CUBE}.order_id = {orders.id}"
+      dimensions:
+          - name: order_id
+            type: number
+            sql: order_id
+            primary_key: true
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: order_region
+            type: string
+            sql: "{orders.region}"
+      measures:
+          - name: total_qty
+            type: sum
+            sql: qty
+      access_policy:
+          - group: eu
+            row_level:
+                filters:
+                    - member: order_region
+                      operator: equals
+                      values: ["eu"]
+
     - name: regional_orders
       sql: "SELECT * FROM ap_orders WHERE {FILTER_PARAMS_COLUMN:regional_orders.region:region}"
       dimensions:

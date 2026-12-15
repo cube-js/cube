@@ -224,6 +224,26 @@ async fn test_multiplied_measure_reads_a_primary_key_the_policy_does_not_grant()
     }
 }
 
+// Not every dialect has a row-value `IN`, so a composite key is matched by `EXISTS`.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_row_filter_on_another_cube_keeps_rows_by_a_composite_key() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - order_lines.total_qty
+        "},
+        &["eu"],
+    );
+
+    let sql = ctx.build_sql(&query).unwrap();
+    assert!(sql.contains("EXISTS"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 // `reduce_by` widens the rows the stage reads past the query's grain, never
 // past the rows the policies grant.
 #[tokio::test(flavor = "multi_thread")]
