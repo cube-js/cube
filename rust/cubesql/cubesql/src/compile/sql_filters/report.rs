@@ -26,7 +26,7 @@ use std::{
 
 /// Reduces a time member's values back to the form they were written in, from
 /// the planner's `2020-01-01T00:00:00.000Z`; by member, not operator.
-fn report_filter(
+pub(super) fn report_filter(
     mut filter: V1LoadRequestQueryFilterItem,
     ctx: &MetaContext,
 ) -> V1LoadRequestQueryFilterItem {
