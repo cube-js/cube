@@ -8017,8 +8017,8 @@ paths:
 
           - `403`: embedding isn't enabled for your account; the API key doesn't belong to an admin,
           is scoped to deployments that don't include `deploymentId`, or is limited to endpoints
-          that don't include this one; or `creatorMode` is `true` and Creator Mode isn't activated
-          for your account.
+          that don't include this one; `internalId` is passed with a key limited to specific
+          endpoints; or `creatorMode` is `true` and Creator Mode isn't activated for your account.
 
           - `404`: `branchName` isn't a branch of the deployment, no Cube user has the `internalId`
           username, or `publicDashboardId` names no dashboard.

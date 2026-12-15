@@ -26,6 +26,12 @@ request's `deploymentId` must be one of them. If it is [limited to specific
 endpoints][ref-api-keys-endpoint-scope], Generate Session must be one of them. Otherwise
 the request is rejected with `403 Forbidden`.
 
+A session for an existing Cube user (`internalId`) acts with all of that user's
+permissions, which a list of endpoints can't limit. So a key limited to specific
+endpoints can create only `externalId` sessions, even when Generate Session is in its
+scope. With `internalId`, it gets `403 Forbidden` and `An endpoint-scoped API key cannot
+use this endpoint`. Use a key with **All endpoints** instead.
+
 ## Create a session
 
 Call [Generate an embed session][ref-api-generate-session] from your server with the
