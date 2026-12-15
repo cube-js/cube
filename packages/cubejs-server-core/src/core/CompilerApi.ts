@@ -745,8 +745,26 @@ export class CompilerApi {
     // The sub-query of a `sub_query` dimension reads its members apart from the
     // query: the policies of the cubes it reads apply inside it.
     const subQueryFilters: { dimension: string; filter: any }[] = [];
+    // Filters of the policies read sub-query dimensions too, which the query may not
+    const policySubQueryAccesses = [...subQueryAccesses];
+    const policyFilterMembers = new Set<string>();
+    const addSubQueryAccessesOfFilters = async (filters: any[]) => {
+      for (const member of this.filterMemberNames(filters)) {
+        if (!policyFilterMembers.has(member)) {
+          policyFilterMembers.add(member);
+          for (const entry of await this.subQueryAccessesOfMember(member, context?.requestId, cubeEvaluator)) {
+            if (!policySubQueryAccesses.some(({ dimension }) => dimension === entry.dimension)) {
+              policySubQueryAccesses.push(entry);
+            }
+          }
+        }
+      }
+    };
+    await addSubQueryAccessesOfFilters(rlsConstraints.concat(Object.values(memberMaskFiltersMap)));
 
-    for (const { dimension, accesses } of subQueryAccesses) {
+    // The list grows while a filter of a sub-query reads further sub-query dimensions
+    for (let i = 0; i < policySubQueryAccesses.length; i++) {
+      const { dimension, accesses } = policySubQueryAccesses[i];
       const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers);
       if ('deniedCube' in subQuery) {
         return denyAccess(dimension.split('.')[0]);
@@ -756,6 +774,7 @@ export class CompilerApi {
       const filterKey = JSON.stringify(filter);
       if (filter && !subQueryFilters.some(f => f.dimension === dimension && JSON.stringify(f.filter) === filterKey)) {
         subQueryFilters.push({ dimension, filter });
+        await addSubQueryAccessesOfFilters([filter]);
       }
       // The sub-query aggregates the masked member, so the mask can't be
       // rendered per row: the dimension is masked as a whole
@@ -767,7 +786,7 @@ export class CompilerApi {
 
     // A sub-query computed inside another one isn't masked there, so the mask
     // is carried up to every dimension whose sub-query contains it
-    for (const { dimension, nested } of subQueryAccesses) {
+    for (const { dimension, nested } of policySubQueryAccesses) {
       if (nested.some(d => maskedMembersSet.has(d))) {
         maskedMembersSet.add(dimension);
         delete memberMaskFiltersMap[dimension];
@@ -777,10 +796,10 @@ export class CompilerApi {
     // they can't tell apart the cube instances a join alias reaches
     const restrictedSubQueryDimensions = new Set(
       subQueryFilters.map(({ dimension }) => dimension)
-        .concat(subQueryAccesses.map(({ dimension }) => dimension).filter(d => maskedMembersSet.has(d)))
+        .concat(policySubQueryAccesses.map(({ dimension }) => dimension).filter(d => maskedMembersSet.has(d)))
     );
     if (restrictedSubQueryDimensions.size > 0) {
-      const allAccesses = memberAccesses.concat(...subQueryAccesses.map(({ accesses }) => accesses));
+      const allAccesses = memberAccesses.concat(...policySubQueryAccesses.map(({ accesses }) => accesses));
 
       for (const { name } of allAccesses) {
         const resolved = cubeEvaluator.resolveMemberPath(name);
@@ -1155,6 +1174,38 @@ export class CompilerApi {
       ...(filter.and ? { and: rebaseAll(filter.and) } : {}),
       ...(filter.or ? { or: rebaseAll(filter.or) } : {}),
     };
+  }
+
+  protected filterMemberNames(filters: any[], acc: string[] = []): string[] {
+    for (const filter of filters) {
+      const group = filter?.and || filter?.or;
+      const member = this.filterMemberName(filter);
+      if (group) {
+        this.filterMemberNames(group, acc);
+      } else if (member && !acc.includes(member)) {
+        acc.push(member);
+      }
+    }
+    return acc;
+  }
+
+  /**
+   * The sub-query dimensions a single member reaches. Depends on the model only,
+   * so it is kept across requests whatever the filter values are.
+   */
+  protected async subQueryAccessesOfMember(member: string, requestId: string | undefined, cubeEvaluator: any) {
+    const path = cubeEvaluator.resolveMemberPath(member)?.targetPath || member;
+    const query = {
+      timezone: 'UTC',
+      measures: cubeEvaluator.isMeasure(path) ? [member] : [],
+      dimensions: cubeEvaluator.isDimension(path) ? [member] : [],
+      segments: cubeEvaluator.isSegment(path) ? [member] : [],
+      filters: [],
+    } as unknown as NormalizedQuery;
+
+    return this.getQueryMembers(
+      query, requestId, 'subQueryMemberAccesses', sqlGenerator => sqlGenerator.collectSubQueryMemberAccesses()
+    );
   }
 
   protected filterMemberName(filter: any): string | undefined {

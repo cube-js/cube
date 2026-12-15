@@ -99,6 +99,36 @@ cubes:
         type: number
         sub_query: true
 
+  - name: guarded_products
+    sql_table: products
+    joins:
+      - name: orders
+        sql: "{CUBE}.id = {orders.product_id}"
+        relationship: one_to_many
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+        public: true
+      - name: name
+        sql: name
+        type: string
+      - name: total_sales
+        sql: "{orders.total_amount}"
+        type: number
+        sub_query: true
+    access_policy:
+      - group: admin
+        row_level:
+          allow_all: true
+      - group: tenant_user
+        row_level:
+          filters:
+            - member: total_sales
+              operator: gt
+              values: ["100"]
+
   - name: shipments
     sql_table: shipments
     joins:
@@ -231,6 +261,16 @@ describe.each([true, false])('CompilerApi access policies inside sub-query dimen
 
     const { sql } = await compilerApi.getSql(query);
     expect(sql[0]).toMatch(/WHERE \(1 = 0\)/);
+  });
+
+  test('filters a sub-query dimension that only a row-level filter of a policy reads', async () => {
+    const { query, denied } = await applyRls({ dimensions: ['guarded_products.name'] });
+    expect(denied).toBe(false);
+    expect(query.filters).toEqual([{ member: 'guarded_products.total_sales', operator: 'gt', values: ['100'] }]);
+    expect((query as any).subQueryFilters).toEqual([{ dimension: 'guarded_products.total_sales', filter: tenantFilter }]);
+
+    const { sql } = await compilerApi.getSql(query);
+    expect(subQuerySql(sql[0], 'guarded_products_total_sales_subquery')).toMatch(/tenant_id\s*=\s*\$\d/);
   });
 
   test('leaves the sub-query unfiltered for a policy that allows all rows', async () => {
