@@ -30,6 +30,7 @@ import { disposedProxy, getEnv, memoizeByObject } from '@cubejs-backend/shared';
 import type { SchemaFileRepository, WatermarkScope } from '@cubejs-backend/shared';
 import { NormalizedQuery, MemberExpression } from '@cubejs-backend/api-gateway';
 import { DriverCapabilities } from '@cubejs-backend/base-driver';
+import type { SourceFallbackQuery } from '@cubejs-backend/query-orchestrator';
 import { DbTypeInternalFn, DialectClassFn, LoggerFn } from './types';
 import { getSharedCompilerCaches, SHARED_COMPILER_CACHES_MAX } from './SharedCompilerCaches';
 
@@ -79,19 +80,6 @@ export interface GetSqlOptions {
   // `canUseTransformedQuery` walks every multi-stage member, so only callers that
   // return it ask for it.
   includeTransformedQuery?: boolean;
-}
-
-/**
- * The query rendered without rollups, run instead when it reads outside the build range of a
- * rollup that sets `fallback_to_source_outside_build_range`
- */
-export interface SourceFallbackQuery {
-  sql: [string, string[]];
-  external: boolean;
-  preAggregations: any[];
-  cacheKeyQueries: any;
-  watermarks?: Record<string, any>;
-  watermarkScope?: WatermarkScope;
 }
 
 export interface SqlResult {

@@ -306,8 +306,13 @@ export class PreAggregationPartitionRangeLoader {
       const partitionRanges = await this.partitionRanges();
       // eslint-disable-next-line prefer-const
       let loadResultAndLoaders = await loadPreAggregationsByPartitionRanges(partitionRanges);
-      // A partition of the range the refresh worker hasn't built yet would read as no rows
-      if (this.fallsBackToSource() && loadResultAndLoaders.loadResults.length < partitionRanges.partitionRanges.length) {
+      // A partition of the query's date range the refresh worker hasn't built yet would read as no
+      // rows. A query without a date range reads whatever is built, as it does without the option.
+      if (
+        this.fallsBackToSource() &&
+        this.preAggregation.matchedTimeDimensionDateRange &&
+        loadResultAndLoaders.loadResults.length < partitionRanges.partitionRanges.length
+      ) {
         return SOURCE_FALLBACK_RESULT;
       }
       if (this.options.externalRefresh && loadResultAndLoaders.loadResults.length === 0) {
@@ -479,11 +484,18 @@ export class PreAggregationPartitionRangeLoader {
 
   /**
    * Whether the query's date range isn't fully within the build range, for a pre-aggregation
-   * that then falls back to the data source. A query without a date range reads whatever is built.
+   * that then falls back to the data source. A query without a date range reads whatever is built;
+   * one whose dates the compiler couldn't resolve to a range may read outside it.
    */
   public async outsideBuildRange(): Promise<boolean> {
+    if (!this.fallsBackToSource()) {
+      return false;
+    }
+    if (this.preAggregation.dateRangeUnresolved) {
+      return true;
+    }
     const dateRange = this.preAggregation.matchedTimeDimensionDateRange;
-    if (!this.fallsBackToSource() || !dateRange) {
+    if (!dateRange) {
       return false;
     }
     const [buildRangeStart, buildRangeEnd] = await this.loadBuildRange();
