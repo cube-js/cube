@@ -17,7 +17,8 @@ reference][ref-schema-ref-preaggs] lists every parameter.
 When no pre-aggregation [matches][ref-matching-preaggs] a query, Cube queries
 the data source. In rollup-only mode, Cube answers queries only from
 pre-aggregations and never queries the data source for them, except for the
-queries to rollups that fall back, described below. Use it to keep end
+queries that a rollup with `fallback_to_source_outside_build_range` sends to the
+data source, described below. Use it to keep end
 users' queries off your data warehouse, for example to suspend the warehouse
 between pre-aggregation builds.
 
@@ -49,8 +50,8 @@ set to `true`.
 
 A query to a rollup with
 [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
-still runs on the data source when it reads outside the build range, has a date
-range one of whose partitions isn't built yet, or limits the time dimension in a
+still runs on the data source when it reads outside the build range, needs a
+partition the refresh worker hasn't built yet, or limits the time dimension in a
 way Cube can't compare with the build range. Leave the option off if you suspend
 the warehouse.
 

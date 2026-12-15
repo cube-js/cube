@@ -339,7 +339,7 @@ export class PreAggregations {
     ));
   }
 
-  private descriptionsOfRollups(preAggregations: PreAggregationForQuery[]): FullPreAggregationDescription[] {
+  protected descriptionsOfRollups(preAggregations: PreAggregationForQuery[]): FullPreAggregationDescription[] {
     return preAggregations.map(preAggregation => {
       if (this.canPartitionsBeUsed(preAggregation)) {
         const { dimension, partitionDimension } = this.partitionDimension(preAggregation);

@@ -1518,7 +1518,7 @@ still apply. Cube also queries the data source when:
   the time dimension other than a top-level `inDateRange`, such as `beforeDate`
   or an `inDateRange` inside `or`.
 
-A query without a date range on the time dimension reads the pre-aggregation.
+A query that doesn't filter the time dimension at all reads the pre-aggregation.
 In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
 the data source.
 
@@ -1584,10 +1584,10 @@ Without `build_range_end`, the build range ends at the latest value of the time
 dimension, and without `build_range_start` it starts at the earliest one, so most
 queries that reach the present or the start of the data fall back.
 
-Relative date ranges such as `this month` end at the end of the period, and
-queries that end later today pass a build range that ends at `NOW()`, so both
-fall back. End the build range at least as far ahead as the periods your queries
-use, as the example does for `this month`.
+Relative date ranges end at the end of their period: `today` at the end of the
+day and `this month` at the end of the month. So with a build range that ends at
+`NOW()` or `CURRENT_DATE`, both fall back. End the build range at least as far
+ahead as the periods your queries use, as the example does for `this month`.
 
 ### `union_with_source_data`
 
