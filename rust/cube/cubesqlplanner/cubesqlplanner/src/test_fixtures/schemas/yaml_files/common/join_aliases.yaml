@@ -51,6 +51,11 @@ cubes:
         time_shift:
           - interval: 1 year
             type: prior
+      - name: count_retail_month_to_date
+        type: count
+        rolling_window:
+          type: to_date
+          granularity: retail_month
 
   - name: invoices
     sql_table: invoices
@@ -184,6 +189,10 @@ cubes:
         type: time
         sql: "{CUBE}.date_val"
         primary_key: true
+        granularities:
+          - name: retail_month
+            interval: 1 month
+            sql: "date_trunc('month', {CUBE}.date_val)"
         time_shift:
           - interval: 1 year
             type: prior

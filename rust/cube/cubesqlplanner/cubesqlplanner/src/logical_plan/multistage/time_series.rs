@@ -23,6 +23,10 @@ pub struct MultiStageTimeSeries {
     /// `None` when every window on this series bounds itself by interval math.
     #[builder(default)]
     calendar_source: Option<Rc<Query>>,
+    /// The series time dimension on the calendar cube itself: the column of
+    /// `calendar_source` the series points are read from.
+    #[builder(default)]
+    calendar_time_dimension: Option<Rc<MemberSymbol>>,
     /// The time dimension at each granularity `calendar_source` projects a
     /// period for.
     #[builder(default)]
@@ -48,6 +52,10 @@ impl MultiStageTimeSeries {
 
     pub fn calendar_source(&self) -> &Option<Rc<Query>> {
         &self.calendar_source
+    }
+
+    pub fn calendar_time_dimension(&self) -> &Option<Rc<MemberSymbol>> {
+        &self.calendar_time_dimension
     }
 
     pub fn period_dimensions(&self) -> &Vec<Rc<MemberSymbol>> {
@@ -78,6 +86,15 @@ impl PrettyPrint for MultiStageTimeSeries {
                         .map(|d| d.full_name())
                         .collect::<Vec<_>>()
                         .join(", ")
+                ),
+                &state,
+            );
+        }
+        if let Some(calendar_time_dimension) = self.calendar_time_dimension() {
+            result.println(
+                &format!(
+                    "calendar_time_dimension: {}",
+                    calendar_time_dimension.full_name()
                 ),
                 &state,
             );
@@ -121,6 +138,7 @@ impl LogicalNode for MultiStageTimeSeries {
                 date_range: self.date_range.clone(),
                 get_date_range_multistage_ref: self.get_date_range_multistage_ref.clone(),
                 calendar_source: Some(source.into_logical_node()?),
+                calendar_time_dimension: self.calendar_time_dimension.clone(),
                 period_dimensions: self.period_dimensions.clone(),
             }))
         } else {
@@ -151,6 +169,7 @@ impl LogicalNode for MultiStageTimeSeries {
                 .as_ref()
                 .map(|input| input.forwarded(forwards)),
             calendar_source: self.calendar_source.clone(),
+            calendar_time_dimension: self.calendar_time_dimension.clone(),
             period_dimensions: self.period_dimensions.clone(),
         }))
     }

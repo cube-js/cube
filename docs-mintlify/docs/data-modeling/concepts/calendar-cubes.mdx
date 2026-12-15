@@ -351,8 +351,7 @@ models a 4-5-4 retail calendar in full.
 [Rolling windows][ref-rolling-window] of type `to_date` follow the overrides, too. By
 `fiscal_calendar.date`, a measure with a `to_date` window over `month` accumulates
 from the first day of the fiscal month. See `count_month_to_date` in the [custom
-calendar recipe][ref-recipe-to-date]. Queries through a join alias or a view have a
-[limitation][ref-recipe-limitations] on periods without facts.
+calendar recipe][ref-recipe-to-date].
 
 ### Pre-aggregations for overridden granularities
 
@@ -535,7 +534,6 @@ references a name the calendar doesn't define fails with `Time shift with name
 [ref-recipe-calendar-table]: /recipes/data-modeling/custom-calendar#calendar-table
 [ref-recipe-to-date]: /recipes/data-modeling/custom-calendar#fact-cube
 [ref-recipe-pre-aggregations]: /recipes/data-modeling/custom-calendar#pre-aggregations
-[ref-recipe-limitations]: /recipes/data-modeling/custom-calendar#limitations
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-pre-agg-time-dimensions]: /reference/data-modeling/pre-aggregations#time_dimensions
