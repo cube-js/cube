@@ -1516,19 +1516,21 @@ also queries the data source when:
   the time dimension other than a top-level `inDateRange`, such as `beforeDate`
   or an `inDateRange` inside `or`.
 
+In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
+the data source.
+
 A query that doesn't filter the time dimension at all reads the pre-aggregation,
 so it returns only the rows inside the build range. To get every row, give the
 query a date range.
-In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
-the data source.
 
 The pre-aggregation needs a
 [`partition_granularity`][self-partitiongranularity]. The option has no effect
 when the rollup serves a query through a [`rollup_join`](#rollup_join) or a
-[`rollup_lambda`][self-rolluplambda]. In a lambda,
-[`union_with_source_data`](#union_with_source_data) adds rows after the build
-range from the data source. To serve rows before it, leave `build_range_start`
-unset on the lambda's first rollup.
+[`rollup_lambda`][self-rolluplambda]. In a `rollup_lambda`,
+[`union_with_source_data`](#union_with_source_data) reads the rows after the last
+rollup's build range from the data source. To serve older rows too, leave
+`build_range_start` unset on the lambda's first rollup, so that its build range
+starts at the earliest data.
 
 <CodeGroup>
 
