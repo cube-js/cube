@@ -80,28 +80,11 @@ describe('Refresh groups', () => {
     ['orders.etl', 'parent first', 'orders.etl'],
     ['orders.etl', 'child first', 'orders.etl'],
   ])('puts the pre-aggregations of a cube that extends a cube in group %s in the group it names, defined %s', async (refreshGroup, order, extendedGroup) => {
-    const parent = `
-  - name: orders
-    sql_table: orders
-    refresh_group: ${refreshGroup}
-    refresh_groups:
-      - name: etl
-        watermark:
-          sql: SELECT MAX(loaded_at) FROM etl_runs
-    measures:
-      - name: count
-        type: count
-    dimensions:
-      - name: created_at
-        sql: created_at
-        type: time
-    pre_aggregations:
-      - name: daily
-        measures:
-          - count
-        time_dimension: created_at
-        granularity: day
-`;
+    // The shared model, with the group on the cube instead of its pre-aggregation
+    const parent = ordersYaml('etl')
+      .replace('cubes:\n', '')
+      .replace('\n        refresh_group: etl', '')
+      .replace('    refresh_groups:', `    refresh_group: ${refreshGroup}\n    refresh_groups:`);
     const child = `
   - name: orders_eu
     extends: orders
