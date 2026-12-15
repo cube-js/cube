@@ -223,14 +223,16 @@ export class QueryOrchestrator {
    *
    * @throw Error
    */
-  public async streamQuery(query: QueryBody): Promise<stream.Transform> {
+  public async streamQuery(streamedQuery: QueryBody): Promise<stream.Transform> {
     const {
       preAggregationsTablesToTempTables,
       values,
-    } = await this.preAggregations.loadAllPreAggregationsIfNeeded(query);
+      queryBody: query,
+      sourceFallback,
+    } = await this.loadPreAggregationsOrFallBack(streamedQuery);
     // A streamed query reads no Cube Store pre-aggregation, so without a rollup in the
     // data source it would query the source itself
-    if (this.rollupOnlyMode && preAggregationsTablesToTempTables.length === 0) {
+    if (this.rollupOnlyMode && !sourceFallback && preAggregationsTablesToTempTables.length === 0) {
       throw new Error(
         'No pre-aggregation stored in the data source serves this streamed query, a streamed ' +
         'query can\'t read Cube Store pre-aggregations, and rollup only mode doesn\'t allow ' +
@@ -254,11 +256,10 @@ export class QueryOrchestrator {
    *
    * @throw ContinueWaitError
    */
-  public async fetchQuery(queryBody: QueryBody): Promise<any> {
-    const {
-      preAggregationsTablesToTempTables,
-      values,
-    } = await this.preAggregations.loadAllPreAggregationsIfNeeded(queryBody);
+  public async fetchQuery(requestedQueryBody: QueryBody): Promise<any> {
+    const loaded = await this.loadPreAggregationsOrFallBack(requestedQueryBody);
+    const { preAggregationsTablesToTempTables, values, sourceFallback } = loaded;
+    let { queryBody } = loaded;
 
     // The body as the caller built it, with the WATERMARKS params this run replaces
     const placeholderBody = values && hasWatermarkParams(queryBody.values) ? { ...queryBody } : null;
@@ -278,7 +279,8 @@ export class QueryOrchestrator {
       R.fromPairs(preAggregationsTablesToTempTables),
     );
 
-    if (this.rollupOnlyMode && Object.keys(usedPreAggregations).length === 0) {
+    // The rollup the query would read opts in to the data source outside its build range
+    if (this.rollupOnlyMode && !sourceFallback && Object.keys(usedPreAggregations).length === 0) {
       throw new Error(
         'No pre-aggregation table has been built for this query yet. ' +
         'Please check your refresh worker configuration if it persists.'
@@ -333,6 +335,43 @@ export class QueryOrchestrator {
       external: queryBody.external,
       usedPreAggregations,
       lastRefreshTime: lastRefreshTimestamp && new Date(lastRefreshTimestamp),
+    };
+  }
+
+  /**
+   * Loads the query's pre-aggregations or, when it reads outside the build range of a rollup that
+   * sets `fallback_to_source_outside_build_range`, those of its version without rollups, which
+   * then runs instead.
+   */
+  protected async loadPreAggregationsOrFallBack(queryBody: QueryBody) {
+    const loaded = await this.preAggregations.loadAllPreAggregationsIfNeeded(queryBody);
+    if (!loaded.sourceFallback || !queryBody.sourceFallbackQuery) {
+      return { ...loaded, queryBody, sourceFallback: false };
+    }
+
+    const { sql: [query, values], ...sourceFallbackQuery } = queryBody.sourceFallbackQuery;
+    const sourceQueryBody: QueryBody = {
+      ...queryBody,
+      query,
+      values,
+      external: sourceFallbackQuery.external,
+      preAggregations: sourceFallbackQuery.preAggregations,
+      cacheKeyQueries: sourceFallbackQuery.cacheKeyQueries,
+      watermarks: sourceFallbackQuery.watermarks,
+      watermarkScope: sourceFallbackQuery.watermarkScope,
+      lambdaQueries: undefined,
+      sourceFallbackQuery: undefined,
+    };
+    this.logger('Pre-aggregation falls back to source', {
+      requestId: queryBody.requestId,
+      preAggregationIds: (queryBody.preAggregations || [])
+        .filter(p => p.fallbackToSourceOutsideBuildRange)
+        .map(p => p.preAggregationId),
+    });
+    return {
+      ...await this.preAggregations.loadAllPreAggregationsIfNeeded(sourceQueryBody),
+      queryBody: sourceQueryBody,
+      sourceFallback: true,
     };
   }
 

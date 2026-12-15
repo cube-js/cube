@@ -34,6 +34,17 @@ import type { WatermarkValues } from './Watermarks';
 
 const DEFAULT_TS_FORMAT = 'YYYY-MM-DDTHH:mm:ss.SSS';
 
+/**
+ * Reads no table: the query runs its version without rollups on the data source instead
+ */
+export const SOURCE_FALLBACK_RESULT: LoadPreAggregationResult = {
+  targetTableName: '',
+  refreshKeyValues: [],
+  lastUpdatedAt: 0,
+  buildRangeEnd: undefined,
+  fallsBackToSource: true,
+};
+
 interface ResolvedQueryDateRange {
   local: QueryDateRange;
   utc: QueryDateRange;
@@ -53,6 +64,10 @@ export interface PreAggsPartitionRangeLoaderOpts {
   dryRun?: boolean;
   buildsJobTarget?: boolean;
   compilerCacheFn?: <T>(subKey: string[], cacheFn: () => T) => T;
+  /**
+   * The query has a version without rollups to run instead, see `fallsBackToSource()`
+   */
+  sourceFallback?: boolean;
   /**
    * Renders WATERMARKS in the queries the loader runs itself. Its descriptions keep the param, so a
    * build replaces it with the watermark its group key versions the table with.
@@ -288,8 +303,13 @@ export class PreAggregationPartitionRangeLoader {
         return { loadResults: resolveResults.filter(res => res !== null), partitionLoaders };
       };
 
+      const partitionRanges = await this.partitionRanges();
       // eslint-disable-next-line prefer-const
-      let loadResultAndLoaders = await loadPreAggregationsByPartitionRanges(await this.partitionRanges());
+      let loadResultAndLoaders = await loadPreAggregationsByPartitionRanges(partitionRanges);
+      // A partition of the range the refresh worker hasn't built yet would read as no rows
+      if (this.fallsBackToSource() && loadResultAndLoaders.loadResults.length < partitionRanges.partitionRanges.length) {
+        return SOURCE_FALLBACK_RESULT;
+      }
       if (this.options.externalRefresh && loadResultAndLoaders.loadResults.length === 0) {
         loadResultAndLoaders = await loadPreAggregationsByPartitionRanges(await this.partitionRanges(true));
         // In case there are no partitions ready at matched time dimension intersection then no data can be retrieved.
@@ -441,6 +461,34 @@ export class PreAggregationPartitionRangeLoader {
     }
     // buildRangeEnd comes back from the DB and may carry a `Z` suffix.
     return reformatInIsoLocal(matchedRangeEnd) <= reformatInIsoLocal(buildRangeEnd);
+  }
+
+  /**
+   * Whether a query reading outside the build range runs on the data source instead: set by the
+   * pre-aggregation, and only for a query that has the version without rollups to run. A rollup
+   * lambda already reads what its last rollup lacks from the data source.
+   */
+  protected fallsBackToSource(): boolean {
+    return Boolean(
+      this.options.sourceFallback &&
+      this.preAggregation.fallbackToSourceOutsideBuildRange &&
+      this.preAggregation.partitionGranularity &&
+      !this.preAggregation.rollupLambdaId
+    );
+  }
+
+  /**
+   * Whether the query's date range isn't fully within the build range, for a pre-aggregation
+   * that then falls back to the data source. A query without a date range reads whatever is built.
+   */
+  public async outsideBuildRange(): Promise<boolean> {
+    const dateRange = this.preAggregation.matchedTimeDimensionDateRange;
+    if (!this.fallsBackToSource() || !dateRange) {
+      return false;
+    }
+    const [buildRangeStart, buildRangeEnd] = await this.loadBuildRange();
+    return reformatInIsoLocal(dateRange[0]) < reformatInIsoLocal(buildRangeStart) ||
+      reformatInIsoLocal(dateRange[1]) > reformatInIsoLocal(buildRangeEnd);
   }
 
   /**

@@ -86,6 +86,8 @@ pub struct MockBaseQueryOptions {
     #[builder(default = false)]
     disable_external_pre_aggregations: bool,
     #[builder(default)]
+    disable_rollup_pre_aggregations: Option<bool>,
+    #[builder(default)]
     pre_aggregation_id: Option<String>,
     #[builder(default)]
     convert_tz_for_raw_time_dimension: Option<bool>,
@@ -124,6 +126,7 @@ impl_static_data!(
     max_multi_stage_stages,
     max_member_resolution_depth,
     disable_external_pre_aggregations,
+    disable_rollup_pre_aggregations,
     pre_aggregation_id,
     convert_tz_for_raw_time_dimension,
     masked_members,

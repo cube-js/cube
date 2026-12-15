@@ -176,6 +176,8 @@ export type BaseQueryOptions = {
   /** Schema of the tables of external pre-aggregations; unset means `preAggregationsSchema` */
   cubeStorePreAggregationsSchema?: string;
   disableExternalPreAggregations?: boolean;
+  /** No rollup serves the query: what a rollup falls back to outside its build range */
+  disableRollupPreAggregations?: boolean;
   useOriginalSqlPreAggregationsInPreAggregation?: boolean;
   historyQueries?: any[];
   cubeLatticeCache?: any;
@@ -513,6 +515,7 @@ export class BaseQuery {
       externalClassName: this.options.externalQueryClass?.name,
       preAggregationQuery: this.options.preAggregationQuery,
       disableExternalPreAggregations: this.options.disableExternalPreAggregations,
+      disableRollupPreAggregations: this.options.disableRollupPreAggregations,
       useOriginalSqlPreAggregationsInPreAggregation: this.options.useOriginalSqlPreAggregationsInPreAggregation,
       cubeLatticeCache: this.options.cubeLatticeCache, // TODO too heavy for key
       historyQueries: this.options.historyQueries, // TODO too heavy for key
@@ -1275,6 +1278,7 @@ export class BaseQuery {
       maxMultiStageStages: this.options.maxMultiStageStages ?? getEnv('maxMultiStageStages'),
       maxMemberResolutionDepth: this.options.maxMemberResolutionDepth ?? getEnv('maxMemberResolutionDepth'),
       disableExternalPreAggregations: !!this.options.disableExternalPreAggregations,
+      disableRollupPreAggregations: !!this.options.disableRollupPreAggregations,
       convertTzForRawTimeDimension: !!this.options.convertTzForRawTimeDimension,
       maskedMembers: this.options.maskedMembers,
       subQueryFilters: this.options.subQueryFilters,
@@ -1346,6 +1350,7 @@ export class BaseQuery {
       maxMultiStageStages: this.options.maxMultiStageStages ?? getEnv('maxMultiStageStages'),
       maxMemberResolutionDepth: this.options.maxMemberResolutionDepth ?? getEnv('maxMemberResolutionDepth'),
       disableExternalPreAggregations: !!this.options.disableExternalPreAggregations,
+      disableRollupPreAggregations: !!this.options.disableRollupPreAggregations,
       // A mask the pre-aggregation can't render rules it out, so the match
       // must see the same masked members as the SQL build.
       maskedMembers: this.options.maskedMembers,
@@ -4909,6 +4914,7 @@ export class BaseQuery {
       timezone: this.timezone,
       preAggregationQuery: this.options.preAggregationQuery,
       useOriginalSqlPreAggregationsInPreAggregation: this.options.useOriginalSqlPreAggregationsInPreAggregation,
+      disableRollupPreAggregations: this.options.disableRollupPreAggregations,
       // The caller's object, not a copy: a recording one keeps its cache key apart
       contextSymbols: this.options.contextSymbols || this.contextSymbols,
       preAggregationsSchema: this.preAggregationsSchemaOption,

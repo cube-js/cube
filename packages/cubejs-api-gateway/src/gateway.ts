@@ -2290,9 +2290,10 @@ class ApiGateway {
             { preAggregationsOnly: true },
           );
           // A lambda rollup unioned with source data loads fresh rows with the filters of
-          // one cube query, which the pushed-down SQL does not have in general
+          // one cube query, which the pushed-down SQL does not have in general. Neither can
+          // it run one cube query on the source when it reads outside a rollup's build range.
           return Boolean(sqlQuery.external) &&
-            !(sqlQuery.preAggregations || []).some((p: any) => p.unionWithSourceData);
+            !(sqlQuery.preAggregations || []).some((p: any) => p.unionWithSourceData || p.fallbackToSourceOutsideBuildRange);
         }));
         return results.every(Boolean);
       }));
@@ -2942,6 +2943,8 @@ class ApiGateway {
           requestId: context.requestId,
           context,
           ...sqlQueries[0],
+          // The version of one cube query without rollups, not of the SQL built over it
+          sourceFallbackQuery: undefined,
           // TODO Can we just pass through data? Ensure hidden members can't be queried
           aliasNameToMember: null,
           ...(external ? { external: true } : {}),

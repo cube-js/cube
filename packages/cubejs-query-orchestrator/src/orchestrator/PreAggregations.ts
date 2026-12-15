@@ -12,7 +12,7 @@ import { DriverFactory, DriverFactoryByDataSource } from './DriverFactory';
 import { QueryQueue } from './QueryQueue';
 import type { QueryQueueOptions } from './QueryQueue';
 import { CacheAndQueryDriverType } from './QueryOrchestrator';
-import { PreAggregationPartitionRangeLoader } from './PreAggregationPartitionRangeLoader';
+import { PreAggregationPartitionRangeLoader, SOURCE_FALLBACK_RESULT } from './PreAggregationPartitionRangeLoader';
 import { PreAggregationLoader } from './PreAggregationLoader';
 import { PreAggregationLoadCache } from './PreAggregationLoadCache';
 import {
@@ -196,6 +196,8 @@ export type LoadPreAggregationResult = {
   refreshKeyValues: unknown[];
   lastUpdatedAt: number;
   buildRangeEnd: string;
+  /** Nothing was loaded: the query runs its version without rollups on the data source */
+  fallsBackToSource?: boolean;
   /**
    * Identity of the pre-aggregation this table belongs to, stamped by
    * `loadAllPreAggregationsIfNeeded` from the query's pre-aggregation
@@ -388,6 +390,8 @@ export type PreAggregationDescription = {
   timestampPrecision: number;
   expandedPartition: boolean;
   unionWithSourceData: boolean;
+  /** A query whose date range isn't fully within the build range runs on the data source instead */
+  fallbackToSourceOutsideBuildRange?: boolean;
   buildRangeStart?: string;
   buildRangeEnd?: string;
   updateWindowSeconds?: number;
@@ -1390,6 +1394,8 @@ export class PreAggregations {
   ): Promise<{
     preAggregationsTablesToTempTables: PreAggTableToTempTable[],
     values: null | string[],
+    /** The query reads outside the build range of a rollup that then runs it on the data source */
+    sourceFallback?: boolean,
   }> {
     const preAggregations = queryBody.preAggregations || [];
 
@@ -1429,6 +1435,10 @@ export class PreAggregations {
 
     const preAggregationsTablesToTempTablesPromise =
       preAggregations.map((p: PreAggregationDescription, i) => async (preAggregationsTablesToTempTables: PreAggregationTableToTempTable[]) => {
+        // The query runs on the data source, so the rest isn't loaded
+        if (preAggregationsTablesToTempTables.some(([, result]) => result.fallsBackToSource)) {
+          return preAggregationsTablesToTempTables;
+        }
         const loadCache = getLoadCacheByDataSource(p.dataSource, p.preAggregationsSchema);
 
         // Builds, and pre-aggregations a later one is built from, never read snapshot tables.
@@ -1477,12 +1487,20 @@ export class PreAggregations {
             metadata: queryBody.metadata,
             orphanedTimeout: queryBody.orphanedTimeout,
             lambdaQuery: (queryBody.lambdaQueries ?? {})[p.preAggregationId],
-            externalRefresh: this.externalRefresh
+            externalRefresh: this.externalRefresh,
+            sourceFallback: Boolean(queryBody.sourceFallbackQuery),
           },
         );
 
         const preAggregationPromise = async () => {
+          // Checked before loading, so that no partition is built for a query the data source serves
+          if (await loader.outsideBuildRange()) {
+            return [p.tableName, SOURCE_FALLBACK_RESULT] as PreAggregationTableToTempTable;
+          }
           const loadResult = snapshotResult || await loader.loadPreAggregations();
+          if (loadResult.fallsBackToSource) {
+            return [p.tableName, loadResult] as PreAggregationTableToTempTable;
+          }
           const usedPreAggregation = {
             ...loadResult,
             preAggregationId: p.preAggregationId,
@@ -1520,6 +1538,9 @@ export class PreAggregations {
       }).reduce((promise, fn) => promise.then(fn), Promise.resolve<PreAggregationTableToTempTable[]>([]));
 
     const preAggregationsTablesToTempTables = await preAggregationsTablesToTempTablesPromise;
+    if (preAggregationsTablesToTempTables.some(([, result]) => result.fallsBackToSource)) {
+      return { preAggregationsTablesToTempTables: [], values: null, sourceFallback: true };
+    }
 
     const values = queryParamsReplacement || queryBody.values;
     // `watermarks` can list groups the SQL doesn't read: the SQL API merges them across a statement's scans
