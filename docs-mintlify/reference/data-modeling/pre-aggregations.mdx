@@ -1505,11 +1505,9 @@ correct answer for any date range matters more than latency, for example when a
 dashboard compares this quarter with the same quarter two years ago, before the
 build range starts. Defaults to `false`.
 
-When the query's date range on the [`time_dimension`][self-timedimension]
-reaches before `build_range_start` or after `build_range_end`, Cube runs the
-whole query on the data source without any rollup.
-Only the [`original_sql`](#original_sql) pre-aggregations of its cubes
-still apply. Cube also queries the data source when:
+Cube then runs the whole query on the data source: only the
+[`original_sql`](#original_sql) pre-aggregations of its cubes still apply. Cube
+also queries the data source when:
 
 - a [refresh worker][ref-refresh-worker] builds the pre-aggregation and a
   partition of the query's date range isn't built yet;
