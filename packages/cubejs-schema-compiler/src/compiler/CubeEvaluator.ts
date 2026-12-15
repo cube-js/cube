@@ -1864,7 +1864,11 @@ export class CubeEvaluator extends CubeSymbols {
       cubeName: cube.name,
       group: policy.group,
       groups: policy.groups,
-      conditions: policy.conditions?.map((condition) => withSecurityContext(condition.if)),
+      // The first condition is read as truthy; the others must return a boolean
+      conditions: policy.conditions?.map((condition, index) => {
+        const evaluate = withSecurityContext(condition.if);
+        return index === 0 ? (securityContext: unknown) => !!evaluate(securityContext) : evaluate;
+      }),
       memberLevel: members(policy.memberLevel),
       memberMasking: members(policy.memberMasking),
       rowLevel: policy.rowLevel && {

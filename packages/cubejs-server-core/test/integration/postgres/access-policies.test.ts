@@ -102,6 +102,12 @@ const ROW_FILTERS: Record<string, Record<string, any[]>> = {
 
 // Policies that do more than filter rows; their groups follow the same naming
 const EXTRA_POLICIES: Record<string, any[]> = {
+  orders: [{
+    group: 'orders_flagged',
+    conditions: [{ if: '{ securityContext.flag }' }],
+    member_level: { includes: '*' },
+    row_level: { filters: [{ member: 'status', operator: 'equals', values: ['completed'] }] },
+  }],
   users: [{
     group: 'users_masked',
     member_level: { includes: ['id', 'tier', 'count'] },
@@ -535,6 +541,20 @@ describe(`access policies (${planner})`, () => {
         { u: { status: 'completed' } },
       );
       expect(normalize(response.data)).toEqual([{ 'orders.count': 4 }]);
+    });
+
+    // A single condition is read as truthy, so a claim the token lacks rules the policy out
+    test.each([
+      ['applies a policy whose only condition is truthy', { flag: 'yes' }, 5],
+      ['leaves out a policy whose only condition is undefined', {}, 2],
+    ])('%s', async (_title, securityContext, count) => {
+      const response = await loadResponse(
+        { orders: ['feb', 'flagged'] },
+        { measures: ['orders.count'] },
+        gateway,
+        securityContext,
+      );
+      expect(normalize(response.data)).toEqual([{ 'orders.count': count }]);
     });
 
     test('a relative date in a row filter', async () => {
