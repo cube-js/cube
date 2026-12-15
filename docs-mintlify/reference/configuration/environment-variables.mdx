@@ -2118,19 +2118,34 @@ when Cube Store is older than v1.6.0.
 
 If `true`, Cube drops pre-aggregation tables that nothing touched within
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](#cubejs_touch_pre_agg_timeout). A table is
-touched when it is rebuilt, when a refresh worker checks its freshness, when a
-build job with `"force": false` finds it current, and when an instance that
-builds pre-aggregations, such as one with
-[`CUBEJS_PRE_AGGREGATIONS_BUILDER`](#cubejs_pre_aggregations_builder) set to
-`true`, queries it. A query on an instance that only reads pre-aggregations, the
-default for API instances (see
-[`externalRefresh`][ref-config-orchestrator-options]), doesn't touch it. Such a
-query keeps the table from being dropped only for
+touched when:
+
+- it is rebuilt;
+- a refresh worker checks its freshness;
+- a refresh worker's touch pass reaches it (see below);
+- a [build job][ref-rest-jobs] with `"force": false` finds it current;
+- an instance that builds pre-aggregations, such as one with
+  [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](#cubejs_pre_aggregations_builder) set to
+  `true`, queries it.
+
+A refresh worker runs a touch pass at most once per quarter of
+`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`. It touches the table of each pre-aggregation in the data model,
+`scheduled_refresh: false` ones included. For a partitioned pre-aggregation, it
+touches each built partition in the build range. It covers only the security
+contexts and time zones it refreshes. When a build range is still loading, the
+refresh worker touches the remaining tables on its next run. When a query it
+needs for a pre-aggregation fails, it tries that pre-aggregation's touches again
+a quarter of the timeout later.
+
+A query on an instance that only reads pre-aggregations, the default for API
+instances (see [`externalRefresh`][ref-config-orchestrator-options]), doesn't
+touch the table. Such a query keeps the table from being dropped only for
 [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout). Cube keeps the tables a
 [refresh group][ref-refresh-groups] records for as long as its record lasts.
 
-Cube starts dropping tables once the refresh worker has checked the freshness
-of every `scheduled_refresh: true` pre-aggregation. When refresh workers with
+Until the refresh worker has checked the freshness of every
+`scheduled_refresh: true` pre-aggregation, Cube drops only older versions of
+each table, as it does with `false`. When refresh workers with
 different data model versions share a Cube Store cluster, Cube counts the
 touches of all of them.
 
@@ -2148,9 +2163,12 @@ They accumulate in Cube Store and inflate its metastore, which slows metastore
 operations, degrades every query served from a pre-aggregation, and can
 eventually bring down the cluster. If partitions that are still in use are
 being dropped, raise
-[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](#cubejs_touch_pre_agg_timeout) or add
-refresh worker capacity so every partition is touched within the timeout,
-rather than setting it to `false`.
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](#cubejs_touch_pre_agg_timeout) rather than
+setting it to `false`. For tables outside your refresh workers' security
+contexts and time zones, also trigger a
+[build job][ref-rest-jobs] with `"force": false` for each of their
+pre-aggregations, security contexts and time zones at least once within the
+timeout.
 
 </Warning>
 
@@ -2294,7 +2312,8 @@ takes precedence over this variable.
 How long, in seconds, an instance waits before it touches the same
 pre-aggregation table again. It must not be greater than
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](#cubejs_touch_pre_agg_timeout), so tables in
-use are touched again before they expire.
+use are touched again before they expire. A refresh worker's
+[touch pass](#cubejs_drop_pre_agg_without_touch) doesn't wait.
 
 | Possible values     | Default                                                            |
 | ------------------- | ------------------------------------------------------------------ |
@@ -2318,19 +2337,16 @@ considered orphaned and dropped. See
 also sets how long a [refresh group][ref-refresh-groups-latest]'s record of its
 tables lasts after it was last written.
 
+Keep [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer] well below
+this timeout, so that the refresh worker's touch pass reaches tables before
+their touches expire. A run that is still going when the next one is due delays it (see
+[`Refresh Scheduler Interval`](/docs/pre-aggregations/refreshing-pre-aggregations#refresh-scheduler-interval-error)).
+If your refresh runs take longer than this timeout, raise
+this timeout above how long they take.
+
 | Possible values     | Default |
 | ------------------- | ------- |
 | A number of seconds | `86400` |
-
-<Warning>
-
-If the refresh worker can't check every partition within this timeout, Cube
-drops the partitions it didn't reach. For pre-aggregations you build through
-the [Orchestration API][ref-orchestration-api], trigger a build job with
-`"force": false` in the `selector` for each one at least once within this
-timeout: it touches a current table without rebuilding it.
-
-</Warning>
 
 ### `CUBEJS_USED_PRE_AGG_CACHE_MAX_COUNT`
 
@@ -4542,7 +4558,6 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-model-config-query-timeout]: /docs/data-modeling/configuration#query-timeout
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
 [ref-multi-stage-calculations]: /docs/data-modeling/measures#multi-stage-measures
-[ref-orchestration-api]: /reference/orchestration-api
 [ref-pre-aggs]: /reference/data-modeling/pre-aggregations
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
 [ref-preagg-incremental]: /reference/data-modeling/pre-aggregations#incremental

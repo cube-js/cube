@@ -1,9 +1,12 @@
 import { LRUCache } from 'lru-cache';
 import R from 'ramda';
-import { BaseDriver, PreAggregations, QueryWithParams } from '@cubejs-backend/query-orchestrator';
+import { BaseDriver, ContinueWaitError, PreAggregations, QueryWithParams } from '@cubejs-backend/query-orchestrator';
+import type { PreAggregationDescription } from '@cubejs-backend/query-orchestrator';
 import { pausePromise, SchemaFileRepository, createPromiseLock, testLogger } from '@cubejs-backend/shared';
 import type { NormalizedQuery } from '@cubejs-backend/api-gateway';
+import type { PreAggregationInfo } from '@cubejs-backend/schema-compiler';
 import { CubejsServerCore, CompilerApi, OrchestratorApi, RefreshScheduler } from '../../src';
+import type { RequestContext } from '../../src/core/types';
 
 const schemaContent = `
 cube('Foo', {
@@ -780,12 +783,20 @@ const setupScheduler = ({ repository, useOriginalSqlPreAggregations, skipAssertS
   return { refreshScheduler, compilerApi, mockDriver, serverCore };
 };
 
+// As if the touch pass interval had passed: clears the markers of every scope's last touch pass
+const removeTouchPasses = async (serverCore: CubejsServerCore, ctx: any) => {
+  const queryCache = (await serverCore.getOrchestratorApi(ctx)).getQueryOrchestrator().getQueryCache();
+  const keys = await queryCache.getCacheDriver().keysStartingWith(queryCache.getKey('SQL_PRE_AGGREGATIONS_TOUCH_PASS', ''));
+  await Promise.all(keys.map(key => queryCache.getCacheDriver().remove(key)));
+};
+
 describe('Refresh Scheduler', () => {
   jest.setTimeout(60000);
 
   beforeEach(async () => {
     delete process.env.CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH;
     delete process.env.CUBEJS_TOUCH_PRE_AGG_TIMEOUT;
+    delete process.env.CUBEJS_TOUCH_PRE_AGG_CACHE_MAX_AGE;
     delete process.env.CUBEJS_DB_QUERY_TIMEOUT;
     delete process.env.CUBEJS_REFRESH_KEY_LOCAL_TIME;
     backgroundErrors = [];
@@ -2011,8 +2022,13 @@ cubes:
     expect(mockDriver.tables).toHaveLength(1);
     expect(mockDriver.tables[0]).toMatch(/^stb_pre_aggregations\.foo_first20201230/);
 
+    // A table no pre-aggregation of the data model serves anymore
+    const removedTable = 'stb_pre_aggregations.foo_removed20201230_qwerty_asdfgh_zxcvbn';
+    mockDriver.tables.push(removedTable);
+
     await mockDriver.delay(3000);
 
+    // Touches the partitions of the pre-aggregations without scheduled refresh too
     for (let i = 0; i < 1000; i++) {
       const refreshResult = await refreshScheduler.runScheduledRefresh(
         ctx,
@@ -2023,7 +2039,7 @@ cubes:
       }
     }
 
-    expect(mockDriver.tables).toHaveLength(1);
+    expect(mockDriver.tables).toHaveLength(2);
 
     for (let i = 0; i < 100; i++) {
       try {
@@ -2047,8 +2063,551 @@ cubes:
       break;
     }
 
-    expect(mockDriver.tables).toHaveLength(1);
-    expect(mockDriver.tables[0]).toMatch(/^stb_pre_aggregations\.foo_first20201229/);
+    expect(mockDriver.tables).toHaveLength(2);
+    expect(mockDriver.tables).not.toContain(removedTable);
+    expect(mockDriver.tables).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^stb_pre_aggregations\.foo_first20201230_/),
+      expect.stringMatching(/^stb_pre_aggregations\.foo_first20201229_/),
+    ]));
+  });
+
+  test('Touches the partitions the refresh doesn\'t get to', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+    const {
+      refreshScheduler, mockDriver, serverCore,
+    } = setupScheduler({ repository: repositoryWithPreAggregations });
+
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+
+    for (let i = 0; i < 1000; i++) {
+      const refreshResult = await refreshScheduler.runScheduledRefresh(
+        ctx,
+        { concurrency: 1, workerIndices: [0], timezones: ['UTC'] },
+      );
+      if (refreshResult.finished) {
+        break;
+      }
+    }
+
+    // Without scheduled refresh: built by other means, but still part of the data model
+    for (let i = 0; i < 100; i++) {
+      try {
+        await refreshScheduler.buildPreAggregations(ctx, {
+          timezones: ['UTC'],
+          preAggregations: [{
+            id: 'Foo.noRefresh',
+            partitions: ['stb_pre_aggregations.foo_no_refresh20201230'],
+          }],
+          forceBuildPreAggregations: false,
+          throwErrors: true,
+        });
+      } catch (e) {
+        if ((<{ error: string }>e).error !== 'Continue wait') {
+          throw e;
+        } else {
+          // eslint-disable-next-line no-continue
+          continue;
+        }
+      }
+      break;
+    }
+
+    const builtTables = [...mockDriver.tables];
+    expect(builtTables).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^stb_pre_aggregations\.foo_no_refresh20201230_/),
+    ]));
+
+    const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
+    const preAggsInstance = orchestratorApi.getQueryOrchestrator().getPreAggregations();
+
+    // The touches expire, and the refresh doesn't get to any partition: all of them are in backoff
+    for (const table of await preAggsInstance.tablesTouched()) {
+      await preAggsInstance.removeTableTouched(table);
+    }
+    expect(await preAggsInstance.tablesTouched()).toEqual([]);
+    // As if the touch pass interval had passed
+    await removeTouchPasses(serverCore, ctx);
+
+    for (const table of builtTables) {
+      await preAggsInstance.updatePreAggBackoff(table.replace(/_[0-9a-z]+_[0-9a-z]+_[0-9a-z]+$/, ''), {
+        backoffMultiplier: 1,
+        nextTimestamp: new Date(Date.now() + 60 * 1000),
+      });
+    }
+    const createdTables = mockDriver.createdTables.length;
+
+    await refreshScheduler.runScheduledRefresh(
+      ctx,
+      { concurrency: 1, workerIndices: [0], timezones: ['UTC'] },
+    );
+
+    expect(mockDriver.createdTables).toHaveLength(createdTables);
+    expect((await preAggsInstance.tablesTouched()).sort()).toEqual(builtTables.sort());
+
+    // A pre-aggregation that fails doesn't keep the others from being touched
+    class FailingTouchRefreshScheduler extends RefreshScheduler {
+      public async touchAll(context: RequestContext) {
+        return this.touchPreAggregationPartitions(context, await this.serverCore.getCompilerApi(context), {
+          timezones: ['UTC'],
+          concurrency: 1,
+          workerIndices: [0],
+          contextSymbols: { securityContext: context.securityContext },
+        });
+      }
+
+      protected cachedRefreshQueries(
+        context: RequestContext,
+        compilerApi: CompilerApi,
+        preAggregation: PreAggregationInfo,
+        queryingOptions: any,
+        queriesCache: any
+      ) {
+        if (preAggregation.id === 'Foo.first') {
+          return Promise.reject(new Error('Expected test error'));
+        }
+        return super.cachedRefreshQueries(context, compilerApi, preAggregation, queryingOptions, queriesCache);
+      }
+    }
+
+    for (const table of await preAggsInstance.tablesTouched()) {
+      await preAggsInstance.removeTableTouched(table);
+    }
+
+    // Counts as complete: a pre-aggregation that always fails mustn't make every run a full pass
+    await expect(new FailingTouchRefreshScheduler(serverCore).touchAll(ctx)).resolves.toBe(true);
+    expect((await preAggsInstance.tablesTouched()).sort())
+      .toEqual(builtTables.filter(t => !t.startsWith('stb_pre_aggregations.foo_first')).sort());
+  });
+
+  test('Touch passes touch the tables a rollup is built from', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+    const {
+      refreshScheduler, mockDriver, serverCore,
+    } = setupScheduler({ repository: repositoryWithPreAggregations, useOriginalSqlPreAggregations: true });
+
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+
+    for (let i = 0; i < 1000; i++) {
+      if ((await refreshScheduler.runScheduledRefresh(ctx, { concurrency: 1, workerIndices: [0], timezones: ['UTC'] })).finished) {
+        break;
+      }
+    }
+
+    const builtTables = [...mockDriver.tables];
+    const originalSqlTables = builtTables.filter(t => t.startsWith('stb_pre_aggregations.foo_main'));
+    const secondTables = builtTables.filter(t => t.startsWith('stb_pre_aggregations.foo_second'));
+    expect(originalSqlTables).not.toHaveLength(0);
+    expect(secondTables).not.toHaveLength(0);
+
+    // Only the rollup is touched on its own: as if another worker took the originalSql pre-aggregation
+    class RollupOnlyRefreshScheduler extends RefreshScheduler {
+      public async touchAll(context: RequestContext) {
+        return this.touchPreAggregationPartitions(context, await this.serverCore.getCompilerApi(context), {
+          timezones: ['UTC'],
+          concurrency: 1,
+          workerIndices: [0],
+          contextSymbols: { securityContext: context.securityContext },
+        });
+      }
+
+      protected cachedRefreshQueries(
+        context: RequestContext,
+        compilerApi: CompilerApi,
+        preAggregation: PreAggregationInfo,
+        queryingOptions: any,
+        queriesCache: any
+      ) {
+        if (preAggregation.id !== 'Foo.second') {
+          return Promise.resolve({ partitions: <PreAggregationDescription[]>[], groupedPartitions: <PreAggregationDescription[][]>[] });
+        }
+        return super.cachedRefreshQueries(context, compilerApi, preAggregation, queryingOptions, queriesCache);
+      }
+    }
+
+    const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
+    const preAggsInstance = orchestratorApi.getQueryOrchestrator().getPreAggregations();
+
+    for (const table of await preAggsInstance.tablesTouched()) {
+      await preAggsInstance.removeTableTouched(table);
+    }
+
+    await expect(new RollupOnlyRefreshScheduler(serverCore).touchAll(ctx)).resolves.toBe(true);
+    expect((await preAggsInstance.tablesTouched()).sort()).toEqual([...originalSqlTables, ...secondTables].sort());
+  });
+
+  test('Touch passes renew touches this process cached', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+    // The in-process touch cache outlasts the pass interval, a quarter of the timeout
+    process.env.CUBEJS_TOUCH_PRE_AGG_TIMEOUT = '4';
+    process.env.CUBEJS_TOUCH_PRE_AGG_CACHE_MAX_AGE = '4';
+    const { refreshScheduler, serverCore } = setupScheduler({ repository: repositoryWithPreAggregations });
+
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+    const run = () => refreshScheduler.runScheduledRefresh(ctx, { concurrency: 1, workerIndices: [0], timezones: ['UTC'] });
+
+    for (let i = 0; i < 1000; i++) {
+      if ((await run()).finished) {
+        break;
+      }
+    }
+
+    const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
+    const preAggsInstance = orchestratorApi.getQueryOrchestrator().getPreAggregations();
+    await removeTouchPasses(serverCore, ctx);
+    await run();
+    const touched = (await preAggsInstance.tablesTouched()).sort();
+    expect(touched.length).toBeGreaterThan(0);
+
+    // A later pass writes the touches again, so they outlive the timeout counted from the first one
+    await pausePromise(2500);
+    await removeTouchPasses(serverCore, ctx);
+    await run();
+    await pausePromise(2000);
+
+    expect((await preAggsInstance.tablesTouched()).sort()).toEqual(touched);
+  });
+
+  test('Workers split the touch by pre-aggregation', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+    const { serverCore } = setupScheduler({ repository: repositoryWithPreAggregations });
+
+    class RecordingRefreshScheduler extends RefreshScheduler {
+      public touched: string[] = [];
+
+      public async touchAll(context: RequestContext, workerIndices: number[]) {
+        return this.touchPreAggregationPartitions(context, await this.serverCore.getCompilerApi(context), {
+          timezones: ['UTC'],
+          concurrency: 2,
+          workerIndices,
+          contextSymbols: { securityContext: context.securityContext },
+        });
+      }
+
+      protected cachedRefreshQueries(
+        _context: RequestContext,
+        _compilerApi: CompilerApi,
+        preAggregation: PreAggregationInfo
+      ) {
+        this.touched.push(preAggregation.id);
+        return Promise.resolve({ partitions: <PreAggregationDescription[]>[], groupedPartitions: <PreAggregationDescription[][]>[] });
+      }
+    }
+
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+    const [first, second] = [new RecordingRefreshScheduler(serverCore), new RecordingRefreshScheduler(serverCore)];
+    await first.touchAll(ctx, [0]);
+    await second.touchAll(ctx, [1]);
+
+    expect(first.touched.filter(id => second.touched.includes(id))).toEqual([]);
+    expect([...first.touched, ...second.touched].sort()).toEqual(
+      ['Bar.first', 'Foo.first', 'Foo.main', 'Foo.noRefresh', 'Foo.orphaned', 'Foo.second']
+    );
+  });
+
+  test('Touch passes skip originalSql pre-aggregations of cubes without members', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+    const { refreshScheduler, serverCore } = setupScheduler({
+      repository: {
+        localPath: () => __dirname,
+        dataSchemaFiles: () => Promise.resolve([{
+          fileName: 'main.js',
+          content: `
+cube('Empty', {
+  sql: 'select * from empty',
+
+  preAggregations: {
+    main: {
+      type: 'originalSql',
+      scheduledRefresh: false
+    }
+  }
+});
+`,
+        }]),
+      },
+    });
+    const logger = jest.spyOn(serverCore, 'logger');
+
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+    await removeTouchPasses(serverCore, ctx);
+    await refreshScheduler.runScheduledRefresh(ctx, { concurrency: 1, workerIndices: [0], timezones: ['UTC'] });
+
+    expect(logger).not.toHaveBeenCalledWith('Refresh Scheduler Touch Error', expect.anything());
+  });
+
+  test('Touch passes skip warm-up runs and setups that keep untouched tables', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'false';
+
+    class PassCountingRefreshScheduler extends RefreshScheduler {
+      public passes = 0;
+
+      protected async touchPreAggregationPartitions(
+        context: RequestContext,
+        compilerApi: CompilerApi,
+        queryingOptions: any,
+        caches: any
+      ) {
+        this.passes++;
+        return super.touchPreAggregationPartitions(context, compilerApi, queryingOptions, caches);
+      }
+    }
+
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+    const options = { concurrency: 1, workerIndices: [0], timezones: ['UTC'] };
+
+    const { serverCore } = setupScheduler({ repository: repositoryWithPreAggregations });
+    const refreshScheduler = new PassCountingRefreshScheduler(serverCore);
+    await removeTouchPasses(serverCore, ctx);
+
+    await refreshScheduler.runScheduledRefresh(ctx, { ...options, preAggregationsWarmup: true });
+    expect(refreshScheduler.passes).toBe(0);
+
+    await refreshScheduler.runScheduledRefresh(ctx, options);
+    expect(refreshScheduler.passes).toBe(1);
+
+    process.env.CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH = 'false';
+    const { serverCore: keepingServerCore } = setupScheduler({ repository: repositoryWithPreAggregations });
+    const keepingRefreshScheduler = new PassCountingRefreshScheduler(keepingServerCore);
+    await removeTouchPasses(keepingServerCore, ctx);
+
+    await keepingRefreshScheduler.runScheduledRefresh(ctx, options);
+    expect(keepingRefreshScheduler.passes).toBe(0);
+  });
+
+  test('A touch pass stops at the first pending pre-aggregation and its retry skips what it touched', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'false';
+    const { serverCore } = setupScheduler({ repository: repositoryWithPreAggregations });
+
+    class ExpansionRecordingRefreshScheduler extends RefreshScheduler {
+      public expansions: string[] = [];
+
+      // Rejects the expansion with this index in `expansions` with `Continue wait`
+      public pendingExpansion: number | null = null;
+
+      // Records only the expansions of the touch flow, not the refresh's
+      protected recording = false;
+
+      // Shifts the ids of the app's compiler and orchestrator, so the next runs act as another app's
+      public appIdOffset = 0;
+
+      protected instanceId(instance: object): number {
+        return super.instanceId(instance) + this.appIdOffset;
+      }
+
+      protected async touchPreAggregationPartitions(
+        context: RequestContext,
+        compilerApi: CompilerApi,
+        queryingOptions: any,
+        caches: any,
+        touched?: Set<string>
+      ) {
+        this.recording = true;
+
+        try {
+          return await super.touchPreAggregationPartitions(context, compilerApi, queryingOptions, caches, touched);
+        } finally {
+          this.recording = false;
+        }
+      }
+
+      protected cachedRefreshQueries(
+        context: RequestContext,
+        compilerApi: CompilerApi,
+        preAggregation: PreAggregationInfo,
+        queryingOptions: any,
+        queriesCache: any
+      ) {
+        if (this.recording) {
+          this.expansions.push(preAggregation.id);
+          if (this.pendingExpansion === this.expansions.length - 1) {
+            return Promise.reject(new ContinueWaitError());
+          }
+        }
+        return super.cachedRefreshQueries(context, compilerApi, preAggregation, queryingOptions, queriesCache);
+      }
+    }
+
+    const refreshScheduler = new ExpansionRecordingRefreshScheduler(serverCore);
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+    const run = () => refreshScheduler.runScheduledRefresh(ctx, { concurrency: 1, workerIndices: [0], timezones: ['UTC'] });
+
+    // Until the build ranges are cached, passes wait for them: let one complete first
+    for (let i = 0; i < 100; i++) {
+      refreshScheduler.expansions = [];
+      await run();
+      if (refreshScheduler.expansions.length === 0) {
+        break;
+      }
+    }
+    await removeTouchPasses(serverCore, ctx);
+
+    refreshScheduler.expansions = [];
+    await run();
+    const all = refreshScheduler.expansions;
+    expect(all).toHaveLength(6);
+    await removeTouchPasses(serverCore, ctx);
+
+    refreshScheduler.expansions = [];
+    refreshScheduler.pendingExpansion = 2;
+    await run();
+    expect(refreshScheduler.expansions).toEqual(all.slice(0, 3));
+
+    refreshScheduler.expansions = [];
+    refreshScheduler.pendingExpansion = null;
+    await run();
+    expect(refreshScheduler.expansions).toEqual(all.slice(2));
+
+    refreshScheduler.expansions = [];
+    await run();
+    expect(refreshScheduler.expansions).toEqual([]);
+    await removeTouchPasses(serverCore, ctx);
+
+    // Another app with the same scope doesn't skip what this app's pending pass touched
+    refreshScheduler.expansions = [];
+    refreshScheduler.pendingExpansion = 2;
+    await run();
+    expect(refreshScheduler.expansions).toEqual(all.slice(0, 3));
+
+    refreshScheduler.expansions = [];
+    refreshScheduler.pendingExpansion = null;
+    refreshScheduler.appIdOffset = 1000;
+    await run();
+    expect(refreshScheduler.expansions).toEqual(all);
+  });
+
+  test('Touch passes run once per interval and retry when incomplete', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'false';
+    const { serverCore, compilerApi: modelCompilerApi } = setupScheduler({ repository: repositoryWithPreAggregations });
+
+    class CountingTouchRefreshScheduler extends RefreshScheduler {
+      public passes = 0;
+
+      // Rejects the next partition expansion of the touch flow
+      public nextError: unknown = null;
+
+      protected async touchPreAggregationPartitions(
+        context: RequestContext,
+        compilerApi: CompilerApi,
+        queryingOptions: any,
+        caches: any
+      ) {
+        this.passes++;
+        return super.touchPreAggregationPartitions(context, compilerApi, queryingOptions, caches);
+      }
+
+      protected cachedRefreshQueries(
+        context: RequestContext,
+        compilerApi: CompilerApi,
+        preAggregation: PreAggregationInfo,
+        queryingOptions: any,
+        queriesCache: any
+      ) {
+        if (this.nextError) {
+          const error = this.nextError;
+          this.nextError = null;
+          return Promise.reject(error);
+        }
+        return super.cachedRefreshQueries(context, compilerApi, preAggregation, queryingOptions, queriesCache);
+      }
+    }
+
+    const refreshScheduler = new CountingTouchRefreshScheduler(serverCore);
+    const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+    const run = (timezones = ['UTC']) => refreshScheduler.runScheduledRefresh(ctx, { concurrency: 1, workerIndices: [0], timezones });
+
+    // Until the build ranges are cached, a pass waits for them and runs again on the next run
+    for (let i = 0; i < 100; i++) {
+      const { passes } = refreshScheduler;
+      await run();
+      if (refreshScheduler.passes === passes) {
+        break;
+      }
+    }
+    await removeTouchPasses(serverCore, ctx);
+    refreshScheduler.passes = 0;
+
+    // A pass still waiting for partitions runs again on the next run, a complete one waits for the interval
+    refreshScheduler.nextError = { error: 'Continue wait' };
+    await run();
+    await run();
+    expect(refreshScheduler.passes).toBe(2);
+
+    await run();
+    expect(refreshScheduler.passes).toBe(2);
+
+    // So is one waiting for its table list, which throws `ContinueWaitError` itself
+    await removeTouchPasses(serverCore, ctx);
+    refreshScheduler.nextError = new ContinueWaitError();
+    await run();
+    await run();
+    expect(refreshScheduler.passes).toBe(4);
+
+    await run();
+    expect(refreshScheduler.passes).toBe(4);
+
+    // A worker that covers every index shares the interval, whatever its concurrency
+    await refreshScheduler.runScheduledRefresh(ctx, { concurrency: 2, workerIndices: [0, 1], timezones: ['UTC'] });
+    expect(refreshScheduler.passes).toBe(4);
+
+    // Other time zones keep their own pass interval
+    await run(['America/Los_Angeles']);
+    expect(refreshScheduler.passes).toBe(5);
+
+    // A recompile of the same files shares the pass interval, another data model keeps its own
+    const recompiled = new CompilerApi(repositoryWithPreAggregations, async () => 'postgres', { logger: testLogger });
+    expect(await recompiled.compilerId()).not.toBe(await modelCompilerApi.compilerId());
+    expect(await recompiled.dataModelHash()).toBe(await modelCompilerApi.dataModelHash());
+    // The same files can compile to another data model under another schema version
+    const otherSchemaVersion = new CompilerApi(
+      repositoryWithPreAggregations,
+      async () => 'postgres',
+      { logger: testLogger, schemaVersion: () => 'other' }
+    );
+    expect(await otherSchemaVersion.dataModelHash()).not.toBe(await modelCompilerApi.dataModelHash());
+
+    // Another app can compile the same files into tables in another schema, which its own passes must touch
+    for (const schemas of [{ preAggregationsSchema: 'other_app' }, { cubeStorePreAggregationsSchema: 'other_app' }]) {
+      const otherApp = new CompilerApi(repositoryWithPreAggregations, async () => 'postgres', { logger: testLogger, ...schemas });
+      expect(await otherApp.dataModelHash()).not.toBe(await modelCompilerApi.dataModelHash());
+    }
+    // A compile keeps its own version's hash when a recompile for a newer version starts before it finishes
+    let schemaVersion = 'first';
+    const switching = new CompilerApi(
+      repositoryWithPreAggregations,
+      async () => 'postgres',
+      { logger: testLogger, schemaVersion: () => schemaVersion }
+    );
+    const firstHash = switching.dataModelHash();
+    await pausePromise(0);
+    schemaVersion = 'other';
+    const otherCompilers = switching.getCompilers();
+    expect(await firstHash).not.toBe(await otherSchemaVersion.dataModelHash());
+    await otherCompilers;
+    expect(await switching.dataModelHash()).toBe(await otherSchemaVersion.dataModelHash());
+
+    const dataModelHash = jest.spyOn(CompilerApi.prototype, 'dataModelHash').mockResolvedValueOnce('another-data-model');
+
+    try {
+      await run();
+    } finally {
+      dataModelHash.mockRestore();
+    }
+    expect(refreshScheduler.passes).toBe(6);
+
+    // Any other error is logged and waits for the next interval, not to make every run a full pass
+    await removeTouchPasses(serverCore, ctx);
+    refreshScheduler.nextError = new Error('Expected test error');
+    await run();
+    await run();
+    expect(refreshScheduler.passes).toBe(7);
   });
 
   test('Cache only pre-aggregation partitions', async () => {

@@ -349,16 +349,25 @@ not available for the filesystem`. This is known to happen on XFS
 In the Docker image, scratch storage is `/cube/.cubestore/data`. To change it,
 set [`CUBESTORE_DATA_DIR`][ref-env-data-dir].
 
-### Let refreshes finish before garbage collection {#garbage-collection}
+### Keep built tables from being garbage collected {#garbage-collection}
 
-Cube removes orphaned pre-aggregation tables from Cube Store persistent storage.
-A table is orphaned when the refresh worker hasn't touched it for
-[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout] seconds, one day by
-default. Cube doesn't clean up export buckets.
+Cube removes orphaned pre-aggregation tables from Cube Store persistent storage,
+but doesn't clean up export buckets. A table is orphaned when nothing has
+touched it for [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout] seconds,
+one day by default.
 
-If a full refresh of your pre-aggregations takes longer than a day, raise
-`CUBEJS_TOUCH_PRE_AGG_TIMEOUT` on Cube. Otherwise, Cube removes tables before
-the refresh worker builds their replacements.
+A refresh worker renews the touch of each pre-aggregation's table,
+`scheduled_refresh: false` ones included. For a partitioned pre-aggregation, it
+renews the touch of each built partition in the build range. It renews them
+only during a run, and at most once per quarter of the timeout. So keep
+[`scheduled_refresh_timer`](/reference/configuration/config#scheduled_refresh_timer)
+well below the timeout. A run that is still going when the next one is due delays it (see
+[`Refresh Scheduler Interval`](/docs/pre-aggregations/refreshing-pre-aggregations#refresh-scheduler-interval-error)).
+If your refresh runs take longer than the timeout, raise
+`CUBEJS_TOUCH_PRE_AGG_TIMEOUT` above how long they take. The worker covers only the security contexts and time zones it
+refreshes. For other ones, trigger build jobs
+as described under
+[`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch).
 
 ## Secure Cube Store {#security}
 

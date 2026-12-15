@@ -166,6 +166,11 @@ export class CompilerApi {
 
   protected compilers?: Promise<Compilers>;
 
+  protected readonly dataModelHashes = new WeakMap<Compilers, Promise<string>>();
+
+  // The version each compile was started for: `compilerVersion` may already name a newer compile
+  protected readonly compiledVersions = new WeakMap<Compilers, string>();
+
   protected compilerVersion?: string;
 
   protected queryFactory?: QueryFactory;
@@ -292,7 +297,10 @@ export class CompilerApi {
     }
 
     if (!this.compilers || this.compilerVersion !== compilerVersion) {
-      this.compilers = this.compileSchema(compilerVersion, options.requestId).catch(e => {
+      this.compilers = this.compileSchema(compilerVersion, options.requestId).then(compilers => {
+        this.compiledVersions.set(compilers, compilerVersion);
+        return compilers;
+      }).catch(e => {
         this.compilers = undefined;
         throw e;
       });
@@ -1646,6 +1654,32 @@ export class CompilerApi {
 
   public async compilerId(options: { requestId?: string } = {}): Promise<string> {
     return (await this.getCompilers(options)).compilerId;
+  }
+
+  /**
+   * Hash of the schema version, the data model files, read once per compile, and the schemas the pre-aggregation
+   * tables are in. Unlike `compilerId`, random for each compile, it stays the same across recompiles, restarts and
+   * processes serving the same model, and differs for apps that compile the same files into other tables.
+   */
+  public async dataModelHash(options: { requestId?: string } = {}): Promise<string> {
+    const compilers = await this.getCompilers(options);
+    const compilerVersion = this.compiledVersions.get(compilers) ?? this.compilerVersion;
+    let hash = this.dataModelHashes.get(compilers);
+    if (!hash) {
+      hash = this.repository.dataSchemaFiles()
+        .then(files => crypto.createHash('md5').update(JSON.stringify({
+          compilerVersion,
+          files,
+          preAggregationsSchema: this.preAggregationsSchema,
+          cubeStorePreAggregationsSchema: this.cubeStorePreAggregationsSchema,
+        })).digest('hex'))
+        .catch(e => {
+          this.dataModelHashes.delete(compilers);
+          throw e;
+        });
+      this.dataModelHashes.set(compilers, hash);
+    }
+    return hash;
   }
 
   public async cubeNameToDataSource(query: { requestId?: string }): Promise<Record<string, string>> {
