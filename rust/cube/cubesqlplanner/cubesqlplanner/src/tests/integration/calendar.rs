@@ -586,16 +586,15 @@ async fn test_trailing_window_alone_by_retail_month() {
     }
 }
 
-/// A month-long window by a retail month has to count every base bucket of the
-/// retail month, though a 5-week month starts before the last Gregorian month.
+/// A month-long window by a 5-week retail month: base buckets by retail month
+/// would open before the window and drop out, so the base is bucketed by day.
 #[tokio::test(flavor = "multi_thread")]
-async fn test_trailing_month_alone_by_retail_month() {
+async fn test_trailing_month_by_retail_month() {
     let ctx = create_context();
 
     let query = indoc! {r#"
         measures:
           - calendar_orders.count_trailing_month
-          - calendar_orders.count
         time_dimensions:
           - dimension: custom_calendar.date_val
             granularity: month

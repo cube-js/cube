@@ -436,9 +436,11 @@ impl<'a> RollingWindowStagePlanner<'a> {
         };
         // Base buckets must not straddle a query bucket or an interval-defined `to_date`
         // period boundary, so a custom granularity contributes the finest unit its origin needs.
-        // A `sql` period follows no interval, so a window sees its rows day by day.
+        // A `sql` period follows no interval, so a window sees its rows at most day by day.
         let query_granularity = match time_dimension_symbol.granularity_obj() {
-            Some(g) if g.calendar_sql().is_some() => Some("day".to_string()),
+            Some(g) if g.calendar_sql().is_some() => {
+                GranularityHelper::min_granularity(&Some("day".to_string()), &g.min_granularity()?)?
+            }
             Some(g) => g.min_granularity()?,
             None => None,
         };

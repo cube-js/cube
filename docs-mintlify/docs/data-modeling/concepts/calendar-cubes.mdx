@@ -333,11 +333,11 @@ GROUP BY 1
 
 An override applies only to the dimension and the granularity it is defined on. It
 doesn't need `calendar: true`: a granularity with `sql` works on a time dimension of
-any cube. A rolling-window measure follows the periods that `sql` defines only on a
-calendar cube (see [Limitations](#limitations)). Here, `day` isn't overridden, so
-`fiscal_calendar.date` with the `day` granularity still uses `DATE_TRUNC`. The
-[custom calendar recipe][ref-recipe-custom-calendar] models a 4-5-4 retail calendar
-in full.
+any cube. Only on a calendar cube does a rolling-window measure get a row for every
+period that `sql` defines (see [Limitations](#limitations)). In the example above,
+`day` isn't overridden, so `fiscal_calendar.date` with the `day` granularity still
+uses `DATE_TRUNC`. The [custom calendar recipe][ref-recipe-custom-calendar] models a
+4-5-4 retail calendar in full.
 
 **A [pre-aggregation][ref-pre-aggregations] serves an overridden granularity only if
 it declares that granularity.** A rollup with `granularity: month` is built from
@@ -345,7 +345,7 @@ it declares that granularity.** A rollup with `granularity: month` is built from
 granularity from a finer one, so monthly queries don't match a `day` rollup and go
 to the data source. No rollup serves a [rolling-window measure][ref-matching-rolling-window]
 by an overridden granularity, and the refresh worker never builds a rollup at such a
-granularity that holds one, so keep rolling-window measures out of these rollups.
+granularity that holds one. Keep rolling-window measures out of these rollups.
 
 ### Naming a granularity defined with `sql`
 
@@ -495,12 +495,11 @@ measures][ref-matching-time-shift].
   over to a [shared view dimension][ref-view-shared]: a query that groups it by
   `month` gets Gregorian months, with no error.
 - On a cube without `calendar: true`, a rolling-window measure grouped by a
-  granularity defined with `sql` doesn't follow the periods its `sql` defines, and
-  there is no error. Trailing and leading windows, and `to_date` windows over a
-  period that isn't defined with `sql`, return rows on periods of the granularity's
-  nominal interval instead. A `to_date` window over a period defined with `sql`
-  returns rows only for periods that have data. Define such granularities on a
-  calendar cube.
+  granularity defined with `sql` returns the wrong rows, with no error. A trailing
+  or leading window, or a `to_date` window over a period not defined with `sql`,
+  returns fixed-length periods instead of the ones that `sql` defines. A `to_date`
+  window over a period defined with `sql` returns the periods the query groups by,
+  but none for a period with no data. Define such granularities on a calendar cube.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
