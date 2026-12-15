@@ -493,13 +493,13 @@ measures][ref-matching-time-shift].
 - Granularities defined with `sql`, such as the fiscal `month` above, don't carry
   over to a [shared view dimension][ref-view-shared]: a query that groups it by
   `month` gets Gregorian months, with no error.
-- A rolling-window measure grouped by a granularity that is defined with `sql` on a
-  cube without `calendar: true` returns the wrong rows, with no error. Trailing and
-  leading windows return the default periods of the granularity's name, such as
-  Gregorian months for `month`. A `to_date` window over a default or `interval`
-  period does the same. A `to_date` window over a period defined with `sql` returns
-  the `sql` periods but skips the ones with no data. Define such granularities on a
-  calendar cube.
+- On a cube without `calendar: true`, a rolling-window measure by a granularity
+  defined with `sql` returns the wrong rows, with no error. Trailing and leading
+  windows, and `to_date` windows over a default or `interval` period, return the
+  default periods of the granularity's name, such as Gregorian months for `month`.
+  A `to_date` window over a period defined with `sql` returns no row for a period
+  without facts at any query granularity, such as month-to-date by `day`. Define
+  such granularities on a calendar cube.
 - Through a join alias, such as `subscriptions.cancellation_calendar.date`, a
   rolling-window measure returns no row for a period without facts. This happens
   when the query groups by a granularity defined with `sql`. It also happens when
