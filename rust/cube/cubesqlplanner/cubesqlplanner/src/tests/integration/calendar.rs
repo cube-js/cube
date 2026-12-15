@@ -809,3 +809,31 @@ async fn test_to_date_granularity_spelled_capitalized_in_model() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_view_time_dimension_spelled_in_another_case_keeps_alias() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders_view.count
+        time_dimensions:
+          - dimension: calendar_orders_view.custom_calendar_retail_date
+            granularity: Week
+            dateRange:
+              - "2025-02-02"
+              - "2025-04-01"
+        order:
+          - id: calendar_orders_view.custom_calendar_retail_date
+    "#};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(
+        sql.contains("custom_calendar_retail_date_Week\""),
+        "the requested spelling must stay in the alias:\n{sql}"
+    );
+    assert!(
+        sql.contains("retail_week_begin_date"),
+        "the calendar's week SQL must be used:\n{sql}"
+    );
+}

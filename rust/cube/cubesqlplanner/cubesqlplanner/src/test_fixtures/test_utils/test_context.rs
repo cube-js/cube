@@ -1075,9 +1075,8 @@ impl TestContext {
                         "  - dimension: {}\n",
                         td_sym.base_symbol().full_name()
                     ));
-                    // The definition's own spelling, as JS sends it in the build query.
-                    if td_sym.granularity().is_some() {
-                        yaml.push_str(&format!("    granularity: {}\n", td_sym.alias_suffix()));
+                    if let Some(gran) = td_sym.granularity() {
+                        yaml.push_str(&format!("    granularity: {}\n", gran));
                     }
                 } else {
                     yaml.push_str(&format!("  - dimension: {}\n", td.full_name()));
@@ -1128,9 +1127,8 @@ impl TestContext {
                         "  - dimension: {}\n",
                         td_sym.base_symbol().full_name()
                     ));
-                    // The definition's own spelling, as JS sends it in the build query.
-                    if td_sym.granularity().is_some() {
-                        yaml.push_str(&format!("    granularity: {}\n", td_sym.alias_suffix()));
+                    if let Some(gran) = td_sym.granularity() {
+                        yaml.push_str(&format!("    granularity: {}\n", gran));
                     }
                 } else {
                     yaml.push_str(&format!("  - dimension: {}\n", td.full_name()));
