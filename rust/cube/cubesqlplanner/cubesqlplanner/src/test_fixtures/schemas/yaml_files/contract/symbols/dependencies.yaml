@@ -69,7 +69,7 @@ cubes:
       - name: case_switch
         type: string
         case:
-          switch: "{switch}"
+          switch: "{CUBE.switch}"
           when:
             - value: a
               sql: "{col}"

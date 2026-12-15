@@ -23,7 +23,7 @@ cubes:
       - name: case_switch
         type: number
         case:
-          switch: "{switch}"
+          switch: "{CUBE.switch}"
           when:
             - value: a
               sql: "1"
@@ -35,7 +35,7 @@ cubes:
         type: number
         multi_stage: true
         case:
-          switch: "{switch}"
+          switch: "{CUBE.switch}"
           when:
             - value: a
               sql: "{count}"
@@ -47,7 +47,7 @@ cubes:
         type: number
         sub_query: true
         case:
-          switch: "{switch}"
+          switch: "{CUBE.switch}"
           when:
             - value: a
               sql: "{count}"
@@ -80,7 +80,7 @@ cubes:
       - name: case_measure
         type: sum
         case:
-          switch: "{switch}"
+          switch: "{CUBE.switch}"
           when:
             - value: a
               sql: "{CUBE}.val_a"

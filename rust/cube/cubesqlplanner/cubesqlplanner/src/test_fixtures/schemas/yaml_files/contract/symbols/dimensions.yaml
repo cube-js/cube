@@ -34,7 +34,7 @@ cubes:
       - name: case_switch_partial
         type: number
         case:
-          switch: "{switch}"
+          switch: "{CUBE.switch}"
           when:
             - value: a
               sql: "1"
@@ -43,7 +43,7 @@ cubes:
       - name: case_switch_full
         type: number
         case:
-          switch: "{switch}"
+          switch: "{CUBE.switch}"
           when:
             - value: a
               sql: "1"
@@ -56,7 +56,7 @@ cubes:
       - name: case_switch_unknown_value
         type: number
         case:
-          switch: "{switch}"
+          switch: "{CUBE.switch}"
           when:
             - value: a
               sql: "1"
@@ -143,7 +143,7 @@ cubes:
       - name: case_switch_measure
         type: sum
         case:
-          switch: "{switch}"
+          switch: "{CUBE.switch}"
           when:
             - value: a
               sql: "{CUBE}.val_a"
