@@ -693,16 +693,10 @@ impl TestContext {
                         return Ok((ctx, sql, usages));
                     }
                 };
-                let dialect = if ctx.external_cubestore && Self::is_external(&usages) {
-                    "cubestore"
-                } else {
-                    "postgres"
-                };
                 super::sql_dump::record_planned(
                     dump_dir,
                     options.as_ref(),
                     super::sql_dump::PlannedQuery {
-                        dialect,
                         properties: &properties,
                         usages: &usages,
                         sql: &rendered,

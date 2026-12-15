@@ -1,6 +1,7 @@
 //! With `TESSERACT_SQL_DUMP=<dir>` set, every query a test plans through
 //! `TestContext` is written to `<dir>/<test path>/<NNN>.sql`, or to `.err`
-//! when planning fails, so two runs can be diffed file by file.
+//! when planning fails, so two runs can be diffed file by file. Needs the
+//! `integration-cubestore` feature, as some tests plan later queries only after a result.
 
 use crate::cube_bridge::base_query_options::{BaseQueryOptions, FilterValue};
 use crate::cube_bridge::options_member::OptionsMember;
@@ -21,7 +22,6 @@ pub fn dump_dir() -> Option<PathBuf> {
 }
 
 pub struct PlannedQuery<'a> {
-    pub dialect: &'static str,
     pub properties: &'a QueryProperties,
     pub usages: &'a [PreAggregationUsage],
     pub sql: &'a str,
@@ -30,7 +30,6 @@ pub struct PlannedQuery<'a> {
 
 pub fn record_planned(dir: PathBuf, options: &dyn BaseQueryOptions, query: PlannedQuery) {
     let mut out = header(options);
-    out.push_str(&format!("-- dialect: {}\n", query.dialect));
     let features = feature_labels(query.properties, query.usages);
     out.push_str(&format!(
         "-- features: {}\n",
