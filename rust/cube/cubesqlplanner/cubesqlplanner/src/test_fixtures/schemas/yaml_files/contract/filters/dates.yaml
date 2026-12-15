@@ -1,12 +1,8 @@
-# Members of the date filter contract tables, each named after the case it
-# stands for.
+# A cube with one time member, plus a view over it.
 cubes:
   - name: base
     sql_table: base
     dimensions:
-      - name: col
-        type: string
-        sql: col
       - name: col_time
         type: time
         sql: col_time
