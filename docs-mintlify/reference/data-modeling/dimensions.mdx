@@ -1405,9 +1405,7 @@ dimension by them, as by the default granularities: `year`, `quarter`, `month`,
 `week` (starting on Monday), `day`, `hour`, `minute` and `second`. See [this
 recipe][ref-custom-granularity-recipe] for more examples.
 
-Each custom granularity has a `name` and these parameters. Don't give a custom
-granularity a name that differs from a default one only in case, such as `Week`:
-Cube treats it as the default granularity.
+Each custom granularity has a `name` and these parameters:
 
 | Parameter | Description |
 |---|---|
@@ -1416,6 +1414,9 @@ Cube treats it as the default granularity.
 | `origin` | A date that one of the periods starts on, as an ISO 8601 [date time string][link-date-time-string], such as `2024-01-02` or `2024-01-02T12:00:00.000Z`. |
 | `sql` | Overrides a default granularity: a SQL expression that returns the start of each date's period. Only for a granularity named after a default one; see [Overriding default granularities](#calendar-cubes). |
 | `title` | The name that tools show for the granularity. |
+
+Don't give a custom granularity a name that differs from a default one only in
+case, such as `Week`: Cube treats it as the default granularity.
 
 Without `origin`, `interval` must be a single quantity and unit, one of these:
 
