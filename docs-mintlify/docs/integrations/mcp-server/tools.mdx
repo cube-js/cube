@@ -522,10 +522,15 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
   additive measures included, and `periodComparisonErrors` says the comparison may be
   incomplete. For a complete comparison, raise or remove the `LIMIT`, or remove the
   `OFFSET`.
+- A query with no `LIMIT` still stops at the deployment's [maximum row
+  limit][ref-row-limit], which can cut the earlier period the same way.
+  `periodComparisonErrors` then names that limit. Narrow the query with filters for a
+  complete comparison.
 - A **CSV** downloaded from an interactive view heads each column with the member title,
   even if you renamed the column in Cube.
 
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-disable-tools]: /docs/integrations/mcp-server#3-disable-tools
