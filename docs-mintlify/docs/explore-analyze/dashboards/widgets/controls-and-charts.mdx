@@ -12,7 +12,10 @@ A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) has
 
 Adding a chart built on a different semantic view is the case where this needs attention. If at least one control has a [mapping suggestion](#controls-mapping) on the new chart's view, a prompt appears with **Review…**, which opens the chart's [Controls mapping](#controls-mapping) with the suggestions pre-selected, and **Dismiss**, which leaves the mappings as they are. If no control has a suggestion, no prompt appears, and you map controls to the chart by hand.
 
-{/* TODO: screenshot — the prompt with Review… and Dismiss after adding a chart on another semantic view */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f93af9d7-6223-4c1e-8398-efa1b281efb1/-/format/auto/-/quality/smart/mapping-prompt-light.png" alt="Chart not connected to all filters prompt with the Review… and Dismiss buttons in the dashboard builder toolbar" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d7c5e2c1-fa39-4006-a9ec-1f678c396137/-/format/auto/-/quality/smart/mapping-prompt-dark.png" alt="Chart not connected to all filters prompt with the Review… and Dismiss buttons in the dashboard builder toolbar" />
+</Frame>
 
 ## Controls in a tab {#controls-in-a-tab}
 
@@ -132,6 +135,11 @@ For filter, time granularity, and field switcher controls — the three that map
 A [filter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter) set to **Parameter** in **Configure filter** fills a workbook SQL parameter instead of targeting a member. It reaches every chart whose SQL uses that parameter (`:name`), whatever semantic view the chart is built on, so it needs no mapping. Placed in a tab, it reaches only such charts in [that tab](#controls-in-a-tab). Its card in **Controls mapping** reads **Fills parameter** and the parameter, or **Fills parameters** and both of them for a filter that fills the start and the end of a range. Charts whose SQL doesn't use the parameter get no card.
 
 The card has no member picker. To opt the chart out, open the card's ⋮ menu and choose **Disable**: the chart runs with its own value of the parameter, and the card shows **Disabled**. **Enable** in the same menu brings the filter back. **Edit** opens the filter's settings.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c14b6a25-9aba-4756-bfc0-8a13074b9402/-/format/auto/-/quality/smart/param-card-light.png" alt="Controls mapping card for the Status filter reading Fills parameter Status, with its ⋮ menu open on Edit and Disable" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6eff4b96-75a3-4029-add5-a364fa152dcb/-/format/auto/-/quality/smart/param-card-dark.png" alt="Controls mapping card for the Status filter reading Fills parameter Status, with its ⋮ menu open on Edit and Disable" />
+</Frame>
 
 The controls icon on a chart counts these filters along with the other controls, as in *1 of 2 controls apply to this report*. Clicking it opens the chart's **Controls mapping**.
 
