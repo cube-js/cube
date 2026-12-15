@@ -43,14 +43,9 @@ impl<'a> LogicalNodeProcessor<'a, MultiStageTimeSeries> for MultiStageTimeSeries
         if let Some(calendar_source) = time_series.calendar_source() {
             let source = self
                 .builder
-                .process_node(calendar_source.as_ref(), context)?;
+                .process_node(calendar_source.query().as_ref(), context)?;
             let schema = source.schema();
-            let Some(calendar_time_dimension) = time_series.calendar_time_dimension() else {
-                return Err(CubeError::internal(
-                    "Calendar time series requires a calendar time dimension".to_string(),
-                ));
-            };
-            let date_from_alias = schema.resolve_member_alias(calendar_time_dimension);
+            let date_from_alias = schema.resolve_member_alias(calendar_source.time_dimension());
             let period_aliases = time_series
                 .period_dimensions()
                 .iter()

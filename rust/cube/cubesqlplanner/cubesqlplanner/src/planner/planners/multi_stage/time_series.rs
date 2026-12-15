@@ -210,8 +210,8 @@ impl<'a> TimeSeriesStagePlanner<'a> {
     ) -> Result<Rc<Subquery>, CubeError> {
         let time_dimension = time_series.time_dimension.clone();
         let period_dimensions = self.calendar_period_dimensions(time_series)?;
-        let (calendar_source, calendar_time_dimension) = if period_dimensions.is_empty() {
-            (None, None)
+        let calendar_source = if period_dimensions.is_empty() {
+            None
         } else {
             let calendar_time_dimension = self.calendar_time_dimension(
                 &time_dimension,
@@ -222,7 +222,7 @@ impl<'a> TimeSeriesStagePlanner<'a> {
                 &period_dimensions,
                 scope,
             )?;
-            (Some(source), Some(calendar_time_dimension))
+            Some(CalendarSource::new(source, calendar_time_dimension))
         };
         let result = MultiStageTimeSeries::builder()
             .name(time_series.stage.name().clone())
@@ -230,7 +230,6 @@ impl<'a> TimeSeriesStagePlanner<'a> {
             .date_range(time_dimension.as_time_dimension()?.date_range_vec())
             .get_date_range_multistage_ref(time_series.date_range_subquery.clone())
             .calendar_source(calendar_source)
-            .calendar_time_dimension(calendar_time_dimension)
             .period_dimensions(period_dimensions)
             .build();
         Ok(Rc::new(Subquery::new(
