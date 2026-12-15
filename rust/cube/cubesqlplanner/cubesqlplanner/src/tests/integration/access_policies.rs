@@ -207,7 +207,7 @@ async fn test_multiplied_measure_reads_a_primary_key_the_policy_does_not_grant()
     let query = for_groups(
         indoc! {"
             measures:
-              - orders.count
+              - orders.total_amount
             dimensions:
               - line_items.qty
             order:
@@ -238,6 +238,18 @@ async fn test_row_filter_on_another_cube_keeps_rows_by_a_composite_key() {
 
     let sql = ctx.build_sql(&query).unwrap();
     assert!(sql.contains("EXISTS"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// A sub-query dimension is computed by a subquery of its own, which the row
+// filter reads like another cube.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_row_filter_on_a_sub_query_dimension() {
+    let ctx = create_context();
+    let query = for_groups(COUNT_BY_STATUS, &["many_items"]);
 
     if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
         insta::assert_snapshot!(result);

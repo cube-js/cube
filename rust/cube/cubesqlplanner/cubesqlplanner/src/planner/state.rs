@@ -1,4 +1,3 @@
-use super::access_policy::ModelAccessPolicies;
 use super::query_tools::QueryTools;
 use super::Compiler;
 use super::JoinTreeCache;
@@ -38,7 +37,6 @@ pub struct State {
     join_tree_cache: JoinTreeCache,
     request_options: RequestOptions,
     access_policy_security_context: Option<Rc<dyn SecurityContext>>,
-    access_policies: ModelAccessPolicies,
 }
 
 impl State {
@@ -57,7 +55,6 @@ impl State {
         model_context: QueryModelContext,
         request_options: RequestOptions,
         access_policy_security_context: Option<Rc<dyn SecurityContext>>,
-        access_policies: ModelAccessPolicies,
     ) -> Result<Rc<Self>, CubeError> {
         let query_tools = QueryTools::try_new(
             cube_evaluator,
@@ -85,7 +82,6 @@ impl State {
             join_tree_cache: JoinTreeCache::default(),
             request_options,
             access_policy_security_context,
-            access_policies,
         });
 
         result
@@ -124,10 +120,6 @@ impl State {
             Some(security_context) => security_context.clone(),
             None => self.compiler.borrow().security_context().clone(),
         }
-    }
-
-    pub fn access_policies(&self) -> &ModelAccessPolicies {
-        &self.access_policies
     }
 
     fn compile_mask_filters(

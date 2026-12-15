@@ -670,7 +670,6 @@ export type NativeQueryOptions = {
   maskedMembers?: unknown[];
   userGroups?: string[];
   accessPolicySecurityContext?: unknown;
-  accessPolicies?: NativeAccessPolicy[];
   memberToAlias?: Record<string, string>;
   /** The data source whose dialect builds the query: its compiled templates are cached under it. `null` doesn't cache. */
   dataSource?: string | null;

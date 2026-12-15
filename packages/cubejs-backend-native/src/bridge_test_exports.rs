@@ -699,7 +699,6 @@ fn invoke_base_query_options<IT: InnerTypes>(b: &NativeBaseQueryOptions<IT>) -> 
         "access_policy_security_context",
         b.access_policy_security_context(),
     );
-    r.record("access_policies", b.access_policies());
     r.record("join_hints", b.join_hints());
     r.record("subquery_joins", b.subquery_joins());
     r
@@ -781,6 +780,7 @@ fn invoke_cube_evaluator<IT: InnerTypes>(b: &NativeCubeEvaluator<IT>) -> InvokeR
     r.record("is_dimension", b.is_dimension(vec![s()]));
     r.record("is_segment", b.is_segment(vec![s()]));
     r.record("cube_exists", b.cube_exists(s()));
+    r.record("access_policies_for_cube", b.access_policies_for_cube(s()));
     r.record("resolve_granularity", b.resolve_granularity(vec![s()]));
     r.record(
         "pre_aggregations_for_cube_as_array",

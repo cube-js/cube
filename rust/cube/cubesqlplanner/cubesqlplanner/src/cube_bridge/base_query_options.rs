@@ -1,4 +1,3 @@
-use super::access_policy_definition::{AccessPolicyDefinition, NativeAccessPolicyDefinition};
 use super::join_graph::{JoinGraph, NativeJoinGraph};
 use super::join_hints::JoinHintItem;
 use super::options_member::OptionsMember;
@@ -269,9 +268,6 @@ pub trait BaseQueryOptions {
     /// receives it. `None` evaluates them against `security_context`.
     #[nbridge(field, optional)]
     fn access_policy_security_context(&self) -> Result<Option<Rc<dyn SecurityContext>>, CubeError>;
-    /// The access policies of the model. Passed with each query that `user_groups` applies to.
-    #[nbridge(field, optional, vec)]
-    fn access_policies(&self) -> Result<Option<Vec<Rc<dyn AccessPolicyDefinition>>>, CubeError>;
     #[nbridge(field, optional, vec)]
     fn join_hints(&self) -> Result<Option<Vec<JoinHintItem>>, CubeError>;
     #[nbridge(field, optional, vec)]

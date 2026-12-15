@@ -1,3 +1,4 @@
+use super::access_policy_definition::{AccessPolicyDefinition, NativeAccessPolicyDefinition};
 use super::cube_definition::{CubeDefinition, NativeCubeDefinition};
 use super::dimension_definition::{DimensionDefinition, NativeDimensionDefinition};
 use super::measure_definition::{MeasureDefinition, NativeMeasureDefinition};
@@ -53,6 +54,11 @@ pub trait CubeEvaluator {
         &self,
         path: Vec<String>,
     ) -> Result<Rc<dyn GranularityDefinition>, CubeError>;
+    #[nbridge(vec)]
+    fn access_policies_for_cube(
+        &self,
+        cube_name: String,
+    ) -> Result<Vec<Rc<dyn AccessPolicyDefinition>>, CubeError>;
     #[nbridge(vec)]
     fn pre_aggregations_for_cube_as_array(
         &self,

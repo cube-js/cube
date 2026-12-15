@@ -222,6 +222,7 @@ export const cubeEvaluatorFixture = (): unknown => ({
   isSegment: () => false,
   cubeExists: () => false,
   resolveGranularity: () => granularityDefinitionFixture(),
+  accessPoliciesForCube: () => [accessPolicyDefinitionFixture()],
   preAggregationsForCubeAsArray: () => [preAggregationDescriptionFixture()],
   preAggregationDescriptionByName: () => preAggregationDescriptionFixture(),
   // evaluate_rollup_references is invoke-skipped on the Rust side because
@@ -309,8 +310,7 @@ export const baseQueryOptionsFixture = (): unknown => ({
   joinGraph: joinGraphFixture(),
   securityContext: securityContextFixture(),
   accessPolicySecurityContext: securityContextFixture(),
-  accessPolicies: [accessPolicyDefinitionFixture()],
-  // Other optional vec fields can be omitted
+  // Optional vec fields can be omitted
 });
 
 export type BridgeFixtureFactory = () => unknown;

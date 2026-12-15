@@ -1,7 +1,9 @@
 use crate::logical_plan::visitor::{LogicalPlanRewriter, NodeRewriteResult};
 use crate::logical_plan::*;
-use crate::planner::access_policy::{QueryAccessPolicies, QueryPolicyFilter, RowAccess};
-use crate::planner::collectors::collect_cube_names_from_symbols;
+use crate::planner::access_policy::{
+    ModelAccessPolicies, QueryAccessPolicies, QueryPolicyFilter, RowAccess,
+};
+use crate::planner::collectors::{collect_cube_names_from_symbols, collect_sub_query_dimensions};
 use crate::planner::filter::compiler::FilterCompiler;
 use crate::planner::filter::FilterItem;
 use crate::planner::planners::multi_stage::PlanningScope;
@@ -17,11 +19,17 @@ use std::rc::Rc;
 /// rollup serves a query only together with its read filter.
 pub struct AccessPolicyOptimizer {
     query_tools: Rc<State>,
+    requested: HashSet<String>,
 }
 
 impl AccessPolicyOptimizer {
-    pub fn new(query_tools: Rc<State>) -> Self {
-        Self { query_tools }
+    /// `requested` names the members the query asks for; a primary key it
+    /// doesn't name is one the planner reads to join or deduplicate rows.
+    pub fn new(query_tools: Rc<State>, requested: &[Rc<MemberSymbol>]) -> Self {
+        Self {
+            query_tools,
+            requested: requested.iter().map(|member| member.full_name()).collect(),
+        }
     }
 
     pub fn optimize(&self, plan: Rc<RootQuery>) -> Result<Rc<RootQuery>, CubeError> {
@@ -34,7 +42,11 @@ impl AccessPolicyOptimizer {
             match node {
                 PlanNode::Query(query) => {
                     cubes_and_views.extend(read_cubes(query).map(|cube| cube.target().to_string()));
-                    cubes_and_views.extend(MembersRead::collect(query, &[])?.by_view.into_keys());
+                    cubes_and_views.extend(
+                        MembersRead::collect(query, &[], |_| false)?
+                            .by_view
+                            .into_keys(),
+                    );
                 }
                 PlanNode::AggregateMultipliedSubquery(agg) if agg.measure_values.is_none() => {
                     let measures = agg.schema.measures.clone();
@@ -46,7 +58,12 @@ impl AccessPolicyOptimizer {
             Ok(NodeRewriteResult::pass())
         })?;
         let security_context = self.query_tools.access_policy_security_context();
-        let policies = self.query_tools.access_policies().compile(
+        let evaluator = self.query_tools.cube_evaluator();
+        let mut definitions = vec![];
+        for name in cubes_and_views.iter() {
+            definitions.extend(evaluator.access_policies_for_cube(name.clone())?);
+        }
+        let policies = ModelAccessPolicies::try_new(&definitions)?.compile(
             cubes_and_views.iter().map(|name| name.as_str()),
             &security_context,
             user_groups,
@@ -93,7 +110,7 @@ impl AccessPolicyOptimizer {
         measures: &[Rc<MemberSymbol>],
         policies: &QueryAccessPolicies,
     ) -> Result<ReadFilter, CubeError> {
-        let members = MembersRead::collect(query, measures)?;
+        let members = MembersRead::collect(query, measures, |member| self.is_planner_key(member))?;
         let mut items = vec![];
         let mut semi_joins = vec![];
         let mut view_filters = HashMap::new();
@@ -133,6 +150,23 @@ impl AccessPolicyOptimizer {
             }
         }
         Ok(ReadFilter::new(items, semi_joins))
+    }
+
+    // A primary key the query doesn't ask for: access policies don't hold it to
+    // member-level access, the same way they don't hold the columns of a join.
+    fn is_planner_key(&self, member: &Rc<MemberSymbol>) -> bool {
+        let MemberSymbol::Dimension(dimension) = member.as_ref() else {
+            return false;
+        };
+        if dimension.is_view() || self.requested.contains(&member.full_name()) {
+            return false;
+        }
+        self.query_tools
+            .cube_evaluator()
+            .static_data()
+            .primary_keys
+            .get(member.cube_id().target())
+            .is_some_and(|keys| keys.iter().any(|key| key == &member.name()))
     }
 
     // `owner` resolves the members against a joined instance of their cube.
@@ -182,9 +216,16 @@ impl AccessPolicyOptimizer {
     }
 }
 
-// Whether every member `filter` reads belongs to `cube` itself.
+// Whether every member `filter` reads belongs to `cube` itself. A sub-query
+// dimension reads other cubes through a subquery the read doesn't join.
 fn reads_only(filter: &FilterItem, cube: &CubeId) -> Result<bool, CubeError> {
-    let cubes = collect_cube_names_from_symbols(&filter.all_member_evaluators())?;
+    let members = filter.all_member_evaluators();
+    for member in members.iter() {
+        if !collect_sub_query_dimensions(member)?.is_empty() {
+            return Ok(false);
+        }
+    }
+    let cubes = collect_cube_names_from_symbols(&members)?;
     Ok(cubes.iter().all(|read| read == cube))
 }
 
@@ -227,8 +268,13 @@ struct MembersRead {
 }
 
 impl MembersRead {
-    fn collect(query: &Query, measures: &[Rc<MemberSymbol>]) -> Result<Self, CubeError> {
+    fn collect(
+        query: &Query,
+        measures: &[Rc<MemberSymbol>],
+        skip: impl Fn(&Rc<MemberSymbol>) -> bool,
+    ) -> Result<Self, CubeError> {
         let mut symbols = all_symbols(query.schema(), query.filter());
+        symbols.retain(|symbol| !skip(symbol));
         symbols.extend(measures.iter().cloned());
         symbols.extend(
             query

@@ -103,7 +103,6 @@ impl TestContext {
             QueryModelContext::new(Rc::new(ModelContext::new()), None, false),
             Self::default_request_options(),
             None,
-            schema.create_access_policies()?,
         )?;
 
         Ok(Self {
@@ -308,7 +307,6 @@ impl TestContext {
             QueryModelContext::new(Rc::new(ModelContext::new()), None, false),
             request_options,
             None,
-            schema.create_access_policies()?,
         )?;
 
         Ok(Self {

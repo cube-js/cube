@@ -109,7 +109,7 @@ cubes:
                       values: ["eu"]
           - group: analyst
             member_level:
-                includes: [status, count]
+                includes: [status, count, total_amount]
             row_level:
                 filters:
                     - member: status
@@ -139,6 +139,12 @@ cubes:
                     - member: created_at
                       operator: beforeDate
                       values: ["next 2 years"]
+          - group: many_items
+            row_level:
+                filters:
+                    - member: item_count
+                      operator: gt
+                      values: ["1"]
           - group: public
             member_level:
                 includes: "*"

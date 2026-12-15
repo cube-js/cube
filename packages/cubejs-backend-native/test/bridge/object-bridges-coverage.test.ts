@@ -53,7 +53,6 @@ const BRIDGES: BridgeSpec[] = [
   {
     name: 'baseQueryOptions',
     expected: [
-      'access_policies',
       'access_policy_security_context',
       'base_tools',
       'convert_tz_for_raw_time_dimension',
@@ -136,6 +135,7 @@ const BRIDGES: BridgeSpec[] = [
   {
     name: 'cubeEvaluator',
     expected: [
+      'access_policies_for_cube',
       'cube_exists',
       'cube_from_path',
       'dimension_by_path',

@@ -47,7 +47,8 @@ impl TopLevelPlanner {
         );
         logical_plan.check_integrity()?;
         let logical_plan =
-            AccessPolicyOptimizer::new(self.query_tools.clone()).optimize(logical_plan)?;
+            AccessPolicyOptimizer::new(self.query_tools.clone(), &self.request.all_used_symbols()?)
+                .optimize(logical_plan)?;
 
         let (optimized_plan, usages) = self.try_pre_aggregations(logical_plan.clone())?;
         optimized_plan.check_integrity()?;

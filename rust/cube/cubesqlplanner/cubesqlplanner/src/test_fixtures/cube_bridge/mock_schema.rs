@@ -87,6 +87,14 @@ impl MockSchema {
         self.access_policies.push(policy);
     }
 
+    pub fn access_policies_for_cube(&self, cube_name: &str) -> Vec<Rc<dyn AccessPolicyDefinition>> {
+        self.access_policies
+            .iter()
+            .filter(|policy| policy.static_data().cube_name == cube_name)
+            .map(|policy| Rc::new(policy.clone()) as Rc<dyn AccessPolicyDefinition>)
+            .collect()
+    }
+
     pub fn create_access_policies(&self) -> Result<ModelAccessPolicies, CubeError> {
         let definitions = self
             .access_policies

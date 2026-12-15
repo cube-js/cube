@@ -391,7 +391,7 @@ export class CubeEvaluator extends CubeSymbols {
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
     this.dateRowFilterGroups = new Set();
-    this.nativeAccessPoliciesCache = null;
+    this.nativeAccessPoliciesCache = new Map();
     this.cubeRefreshGroups = {};
     this.refreshGroupMembersByPath = null;
     super.compile(cubes, errorReporter);
@@ -1829,17 +1829,20 @@ export class CubeEvaluator extends CubeSymbols {
     return null;
   }
 
-  protected nativeAccessPoliciesCache: NativeAccessPolicy[] | null = null;
+  protected nativeAccessPoliciesCache: Map<string, NativeAccessPolicy[]> = new Map();
 
-  /** The access policies of every cube and view, shaped for the native planner. */
-  public nativeAccessPolicies(): NativeAccessPolicy[] {
-    if (!this.nativeAccessPoliciesCache) {
-      this.nativeAccessPoliciesCache = this.cubeNames().flatMap((cubeName) => {
-        const cube = this.cubeFromPath(cubeName);
-        return (cube.accessPolicy || []).map((policy) => this.nativeAccessPolicy(cube, policy));
-      });
+  /**
+   * The access policies of a cube or view, shaped for the native planner. Read per query:
+   * the planner must not keep them, since their functions close over the compiler.
+   */
+  public accessPoliciesForCube(cubeName: string): NativeAccessPolicy[] {
+    let policies = this.nativeAccessPoliciesCache.get(cubeName);
+    if (!policies) {
+      const cube = this.cubeFromPath(cubeName);
+      policies = (cube.accessPolicy || []).map((policy) => this.nativeAccessPolicy(cube, policy));
+      this.nativeAccessPoliciesCache.set(cubeName, policies);
     }
-    return this.nativeAccessPoliciesCache;
+    return policies;
   }
 
   protected nativeAccessPolicy(cube: any, policy: AccessPolicyDefinition): NativeAccessPolicy {
