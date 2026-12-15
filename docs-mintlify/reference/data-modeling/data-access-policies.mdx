@@ -444,8 +444,8 @@ In the following example, users in the `manager` group are allowed to access onl
 rows whose `state` dimension matches their `state` [user attribute][ref-user-attributes].
 Users in other groups can't query `orders` members: the query fails with a
 `You requested hidden member` error. A query that reads `orders` through a view,
-or only joins through it, returns no rows, or a zero count when it has no
-dimensions.
+or only joins through it, returns no rows. A query with no dimensions returns
+one row, with `0` for counts and `NULL` for other measures.
 
 <CodeGroup>
 

@@ -96,7 +96,9 @@ every region granted by every matching policy:
   every queried member of it. A member that a queried member references, such
   as `customers.tier` in a dimension with `sql: "{customers.tier}"`, counts as
   queried for its cube's rows: only the policies that grant it decide those
-  rows, and when none grants it the query returns no rows. A cube the query
+  rows, and when none grants it the query returns no rows; a query with no
+  dimensions returns one row, with `0` for counts and `NULL` for other
+  measures. A cube the query
   reads through a view, or
   only joins through, shows the union of the row filters of every matching
   policy of that cube, whatever members those policies grant. How a row filter
@@ -113,8 +115,9 @@ every region granted by every matching policy:
 - **Access is denied** when a queried member is granted by no matching policy:
   the query fails with a `You requested hidden member` error. When a cube the
   query reads through a view, or only joins through, has policies and none of
-  them matches, the query returns no rows, or a zero count when it has no
-  dimensions. A query can also return no rows
+  them matches, the query returns no rows. A query with no dimensions returns
+  one row, with `0` for counts and `NULL` for other measures. A query can also
+  return no rows
   when its members' row filters don't overlap (see
   [Diagram and behavior](#diagram-and-behavior)).
 
@@ -163,8 +166,6 @@ on _which_ members the query selects:
 | `count` | `US` ∪ `EU` | all rows |
 | `status`, `count`, `revenue` | `US` ∩ `EU` | none (empty result) |
 
-Querying `status`, `count`, and `revenue` returns nothing: `status` is visible
-only on `US` rows and `revenue` only on `EU` rows, and no record is in both.
 The result is empty rather than leaking US-only members onto EU rows.
 
 ### Member-level access
@@ -186,20 +187,6 @@ columns in the table are public or not, the view will expose them anyway.
 
 ### Row-level access
 
-Row-level filters in access policies are combined with filters defined using
-the `query_rewrite` configuration option.
-
-When querying a view, row-level filters defined in the view are combined with
-row-level filters defined in relevant cubes.
-
-<Info>
-
-This is consistent with how row-level security works in SQL databases. If you have
-a view that exposes a subset of rows from another view, the result set will be
-filtered by the row-level security rules of both views.
-
-</Info>
-
 A row filter applies to the rows of its cube, or of every cube read through its
 view, wherever the query reads them. Rows of other cubes read in the same join
 drop out when they join to no visible row, including rows that join to no row at
@@ -212,23 +199,34 @@ subquery. A cube policy's row filter on one fact hides none of the other fact's
 rows, as long as the query reads no dimension of the filtered cube. For example,
 with a row filter on `line_items`, querying `orders.total` and
 `line_items.count` by `users.name` returns every user with orders, with
-`line_items.count` empty where all of a user's line items are hidden. A view's
+`line_items.count` `NULL` where all of a user's line items are hidden. A view's
 row filter is different: in a view that joins `orders` to
 `line_items`, a view policy that filters on `line_items_qty` limits the view's
 `count` to orders with a visible line item.
 
-Each cube a view policy's row filter applies to needs a
-[primary key][ref-ref-pk] unless the filter reads only that cube's own members,
-because Cube narrows it by its primary key. The same holds for a cube policy
-whose filter reads a dimension that references another cube: the policy's own
-cube needs a primary key. Without one, the query fails.
+A row filter that reads other cubes narrows cubes by their primary key, so they
+need one. The [`row_level` reference][ref-ref-dap-rls] lists which cubes.
+
+When querying a view, row-level filters defined in the view are combined with
+row-level filters defined in relevant cubes. Row-level filters in access
+policies are also combined with filters defined using the `query_rewrite`
+configuration option.
+
+<Info>
+
+This is consistent with how row-level security works in SQL databases. If you have
+a view that exposes a subset of rows from another view, the result set will be
+filtered by the row-level security rules of both views.
+
+</Info>
 
 ### Data masking
 
 With data masking, you can return masked values for restricted members. Users
 who don't have full access to a member see a
 transformed value (e.g., `***`, `-1`, `NULL`) instead of the query failing with
-a `You requested hidden member` error.
+a `You requested hidden member` error. When querying a view, masking rules from
+both the view and relevant cubes are applied.
 
 To use data masking, define a [`mask` parameter][ref-ref-mask-dim] on dimensions
 or measures, and add `member_masking` to your access policy alongside `member_level`.
@@ -463,9 +461,6 @@ filter's member (the dimension it filters on) to your query's dimensions so it
 becomes part of the `GROUP BY`.
 
 </Tip>
-
-When querying a view, data masking follows the same pattern as row-level
-security: masking rules from both the view and relevant cubes are applied.
 
 For more details on available parameters, check out the
 [`member_masking` reference][ref-ref-dap-masking].
@@ -839,6 +834,10 @@ cube(`orders`, {
 
 ## Limitations
 
+- A pre-aggregation serves a query under a row filter only when it includes the
+  dimensions the row filter reads, for each cube the query reads under one. For
+  a policy that filters `orders` by `region`, add `region` to the rollup's
+  `dimensions`.
 - A query that reads a cube under a row filter that reads other cubes isn't
   served by pre-aggregations.
 - A pre-aggregation that stores a [subquery dimension][ref-subquery] doesn't
@@ -849,6 +848,7 @@ cube(`orders`, {
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
+[ref-ref-dap-rls]: /reference/data-modeling/data-access-policies#row_level
 [ref-ref-dap-masking]: /reference/data-modeling/data-access-policies#member_masking
 [ref-ref-mask-dim]: /reference/data-modeling/dimensions#mask
 [ref-core-data-apis]: /reference/core-data-apis
