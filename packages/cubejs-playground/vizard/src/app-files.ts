@@ -22,13 +22,16 @@ export function useAppFiles({
       appName as keyof typeof apps
     ] as unknown as FileSystemTree;
 
-    appFiles['.env.local'] = {
-      file: {
-        contents: `VITE_CUBE_API_URL=${apiUrl}\nVITE_CUBE_API_TOKEN=${apiToken}\nVITE_CUBE_QUERY=${JSON.stringify(query)}\nVITE_CUBE_PIVOT_CONFIG=${JSON.stringify(pivotConfig)}\nVITE_CHART_TYPE=${chartType}\nVITE_CUBE_API_USE_WEBSOCKETS=${useWebSockets ? 'true' : 'false'}\nVITE_CUBE_API_USE_SUBSCRIPTION=${useSubscription ? 'true' : 'false'}`,
+    // The apps.json tree is shared, and consumers memoize on the identity of
+    // the returned tree: never mutate it
+    return {
+      ...appFiles,
+      '.env.local': {
+        file: {
+          contents: `VITE_CUBE_API_URL=${apiUrl}\nVITE_CUBE_API_TOKEN=${apiToken}\nVITE_CUBE_QUERY=${JSON.stringify(query)}\nVITE_CUBE_PIVOT_CONFIG=${JSON.stringify(pivotConfig)}\nVITE_CHART_TYPE=${chartType}\nVITE_CUBE_API_USE_WEBSOCKETS=${useWebSockets ? 'true' : 'false'}\nVITE_CUBE_API_USE_SUBSCRIPTION=${useSubscription ? 'true' : 'false'}`,
+        },
       },
     };
-
-    return appFiles as FileSystemTree;
   }, [
     appName,
     chartType,
