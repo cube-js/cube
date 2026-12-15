@@ -1416,8 +1416,8 @@ Each custom granularity has a `name` and these parameters:
 | `title` | The name that tools show for the granularity. |
 
 Don't give a custom granularity a name that differs from a default one only in
-case, such as `Week`: Cube never applies it, and a query for `Week` or `week` gets
-the default granularity.
+case, such as `Week`. With Tesseract, the default SQL planner, Cube never applies
+it, and a query for `Week` or `week` gets the default granularity.
 
 Without `origin`, `interval` must be a single quantity and unit, one of these:
 
@@ -1715,7 +1715,7 @@ cube(`fiscal_calendar`, {
   broken SQL for `switch` dimensions, for `case` with `switch`, and for
   [multi-stage](#multi_stage) dimensions. It also ignores granularities defined
   with `sql`, so queries get `DATE_TRUNC` periods. Leave the variable at its
-  default to use them.
+  default to use these features.
 - With several `primary_key: true` dimensions, Cube joins their values without
   a separator when it counts distinct rows, so keys such as `(1, 12)` and
   `(11, 2)` count as one row. Build one key from the columns, with a separator,
