@@ -55,9 +55,9 @@ the generated one, and delete the original.
     `contents: write` on GitHub, or `write_repository` on GitLab.
   - **SSH key:** the same deploy key, added again with write access, such as
     **Allow write access** on GitHub. You don't need a new key.
-- Cube opens the pull request for you when the repository is on github.com or
-  gitlab.com and you connect with an HTTPS token. With an SSH key or another Git
-  host, Cube pushes the branch, and you open the pull request from it.
+- For Cube to open pull requests for you: a repository on github.com or
+  gitlab.com, connected with an HTTPS token. Otherwise, you create each pull
+  request from the pushed branch (see [Push a cube](#push-a-cube)).
 
 ## Turn on push
 
@@ -138,10 +138,18 @@ request description (optional)**.
 Click **Push & open pull request**, or **Push commit** in direct-commit mode.
 Cube clones the repository, adds the files, runs `dbt deps` and the validation
 level's check. If the check fails, the push stops with dbt's output, and nothing
-reaches your repository. Otherwise, Cube pushes the branch or commit, and opens
-the pull request where it can (see [Prerequisites](#prerequisites)); elsewhere,
-open it from the pushed branch in your Git host. When the push finishes or fails,
-you get a **Model sync** notification in your [inbox](/docs/inbox).
+reaches your repository. Otherwise, Cube pushes the branch or commit.
+
+For a pull request on github.com or gitlab.com, the push ends with a
+notification that stays until you close it. Click **Open pull request** in it to
+review the pull request in your Git host. If you connect with an SSH key, Cube
+can't open the pull request, so the notification has **Create pull request**
+instead. It opens the page for a new pull request (a merge request on GitLab)
+from the pushed branch. On another Git host, create the pull request from the
+pushed branch yourself.
+
+When the push finishes or fails, you get a **Model sync** notification in your
+[inbox](/docs/inbox).
 
 </Step>
 
