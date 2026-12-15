@@ -86,7 +86,10 @@ No tab offers a list of values: each field takes one, and a `between` filter's t
 
 In the filter's edit sidebar, **Viewers can rank by** lists the measures of the view the filter may rank by. At least one must stay checked. The filter itself has two settings: **Number of values** and, when more than one measure is allowed, **Ranked by**. It reads like "10 by Count". With a single allowed measure, viewers set only the number.
 
-{/* TODO: screenshot — a Top N filter's edit sidebar with the Viewers can rank by list, and the filter on the dashboard showing Number of values and Ranked by */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/92cfbdde-9f5f-4256-b0da-ce0860096b99/-/format/auto/-/quality/smart/top-n-light.png" alt="Configure filter sidebar for the State filter with Count and Total checked in Viewers can rank by, next to the State filter set to top 10 by Count with its number of values and Ranked by picker open" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8a8d5b2f-7259-41db-ae97-43519d4029f7/-/format/auto/-/quality/smart/top-n-dark.png" alt="Configure filter sidebar for the State filter with Count and Total checked in Viewers can rank by, next to the State filter set to top 10 by Count with its number of values and Ranked by picker open" />
+</Frame>
 
 On a chart with a [Top N field][ref-top-n-field], a `top` or `bottom` filter applies only when it ranks the field's dimension and the field ranks across the whole report. Otherwise, the chart leaves that filter out and keeps every other filter. In the dashboard builder, the chart's [filter icon](/docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls) says why; on a published dashboard, the chart shows a notice that its Top N filter couldn't be applied.
 

@@ -167,6 +167,11 @@ This exists because a swap otherwise inherits whatever granularity the chart alr
 
 Each time option is either pinned to a granularity or left at **Inherit from the chart**, the default. Non-time options don't have the setting, and a measure switcher has no granularities to speak of.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/abe17115-3433-40dc-ab21-b889b80d0480/-/format/auto/-/quality/smart/fs-granularity-light.png" alt="Configure field switcher sidebar replacing Created at with the alternative Shipped At, pinned to Month under Default granularity per option" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/110ddc21-76e9-4e44-b546-87cdb9757ec0/-/format/auto/-/quality/smart/fs-granularity-dark.png" alt="Configure field switcher sidebar replacing Created at with the alternative Shipped At, pinned to Month under Default granularity per option" />
+</Frame>
+
 An option's list offers the [custom granularities][ref-custom-granularities] its dimension defines first, by their titles, then the built-in granularities its column type allows, as a [time granularity switcher](#allowed-granularities) does. A custom granularity the option's dimension [no longer defines](#granularities-no-longer-defined) stays selected under its name, such as **Fiscal_year**, greyed out with "This time granularity is no longer defined in the data model." under it; pick **Inherit from the chart** or another granularity and **Save** to replace it.
 
 If the dashboard also has a [time granularity switcher](#time-granularity-switcher) pointed at the swapped-in dimension, the viewer's own pick wins over the per-option granularity. A granularity control nobody has touched does not.
