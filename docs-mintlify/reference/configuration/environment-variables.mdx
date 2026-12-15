@@ -2276,11 +2276,10 @@ compute different refresh keys, which can build the same pre-aggregation twice.
 
 ### `CUBEJS_ROLLUP_ONLY`
 
-If `true`, the API instance answers queries only from pre-aggregations. Queries
+If `true`, the API instance answers queries only from pre-aggregations. A query
 to a rollup with
 [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
-still run on the data source outside its build range. See
-[rollup-only mode][ref-rollup-only-mode]. On the Cube cloud platform, turn on
+can still run on the data source; see [rollup-only mode][ref-rollup-only-mode]. On the Cube cloud platform, turn on
 the **Rollup Only mode** [configuration flag][ref-configuration-flags]
 instead.
 
