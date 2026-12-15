@@ -359,13 +359,13 @@ export class ClickHouseQuery extends BaseQuery {
     // toward zero, matching PostgreSQL (intDiv(-7, 2) = -3 despite docs saying
     // "rounded down")
     templates.expressions.int_division = 'intDiv({{ left }}, {{ right }})';
-    // A time member, and under Tesseract a boolean one with strict boolean filters, is compared
-    // with each value on its own, see ClickHouseFilter
+    // A time member is compared with each parsed value on its own, see ClickHouseFilter
     templates.tesseract.time_param_cast = 'parseDateTime64BestEffort({{ expr }}, 6, \'UTC\')';
     templates.filters.time_in = '({% for value in values %}({{ column }} >= {{ value }} AND {{ column }} <= {{ value }})' +
       '{% if not loop.last %} OR {% endif %}{% endfor %}){{ is_null_check }}';
     templates.filters.time_not_in = '({% for value in values %}({{ column }} < {{ value }} OR {{ column }} > {{ value }})' +
       '{% if not loop.last %} AND {% endif %}{% endfor %}){{ is_null_check }}';
+    // An IN set silently turns a String column against Bool values into no rows, or every row
     if (this.strictBooleanFilters) {
       templates.filters.boolean_in = templates.filters.time_in;
       templates.filters.boolean_not_in = templates.filters.time_not_in;

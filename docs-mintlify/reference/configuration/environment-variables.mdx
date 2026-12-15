@@ -1448,13 +1448,10 @@ responses, which such a user isn't allowed to do.
 
 ### `CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS`
 
-If `true`, filters compare a `boolean` dimension or measure with `Bool` values
-without casting the member, so ClickHouse can use the table's primary key to
-skip data. With `true`, an `equals`, `notEquals`, `in`, or `notIn` filter on a
-`boolean` member over a `String` column fails. If `false`, filters cast every
-`boolean` member of the data source to `Bool`, which works for a `String` column
-that ClickHouse can read as a boolean, but ClickHouse can no longer use the
-table's primary key to skip data by `boolean` members. Applies to the
+If `true`, filters compare `boolean` dimensions and measures without casting
+them, so ClickHouse can use the table's primary key to skip data, but filters on
+a `String` column fail. Set to `false` to cast every `boolean` member of the
+data source to `Bool`. Applies to the
 [Tesseract SQL planner](#cubejs_tesseract_sql_planner) only. See
 [Boolean dimensions and segments](/admin/connect-to-data/data-sources/clickhouse#boolean-dimensions-and-segments).
 
