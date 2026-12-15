@@ -333,11 +333,9 @@ GROUP BY 1
 
 An override applies only to the dimension and the granularity it is defined on. It
 doesn't need `calendar: true`: a granularity with `sql` works on a time dimension of
-any cube. Only on a calendar cube does a rolling-window measure get a row for every
-period that `sql` defines (see [Limitations](#limitations)). In the example above,
-`day` isn't overridden, so `fiscal_calendar.date` with the `day` granularity still
-uses `DATE_TRUNC`. The [custom calendar recipe][ref-recipe-custom-calendar] models a
-4-5-4 retail calendar in full.
+any cube. In the example above, `day` isn't overridden, so `fiscal_calendar.date` with
+the `day` granularity still uses `DATE_TRUNC`. The [custom calendar
+recipe][ref-recipe-custom-calendar] models a 4-5-4 retail calendar in full.
 
 **A [pre-aggregation][ref-pre-aggregations] serves an overridden granularity only if
 it declares that granularity.** A rollup with `granularity: month` is built from
@@ -497,9 +495,13 @@ measures][ref-matching-time-shift].
 - On a cube without `calendar: true`, a rolling-window measure grouped by a
   granularity defined with `sql` returns the wrong rows, with no error. A trailing
   or leading window, or a `to_date` window over a period not defined with `sql`,
-  returns fixed-length periods instead of the ones that `sql` defines. A `to_date`
-  window over a period defined with `sql` returns the periods the query groups by,
-  but none for a period with no data. Define such granularities on a calendar cube.
+  returns periods of the granularity's interval, such as Gregorian months for
+  `month`, instead of the ones that `sql` defines. A `to_date` window over a period
+  defined with `sql` returns the periods the query groups by, but none for a period
+  with no data. Define such granularities on a calendar cube.
+- Through a join alias, such as `subscriptions.cancellation_calendar.date`, a
+  rolling-window measure grouped by a granularity defined with `sql` returns no row
+  for a period without facts.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
