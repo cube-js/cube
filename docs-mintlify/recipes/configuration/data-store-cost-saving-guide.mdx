@@ -195,8 +195,10 @@ column of a large table. To avoid that scan, set [`build_range_start` and
 Cube doesn't build partitions outside that range, and a query reads no data
 there. To run such queries on your data source instead, set
 [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range).
-The option's reference says how far ahead to end the range so that queries such
-as `this month` still read the rollup.
+With the option on, a query for `this month` ends after `CURRENT_DATE + INTERVAL
+'1 day'` and runs on your data source. So end the range after the longest period
+your queries use, such as `SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL
+'1 month 1 day'`.
 
 In Cube, you can see each partition, when it was built, and its size on the
 [Pre-Aggregations][ref-pre-aggs-page] page:
