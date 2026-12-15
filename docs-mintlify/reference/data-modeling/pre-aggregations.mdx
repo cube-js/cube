@@ -1543,9 +1543,9 @@ cubes:
         granularity: day
         partition_granularity: month
         build_range_start:
-          sql: SELECT CURRENT_DATE - INTERVAL '90 day'
+          sql: SELECT CURRENT_DATE - INTERVAL '91 day'
         build_range_end:
-          sql: SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'
+          sql: SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month 1 day'
         fallback_to_source_outside_build_range: true
 ```
 
@@ -1560,10 +1560,10 @@ cube(`orders`, {
       granularity: `day`,
       partition_granularity: `month`,
       build_range_start: {
-        sql: `SELECT CURRENT_DATE - INTERVAL '90 day'`
+        sql: `SELECT CURRENT_DATE - INTERVAL '91 day'`
       },
       build_range_end: {
-        sql: `SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'`
+        sql: `SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month 1 day'`
       },
       fallback_to_source_outside_build_range: true
     }
@@ -1586,6 +1586,10 @@ Relative date ranges end at the end of their period: `today` at the end of the
 day and `this month` at the end of the month. So with a build range that ends at
 `NOW()` or `CURRENT_DATE`, both fall back. End the build range at least as far
 ahead as the periods your queries use, as the example does for `this month`.
+
+Cube reads the timestamps that the build range queries return as UTC, and compares
+them with the query's date range in its time zone. Outside UTC, leave a day of
+margin at each end, as the example does.
 
 ### `union_with_source_data`
 
