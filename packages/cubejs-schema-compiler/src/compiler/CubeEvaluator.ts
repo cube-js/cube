@@ -447,7 +447,8 @@ export class CubeEvaluator extends CubeSymbols {
       ];
 
       for (const refreshKey of refreshKeys) {
-        if (typeof refreshKey?.timezone === 'string') {
+        // The validator also accepts names moment has no data for: those render with offset 0
+        if (typeof refreshKey?.timezone === 'string' && moment.tz.zone(refreshKey.timezone)) {
           this.refreshKeyTimezones.add(refreshKey.timezone);
         }
       }
