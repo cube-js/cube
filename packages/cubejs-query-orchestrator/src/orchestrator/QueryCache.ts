@@ -155,6 +155,8 @@ export type QueryBody = {
   lambdaTypes?: TableStructure;
   lambdaQueries?: Record<string, LambdaQuery>;
   sourceFallbackQuery?: SourceFallbackQuery;
+  /** Why the query can't run on the data source, when it can't but a rollup it reads falls back */
+  sourceFallbackError?: string;
   /** The watermark query of each refresh group whose WATERMARKS the query reads, by `cube.group` */
   watermarks?: WatermarkQueries;
   /** Keys, with each group, the snapshot whose watermark a query no snapshot table serves reads */

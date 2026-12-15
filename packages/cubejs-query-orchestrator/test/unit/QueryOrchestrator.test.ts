@@ -1650,6 +1650,29 @@ describe('QueryOrchestrator', () => {
       expect(Object.keys(result.usedPreAggregations)).toEqual(['stb_pre_aggregations.orders_fallback']);
     });
 
+    test('a query that can\'t run on the data source reads the pre-aggregation within the build range', async () => {
+      const result = await queryOrchestrator.fetchQuery({
+        ...query({
+          matchedTimeDimensionDateRange: ['2021-05-10T00:00:00.000', '2021-05-11T23:59:59.999'],
+          requestId: 'no source query within the build range',
+        }),
+        sourceFallbackQuery: undefined,
+        sourceFallbackError: 'Can\'t join cubes from different data sources',
+      });
+      expect(result.data[0]).toMatch(/orders_fallback20210510/);
+    });
+
+    test('a query that can\'t run on the data source fails outside the build range', async () => {
+      await expect(queryOrchestrator.fetchQuery({
+        ...query({
+          matchedTimeDimensionDateRange: ['2021-05-25T00:00:00.000', '2021-06-07T23:59:59.999'],
+          requestId: 'no source query past the end of the build range',
+        }),
+        sourceFallbackQuery: undefined,
+        sourceFallbackError: 'Can\'t join cubes from different data sources',
+      })).rejects.toThrow(/can't run on the data source: Can't join cubes from different data sources/);
+    });
+
     test('a query reaching past the end of the build range runs on the data source, building nothing', async () => {
       const result = await queryOrchestrator.fetchQuery(query({
         matchedTimeDimensionDateRange: ['2021-05-25T00:00:00.000', '2021-06-07T23:59:59.999'],

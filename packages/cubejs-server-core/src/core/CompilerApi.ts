@@ -87,6 +87,8 @@ export interface SqlResult {
   sql: any;
   lambdaQueries: any;
   sourceFallbackQuery?: SourceFallbackQuery;
+  /** Why the query can't run without rollups, when a rollup it reads falls back to the data source */
+  sourceFallbackError?: string;
   timeDimensionAlias?: string;
   timeDimensionField?: string;
   order?: any;
@@ -453,8 +455,15 @@ export class CompilerApi {
         ...query,
         disableRollupPreAggregations: true,
       };
-      const sourceSqlGenerator = await this.createSqlGenerator(compilers, sourceQuery);
-      return { ...sql, sourceFallbackQuery: this.buildSourceFallbackQuery(compilers, sourceSqlGenerator, options) };
+
+      // A query only rollups can serve, such as one that a rollup_join takes across data sources,
+      // still reads them inside their build ranges: it fails only when it would fall back
+      try {
+        const sourceSqlGenerator = await this.createSqlGenerator(compilers, sourceQuery);
+        return { ...sql, sourceFallbackQuery: this.buildSourceFallbackQuery(compilers, sourceSqlGenerator, options) };
+      } catch (e) {
+        return { ...sql, sourceFallbackError: (e as Error).message };
+      }
     };
 
     if (this.sqlCache) {

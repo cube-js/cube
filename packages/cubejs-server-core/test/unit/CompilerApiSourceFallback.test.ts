@@ -1,5 +1,12 @@
 import { CompilerApi } from '../../src/core/CompilerApi';
 
+// Fails like a query only rollups can serve, such as one a rollup_join takes across data sources
+class NoSourceQueryCompilerApi extends CompilerApi {
+  protected buildSourceFallbackQuery(): never {
+    throw new Error('Can\'t join cubes from different data sources');
+  }
+}
+
 const model = (fallback: boolean) => `
 cubes:
   - name: orders
@@ -73,6 +80,25 @@ describe('CompilerApi.getSql sourceFallbackQuery', () => {
     expect(sourceFallbackQuery!.sql[1]).toEqual(['2024-01-01T00:00:00.000Z', '2024-03-31T23:59:59.999Z']);
     expect(sourceFallbackQuery!.external).toBe(false);
     expect(sourceFallbackQuery!.preAggregations).toEqual([]);
+  });
+
+  test('a query that can\'t run without rollups still reads them, with the reason it can\'t', async () => {
+    compilerApi = new NoSourceQueryCompilerApi(
+      {
+        localPath: () => '/mock/path',
+        dataSchemaFiles: () => Promise.resolve([{ fileName: 'orders.yml', content: model(true) }]),
+      },
+      async () => 'postgres',
+      {
+        logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      }
+    );
+
+    const sql = await compilerApi.getSql(query);
+
+    expect(sql.sql[0]).toContain('orders_monthly');
+    expect(sql.sourceFallbackQuery).toBeUndefined();
+    expect(sql.sourceFallbackError).toBe('Can\'t join cubes from different data sources');
   });
 
   test('a rollup that doesn\'t set the option comes alone', async () => {

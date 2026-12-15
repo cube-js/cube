@@ -347,6 +347,12 @@ export class QueryOrchestrator {
    */
   protected async loadPreAggregationsOrFallBack(queryBody: QueryBody) {
     const loaded = await this.preAggregations.loadAllPreAggregationsIfNeeded(queryBody);
+    if (loaded.sourceFallback && !queryBody.sourceFallbackQuery && queryBody.sourceFallbackError) {
+      throw new Error(
+        'The query reads outside the build range of a pre-aggregation that falls back to the data ' +
+        `source, and it can't run on the data source: ${queryBody.sourceFallbackError}`
+      );
+    }
     if (!loaded.sourceFallback || !queryBody.sourceFallbackQuery) {
       return { ...loaded, queryBody, sourceFallback: false };
     }
