@@ -18,6 +18,7 @@ import {
   QueryFactory,
   QueryPlan,
   QueryPlanner,
+  SubQueryMemberAccesses,
   TransformedQuery,
   UserError,
   ViewIncludedMember,
@@ -742,74 +743,14 @@ export class CompilerApi {
     }
     const { rlsConstraints, maskedMembersSet, memberMaskFiltersMap } = evaluated;
 
-    // The sub-query of a `sub_query` dimension reads its members apart from the
-    // query: the policies of the cubes it reads apply inside it.
-    const subQueryFilters: { dimension: string; filter: any }[] = [];
-    // Filters of the policies read sub-query dimensions too, which the query may not
-    const policySubQueryAccesses = [...subQueryAccesses];
-    const policyFilterMembers = new Set<string>();
-    const addSubQueryAccessesOfFilters = async (filters: any[]) => {
-      for (const member of this.filterMemberNames(filters)) {
-        if (!policyFilterMembers.has(member)) {
-          policyFilterMembers.add(member);
-
-          for (const entry of await this.subQueryAccessesOfMember(member, context?.requestId, cubeEvaluator)) {
-            if (!policySubQueryAccesses.some(({ dimension }) => dimension === entry.dimension)) {
-              policySubQueryAccesses.push(entry);
-            }
-          }
-        }
+    let subQueryFilters: { dimension: string; filter: any }[] = [];
+    // Without `sub_query` dimensions in the model, neither the query nor a policy filter reaches one
+    if (cubeEvaluator.hasSubQueryDimensions()) {
+      const subQueries = await this.applySubQueryPolicies(memberAccesses, subQueryAccesses, evaluated, context, compilers);
+      if ('deniedCube' in subQueries) {
+        return denyAccess(subQueries.deniedCube);
       }
-    };
-    await addSubQueryAccessesOfFilters(rlsConstraints.concat(Object.values(memberMaskFiltersMap)));
-
-    // The list grows while a filter of a sub-query reads further sub-query dimensions
-    for (let i = 0; i < policySubQueryAccesses.length; i++) {
-      const { dimension, accesses } = policySubQueryAccesses[i];
-      const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers);
-      if ('deniedCube' in subQuery) {
-        return denyAccess(dimension.split('.')[0]);
-      }
-      const filter = subQuery.rlsConstraints.length > 0 ?
-        this.removeEmptyFilters({ and: subQuery.rlsConstraints }) : null;
-      const filterKey = JSON.stringify(filter);
-      if (filter && !subQueryFilters.some(f => f.dimension === dimension && JSON.stringify(f.filter) === filterKey)) {
-        subQueryFilters.push({ dimension, filter });
-        await addSubQueryAccessesOfFilters([filter]);
-      }
-      // The sub-query aggregates the masked member, so the mask can't be
-      // rendered per row: the dimension is masked as a whole
-      if (subQuery.maskedMembersSet.size > 0) {
-        maskedMembersSet.add(dimension);
-        delete memberMaskFiltersMap[dimension];
-      }
-    }
-
-    // A sub-query computed inside another one isn't masked there, so the mask
-    // is carried up to every dimension whose sub-query contains it
-    for (const { dimension, nested } of policySubQueryAccesses) {
-      if (nested.some(d => maskedMembersSet.has(d))) {
-        maskedMembersSet.add(dimension);
-        delete memberMaskFiltersMap[dimension];
-      }
-    }
-    // The planners key these filters and masks by the dimension's own path, so
-    // they can't tell apart the cube instances a join alias reaches
-    const restrictedSubQueryDimensions = new Set(
-      subQueryFilters.map(({ dimension }) => dimension)
-        .concat(policySubQueryAccesses.map(({ dimension }) => dimension).filter(d => maskedMembersSet.has(d)))
-    );
-    if (restrictedSubQueryDimensions.size > 0) {
-      const allAccesses = memberAccesses.concat(...policySubQueryAccesses.map(({ accesses }) => accesses));
-
-      for (const { name } of allAccesses) {
-        const resolved = cubeEvaluator.resolveMemberPath(name);
-        if (resolved?.aliased && restrictedSubQueryDimensions.has(resolved.targetPath)) {
-          throw new UserError(
-            `'${name}' reads a sub-query dimension through a join alias, which access policies of the cubes it reads don't support yet`
-          );
-        }
-      }
+      subQueryFilters = subQueries.subQueryFilters;
     }
 
     // If the query already constrains rows to a subset of a conditionally-masked
@@ -869,6 +810,100 @@ export class CompilerApi {
       query.subQueryFilters = subQueryFilters;
     }
     return { query, denied: false };
+  }
+
+  /**
+   * The sub-query of a `sub_query` dimension reads its members apart from the
+   * query: the policies of the cubes it reads apply inside it. Returns the row
+   * filters each sub-query has to apply, and adds the dimensions whose sub-query
+   * reads a masked member to the masks of `evaluated`.
+   */
+  protected async applySubQueryPolicies(
+    memberAccesses: { name: string; viaView: boolean }[],
+    subQueryAccesses: SubQueryMemberAccesses[],
+    evaluated: { rlsConstraints: any[]; maskedMembersSet: Set<string>; memberMaskFiltersMap: Record<string, any> },
+    context: Context,
+    compilers: Compilers,
+  ): Promise<{ subQueryFilters: { dimension: string; filter: any }[] } | { deniedCube: string }> {
+    const { cubeEvaluator } = compilers;
+    const { rlsConstraints, maskedMembersSet, memberMaskFiltersMap } = evaluated;
+
+    const subQueryFilters: { dimension: string; filter: any }[] = [];
+    const seenFilters = new Set<string>();
+    // Filters of the policies read sub-query dimensions too, which the query may not
+    const policySubQueryAccesses = [...subQueryAccesses];
+    const knownDimensions = new Set(subQueryAccesses.map(({ dimension }) => dimension));
+    const policyFilterMembers = new Set<string>();
+    const addSubQueryAccessesOfFilters = async (filters: any[]) => {
+      for (const member of this.filterMemberNames(filters)) {
+        if (!policyFilterMembers.has(member)) {
+          policyFilterMembers.add(member);
+
+          for (const entry of await this.subQueryAccessesOfMember(member, context?.requestId, cubeEvaluator)) {
+            if (!knownDimensions.has(entry.dimension)) {
+              knownDimensions.add(entry.dimension);
+              policySubQueryAccesses.push(entry);
+            }
+          }
+        }
+      }
+    };
+    await addSubQueryAccessesOfFilters(rlsConstraints.concat(Object.values(memberMaskFiltersMap)));
+
+    // The list grows while a filter of a sub-query reads further sub-query dimensions
+    for (let i = 0; i < policySubQueryAccesses.length; i++) {
+      const { dimension, accesses } = policySubQueryAccesses[i];
+      const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers);
+      if ('deniedCube' in subQuery) {
+        return { deniedCube: dimension.split('.')[0] };
+      }
+      if (subQuery.rlsConstraints.length > 0) {
+        const filter = this.removeEmptyFilters({ and: subQuery.rlsConstraints });
+        // The same dimension is listed once per place it is read from
+        const filterKey = JSON.stringify([dimension, filter]);
+        if (filter && !seenFilters.has(filterKey)) {
+          seenFilters.add(filterKey);
+          subQueryFilters.push({ dimension, filter });
+          await addSubQueryAccessesOfFilters([filter]);
+        }
+      }
+      // The sub-query aggregates the masked member, so the mask can't be
+      // rendered per row: the dimension is masked as a whole
+      if (subQuery.maskedMembersSet.size > 0) {
+        maskedMembersSet.add(dimension);
+        delete memberMaskFiltersMap[dimension];
+      }
+    }
+
+    // A sub-query computed inside another one isn't masked there, so the mask
+    // is carried up to every dimension whose sub-query contains it
+    for (const { dimension, nested } of policySubQueryAccesses) {
+      if (nested.some(d => maskedMembersSet.has(d))) {
+        maskedMembersSet.add(dimension);
+        delete memberMaskFiltersMap[dimension];
+      }
+    }
+
+    // The planners key these filters and masks by the dimension's own path, so
+    // they can't tell apart the cube instances a join alias reaches
+    const restrictedSubQueryDimensions = new Set(
+      subQueryFilters.map(({ dimension }) => dimension)
+        .concat([...knownDimensions].filter(d => maskedMembersSet.has(d)))
+    );
+    if (restrictedSubQueryDimensions.size > 0) {
+      const allAccesses = memberAccesses.concat(...policySubQueryAccesses.map(({ accesses }) => accesses));
+
+      for (const { name } of allAccesses) {
+        const resolved = cubeEvaluator.resolveMemberPath(name);
+        if (resolved?.aliased && restrictedSubQueryDimensions.has(resolved.targetPath)) {
+          throw new UserError(
+            `'${name}' reads a sub-query dimension through a join alias, which access policies of the cubes it reads don't support yet`
+          );
+        }
+      }
+    }
+
+    return { subQueryFilters };
   }
 
   /**
