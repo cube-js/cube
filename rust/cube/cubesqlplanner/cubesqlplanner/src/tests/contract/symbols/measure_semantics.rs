@@ -1,18 +1,13 @@
-//! What a measure's aggregation guarantees. Planners and the physical plan
-//! ask these questions to decide whether a measure rolls up, survives a
+//! What a measure's aggregation guarantees: whether it rolls up, survives a
 //! row-multiplying join, merges from a stored state, and which render forms
 //! it can take.
 
-use super::{kind, sym, Model};
+use super::{kind, modifier_name, owned, sym, Model};
 use crate::planner::symbols::transforms::{into_multiplied, measures_as_state};
 use crate::planner::symbols::MeasureRenderModifier;
 use crate::planner::{MeasureSymbol, MemberSymbol};
 use crate::tests::contract::table::check_table;
 use std::rc::Rc;
-
-fn owned(s: Option<&str>) -> Option<String> {
-    s.map(str::to_string)
-}
 
 /// A measure, or a render form of it written `transform(member)`.
 fn measure_form(model: &mut Model, row: &str) -> Rc<MeasureSymbol> {
@@ -441,16 +436,6 @@ fn render_modifiers() -> Vec<MeasureRenderModifier> {
         MeasureRenderModifier::MultiStageRank { partition: vec![] },
         MeasureRenderModifier::MultiStageWindow { partition: vec![] },
     ]
-}
-
-fn modifier_name(modifier: &MeasureRenderModifier) -> &'static str {
-    match modifier {
-        MeasureRenderModifier::RawValue => "RawValue",
-        MeasureRenderModifier::UngroupedFinal => "UngroupedFinal",
-        MeasureRenderModifier::RollingMerge => "RollingMerge",
-        MeasureRenderModifier::MultiStageRank { .. } => "MultiStageRank",
-        MeasureRenderModifier::MultiStageWindow { .. } => "MultiStageWindow",
-    }
 }
 
 /// Which render forms a measure takes beyond `RawValue` and

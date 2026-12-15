@@ -146,7 +146,7 @@ const DEPENDENCIES: &[(&str, Dependencies)] = &[
             ..NONE
         },
     ),
-    // ...but once per SQL that names it.
+    // A member named in two different SQLs is listed once per SQL.
     (
         "base.filtered_by_its_member",
         Dependencies {

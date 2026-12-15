@@ -1,17 +1,12 @@
 //! A time dimension: a base dimension read at a granularity over a date
-//! range. Collectors, the logical plan and pre-aggregation matching read its
-//! base and granularity; planners re-derive it at another granularity or
+//! range, and the time dimensions derived from it at another granularity or
 //! range.
 
-use super::{sym, QueryModel};
+use super::{owned, sym, QueryModel};
 use crate::planner::TimeDimensionSymbol;
 use crate::tests::contract::table::check_table;
 use chrono_tz::Tz;
 use std::rc::Rc;
-
-fn owned(s: Option<&str>) -> Option<String> {
-    s.map(str::to_string)
-}
 
 /// `cube.dimension.granularity` as the compiler resolves it, or
 /// `cube.dimension` as a time dimension with no granularity.

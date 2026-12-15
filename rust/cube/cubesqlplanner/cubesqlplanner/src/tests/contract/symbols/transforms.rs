@@ -1,9 +1,8 @@
-//! The transforms other layers derive symbols with. Each row applies one
-//! transform (after the steps that set up its case) and lists every fact of
-//! the symbol it changes, so whatever is not listed is preserved; applying
-//! the transform again to its own result tells whether it is idempotent.
+//! Transforms that derive symbols. A row lists every fact a transform changes,
+//! so whatever is not listed is preserved; the transform is then applied
+//! again to its own result to tell whether it is idempotent.
 
-use super::{kind, sym, syms, QueryModel};
+use super::{case_form, kind, modifier_name, sym, syms, QueryModel};
 use crate::planner::symbols::transforms::{
     mark_tz_converted_at_source, measure_over_reference, measures_as_state,
     measures_render_modifier, patch_measure, strip_rolling_window, substitute_by_name,
@@ -17,22 +16,12 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 fn modifier(modifier: Option<&MeasureRenderModifier>) -> String {
-    match modifier {
-        None => "none",
-        Some(MeasureRenderModifier::RawValue) => "RawValue",
-        Some(MeasureRenderModifier::UngroupedFinal) => "UngroupedFinal",
-        Some(MeasureRenderModifier::RollingMerge) => "RollingMerge",
-        Some(MeasureRenderModifier::MultiStageRank { .. }) => "MultiStageRank",
-        Some(MeasureRenderModifier::MultiStageWindow { .. }) => "MultiStageWindow",
-    }
-    .to_string()
+    modifier.map_or("none", modifier_name).to_string()
 }
 
 fn case(case: Option<&Case>) -> String {
     match case {
         None => "none".to_string(),
-        Some(Case::Case(_)) => "case".to_string(),
-        Some(Case::CaseContext(_)) => "case context".to_string(),
         Some(Case::CaseSwitch(s)) => format!(
             "when {:?}, else {}",
             s.items.iter().map(|i| i.value.as_str()).collect::<Vec<_>>(),
@@ -42,6 +31,7 @@ fn case(case: Option<&Case>) -> String {
                 "dropped"
             }
         ),
+        Some(other) => case_form(other).to_string(),
     }
 }
 

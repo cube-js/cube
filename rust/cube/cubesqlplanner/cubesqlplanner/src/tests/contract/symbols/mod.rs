@@ -8,8 +8,8 @@ mod time_dimensions;
 mod transforms;
 
 use crate::planner::state::State;
-use crate::planner::symbols::{AggregateWrap, MeasureKind};
-use crate::planner::{Compiler, MemberSymbol};
+use crate::planner::symbols::{AggregateWrap, MeasureKind, MeasureRenderModifier};
+use crate::planner::{Case, Compiler, MemberSymbol};
 use crate::test_fixtures::cube_bridge::{MockCubeEvaluator, MockSchema};
 use crate::test_fixtures::schemas::TestCompiler;
 use crate::test_fixtures::test_utils::TestContext;
@@ -110,6 +110,28 @@ pub fn syms(symbols: &[Rc<MemberSymbol>]) -> Vec<String> {
 
 pub fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|v| v.to_string()).collect()
+}
+
+pub fn owned(s: Option<&str>) -> Option<String> {
+    s.map(str::to_string)
+}
+
+pub fn modifier_name(modifier: &MeasureRenderModifier) -> &'static str {
+    match modifier {
+        MeasureRenderModifier::RawValue => "RawValue",
+        MeasureRenderModifier::UngroupedFinal => "UngroupedFinal",
+        MeasureRenderModifier::RollingMerge => "RollingMerge",
+        MeasureRenderModifier::MultiStageRank { .. } => "MultiStageRank",
+        MeasureRenderModifier::MultiStageWindow { .. } => "MultiStageWindow",
+    }
+}
+
+pub fn case_form(case: &Case) -> &'static str {
+    match case {
+        Case::Case(_) => "case",
+        Case::CaseSwitch(_) => "case switch",
+        Case::CaseContext(_) => "case context",
+    }
 }
 
 fn evaluator(fixture: &str) -> Rc<MockCubeEvaluator> {

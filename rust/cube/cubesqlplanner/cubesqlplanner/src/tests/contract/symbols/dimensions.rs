@@ -1,16 +1,11 @@
 //! What a dimension declares beyond its value: switch values and the cases
 //! over them, subquery and masking flags, and the flags of segments compiled
-//! into member expressions. Filters, calc-group planning, subquery joins and
-//! masking read these.
+//! into member expressions.
 
-use super::{strings, sym, syms, Model};
+use super::{case_form, owned, strings, sym, syms, Model};
 use crate::planner::{Case, MemberExpressionExpression, MemberExpressionSymbol, MemberSymbol};
 use crate::tests::contract::table::check_table;
 use std::rc::Rc;
-
-fn owned(s: Option<&str>) -> Option<String> {
-    s.map(str::to_string)
-}
 
 /// Values of a switch dimension, and whether it is a calc group: a switch
 /// with no column of its own.
@@ -155,14 +150,6 @@ const CASES: &[(&str, CaseAnswers)] = &[
     ("view.case_switch_partial", NO_CASE),
 ];
 
-fn form(case: &Case) -> &'static str {
-    match case {
-        Case::Case(_) => "case",
-        Case::CaseSwitch(_) => "case switch",
-        Case::CaseContext(_) => "case context",
-    }
-}
-
 #[test]
 fn test_cases() {
     let mut model = Model::new("dimensions");
@@ -173,7 +160,7 @@ fn test_cases() {
             Case::CaseSwitch(s) => Some(s),
             Case::Case(_) | Case::CaseContext(_) => None,
         });
-        cells.eq("form", case.map(form), expected.form);
+        cells.eq("form", case.map(case_form), expected.form);
         cells.eq(
             "case_switch_dimension",
             case.and_then(|c| c.case_switch_dimension())
