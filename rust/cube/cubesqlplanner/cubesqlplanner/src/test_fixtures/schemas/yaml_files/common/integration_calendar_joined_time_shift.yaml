@@ -77,6 +77,33 @@ cubes:
           - name: previous_peak
             sql: "{CUBE}.prior_peak"
 
+  # Interval shift declared on the key, joined at a granularity.
+  - name: jts_cal_gran_declared
+    calendar: true
+    sql: "SELECT * FROM jts_calendar"
+    dimensions:
+      - name: date
+        sql: "{CUBE}.date"
+        type: time
+        primary_key: true
+        time_shift:
+          - type: prior
+            interval: 1 day
+
+  # Joined through a custom granularity backed by calendar SQL.
+  - name: jts_cal_custom
+    calendar: true
+    sql: "SELECT * FROM jts_calendar"
+    dimensions:
+      - name: date
+        sql: "{CUBE}.date"
+        type: time
+        primary_key: true
+        granularities:
+          - name: cal_day
+            interval: 1 day
+            sql: "{CUBE}.date"
+
   # Calendar attributes in cubes of their own, joined off the calendar by its key.
   - name: jts_days_off
     sql: "SELECT * FROM jts_calendar"
@@ -182,6 +209,12 @@ cubes:
         alias: jts_peak_cal
         relationship: many_to_one
         sql: "{CUBE.sale_date.day} = {jts_peak_cal.date.day}"
+      - name: jts_cal_gran_declared
+        relationship: many_to_one
+        sql: "{CUBE.sale_date.day} = {jts_cal_gran_declared.date.day}"
+      - name: jts_cal_custom
+        relationship: many_to_one
+        sql: "{CUBE.sale_date.day} = {jts_cal_custom.date.cal_day}"
       - name: jts_cal_declared_raw
         relationship: many_to_one
         sql: "{CUBE}.sale_date = {jts_cal_declared_raw}.date"

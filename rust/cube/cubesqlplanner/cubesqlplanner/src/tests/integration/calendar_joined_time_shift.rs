@@ -213,6 +213,43 @@ async fn test_named_calendar_shift_through_a_join_alias_at_granularity() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_declared_interval_shift_by_calendar_pk_at_granularity() {
+    assert_matches_oracle(
+        &day_query("total_prev_day", "jts_cal_gran_declared.date"),
+        Shape {
+            present: &[
+                r#"= date_trunc('day', (("jts_cal_gran_declared".date + interval '-1 day')::timestamptz"#,
+            ],
+            absent: &[
+                r#"interval '1 day')::timestamptz AT TIME ZONE 'UTC')) "jts_cal_gran_declared__date_day""#,
+            ],
+        },
+        &oracle_sql(PREV_DAY),
+        PREV_DAY_EXPECTED,
+    )
+    .await;
+}
+
+// A granularity with its own calendar SQL does not read the key in the join, so the
+// shift stays in the bucket.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_interval_shift_by_calendar_pk_at_custom_granularity() {
+    assert_matches_oracle(
+        &day_query("total_prev_day", "jts_cal_custom.date"),
+        Shape {
+            present: &[
+                r#"date_trunc('day', (("jts_cal_custom".date + interval '1 day')::timestamptz"#,
+                r#"= "jts_cal_custom".date WHERE"#,
+            ],
+            absent: &[r#"("jts_cal_custom".date + interval '-1 day')"#],
+        },
+        &oracle_sql(PREV_DAY),
+        PREV_DAY_EXPECTED,
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_named_calendar_shift_by_raw_column_joined_calendar() {
     let oracle = oracle_sql(indoc! {"
         SELECT c.next_peak AS d, sum(s.amount) AS v
