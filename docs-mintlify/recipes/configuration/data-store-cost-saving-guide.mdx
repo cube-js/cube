@@ -200,7 +200,10 @@ With the option on, a query for `this month` reaches past `CURRENT_DATE +
 INTERVAL '1 day'` on every day except the last of the month, so it runs on your
 data source. End the range after the end of the longest current period your
 queries use, such as `SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month
-1 day'` for `this month`.
+1 day'` for `this month`. Cube builds a partition for each period up to that end
+and rebuilds the future ones at every refresh. With `partition_granularity: day`,
+that's up to a month of extra partition builds a day, each of them a query to
+your data source.
 
 In Cube, you can see each partition, when it was built, and its size on the
 [Pre-Aggregations][ref-pre-aggs-page] page:
