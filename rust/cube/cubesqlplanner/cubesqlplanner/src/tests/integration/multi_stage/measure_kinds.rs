@@ -74,14 +74,18 @@ fn test_grain_error_per_member_kind() {
     }
 }
 
-// A multi-stage count without its own sql, on a cube without a primary key.
 // Planned only: its input stage is `SELECT *` with no FROM, which Postgres
 // rejects.
 #[test]
 fn test_multi_stage_count_without_sql_and_without_primary_key() {
     let ctx = create_context();
-    ctx.build_sql("measures:\n  - no_pk.multi_stage_count\n")
+    let sql = ctx
+        .build_sql("measures:\n  - no_pk.multi_stage_count\n")
         .unwrap();
+    assert!(
+        sql.contains("SELECT * ),") && sql.contains(r#"count(*) "no_pk__multi_stage_count""#),
+        "expected a count over a stage with no source, got SQL:\n{sql}"
+    );
 }
 
 #[test]

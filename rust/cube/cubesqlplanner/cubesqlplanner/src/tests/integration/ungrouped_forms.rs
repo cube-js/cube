@@ -1,8 +1,7 @@
 //! Ungrouped rendering of measures in the contexts where it combines
 //! with other machinery: masking, multiplied measures, ORDER BY of an
-//! unselected measure, rolling windows over count-like measures. Each
-//! measure kind on its own, since count-like kinds keep a counting wrap
-//! and the others pass through.
+//! unselected measure, rolling windows over count-like measures, and
+//! each measure kind on its own.
 
 use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::TestContext;
@@ -214,11 +213,31 @@ fn ungrouped_measure_kind_query(measure: &str) -> String {
     )
 }
 
-async fn check_ungrouped_measure_kind(measure: &str) {
-    let ctx = create_measure_kinds_context();
-    let query = ungrouped_measure_kind_query(measure);
+// The expression the query selects for `measure`, which follows the key
+// dimensions.
+fn selected_measure_expression(sql: &str, measure: &str) -> String {
+    let cube = measure.split('.').next().unwrap();
+    let alias = measure.replace('.', "__");
+    let after_keys = format!("\"{cube}__status\", ");
+    let start = sql.find(&after_keys).unwrap() + after_keys.len();
+    let end = sql.find(&format!(" \"{alias}\"")).unwrap();
+    sql[start..end].to_string()
+}
 
-    ctx.build_sql(&query).unwrap();
+fn plan_ungrouped_measure_kind(measure: &str, expression: &str) -> String {
+    let query = ungrouped_measure_kind_query(measure);
+    let sql = create_measure_kinds_context().build_sql(&query).unwrap();
+    assert_eq!(
+        selected_measure_expression(&sql, measure),
+        expression,
+        "{measure}, SQL:\n{sql}"
+    );
+    query
+}
+
+async fn check_ungrouped_measure_kind(measure: &str, expression: &str) {
+    let query = plan_ungrouped_measure_kind(measure, expression);
+    let ctx = create_measure_kinds_context();
 
     if let Some(result) = ctx.try_execute_pg(&query, MEASURE_KINDS_SEED).await {
         insta::assert_snapshot!(measure.replace('.', "__"), result);
@@ -227,59 +246,80 @@ async fn check_ungrouped_measure_kind(measure: &str) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_count_without_primary_key() {
-    check_ungrouped_measure_kind("no_pk.count").await;
+    check_ungrouped_measure_kind("no_pk.count", r#"1"#).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_count_with_one_primary_key() {
-    check_ungrouped_measure_kind("single_pk.count").await;
+    check_ungrouped_measure_kind(
+        "single_pk.count",
+        r#"CASE WHEN ("single_pk".id) IS NOT NULL THEN 1 END"#,
+    )
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_count_with_composite_primary_key() {
-    check_ungrouped_measure_kind("composite_pk.count").await;
+    check_ungrouped_measure_kind(
+        "composite_pk.count",
+        r#"CASE WHEN (CAST(customer_id AS STRING) || CAST(id AS STRING)) IS NOT NULL THEN 1 END"#,
+    )
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_sum() {
-    check_ungrouped_measure_kind("single_pk.sum").await;
+    check_ungrouped_measure_kind("single_pk.sum", r#""single_pk".amount"#).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_avg() {
-    check_ungrouped_measure_kind("single_pk.avg").await;
+    check_ungrouped_measure_kind("single_pk.avg", r#""single_pk".amount"#).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_min() {
-    check_ungrouped_measure_kind("single_pk.min").await;
+    check_ungrouped_measure_kind("single_pk.min", r#""single_pk".amount"#).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_max() {
-    check_ungrouped_measure_kind("single_pk.max").await;
+    check_ungrouped_measure_kind("single_pk.max", r#""single_pk".amount"#).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_count_distinct() {
-    check_ungrouped_measure_kind("single_pk.count_distinct").await;
+    check_ungrouped_measure_kind(
+        "single_pk.count_distinct",
+        r#"CASE WHEN ("single_pk".customer_id) IS NOT NULL THEN 1 END"#,
+    )
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_count_distinct_approx() {
-    check_ungrouped_measure_kind("single_pk.count_distinct_approx").await;
+    check_ungrouped_measure_kind(
+        "single_pk.count_distinct_approx",
+        r#"CASE WHEN ("single_pk".customer_id) IS NOT NULL THEN 1 END"#,
+    )
+    .await;
 }
 
 // Planned only: the SQL selects the number_agg aggregate next to the row
 // columns with no GROUP BY, which Postgres rejects.
 #[test]
 fn test_ungrouped_number_agg() {
-    let ctx = create_measure_kinds_context();
-    ctx.build_sql(&ungrouped_measure_kind_query("single_pk.number_agg"))
-        .unwrap();
+    plan_ungrouped_measure_kind(
+        "single_pk.number_agg",
+        r#"sum("single_pk".amount) - min("single_pk".amount)"#,
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_ungrouped_calculated() {
-    check_ungrouped_measure_kind("single_pk.calculated").await;
+    check_ungrouped_measure_kind(
+        "single_pk.calculated",
+        r#""single_pk".amount / NULLIF(CASE WHEN ("single_pk".id) IS NOT NULL THEN 1 END, 0)"#,
+    )
+    .await;
 }
