@@ -249,13 +249,21 @@ struct Reads {
 }
 
 impl Reads {
-    fn record(&mut self, name: String, views: &[String]) {
-        if views.is_empty() {
-            self.direct.insert(name);
-        } else {
+    fn record(&mut self, name: String, path: &ReadPath) {
+        if !path.views.is_empty() {
             self.through_view = true;
+        } else if path.named {
+            self.direct.insert(name);
         }
     }
+}
+
+/// How the traversal reached a member: the views it went through, outermost
+/// first, and whether the query names it rather than another member's SQL.
+#[derive(Clone)]
+struct ReadPath {
+    views: Vec<String>,
+    named: bool,
 }
 
 /// The members of each cube and view a query reads, and the views it reads
@@ -293,7 +301,13 @@ impl MembersRead {
     fn of(symbols: &[Rc<MemberSymbol>]) -> Result<Self, CubeError> {
         let mut result = Self::default();
         for symbol in symbols.iter() {
-            result.apply(symbol, &vec![])?;
+            result.apply(
+                symbol,
+                &ReadPath {
+                    views: vec![],
+                    named: true,
+                },
+            )?;
         }
         Ok(result)
     }
@@ -318,22 +332,23 @@ impl MembersRead {
 }
 
 impl TraversalVisitor for MembersRead {
-    // The views the member is reached through, outermost first.
-    type State = Vec<String>;
+    type State = ReadPath;
 
+    // The members another member's SQL references are not held to member-level
+    // access: its author granted them, the same way a view does.
     fn on_node_traverse(
         &mut self,
         node: &Rc<MemberSymbol>,
-        views: &Vec<String>,
-    ) -> Result<Option<Vec<String>>, CubeError> {
+        path: &ReadPath,
+    ) -> Result<Option<ReadPath>, CubeError> {
         let is_view = match node.as_ref() {
             MemberSymbol::TimeDimension(time_dimension) => {
-                return self.on_node_traverse(time_dimension.base_symbol(), views);
+                return self.on_node_traverse(time_dimension.base_symbol(), path);
             }
             MemberSymbol::Dimension(dimension) => dimension.is_view(),
             MemberSymbol::Measure(measure) => measure.is_view(),
             MemberSymbol::Ref(reference) => reference.target_member().is_some(),
-            MemberSymbol::MemberExpression(_) => return Ok(Some(views.clone())),
+            MemberSymbol::MemberExpression(_) => return Ok(Some(path.clone())),
         };
         let cube = node.cube_id();
         let name = format!("{}.{}", cube.target(), node.name());
@@ -342,21 +357,27 @@ impl TraversalVisitor for MembersRead {
             self.by_view
                 .entry(view.clone())
                 .or_default()
-                .record(name, views);
-            let mut views = views.clone();
+                .record(name, path);
+            let mut views = path.views.clone();
             views.push(view);
-            return Ok(Some(views));
+            return Ok(Some(ReadPath {
+                views,
+                named: false,
+            }));
         }
-        if !views.is_empty() {
+        if !path.views.is_empty() {
             self.views_of
                 .entry(cube.clone())
                 .or_default()
-                .extend(views.iter().cloned());
+                .extend(path.views.iter().cloned());
         }
         self.by_cube
             .entry(cube.clone())
             .or_default()
-            .record(name, views);
-        Ok(Some(views.clone()))
+            .record(name, path);
+        Ok(Some(ReadPath {
+            views: path.views.clone(),
+            named: false,
+        }))
     }
 }

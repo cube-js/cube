@@ -211,6 +211,9 @@ cubes:
                     - member: order_region
                       operator: equals
                       values: ["eu"]
+          - group: analyst
+            row_level:
+                allow_all: true
 
     - name: regional_orders
       sql: "SELECT * FROM ap_orders WHERE {FILTER_PARAMS_COLUMN:regional_orders.region:region}"

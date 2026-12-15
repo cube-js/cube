@@ -244,6 +244,31 @@ async fn test_row_filter_on_another_cube_keeps_rows_by_a_composite_key() {
     }
 }
 
+// `order_lines.order_region` reads `orders.region`, which no `orders` policy of
+// the analyst grants; the `orders` rows stay those the analyst's policies keep.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_member_another_member_references_is_not_held_to_member_level() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - order_lines.total_qty
+            dimensions:
+              - order_lines.order_region
+            order:
+              - id: order_lines.order_region
+        "},
+        &["analyst"],
+    );
+
+    let sql = ctx.build_sql(&query).unwrap();
+    assert!(!sql.contains("1 = 0"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 // A sub-query dimension is computed by a subquery of its own, which the row
 // filter reads like another cube.
 #[tokio::test(flavor = "multi_thread")]

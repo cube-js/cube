@@ -93,15 +93,11 @@ every region granted by every matching policy:
   queried member, the visible rows are the union of the row filters of the
   policies that grant that member (a policy with no row filter adds no
   restriction). A row of a cube or view is read only when it is visible for
-  every queried member of it. A member that a queried member references, such
-  as `customers.tier` in a dimension with `sql: "{customers.tier}"`, counts as
-  queried for its cube's rows: only the policies that grant it decide those
-  rows, and when none grants it the query returns no rows; a query with no
-  dimensions returns one row, with `0` for counts and `NULL` for other
-  measures. A cube the query
-  reads through a view, or
-  only joins through, shows the union of the row filters of every matching
-  policy of that cube, whatever members those policies grant. How a row filter
+  every queried member of it. A cube the query reads through a view, only
+  joins through, or reads only through a member that a queried member
+  references (such as `customers.tier` in a dimension with
+  `sql: "{customers.tier}"`) shows the union of the row filters of every
+  matching policy of that cube, whatever members those policies grant. How a row filter
   on one cube affects the other cubes of a query is described under
   [Row-level access](#row-level-access).
 - **A member is masked on a row** when some matching policy lists it under
