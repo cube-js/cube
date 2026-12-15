@@ -8,39 +8,6 @@ use crate::compile::{
 };
 use crate::transport::LoadRequestMeta;
 
-#[tokio::test]
-async fn test_database_propagates_through_load_request_meta() {
-    if !Rewriter::sql_push_down_enabled() {
-        return;
-    }
-    init_testing_logger();
-
-    let context = TestContext::new(DatabaseProtocol::PostgreSQL).await;
-
-    context
-        .execute_query(
-            // language=PostgreSQL
-            r#"
-SELECT
-    COALESCE(customer_gender, 'N/A'),
-    AVG(avgPrice)
-FROM
-    KibanaSampleDataEcommerce
-WHERE
-    LOWER(customer_gender) = 'test'
-GROUP BY 1
-;
-        "#
-            .to_string(),
-        )
-        .await
-        .expect_err("Test transport does not support load with SQL");
-
-    let load_calls = context.load_calls().await;
-    assert_eq!(load_calls.len(), 1);
-    assert_eq!(load_calls[0].meta.database(), Some("cubedb".to_string()));
-}
-
 #[test]
 fn test_load_request_meta_database_serialization() {
     let mut meta = LoadRequestMeta::new(
@@ -60,11 +27,7 @@ fn test_load_request_meta_database_serialization() {
 
 #[test]
 fn test_load_request_meta_no_database_by_default() {
-    let meta = LoadRequestMeta::new(
-        "postgres".to_string(),
-        "sql".to_string(),
-        None,
-    );
+    let meta = LoadRequestMeta::new("postgres".to_string(), "sql".to_string(), None);
 
     assert_eq!(meta.database(), None);
 

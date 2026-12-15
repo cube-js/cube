@@ -610,6 +610,7 @@ impl QueryRouter {
             protocol: "postgres".to_string(),
             method: "password".to_string(),
             database: self.state.database(),
+            app_name: self.state.application_name(),
         };
         let authenticate_response = self
             .session_manager
@@ -942,6 +943,7 @@ impl QueryRouter {
                 protocol: "postgres".to_string(),
                 method: "password".to_string(),
                 database: self.state.database(),
+                app_name: self.state.application_name(),
             };
             let authenticate_response = self
                 .session_manager

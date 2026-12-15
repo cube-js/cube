@@ -61,7 +61,7 @@ export interface CheckAuthPayload {
 }
 
 export interface CheckSQLAuthPayload {
-  request: Request<BaseMeta | undefined>,
+  request: Request<BaseMeta>,
   user: string | null,
   password: string | null,
 }

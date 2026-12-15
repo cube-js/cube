@@ -54,20 +54,9 @@ pub struct TransportRequest {
 #[derive(Debug, Serialize)]
 pub struct TransportAuthRequest {
     pub id: String,
-    pub meta: Option<LoadRequestMeta>,
+    pub meta: LoadRequestMeta,
     pub protocol: String,
     pub method: String,
-}
-
-impl From<(TransportRequest, SqlAuthServiceAuthenticateRequest)> for TransportAuthRequest {
-    fn from((t, a): (TransportRequest, SqlAuthServiceAuthenticateRequest)) -> Self {
-        Self {
-            id: t.id,
-            meta: t.meta,
-            protocol: a.protocol,
-            method: a.method,
-        }
-    }
 }
 
 #[derive(Debug, Serialize)]
@@ -152,17 +141,12 @@ impl SqlAuthService for NodeBridgeAuthService {
 
         let request_id = Uuid::new_v4().to_string();
 
-        let meta = if request.database.is_some() {
-            let mut m = LoadRequestMeta::new(
-                "postgres".to_string(),
-                "sql".to_string(),
-                None,
-            );
-            m.set_database(request.database.clone());
-            Some(m)
-        } else {
-            None
-        };
+        let mut meta = LoadRequestMeta::new(
+            request.protocol.clone(),
+            "sql".to_string(),
+            request.app_name,
+        );
+        meta.set_database(request.database);
 
         let extra = serde_json::to_string(&CheckSQLAuthTransportRequest {
             request: TransportAuthRequest {

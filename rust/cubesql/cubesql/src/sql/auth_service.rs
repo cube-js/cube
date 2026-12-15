@@ -56,6 +56,8 @@ pub struct SqlAuthServiceAuthenticateRequest {
     pub method: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub database: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_name: Option<String>,
 }
 
 #[async_trait]
