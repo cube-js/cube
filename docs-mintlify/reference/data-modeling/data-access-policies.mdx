@@ -166,6 +166,7 @@ cubes:
           includes:
             - status
             - count
+            - id
 
       - group: manager
         conditions:
@@ -188,7 +189,8 @@ cube(`orders`, {
       member_level: {
         includes: [
           `status`,
-          `count`
+          `count`,
+          `id`
         ]
       }
     },

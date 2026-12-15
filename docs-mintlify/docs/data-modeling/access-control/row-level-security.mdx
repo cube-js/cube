@@ -74,7 +74,8 @@ WHERE ("deals".sales_person_id = $1)
 
 `userAttributes` reads `cubeCloud.userAttributes` in the security context. In
 Cube, you create attributes under **Admin → Attributes** and set each user's
-values under **Admin → Users**, and Cube fills `cubeCloud.userAttributes` for
+values under **Admin → Users**. With the [authentication
+integration][ref-auth-integration] on, Cube fills `cubeCloud.userAttributes` for
 them. In Cube Core, put `cubeCloud.userAttributes` in the security context, as a
 claim of the JWT or in the `securityContext` that `check_sql_auth` returns.
 Otherwise, the queries of the users the policy applies to
@@ -207,6 +208,7 @@ the members a query selects, add it in code with
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-dap-evaluation]: /docs/data-modeling/data-access-policies#policy-evaluation
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-dap-limitations]: /docs/data-modeling/data-access-policies#limitations
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes

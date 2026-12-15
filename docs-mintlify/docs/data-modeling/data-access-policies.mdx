@@ -119,8 +119,9 @@ module.exports = {
 
 ### Use user attributes {#filter-by-user-attribute}
 
-`userAttributes` reads `cubeCloud.userAttributes` in the security context. Cube
-fills it with the [user attributes][ref-user-attributes] you give Cube users. A
+`userAttributes` reads `cubeCloud.userAttributes` in the security context. With
+the [authentication integration][ref-auth-integration] on, Cube fills it with
+the [user attributes][ref-user-attributes] you give Cube users. A
 request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has
 it only when the token carries it: see [Groups and user attributes in Core Data
 API requests][ref-recipe-cubecloud-claims].
