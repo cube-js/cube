@@ -197,8 +197,8 @@ Cube doesn't build partitions outside that range, and returns no data there unle
 the rollup sets
 [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range),
 which runs those queries on your data source. With that option, end the range
-after the periods your queries use, such as the end of this month for `this
-month`, or those queries run on your data source too.
+after the periods your queries use, such as a day past the end of this month for
+`this month`, or those queries run on your data source too.
 
 In Cube, you can see each partition, when it was built, and its size on the
 [Pre-Aggregations][ref-pre-aggs-page] page:
