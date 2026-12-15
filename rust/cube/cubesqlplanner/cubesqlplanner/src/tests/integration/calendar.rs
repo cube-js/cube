@@ -586,6 +586,28 @@ async fn test_trailing_window_alone_by_retail_month() {
     }
 }
 
+/// With no date range the calendar series takes its bounds from the facts.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_trailing_window_by_retail_month_without_date_range() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders.count_trailing_two_weeks
+        time_dimensions:
+          - dimension: custom_calendar.date_val
+            granularity: month
+        order:
+          - id: custom_calendar.date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 /// A month-long window by a 5-week retail month: base buckets by retail month
 /// would open before the window and drop out, so the base is bucketed by day.
 #[tokio::test(flavor = "multi_thread")]

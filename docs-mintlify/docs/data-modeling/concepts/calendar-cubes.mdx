@@ -494,8 +494,9 @@ measures][ref-matching-time-shift].
 - Granularities defined with `sql`, such as the fiscal `month` above, don't carry
   over to a [shared view dimension][ref-view-shared]: a query that groups it by
   `month` gets Gregorian months, with no error.
-- On a cube without `calendar: true`, rolling-window measures return the wrong rows,
-  with no error. Define such granularities on a calendar cube.
+- A granularity defined with `sql` on a cube without `calendar: true` gives
+  rolling-window measures the wrong rows, with no error. Define such granularities
+  on a calendar cube.
   - By a granularity defined with `sql`, trailing and leading windows, and `to_date`
     windows over a default or `interval` period, return the default periods of that
     name, such as Gregorian months for `month`.
