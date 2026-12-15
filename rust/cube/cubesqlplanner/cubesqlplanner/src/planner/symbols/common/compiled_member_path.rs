@@ -81,6 +81,13 @@ impl CompiledMemberPath {
         &self.path
     }
 
+    pub fn with_canonical_alias(&self, canonical_alias: String) -> Self {
+        Self {
+            canonical_alias,
+            ..self.clone()
+        }
+    }
+
     /// Returns a copy with the path reduced to just the owning cube,
     /// stripping any join chain prefix (e.g. from views or cross-cube references).
     pub fn strip_join_prefix(&self) -> Self {

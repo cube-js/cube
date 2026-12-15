@@ -40,14 +40,22 @@ impl CubeJoin {
 pub struct ModelCubes {
     evaluator: Rc<dyn CubeEvaluator>,
     joins: RefCell<HashMap<String, Rc<Vec<CubeJoin>>>>,
+    join_path_instances: bool,
 }
 
 impl ModelCubes {
-    pub fn new(evaluator: Rc<dyn CubeEvaluator>) -> Rc<Self> {
+    pub fn new(evaluator: Rc<dyn CubeEvaluator>, join_path_instances: bool) -> Rc<Self> {
         Rc::new(Self {
             evaluator,
             joins: RefCell::new(HashMap::new()),
+            join_path_instances,
         })
+    }
+
+    /// Whether a join a reference path walks through reaches its own instance
+    /// of the joined cube even without an alias.
+    pub fn join_path_instances(&self) -> bool {
+        self.join_path_instances
     }
 
     pub fn evaluator(&self) -> &Rc<dyn CubeEvaluator> {
@@ -90,14 +98,20 @@ impl ModelCubes {
     }
 
     /// The cube reached from `current` through its join `name`, named the way a
-    /// query names it.
-    pub fn step(&self, current: &CubeId, name: &str) -> Result<Option<CubeId>, CubeError> {
+    /// query names it; `path_step` makes even a plain root join an instance.
+    pub fn step(
+        &self,
+        current: &CubeId,
+        name: &str,
+        path_step: bool,
+    ) -> Result<Option<CubeId>, CubeError> {
         let Some(join) = self.find_join(current.target(), name)? else {
             return Ok(None);
         };
         // Inside an instance every join leads to an instance, at the root only an
-        // aliased join does.
-        Ok(Some(if current.is_joined() || join.alias().is_some() {
+        // aliased join or a path step does.
+        let instance = current.is_joined() || join.alias().is_some() || path_step;
+        Ok(Some(if instance {
             CubeId::joined(current.clone(), name, join.name().clone())
         } else {
             CubeId::cube(join.name().clone())

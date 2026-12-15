@@ -633,6 +633,7 @@ export type NativeQueryOptions = {
   cubestoreSupportMultistage?: boolean;
   multiStageLeafMerge?: boolean;
   multiStageScanSharing?: boolean;
+  joinPathInstances?: boolean;
   cubestoreUnionFullKeyAggregate?: boolean;
   unionFullKeyAggregate?: boolean;
   maxMultiStageDepth?: number;

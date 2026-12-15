@@ -160,8 +160,11 @@ impl<'a> SqlCallBuilder<'a> {
                 item.cube_name, item.name, first
             )));
         }
+        // A path with steps names two or more cubes, so it walks instances the way a
+        // member path does.
+        let path_step = self.model_cubes.join_path_instances();
         for step in steps {
-            let Some(next) = self.model_cubes.step(&current, step)? else {
+            let Some(next) = self.model_cubes.step(&current, step, path_step)? else {
                 return Err(CubeError::user(format!(
                     "FILTER_PARAMS.{}.{}: `{}` is not a join of cube `{}`",
                     item.cube_name,

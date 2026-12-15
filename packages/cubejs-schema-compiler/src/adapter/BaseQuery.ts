@@ -176,6 +176,7 @@ export type BaseQueryOptions = {
   convertTzForRawTimeDimension?: boolean;
   multiStageLeafMerge?: boolean;
   multiStageScanSharing?: boolean;
+  joinPathInstances?: boolean;
   cubestoreSupportMultistage?: boolean;
   cubestoreUnionFullKeyAggregate?: boolean;
   unionFullKeyAggregate?: boolean;
@@ -1225,6 +1226,7 @@ export class BaseQuery {
       cubestoreSupportMultistage: this.options.cubestoreSupportMultistage ?? getEnv('cubeStoreRollingWindowJoin'),
       multiStageLeafMerge: this.options.multiStageLeafMerge ?? getEnv('tesseractMultiStageLeafMerge'),
       multiStageScanSharing: this.options.multiStageScanSharing ?? getEnv('tesseractMultiStageScanSharing'),
+      joinPathInstances: this.joinPathInstancesEnabled(),
       cubestoreUnionFullKeyAggregate: this.options.cubestoreUnionFullKeyAggregate ?? getEnv('tesseractCubeStoreUnionFullKeyAggregate'),
       unionFullKeyAggregate: this.options.unionFullKeyAggregate ?? this.unionFullKeyAggregateEnabled(),
       maxMultiStageDepth: this.options.maxMultiStageDepth ?? getEnv('maxMultiStageDepth'),
@@ -4209,11 +4211,7 @@ export class BaseQuery {
    * member. Only the latter may bypass the underlying cube's member restrictions.
    */
   public collectAllMemberAccesses(): { name: string; viaView: boolean }[] {
-    const collect = (fn: () => void) => {
-      const context = { memberAccesses: [] as { name: string; viaView: boolean }[], memberAccessViaView: false };
-      this.evaluateSymbolSqlWithContext(fn, context);
-      return context.memberAccesses;
-    };
+    const collect = this.memberAccessesCollector();
     const accesses = this.collectAllMemberValues(collect, 'collectAllMemberAccesses', false);
     const instanceOf = (name: string) => this.cubeEvaluator.resolveMemberPath(name)?.instancePath || name.split('.')[0];
     const viewOnlyInstances = new Map<string, boolean>();
@@ -4230,6 +4228,29 @@ export class BaseQuery {
       ...access,
       viaView: access.viaView || viewOnlyInstances.get(instanceOf(access.name)) === true,
     }))));
+  }
+
+  /**
+   * Members the query's members read, join keys left out.
+   */
+  public collectMemberDependencyAccesses(): { name: string; viaView: boolean }[] {
+    return this.collectAllMemberValues(this.memberAccessesCollector(), 'collectMemberDependencyAccesses', false);
+  }
+
+  /**
+   * Whether Tesseract plans a join path that member `sql` or a view's `join_path`
+   * spells out as a cube instance of its own.
+   */
+  public joinPathInstancesEnabled(): boolean {
+    return !!this.useNativeSqlPlanner && !!(this.options.joinPathInstances ?? getEnv('tesseractJoinPathInstances'));
+  }
+
+  protected memberAccessesCollector() {
+    return (fn: () => void) => {
+      const context = { memberAccesses: [] as { name: string; viaView: boolean }[], memberAccessViaView: false };
+      this.evaluateSymbolSqlWithContext(fn, context);
+      return context.memberAccesses;
+    };
   }
 
   protected collectAllMemberValues<T>(collect: (fn: () => void) => T[], cacheKey: string, includeJoins = true): T[] {

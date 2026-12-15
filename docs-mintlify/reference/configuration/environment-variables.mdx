@@ -620,6 +620,20 @@ instead.
 | --------------- | ------- |
 | `true`, `false` | `true`  |
 
+### `CUBEJS_TESSERACT_JOIN_PATH_INSTANCES`
+
+If `true`, [Tesseract](#cubejs_tesseract_sql_planner) joins a cube once for every join path that member `sql` or a
+view's `join_path` spells out, as if each join along the path had an
+[`alias`][ref-join-alias]. Turning it on changes the SQL of such queries and of
+the pre-aggregations that use such references, so those are rebuilt. See
+[joining a cube once per join path][ref-join-path-instances] for which references
+it applies to. That section also lists the queries on cubes with access policies
+that return an empty result.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `false` |
+
 ### `CUBEJS_TESSERACT_MULTI_STAGE_LEAF_MERGE`
 
 If `true`, Tesseract reads a rollup once for the [multi-stage
@@ -4542,6 +4556,8 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-model-config-query-timeout]: /docs/data-modeling/configuration#query-timeout
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
 [ref-multi-stage-calculations]: /docs/data-modeling/measures#multi-stage-measures
+[ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-join-path-instances]: /reference/data-modeling/joins#joining-a-cube-once-per-join-path
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-pre-aggs]: /reference/data-modeling/pre-aggregations
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source

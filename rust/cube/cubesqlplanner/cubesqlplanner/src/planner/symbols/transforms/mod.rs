@@ -11,6 +11,7 @@
 //! transform classifies it; a transform that stamps a single field
 //! uses clone-and-mutate, so new fields flow through untouched.
 
+mod map_compiled_path;
 mod measure_over_reference;
 mod measures_as_state;
 mod multiplied;
@@ -21,6 +22,7 @@ mod strip_join_prefix;
 mod substitute;
 mod tz_converted_at_source;
 mod unroll_rolling;
+mod with_canonical_alias;
 
 pub use measure_over_reference::*;
 pub use measures_as_state::*;
@@ -32,3 +34,4 @@ pub use strip_join_prefix::*;
 pub use substitute::*;
 pub use tz_converted_at_source::*;
 pub use unroll_rolling::*;
+pub use with_canonical_alias::*;
