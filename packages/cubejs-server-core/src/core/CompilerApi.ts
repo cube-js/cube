@@ -752,6 +752,7 @@ export class CompilerApi {
       for (const member of this.filterMemberNames(filters)) {
         if (!policyFilterMembers.has(member)) {
           policyFilterMembers.add(member);
+
           for (const entry of await this.subQueryAccessesOfMember(member, context?.requestId, cubeEvaluator)) {
             if (!policySubQueryAccesses.some(({ dimension }) => dimension === entry.dimension)) {
               policySubQueryAccesses.push(entry);
