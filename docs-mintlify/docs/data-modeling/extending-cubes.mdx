@@ -186,6 +186,10 @@ declared it. So these references in the parent's code point to the child:
 - A reference to a member by its name, such as `{count}`, points to the
   child's member. If the child redefines `count`, inherited measures that
   reference `{count}` use the child's definition.
+- A refresh group named alone, such as `nightly_load` in a `refresh_group`, is
+  the child's copy of the group, with a watermark of its own. To keep the
+  child's pre-aggregations in the parent's group, write `base_events.nightly_load`
+  (see [`refresh_groups`](/reference/data-modeling/cube#refresh_groups)).
 
 ## Extend a view {#extending-views}
 
