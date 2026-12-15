@@ -444,7 +444,8 @@ In the following example, users in the `manager` group are allowed to access onl
 rows whose `state` dimension matches their `state` [user attribute][ref-user-attributes].
 Users in other groups can't query `orders` members: the query fails with a
 `You requested hidden member` error. A query that reads `orders` through a view,
-or only joins through it, returns no rows.
+or only joins through it, returns no rows, or a zero count when it has no
+dimensions.
 
 <CodeGroup>
 
@@ -535,10 +536,11 @@ with the same [filter operators][ref-rest-query-ops], such as `equals`, `contain
 and `gte`, and the same `and` and `or` [boolean operators][ref-rest-boolean-ops].
 
 A view policy's row filter applies to every cube the query reads through the
-view. Each of those cubes, other than the one whose member the filter reads, is
-narrowed by its [primary key][ref-primary-key], so it needs one. The same holds
-for a cube policy whose filter reads a dimension that references another cube:
-the policy's own cube needs a primary key. Without one, the query fails.
+view. Each of those cubes needs a [primary key][ref-primary-key] unless the
+filter reads only that cube's own members, because Cube narrows it by its
+primary key. The same holds for a cube policy whose filter reads a dimension
+that references another cube: the policy's own cube needs a primary key.
+Without one, the query fails.
 
 Values are checked the same way as in queries: a value compared with a `number`
 member, including one that comes from `userAttributes` or `securityContext`,

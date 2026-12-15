@@ -93,7 +93,11 @@ every region granted by every matching policy:
   queried member, the visible rows are the union of the row filters of the
   policies that grant that member (a policy with no row filter adds no
   restriction). A row of a cube or view is read only when it is visible for
-  every queried member of it. A cube the query reads through a view, or
+  every queried member of it. A member that a queried member references, such
+  as `customers.tier` in a dimension with `sql: "{customers.tier}"`, counts as
+  queried for its cube's rows: only the policies that grant it decide those
+  rows, and when none grants it the query returns no rows. A cube the query
+  reads through a view, or
   only joins through, shows the union of the row filters of every matching
   policy of that cube, whatever members those policies grant. How a row filter
   on one cube affects the other cubes of a query is described under
@@ -202,22 +206,22 @@ drop out when they join to no visible row, including rows that join to no row at
 all. For example, with a row filter on `users`, `orders.count` by `users.name`
 counts only the orders of visible users, and orders with no user are left out.
 
-A measure that Cube aggregates apart from the filtered cube keeps all its rows
-as long as the query reads no dimension of the filtered cube. This covers a
-measure of a cube with a `one_to_many` join to the filtered cube, and the other
-fact of a query that has measures of two cubes sharing a dimension cube. For
-example, with a cube policy's row filter on `line_items`, querying
-`orders.total` and `line_items.count` by `users.name` returns every user with
-orders, with `line_items.count` empty where all of a user's line items are
-hidden. A view's row filter is different: in a view that joins `orders` to
+In a [multi-fact query][ref-multi-fact], such as one with measures of `orders`
+and `line_items` grouped by `users.name`, Cube aggregates each fact in its own
+subquery. A cube policy's row filter on one fact hides none of the other fact's
+rows, as long as the query reads no dimension of the filtered cube. For example,
+with a row filter on `line_items`, querying `orders.total` and
+`line_items.count` by `users.name` returns every user with orders, with
+`line_items.count` empty where all of a user's line items are hidden. A view's
+row filter is different: in a view that joins `orders` to
 `line_items`, a view policy that filters on `line_items_qty` limits the view's
 `count` to orders with a visible line item.
 
-A view policy's row filter applies to every cube the query reads through the
-view. Each of those cubes, other than the one whose member the filter reads, is
-narrowed by its [primary key][ref-ref-pk], so it needs one. The same holds for a
-cube policy whose filter reads a dimension that references another cube: the
-policy's own cube needs a primary key. Without one, the query fails.
+Each cube a view policy's row filter applies to needs a
+[primary key][ref-ref-pk] unless the filter reads only that cube's own members,
+because Cube narrows it by its primary key. The same holds for a cube policy
+whose filter reads a dimension that references another cube: the policy's own
+cube needs a primary key. Without one, the query fails.
 
 ### Data masking
 
@@ -850,5 +854,6 @@ cube(`orders`, {
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-context-to-groups]: /reference/configuration/config#context_to_groups
+[ref-multi-fact]: /docs/data-modeling/multi-fact-views
 [ref-subquery]: /docs/data-modeling/dimensions#subquery-dimensions
 [ref-ref-pk]: /reference/data-modeling/dimensions#primary_key
