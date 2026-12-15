@@ -481,6 +481,11 @@ inside it, whichever cube or view you query the dimension through:
 A [join alias][ref-join-alias] is the exception (see
 [Limitations](#limitations)).
 
+Policies defined on a view don't apply inside the subquery: a view's row-level
+filters narrow the rows of the query, not the rows the measure aggregates.
+Define the row-level filters that must restrict the measure on the cube that
+defines it.
+
 A rollup pre-aggregation stores a subquery dimension computed over all rows, so
 it doesn't serve a query whose user has row-level filters on a cube the
 subquery reads.
