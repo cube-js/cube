@@ -2560,6 +2560,10 @@ cubes:
           measures:
             - name: count
               type: count
+            - name: running_count
+              type: count
+              rolling_window:
+                trailing: unbounded
           dimensions:
             - name: id
               sql: id
@@ -2581,6 +2585,7 @@ ${preAggregation}
             - name: daily
               measures:
                 - count
+                - running_count
               dimensions:
                 - source
               time_dimension: created_at
@@ -2655,6 +2660,55 @@ ${preAggregation}
         expect(description.dateRangeUnresolved).toBe(true);
       });
 
+      it(`[${planner}] a rolling window over the date range leaves the date range unresolved`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.running_count'],
+          timeDimensions: [{
+            dimension: 'visits.created_at',
+            granularity: 'day',
+            dateRange: ['2024-01-01', '2024-01-31'],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        // The window reads every date before the range
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+
+      it(`[${planner}] a date range inside a group filter leaves the date range unresolved`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{ dimension: 'visits.created_at', granularity: 'day' }],
+          filters: [{
+            or: [
+              { member: 'visits.created_at', operator: 'inDateRange', values: ['2024-01-01', '2024-01-31'] },
+              { member: 'visits.source', operator: 'equals', values: ['google'] },
+            ],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        if (!useNativeSqlPlanner) {
+          // The legacy planner doesn't match the rollup to a group filter
+          expect(description).toBeUndefined();
+          return;
+        }
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+
       it(`[${planner}] a query without a date range reads the rollup`, () => {
         const query = compilers.createQuery(PostgresQuery, {
           measures: ['visits.count'],
@@ -2707,6 +2761,39 @@ ${preAggregation}
         expect(description.fallbackToSourceOutsideBuildRange).toBeUndefined();
       });
     }
+
+    describe('merging the descriptions of one table across usages', () => {
+      const description = (fallback: boolean, matchedTimeDimensionDateRange?: [string, string]) => ({
+        tableName: 'visits_daily',
+        usageMapping: {},
+        fallbackToSourceOutsideBuildRange: fallback || undefined,
+        matchedTimeDimensionDateRange,
+      });
+      const range: [string, string] = ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999'];
+
+      it('doesn\'t fall back when a rollup join or lambda leg reads the table, in either order', () => {
+        for (const descriptions of [
+          [description(true, range), description(false, range)],
+          [description(false, range), description(true, range)],
+        ]) {
+          const [merged] = OpenedPreAggregations.mergeDescriptionsByTable(descriptions);
+          expect(merged.fallbackToSourceOutsideBuildRange).toBeUndefined();
+          expect(merged.dateRangeUnresolved).toBeUndefined();
+        }
+      });
+
+      it('leaves the date range unresolved when only one usage has one', () => {
+        for (const descriptions of [
+          [description(true, range), description(true)],
+          [description(true), description(true, range)],
+        ]) {
+          const [merged] = OpenedPreAggregations.mergeDescriptionsByTable(descriptions);
+          expect(merged.fallbackToSourceOutsideBuildRange).toBe(true);
+          expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+          expect(merged.dateRangeUnresolved).toBe(true);
+        }
+      });
+    });
 
     it('takes effect only with partition_granularity', async () => {
       const { compiler } = prepareYamlCompiler(schema(`

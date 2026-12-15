@@ -238,7 +238,9 @@ flowchart TB
 outage marks every cluster as unhealthy. To avoid that, set
 [`CUBEJS_ROLLUP_ONLY`][ref-rollup-only] to `true` on the API instances. They
 then serve only queries that match pre-aggregations, and `/readyz` skips the
-data source.
+data source. Leave
+[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+off: queries that fall back still need the data source.
 
 Alternatively, configure the load balancer to fail open when all backends are
 unhealthy.

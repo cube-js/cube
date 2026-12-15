@@ -53,6 +53,10 @@ Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggrega
 stored in the data source serves them: a streamed query can't read pre-aggregations
 in Cube Store.
 
+Leave [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+off: a query to a rollup with that option still runs on the data source outside the
+build range.
+
 Turn the mode on only when Query History shows no **No cache** requests that
 your users rely on: once it's on, those queries fail.
 
