@@ -30,21 +30,14 @@ struct IsReference {
     reference_member: Option<&'static str>,
 }
 
+const NOT_A_REFERENCE: IsReference = IsReference {
+    is_reference: false,
+    reference_member: None,
+};
+
 const IS_REFERENCE: &[(&str, IsReference)] = &[
-    (
-        "orders.status",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
-    (
-        "orders.status_calculated",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
+    ("orders.status", NOT_A_REFERENCE),
+    ("orders.status_calculated", NOT_A_REFERENCE),
     (
         "orders.status_proxy",
         IsReference {
@@ -59,27 +52,9 @@ const IS_REFERENCE: &[(&str, IsReference)] = &[
             reference_member: Some(r#"Dimension("customers.name")"#),
         },
     ),
-    (
-        "orders.status_proxy_multi_stage",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
-    (
-        "orders.status_proxy_case",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
-    (
-        "orders.count_proxy_sub_query",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
+    ("orders.status_proxy_multi_stage", NOT_A_REFERENCE),
+    ("orders.status_proxy_case", NOT_A_REFERENCE),
+    ("orders.count_proxy_sub_query", NOT_A_REFERENCE),
     // Known: a switch whose SQL is a direct reference counts as a reference
     // to that member, values and all.
     (
@@ -89,28 +64,10 @@ const IS_REFERENCE: &[(&str, IsReference)] = &[
             reference_member: Some(r#"Dimension("orders.status")"#),
         },
     ),
-    (
-        "orders.total_amount",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
+    ("orders.total_amount", NOT_A_REFERENCE),
     // An aggregate over a member computes on its own.
-    (
-        "orders.amount_sum_of_dimension",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
-    (
-        "orders.amount_per_order",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
+    ("orders.amount_sum_of_dimension", NOT_A_REFERENCE),
+    ("orders.amount_per_order", NOT_A_REFERENCE),
     (
         "orders.total_amount_proxy",
         IsReference {
@@ -118,34 +75,10 @@ const IS_REFERENCE: &[(&str, IsReference)] = &[
             reference_member: Some(r#"Measure("orders.total_amount")"#),
         },
     ),
-    (
-        "orders.total_amount_proxy_filtered",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
-    (
-        "orders.total_amount_proxy_drill_filtered",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
-    (
-        "orders.total_amount_proxy_multi_stage",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
-    (
-        "orders.created_at.day",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
+    ("orders.total_amount_proxy_filtered", NOT_A_REFERENCE),
+    ("orders.total_amount_proxy_drill_filtered", NOT_A_REFERENCE),
+    ("orders.total_amount_proxy_multi_stage", NOT_A_REFERENCE),
+    ("orders.created_at.day", NOT_A_REFERENCE),
     // A time dimension references the same granularity of its base's target.
     (
         "orders.created_at_proxy.day",
@@ -159,17 +92,11 @@ const IS_REFERENCE: &[(&str, IsReference)] = &[
     (
         "orders.created_at_proxy.fiscal_month",
         IsReference {
-            is_reference: false,
             reference_member: Some(r#"TimeDimension("orders.created_at_fiscal_month")"#),
+            ..NOT_A_REFERENCE
         },
     ),
-    (
-        "orders.big_orders",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
+    ("orders.big_orders", NOT_A_REFERENCE),
     (
         "orders.big_orders_proxy",
         IsReference {
@@ -191,13 +118,7 @@ const IS_REFERENCE: &[(&str, IsReference)] = &[
             reference_member: Some(r#"MemberExpression("orders.big_orders")"#),
         },
     ),
-    (
-        "orders_view.who",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
+    ("orders_view.who", NOT_A_REFERENCE),
     (
         "orders_view.status_view_proxy",
         IsReference {
@@ -212,13 +133,7 @@ const IS_REFERENCE: &[(&str, IsReference)] = &[
             reference_member: Some(r#"Ref("orders_view.count")"#),
         },
     ),
-    (
-        "orders_view.status_view_calculated",
-        IsReference {
-            is_reference: false,
-            reference_member: None,
-        },
-    ),
+    ("orders_view.status_view_calculated", NOT_A_REFERENCE),
 ];
 
 #[test]
@@ -385,7 +300,6 @@ fn test_chain_ends() {
 /// What a view member compiles to: a `Ref` to the member it re-exports, or a
 /// member of the view's own. Rows go through the ways a view gets a member.
 struct ViewMember {
-    symbol: &'static str,
     /// `DimensionSymbol::is_view` / `MeasureSymbol::is_view`; `None` for the
     /// other variants, where no caller asks.
     is_view: Option<bool>,
@@ -399,169 +313,169 @@ struct ViewMember {
 const ORDERS_VIEW_REMAP: &[(&str, &str)] = &[("orders_view.who", "customers.name")];
 const ORDERS_VIEW_MANAGER_REMAP: &[(&str, &str)] = &[("orders_view.who", "orders.manager.name")];
 
-const VIEW_MEMBERS: &[(&str, ViewMember)] = &[
+const NOT_A_REF: ViewMember = ViewMember {
+    is_view: None,
+    ref_target: None,
+    is_terminal_ref: false,
+    dimension_remap: &[],
+};
+
+/// Rows are (member, (variant, answers)).
+const VIEW_MEMBERS: &[(&str, (&str, ViewMember))] = &[
     (
         "orders_view.status",
-        ViewMember {
-            symbol: r#"Ref("orders_view.status")"#,
-            is_view: None,
-            ref_target: Some(r#"Dimension("orders.status")"#),
-            is_terminal_ref: false,
-            dimension_remap: ORDERS_VIEW_REMAP,
-        },
+        (
+            "Ref",
+            ViewMember {
+                ref_target: Some(r#"Dimension("orders.status")"#),
+                dimension_remap: ORDERS_VIEW_REMAP,
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders_view.count",
-        ViewMember {
-            symbol: r#"Ref("orders_view.count")"#,
-            is_view: None,
-            ref_target: Some(r#"Measure("orders.count")"#),
-            is_terminal_ref: false,
-            dimension_remap: ORDERS_VIEW_REMAP,
-        },
+        (
+            "Ref",
+            ViewMember {
+                ref_target: Some(r#"Measure("orders.count")"#),
+                dimension_remap: ORDERS_VIEW_REMAP,
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders_view.status_proxy",
-        ViewMember {
-            symbol: r#"Ref("orders_view.status_proxy")"#,
-            is_view: None,
-            ref_target: Some(r#"Dimension("orders.status_proxy")"#),
-            is_terminal_ref: false,
-            dimension_remap: ORDERS_VIEW_REMAP,
-        },
+        (
+            "Ref",
+            ViewMember {
+                ref_target: Some(r#"Dimension("orders.status_proxy")"#),
+                dimension_remap: ORDERS_VIEW_REMAP,
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders_view.customers_name",
-        ViewMember {
-            symbol: r#"Ref("orders_view.customers_name")"#,
-            is_view: None,
-            ref_target: Some(r#"Dimension("customers.name")"#),
-            is_terminal_ref: false,
-            dimension_remap: ORDERS_VIEW_REMAP,
-        },
+        (
+            "Ref",
+            ViewMember {
+                ref_target: Some(r#"Dimension("customers.name")"#),
+                dimension_remap: ORDERS_VIEW_REMAP,
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders_view.manager_name",
-        ViewMember {
-            symbol: r#"Ref("orders_view.manager_name")"#,
-            is_view: None,
-            ref_target: Some(r#"Dimension("orders.manager.name")"#),
-            is_terminal_ref: false,
-            dimension_remap: ORDERS_VIEW_MANAGER_REMAP,
-        },
+        (
+            "Ref",
+            ViewMember {
+                ref_target: Some(r#"Dimension("orders.manager.name")"#),
+                dimension_remap: ORDERS_VIEW_MANAGER_REMAP,
+                ..NOT_A_REF
+            },
+        ),
     ),
-    (
-        "orders_view.created_at.day",
-        ViewMember {
-            symbol: r#"TimeDimension("orders_view.created_at_day")"#,
-            is_view: None,
-            ref_target: None,
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
-    ),
-    (
-        "orders_view.big_orders",
-        ViewMember {
-            symbol: r#"MemberExpression("orders_view.big_orders")"#,
-            is_view: None,
-            ref_target: None,
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
-    ),
+    ("orders_view.created_at.day", ("TimeDimension", NOT_A_REF)),
+    ("orders_view.big_orders", ("MemberExpression", NOT_A_REF)),
     (
         "orders_view.who",
-        ViewMember {
-            symbol: r#"Dimension("orders_view.who")"#,
-            is_view: Some(true),
-            ref_target: None,
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
+        (
+            "Dimension",
+            ViewMember {
+                is_view: Some(true),
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders_view.status_view_proxy",
-        ViewMember {
-            symbol: r#"Dimension("orders_view.status_view_proxy")"#,
-            is_view: Some(true),
-            ref_target: None,
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
+        (
+            "Dimension",
+            ViewMember {
+                is_view: Some(true),
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders_view.count_view_proxy",
-        ViewMember {
-            symbol: r#"Measure("orders_view.count_view_proxy")"#,
-            is_view: Some(true),
-            ref_target: None,
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
+        (
+            "Measure",
+            ViewMember {
+                is_view: Some(true),
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders_view.status_view_calculated",
-        ViewMember {
-            symbol: r#"Dimension("orders_view.status_view_calculated")"#,
-            is_view: Some(true),
-            ref_target: None,
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
+        (
+            "Dimension",
+            ViewMember {
+                is_view: Some(true),
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders_view.amount_per_count_view_calculated",
-        ViewMember {
-            symbol: r#"Measure("orders_view.amount_per_count_view_calculated")"#,
-            is_view: Some(true),
-            ref_target: None,
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
+        (
+            "Measure",
+            ViewMember {
+                is_view: Some(true),
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders_view_view.status",
-        ViewMember {
-            symbol: r#"Ref("orders_view_view.status")"#,
-            is_view: None,
-            ref_target: Some(r#"Ref("orders_view.status")"#),
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
+        (
+            "Ref",
+            ViewMember {
+                ref_target: Some(r#"Ref("orders_view.status")"#),
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders_view_view.status_view_proxy",
-        ViewMember {
-            symbol: r#"Ref("orders_view_view.status_view_proxy")"#,
-            is_view: None,
-            ref_target: Some(r#"Dimension("orders_view.status_view_proxy")"#),
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
+        (
+            "Ref",
+            ViewMember {
+                ref_target: Some(r#"Dimension("orders_view.status_view_proxy")"#),
+                ..NOT_A_REF
+            },
+        ),
     ),
     // Cube members answer as members a view declares, with no view.
     (
         "orders.status",
-        ViewMember {
-            symbol: r#"Dimension("orders.status")"#,
-            is_view: Some(false),
-            ref_target: None,
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
+        (
+            "Dimension",
+            ViewMember {
+                is_view: Some(false),
+                ..NOT_A_REF
+            },
+        ),
     ),
     (
         "orders.count",
-        ViewMember {
-            symbol: r#"Measure("orders.count")"#,
-            is_view: Some(false),
-            ref_target: None,
-            is_terminal_ref: false,
-            dimension_remap: &[],
-        },
+        (
+            "Measure",
+            ViewMember {
+                is_view: Some(false),
+                ..NOT_A_REF
+            },
+        ),
     ),
 ];
+
+fn variant_of(symbol: &Rc<MemberSymbol>) -> String {
+    let debug = sym(symbol);
+    debug[..debug.find('(').unwrap_or(debug.len())].to_string()
+}
 
 fn is_view(symbol: &MemberSymbol) -> Option<bool> {
     match symbol {
@@ -576,43 +490,47 @@ fn is_view(symbol: &MemberSymbol) -> Option<bool> {
 #[test]
 fn test_view_members() {
     let mut model = Model::base();
-    check_table("view members", VIEW_MEMBERS, |member, expected, cells| {
-        let symbol = model.member(member);
-        let reference = symbol.as_ref_symbol().ok();
-        cells.eq("symbol", sym(&symbol), expected.symbol.to_string());
-        cells.eq("is_view", is_view(&symbol), expected.is_view);
-        cells.eq(
-            "ref_target",
-            reference.as_ref().and_then(|r| r.target_member().map(sym)),
-            owned(expected.ref_target),
-        );
-        cells.eq(
-            "is_terminal_ref",
-            symbol.is_terminal_ref(),
-            expected.is_terminal_ref,
-        );
-        cells.eq(
-            "dimension_remap",
-            reference
-                .map(|r| {
-                    r.dimension_remap()
-                        .iter()
-                        .map(|remap| {
-                            (
-                                remap.dimension.full_name().clone(),
-                                remap.target.full_name(),
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default(),
-            expected
-                .dimension_remap
-                .iter()
-                .map(|(dimension, target)| (dimension.to_string(), target.to_string()))
-                .collect(),
-        );
-    });
+    check_table(
+        "view members",
+        VIEW_MEMBERS,
+        |member, (variant, expected), cells| {
+            let symbol = model.member(member);
+            let reference = symbol.as_ref_symbol().ok();
+            cells.eq("variant", variant_of(&symbol), variant.to_string());
+            cells.eq("is_view", is_view(&symbol), expected.is_view);
+            cells.eq(
+                "ref_target",
+                reference.as_ref().and_then(|r| r.target_member().map(sym)),
+                owned(expected.ref_target),
+            );
+            cells.eq(
+                "is_terminal_ref",
+                symbol.is_terminal_ref(),
+                expected.is_terminal_ref,
+            );
+            cells.eq(
+                "dimension_remap",
+                reference
+                    .map(|r| {
+                        r.dimension_remap()
+                            .iter()
+                            .map(|remap| {
+                                (
+                                    remap.dimension.full_name().clone(),
+                                    remap.target.full_name(),
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default(),
+                expected
+                    .dimension_remap
+                    .iter()
+                    .map(|(dimension, target)| (dimension.to_string(), target.to_string()))
+                    .collect(),
+            );
+        },
+    );
 }
 
 /// The time dimension a member stands for, looking through terminal refs only.

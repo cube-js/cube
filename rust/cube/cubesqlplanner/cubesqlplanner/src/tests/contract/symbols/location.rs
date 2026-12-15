@@ -24,76 +24,57 @@ struct Instance {
     join_map: Option<&'static [&'static [&'static str]]>,
 }
 
-const ORDERS_VIEW_JOIN_MAP: Option<&[&[&str]]> =
-    Some(&[&["orders", "customers"], &["orders", "manager"]]);
+const ORDERS: Instance = Instance {
+    cube_id: "orders",
+    is_joined: false,
+    root: "orders",
+    path: &["orders"],
+    cube_alias: "orders",
+    join_map: None,
+};
+
+const CUSTOMERS: Instance = Instance {
+    cube_id: "customers",
+    is_joined: false,
+    root: "customers",
+    path: &["customers"],
+    cube_alias: "cust",
+    join_map: None,
+};
+
+const ORDERS_VIEW: Instance = Instance {
+    cube_id: "orders_view",
+    is_joined: false,
+    root: "orders_view",
+    path: &["orders_view"],
+    cube_alias: "orders_view",
+    join_map: Some(&[&["orders", "customers"], &["orders", "manager"]]),
+};
 
 const INSTANCES: &[(&str, Instance)] = &[
-    (
-        "orders.status",
-        Instance {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
-            path: &["orders"],
-            cube_alias: "orders",
-            join_map: None,
-        },
-    ),
-    (
-        "orders.created_at.day",
-        Instance {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
-            path: &["orders"],
-            cube_alias: "orders",
-            join_map: None,
-        },
-    ),
-    (
-        "orders.big_orders",
-        Instance {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
-            path: &["orders"],
-            cube_alias: "orders",
-            join_map: None,
-        },
-    ),
-    (
-        "customers.name",
-        Instance {
-            cube_id: "customers",
-            is_joined: false,
-            root: "customers",
-            path: &["customers"],
-            cube_alias: "cust",
-            join_map: None,
-        },
-    ),
+    ("orders.status", ORDERS),
+    ("orders.created_at.day", ORDERS),
+    ("orders.big_orders", ORDERS),
+    ("customers.name", CUSTOMERS),
     // Through a plain join the member keeps its cube's identity; only the
     // path records the join.
     (
         "orders.customers.name",
         Instance {
-            cube_id: "customers",
-            is_joined: false,
-            root: "customers",
             path: &["orders", "customers"],
-            cube_alias: "cust",
-            join_map: None,
+            ..CUSTOMERS
         },
     ),
+    // Through an aliased join the member gets an instance of its own, rooted
+    // at the cube the join starts from.
     (
         "orders.manager.name",
         Instance {
             cube_id: "orders.manager",
             is_joined: true,
-            root: "orders",
             path: &["orders", "orders.manager"],
             cube_alias: "orders__manager",
-            join_map: None,
+            ..ORDERS
         },
     ),
     (
@@ -101,10 +82,9 @@ const INSTANCES: &[(&str, Instance)] = &[
         Instance {
             cube_id: "orders.manager",
             is_joined: true,
-            root: "orders",
             path: &["orders", "orders.manager"],
             cube_alias: "orders__manager",
-            join_map: None,
+            ..ORDERS
         },
     ),
     (
@@ -112,10 +92,9 @@ const INSTANCES: &[(&str, Instance)] = &[
         Instance {
             cube_id: "orders.manager.home_dept",
             is_joined: true,
-            root: "orders",
             path: &["orders", "orders.manager", "orders.manager.home_dept"],
             cube_alias: "orders__manager__home_dept",
-            join_map: None,
+            ..ORDERS
         },
     ),
     (
@@ -129,39 +108,9 @@ const INSTANCES: &[(&str, Instance)] = &[
             join_map: None,
         },
     ),
-    (
-        "orders_view.status",
-        Instance {
-            cube_id: "orders_view",
-            is_joined: false,
-            root: "orders_view",
-            path: &["orders_view"],
-            cube_alias: "orders_view",
-            join_map: ORDERS_VIEW_JOIN_MAP,
-        },
-    ),
-    (
-        "orders_view.manager_name",
-        Instance {
-            cube_id: "orders_view",
-            is_joined: false,
-            root: "orders_view",
-            path: &["orders_view"],
-            cube_alias: "orders_view",
-            join_map: ORDERS_VIEW_JOIN_MAP,
-        },
-    ),
-    (
-        "orders_view.status_view_proxy",
-        Instance {
-            cube_id: "orders_view",
-            is_joined: false,
-            root: "orders_view",
-            path: &["orders_view"],
-            cube_alias: "orders_view",
-            join_map: ORDERS_VIEW_JOIN_MAP,
-        },
-    ),
+    ("orders_view.status", ORDERS_VIEW),
+    ("orders_view.manager_name", ORDERS_VIEW),
+    ("orders_view.status_view_proxy", ORDERS_VIEW),
     // A view whose only include is one hop long has an empty join map.
     (
         "orders_view_view.status",
@@ -416,12 +365,17 @@ struct Ownership {
     cube_refs: &'static [&'static str],
 }
 
+const NOT_OWNED: Ownership = Ownership {
+    owned_by_cube: false,
+    cube_refs: &[],
+};
+
 const OWNERSHIP: &[(&str, Ownership)] = &[
     (
         "orders.status",
         Ownership {
             owned_by_cube: true,
-            cube_refs: &[],
+            ..NOT_OWNED
         },
     ),
     (
@@ -431,83 +385,29 @@ const OWNERSHIP: &[(&str, Ownership)] = &[
             cube_refs: &["Name orders [orders]"],
         },
     ),
-    (
-        "orders.status_calculated",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.status_proxy",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.status_proxy_multi_stage",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.status_proxy_case",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.status_proxy_switch",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.count_proxy_sub_query",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
+    ("orders.status_calculated", NOT_OWNED),
+    ("orders.status_proxy", NOT_OWNED),
+    ("orders.status_proxy_multi_stage", NOT_OWNED),
+    ("orders.status_proxy_case", NOT_OWNED),
+    ("orders.status_proxy_switch", NOT_OWNED),
+    ("orders.count_proxy_sub_query", NOT_OWNED),
     (
         "orders.count",
         Ownership {
             owned_by_cube: true,
-            cube_refs: &[],
+            ..NOT_OWNED
         },
     ),
     (
         "orders.total_amount",
         Ownership {
             owned_by_cube: true,
-            cube_refs: &[],
+            ..NOT_OWNED
         },
     ),
-    (
-        "orders.amount_sum_of_dimension",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.amount_per_order",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.total_amount_proxy_filtered",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
+    ("orders.amount_sum_of_dimension", NOT_OWNED),
+    ("orders.amount_per_order", NOT_OWNED),
+    ("orders.total_amount_proxy_filtered", NOT_OWNED),
     (
         "orders.count_filtered_by_cube",
         Ownership {
@@ -522,18 +422,12 @@ const OWNERSHIP: &[(&str, Ownership)] = &[
             cube_refs: &["Name orders [orders]"],
         },
     ),
-    (
-        "orders.total_amount_proxy_multi_stage",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
+    ("orders.total_amount_proxy_multi_stage", NOT_OWNED),
     (
         "orders.created_at.day",
         Ownership {
             owned_by_cube: true,
-            cube_refs: &[],
+            ..NOT_OWNED
         },
     ),
     // Known: a granularity with its own SQL reads the cube, yet ownership
@@ -541,24 +435,18 @@ const OWNERSHIP: &[(&str, Ownership)] = &[
     (
         "orders.created_at_proxy.fiscal_month",
         Ownership {
-            owned_by_cube: false,
             cube_refs: &["Name orders [orders]"],
+            ..NOT_OWNED
         },
     ),
     (
         "orders.big_orders",
         Ownership {
-            owned_by_cube: false,
             cube_refs: &["Name orders [orders]"],
+            ..NOT_OWNED
         },
     ),
-    (
-        "orders.big_orders_proxy",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
+    ("orders.big_orders_proxy", NOT_OWNED),
     // Known: the cube reference's path is the instance alone, while the
     // member's path starts at the root.
     (
@@ -568,20 +456,8 @@ const OWNERSHIP: &[(&str, Ownership)] = &[
             cube_refs: &["Name orders.manager [orders.manager]"],
         },
     ),
-    (
-        "orders_view.status",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders_view.status_view_calculated",
-        Ownership {
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
+    ("orders_view.status", NOT_OWNED),
+    ("orders_view.status_view_calculated", NOT_OWNED),
 ];
 
 fn cube_ref(cube_ref: &CubeRef) -> String {
