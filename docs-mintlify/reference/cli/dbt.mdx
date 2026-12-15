@@ -110,7 +110,7 @@ When a sync fails, `sync --wait` and `status --wait` print the reason and the
 error: dbt sync 3f1c9a2e-5b7d-4c11-9e2a-7d0b6c8e4f10 failed: Compilation Error in model fct_orders. See which phase failed with `cube dbt logs DEPLOYMENT_ID '3f1c9a2e-5b7d-4c11-9e2a-7d0b6c8e4f10'`
 ```
 
-`dbt history` lists a deployment's recent syncs: how each one started, whether Cube
+`dbt history` lists a deployment's recent syncs: each one's sync job id, how it started, whether Cube
 cloned the dbt repository (`git`) or converted an uploaded manifest (`manifest`), how
 it ended, how long it took, and the branch it wrote. `dbt logs` prints one sync's phase
 timeline, with each phase's duration and the text a failed phase produced:
@@ -238,8 +238,9 @@ merging a sync once it compiles, see
 ## Commands
 
 Every command takes the deployment id as its first argument. `status`, `result`, `logs`
-and `cancel` also take the sync job id that `sync` prints, shown as **Sync ID** in the
-[sync history](/docs/integrations/dbt#review-sync-history) in Cube.
+and `cancel` also take a sync job id: `sync` prints it, `history` lists it in the
+`SYNC JOB ID` column, and the [sync history](/docs/integrations/dbt#review-sync-history)
+in Cube shows it as **Sync ID**.
 
 ### `dbt sync` {#dbt-sync-command}
 

@@ -63,7 +63,7 @@ Where the generated files go depends on how the pull starts:
 | Started from | Writes the cubes to |
 | --- | --- |
 | The IDE | Your development branch |
-| `cube dbt sync`, the API, a repository webhook or Analytics Chat | A new review branch, named `dbt-sync/…` by default |
+| `cube dbt sync`, [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment), a repository webhook or Analytics Chat | A new review branch, named `dbt-sync/…` by default |
 | `cube dbt generate`, or the API with `"output": "files"` | Your own working copy, with no branch in Cube |
 
 dbt pull writes static cube files. To render cubes from a manifest each time the
@@ -205,9 +205,9 @@ usual.
 
 ## Review sync history
 
-Every sync appears in the sync history, however it started. Use it to
-see whether a scheduled or webhook sync ran, which branch it wrote, and why it
-failed, and to get a sync's ID for the CLI or Cube support.
+Every sync appears in the sync history, however it started. Use it to see
+whether a webhook, API or Analytics Chat sync ran, which branch it wrote and why
+it failed, and to get a sync's ID for the CLI or Cube support.
 
 To open it, edit the default data source in **Settings → Data sources** and
 expand **dbt project (optional) → Sync history**. It lists the last 20 syncs,
@@ -231,13 +231,19 @@ logs.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f84798a6-a50f-4095-8ac0-88ec10127ac5/-/format/auto/-/quality/smart/dbt-sync-history-dark.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its sync ID with a copy button, commit, failed step, error text and step durations" />
 </Frame>
 
-From a terminal, `cube dbt history` lists the same syncs, and `cube dbt logs`
-shows one sync's steps. Pass the sync ID as `SYNC_JOB_ID`:
+From a terminal, `cube dbt history` lists the same syncs with their IDs, and
+`cube dbt logs` shows one sync's steps. Pass the sync ID as `SYNC_JOB_ID`:
 
 ```bash
 cube dbt history DEPLOYMENT_ID
 cube dbt logs DEPLOYMENT_ID SYNC_JOB_ID
 ```
+
+Over the API,
+[List dbt syncs](/api-reference/dbt-sync/list-dbt-syncs-for-a-deployment)
+returns the same syncs with their `syncJobId`, and
+[Get the log of a dbt sync](/api-reference/dbt-sync/get-the-log-of-a-dbt-sync)
+returns one sync's steps.
 
 See [Review sync history and logs](/reference/cli/dbt#sync-history-and-logs) in
 the CLI reference for filters and output.
