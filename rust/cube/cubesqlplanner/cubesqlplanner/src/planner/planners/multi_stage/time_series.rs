@@ -210,10 +210,19 @@ impl<'a> TimeSeriesStagePlanner<'a> {
     ) -> Result<Rc<Subquery>, CubeError> {
         let time_dimension = time_series.time_dimension.clone();
         let period_dimensions = self.calendar_period_dimensions(time_series)?;
-        let calendar_source = if period_dimensions.is_empty() {
-            None
+        let (calendar_source, calendar_time_dimension) = if period_dimensions.is_empty() {
+            (None, None)
         } else {
-            Some(self.plan_calendar_period_source(&time_dimension, &period_dimensions, scope)?)
+            let calendar_time_dimension = self.calendar_time_dimension(
+                &time_dimension,
+                time_dimension.as_time_dimension()?.granularity().clone(),
+            )?;
+            let source = self.plan_calendar_period_source(
+                &calendar_time_dimension,
+                &period_dimensions,
+                scope,
+            )?;
+            (Some(source), Some(calendar_time_dimension))
         };
         let result = MultiStageTimeSeries::builder()
             .name(time_series.stage.name().clone())
@@ -221,6 +230,7 @@ impl<'a> TimeSeriesStagePlanner<'a> {
             .date_range(time_dimension.as_time_dimension()?.date_range_vec())
             .get_date_range_multistage_ref(time_series.date_range_subquery.clone())
             .calendar_source(calendar_source)
+            .calendar_time_dimension(calendar_time_dimension)
             .period_dimensions(period_dimensions)
             .build();
         Ok(Rc::new(Subquery::new(
@@ -236,31 +246,47 @@ impl<'a> TimeSeriesStagePlanner<'a> {
         &self,
         time_series: &TimeSeriesEntry,
     ) -> Result<Vec<Rc<MemberSymbol>>, CubeError> {
-        let time_dimension = time_series.time_dimension.as_time_dimension()?;
-        let granularities = &time_series.calendar_period_granularities;
+        time_series
+            .calendar_period_granularities
+            .iter()
+            .map(|granularity| {
+                self.calendar_time_dimension(&time_series.time_dimension, Some(granularity.clone()))
+            })
+            .collect()
+    }
+
+    /// `time_dimension` at `granularity` on the calendar cube itself. Reached
+    /// through a view or a join, the calendar would be read joined to the fact
+    /// cube, and the series would lose every date without facts.
+    fn calendar_time_dimension(
+        &self,
+        time_dimension: &Rc<MemberSymbol>,
+        granularity: Option<String>,
+    ) -> Result<Rc<MemberSymbol>, CubeError> {
+        let time_dimension = time_dimension.as_time_dimension()?;
+        let owner = GranularityHelper::granularity_owner(time_dimension.base_symbol());
 
         let evaluator_compiler_cell = self.query_tools.compiler().clone();
         let mut evaluator_compiler = evaluator_compiler_cell.borrow_mut();
-
-        granularities
-            .iter()
-            .map(|granularity| {
-                let granularity_obj = GranularityHelper::make_granularity_obj(
-                    self.query_tools.cube_evaluator().clone(),
-                    &mut evaluator_compiler,
-                    time_dimension.base_symbol(),
-                    Some(granularity.clone()),
-                )?;
-                Ok(MemberSymbol::new_time_dimension(TimeDimensionSymbol::new(
-                    time_dimension.base_symbol().clone(),
-                    Some(granularity.clone()),
-                    granularity_obj,
-                    time_dimension
-                        .date_range_vec()
-                        .map(|range| (range[0].clone(), range[1].clone())),
-                )))
-            })
-            .collect()
+        let calendar_member = evaluator_compiler.add_dimension_evaluator(format!(
+            "{}.{}",
+            owner.cube_id().target(),
+            owner.name()
+        ))?;
+        let granularity_obj = GranularityHelper::make_granularity_obj(
+            self.query_tools.cube_evaluator().clone(),
+            &mut evaluator_compiler,
+            &calendar_member,
+            granularity.clone(),
+        )?;
+        Ok(MemberSymbol::new_time_dimension(TimeDimensionSymbol::new(
+            calendar_member,
+            granularity,
+            granularity_obj,
+            time_dimension
+                .date_range_vec()
+                .map(|range| (range[0].clone(), range[1].clone())),
+        )))
     }
 
     /// A query over the calendar cube pairing every point of the series with
