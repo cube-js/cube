@@ -691,6 +691,13 @@ groups, unless they set
 to `false`. A pre-aggregation of the cube that sets its own
 `refresh_group` must list all of them.
 
+A cube that [extends](#extends) another inherits its `refresh_group` unless it
+sets its own. A group named alone then belongs to the extending cube: if
+`orders_eu` extends `orders`, which sets `refresh_group: nightly_load`, the
+pre-aggregations of `orders_eu` join `orders_eu.nightly_load`, a group with its
+own watermark and snapshot. Set `refresh_group: orders.nightly_load` in `orders`
+to keep both cubes in the group of `orders`.
+
 The cube's SQL can read a group's watermark with [`WATERMARKS`][ref-watermarks]. A
 cube whose pre-aggregations join a group only through their own `refresh_group`
 can't read its watermark.

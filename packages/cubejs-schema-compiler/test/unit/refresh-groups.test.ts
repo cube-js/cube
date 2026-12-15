@@ -74,6 +74,52 @@ describe('Refresh groups', () => {
     expect(description.refreshGroups[0].invalidateKeyQueries[0][0]).toEqual(groupKeySql);
   });
 
+  it.each([
+    ['etl', 'parent first', 'orders_eu.etl'],
+    ['etl', 'child first', 'orders_eu.etl'],
+    ['orders.etl', 'parent first', 'orders.etl'],
+    ['orders.etl', 'child first', 'orders.etl'],
+  ])('puts the pre-aggregations of a cube that extends a cube in group %s in the group it names, defined %s', async (refreshGroup, order, extendedGroup) => {
+    const parent = `
+  - name: orders
+    sql_table: orders
+    refresh_group: ${refreshGroup}
+    refresh_groups:
+      - name: etl
+        watermark:
+          sql: SELECT MAX(loaded_at) FROM etl_runs
+    measures:
+      - name: count
+        type: count
+    dimensions:
+      - name: created_at
+        sql: created_at
+        type: time
+    pre_aggregations:
+      - name: daily
+        measures:
+          - count
+        time_dimension: created_at
+        granularity: day
+`;
+    const child = `
+  - name: orders_eu
+    extends: orders
+`;
+    const compilers = prepareYamlCompiler(`cubes:${order === 'parent first' ? parent + child : child + parent}`);
+    await compilers.compiler.compile();
+
+    const describe = (cube: string) => compilers.createQuery(PostgresQuery, {
+      measures: [`${cube}.count`],
+      timeDimensions: [{ dimension: `${cube}.created_at`, granularity: 'day' }],
+      timezone: 'UTC',
+    }).preAggregations!.preAggregationsDescription()[0];
+
+    expect(describe('orders').refreshGroups.map(({ id }: { id: string }) => id)).toEqual(['orders.etl']);
+    // A group named alone is one of the cube being compiled: the extending cube's own copy
+    expect(describe('orders_eu').refreshGroups.map(({ id }: { id: string }) => id)).toEqual([extendedGroup]);
+  });
+
   it('rejects a streaming pre-aggregation', async () => {
     // As KsqlQuery does: its partitions are real time
     class StreamingQuery extends PostgresQuery {
