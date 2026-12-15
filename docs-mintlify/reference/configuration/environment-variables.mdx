@@ -3285,6 +3285,12 @@ at startup, e.g., while STS or the instance metadata service is briefly
 unavailable. If it still has none after that, it fails to start. `0` makes a
 single attempt.
 
+When Cube Store gets credentials from STS with
+[`CUBESTORE_AWS_ROLE_ARN`](#cubestore_aws_role_arn), STS throttling, STS or
+identity provider outages and network errors don't fail startup: Cube Store
+keeps retrying them past this limit until it gets credentials. With `0`, it
+doesn't retry them either.
+
 | Possible values           | Default |
 | ------------------------- | ------- |
 | A whole number of seconds | `30`    |

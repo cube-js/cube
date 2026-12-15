@@ -12,6 +12,7 @@ use datafusion::cube_ext;
 use futures::stream::BoxStream;
 use log::{debug, info, warn};
 use regex::{NoExpand, Regex};
+use s3::creds::error::CredentialsError;
 use s3::creds::Credentials;
 use s3::{Bucket, Region};
 use std::env;
@@ -81,19 +82,18 @@ impl S3RemoteFs {
             CREDS_RETRY_MAX_BACKOFF,
             std::thread::sleep,
             || started.elapsed(),
+            |e: &CredsAttemptError| e.transient,
             || match (&token_file, &role_arn) {
                 // Web identity mode: exchange the JWT via STS. The file is re-read on every attempt,
                 // since the kubelet may rotate the token while startup retries.
                 (Some(tf), Some(arn)) => {
                     let jwt = std::fs::read_to_string(tf).map_err(|e| {
-                        CubeError::internal(format!(
+                        CredsAttemptError::permanent(CubeError::internal(format!(
                             "Failed to read web identity token file '{}': {}",
                             tf, e
-                        ))
+                        )))
                     })?;
-                    Credentials::from_sts(arn, "cubestore", &jwt).map_err(|e| {
-                        CubeError::internal(format!("STS AssumeRoleWithWebIdentity failed: {}", e))
-                    })
+                    Credentials::from_sts(arn, "cubestore", &jwt).map_err(sts_attempt_error)
                 }
                 // Static credentials mode (or credential chain fallback).
                 _ => Credentials::new(
@@ -104,10 +104,14 @@ impl S3RemoteFs {
                     None,
                 )
                 .map_err(|e| {
-                    CubeError::internal(format!("Failed to create S3 credentials: {}", e))
+                    CredsAttemptError::permanent(CubeError::internal(format!(
+                        "Failed to create S3 credentials: {}",
+                        e
+                    )))
                 }),
             },
-        )?;
+        )
+        .map_err(|e| e.error)?;
 
         let initial_expiration = credentials_expiration(&credentials);
 
@@ -144,6 +148,7 @@ impl S3RemoteFs {
 }
 
 // A failed startup panics the process, so it rides out a short STS / instance metadata outage.
+// Transient STS errors keep retrying after this window instead.
 const DEFAULT_CREDS_STARTUP_RETRY_WINDOW: Duration = Duration::from_secs(30);
 const CREDS_RETRY_INITIAL_BACKOFF: Duration = Duration::from_secs(1);
 const CREDS_RETRY_MAX_BACKOFF: Duration = Duration::from_secs(8);
@@ -159,13 +164,44 @@ fn creds_startup_retry_window_from_env() -> Duration {
     Duration::from_secs(secs)
 }
 
-// No new attempt starts once `elapsed` reaches `window`; a zero window makes a single attempt.
+/// A failed startup attempt to get credentials.
+struct CredsAttemptError {
+    error: CubeError,
+    /// STS throttling or outage, transport error or unparseable reply: retried past the window.
+    transient: bool,
+}
+
+impl CredsAttemptError {
+    fn permanent(error: CubeError) -> Self {
+        Self {
+            error,
+            transient: false,
+        }
+    }
+}
+
+impl fmt::Display for CredsAttemptError {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        write!(f, "{}", self.error)
+    }
+}
+
+fn sts_attempt_error(e: CredentialsError) -> CredsAttemptError {
+    CredsAttemptError {
+        transient: e.is_transient(),
+        error: CubeError::internal(format!("STS AssumeRoleWithWebIdentity failed: {}", e)),
+    }
+}
+
+// No new attempt starts once `elapsed` reaches `window`, unless `retry_past_window` accepts the
+// error: those retry until success. A zero window always makes a single attempt.
 fn retry_with_backoff<T, E: fmt::Display>(
     window: Duration,
     initial_backoff: Duration,
     max_backoff: Duration,
     mut sleep: impl FnMut(Duration),
     mut elapsed: impl FnMut() -> Duration,
+    mut retry_past_window: impl FnMut(&E) -> bool,
     mut attempt: impl FnMut() -> Result<T, E>,
 ) -> Result<T, E> {
     let mut backoff = initial_backoff;
@@ -175,10 +211,13 @@ fn retry_with_backoff<T, E: fmt::Display>(
             Err(e) => e,
         };
         let left = window.saturating_sub(elapsed());
-        if left.is_zero() {
+        let delay = if !left.is_zero() {
+            backoff.min(left)
+        } else if !window.is_zero() && retry_past_window(&e) {
+            backoff
+        } else {
             return Err(e);
-        }
-        let delay = backoff.min(left);
+        };
         warn!("{}. Retrying in {:?}.", e, delay);
         sleep(delay);
         backoff = (backoff * 2).min(max_backoff);
@@ -738,6 +777,7 @@ mod tests {
                 clock.set(clock.get() + d);
             },
             || clock.get(),
+            |_| false,
             || {
                 attempts += 1;
                 clock.set(clock.get() + attempt_takes);
@@ -745,6 +785,149 @@ mod tests {
             },
         );
         (res, sleeps, attempts)
+    }
+
+    const STS_THROTTLING_RESPONSE: &str = r#"<ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">
+  <Error>
+    <Type>Sender</Type>
+    <Code>Throttling</Code>
+    <Message>Rate exceeded</Message>
+  </Error>
+  <RequestId>c6104cbe-af31-11e0-8154-cbc7ccf896c7</RequestId>
+</ErrorResponse>"#;
+
+    const STS_INVALID_TOKEN_RESPONSE: &str = r#"<ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">
+  <Error>
+    <Type>Sender</Type>
+    <Code>InvalidIdentityToken</Code>
+    <Message>No OpenIDConnect provider found in your account</Message>
+  </Error>
+  <RequestId>c6104cbe-af31-11e0-8154-cbc7ccf896c8</RequestId>
+</ErrorResponse>"#;
+
+    /// Runs the startup retry with STS answering `sts_body` (HTTP 400) for `failing_for`, then
+    /// succeeding. Returns the result and the number of STS calls.
+    fn startup_creds_with_sts_failing_for(
+        window: Duration,
+        sts_body: &str,
+        failing_for: Duration,
+    ) -> (Result<Credentials, CubeError>, usize) {
+        let clock = std::cell::Cell::new(Duration::ZERO);
+        let mut attempts = 0;
+        let res = retry_with_backoff(
+            window,
+            CREDS_RETRY_INITIAL_BACKOFF,
+            CREDS_RETRY_MAX_BACKOFF,
+            |d| clock.set(clock.get() + d),
+            || clock.get(),
+            |e: &CredsAttemptError| e.transient,
+            || {
+                attempts += 1;
+                if clock.get() < failing_for {
+                    Credentials::from_sts_response(400, sts_body).map_err(sts_attempt_error)
+                } else {
+                    Ok(Credentials::new(Some("key"), Some("secret"), None, None, None).unwrap())
+                }
+            },
+        )
+        .map_err(|e| e.error);
+        (res, attempts)
+    }
+
+    #[test]
+    fn startup_keeps_retrying_sts_throttling_past_the_window() {
+        let window = Duration::from_secs(30);
+        let result = std::panic::catch_unwind(|| {
+            startup_creds_with_sts_failing_for(
+                window,
+                STS_THROTTLING_RESPONSE,
+                Duration::from_secs(120),
+            )
+        });
+        let (res, attempts) = result.expect("must not panic");
+        // The config factory panics with "Failed to initialize S3 remote fs" on an Err here.
+        let creds = res.expect("throttling must not fail startup");
+        assert_eq!(creds.access_key.as_deref(), Some("key"));
+        assert!(attempts > 5, "attempts: {}", attempts);
+    }
+
+    #[test]
+    fn startup_reports_the_sts_error_code() {
+        let (res, _) = startup_creds_with_sts_failing_for(
+            Duration::ZERO,
+            STS_THROTTLING_RESPONSE,
+            Duration::from_secs(1),
+        );
+        let message = res.unwrap_err().to_string();
+        assert!(
+            message.contains("STS AssumeRoleWithWebIdentity failed")
+                && message.contains("Throttling")
+                && message.contains("Rate exceeded"),
+            "{}",
+            message
+        );
+    }
+
+    #[test]
+    fn startup_fails_on_a_rejected_token_once_the_window_is_spent() {
+        let (res, attempts) = startup_creds_with_sts_failing_for(
+            Duration::from_secs(10),
+            STS_INVALID_TOKEN_RESPONSE,
+            Duration::from_secs(600),
+        );
+        let message = res.unwrap_err().to_string();
+        assert!(message.contains("InvalidIdentityToken"), "{}", message);
+        assert_eq!(attempts, 5);
+    }
+
+    #[test]
+    fn sts_retry_past_the_window_keeps_the_capped_backoff() {
+        let clock = std::cell::Cell::new(Duration::ZERO);
+        let mut sleeps = Vec::new();
+        let mut attempts = 0;
+        let res: Result<u32, &str> = retry_with_backoff(
+            Duration::from_secs(10),
+            Duration::from_secs(1),
+            Duration::from_secs(4),
+            |d| {
+                sleeps.push(d);
+                clock.set(clock.get() + d);
+            },
+            || clock.get(),
+            |_| true,
+            || {
+                attempts += 1;
+                if attempts < 8 {
+                    Err("Throttling")
+                } else {
+                    Ok(7)
+                }
+            },
+        );
+        assert_eq!(res, Ok(7));
+        assert_eq!(
+            sleeps,
+            [1, 2, 4, 3, 4, 4, 4].map(Duration::from_secs).to_vec()
+        );
+    }
+
+    #[test]
+    fn sts_retry_with_zero_window_does_not_retry_transient_errors() {
+        let mut attempts = 0;
+        let res: Result<u32, &str> = retry_with_backoff(
+            Duration::ZERO,
+            Duration::from_secs(1),
+            Duration::from_secs(4),
+            |_| panic!("must not sleep"),
+            || Duration::ZERO,
+            |_| true,
+            || {
+                attempts += 1;
+                Err("Throttling")
+            },
+        );
+        assert_eq!(res, Err("Throttling"));
+        assert_eq!(attempts, 1);
     }
 
     #[test]
