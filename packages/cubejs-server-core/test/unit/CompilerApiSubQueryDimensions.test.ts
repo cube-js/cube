@@ -122,10 +122,7 @@ views:
           - last_secret_code
 `;
 
-describe.each([
-  ['Tesseract', 'true'],
-  ['legacy planner', 'false'],
-])('CompilerApi access policies inside sub-query dimensions (%s)', (_name, nativeSqlPlanner) => {
+describe.each([true, false])('CompilerApi access policies inside sub-query dimensions (useNativeSqlPlanner: %s)', (useNativeSqlPlanner) => {
   const repository: SchemaFileRepository = {
     localPath: () => '/mock/path',
     dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: model }]),
@@ -134,20 +131,6 @@ describe.each([
   const tenantFilter = { member: 'orders.tenant_id', operator: 'equals', values: ['A'] };
 
   let compilerApi: CompilerApi;
-  let plannerEnv: string | undefined;
-
-  beforeAll(() => {
-    plannerEnv = process.env.CUBEJS_TESSERACT_SQL_PLANNER;
-    process.env.CUBEJS_TESSERACT_SQL_PLANNER = nativeSqlPlanner;
-  });
-
-  afterAll(() => {
-    if (plannerEnv === undefined) {
-      delete process.env.CUBEJS_TESSERACT_SQL_PLANNER;
-    } else {
-      process.env.CUBEJS_TESSERACT_SQL_PLANNER = plannerEnv;
-    }
-  });
 
   beforeEach(() => {
     compilerApi = new CompilerApi(repository, dbType, {
@@ -159,7 +142,7 @@ describe.each([
   afterEach(() => compilerApi.dispose());
 
   const applyRls = async (query: any, groups = ['tenant_user']) => {
-    const normalized = { timezone: 'UTC', measures: [], dimensions: [], filters: [], ...query };
+    const normalized = { timezone: 'UTC', measures: [], dimensions: [], filters: [], ...query, useNativeSqlPlanner };
     return compilerApi.applyRowLevelSecurity(
       normalized,
       normalized,
@@ -223,7 +206,7 @@ describe.each([
     const aliased = { dimensions: ['shipments.id', 'shipments.item.total_sales'] };
 
     // The legacy planner rejects every join alias on its own
-    if (nativeSqlPlanner === 'false') {
+    if (!useNativeSqlPlanner) {
       await expect(applyRls(aliased)).rejects.toThrow();
       return;
     }
@@ -239,7 +222,7 @@ describe.each([
 
   test('returns no rows for a denied sub-query dimension read through a join alias', async () => {
     // The legacy planner rejects every join alias on its own
-    if (nativeSqlPlanner === 'false') {
+    if (!useNativeSqlPlanner) {
       return;
     }
 
@@ -292,7 +275,7 @@ describe.each([
     expect((query as any).subQueryFilters).toEqual([{ dimension: 'products.total_sales', filter: tenantFilter }]);
 
     // Tesseract doesn't plan a sub-query dimension over a measure of another one
-    if (nativeSqlPlanner === 'false') {
+    if (!useNativeSqlPlanner) {
       const { sql } = await compilerApi.getSql(query);
       expect(subQuerySql(sql[0], 'products_total_sales_subquery')).toMatch(/tenant_id\s*=\s*\$1/);
       expect(sql[1]).toEqual(['A']);
@@ -334,7 +317,7 @@ describe.each([
     expect((query.maskedMembers || []).map(m => m.member).sort())
       .toEqual(['categories.total_sales', 'products.total_sales']);
 
-    if (nativeSqlPlanner === 'false') {
+    if (!useNativeSqlPlanner) {
       const { sql } = await compilerApi.getSql(query);
       expect(sql[0]).toMatch(/NULL "categories__total_sales"/);
     }
@@ -367,7 +350,7 @@ describe.each([
     const members = { dimensions: ['categories.name', 'categories.total_sales'] };
 
     // Tesseract doesn't plan a sub-query dimension over a measure of another one
-    if (nativeSqlPlanner === 'false') {
+    if (!useNativeSqlPlanner) {
       const admin = await applyRls(members, ['admin']);
       expect((await compilerApi.getSql(admin.query)).sql[0]).toContain('categories_by_sales');
 
