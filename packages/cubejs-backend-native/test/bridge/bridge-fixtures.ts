@@ -206,6 +206,29 @@ export const memberExpressionDefinitionFixture = (): unknown => ({
   expression: memberSqlFn(),
 });
 
+export const accessPolicyFilterFixture = (): unknown => ({
+  memberReference: 'orders.status',
+  operator: 'equals',
+  values: () => ['completed'],
+  and: [{ memberReference: 'orders.amount', operator: 'gt', values: () => [100] }],
+  or: [{ memberReference: 'orders.amount', operator: 'set' }],
+});
+
+export const accessPolicyRowLevelFixture = (): unknown => ({
+  allowAll: false,
+  filters: [accessPolicyFilterFixture()],
+});
+
+export const accessPolicyDefinitionFixture = (): unknown => ({
+  cubeName: 'orders',
+  group: 'manager',
+  groups: ['analyst'],
+  conditions: [() => true],
+  memberLevel: { includesMembers: ['orders.status'], excludesMembers: [] },
+  memberMasking: { includesMembers: ['orders.amount'], excludesMembers: [] },
+  rowLevel: accessPolicyRowLevelFixture(),
+});
+
 // CubeEvaluator: every method is a `call`. Each stub must return a value
 // that marshals into the declared Rust return type. The cascade is real —
 // measureByPath has to hand back something that NativeMeasureDefinition
@@ -273,29 +296,6 @@ export const baseToolsFixture = (): unknown => ({
     securityContextValues: [],
   }),
   evaluateQueryContextCondition: () => false,
-});
-
-export const accessPolicyFilterFixture = (): unknown => ({
-  memberReference: 'orders.status',
-  operator: 'equals',
-  values: () => ['completed'],
-  and: [{ memberReference: 'orders.amount', operator: 'gt', values: () => [100] }],
-  or: [{ memberReference: 'orders.amount', operator: 'set' }],
-});
-
-export const accessPolicyRowLevelFixture = (): unknown => ({
-  allowAll: false,
-  filters: [accessPolicyFilterFixture()],
-});
-
-export const accessPolicyDefinitionFixture = (): unknown => ({
-  cubeName: 'orders',
-  group: 'manager',
-  groups: ['analyst'],
-  conditions: [() => true],
-  memberLevel: { includesMembers: ['orders.status'], excludesMembers: [] },
-  memberMasking: { includesMembers: ['orders.amount'], excludesMembers: [] },
-  rowLevel: accessPolicyRowLevelFixture(),
 });
 
 export const baseQueryOptionsFixture = (): unknown => ({
