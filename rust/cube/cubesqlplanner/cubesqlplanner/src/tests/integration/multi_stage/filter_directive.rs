@@ -767,3 +767,140 @@ async fn test_exclude_keeps_expression_segment_beyond_listed_dims() {
     assert_eq!(sql.matches(r#"UPPER("orders".status)"#).count(), 2, "{sql}");
     assert_eq!(sql.matches("'a' = 'a'").count(), 2, "{sql}");
 }
+
+// An excluded member's condition counts as true, so an OR group holding it is
+// true as a whole: the stage spans every status, not just books.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_exclude_member_inside_or_group_drops_whole_group() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_exclude_status
+        dimensions:
+          - orders.category
+        filters:
+          - or:
+              - dimension: orders.status
+                operator: equals
+                values:
+                  - completed
+              - dimension: orders.category
+                operator: equals
+                values:
+                  - books
+        order:
+          - id: orders.category
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// The dropped branch of an OR group counts as true, so keeping only `status`
+// leaves no restriction from that group: each status gets its full total.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_keep_only_member_inside_or_group_drops_whole_group() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_keep_only_status
+        dimensions:
+          - orders.status
+        filters:
+          - or:
+              - dimension: orders.status
+                operator: equals
+                values:
+                  - completed
+              - dimension: orders.category
+                operator: equals
+                values:
+                  - books
+        order:
+          - id: orders.status
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// Only the AND around the excluded member becomes looser: the OR keeps its
+// other branch, so the stage still restricts to books or clothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_exclude_member_inside_and_under_or_keeps_other_branch() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.total_amount
+          - orders.amount_exclude_status
+        dimensions:
+          - orders.category
+        filters:
+          - or:
+              - and:
+                  - dimension: orders.status
+                    operator: equals
+                    values:
+                      - completed
+                  - dimension: orders.category
+                    operator: equals
+                    values:
+                      - books
+              - dimension: orders.category
+                operator: equals
+                values:
+                  - clothing
+        order:
+          - id: orders.category
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// Through a view the OR group names view members; they still match the
+// excluded base member by reference, so the group is dropped as on the cube.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_view_exclude_member_inside_or_group_drops_whole_group() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders_ms_view.total_amount
+          - orders_ms_view.amount_exclude_status
+        dimensions:
+          - orders_ms_view.category
+        filters:
+          - or:
+              - dimension: orders_ms_view.status
+                operator: equals
+                values:
+                  - completed
+              - dimension: orders_ms_view.category
+                operator: equals
+                values:
+                  - books
+        order:
+          - id: orders_ms_view.category
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
