@@ -76,6 +76,10 @@ embedding_llm:
     id: 12
 ```
 
+Under [Approved only](/admin/ai#approve-models), also approve the LLM in
+**Admin → Models**, and the small LLM unless `small_llm` is `auto`. Otherwise the agent's
+chats, evals and automations fail.
+
 In a [multi-agent setup](/admin/ai/multi-agent#agents), set these keys on each
 agent's entry in the `agents` array.
 
@@ -90,16 +94,19 @@ uses. A reference that matches no model shows as
 
 ## Managing models
 
-The **Models** page lists every model with its **ID**, **Name**, **Type**,
-**Provider** and **Model**. Use **Search models...** to find one. From a
-model's row, you can:
+To edit or delete one of your models, find it on the **Models** page, on the
+tab of its type. Set **Source** to **Your models** to hide the models Cube
+hosts. The same page lets you [restrict the models](/admin/ai#restricting-models)
+agents can use. From the row of one of your models, you can:
 
 - **Edit** the model, for example to rotate a key. Leave a credential field
   blank to keep the stored value. Renaming the model breaks a YAML reference
   by `name`, so update the reference in `agents/config.yml`. A reference by
   `id` survives a rename.
 - **Delete** the model. This can't be undone. An agent that used it gets the
-  same model as if its YAML key were left out.
+  same model as if its YAML key were left out: `auto`. Under
+  [Approved only](/admin/ai#how-models-are-checked), an `llm` on `auto` runs
+  only on an approved model that Cube hosts.
 
 {/* TODO: screenshot — Models page with the model list and the Edit and Delete row actions */}
 
@@ -134,7 +141,7 @@ Set the agent's `small_llm` to one of these values:
 
 - A `byom` reference to a model of type **Small LLM**. A reference to a model
   of another type is ignored, and the agent uses `auto`.
-- `claude-haiku-5-5` or `gpt-6-luna`: a small LLM that Cube hosts. These IDs
+- `claude-haiku-5-5` or `gpt-6-luna`: a small LLM that Cube hosts. These names
   use hyphens, unlike the [`llm`](/admin/ai#llm) names.
 - `auto`, the default. The agent's LLM decides the small LLM.
 
