@@ -372,8 +372,9 @@ admin turns off the account-wide [data download controls][ref-data-download-cont
 ## Automation runs
 
 These tools let a client check how [automations][ref-automations] ran, such as why last
-night's run failed or what the agent answered, without opening Cube. See
-[Test and monitor runs][ref-monitor-runs] for what a run holds.
+night's run failed or what the agent answered, without opening Cube. They're available to
+every user who can use the MCP server. See [Test and monitor runs][ref-monitor-runs] for
+what a run holds.
 
 | Tool | Description | Access |
 | --- | --- | --- |
@@ -390,9 +391,11 @@ cost or other details. `readAutomationRun` can't read them either, just as Cube 
 [run details private][ref-inspect-a-run].
 
 A run uses its owner's access, unless someone started it with **Run now** or the Platform
-API: then it uses theirs ([access to automations][ref-automation-access]). To read the result
-of a run that used someone else's access, even on your own automation, you also need
-**Access chat history** on the deployment.
+API: then it uses theirs ([access to automations][ref-automation-access]). On a run that
+used someone else's access, even a run of your own automation, `readAutomationRun` with
+`view: "result"` returns the answer only if you have **Access chat history** on the
+deployment. **View all automations** and **Manage all automations**, which show that answer
+in Cube, don't count here.
 
 ## Data model editing
 
