@@ -190,17 +190,10 @@ fn check_both_ways(model: &Model, request: &Request, cells: &mut Cells) -> Resul
             .map_err(|e| e.clone()),
     );
     let compiled = compiled?;
-    let typed = compiled.typed_filter();
-    cells.eq("operator", typed.operator(), &operator);
     cells.eq("filter_operator", compiled.filter_operator(), &operator);
-    cells.eq("values", typed.values(), &given);
-    cells.eq("BaseFilter::values", compiled.values(), &given);
-    cells.eq(
-        "use_raw_values",
-        (typed.use_raw_values(), compiled.use_raw_values()),
-        (false, false),
-    );
-    Ok(op(typed.operation()))
+    cells.eq("values", compiled.values(), &given);
+    cells.eq("use_raw_values", compiled.use_raw_values(), false);
+    Ok(op(compiled.operation()))
 }
 
 fn run(table: &str, rows: &[(&str, (Request, Result<&str, &str>))]) {
@@ -1436,19 +1429,21 @@ fn test_restrictions() {
     let model = Model::new("operators");
     check_table("restrictions", RESTRICTIONS, |input, expected, cells| {
         let filter = compile(&model, input);
+        let filter = match filter {
+            Ok(filter) => filter,
+            Err(e) => return cells.eq("compiles", Err(e), Ok(())),
+        };
         cells.eq(
             "is_single_value_equal",
-            filter.as_ref().map(|f| f.is_single_value_equal()).ok(),
-            Some(expected.is_single_value_equal),
+            filter.is_single_value_equal(),
+            expected.is_single_value_equal,
         );
         cells.eq(
             "get_value_restrictions",
-            filter.as_ref().map(|f| f.get_value_restrictions()).ok(),
-            Some(
-                expected
-                    .value_restrictions
-                    .map(|values| values.iter().map(|v| v.to_string()).collect()),
-            ),
+            filter.get_value_restrictions(),
+            expected
+                .value_restrictions
+                .map(|values| values.iter().map(|v| v.to_string()).collect()),
         );
     });
 }

@@ -372,7 +372,9 @@ fn test_time_dimension_items() {
             let query_tools = model.query_tools();
             let mut compiler = model.compiler();
             let mut filter_compiler = FilterCompiler::new(&mut compiler, query_tools);
-            filter_compiler.add_time_dimension_item(&symbol).unwrap();
+            if let Err(e) = filter_compiler.add_time_dimension_item(&symbol) {
+                return cells.eq("compiles", Err(e.message), Ok(()));
+            }
             let (dimension, time, measure) = filter_compiler.extract_result();
             cells.eq(
                 "time",
