@@ -1,9 +1,6 @@
 //! How a member leads to the member it stands for. Planners, the logical
 //! plan, collectors and filters walk these links to reach the member that
 //! computes the value.
-//!
-//! Symbols are written as their `Debug` form, `Variant("full_name")`, so a
-//! table shows which kind of symbol a link lands on.
 
 use super::{sym, Model};
 use crate::planner::MemberSymbol;

@@ -120,6 +120,21 @@ const LOCATIONS: &[(&str, Location)] = &[
             cube_refs: &[],
         },
     ),
+    (
+        "orders.total_amount",
+        Location {
+            cube_id: "orders",
+            is_joined: false,
+            root: "orders",
+            cube_alias: "orders",
+            path: &["orders"],
+            alias: "orders__total_amount",
+            canonical_alias: "orders__total_amount",
+            join_map: None,
+            owned_by_cube: true,
+            cube_refs: &[],
+        },
+    ),
     // A measure filter reading `{CUBE}` counts as a cube reference.
     (
         "orders.large_count",

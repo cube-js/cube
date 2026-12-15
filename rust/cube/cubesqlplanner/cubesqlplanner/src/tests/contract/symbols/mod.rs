@@ -1,9 +1,9 @@
 mod location;
 mod references;
 
-use crate::planner::{Compiler, MemberSymbol, ModelCubes};
-use crate::test_fixtures::cube_bridge::{MockBaseTools, MockSchema, MockSecurityContext};
-use chrono_tz::Tz;
+use crate::planner::{Compiler, MemberSymbol};
+use crate::test_fixtures::cube_bridge::{MockCubeEvaluator, MockSchema};
+use crate::test_fixtures::schemas::TestCompiler;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -13,9 +13,11 @@ pub struct Model {
     compiler: Compiler,
 }
 
+const BASE: &str = "contract/symbols/base.yaml";
+
 impl Model {
     pub fn base() -> Self {
-        Self::new("contract/symbols/base.yaml", None)
+        Self::from(TestCompiler::new(evaluator(BASE)))
     }
 
     /// The base model compiled for a query that overrides member aliases.
@@ -24,20 +26,16 @@ impl Model {
             .iter()
             .map(|(member, alias)| (member.to_string(), alias.to_string()))
             .collect::<HashMap<_, _>>();
-        Self::new("contract/symbols/base.yaml", Some(member_to_alias))
+        Self::from(TestCompiler::new_with_member_to_alias(
+            evaluator(BASE),
+            member_to_alias,
+        ))
     }
 
-    fn new(fixture: &str, member_to_alias: Option<HashMap<String, String>>) -> Self {
-        let evaluator = MockSchema::from_yaml_file(fixture).create_evaluator();
-        let compiler = Compiler::new(
-            ModelCubes::new(evaluator),
-            Rc::new(MockBaseTools::default()),
-            Rc::new(MockSecurityContext),
-            Tz::UTC,
-            member_to_alias,
-            None,
-        );
-        Self { compiler }
+    fn from(test_compiler: TestCompiler) -> Self {
+        Self {
+            compiler: test_compiler.compiler,
+        }
     }
 
     /// A dimension (with an optional granularity suffix), measure or segment.
@@ -52,4 +50,8 @@ impl Model {
 /// an answer is, not only its name.
 pub fn sym(symbol: &Rc<MemberSymbol>) -> String {
     format!("{symbol:?}")
+}
+
+fn evaluator(fixture: &str) -> Rc<MockCubeEvaluator> {
+    MockSchema::from_yaml_file(fixture).create_evaluator()
 }
