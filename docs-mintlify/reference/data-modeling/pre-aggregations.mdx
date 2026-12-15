@@ -1588,8 +1588,7 @@ dimension, and without `build_range_start` it starts at the earliest one, so mos
 queries that reach the present or the start of the data fall back.
 
 Relative date ranges end at the end of their period: `today` at the end of the
-day and `this month` at the end of the month. A query for `this month` falls
-back unless the build range ends after the month does, as in the example.
+day and `this month` at the end of the month.
 
 Cube reads the timestamps that the build range queries return as UTC, and compares
 them with the query's date range in its time zone. Outside UTC, leave a day of
