@@ -1,5 +1,3 @@
-# Members the filter compilation tables filter on, each named after the case
-# it stands for.
 cubes:
   - name: base
     sql_table: base
