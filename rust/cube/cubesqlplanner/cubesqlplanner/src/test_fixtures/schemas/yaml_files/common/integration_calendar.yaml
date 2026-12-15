@@ -270,6 +270,11 @@ cubes:
         rolling_window:
           trailing: 2 week
 
+      - name: count_trailing_month
+        type: count
+        rolling_window:
+          trailing: 1 month
+
 views:
   - name: calendar_orders_view
     cubes:

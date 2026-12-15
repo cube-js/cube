@@ -586,6 +586,33 @@ async fn test_trailing_window_alone_by_retail_month() {
     }
 }
 
+/// A month-long window by a retail month has to count every base bucket of the
+/// retail month, though a 5-week month starts before the last Gregorian month.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_trailing_month_alone_by_retail_month() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders.count_trailing_month
+          - calendar_orders.count
+        time_dimensions:
+          - dimension: custom_calendar.date_val
+            granularity: month
+            dateRange:
+              - "2024-02-04"
+              - "2024-05-04"
+        order:
+          - id: custom_calendar.date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 /// A `sql` granularity on a cube that is not a calendar keeps a generated
 /// series: read off the fact table, it would lose every week without facts.
 #[tokio::test(flavor = "multi_thread")]
