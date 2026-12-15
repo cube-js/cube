@@ -250,6 +250,12 @@ cubes:
           type: to_date
           granularity: month
 
+      - name: count_week_to_date_spelled_capitalized
+        type: count
+        rolling_window:
+          type: to_date
+          granularity: Week
+
 views:
   - name: calendar_orders_view
     cubes:

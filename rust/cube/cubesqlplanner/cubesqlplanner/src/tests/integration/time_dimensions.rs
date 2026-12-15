@@ -454,7 +454,7 @@ async fn test_predefined_granularity_spelled_in_another_case() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn test_predefined_granularity_in_two_spellings_keeps_both_columns() {
+async fn test_predefined_granularity_in_two_spellings_is_rejected() {
     let ctx = create_context();
     let query = indoc! {"
         measures:
@@ -465,8 +465,10 @@ async fn test_predefined_granularity_in_two_spellings_keeps_both_columns() {
           - dimension: orders.created_at
             granularity: week
     "};
-    let sql = ctx.build_sql(query).unwrap();
-    for alias in ["created_at_Week\"", "created_at_week\""] {
-        assert!(sql.contains(alias), "{alias} not in:\n{sql}");
-    }
+    let err = ctx.build_sql(query).unwrap_err();
+    assert!(
+        err.message.contains("spelled differently"),
+        "unexpected error: {}",
+        err.message
+    );
 }

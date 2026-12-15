@@ -598,32 +598,24 @@ fn with_granularity(
     cube_evaluator: Rc<dyn CubeEvaluator>,
     compiler: &mut Compiler,
 ) -> Result<Rc<MemberSymbol>, CubeError> {
-    let Some(requested) = path.granularity() else {
+    let Some(granularity) = path.granularity() else {
         return Ok(symbol);
     };
-    let granularity = GranularityHelper::canonical_granularity_name(requested);
     match GranularityHelper::make_granularity_obj(
         cube_evaluator,
         compiler,
         &symbol,
         Some(granularity.clone()),
     )? {
-        Some(granularity_obj) => {
-            let alias_override =
-                (&granularity != requested).then(|| format!("{}_{}", symbol.alias(), requested));
-            Ok(MemberSymbol::new_time_dimension(
-                TimeDimensionSymbol::new_with_alias(
-                    symbol,
-                    Some(granularity),
-                    Some(granularity_obj),
-                    None,
-                    alias_override,
-                ),
-            ))
-        }
+        Some(granularity_obj) => Ok(MemberSymbol::new_time_dimension(TimeDimensionSymbol::new(
+            symbol,
+            Some(granularity.clone()),
+            Some(granularity_obj),
+            None,
+        ))),
         None => Err(CubeError::user(format!(
             "Undefined granularity {} for time dimension {}",
-            requested,
+            granularity,
             symbol.full_name()
         ))),
     }

@@ -771,3 +771,41 @@ async fn test_count_by_retail_week_spelled_in_another_case() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_granularity_spelled_capitalized_in_model() {
+    let ctx = create_context();
+
+    let query = |measure: &str| {
+        format!(
+            indoc! {r#"
+                measures:
+                  - calendar_orders.{}
+                time_dimensions:
+                  - dimension: custom_calendar.date_val
+                    granularity: day
+                    dateRange:
+                      - "2024-02-08"
+                      - "2024-02-18"
+                order:
+                  - id: custom_calendar.date_val
+            "#},
+            measure
+        )
+    };
+    let capitalized = query("count_week_to_date_spelled_capitalized");
+    let lowercase = query("count_week_to_date");
+
+    ctx.build_sql(&capitalized).unwrap();
+
+    if let (Some(result), Some(expected)) = (
+        ctx.try_execute_pg(&capitalized, SEED).await,
+        ctx.try_execute_pg(&lowercase, SEED).await,
+    ) {
+        assert_eq!(
+            table_rows(&result),
+            table_rows(&expected),
+            "Week:\n{result}\nweek:\n{expected}"
+        );
+    }
+}

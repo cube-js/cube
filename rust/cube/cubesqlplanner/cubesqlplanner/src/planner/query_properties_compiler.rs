@@ -249,20 +249,16 @@ impl QueryPropertiesCompiler {
         let Some(time_dimensions) = &options.static_data().time_dimensions else {
             return Ok(Vec::new());
         };
-        time_dimensions
+        let symbols = time_dimensions
             .iter()
             .map(|d| -> Result<Rc<MemberSymbol>, CubeError> {
                 let base_symbol =
                     evaluator_compiler.add_dimension_evaluator(d.dimension.clone())?;
-                let granularity = d
-                    .granularity
-                    .as_deref()
-                    .map(GranularityHelper::canonical_granularity_name);
                 let granularity_obj = GranularityHelper::make_granularity_obj(
                     self.query_tools.cube_evaluator().clone(),
                     evaluator_compiler,
                     &base_symbol,
-                    granularity.clone(),
+                    d.granularity.clone(),
                 )?;
                 let date_range_tuple = if let Some(date_range) = &d.date_range {
                     assert_eq!(date_range.len(), 2);
@@ -270,28 +266,50 @@ impl QueryPropertiesCompiler {
                 } else {
                     None
                 };
-                // An explicit `memberToAlias` entry wins: the SQL API reads the CubeScan
-                // column by it. Otherwise a predefined name in another case keeps its
-                // spelling in the alias.
-                let alias_override = d.granularity.as_ref().and_then(|requested| {
-                    evaluator_compiler
-                        .alias_for_member(&format!("{}.{}", base_symbol.full_name(), requested))
-                        .or_else(|| {
-                            (granularity.as_ref() != Some(requested))
-                                .then(|| format!("{}_{}", base_symbol.alias(), requested))
-                        })
+                // Honor an explicit `memberToAlias` override for the granularized
+                // member. The SQL API (cubesql) keys it `{member}.{granularity}`
+                // (dotted) and references the CubeScan column by that alias; the
+                // default `{base alias}_{granularity}` would otherwise mismatch.
+                let alias_override = d.granularity.as_ref().and_then(|granularity| {
+                    evaluator_compiler.alias_for_member(&format!(
+                        "{}.{}",
+                        base_symbol.full_name(),
+                        granularity
+                    ))
                 });
                 Ok(MemberSymbol::new_time_dimension(
                     TimeDimensionSymbol::new_with_alias(
                         base_symbol,
-                        granularity,
+                        d.granularity.clone(),
                         granularity_obj,
                         date_range_tuple,
                         alias_override,
                     ),
                 ))
             })
-            .collect()
+            .collect::<Result<Vec<_>, _>>()?;
+        Self::reject_granularity_spelled_twice(&symbols)?;
+        Ok(symbols)
+    }
+
+    // Two spellings of one predefined granularity (`Week`, `week`) are one member
+    // with two aliases, which the planner can't carry as separate columns.
+    fn reject_granularity_spelled_twice(symbols: &[Rc<MemberSymbol>]) -> Result<(), CubeError> {
+        for (i, symbol) in symbols.iter().enumerate() {
+            let twin = symbols[..i]
+                .iter()
+                .find(|other| other.id() == symbol.id() && other.alias() != symbol.alias());
+            if let Some(twin) = twin {
+                return Err(CubeError::user(format!(
+                    "Time dimension {} is requested twice with the same granularity spelled \
+                     differently ({} and {}); use one spelling",
+                    symbol.full_name(),
+                    twin.alias(),
+                    symbol.alias()
+                )));
+            }
+        }
+        Ok(())
     }
 
     fn compile_measures(

@@ -946,3 +946,13 @@ async fn predefined_granularity_spelled_in_another_case_matches_rollups() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rollup_granularity_spelled_capitalized_matches() {
+    for granularity in ["week", "Week"] {
+        let query = query(granularity, "2024-12-30", "2025-02-23");
+        if let Some((rollup, source)) = rollup_vs_source(&query, "week_spelled_capitalized").await {
+            assert_eq!(rollup, source);
+        }
+    }
+}
