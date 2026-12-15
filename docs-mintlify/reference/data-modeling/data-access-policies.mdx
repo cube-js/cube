@@ -213,7 +213,7 @@ The `if` expression must evaluate to a boolean. The syntax you can use inside it
 depends on the data model format:
 
 - In **YAML** data models, the expression inside `{ }` is evaluated as a Python
-expression.
+expression that supports only the constructs in the table below.
 - In **JavaScript** data models, the expression is evaluated as a JavaScript
 expression, so a broader set of operators is available.
 
@@ -442,7 +442,9 @@ as leaving `row_level` out. `row_level` must set exactly one of `filters` or
 
 In the following example, users in the `manager` group are allowed to access only
 rows whose `state` dimension matches their `state` [user attribute][ref-user-attributes].
-Queries from users in other groups fail with a `You requested hidden member` error.
+Users in other groups can't query `orders` members: the query fails with a
+`You requested hidden member` error. A query that reads `orders` through a view,
+or only joins through it, returns no rows.
 
 <CodeGroup>
 
@@ -532,11 +534,11 @@ Row filters use the format of [REST (JSON) API query filters][ref-rest-query-fil
 with the same [filter operators][ref-rest-query-ops], such as `equals`, `contains`
 and `gte`, and the same `and` and `or` [boolean operators][ref-rest-boolean-ops].
 
-A filter can read other cubes: a view policy that filters on a member of
-another cube of the view, or a cube policy on a dimension whose `sql` references
-a joined cube. Each cube the filter applies to, unless the filter reads only
-that cube, is narrowed by its [primary key][ref-primary-key], so it needs one;
-otherwise its queries fail.
+A view policy's row filter applies to every cube the query reads through the
+view. Each of those cubes, other than the one whose member the filter reads, is
+narrowed by its [primary key][ref-primary-key], so it needs one. The same holds
+for a cube policy whose filter reads a dimension that references another cube:
+the policy's own cube needs a primary key. Without one, the query fails.
 
 Values are checked the same way as in queries: a value compared with a `number`
 member, including one that comes from `userAttributes` or `securityContext`,
