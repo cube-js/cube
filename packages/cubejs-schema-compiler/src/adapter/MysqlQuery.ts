@@ -96,10 +96,15 @@ export class MysqlQuery extends BaseQuery {
   public dateBin(interval: string, source: string, origin: string): string {
     const intervalFormatted = this.formatInterval(interval);
     const timeUnit = this.isIntervalYM(interval) ? 'MONTH' : 'SECOND';
+    const originTs = this.dateTimeCast(`'${origin}'`);
+    // TIMESTAMPDIFF truncates toward zero: one too many for a source before the origin.
+    const unitsDiff = `TIMESTAMPDIFF(${timeUnit}, ${originTs}, ${source})`;
+    const wholeUnitsElapsed = `(${unitsDiff} -
+          IF(TIMESTAMPADD(${timeUnit}, ${unitsDiff}, ${originTs}) > ${source}, 1, 0))`;
 
     return `TIMESTAMPADD(${timeUnit},
         FLOOR(
-          TIMESTAMPDIFF(${timeUnit}, ${this.dateTimeCast(`'${origin}'`)}, ${source}) /
+          ${wholeUnitsElapsed} /
           TIMESTAMPDIFF(${timeUnit}, '1970-01-01 00:00:00', '1970-01-01 00:00:00' + INTERVAL ${intervalFormatted})
         ) * TIMESTAMPDIFF(${timeUnit}, '1970-01-01 00:00:00', '1970-01-01 00:00:00' + INTERVAL ${intervalFormatted}),
         ${this.dateTimeCast(`'${origin}'`)}

@@ -126,10 +126,15 @@ export class DatabricksQuery extends BaseQuery {
   public dateBin(interval: string, source: string, origin: string): string {
     const [intervalFormatted, timeUnit] = this.formatInterval(interval);
     const beginOfTime = this.dateTimeCast('\'1970-01-01T00:00:00\'');
+    const originTs = this.dateTimeCast(`'${origin}'`);
+    // date_diff truncates toward zero: one too many for a source before the origin.
+    const unitsDiff = `date_diff(${timeUnit}, ${originTs}, ${source})`;
+    const wholeUnitsElapsed = `(${unitsDiff} -
+          CASE WHEN timestampadd(${timeUnit}, ${unitsDiff}, ${originTs}) > ${source} THEN 1 ELSE 0 END)`;
 
-    return `${this.dateTimeCast(`'${origin}'`)} + INTERVAL ${intervalFormatted} *
+    return `${originTs} + INTERVAL ${intervalFormatted} *
       floor(
-        date_diff(${timeUnit}, ${this.dateTimeCast(`'${origin}'`)}, ${source}) /
+        ${wholeUnitsElapsed} /
         date_diff(${timeUnit}, ${beginOfTime}, ${beginOfTime} + INTERVAL ${intervalFormatted})
       )`;
   }

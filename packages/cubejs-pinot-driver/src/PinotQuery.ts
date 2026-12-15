@@ -149,10 +149,14 @@ export class PinotQuery extends BaseQuery {
     const beginOfTime = this.timeStampCast('\'1970-01-01 00:00:00.000\'');
     const timeUnit = this.diffTimeUnitForInterval(interval).toUpperCase();
     const intervalSize = `TIMESTAMPDIFF(${timeUnit}, ${beginOfTime}, ${this.addInterval(beginOfTime, interval)})`;
+    // TIMESTAMPDIFF truncates toward zero: one too many for a source before the origin.
+    const unitsDiff = `TIMESTAMPDIFF(${timeUnit}, ${originAligned}, ${source})`;
+    const wholeUnitsElapsed = `(${unitsDiff} - ` +
+      `CASE WHEN TIMESTAMPADD(${timeUnit}, ${unitsDiff}, ${originAligned}) > ${source} THEN 1 ELSE 0 END)`;
 
     return this.timeStampCast(
       `TIMESTAMPADD(${timeUnit}, ` +
-      `CAST(FLOOR(CAST(TIMESTAMPDIFF(${timeUnit}, ${originAligned}, ${source}) AS DOUBLE) / ${intervalSize}) AS INTEGER) * ${intervalSize}, ` +
+      `CAST(FLOOR(CAST(${wholeUnitsElapsed} AS DOUBLE) / ${intervalSize}) AS INTEGER) * ${intervalSize}, ` +
       `${originAligned})`
     );
   }
