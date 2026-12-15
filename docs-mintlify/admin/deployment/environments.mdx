@@ -110,7 +110,7 @@ reference.
 <Tab title="API">
 
 The API takes an [API key][ref-api-keys] in the `Authorization` header. Replace
-`YOUR_CUBE_CLOUD_HOST` with the host you open Cube at, e.g.,
+`YOUR_CUBE_HOST` with the host you open Cube at, e.g.,
 `TENANT.cubecloud.dev`, and `DEPLOYMENT_ID` with the ID in the deployment's URL.
 
 ```bash
@@ -118,7 +118,7 @@ curl -X PUT \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"branchName": "BRANCH_NAME", "enabled": true}' \
-  "https://YOUR_CUBE_CLOUD_HOST/build/api/v1/deployments/DEPLOYMENT_ID/branches/staging-environment"
+  "https://YOUR_CUBE_HOST/build/api/v1/deployments/DEPLOYMENT_ID/branches/staging-environment"
 ```
 
 See [Enable or disable a branch's staging environment][ref-api-staging] in the
@@ -228,7 +228,7 @@ user. Omit `--type` to list all environments. See
 ```bash
 curl \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/environments?type=staging"
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/environments?type=staging"
 ```
 
 See [Get deployment environments][ref-api-environments] in the API reference.
@@ -266,7 +266,7 @@ curl -X POST \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"security_context": {"user_id": 42}, "expires_in": 3600}' \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/environments/ENVIRONMENT_ID/tokens"
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/environments/ENVIRONMENT_ID/tokens"
 ```
 
 The token is in `data.token`. Pass it in the `Authorization` header of requests
@@ -351,11 +351,11 @@ no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-scheduled-refresh]: /docs/data-modeling/dev-mode#scheduled-refresh
-[ref-env-vars]: /admin/deployment#environment-variables
-[ref-update-channels]: /admin/deployment#update-channels
-[ref-managed-versions]: /admin/deployment#versions-that-cube-manages
+[ref-env-vars]: /admin/deployment/settings#environment-variables
+[ref-update-channels]: /admin/deployment/cube-version#update-channels
+[ref-managed-versions]: /admin/deployment/cube-version#versions-that-cube-manages
 [ref-status]: /admin/deployment#deployment-status
-[ref-config-flags]: /admin/deployment#configuration-flags
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-suspend]: /admin/deployment/auto-suspension
 [ref-suspend-deployment]: /admin/deployment#suspend-or-resume-a-deployment
 [ref-deployment-types]: /admin/deployment/deployment-types

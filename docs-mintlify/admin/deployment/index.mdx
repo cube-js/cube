@@ -1,7 +1,7 @@
 ---
 title: Deployments
 sidebarTitle: Overview
-description: Create, find and manage the deployments that run your semantic layer, and keep their settings and Cube version up to date.
+description: Create, find and manage the deployments that run your semantic layer, check their status and logs, and change their settings.
 ---
 
 A deployment runs one data model in Cube. It holds the model's source code,
@@ -13,7 +13,7 @@ many deployments, each with its own data model, settings and Cube version.
 
 To see all deployments in the account, click **Admin** at the bottom of the
 sidebar, then click **Deployments**. Click a row to open the deployment, or
-hover over it and click **Settings** to open its [settings](#deployment-settings).
+hover over it and click **Settings** to open its [settings][ref-settings].
 Type in **Search deployments...** to filter the list by name.
 
 <Frame>
@@ -40,7 +40,7 @@ to continue the wizard. To remove a draft, click **Delete** in its row's
 deployment from its [settings](#delete-a-deployment).
 
 Scripts and the API refer to a deployment by its ID. Copy it from **Deployment
-ID** in the deployment's [settings](#general), or list all deployments with
+ID** in the deployment's [settings][ref-settings-general], or list all deployments with
 their IDs:
 
 <Tabs>
@@ -58,10 +58,10 @@ The output has an `ID` column. See the [CLI reference][ref-cli-deployment-comman
 ```bash
 curl \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments"
+  "https://YOUR_CUBE_HOST/api/v1/deployments"
 ```
 
-Replace `YOUR_CUBE_CLOUD_HOST` with the host you open Cube at, e.g.,
+Replace `YOUR_CUBE_HOST` with the host you open Cube at, e.g.,
 `TENANT.cubecloud.dev`. The API takes an [API key][ref-api-keys]. Each
 deployment in the response has an `id`. See [Get
 deployments][ref-api-get-deployments] in the API reference.
@@ -171,11 +171,11 @@ Watch the walkthrough:
   allowFullScreen
 />
 
-To create a deployment from a script, pass its name and a region. The new
-deployment starts with an empty project and its first build. Use the region's
-`name` from the list of regions, and set the target platform
-(`--target-platform` in the CLI, `targetPlatform` in the API) to the region's
-`provider`:
+### Create a deployment from a script
+
+To create a deployment from a script, pass its name and a region's `name`
+from the list of regions. The new deployment starts with an empty project and
+its first build:
 
 <Tabs>
 <Tab title="CLI">
@@ -189,8 +189,8 @@ cube deploy DEPLOYMENT_ID --directory ./my-cube-project
 ```
 
 `cube regions` lists the regions you can use, with their `NAME` and
-`PROVIDER`. `--target-platform` defaults to `aws`, so pass it for a region on
-another provider. `deployments create` prints the new deployment; use its `id`
+`PROVIDER`. `--target-platform` defaults to `aws`: for a region on another
+provider, set it to the region's `PROVIDER`. `deployments create` prints the new deployment; use its `id`
 as `DEPLOYMENT_ID`. The `update` command switches the deployment to CLI deploy
 mode, so that `cube deploy` can upload your project to it. `variables set`
 connects a data source before the first deploy; see your [data source's
@@ -202,17 +202,17 @@ page][ref-data-sources] for the variables it needs.
 ```bash
 curl \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/regions"
+  "https://YOUR_CUBE_HOST/api/v1/regions"
 
 curl -X POST \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"name": "analytics", "region": "aws-us-east-1-2", "cloudProvider": "cubecloud", "targetPlatform": "aws", "isManaged": true, "creationStep": "project"}' \
-  "https://YOUR_CUBE_CLOUD_HOST/build/api/v1/deployments"
+  "https://YOUR_CUBE_HOST/build/api/v1/deployments"
 ```
 
 The first request lists the regions you can use, each with its `name` and
-`provider`. Keep `cloudProvider`, `isManaged` and `creationStep` as in the
+`provider`. Set `targetPlatform` to the region's `provider`. Keep `cloudProvider`, `isManaged` and `creationStep` as in the
 example: they create a deployment that Cube runs. The response to the second
 request is the new deployment, with its `id`. See [List regions][ref-api-regions] and
 [Create a deployment][ref-api-create] in the API reference.
@@ -342,7 +342,7 @@ exits non-zero if the build fails or is cancelled. See
 ```bash
 curl \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/build-status?branchName=main"
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/build-status?branchName=main"
 ```
 
 See [Build status][ref-api-build-status] in the API reference.
@@ -360,12 +360,6 @@ entry to see all of its details.
 
 {/* TODO: screenshot — Resources page with the resource drop-down, instance cards and the Logs tab */}
 
-Cube Store doesn't show logs on this page: export them with [Monitoring
-integrations][ref-monitoring-integrations]. When your plan's usage limit, such
-as the daily API request limit, is reached, the page shows **Services paused:
-usage limit reached**. The services resume, and write logs again, when the limit
-resets.
-
 To read the latest log lines of a deployment from a script:
 
 <Tabs>
@@ -376,7 +370,7 @@ cube logs DEPLOYMENT_ID
 ```
 
 By default, the output comes from the production instances. Pass `--source dev`
-to read the development-mode worker instead. `--pod` limits the output to one
+to read the development environments instead. `--pod` limits the output to one
 instance and `-c` to one container. See [`logs`][ref-cli-logs] in the CLI reference.
 
 </Tab>
@@ -385,11 +379,11 @@ instance and `-c` to one container. See [`logs`][ref-cli-logs] in the CLI refere
 ```bash
 curl \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/logs?source=production"
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/logs?source=production"
 ```
 
 Without `source`, the response merges the production instances and the
-development-mode worker. See [Recent runtime logs][ref-api-logs] in the API
+development environments. See [Recent runtime logs][ref-api-logs] in the API
 reference.
 
 </Tab>
@@ -397,239 +391,21 @@ reference.
 
 ## Deployment settings
 
-To change a deployment, click **Settings** in its sidebar. You need the Admin
-or Developer role, or a [custom role][ref-custom-roles] with **Manage
-deployments (account-wide)**, or with **Edit deployment** or **Manage secrets**
-on the deployment. With **Manage secrets** alone, you see only the pages that
-hold secrets and model configuration, such as **Data sources**, **Environment
-variables** and **Power BI**. Settings are split into pages:
-
-| Page | What you set there |
-| --- | --- |
-| **General** | Name, type and Cube version; see [General](#general) |
-| **Data sources** | Connections to your [data sources][ref-data-sources] |
-| **Configuration** | [Model configuration][ref-model-configuration], [launchpad][ref-launchpad], [agents][ref-agents-default], the [default deployment](#set-the-default-deployment) and [configuration flags](#configuration-flags) |
-| **API credentials** | [Endpoints and credentials][ref-api-credentials] of each API |
-| **Power BI** | [DAX API][ref-dax-api] authentication, once the DAX API is on |
-| **Environment variables** | See [Environment variables](#environment-variables) |
-| **Build & deploy** | The Git repository, deploy branch and deploy mode; see [continuous deployment][ref-continuous-deployment] |
-| **Monitoring integrations** | [Exporting logs and metrics][ref-monitoring-integrations] |
-| **Staging environments** | [Branches that stay queryable][ref-staging-available] |
-| **Encryption keys** | [Customer-managed keys][ref-encryption-keys] for Cube Store |
-| **Pre-aggregation storage** | [Your own pre-aggregation storage][ref-csps] |
-
-You see only the pages your role and plan allow.
+Each deployment has its own name, type, configuration flags and environment
+variables. See [Deployment settings][ref-settings] for what you can change and
+how.
 
 ### General
 
-The **Deployment** section holds the deployment's identity and version. Change a
-field and click **Apply** to save it.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-light.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-dark.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
-</Frame>
-
-- **Name**: rename the deployment. The same rules apply as when you [create
-  it](#creating-a-new-deployment).
-- **Deployment ID**: copy it to pass to the CLI or the API.
-- **Type**: Shared, Dedicated or Multi-cluster; see [deployment
-  types][ref-deployment-types]. Changing it may cause downtime, and Cube warns
-  you before it saves.
-- **Update channel**, **Version** and **Auto-upgrade**: see [Cube
-  version](#cube-version).
-- **Cloud provider** and **Cloud region**: where the deployment runs. You choose
-  them when you create the deployment.
-- **Cube API**: the base URL of the deployment's [REST (JSON) API][ref-rest-api].
-
-Below it, the **Custom domain** section serves the APIs on your own domain; see
-[custom domains][ref-custom-domains]. The **Danger zone** section holds the
-actions on the whole deployment: [suspend or
-resume](#suspend-or-resume-a-deployment), [rebuild](#rebuild-a-deployment) and
-[delete](#delete-a-deployment).
-
-To rename a deployment from a script:
-
-<Tabs>
-<Tab title="CLI">
-
-```bash
-cube deployments update DEPLOYMENT_ID --name analytics-prod
-```
-
-</Tab>
-<Tab title="API">
-
-```bash
-curl -X PUT \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "analytics-prod"}' \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID"
-```
-
-See [Update a deployment][ref-api-update] in the API reference.
-
-</Tab>
-</Tabs>
+See [general settings][ref-settings-general].
 
 ### Configuration flags
 
-Configuration flags turn deployment features on and off and set the size of its
-resources. Go to **Settings → Configuration**, change them in the
-**Configuration flags** section, and click **Apply**. Which flags you see depends
-on the deployment type and your plan, and for some flags on your account and
-region.
-
-{/* TODO: screenshot — Settings → Configuration, Configuration flags section of a Dedicated deployment */}
-
-On every deployment type:
-
-- **Rollup Only mode** (`rollupOnly`): serve queries only from pre-aggregations. See
-  [rollup-only mode][ref-rollup-only].
-- **Enable SQL API** (`enableCubeSql`): on by default. Turn it off to stop serving the [SQL
-  API][ref-sql-api], which the DAX API and MDX API also need.
-- **Enable DAX API and MDX API** (`enableXmlaApi`): serve the [DAX API][ref-dax-api] and the [MDX
-  API][ref-mdx-api]. Needs the Performance M deployment tier.
-- **Token-based authentication in DAX API and MDX API**
-  (`xmlaApiAuthTokenPolicy`): shown while the DAX
-  API and MDX API are on. See [authentication][ref-dax-auth].
-- **Use Cube authentication for Chat and embedding APIs**
-  (`enableCubeAuthForChat`): let the [Chat
-  API][ref-chat-api-auth] and embedding APIs accept a Cube token.
-- **Enable DDL operations in SQL** (`enableSqlRunnerDdl`): allow statements other than `SELECT`,
-  `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE`, such as `CREATE` and `DROP`, in
-  [Source SQL tabs][ref-source-sql], the [SQL Runner][ref-sql-runner] and the
-  [Snowflake semantic views][ref-snowflake-semantic-views] push.
-- **Enable Cloud Auth Integration** (`enableCloudAuth`): pass the Cube user's identity to the
-  [security context][ref-cloud-auth].
-- **Deployment Tier** (`deploymentTier`): **Standard** or **Performance M**. See [deployment
-  tiers][ref-pricing-tiers].
-
-On Dedicated deployments:
-
-- **Warm-up pre-aggregations before deploying API** (`warmupMode`) and
-  **Warm-up data model before deploying API** (`eagerModelCompilation`): see [warm-up][ref-warmup-page].
-- **Cube Store Workers** (`cubeStoreWorkers`): see [sizing Cube Store workers][ref-scalability-cube-store].
-- **Cube API autoscaling limits** (`replicasRange`): see [auto-scaling][ref-scalability-api].
-- **Enable auto-suspension (not recommended)** (`autoSuspend`) and
-  **Auto-suspension threshold** (`autoSuspendTimeoutInMinutes`): see [auto-suspension][ref-auto-sus-config].
-- **Query History Tier** (`apmTier`): see [Query History tiers][ref-pricing-query-history].
-- **Cube Store Worker Tier** (`cubeStoreWorkerTier`): see [Cube Store Worker tiers][ref-pricing-cube-store].
-
-On Shared deployments, **Enable instance keep-alive** (`keepAliveEnabled`) keeps the deployment
-running when it has no requests, instead of letting it suspend. This includes a deployment
-whose [version Cube manages](#versions-that-cube-manages). The flag shows only on some
-accounts, and only in some regions.
-
-On Multi-cluster deployments, **Number Of Clusters** (`numberOfBuckets`) and
-**Multi-router Cube Store** (`multiRouterCubeStore`) set how the deployment spreads its load; see
-[Multi-cluster][ref-deployment-types-multi-cluster].
-
-To set flags from a script, send them in `templateVariables`, by the keys in
-parentheses above. Flags you leave out keep their values. To see the current
-values and their types, read the deployment's settings first:
-
-<Tabs>
-<Tab title="CLI">
-
-```bash
-cube deployments settings DEPLOYMENT_ID
-cube deployments update DEPLOYMENT_ID -d '{"templateVariables": {"rollupOnly": true}}'
-```
-
-</Tab>
-<Tab title="API">
-
-```bash
-curl \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/settings"
-
-curl -X PUT \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"templateVariables": {"rollupOnly": true}}' \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID"
-```
-
-See [Get deployment settings][ref-api-settings] and [Update a
-deployment][ref-api-update] in the API reference.
-
-</Tab>
-</Tabs>
+See [configuration flags][ref-settings-flags].
 
 ### Environment variables
 
-Environment variables configure Cube in the deployment, for example its [data
-sources][ref-data-sources] and the [options][ref-env-vars-reference] that have
-no control elsewhere in settings. Go to **Settings → Environment variables**.
-You need the Admin or Developer role, **Manage deployments (account-wide)**, or
-**Manage secrets** on the deployment. Viewing variables is recorded in the [Audit Log][ref-audit-log].
-
-The page groups variables into sections:
-
-- **General variables**: the variables you add, and those Cube adds when it
-  creates the deployment, such as `CUBEJS_API_SECRET`.
-- **Data source configuration**: the variables of your data sources. They're
-  easier to change on the **Data sources** page.
-- **Managed configuration**: variables that an option on the **Configuration**
-  page controls: an option in [Model configuration][ref-model-configuration],
-  such as **Default row limit**, or the **Rollup Only mode** or **Multi-router
-  Cube Store** [configuration flag](#configuration-flags). You can't edit these
-  variables here, or add one of them, such as `CUBEJS_DB_QUERY_DEFAULT_LIMIT`,
-  to another section. Change the option each variable links to instead. If a
-  script, e.g., `cube variables set`, set the variable behind a configuration
-  flag, it has a delete button. The flag overrides it, so delete it and use the
-  flag.
-
-{/* TODO: screenshot — Environment variables page with the Managed configuration section and its links to the Configuration page */}
-
-Each section hides its variables until you click **Show variables**, and masks
-their values until you click **Reveal all values**.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-</Frame>
-
-To add a variable, type its name and value in the empty row at the bottom of a
-section and click the plus button. To change one, click its edit button, then
-apply the change. To remove a
-variable, click its delete button and confirm.
-
-Each save redeploys the deployment with the new values.
-
-To list or set variables from a script:
-
-<Tabs>
-<Tab title="CLI">
-
-```bash
-cube variables list DEPLOYMENT_ID
-cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.example.com
-```
-
-`variables list` masks secret values. `variables set` adds or updates the
-variables you pass and keeps the others.
-
-</Tab>
-<Tab title="API">
-
-```bash
-curl -X PUT \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"env_variables": [{"name": "CUBEJS_DB_TYPE", "value": "postgres"}]}' \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars"
-```
-
-Variables you leave out keep their values. See [Set environment
-variables][ref-api-set-env-vars] and [List environment
-variables][ref-api-list-env-vars] in the API reference.
-
-</Tab>
-</Tabs>
+See [environment variables][ref-settings-env-vars].
 
 ## Suspend or resume a deployment
 
@@ -645,12 +421,6 @@ it, like an auto-suspended one; see [effects on experience][ref-auto-sus-effects
 To resume it yourself, click **Resume** in the same row, or **Resume** at the
 top of the deployment.
 
-Deployments whose [version Cube manages](#versions-that-cube-manages) don't
-have the row: Cube stops them after 10 minutes without activity, unless
-**Enable instance keep-alive** is on. On some accounts, Cube also stops a
-Shared deployment this way while it runs the newest version in its update
-channel, so it doesn't have the row either.
-
 ## Rebuild a deployment
 
 To build and deploy the production data model again without changing it, for
@@ -665,11 +435,12 @@ log](#activity-log).
 Deleting a deployment removes it with its settings and API endpoints, and can't
 be undone. A Git repository connected to it stays as it is. Go to **Settings →
 General**. In the **Danger zone** section, find **Delete deployment** and click
-**Delete**. Type the deployment's name and click **Delete**. You need the Admin
-or Developer role, **Manage deployments (account-wide)**, or both **Edit
-deployment** and **Delete deployment** on the deployment: **Settings → General**
-needs **Edit deployment** or **Manage deployments (account-wide)**. From a
-script, **Delete deployment** is enough.
+**Delete**. Type the deployment's name and click **Delete**.
+
+To delete in the Cube UI, you need the Admin or Developer role, **Manage
+deployments (account-wide)**, or both **Edit deployment** and **Delete
+deployment** on the deployment. From the CLI or the API, **Delete deployment**
+alone is enough.
 
 <Tabs>
 <Tab title="CLI">
@@ -684,7 +455,7 @@ cube deployments delete DEPLOYMENT_ID
 ```bash
 curl -X DELETE \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID"
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID"
 ```
 
 See [Delete deployment][ref-api-delete] in the API reference.
@@ -697,164 +468,25 @@ confirm.
 
 ## Cube version
 
-Each deployment runs a version of Cube, which you control in **Settings →
-General**. The **Version** field shows the version the production environment
-runs. Staging and development [environments][ref-environments] run the newest
-version in the deployment's update channel.
+Each deployment runs a version of Cube that you pick in **Settings → General**.
+See [Cube version][ref-cube-version] for update channels, auto-upgrade and
+pinning a version.
 
 ### Update channels
 
-The update channel decides which versions a deployment can run and upgrade to:
-
-- **LTS** for infrequent [long-term support][ref-lts] releases with critical
-  and security fixes.
-- **Regular** for frequent releases with both fixes and new features.
-
-Pick one in the **Update channel** field. On the LTS channel, upgrade to the
-latest [LTS version][ref-lts] every few months.
-
-To switch the channel from a script, pass `release` for LTS or `latest` for
-Regular. This also moves the production environment to the newest version in
-the new channel. To land on a specific version, pass it with
-`--release-channel-version` (`releaseChannelVersion`) in the same call:
-
-<Tabs>
-<Tab title="CLI">
-
-```bash
-cube deployments update DEPLOYMENT_ID --release-channel release
-```
-
-</Tab>
-<Tab title="API">
-
-```bash
-curl -X PUT \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"releaseChannel": "release"}' \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID"
-```
-
-See [Update a deployment][ref-api-update] in the API reference.
-
-</Tab>
-</Tabs>
-
-With **Auto-upgrade** on, the deployment moves to each new [patch
-version][link-semver] in its channel. The upgrade happens on the next build of
-the [production environment][ref-environments-prod] or the next change to its
-settings, such as an environment variable. Auto-upgrade never moves to a new
-minor or major version.
-
-To stay on a version, select it in **Version** and turn **Auto-upgrade** off,
-then upgrade yourself when the next [minor version][ref-distribution-versions]
-is released. Cube still upgrades a pinned deployment once its version falls
-below the channel's [minimum supported version](#minimum-supported-version). If
-these controls are disabled, see [versions that Cube
-manages](#versions-that-cube-manages).
-
-The **Version** drop-down lists the newest version in each channel and, marked
-**previous**, the versions a deployment in your account ran in the last 6
-months.
+See [update channels][ref-cube-version-channels].
 
 ### Change the version {#changing-the-version}
 
-When you select another version and click **Apply**, Cube redeploys the current
-build on the new version. It doesn't start a new build, except when the switch
-crosses Cube v1.7.0 in either direction: a build from one side of v1.7.0
-doesn't run on the other, so Cube may start a new one. The [activity
-log](#activity-log) shows a **Cube version update** entry with the previous and
-the new version, at the time you changed it, not when the deployment started
-to serve requests on the new version.
-
-On [Dedicated][ref-deployment-types-dedicated] and
-[Multi-cluster][ref-deployment-types-multi-cluster] deployments, instances that
-run the previous version keep serving requests until instances that run the
-new version are ready.
-
-To change the version from a script, list the versions the deployment can run,
-then pass one of them. A version that isn't the newest in its channel also
-turns Auto-upgrade off:
-
-<Tabs>
-<Tab title="CLI">
-
-```bash
-cube deployments versions DEPLOYMENT_ID
-cube deployments update DEPLOYMENT_ID --release-channel-version 1.7.20
-```
-
-See [Change the Cube version][ref-cli-version] in the CLI reference.
-
-</Tab>
-<Tab title="API">
-
-```bash
-curl \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/versions"
-
-curl -X PUT \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"releaseChannelVersion": "1.7.20"}' \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID"
-```
-
-See [List available Cube versions][ref-api-versions] and [Update a
-deployment][ref-api-update] in the API reference.
-
-</Tab>
-</Tabs>
+See [change the version][ref-cube-version-change].
 
 ### Versions that Cube manages
 
-On some accounts, Cube manages the version of a deployment. Cube starts such a
-deployment on its first request and stops it after 10 minutes without activity,
-unless [**Enable instance keep-alive**](#configuration-flags) is on.
-Each build or settings change moves it to the newest version in its update
-channel, even if Auto-upgrade was off before.
-
-You can tell which case applies from the controls that are disabled in
-**Settings → General**:
-
-- **Version** and **Auto-upgrade** are disabled on a Shared deployment, and
-  **Update channel** isn't: Cube manages the version of the account's Shared
-  deployments. To keep a deployment on a pinned version, change its **Type** to
-  [Dedicated][ref-deployment-types-dedicated] in [**Settings →
-  General**](#general).
-- All three controls are disabled, with no upgrade button: on some accounts on
-  the Free plan, Cube manages the version of every deployment, and the update
-  channel can't be switched.
-- All three controls are disabled, with an upgrade button next to **Update
-  channel**: Cube doesn't manage the version, but your plan doesn't include the
-  **Update channels** feature. The button names the plan that does. The
-  deployment keeps the version it runs and upgrades as described in [update
-  channels](#update-channels): to each new patch version while Auto-upgrade is
-  on, and to a supported version when it falls below the [minimum supported
-  version](#minimum-supported-version).
+See [versions that Cube manages][ref-cube-version-managed].
 
 ### Minimum supported version
 
-Each update channel has a minimum supported version. Cube raises it from time
-to time, for example to roll out a security fix. A deployment that runs an
-older version gets upgraded to a supported one, whether Auto-upgrade is on or
-off:
-
-1. 30 days before the upgrade, Cube sends the account's admins an **End of
-   support** notice with the upgrade date. A notice for a security fix says
-   so. It arrives in the [inbox][ref-inbox], and by email unless they turned
-   off **End of support** in [Preferences][ref-preferences-notifications].
-2. It sends a second notice 15 days before that date and a third one day
-   before.
-3. On that date, it upgrades the deployment, as if you had [changed the
-   version](#changing-the-version) yourself.
-
-To avoid the forced upgrade, change the version yourself before the date. If
-you later switch back to a version below the minimum, the notices start again.
-Deployments whose [version Cube manages](#versions-that-cube-manages) don't get
-these notices.
+See [minimum supported version][ref-cube-version-minimum].
 
 ## Resource consumption
 
@@ -862,11 +494,17 @@ A deployment consumes resources only while they run:
 
 - The [production environment][ref-environments-prod] of a Shared deployment
   [suspends][ref-auto-sus] after 10 or 30 minutes without activity, depending
-  on the account, and on some accounts never. If its [configuration
-  flags](#configuration-flags) include **Enable instance keep-alive**, turn
-  it on to keep the deployment running. The production environment of a
-  Dedicated deployment runs all the time unless you turn on auto-suspension.
-  That of a Multi-cluster deployment always runs.
+  on the account, and on some accounts never. A deployment whose [version
+  Cube manages][ref-cube-version-managed] suspends after 10 minutes. On some
+  accounts, so does a Shared deployment that runs the newest version in its
+  update channel.
+- To keep a Shared deployment running, including one whose version Cube
+  manages, turn on **Enable instance keep-alive** in its [configuration
+  flags][ref-settings-flags]. The flag shows only on some accounts, and only
+  in some regions.
+- The production environment of a Dedicated deployment runs all the time
+  unless you turn on auto-suspension. That of a Multi-cluster deployment always
+  runs.
 - Staging and development [environments][ref-environments] run while someone
   uses them, and suspend after 10 minutes without requests.
 - Cube Store workers run while there's pre-aggregation work, such as queries
@@ -875,89 +513,75 @@ A deployment consumes resources only while they run:
 
 See [pricing][ref-pricing] for how many CCUs each resource consumes.
 
+## Troubleshooting
+
+### Services paused: usage limit reached
+
+The **Resources** page shows this when your plan's usage limit, such as the
+daily API request limit, is reached. The services resume, and write logs again,
+when the limit resets.
+
+### The Suspend deployment row is missing
+
+Deployments that Cube suspends after 10 minutes without requests have no
+**Suspend deployment** row in **Settings → General**. These are the
+deployments whose [version Cube manages][ref-cube-version-managed]. On some
+accounts, they also include a Shared deployment that runs the newest version in
+its update channel. To keep such a deployment running, turn on **Enable
+instance keep-alive**; see [resource consumption](#resource-consumption).
+
 ## Limitations
 
+- The **Resources** page doesn't show Cube Store logs. Export them with
+  [Monitoring integrations][ref-monitoring-integrations].
 - **Suspend deployment** has no effect on a Multi-cluster deployment, or on a
   Dedicated deployment with auto-suspension turned off. On a Dedicated
   deployment, turn on **Enable auto-suspension (not recommended)** in
-  [configuration flags](#configuration-flags) first.
+  [configuration flags][ref-settings-flags] first.
 
 
+[ref-settings]: /admin/deployment/settings
+[ref-settings-general]: /admin/deployment/settings#general
+[ref-settings-flags]: /admin/deployment/settings#configuration-flags
+[ref-settings-env-vars]: /admin/deployment/settings#environment-variables
+[ref-cube-version]: /admin/deployment/cube-version
+[ref-cube-version-channels]: /admin/deployment/cube-version#update-channels
+[ref-cube-version-change]: /admin/deployment/cube-version#changing-the-version
+[ref-cube-version-managed]: /admin/deployment/cube-version#versions-that-cube-manages
+[ref-cube-version-minimum]: /admin/deployment/cube-version#minimum-supported-version
 [ref-deployment-types]: /admin/deployment/deployment-types
-[ref-deployment-types-dedicated]: /admin/deployment/deployment-types#dedicated
-[ref-deployment-types-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
 [ref-auto-sus]: /admin/deployment/auto-suspension
 [ref-auto-sus-check]: /admin/deployment/auto-suspension#checking-whether-a-deployment-is-suspended
 [ref-auto-sus-effects]: /admin/deployment/auto-suspension#effects-on-experience
-[ref-auto-sus-config]: /admin/deployment/auto-suspension#configuration
 [ref-warmup]: /admin/deployment/warm-up#pre-aggregation-warm-up
-[ref-warmup-page]: /admin/deployment/warm-up
-[ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
-[ref-scalability-cube-store]: /admin/deployment/scalability#sizing-cube-store-workers
-[ref-custom-domains]: /admin/deployment/custom-domains
-[ref-encryption-keys]: /admin/deployment/encryption-keys
-[ref-csps]: /admin/deployment/dedicated/pre-aggregation-storage
 [ref-infrastructure]: /admin/deployment/infrastructure
-[ref-continuous-deployment]: /admin/deployment/continuous-deployment
 [ref-environments]: /admin/deployment/environments
 [ref-environments-prod]: /admin/deployment/environments#production-environment
-[ref-staging-available]: /admin/deployment/environments#keep-a-staging-environment-available
 [ref-api-credentials]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-pricing]: /admin/account-billing/pricing#resources
-[ref-pricing-tiers]: /admin/account-billing/pricing#deployment-tiers
-[ref-pricing-query-history]: /admin/account-billing/pricing#query-history-tiers
-[ref-pricing-cube-store]: /admin/account-billing/pricing#cube-store-worker-tiers
 [ref-api-keys]: /admin/account-billing/api-keys
-[ref-lts]: /admin/account-billing/distribution#long-term-support
-[ref-distribution-versions]: /admin/account-billing/distribution#versions
-[ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-audit-log]: /admin/monitoring/audit-log
 [ref-query-history]: /admin/monitoring/query-history
 [ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
-[ref-agents-default]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-duckdb]: /admin/connect-to-data/data-sources/duckdb
 [ref-data-model]: /docs/data-modeling/overview
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-data-model-ide]: /docs/data-modeling/data-model-ide
-[ref-model-configuration]: /docs/data-modeling/configuration
-[ref-cloud-auth]: /docs/data-modeling/access-control/context#authentication-integration
-[ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-playground]: /docs/explore-analyze/playground
-[ref-launchpad]: /docs/explore-analyze/workbooks#configuring-the-launchpad
-[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs
-[ref-sql-runner]: /docs/data-modeling/sql-runner
-[ref-snowflake-semantic-views]: /docs/integrations/snowflake-semantic-views
 [ref-preferences-default]: /docs/preferences#default-deployment
-[ref-inbox]: /docs/inbox
-[ref-preferences-notifications]: /docs/preferences#notifications
 [ref-import-github]: /docs/getting-started/migrate-from-core/import-github-repository
 [ref-import-git-ssh]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh
 [ref-upload-cli]: /docs/getting-started/migrate-from-core/upload-with-cli
 [ref-mcp-server]: /docs/integrations/mcp-server
 [ref-mcp-access]: /docs/integrations/mcp-server#2-configure-deployment-access
 [ref-config-options]: /reference/configuration/config
-[ref-env-vars-reference]: /reference/configuration/environment-variables
-[ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-sql-api]: /reference/core-data-apis/sql-api
-[ref-dax-api]: /reference/core-data-apis/dax-api
-[ref-dax-auth]: /reference/core-data-apis/dax-api#authentication
-[ref-mdx-api]: /reference/core-data-apis/mdx-api
-[ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-cli]: /reference/cli
 [ref-cli-onboarding]: /reference/cli#onboarding
 [ref-cli-deployment-commands]: /reference/cli/deployments#commands
-[ref-cli-version]: /reference/cli/deployments#change-the-cube-version
 [ref-cli-logs]: /reference/cli/deployments#logs
 [ref-api-logs]: /api-reference/deployments/recent-runtime-logs-tail-for-a-deployment-with-no-%60source%60-reads-both-the-production-api-worker-pods-and-the-dev-mode-worker-merged-chronologically%3B-scope-with-%60%3Fsource%3Dproduction%60-or-%60%3Fsource%3Ddev%60
 [ref-api-build-status]: /api-reference/deployments/latest-buildcompile-status-for-a-branch-production-build-or-dev-mode
 [ref-api-get-deployments]: /api-reference/deployments/get-deployments
-[ref-api-update]: /api-reference/deployments/update-a-deployment
 [ref-api-delete]: /api-reference/deployments/delete-deployment
-[ref-api-versions]: /api-reference/deployments/list-available-cube-versions
-[ref-api-settings]: /api-reference/deployments/get-deployment-settings
 [ref-api-regions]: /api-reference/regions/list-regions
 [ref-api-create]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build
-[ref-api-list-env-vars]: /api-reference/env-variables/list-environment-variables-including-the-database-connection-settings
-[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
-[link-semver]: https://semver.org

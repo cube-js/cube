@@ -399,7 +399,14 @@
           {
             "group": "Deployment",
             "pages": [
-              "admin/deployment/index",
+              {
+                "group": "Deployments",
+                "root": "admin/deployment/index",
+                "pages": [
+                  "admin/deployment/settings",
+                  "admin/deployment/cube-version"
+                ]
+              },
               "admin/deployment/deployment-types",
               "admin/deployment/environments",
               "admin/deployment/continuous-deployment",

@@ -113,7 +113,7 @@ How pushes to the repository reach the deployment is described in
 ## Change the Cube version
 
 List the Cube versions a deployment can switch to: the latest version of each
-[update channel](/admin/deployment#update-channels), plus the older versions your account's
+[update channel](/admin/deployment/cube-version#update-channels), plus the older versions your account's
 deployments used during the last 6 months:
 
 ```bash
@@ -139,7 +139,7 @@ channels. A version that `versions` doesn't list is refused. `cube deployments s
 DEPLOYMENT_ID` shows the channel and version in effect.
 
 Cube redeploys the current build on the new version (see
-[Changing the version](/admin/deployment#changing-the-version)). A switch across Cube v1.7.0, in
+[Changing the version](/admin/deployment/cube-version#changing-the-version)). A switch across Cube v1.7.0, in
 either direction, may also start a new build, because a build from one side of v1.7.0 doesn't run
 on the other. After such a switch, run `build-status --wait` before you query the deployment.
 
@@ -246,7 +246,7 @@ cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
 | Option | Description |
 | --- | --- |
 | `--name NAME` | New deployment name. |
-| `--release-channel CHANNEL` | [Update channel](/admin/deployment#update-channels): `latest` (Regular) or `release` (LTS). |
+| `--release-channel CHANNEL` | [Update channel](/admin/deployment/cube-version#update-channels): `latest` (Regular) or `release` (LTS). |
 | `--release-channel-version VERSION` | Cube version to run, from [`deployments versions`](#deployments-versions). It must be on the deployment's channel. |
 | `-d`, `--data JSON` | The request body of [Update a deployment](/api-reference/deployments/update-a-deployment), for any other setting. Unlike in `create`, an option wins over the same key in `--data`. |
 
@@ -531,7 +531,7 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
 
 ### `variables list` {#variables-list}
 
-Lists a deployment's [environment variables](/admin/deployment#environment-variables). Secret
+Lists a deployment's [environment variables](/admin/deployment/settings#environment-variables). Secret
 values show as `[ENCRYPTED]`.
 
 ```bash

@@ -1,0 +1,289 @@
+---
+title: Deployment settings
+description: Rename a deployment, change its type, turn its features on and off with configuration flags, and set its environment variables.
+---
+
+A deployment's settings decide its name and type, which features and APIs it
+serves, and how Cube connects to your data. To change them, click **Settings** in its sidebar. You need the Admin
+or Developer role, or a [custom role][ref-custom-roles] with **Manage
+deployments (account-wide)**, or with **Edit deployment** or **Manage secrets**
+on the deployment. With **Manage secrets** alone, you see only the pages that
+hold secrets and model configuration, such as **Data sources**, **Environment
+variables** and **Power BI**. Settings are split into pages:
+
+| Page | What you set there |
+| --- | --- |
+| **General** | Name, type and Cube version; see [General](#general) |
+| **Data sources** | Connections to your [data sources][ref-data-sources] |
+| **Configuration** | [Model configuration][ref-model-configuration], [launchpad][ref-launchpad], [agents][ref-agents-default], the [default deployment](/admin/deployment#set-the-default-deployment) and [configuration flags](#configuration-flags) |
+| **API credentials** | [Endpoints and credentials][ref-api-credentials] of each API |
+| **Power BI** | [DAX API][ref-dax-api] authentication, once the DAX API is on |
+| **Environment variables** | See [Environment variables](#environment-variables) |
+| **Build & deploy** | The Git repository, deploy branch and deploy mode; see [continuous deployment][ref-continuous-deployment] |
+| **Monitoring integrations** | [Exporting logs and metrics][ref-monitoring-integrations] |
+| **Staging environments** | [Branches that stay queryable][ref-staging-available] |
+| **Encryption keys** | [Customer-managed keys][ref-encryption-keys] for Cube Store |
+| **Pre-aggregation storage** | [Your own pre-aggregation storage][ref-csps] |
+
+You see only the pages your role and plan allow.
+
+## General
+
+The **Deployment** section holds the deployment's identity and version. Change a
+field and click **Apply** to save it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-light.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-dark.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+</Frame>
+
+- **Name**: rename the deployment. The same rules apply as when you [create
+  it](/admin/deployment#creating-a-new-deployment).
+- **Deployment ID**: copy it to pass to the CLI or the API.
+- **Type**: Shared, Dedicated or Multi-cluster; see [deployment
+  types][ref-deployment-types]. Changing it may cause downtime; see [switch a
+  deployment's type][ref-switch-type].
+- **Update channel**, **Version** and **Auto-upgrade**: see [Cube
+  version][ref-cube-version].
+- **Cloud provider** and **Cloud region**: where the deployment runs. You choose
+  them when you create the deployment.
+- **Cube API**: the base URL of the deployment's [REST (JSON) API][ref-rest-api].
+
+Below it, the **Custom domain** section serves the APIs on your own domain; see
+[custom domains][ref-custom-domains]. The **Danger zone** section holds the
+actions on the whole deployment: [suspend or
+resume](/admin/deployment#suspend-or-resume-a-deployment), [rebuild](/admin/deployment#rebuild-a-deployment) and
+[delete](/admin/deployment#delete-a-deployment).
+
+To rename a deployment from a script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube deployments update DEPLOYMENT_ID --name analytics-prod
+```
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "analytics-prod"}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID"
+```
+
+Replace `YOUR_CUBE_HOST` with the host you open Cube at, e.g.,
+`TENANT.cubecloud.dev`. The API takes an [API key][ref-api-keys]. See [Update a
+deployment][ref-api-update] in the API reference.
+
+</Tab>
+</Tabs>
+
+## Configuration flags
+
+Configuration flags turn deployment features on and off and set the size of its
+resources. Go to **Settings → Configuration**, change them in the
+**Configuration flags** section, and click **Apply**. Which flags you see depends
+on the deployment type and your plan, and for some flags on your account and
+region.
+
+{/* TODO: screenshot — Settings → Configuration, Configuration flags section of a Dedicated deployment */}
+
+On every deployment type:
+
+- **Rollup Only mode** (`rollupOnly`): serve queries only from pre-aggregations. See
+  [rollup-only mode][ref-rollup-only].
+- **Enable SQL API** (`enableCubeSql`): on by default. Turn it off to stop serving the [SQL
+  API][ref-sql-api], which the DAX API and MDX API also need.
+- **Enable DAX API and MDX API** (`enableXmlaApi`): serve the [DAX API][ref-dax-api] and the [MDX
+  API][ref-mdx-api]. Needs the Performance M deployment tier.
+- **Token-based authentication in DAX API and MDX API**
+  (`xmlaApiAuthTokenPolicy`): shown while the DAX
+  API and MDX API are on. See [authentication][ref-dax-auth].
+- **Use Cube authentication for Chat and embedding APIs**
+  (`enableCubeAuthForChat`): let the [Chat
+  API][ref-chat-api-auth] and embedding APIs accept a Cube token.
+- **Enable DDL operations in SQL** (`enableSqlRunnerDdl`): allow statements other than `SELECT`,
+  `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE`, such as `CREATE` and `DROP`, in
+  [Source SQL tabs][ref-source-sql], the [SQL Runner][ref-sql-runner] and the
+  [Snowflake semantic views][ref-snowflake-semantic-views] push.
+- **Enable Cloud Auth Integration** (`enableCloudAuth`): pass the Cube user's identity to the
+  [security context][ref-cloud-auth].
+- **Deployment Tier** (`deploymentTier`): **Standard** or **Performance M**. See [deployment
+  tiers][ref-pricing-tiers].
+
+On Dedicated deployments:
+
+- **Warm-up pre-aggregations before deploying API** (`warmupMode`) and
+  **Warm-up data model before deploying API** (`eagerModelCompilation`): see [warm-up][ref-warmup-page].
+- **Cube Store Workers** (`cubeStoreWorkers`): see [sizing Cube Store workers][ref-scalability-cube-store].
+- **Cube API autoscaling limits** (`replicasRange`): see [auto-scaling][ref-scalability-api].
+- **Enable auto-suspension (not recommended)** (`autoSuspend`) and
+  **Auto-suspension threshold** (`autoSuspendTimeoutInMinutes`): see [auto-suspension][ref-auto-sus-config].
+- **Query History Tier** (`apmTier`): see [Query History tiers][ref-pricing-query-history].
+- **Cube Store Worker Tier** (`cubeStoreWorkerTier`): see [Cube Store Worker tiers][ref-pricing-cube-store].
+
+On Shared deployments, **Enable instance keep-alive** (`keepAliveEnabled`) keeps the deployment
+running when it has no requests, including one whose version Cube manages. The flag
+shows only on some accounts, and only in some regions. See [resource
+consumption](/admin/deployment#resource-consumption).
+
+On Multi-cluster deployments, **Number Of Clusters** (`numberOfBuckets`) and
+**Multi-router Cube Store** (`multiRouterCubeStore`) set how the deployment spreads its load; see
+[Multi-cluster][ref-deployment-types-multi-cluster].
+
+To set flags from a script, send them in `templateVariables`, by the keys in
+parentheses above. Flags you leave out keep their values. To see the current
+values and their types, read the deployment's settings first:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube deployments settings DEPLOYMENT_ID
+cube deployments update DEPLOYMENT_ID -d '{"templateVariables": {"rollupOnly": true}}'
+```
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/settings"
+
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"templateVariables": {"rollupOnly": true}}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID"
+```
+
+See [Get deployment settings][ref-api-settings] and [Update a
+deployment][ref-api-update] in the API reference.
+
+</Tab>
+</Tabs>
+
+## Environment variables
+
+Environment variables configure Cube in the deployment, for example its [data
+sources][ref-data-sources] and the [options][ref-env-vars-reference] that have
+no control elsewhere in settings. Go to **Settings → Environment variables**.
+You need the Admin or Developer role, **Manage deployments (account-wide)**, or
+**Manage secrets** on the deployment. Viewing variables is recorded in the [Audit Log][ref-audit-log].
+
+The page groups variables into sections:
+
+- **General variables**: the variables you add, and those Cube adds when it
+  creates the deployment, such as `CUBEJS_API_SECRET`.
+- **Data source configuration**: the variables of your data sources. They're
+  easier to change on the **Data sources** page.
+- **Managed configuration**: variables that an option on the **Configuration**
+  page controls: an option in [Model configuration][ref-model-configuration],
+  such as **Default row limit**, or the **Rollup Only mode** or **Multi-router
+  Cube Store** [configuration flag](#configuration-flags). To change one, change
+  the option it links to: you can't edit these variables here or add them to
+  another section.
+
+{/* TODO: screenshot — Environment variables page with the Managed configuration section and its links to the Configuration page */}
+
+Each section hides its variables until you click **Show variables**, and masks
+their values until you click **Reveal all values**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+To add a variable, type its name and value in the empty row at the bottom of a
+section and click the plus button. To change one, click its edit button, then
+apply the change. To remove a
+variable, click its delete button and confirm.
+
+Each save redeploys the deployment with the new values.
+
+To list or set variables from a script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube variables list DEPLOYMENT_ID
+cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.example.com
+```
+
+`variables list` masks secret values. `variables set` adds or updates the
+variables you pass and keeps the others.
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"env_variables": [{"name": "CUBEJS_DB_TYPE", "value": "postgres"}]}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars"
+```
+
+Variables you leave out keep their values. See [Set environment
+variables][ref-api-set-env-vars] and [List environment
+variables][ref-api-list-env-vars] in the API reference.
+
+</Tab>
+</Tabs>
+
+## Troubleshooting
+
+### A managed variable has a delete button
+
+The variable was set by a script, such as `cube variables set`, not by its
+[configuration flag](#configuration-flags). The flag overrides it, so delete
+the variable and use the flag.
+
+
+[ref-agents-default]: /admin/ai/multi-agent#default-agent-and-auto
+[ref-api-credentials]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-api-list-env-vars]: /api-reference/env-variables/list-environment-variables-including-the-database-connection-settings
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
+[ref-api-settings]: /api-reference/deployments/get-deployment-settings
+[ref-api-update]: /api-reference/deployments/update-a-deployment
+[ref-audit-log]: /admin/monitoring/audit-log
+[ref-auto-sus-config]: /admin/deployment/auto-suspension#configuration
+[ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
+[ref-cloud-auth]: /docs/data-modeling/access-control/context#authentication-integration
+[ref-continuous-deployment]: /admin/deployment/continuous-deployment
+[ref-csps]: /admin/deployment/dedicated/pre-aggregation-storage
+[ref-cube-version]: /admin/deployment/cube-version
+[ref-custom-domains]: /admin/deployment/custom-domains
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-data-sources]: /admin/connect-to-data/data-sources
+[ref-dax-api]: /reference/core-data-apis/dax-api
+[ref-dax-auth]: /reference/core-data-apis/dax-api#authentication
+[ref-deployment-types]: /admin/deployment/deployment-types
+[ref-deployment-types-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
+[ref-encryption-keys]: /admin/deployment/encryption-keys
+[ref-env-vars-reference]: /reference/configuration/environment-variables
+[ref-launchpad]: /docs/explore-analyze/workbooks#configuring-the-launchpad
+[ref-mdx-api]: /reference/core-data-apis/mdx-api
+[ref-model-configuration]: /docs/data-modeling/configuration
+[ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
+[ref-pricing-cube-store]: /admin/account-billing/pricing#cube-store-worker-tiers
+[ref-pricing-query-history]: /admin/account-billing/pricing#query-history-tiers
+[ref-pricing-tiers]: /admin/account-billing/pricing#deployment-tiers
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
+[ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
+[ref-scalability-cube-store]: /admin/deployment/scalability#sizing-cube-store-workers
+[ref-snowflake-semantic-views]: /docs/integrations/snowflake-semantic-views
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-runner]: /docs/data-modeling/sql-runner
+[ref-staging-available]: /admin/deployment/environments#keep-a-staging-environment-available
+[ref-warmup-page]: /admin/deployment/warm-up
+[ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
+[ref-api-keys]: /admin/account-billing/api-keys

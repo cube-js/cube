@@ -1,0 +1,190 @@
+---
+title: Cube version
+description: Pick the update channel and the Cube version a deployment runs, decide whether it upgrades on its own, and know when Cube upgrades it for you.
+---
+
+Each deployment runs a version of Cube. Pick the version to get new features
+when you want them, or to stay on one you've tested. You control it in
+**Settings → General**, where **Version** shows the version the production
+environment runs. Staging and development [environments][ref-environments] run
+the newest version in the deployment's update channel.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-light.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-dark.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+</Frame>
+
+## Update channels
+
+The update channel decides which versions a deployment can run and upgrade to:
+
+- **LTS** for infrequent [long-term support][ref-lts] releases with critical
+  and security fixes.
+- **Regular** for frequent releases with both fixes and new features.
+
+Pick one in the **Update channel** field. On the LTS channel, upgrade to the
+latest [LTS version][ref-lts] every few months.
+
+To switch the channel from a script, pass `release` for LTS or `latest` for
+Regular. This also moves the production environment to the newest version in
+the new channel. To land on a specific version, pass it with
+`--release-channel-version` (`releaseChannelVersion`) in the same call:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube deployments update DEPLOYMENT_ID --release-channel release
+```
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"releaseChannel": "release"}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID"
+```
+
+Replace `YOUR_CUBE_HOST` with the host you open Cube at, e.g.,
+`TENANT.cubecloud.dev`. See [Update a deployment][ref-api-update] in the API
+reference.
+
+</Tab>
+</Tabs>
+
+## Stay on a version or upgrade automatically {#auto-upgrade}
+
+To stay on a version, select it in **Version**, turn **Auto-upgrade** off, and
+click **Apply**. Upgrade yourself when the next [minor
+version][ref-distribution-versions] is released. Cube still upgrades a pinned
+deployment once its version falls below the channel's [minimum supported
+version](#minimum-supported-version). If these controls are disabled, see
+[versions that Cube manages](#versions-that-cube-manages).
+
+With **Auto-upgrade** on, the deployment moves to each new [patch
+version][link-semver] in its channel. The upgrade happens on the next build of
+the [production environment][ref-environments-prod] or the next change to its
+settings, such as an environment variable. Auto-upgrade never moves to a new
+minor or major version.
+
+The **Version** drop-down lists the newest version in each channel and, marked
+**previous**, the versions a deployment in your account ran in the last 6
+months.
+
+## Change the version {#changing-the-version}
+
+When you select another version and click **Apply**, Cube redeploys the current
+build on the new version. It doesn't start a new build, except when the switch
+crosses Cube v1.7.0 in either direction: a build from one side of v1.7.0
+doesn't run on the other, so Cube may start a new one. The [activity
+log][ref-activity-log] shows a **Cube version update** entry with the previous
+and the new version, at the time you changed it, not when the deployment
+started to serve requests on the new version.
+
+On [Dedicated][ref-deployment-types-dedicated] and
+[Multi-cluster][ref-deployment-types-multi-cluster] deployments, instances that
+run the previous version keep serving requests until instances that run the
+new version are ready.
+
+To change the version from a script, list the versions the deployment can run,
+then pass one of them. A version that isn't the newest in its channel also
+turns Auto-upgrade off. Picking the newest version later doesn't turn it back
+on; pass `{"releaseChannelVersionHold": false}` to do that:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube deployments versions DEPLOYMENT_ID
+cube deployments update DEPLOYMENT_ID --release-channel-version 1.7.20
+```
+
+See [Change the Cube version][ref-cli-version] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/versions"
+
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"releaseChannelVersion": "1.7.20"}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID"
+```
+
+See [List available Cube versions][ref-api-versions]
+and [Update a deployment][ref-api-update] in the API reference.
+
+</Tab>
+</Tabs>
+
+## Versions that Cube manages
+
+On some accounts, Cube manages the version of a deployment. Each build or
+settings change moves such a deployment to the newest version in its update
+channel, even if Auto-upgrade was off before. It also suspends after 10
+minutes without requests, unless **Enable instance keep-alive** is on; see
+[resource consumption][ref-resource-consumption].
+
+You can tell which case applies from the controls that are disabled in
+**Settings → General**:
+
+- **Version** and **Auto-upgrade** are disabled on a Shared deployment, and
+  **Update channel** isn't: Cube manages the version of the account's Shared
+  deployments. To keep a deployment on a pinned version, change its **Type** to
+  [Dedicated][ref-deployment-types-dedicated] in [**Settings →
+  General**][ref-general].
+- All three controls are disabled, with no upgrade button: on some accounts on
+  the Free plan, Cube manages the version of every deployment, and the update
+  channel can't be switched.
+- All three controls are disabled, with an upgrade button next to **Update
+  channel**: Cube doesn't manage the version, but your plan doesn't include the
+  **Update channels** feature. The button names the plan that does. The
+  deployment keeps the version it runs. It upgrades to each new patch version
+  while [Auto-upgrade](#auto-upgrade) is on, and to a supported version when it
+  falls below the [minimum supported version](#minimum-supported-version).
+
+## Minimum supported version
+
+Each update channel has a minimum supported version. Cube raises it from time
+to time, for example to roll out a security fix. A deployment that runs an
+older version gets upgraded to a supported one, whether Auto-upgrade is on or
+off:
+
+1. 30 days before the upgrade, Cube sends the account's admins an **End of
+   support** notice with the upgrade date. A notice for a security fix says
+   so. It arrives in the [inbox][ref-inbox], and by email unless they turned
+   off **End of support** in [Preferences][ref-preferences-notifications].
+2. It sends a second notice 15 days before that date and a third one day
+   before.
+3. On that date, it upgrades the deployment, as if you had [changed the
+   version](#changing-the-version) yourself.
+
+To avoid the forced upgrade, change the version yourself before the date. If
+you later switch back to a version below the minimum, the notices start again.
+Deployments whose [version Cube manages](#versions-that-cube-manages) don't get
+these notices.
+
+
+[ref-general]: /admin/deployment/settings#general
+[ref-activity-log]: /admin/deployment#activity-log
+[ref-resource-consumption]: /admin/deployment#resource-consumption
+[ref-deployment-types-dedicated]: /admin/deployment/deployment-types#dedicated
+[ref-deployment-types-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
+[ref-environments]: /admin/deployment/environments
+[ref-environments-prod]: /admin/deployment/environments#production-environment
+[ref-lts]: /admin/account-billing/distribution#long-term-support
+[ref-distribution-versions]: /admin/account-billing/distribution#versions
+[ref-inbox]: /docs/inbox
+[ref-preferences-notifications]: /docs/preferences#notifications
+[ref-cli-version]: /reference/cli/deployments#change-the-cube-version
+[ref-api-update]: /api-reference/deployments/update-a-deployment
+[ref-api-versions]: /api-reference/deployments/list-available-cube-versions
+[link-semver]: https://semver.org
