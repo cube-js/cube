@@ -48,7 +48,17 @@ see the list of runs, and a run you select shows **Run details are private**.
 
 On a finished agent run, ask a follow-up question in the box under the
 agent's answer, such as which data the agent used to reach a conclusion. The
-follow-up is your own chat, and you need **Access AI agents** to start one. Through the API,
+follow-up is your own chat, and you need **Access AI agents** to start one.
+
+If the run used your data access, you can also ask the follow-up to send you a
+file by email or Slack, for example "Email me the dashboard as a PDF". A run
+that a schedule, event or webhook starts uses its owner's data access, and a
+run you start uses yours. To make or attach a file, you need **Download data**,
+and downloads must be
+[allowed for the account](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
+Without them, the follow-up can still send a Slack message, but no file.
+
+Through the API,
 [start a follow-up](/api-reference/automations/start-a-new-chat-about-a-completed-automation-run).
 
 ## Get notified when it fails
