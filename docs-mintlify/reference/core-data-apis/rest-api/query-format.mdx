@@ -83,16 +83,6 @@ two-element arrays of cube names.
 }
 ```
 
-### Default order
-
-If the `order` property is not specified in the query, Cube sorts results by
-default using the following rules:
-
-- The first time dimension with a granularity, ascending. If no time dimension
-  with a granularity exists...
-- The first measure, descending. If no measure exists...
-- The first dimension, ascending.
-
 ### Alternative order format
 
 You can also pass `order` as an array of `[member, direction]` pairs, which
