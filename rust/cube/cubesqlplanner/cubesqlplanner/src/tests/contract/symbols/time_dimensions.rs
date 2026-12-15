@@ -2,7 +2,7 @@
 //! range, and the time dimensions derived from it at another granularity or
 //! range.
 
-use super::{owned, sym, QueryModel};
+use super::{owned, strings, sym, QueryModel};
 use crate::planner::TimeDimensionSymbol;
 use crate::tests::contract::table::check_table;
 use chrono_tz::Tz;
@@ -561,16 +561,12 @@ fn test_range_for_time_series() {
         TIME_SERIES,
         |_, expected, cells| {
             let td = time_dimension(&model, expected.member);
-            let actual = match td.get_range_for_time_series(
-                expected
-                    .date_range
-                    .map(|r| r.iter().map(|d| d.to_string()).collect()),
-                Tz::UTC,
-            ) {
-                Ok(Some((from, to))) => format!("{from} .. {to}"),
-                Ok(None) => "no range".to_string(),
-                Err(e) => format!("error: {}", e.message),
-            };
+            let actual =
+                match td.get_range_for_time_series(expected.date_range.map(strings), Tz::UTC) {
+                    Ok(Some((from, to))) => format!("{from} .. {to}"),
+                    Ok(None) => "no range".to_string(),
+                    Err(e) => format!("error: {}", e.message),
+                };
             let expected = match expected.series {
                 Series::Range(from, to) => format!("{from} .. {to}"),
                 Series::NoRange => "no range".to_string(),

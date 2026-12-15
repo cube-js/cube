@@ -2,12 +2,11 @@
 //! member changes and the filter it re-scopes; time-shift planning reads the
 //! shifts a measure declares and the calendar shifts a dimension provides.
 
-use super::{strings, sym, syms, Model};
+use super::{opt_syms, owned, strings, sym, syms, Model};
 use crate::planner::symbols::{MeasureTimeShifts, MultiStageFilterMode, MultiStageProperties};
 use crate::planner::time_dimension::SqlInterval;
 use crate::planner::MemberSymbol;
 use crate::tests::contract::table::check_table;
-use std::rc::Rc;
 
 fn multi_stage(symbol: &MemberSymbol) -> Option<MultiStageProperties> {
     match symbol {
@@ -21,10 +20,6 @@ fn multi_stage(symbol: &MemberSymbol) -> Option<MultiStageProperties> {
 
 fn opt_strings(values: Option<&[&str]>) -> Option<Vec<String>> {
     values.map(strings)
-}
-
-fn opt_syms(symbols: &Option<Vec<Rc<MemberSymbol>>>) -> Option<Vec<String>> {
-    symbols.as_deref().map(syms)
 }
 
 fn interval(text: &str) -> SqlInterval {
@@ -183,7 +178,7 @@ fn test_grains() {
             properties
                 .as_ref()
                 .map(|p| p.grain_declaration.include_key().to_string()),
-            expected.include_key.map(str::to_string),
+            owned(expected.include_key),
         );
     });
 }
@@ -498,7 +493,7 @@ fn test_calendar_dimensions() {
             cells.eq(
                 "time_shift_pk",
                 dimension.time_shift_pk().map(|id| id.full_name().clone()),
-                expected.time_shift_pk.map(str::to_string),
+                owned(expected.time_shift_pk),
             );
             cells.eq(
                 "time_shift",

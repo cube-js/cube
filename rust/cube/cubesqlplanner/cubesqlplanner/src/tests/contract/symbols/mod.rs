@@ -108,6 +108,10 @@ pub fn syms(symbols: &[Rc<MemberSymbol>]) -> Vec<String> {
     symbols.iter().map(sym).collect()
 }
 
+pub fn opt_syms(symbols: &Option<Vec<Rc<MemberSymbol>>>) -> Option<Vec<String>> {
+    symbols.as_deref().map(syms)
+}
+
 pub fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|v| v.to_string()).collect()
 }

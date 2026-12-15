@@ -2,7 +2,7 @@
 //! so whatever is not listed is preserved; the transform is then applied
 //! again to its own result to tell whether it is idempotent.
 
-use super::{case_form, kind, modifier_name, sym, syms, QueryModel};
+use super::{case_form, kind, modifier_name, opt_syms, strings, sym, syms, QueryModel};
 use crate::cube_bridge::measure_definition::RollingWindow;
 use crate::planner::symbols::transforms::{
     mark_tz_converted_at_source, measure_over_reference, measures_as_state,
@@ -40,14 +40,13 @@ fn multi_stage(properties: Option<&MultiStageProperties>) -> String {
     let Some(p) = properties else {
         return "none".to_string();
     };
-    let list = |members: &Option<Vec<Rc<MemberSymbol>>>| members.as_deref().map(syms);
     let mut parts = vec![format!("{:?}", p.grain_declaration)];
     for (name, members) in [
         ("exclude", &p.grain.exclude),
         ("keep_only", &p.grain.keep_only),
         ("include", &p.grain.include),
     ] {
-        if let Some(members) = list(members) {
+        if let Some(members) = opt_syms(members) {
             parts.push(format!("{name} {members:?}"));
         }
     }
@@ -55,8 +54,8 @@ fn multi_stage(properties: Option<&MultiStageProperties>) -> String {
         parts.push(format!(
             "filter {:?} exclude {:?} keep_only {:?}",
             f.mode,
-            list(&f.exclude),
-            list(&f.keep_only)
+            opt_syms(&f.exclude),
+            opt_syms(&f.keep_only)
         ));
     }
     if let Some(shift) = &p.time_shift {
@@ -612,11 +611,7 @@ fn test_transforms() {
             }
             Err(e) => (vec![format!("error: {}", e.message)], false),
         };
-        cells.eq(
-            "changes",
-            changed,
-            expected.changes.iter().map(|c| c.to_string()).collect(),
-        );
+        cells.eq("changes", changed, strings(expected.changes));
         cells.eq("idempotent", idempotent, expected.idempotent);
     });
 }

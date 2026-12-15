@@ -2,7 +2,7 @@
 //! row-multiplying join, merges from a stored state, and which render forms
 //! it can take.
 
-use super::{kind, modifier_name, owned, sym, Model};
+use super::{kind, modifier_name, owned, strings, sym, Model};
 use crate::planner::symbols::transforms::{into_multiplied, measures_as_state};
 use crate::planner::symbols::MeasureRenderModifier;
 use crate::planner::{MeasureSymbol, MemberSymbol};
@@ -421,11 +421,7 @@ fn test_modifiers() {
                 .iter()
                 .map(|order| order.direction().clone())
                 .collect::<Vec<_>>(),
-            expected
-                .measure_order_by
-                .iter()
-                .map(|d| d.to_string())
-                .collect(),
+            strings(expected.measure_order_by),
         );
     });
 }
