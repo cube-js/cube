@@ -270,7 +270,8 @@ async fn test_ungrouped_count_distinct_approx() {
     check_ungrouped_measure_kind("single_pk.count_distinct_approx").await;
 }
 
-// Planned only: the test Postgres can't run the SQL of this case.
+// Planned only: the SQL selects the number_agg aggregate next to the row
+// columns with no GROUP BY, which Postgres rejects.
 #[test]
 fn test_ungrouped_number_agg() {
     let ctx = create_measure_kinds_context();

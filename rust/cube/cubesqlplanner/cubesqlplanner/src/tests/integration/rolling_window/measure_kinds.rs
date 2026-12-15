@@ -29,7 +29,6 @@ async fn check_rolling(measure: &str) {
     }
 }
 
-// For the cases the test Postgres can't run the SQL of.
 fn plan_rolling(measure: &str) {
     create_context().build_sql(&rolling_query(measure)).unwrap();
 }
@@ -74,16 +73,22 @@ async fn test_rolling_count_distinct() {
     check_rolling("single_pk.rolling_count_distinct").await;
 }
 
+// Planned only: the test templates merge HLL states with CubeStore's
+// `merge`, which Postgres lacks.
 #[test]
 fn test_rolling_count_distinct_approx() {
     plan_rolling("single_pk.rolling_count_distinct_approx");
 }
 
+// Planned only: the base scan selects the number_agg aggregate at row grain
+// with no GROUP BY, which Postgres rejects.
 #[test]
 fn test_rolling_number_agg() {
     plan_rolling("single_pk.rolling_number_agg");
 }
 
+// Planned only: the window selects the calculated value unaggregated under
+// GROUP BY, which Postgres rejects.
 #[test]
 fn test_rolling_calculated() {
     plan_rolling("single_pk.rolling_calculated");
