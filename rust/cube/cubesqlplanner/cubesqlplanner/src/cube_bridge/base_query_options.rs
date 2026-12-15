@@ -230,6 +230,11 @@ pub struct BaseQueryOptionsStatic {
     pub max_member_resolution_depth: Option<usize>,
     #[serde(rename = "disableExternalPreAggregations")]
     pub disable_external_pre_aggregations: bool,
+    // Plans the query on the cubes' own SQL: no rollup is matched. A rollup
+    // that falls back to the source when a query reads outside its build range
+    // needs the same query without it.
+    #[serde(rename = "disableRollupPreAggregations", default)]
+    pub disable_rollup_pre_aggregations: Option<bool>,
     #[serde(rename = "preAggregationId")]
     pub pre_aggregation_id: Option<String>,
     #[serde(rename = "convertTzForRawTimeDimension")]

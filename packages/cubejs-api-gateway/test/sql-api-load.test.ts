@@ -508,4 +508,25 @@ describe('preAggregationMatch', () => {
       expect(options).toEqual({ preAggregationsOnly: true });
     }
   });
+
+  // The pushed-down SQL can't swap in the query without rollups outside the build range
+  test('a rollup that falls back to the source outside its build range serves no pushed-down SQL', async () => {
+    const getSql = jest.fn(async (query: any) => ({
+      external: true,
+      sql: null,
+      preAggregations: [{
+        tableName: 'foo_rollup',
+        fallbackToSourceOutsideBuildRange: query.measures.includes('Foo.bar'),
+      }],
+      dataSource: 'default',
+      order: [],
+    }));
+
+    const response = await preAggregationMatch(getSql, [
+      { measures: ['Foo.bar'] },
+      { measures: ['Foo.baz'] },
+    ]);
+
+    expect(response).toEqual({ matches: [false, true] });
+  });
 });

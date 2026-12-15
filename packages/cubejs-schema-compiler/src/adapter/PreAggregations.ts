@@ -638,6 +638,7 @@ export class PreAggregations {
       readOnly: preAggregation.readOnly || queryForSqlEvaluation.preAggregationReadOnly(cube, preAggregation),
       streamOffset: preAggregation.streamOffset,
       unionWithSourceData: rollup?.unionWithSourceData,
+      fallbackToSourceOutsideBuildRange: rollup?.fallbackToSourceOutsideBuildRange,
       rollupLambdaId: rollup?.rollupLambdaId,
       lastRollupLambda: rollup?.lastRollupLambda,
       refreshGroups: refreshGroupIds.length ? refreshGroupIds.map(id => ({
@@ -1176,7 +1177,9 @@ export class PreAggregations {
    */
   public findPreAggregationForQuery(): PreAggregationForQuery | undefined {
     if (this.preAggregationMatch === undefined) {
-      if (this.query.useNativeSqlPlanner && this.query.canUseNativeSqlPlannerPreAggregation) {
+      if (this.query.options.disableRollupPreAggregations) {
+        this.preAggregationMatch = null;
+      } else if (this.query.useNativeSqlPlanner && this.query.canUseNativeSqlPlannerPreAggregation) {
         this.preAggregationMatch = this.query.findPreAggregationForQueryRust() ?? null;
       } else {
         this.preAggregationMatch =

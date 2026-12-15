@@ -81,10 +81,24 @@ export interface GetSqlOptions {
   includeTransformedQuery?: boolean;
 }
 
+/**
+ * The query rendered without rollups, run instead when it reads outside the build range of a
+ * rollup that sets `fallback_to_source_outside_build_range`
+ */
+export interface SourceFallbackQuery {
+  sql: [string, string[]];
+  external: boolean;
+  preAggregations: any[];
+  cacheKeyQueries: any;
+  watermarks?: Record<string, any>;
+  watermarkScope?: WatermarkScope;
+}
+
 export interface SqlResult {
   external: any;
   sql: any;
   lambdaQueries: any;
+  sourceFallbackQuery?: SourceFallbackQuery;
   timeDimensionAlias?: string;
   timeDimensionField?: string;
   order?: any;
@@ -443,7 +457,16 @@ export class CompilerApi {
     // The query is planned only on a cache miss: planning is most of the cost of a hit otherwise
     const getSqlFn = async () => {
       const sqlGenerator = await this.createSqlGenerator(compilers, query);
-      return this.buildSql(compilers, sqlGenerator, options);
+      const sql = this.buildSql(compilers, sqlGenerator, options);
+      if (!sql.sql || !sql.preAggregations.some((p: { fallbackToSourceOutsideBuildRange?: boolean }) => p.fallbackToSourceOutsideBuildRange)) {
+        return sql;
+      }
+      const sourceQuery: NormalizedQuery & { disableRollupPreAggregations: boolean } = {
+        ...query,
+        disableRollupPreAggregations: true,
+      };
+      const sourceSqlGenerator = await this.createSqlGenerator(compilers, sourceQuery);
+      return { ...sql, sourceFallbackQuery: this.buildSourceFallbackQuery(compilers, sourceSqlGenerator, options) };
     };
 
     if (this.sqlCache) {
@@ -499,6 +522,22 @@ export class CompilerApi {
         canUseTransformedQuery: includeTransformedQuery ?
           sqlGenerator.preAggregations.canUseTransformedQuery() : undefined,
         memberNames: sqlGenerator.collectAllMemberNames(),
+      };
+    });
+  }
+
+  protected buildSourceFallbackQuery(compilers: Compilers, sqlGenerator: any, options: GetSqlOptions): SourceFallbackQuery {
+    return compilers.compiler.withQuery(sqlGenerator, () => {
+      const sql = sqlGenerator.buildSqlAndParams(options.exportAnnotatedSql);
+      const watermarks = sqlGenerator.watermarkQueries(sql[1]);
+      return {
+        sql,
+        external: sqlGenerator.externalPreAggregationQuery(),
+        // The cubes' `original_sql` pre-aggregations, read as by any query without a rollup
+        preAggregations: sqlGenerator.preAggregations.preAggregationsDescription(),
+        cacheKeyQueries: sqlGenerator.cacheKeyQueries(),
+        watermarks,
+        watermarkScope: watermarks && sqlGenerator.watermarkScope(),
       };
     });
   }

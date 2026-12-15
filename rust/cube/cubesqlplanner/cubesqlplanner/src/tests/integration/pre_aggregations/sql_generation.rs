@@ -1581,6 +1581,76 @@ fn test_original_sql_pre_aggregation_with_external_pre_aggregations_disabled(
     Ok(())
 }
 
+// The query a rollup falls back to outside its build range: no rollup serves it,
+// while the cube still reads its `originalSql` pre-aggregation as any query does.
+#[test]
+fn test_disable_rollup_pre_aggregations() -> Result<(), CubeError> {
+    let ctx = TestContext::new(MockSchema::from_yaml(indoc! {"
+        cubes:
+          - name: foo
+            sql: SELECT * FROM foo_table
+            dimensions:
+              - name: time
+                type: time
+                sql: timestamp
+            measures:
+              - name: total
+                type: sum
+                sql: amount
+            pre_aggregations:
+              - name: source
+                type: originalSql
+                external: false
+              - name: daily
+                type: rollup
+                measures:
+                  - total
+                time_dimension: time
+                granularity: day
+    "})?)?;
+
+    for disabled in [false, true] {
+        let query_yaml = format!(
+            indoc! {"
+                measures:
+                  - foo.total
+                time_dimensions:
+                  - dimension: foo.time
+                    granularity: day
+                    dateRange:
+                      - \"2024-01-01\"
+                      - \"2024-01-31\"
+                disable_rollup_pre_aggregations: {}
+            "},
+            disabled
+        );
+
+        let (sql, pre_aggrs) = ctx.build_sql_with_used_pre_aggregations(&query_yaml)?;
+
+        assert_eq!(
+            pre_aggrs
+                .iter()
+                .map(|p| p.name().clone())
+                .collect::<Vec<_>>(),
+            if disabled {
+                vec![]
+            } else {
+                vec!["daily".to_string()]
+            },
+            "disabled: {disabled}, got:\n{sql}"
+        );
+        assert_eq!(
+            sql.contains("foo__daily"),
+            !disabled,
+            "disabled: {disabled}, got:\n{sql}"
+        );
+        if disabled {
+            assert!(sql.contains("foo__source"), "got:\n{sql}");
+        }
+    }
+    Ok(())
+}
+
 // `companies` keeps its rows in Cube Store, `regions` in the source database,
 // `t1` has no pre-aggregation at all.
 fn external_original_sql_join_schema() -> Result<MockSchema, CubeError> {

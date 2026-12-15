@@ -110,6 +110,20 @@ export type Query = {
   compilerCacheFn?: <T>(subKey: string[], cacheFn: () => T) => T;
 };
 
+/**
+ * The query rendered without rollups, run on the data source instead when it reads outside the
+ * build range of a rollup that sets `fallback_to_source_outside_build_range`
+ */
+export type SourceFallbackQuery = {
+  sql: [string, string[]];
+  external?: boolean;
+  /** The cubes' `original_sql` pre-aggregations it reads */
+  preAggregations?: PreAggregationDescription[];
+  cacheKeyQueries?: QueryBody['cacheKeyQueries'];
+  watermarks?: WatermarkQueries;
+  watermarkScope?: WatermarkScope;
+};
+
 export type QueryBody = {
   dataSource?: string;
   persistent?: boolean;
@@ -140,6 +154,7 @@ export type QueryBody = {
   useCsvQuery?: boolean;
   lambdaTypes?: TableStructure;
   lambdaQueries?: Record<string, LambdaQuery>;
+  sourceFallbackQuery?: SourceFallbackQuery;
   /** The watermark query of each refresh group whose WATERMARKS the query reads, by `cube.group` */
   watermarks?: WatermarkQueries;
   /** Keys, with each group, the snapshot whose watermark a query no snapshot table serves reads */

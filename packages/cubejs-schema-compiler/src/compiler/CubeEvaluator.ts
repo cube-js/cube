@@ -1172,6 +1172,14 @@ export class CubeEvaluator extends CubeSymbols {
           delete preAggregation.rollups;
         }
 
+        // The build range bounds the partitions only, so without them there's no range to fall back outside of
+        if (preAggregation.fallbackToSourceOutsideBuildRange && !preAggregation.partitionGranularity) {
+          errorReporter.error(
+            `Pre-aggregation '${cube.name}.${preAggregationName}' sets fallback_to_source_outside_build_range, ` +
+            'which takes effect only with partition_granularity'
+          );
+        }
+
         if (preAggregation.buildRangeStart) {
           if (preAggregation.refreshRangeStart) {
             errorReporter.warning({

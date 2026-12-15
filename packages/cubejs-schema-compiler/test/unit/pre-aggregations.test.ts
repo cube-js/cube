@@ -2552,6 +2552,103 @@ cubes:
     }
   });
 
+  describe('fallback_to_source_outside_build_range', () => {
+    const schema = (preAggregation: string) => `
+      cubes:
+        - name: visits
+          sql: SELECT * FROM visits
+          measures:
+            - name: count
+              type: count
+          dimensions:
+            - name: id
+              sql: id
+              type: number
+              primary_key: true
+            - name: source
+              sql: source
+              type: string
+            - name: created_at
+              sql: created_at
+              type: time
+          pre_aggregations:
+            - name: source_table
+              type: original_sql
+              external: false
+${preAggregation}
+    `;
+    const compilers = prepareYamlCompiler(schema(`
+            - name: daily
+              measures:
+                - count
+              dimensions:
+                - source
+              time_dimension: created_at
+              granularity: day
+              partition_granularity: month
+              fallback_to_source_outside_build_range: true
+    `));
+
+    beforeAll(async () => {
+      await compilers.compile();
+    });
+
+    const build = (useNativeSqlPlanner: boolean, disableRollupPreAggregations: boolean) => {
+      const query = compilers.createQuery(PostgresQuery, {
+        measures: ['visits.count'],
+        dimensions: ['visits.source'],
+        timeDimensions: [{
+          dimension: 'visits.created_at',
+          granularity: 'day',
+          dateRange: ['2024-01-01', '2024-01-31'],
+        }],
+        timezone: 'UTC',
+        preAggregationsSchema: '',
+        useNativeSqlPlanner,
+        disableRollupPreAggregations,
+      });
+      const [sql] = query.buildSqlAndParams();
+      return { sql, preAggregations: query.preAggregations.preAggregationsDescription() };
+    };
+
+    for (const useNativeSqlPlanner of [true, false]) {
+      const planner = useNativeSqlPlanner ? 'tesseract' : 'legacy';
+
+      it(`[${planner}] the rollup's description carries the option`, () => {
+        const { sql, preAggregations } = build(useNativeSqlPlanner, false);
+
+        expect(sql).toContain('visits_daily');
+        expect(preAggregations.map(p => [p.tableName, p.fallbackToSourceOutsideBuildRange]))
+          .toEqual([['visits_daily', true]]);
+        expect(preAggregations[0].matchedTimeDimensionDateRange)
+          .toEqual(['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999']);
+      });
+
+      it(`[${planner}] the query without rollups reads the cube's original_sql pre-aggregation`, () => {
+        const { sql, preAggregations } = build(useNativeSqlPlanner, true);
+
+        expect(sql).not.toContain('visits_daily');
+        expect(sql).toContain('visits_source_table');
+        expect(preAggregations.map(p => p.tableName)).toEqual(['visits_source_table']);
+      });
+    }
+
+    it('takes effect only with partition_granularity', async () => {
+      const { compiler } = prepareYamlCompiler(schema(`
+            - name: daily
+              measures:
+                - count
+              time_dimension: created_at
+              granularity: day
+              fallback_to_source_outside_build_range: true
+      `));
+
+      await expect(compiler.compile()).rejects.toThrow(
+        /Pre-aggregation 'visits.daily' sets fallback_to_source_outside_build_range, which takes effect only with partition_granularity/
+      );
+    });
+  });
+
   describe('rollupJoin leg read on its own by another part of the query', () => {
     const compilers = prepareYamlCompiler(`
 cubes:
