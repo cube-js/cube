@@ -3,8 +3,8 @@ title: Query format in the REST (JSON) API
 description: Field-by-field guide to the REST (JSON) API `/load` query JSON, including members, filters, time dimensions, limits, totals, and data blending arrays.
 ---
 
-Queries to the REST (JSON) API are plain JavaScript objects, describing an analytics
-query. The basic elements of a query (query members) are `measures`, `dimensions`,
+A query is the JSON object you send in the `query` parameter of
+[`/v1/load`](/reference/core-data-apis/rest-api/reference#base_path/v1/load). The basic elements of a query (query members) are `measures`, `dimensions`,
 and `segments`.
 
 The query member format name is `cube_name.member_name`, for example the `email`
@@ -49,6 +49,8 @@ format, e.g., `America/Los_Angeles`.
 query][ref-ungrouped-query].
 - `joinHints`: Query-time [join hints][ref-join-hints], provided as an array of
 two-element arrays of cube names.
+- `responseFormat`: The layout of `data` in the response: `default`, `compact` or
+`columnar`. See [`/v1/load`](/reference/core-data-apis/rest-api/reference#base_path/v1/load).
 
 ```json
 {
@@ -577,7 +579,7 @@ apply to aggregated data, so it's not possible to express such filters in SQL se
 ### Date filters in logical operators
 
 Date operators (`inDateRange`, `notInDateRange`, `beforeDate`, `beforeOrOnDate`,
-`afterDate`, `afterOrOnDate`, `onTheDate`) can be placed inside `or`/`and`
+`afterDate`, `afterOrOnDate`) can be placed inside `or`/`and`
 logical operators. The date predicate is emitted inside the corresponding
 logical group, so you can express date constraints that apply to only one
 branch of an `or`:
@@ -646,7 +648,8 @@ provides a convenient shortcut to pass a dimension and a filter as a
 [compare date range queries][ref-compare-date-range] for details.
 - `granularity`: A granularity for a time dimension. It can be one of the [default
 granularities][ref-default-granularities] (e.g., `year` or `week`) or a [custom
-granularity][ref-custom-granularities].
+granularity][ref-custom-granularities]. Default granularity names are
+case-insensitive; custom granularity names must match their definition exactly.
   If you don't provide a granularity, Cube will only perform filtering by a
   specified time dimension, without grouping.
 
