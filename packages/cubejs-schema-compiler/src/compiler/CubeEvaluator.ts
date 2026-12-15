@@ -1,5 +1,6 @@
 /* eslint-disable no-restricted-syntax */
 import R from 'ramda';
+import inflection from 'inflection';
 
 import {
   AccessPolicyDefinition,
@@ -415,6 +416,7 @@ export class CubeEvaluator extends CubeSymbols {
 
     for (const cube of validCubes.filter(c => this.evaluatedCubes[c.name])) {
       this.warnOfGroupedLambdaRollups(cube, errorReporter.forFile(cube.fileName));
+      this.warnOfMemberNameCollisions(cube, errorReporter.forFile(cube.fileName));
     }
 
     if (this.options.internStrings) {
@@ -1366,6 +1368,60 @@ export class CubeEvaluator extends CubeSymbols {
             'not the tables of their refresh group: queries it serves may mix values of the group\'s refresh key',
           loc: null,
         });
+      }
+    }
+  }
+
+  /**
+   * Warns of members of one cube that cannot be told apart: they get the same SQL alias
+   * (aliases are built like BaseQuery.canonicalAliasName does), so a query asking for both
+   * returns one column, or their names are equal ignoring case, which the SQL API does not
+   * distinguish. Not an error, so models that already have such members keep compiling.
+   */
+  protected warnOfMemberNameCollisions(cube: any, errorReporter: ErrorReporter) {
+    const members: { kind: string, name: string }[] = [];
+    for (const [collection, kind] of [['measures', 'measure'], ['dimensions', 'dimension'], ['segments', 'segment']]) {
+      for (const name of Object.keys(cube[collection] || {})) {
+        members.push({ kind, name });
+      }
+    }
+
+    const alias = (name: string) => inflection.underscore(`${cube.sqlAlias ?? cube.name}.${name}`).replace(/\./g, '__');
+    const describe = (m: { kind: string, name: string }) => `${m.kind} '${m.name}'`;
+
+    const groupBy = (key: (name: string) => string, of = members) => {
+      const groups = new Map<string, { kind: string, name: string }[]>();
+      for (const m of of) {
+        const k = key(m.name);
+        groups.set(k, [...(groups.get(k) || []), m]);
+      }
+      return groups;
+    };
+
+    const warned = new Set<string>();
+    const warnPair = (first: any, other: any, reason: string) => {
+      warned.add(`${first.kind}.${first.name}|${other.kind}.${other.name}`);
+      errorReporter.warning({
+        message: `Cube '${cube.name}' has the ${describe(first)} and the ${describe(other)} that ${reason}. ` +
+          'Consider renaming one of them',
+        loc: null,
+      });
+    };
+
+    // Segments are only conditions, never columns of a result, so only their names can clash
+    const columns = members.filter(m => m.kind !== 'segment');
+    for (const [sqlAlias, group] of groupBy(alias, columns)) {
+      for (const other of group.slice(1)) {
+        warnPair(group[0], other, `get the same SQL alias '${sqlAlias}', so a query asking for both returns one column`);
+      }
+    }
+
+    for (const group of groupBy(name => name.toLowerCase()).values()) {
+      for (const other of group.slice(1)) {
+        if (!warned.has(`${group[0].kind}.${group[0].name}|${other.kind}.${other.name}`) &&
+          alias(group[0].name) !== alias(other.name)) {
+          warnPair(group[0], other, 'have the same name ignoring case, which the SQL API treats as one member');
+        }
       }
     }
   }
