@@ -1,0 +1,53 @@
+# Members the filter compilation tables filter on, each named after the case
+# it stands for.
+cubes:
+  - name: base
+    sql_table: base
+    joins:
+      - name: alias_target
+        alias: via_alias
+        sql: "{CUBE}.target_id = {via_alias}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: col
+        type: string
+        sql: col
+      - name: col_time
+        type: time
+        sql: col_time
+      - name: proxy_time
+        type: time
+        sql: "{col_time}"
+    measures:
+      - name: count
+        type: count
+    segments:
+      - name: segment
+        sql: "{CUBE}.col IS NOT NULL"
+
+  - name: alias_target
+    sql_table: alias_target
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: col
+        type: string
+        sql: col
+      - name: col_time
+        type: time
+        sql: col_time
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col
+          - col_time
+          - count
