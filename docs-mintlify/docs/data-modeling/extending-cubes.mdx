@@ -157,7 +157,7 @@ For each parameter, a child cube combines its own value with the parent's:
 
 | Parameter | What the child cube gets |
 | --- | --- |
-| `measures`, `dimensions`, `segments`, `hierarchies`, `member_sets`, `pre_aggregations` | The parent's items and its own. An item of its own replaces the parent's item with the same name. |
+| `measures`, `dimensions`, `segments`, `hierarchies`, `member_sets`, `pre_aggregations`, `refresh_groups` | The parent's items and its own. An item of its own replaces the parent's item with the same name. |
 | `joins` | The parent's joins and its own. A join of its own to a cube that the parent joins without an alias replaces the parent's join. Redeclaring an aliased join is a compile error (see [Limitations](#limitations)). |
 | `access_policy` | The parent's policies and its own. |
 | `sql_table`, `sql` | The parent's, unless the child sets either of them. |

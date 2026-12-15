@@ -600,7 +600,8 @@ alone, such as `nightly_load`, means `orders_eu.nightly_load`. That applies to
 the cube's [`refresh_group`](#refresh_group) and to the
 [`refresh_group`](/reference/data-modeling/pre-aggregations#refresh_group) of
 its pre-aggregations. To keep the pre-aggregations of `orders_eu` in the group
-of `orders`, name it `orders.nightly_load`.
+of `orders`, write `orders.nightly_load` in the `refresh_group` of `orders`, or
+of `orders_eu`.
 
 `watermark.every` is an optional [interval](#interval) that sets how often the
 `watermark` query runs; a cron string and `timezone` aren't accepted. Without
