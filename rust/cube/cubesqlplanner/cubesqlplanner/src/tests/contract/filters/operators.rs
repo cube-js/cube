@@ -155,21 +155,12 @@ struct Request {
 
 impl Request {
     fn json(&self) -> String {
-        let values = self
-            .values
-            .iter()
-            .map(|v| match v {
-                V::S(s) => format!("{s:?}"),
-                V::N(n) => n.to_string(),
-                V::B(b) => b.to_string(),
-                V::Null => "null".to_string(),
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!(
-            r#"{{"member": "{}", "operator": "{}", "values": [{values}]}}"#,
-            self.member, self.operator
-        )
+        serde_json::json!({
+            "member": self.member,
+            "operator": self.operator,
+            "values": filter_values(self.values),
+        })
+        .to_string()
     }
 }
 
@@ -1444,18 +1435,20 @@ const RESTRICTIONS: &[(&str, Restrictions)] = &[
 fn test_restrictions() {
     let model = Model::new("operators");
     check_table("restrictions", RESTRICTIONS, |input, expected, cells| {
-        let filter = compile(&model, input).unwrap();
+        let filter = compile(&model, input);
         cells.eq(
             "is_single_value_equal",
-            filter.is_single_value_equal(),
-            expected.is_single_value_equal,
+            filter.as_ref().map(|f| f.is_single_value_equal()).ok(),
+            Some(expected.is_single_value_equal),
         );
         cells.eq(
             "get_value_restrictions",
-            filter.get_value_restrictions(),
-            expected
-                .value_restrictions
-                .map(|values| values.iter().map(|v| v.to_string()).collect()),
+            filter.as_ref().map(|f| f.get_value_restrictions()).ok(),
+            Some(
+                expected
+                    .value_restrictions
+                    .map(|values| values.iter().map(|v| v.to_string()).collect()),
+            ),
         );
     });
 }
@@ -1539,7 +1532,10 @@ const CHANGE_OPERATOR: &[(&str, ChangeOperator)] = &[
 fn test_change_operator() {
     let model = Model::new("operators");
     check_table("change operator", CHANGE_OPERATOR, |_, change, cells| {
-        let original = compile(&model, change.from).unwrap();
+        let original = match compile(&model, change.from) {
+            Ok(original) => original,
+            Err(e) => return cells.eq("original", Err(e), Ok(())),
+        };
         let changed = original.change_operator(
             change.operator.clone(),
             filter_values(change.values),
@@ -1581,34 +1577,32 @@ fn test_change_operator() {
     });
 }
 
-/// `carry_op` swaps the member under a decoded operation, keeping the operator
-/// and values: the operation is kept as it is, its cast type included, and the
-/// values are not checked against the new member.
+/// A member swap carries the decoded operation over (`carry_op`): it is kept as
+/// it is, its cast type included, and the values are not checked against the
+/// new member.
 #[test]
-fn test_carry_op() {
+fn test_member_swap_carries_the_operation() {
     let model = Model::new("operators");
-    let original = build(
-        &model,
-        "base.col",
+    let original = BaseFilter::try_new(
+        model.query_tools(),
+        model.member("base.col"),
+        FilterType::Dimension,
         FilterOperator::Equal,
-        vec![FilterValue::Str("a".to_string())],
-        false,
+        Some(vec![FilterValue::Str("a".to_string())]),
+        None,
     )
     .unwrap();
     let swapped = original
-        .to_builder()
-        .member_evaluator(model.member("base.col_number"))
-        .carry_op(original.operation().clone())
-        .build(None)
+        .with_member_evaluator(model.member("base.col_number"))
         .unwrap();
     assert_eq!(
         op(swapped.operation()),
         r#"Equality negated=false value="a" type=string"#
     );
-    assert_eq!(*swapped.operator(), FilterOperator::Equal);
+    assert_eq!(*swapped.filter_operator(), FilterOperator::Equal);
     assert_eq!(values(swapped.values()), r#"["a"]"#);
     assert_eq!(
-        format!("{:?}", swapped.member_evaluator()),
+        format!("{:?}", swapped.raw_member_evaluator()),
         r#"Dimension("base.col_number")"#
     );
 }
