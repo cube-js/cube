@@ -429,8 +429,9 @@ the Excel or Google Sheets chat pane, an MCP client, the Cube CLI, or the
 Platform API. These delete only the folder itself, and its workbooks,
 dashboards, and explorations move to the workspace root. There, they lose the
 access that came from this folder and the folders above it. The same role rule
-applies: when your role can't delete a workbook in the folder, the request fails
-and names that workbook. A folder with subfolders can't be deleted this way.
+applies: when the folder holds workbooks and your role can't create and edit
+workbooks, as with Viewer, the request fails and names those workbooks. A folder
+with subfolders can't be deleted this way.
 
 <Tabs>
   <Tab title="CLI">
