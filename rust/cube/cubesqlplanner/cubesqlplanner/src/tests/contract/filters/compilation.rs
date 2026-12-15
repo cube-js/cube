@@ -2,7 +2,7 @@
 //! treated, and what a multi-stage `include` and a mask filter compile to, as
 //! the query compiler, `State` and multi-stage symbols read them.
 
-use super::{item, tree, values, Model};
+use super::{item, tree, Model};
 use crate::cube_bridge::base_query_options::FilterValue;
 use crate::planner::filter::base_filter::FilterType;
 use crate::planner::filter::compiler::FilterCompiler;
@@ -228,22 +228,29 @@ const BUCKETS: &[(&str, Expected)] = &[
 fn test_buckets() {
     let model = Model::new("compilation");
     check_table("buckets", BUCKETS, |input, expected, cells| {
-        let compiled = compile_items(&model, Path::Request, &[input])
-            .unwrap_or_else(|e| panic!("{input} does not compile: {e}"));
-        cells.eq("buckets", Buckets::of(&compiled), expected.buckets());
-        let (dimension, _, measure) = compiled;
+        let compiled = compile_items(&model, Path::Request, &[input]);
+        cells.eq(
+            "buckets",
+            compiled.as_ref().map(Buckets::of).map_err(|e| e.clone()),
+            Ok(expected.buckets()),
+        );
+        let Ok((dimension, _, measure)) = compiled else {
+            return;
+        };
         // A leaf's `filter_type` follows the bucket it lands in.
-        assert!(
+        cells.eq(
+            "dimension bucket filter_type",
             leaf_types(&dimension)
                 .iter()
                 .all(|t| *t == FilterType::Dimension),
-            "{input}: a leaf in the dimension bucket is not a dimension filter"
+            true,
         );
-        assert!(
+        cells.eq(
+            "measure bucket filter_type",
             leaf_types(&measure)
                 .iter()
                 .all(|t| *t == FilterType::Measure),
-            "{input}: a leaf in the measure bucket is not a measure filter"
+            true,
         );
     });
 }
@@ -287,8 +294,8 @@ fn test_rejected() {
     });
 }
 
-/// What `add_time_dimension_item` makes of a time dimension in the request:
-/// its date range becomes an `InDateRange` filter in the time bucket.
+/// What `add_time_dimension_item` makes of `base.col_time` in the request: its
+/// date range becomes an `InDateRange` filter in the time bucket.
 struct TimeDimensionItem {
     granularity: Option<&'static str>,
     date_range: Option<(&'static str, &'static str)>,
@@ -297,7 +304,7 @@ struct TimeDimensionItem {
 
 const TIME_DIMENSION_ITEMS: &[(&str, TimeDimensionItem)] = &[
     (
-        "base.col_time",
+        "date range",
         TimeDimensionItem {
             granularity: None,
             date_range: Some(("2024-01-01", "2024-01-31")),
@@ -307,7 +314,7 @@ const TIME_DIMENSION_ITEMS: &[(&str, TimeDimensionItem)] = &[
         },
     ),
     (
-        "base.col_time",
+        "date range at a granularity",
         TimeDimensionItem {
             granularity: Some("day"),
             date_range: Some(("2024-01-01T00:00:00.000", "2024-01-31T23:59:59.999")),
@@ -317,7 +324,7 @@ const TIME_DIMENSION_ITEMS: &[(&str, TimeDimensionItem)] = &[
         },
     ),
     (
-        "base.col_time",
+        "granularity, no date range",
         TimeDimensionItem {
             granularity: Some("day"),
             date_range: None,
@@ -355,8 +362,13 @@ fn test_time_dimension_items() {
     check_table(
         "time dimension items",
         TIME_DIMENSION_ITEMS,
-        |member, expected, cells| {
-            let symbol = time_dimension(&model, member, expected.granularity, expected.date_range);
+        |_, expected, cells| {
+            let symbol = time_dimension(
+                &model,
+                "base.col_time",
+                expected.granularity,
+                expected.date_range,
+            );
             let query_tools = model.query_tools();
             let mut compiler = model.compiler();
             let mut filter_compiler = FilterCompiler::new(&mut compiler, query_tools);
@@ -367,7 +379,7 @@ fn test_time_dimension_items() {
                 trees(&time),
                 expected.time.iter().map(|t| t.to_string()).collect(),
             );
-            assert!(dimension.is_empty() && measure.is_empty());
+            cells.eq("other buckets", (dimension.len(), measure.len()), (0, 0));
         },
     );
 }
@@ -394,6 +406,8 @@ enum Dates {
     Resolved(usize),
     /// The filter is rejected with this message.
     Rejected(String),
+    /// Anything else: the compiled filters as trees.
+    Other(Vec<String>),
 }
 
 struct DatePaths {
@@ -411,27 +425,23 @@ fn date_outcome(model: &Model, path: Path, input: &str) -> Dates {
         Ok(compiled) => compiled,
         Err(message) => return Dates::Rejected(message),
     };
-    let (dimension, time, measure) = compiled;
-    let leaves = dimension
-        .iter()
-        .chain(&time)
-        .chain(&measure)
-        .map(|item| match item {
-            FilterItem::Item(filter) => filter.values().clone(),
-            _ => panic!("{input}: not a leaf"),
-        })
-        .collect::<Vec<_>>();
-    let [got] = leaves.as_slice() else {
-        panic!("{input}: expected one filter, got {}", leaves.len());
+    let all = compiled.0.iter().chain(&compiled.1).chain(&compiled.2);
+    let other = || Dates::Other(all.clone().map(tree).collect());
+    let [FilterItem::Item(filter)] = all.clone().collect::<Vec<_>>().as_slice() else {
+        return other();
     };
+    let got = filter.values();
     if *got == given {
         return Dates::Kept;
     }
     let absolute = got.iter().all(|value| {
         matches!(value, FilterValue::Str(s) if QueryDateTimeHelper::parse_native_date_time(s).is_ok())
     });
-    assert!(absolute, "{input}: resolved to {}", values(got));
-    Dates::Resolved(got.len())
+    if absolute {
+        Dates::Resolved(got.len())
+    } else {
+        other()
+    }
 }
 
 fn date_paths() -> Vec<(&'static str, DatePaths)> {
@@ -754,9 +764,8 @@ const INCLUDE: &[(&str, Expected)] = &[
 fn test_include() {
     let model = Model::new("compilation");
     check_table("include", INCLUDE, |input, expected, cells| {
-        let buckets = compile(&model, Path::Include(Some(CubeId::cube("base"))), &[input])
-            .unwrap_or_else(|e| panic!("{input} does not compile: {e}"));
-        cells.eq("buckets", buckets, expected.buckets());
+        let buckets = compile(&model, Path::Include(Some(CubeId::cube("base"))), &[input]);
+        cells.eq("buckets", buckets, Ok(expected.buckets()));
     });
 }
 

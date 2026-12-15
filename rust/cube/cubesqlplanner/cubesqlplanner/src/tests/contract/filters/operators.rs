@@ -9,7 +9,7 @@ use crate::planner::filter::compiler::FilterCompiler;
 use crate::planner::filter::typed_filter::TypedFilter;
 use crate::planner::filter::{BaseFilter, FilterItem, FilterOp, FilterOperator};
 use crate::planner::{MemberSymbol, SeriesSpan};
-use crate::tests::contract::table::check_table;
+use crate::tests::contract::table::{check_table, Cells};
 use std::rc::Rc;
 use std::str::FromStr;
 
@@ -142,7 +142,7 @@ fn compile(model: &Model, json: &str) -> Result<Rc<BaseFilter>, String> {
         .as_slice()
     {
         [FilterItem::Item(filter)] => Ok(filter.clone()),
-        other => panic!("{json}: expected one leaf, got {}", other.len()),
+        other => Err(format!("expected one leaf, got {}", other.len())),
     }
 }
 
@@ -176,7 +176,7 @@ impl Request {
 /// Checks a request row both ways callers build filters: compiled from the
 /// request and built in code. Both must decode alike, and the filter keeps the
 /// operator and values it was given.
-fn check_both_ways(model: &Model, request: &Request) -> Result<String, String> {
+fn check_both_ways(model: &Model, request: &Request, cells: &mut Cells) -> Result<String, String> {
     let operator = FilterOperator::from_str(request.operator).map_err(|e| e.message)?;
     let given = filter_values(request.values);
     let built = build(
@@ -187,41 +187,38 @@ fn check_both_ways(model: &Model, request: &Request) -> Result<String, String> {
         false,
     );
     let compiled = compile(model, &request.json());
-    match (built, compiled) {
-        (Ok(built), Ok(compiled)) => {
-            let typed = compiled.typed_filter();
-            assert_eq!(
-                op(built.operation()),
-                op(typed.operation()),
-                "{}",
-                request.json()
-            );
-            assert_eq!(*typed.operator(), operator);
-            assert_eq!(compiled.filter_operator(), typed.operator());
-            assert_eq!(*typed.values(), given);
-            assert_eq!(compiled.values(), typed.values());
-            assert!(!typed.use_raw_values() && !compiled.use_raw_values());
-            Ok(op(typed.operation()))
-        }
-        (Err(built), Err(compiled)) => {
-            assert_eq!(built, compiled, "{}", request.json());
-            Err(built)
-        }
-        (built, compiled) => panic!(
-            "{}: built {:?}, compiled {:?}",
-            request.json(),
-            built.map(|f| op(f.operation())),
-            compiled.map(|f| op(f.operation()))
-        ),
-    }
+    cells.eq(
+        "built in code",
+        built
+            .as_ref()
+            .map(|f| op(f.operation()))
+            .map_err(|e| e.clone()),
+        compiled
+            .as_ref()
+            .map(|f| op(f.operation()))
+            .map_err(|e| e.clone()),
+    );
+    let compiled = compiled?;
+    let typed = compiled.typed_filter();
+    cells.eq("operator", typed.operator(), &operator);
+    cells.eq("filter_operator", compiled.filter_operator(), &operator);
+    cells.eq("values", typed.values(), &given);
+    cells.eq("BaseFilter::values", compiled.values(), &given);
+    cells.eq(
+        "use_raw_values",
+        (typed.use_raw_values(), compiled.use_raw_values()),
+        (false, false),
+    );
+    Ok(op(typed.operation()))
 }
 
 fn run(table: &str, rows: &[(&str, (Request, Result<&str, &str>))]) {
     let model = Model::new("operators");
     check_table(table, rows, |_, (request, expected), cells| {
+        let operation = check_both_ways(&model, request, cells);
         cells.eq(
             "operation",
-            check_both_ways(&model, request),
+            operation,
             expected.map(str::to_string).map_err(str::to_string),
         );
     });
@@ -1352,12 +1349,13 @@ fn test_cast_types() {
             FilterOperator::In,
             vec![FilterValue::Str("1".to_string())],
             false,
-        )
-        .unwrap();
-        let FilterOp::InList(in_list) = built.operation() else {
-            panic!("{member}: not a list");
+        );
+        let member_type = match built.as_ref().map(|f| f.operation()) {
+            Ok(FilterOp::InList(in_list)) => Ok(in_list.member_type.as_deref()),
+            Ok(other) => Err(op(other)),
+            Err(e) => Err(e.clone()),
         };
-        cells.eq("member_type", in_list.member_type.as_deref(), *expected);
+        cells.eq("member_type", member_type, Ok(*expected));
     });
 }
 
@@ -1550,17 +1548,30 @@ fn test_change_operator() {
             Some(&mut model.compiler()),
         );
         if let Ok(changed) = &changed {
-            assert!(Rc::ptr_eq(
-                changed.raw_member_evaluator_ref(),
-                original.raw_member_evaluator_ref()
-            ));
-            assert_eq!(
-                changed.typed_filter().filter_type(),
-                original.typed_filter().filter_type()
+            cells.eq(
+                "same member",
+                Rc::ptr_eq(
+                    changed.raw_member_evaluator_ref(),
+                    original.raw_member_evaluator_ref(),
+                ),
+                true,
             );
-            assert_eq!(*changed.filter_operator(), change.operator);
-            assert_eq!(*changed.values(), filter_values(change.values));
-            assert_eq!(changed.use_raw_values(), change.use_raw_values);
+            cells.eq(
+                "filter_type",
+                changed.typed_filter().filter_type(),
+                original.typed_filter().filter_type(),
+            );
+            cells.eq(
+                "filter_operator",
+                changed.filter_operator(),
+                &change.operator,
+            );
+            cells.eq("values", changed.values(), &filter_values(change.values));
+            cells.eq(
+                "use_raw_values",
+                changed.use_raw_values(),
+                change.use_raw_values,
+            );
         }
         cells.eq(
             "operation",
