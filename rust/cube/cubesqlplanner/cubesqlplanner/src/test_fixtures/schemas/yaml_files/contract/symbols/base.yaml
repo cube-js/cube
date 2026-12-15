@@ -1,6 +1,5 @@
-# Base model of the symbols contract tests: one fact, two dimension cubes (one
-# reached through an aliased join), a view over the fact, and a view over that
-# view. Each member exists to give a contract table one distinct row.
+# Base model of the symbols contract tests. A member's name says which case of
+# a contract table it stands for.
 cubes:
   - name: orders
     sql_table: orders
@@ -20,48 +19,102 @@ cubes:
       - name: status
         type: string
         sql: status
-      - name: created_at
-        type: time
-        sql: created_at
-      # In-cube proxies: direct references to another member, no SQL of their own.
+      - name: amount
+        type: number
+        sql: amount
+      - name: is_big
+        type: boolean
+        sql: "{CUBE}.amount > 100"
+      - name: status_upper
+        type: string
+        sql: "UPPER({CUBE}.status)"
+      - name: status_calculated
+        type: string
+        sql: "{status} || '!'"
       - name: status_proxy
         type: string
         sql: "{status}"
       - name: status_proxy_proxy
         type: string
-        sql: "{CUBE.status_proxy}"
+        sql: "{status_proxy}"
+      - name: customer_name_proxy
+        type: string
+        sql: "{customers.name}"
+      - name: status_proxy_multi_stage
+        type: string
+        multi_stage: true
+        sql: "{status}"
+      - name: status_proxy_case
+        type: string
+        sql: "{status}"
+        case:
+          when:
+            - sql: "{status} = 'paid'"
+              label: Paid
+          else:
+            label: Other
+      - name: status_proxy_switch
+        type: switch
+        sql: "{status}"
+        values:
+          - paid
+          - open
+      - name: count_proxy_sub_query
+        type: number
+        sql: "{CUBE.count}"
+        sub_query: true
+      - name: created_at
+        type: time
+        sql: created_at
       - name: created_at_proxy
         type: time
         sql: "{created_at}"
-      # Cross-cube proxy: a direct reference into a joined cube.
-      - name: customer_name
-        type: string
-        sql: "{customers.name}"
-      # Calculated over members: not a reference, owns no column.
-      - name: status_label
-        type: string
-        sql: "{status} || '!'"
-      # Reads its own column through `{CUBE}`.
-      - name: status_upper
-        type: string
-        sql: "UPPER({CUBE}.status)"
+        granularities:
+          - name: fiscal_month
+            interval: 1 month
+            sql: "{CUBE}.fiscal_month_start"
     measures:
       - name: count
         type: count
       - name: total_amount
         type: sum
         sql: amount
-      - name: total_amount_proxy
-        type: number
-        sql: "{total_amount}"
       - name: amount_per_order
         type: number
         sql: "{total_amount} / {count}"
-      # Reads its own column only through a filter.
-      - name: large_count
+      - name: amount_sum_of_dimension
+        type: sum
+        sql: "{amount}"
+      - name: total_amount_proxy
+        type: number
+        sql: "{total_amount}"
+      - name: total_amount_proxy_filtered
+        type: number
+        sql: "{total_amount}"
+        filters:
+          - sql: "{status} = 'paid'"
+      - name: total_amount_proxy_drill_filtered
+        type: number
+        sql: "{total_amount}"
+        drill_filters:
+          - sql: "{status} = 'paid'"
+      - name: total_amount_proxy_multi_stage
+        type: number
+        multi_stage: true
+        sql: "{total_amount}"
+      - name: count_filtered_by_cube
         type: count
         filters:
           - sql: "{CUBE}.amount > 100"
+      - name: count_drill_filtered_by_cube
+        type: count
+        drill_filters:
+          - sql: "{CUBE}.amount > 100"
+    segments:
+      - name: big_orders
+        sql: "{CUBE}.amount > 100"
+      - name: big_orders_proxy
+        sql: "{is_big}"
 
   - name: customers
     sql_table: customers
@@ -83,6 +136,11 @@ cubes:
 
   - name: users
     sql_table: users
+    joins:
+      - name: departments
+        alias: home_dept
+        sql: "{CUBE}.department_id = {home_dept}.id"
+        relationship: many_to_one
     dimensions:
       - name: id
         type: number
@@ -98,25 +156,33 @@ cubes:
       - name: count
         type: count
 
+  - name: departments
+    sql_table: departments
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: name
+        type: string
+        sql: name
+
 views:
   - name: orders_view
     dimensions:
-      # Shared dimension: each include remaps it to its own dimension.
       - name: who
         shared: true
-      # Declared on the view itself: a direct reference to a view member.
-      - name: status_again
+      - name: status_view_proxy
         type: string
         sql: "{status}"
-      # Declared on the view itself and calculated.
-      - name: status_shout
+      - name: status_view_calculated
         type: string
         sql: "{status} || '!'"
     measures:
-      - name: count_again
+      - name: count_view_proxy
         type: number
         sql: "{count}"
-      - name: amount_per_count
+      - name: amount_per_count_view_calculated
         type: number
         sql: "{total_amount_proxy} / {count}"
     cubes:
@@ -128,7 +194,7 @@ views:
           - created_at_proxy
           - count
           - total_amount_proxy
-          - amount_per_order
+          - big_orders
         dimension_remap:
           who: orders.customers.name
       - join_path: orders.customers
@@ -142,7 +208,6 @@ views:
         prefix: true
         includes:
           - name
-          - name_upper
         dimension_remap:
           who: orders.manager.name
 
@@ -151,7 +216,6 @@ views:
       - join_path: orders_view
         includes:
           - status
-          - status_again
+          - status_view_proxy
           - created_at
           - count
-          - customers_name

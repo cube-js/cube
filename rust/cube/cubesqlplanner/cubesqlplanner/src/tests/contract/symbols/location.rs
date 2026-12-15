@@ -1,508 +1,334 @@
 //! Where a member lives — the cube instance it belongs to, the join path
 //! leading to it, the names it is selected under — and whether reading it
-//! needs its cube in the join.
+//! needs its cube in the join. Each table answers one question; its rows go
+//! through the cases that change the answer.
 
 use super::Model;
-use crate::planner::{CubeRef, MemberSymbol};
-use crate::tests::contract::table::{check_table, Cells};
-use std::rc::Rc;
+use crate::planner::CubeRef;
+use crate::tests::contract::table::check_table;
 
-struct Location {
+fn strings(values: &[&str]) -> Vec<String> {
+    values.iter().map(|v| v.to_string()).collect()
+}
+
+/// The cube instance a member belongs to. Rows go through the ways a cube is
+/// reached.
+struct Instance {
     cube_id: &'static str,
     is_joined: bool,
     /// `CubeId::root`: the cube a joined instance hangs off.
     root: &'static str,
+    path: &'static [&'static str],
     /// `CompiledMemberPath::cube().alias()`.
     cube_alias: &'static str,
-    path: &'static [&'static str],
-    alias: &'static str,
-    canonical_alias: &'static str,
     join_map: Option<&'static [&'static [&'static str]]>,
-    owned_by_cube: bool,
-    /// `get_cube_refs` as `Kind cube_id [path]`.
-    cube_refs: &'static [&'static str],
 }
 
 const ORDERS_VIEW_JOIN_MAP: Option<&[&[&str]]> =
     Some(&[&["orders", "customers"], &["orders", "manager"]]);
 
-const LOCATIONS: &[(&str, Location)] = &[
-    // --- A root cube ---
+const INSTANCES: &[(&str, Instance)] = &[
     (
         "orders.status",
-        Location {
+        Instance {
             cube_id: "orders",
             is_joined: false,
             root: "orders",
-            cube_alias: "orders",
             path: &["orders"],
-            alias: "orders__status",
-            canonical_alias: "orders__status",
-            join_map: None,
-            owned_by_cube: true,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.status_upper",
-        Location {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
             cube_alias: "orders",
-            path: &["orders"],
-            alias: "orders__status_upper",
-            canonical_alias: "orders__status_upper",
             join_map: None,
-            owned_by_cube: true,
-            cube_refs: &["Name orders [orders]"],
-        },
-    ),
-    // Calculated over other members and proxies read no column of their own.
-    (
-        "orders.status_label",
-        Location {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
-            cube_alias: "orders",
-            path: &["orders"],
-            alias: "orders__status_label",
-            canonical_alias: "orders__status_label",
-            join_map: None,
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.status_proxy",
-        Location {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
-            cube_alias: "orders",
-            path: &["orders"],
-            alias: "orders__status_proxy",
-            canonical_alias: "orders__status_proxy",
-            join_map: None,
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.customer_name",
-        Location {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
-            cube_alias: "orders",
-            path: &["orders"],
-            alias: "orders__customer_name",
-            canonical_alias: "orders__customer_name",
-            join_map: None,
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    // A measure with no SQL or with SQL naming no member is owned.
-    (
-        "orders.count",
-        Location {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
-            cube_alias: "orders",
-            path: &["orders"],
-            alias: "orders__count",
-            canonical_alias: "orders__count",
-            join_map: None,
-            owned_by_cube: true,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders.total_amount",
-        Location {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
-            cube_alias: "orders",
-            path: &["orders"],
-            alias: "orders__total_amount",
-            canonical_alias: "orders__total_amount",
-            join_map: None,
-            owned_by_cube: true,
-            cube_refs: &[],
-        },
-    ),
-    // A measure filter reading `{CUBE}` counts as a cube reference.
-    (
-        "orders.large_count",
-        Location {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
-            cube_alias: "orders",
-            path: &["orders"],
-            alias: "orders__large_count",
-            canonical_alias: "orders__large_count",
-            join_map: None,
-            owned_by_cube: true,
-            cube_refs: &["Name orders [orders]"],
-        },
-    ),
-    (
-        "orders.amount_per_order",
-        Location {
-            cube_id: "orders",
-            is_joined: false,
-            root: "orders",
-            cube_alias: "orders",
-            path: &["orders"],
-            alias: "orders__amount_per_order",
-            canonical_alias: "orders__amount_per_order",
-            join_map: None,
-            owned_by_cube: false,
-            cube_refs: &[],
         },
     ),
     (
         "orders.created_at.day",
-        Location {
+        Instance {
             cube_id: "orders",
             is_joined: false,
             root: "orders",
-            cube_alias: "orders",
             path: &["orders"],
-            alias: "orders__created_at_day",
-            canonical_alias: "orders__created_at_day",
+            cube_alias: "orders",
             join_map: None,
-            owned_by_cube: true,
-            cube_refs: &[],
         },
     ),
-    // --- A cube with `sql_alias` ---
+    (
+        "orders.big_orders",
+        Instance {
+            cube_id: "orders",
+            is_joined: false,
+            root: "orders",
+            path: &["orders"],
+            cube_alias: "orders",
+            join_map: None,
+        },
+    ),
     (
         "customers.name",
-        Location {
+        Instance {
             cube_id: "customers",
             is_joined: false,
             root: "customers",
-            cube_alias: "cust",
             path: &["customers"],
-            alias: "cust__name",
-            canonical_alias: "cust__name",
-            join_map: None,
-            owned_by_cube: true,
-            cube_refs: &[],
-        },
-    ),
-    // Known: the JS snake-caser turns a leading capital into `_lowercase`.
-    (
-        "customers.Region",
-        Location {
-            cube_id: "customers",
-            is_joined: false,
-            root: "customers",
             cube_alias: "cust",
-            path: &["customers"],
-            alias: "cust___region",
-            canonical_alias: "cust___region",
             join_map: None,
-            owned_by_cube: true,
-            cube_refs: &[],
         },
     ),
     // Through a plain join the member keeps its cube's identity; only the
     // path records the join.
     (
         "orders.customers.name",
-        Location {
+        Instance {
             cube_id: "customers",
             is_joined: false,
             root: "customers",
-            cube_alias: "cust",
             path: &["orders", "customers"],
-            alias: "cust__name",
-            canonical_alias: "cust__name",
+            cube_alias: "cust",
             join_map: None,
-            owned_by_cube: true,
-            cube_refs: &[],
-        },
-    ),
-    // --- A joined instance: `users` reached through the aliased join `manager` ---
-    (
-        "users.name",
-        Location {
-            cube_id: "users",
-            is_joined: false,
-            root: "users",
-            cube_alias: "users",
-            path: &["users"],
-            alias: "users__name",
-            canonical_alias: "users__name",
-            join_map: None,
-            owned_by_cube: true,
-            cube_refs: &[],
         },
     ),
     (
         "orders.manager.name",
-        Location {
+        Instance {
             cube_id: "orders.manager",
             is_joined: true,
             root: "orders",
-            cube_alias: "orders__manager",
             path: &["orders", "orders.manager"],
-            alias: "orders__manager__name",
-            canonical_alias: "orders__manager__name",
-            join_map: None,
-            owned_by_cube: true,
-            cube_refs: &[],
-        },
-    ),
-    // Known: the cube reference's path is the instance alone, while the
-    // member's path starts at the root.
-    (
-        "orders.manager.name_upper",
-        Location {
-            cube_id: "orders.manager",
-            is_joined: true,
-            root: "orders",
             cube_alias: "orders__manager",
-            path: &["orders", "orders.manager"],
-            alias: "orders__manager__name_upper",
-            canonical_alias: "orders__manager__name_upper",
             join_map: None,
-            owned_by_cube: true,
-            cube_refs: &["Name orders.manager [orders.manager]"],
         },
     ),
     (
         "orders.manager.count",
-        Location {
+        Instance {
             cube_id: "orders.manager",
             is_joined: true,
             root: "orders",
-            cube_alias: "orders__manager",
             path: &["orders", "orders.manager"],
-            alias: "orders__manager__count",
-            canonical_alias: "orders__manager__count",
+            cube_alias: "orders__manager",
             join_map: None,
-            owned_by_cube: true,
-            cube_refs: &[],
         },
     ),
-    // --- View members: located on the view, owned by no cube ---
+    (
+        "orders.manager.home_dept.name",
+        Instance {
+            cube_id: "orders.manager.home_dept",
+            is_joined: true,
+            root: "orders",
+            path: &["orders", "orders.manager", "orders.manager.home_dept"],
+            cube_alias: "orders__manager__home_dept",
+            join_map: None,
+        },
+    ),
+    (
+        "users.home_dept.name",
+        Instance {
+            cube_id: "users.home_dept",
+            is_joined: true,
+            root: "users",
+            path: &["users", "users.home_dept"],
+            cube_alias: "users__home_dept",
+            join_map: None,
+        },
+    ),
     (
         "orders_view.status",
-        Location {
+        Instance {
             cube_id: "orders_view",
             is_joined: false,
             root: "orders_view",
-            cube_alias: "orders_view",
             path: &["orders_view"],
-            alias: "orders_view__status",
-            canonical_alias: "orders_view__status",
-            join_map: ORDERS_VIEW_JOIN_MAP,
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders_view.count",
-        Location {
-            cube_id: "orders_view",
-            is_joined: false,
-            root: "orders_view",
             cube_alias: "orders_view",
-            path: &["orders_view"],
-            alias: "orders_view__count",
-            canonical_alias: "orders_view__count",
             join_map: ORDERS_VIEW_JOIN_MAP,
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders_view.created_at.day",
-        Location {
-            cube_id: "orders_view",
-            is_joined: false,
-            root: "orders_view",
-            cube_alias: "orders_view",
-            path: &["orders_view"],
-            alias: "orders_view__created_at_day",
-            canonical_alias: "orders_view__created_at_day",
-            join_map: ORDERS_VIEW_JOIN_MAP,
-            owned_by_cube: false,
-            cube_refs: &[],
         },
     ),
     (
         "orders_view.manager_name",
-        Location {
+        Instance {
             cube_id: "orders_view",
             is_joined: false,
             root: "orders_view",
-            cube_alias: "orders_view",
             path: &["orders_view"],
-            alias: "orders_view__manager_name",
-            canonical_alias: "orders_view__manager_name",
+            cube_alias: "orders_view",
             join_map: ORDERS_VIEW_JOIN_MAP,
-            owned_by_cube: false,
-            cube_refs: &[],
+        },
+    ),
+    (
+        "orders_view.status_view_proxy",
+        Instance {
+            cube_id: "orders_view",
+            is_joined: false,
+            root: "orders_view",
+            path: &["orders_view"],
+            cube_alias: "orders_view",
+            join_map: ORDERS_VIEW_JOIN_MAP,
+        },
+    ),
+    // A view whose only include is one hop long has an empty join map.
+    (
+        "orders_view_view.status",
+        Instance {
+            cube_id: "orders_view_view",
+            is_joined: false,
+            root: "orders_view_view",
+            path: &["orders_view_view"],
+            cube_alias: "orders_view_view",
+            join_map: Some(&[]),
+        },
+    ),
+];
+
+#[test]
+fn test_cube_instance() {
+    let mut model = Model::base();
+    check_table("cube instance", INSTANCES, |member, expected, cells| {
+        let symbol = model.member(member);
+        cells.eq(
+            "cube_id",
+            symbol.cube_id().to_string(),
+            expected.cube_id.to_string(),
+        );
+        cells.eq(
+            "is_joined",
+            symbol.cube_id().is_joined(),
+            expected.is_joined,
+        );
+        cells.eq(
+            "root",
+            symbol.cube_id().root().to_string(),
+            expected.root.to_string(),
+        );
+        cells.eq(
+            "path",
+            symbol
+                .path()
+                .iter()
+                .map(|cube| cube.to_string())
+                .collect::<Vec<_>>(),
+            strings(expected.path),
+        );
+        cells.eq(
+            "cube_alias",
+            symbol.compiled_path().cube().alias(),
+            expected.cube_alias.to_string(),
+        );
+        cells.eq(
+            "join_map",
+            symbol.join_map().clone(),
+            expected
+                .join_map
+                .map(|paths| paths.iter().map(|path| strings(path)).collect()),
+        );
+    });
+}
+
+/// The names a member is selected under. `canonical_alias` names the member's
+/// column in a pre-aggregation table, which was built asking for no override,
+/// so it equals `alias` unless the query overrides it.
+struct Aliases {
+    alias: &'static str,
+    canonical_alias: &'static str,
+}
+
+const ALIASES: &[(&str, Aliases)] = &[
+    (
+        "orders.status",
+        Aliases {
+            alias: "orders__status",
+            canonical_alias: "orders__status",
+        },
+    ),
+    (
+        "customers.name",
+        Aliases {
+            alias: "cust__name",
+            canonical_alias: "cust__name",
+        },
+    ),
+    // Known: the JS snake-caser turns a leading capital into `_lowercase`.
+    (
+        "customers.Region",
+        Aliases {
+            alias: "cust___region",
+            canonical_alias: "cust___region",
+        },
+    ),
+    (
+        "orders.customers.name",
+        Aliases {
+            alias: "cust__name",
+            canonical_alias: "cust__name",
+        },
+    ),
+    (
+        "orders.manager.name",
+        Aliases {
+            alias: "orders__manager__name",
+            canonical_alias: "orders__manager__name",
+        },
+    ),
+    (
+        "orders.manager.home_dept.name",
+        Aliases {
+            alias: "orders__manager__home_dept__name",
+            canonical_alias: "orders__manager__home_dept__name",
+        },
+    ),
+    (
+        "orders.created_at.day",
+        Aliases {
+            alias: "orders__created_at_day",
+            canonical_alias: "orders__created_at_day",
+        },
+    ),
+    (
+        "orders.created_at_proxy.fiscal_month",
+        Aliases {
+            alias: "orders__created_at_proxy_fiscal_month",
+            canonical_alias: "orders__created_at_proxy_fiscal_month",
+        },
+    ),
+    (
+        "orders.big_orders",
+        Aliases {
+            alias: "orders__big_orders",
+            canonical_alias: "orders__big_orders",
+        },
+    ),
+    (
+        "orders_view.status",
+        Aliases {
+            alias: "orders_view__status",
+            canonical_alias: "orders_view__status",
         },
     ),
     // Known: a capital inside the view name of a prefixed member gives a
     // double underscore, not the leading-capital `_lowercase`.
     (
         "orders_view.customers_Region",
-        Location {
-            cube_id: "orders_view",
-            is_joined: false,
-            root: "orders_view",
-            cube_alias: "orders_view",
-            path: &["orders_view"],
+        Aliases {
             alias: "orders_view__customers__region",
             canonical_alias: "orders_view__customers__region",
-            join_map: ORDERS_VIEW_JOIN_MAP,
-            owned_by_cube: false,
-            cube_refs: &[],
         },
     ),
     (
-        "orders_view.who",
-        Location {
-            cube_id: "orders_view",
-            is_joined: false,
-            root: "orders_view",
-            cube_alias: "orders_view",
-            path: &["orders_view"],
-            alias: "orders_view__who",
-            canonical_alias: "orders_view__who",
-            join_map: ORDERS_VIEW_JOIN_MAP,
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    (
-        "orders_view.status_shout",
-        Location {
-            cube_id: "orders_view",
-            is_joined: false,
-            root: "orders_view",
-            cube_alias: "orders_view",
-            path: &["orders_view"],
-            alias: "orders_view__status_shout",
-            canonical_alias: "orders_view__status_shout",
-            join_map: ORDERS_VIEW_JOIN_MAP,
-            owned_by_cube: false,
-            cube_refs: &[],
-        },
-    ),
-    // A view whose only include is one hop long has an empty join map.
-    (
-        "orders_view_view.status",
-        Location {
-            cube_id: "orders_view_view",
-            is_joined: false,
-            root: "orders_view_view",
-            cube_alias: "orders_view_view",
-            path: &["orders_view_view"],
-            alias: "orders_view_view__status",
-            canonical_alias: "orders_view_view__status",
-            join_map: Some(&[]),
-            owned_by_cube: false,
-            cube_refs: &[],
+        "orders_view.created_at.day",
+        Aliases {
+            alias: "orders_view__created_at_day",
+            canonical_alias: "orders_view__created_at_day",
         },
     ),
 ];
 
-fn cube_ref(cube_ref: &CubeRef) -> String {
-    let kind = match cube_ref {
-        CubeRef::Name(_) => "Name",
-        CubeRef::Table(_) => "Table",
-    };
-    let path = cube_ref
-        .path()
-        .iter()
-        .map(|cube| cube.to_string())
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!("{kind} {} [{path}]", cube_ref.cube_id())
-}
-
-fn strings(values: &[&str]) -> Vec<String> {
-    values.iter().map(|v| v.to_string()).collect()
-}
-
-fn check_location(symbol: &Rc<MemberSymbol>, expected: &Location, cells: &mut Cells) {
-    let compiled_path = symbol.compiled_path();
-    cells.eq(
-        "cube_id",
-        symbol.cube_id().to_string(),
-        expected.cube_id.to_string(),
-    );
-    cells.eq(
-        "is_joined",
-        symbol.cube_id().is_joined(),
-        expected.is_joined,
-    );
-    cells.eq(
-        "root",
-        symbol.cube_id().root().to_string(),
-        expected.root.to_string(),
-    );
-    cells.eq(
-        "cube_alias",
-        compiled_path.cube().alias(),
-        expected.cube_alias.to_string(),
-    );
-    cells.eq(
-        "path",
-        symbol
-            .path()
-            .iter()
-            .map(|cube| cube.to_string())
-            .collect::<Vec<_>>(),
-        strings(expected.path),
-    );
-    cells.eq("alias", symbol.alias(), expected.alias.to_string());
-    cells.eq(
-        "canonical_alias",
-        symbol.canonical_alias(),
-        expected.canonical_alias.to_string(),
-    );
-    cells.eq(
-        "join_map",
-        symbol.join_map().clone(),
-        expected
-            .join_map
-            .map(|paths| paths.iter().map(|path| strings(path)).collect()),
-    );
-    cells.eq(
-        "owned_by_cube",
-        symbol.owned_by_cube(),
-        expected.owned_by_cube,
-    );
-    cells.eq(
-        "cube_refs",
-        symbol
-            .get_cube_refs()
-            .iter()
-            .map(cube_ref)
-            .collect::<Vec<_>>(),
-        strings(expected.cube_refs),
-    );
-}
-
 #[test]
-fn test_member_location() {
+fn test_aliases() {
     let mut model = Model::base();
-    check_table("member location", LOCATIONS, |member, expected, cells| {
+    check_table("aliases", ALIASES, |member, expected, cells| {
         let symbol = model.member(member);
-        check_location(&symbol, expected, cells);
+        cells.eq("alias", symbol.alias(), expected.alias.to_string());
+        cells.eq(
+            "canonical_alias",
+            symbol.canonical_alias(),
+            expected.canonical_alias.to_string(),
+        );
     });
 }
 
@@ -515,13 +341,7 @@ const ALIAS_OVERRIDES: &[(&str, &str)] = &[
     ("orders_view.count", "view_count"),
 ];
 
-/// An override replaces `alias` only; `canonical_alias` names the member's
-/// column in a pre-aggregation table, which was built asking for none.
-struct Aliases {
-    alias: &'static str,
-    canonical_alias: &'static str,
-}
-
+/// An override replaces `alias` only.
 const OVERRIDDEN_ALIASES: &[(&str, Aliases)] = &[
     (
         "orders.status",
@@ -586,4 +406,216 @@ fn test_alias_overrides() {
             );
         },
     );
+}
+
+/// Whether reading the member needs its cube in the join, and the cube
+/// references its SQL makes. Rows go through what a member's SQL reads.
+struct Ownership {
+    owned_by_cube: bool,
+    /// `get_cube_refs` as `Kind cube_id [path]`.
+    cube_refs: &'static [&'static str],
+}
+
+const OWNERSHIP: &[(&str, Ownership)] = &[
+    (
+        "orders.status",
+        Ownership {
+            owned_by_cube: true,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.status_upper",
+        Ownership {
+            owned_by_cube: true,
+            cube_refs: &["Name orders [orders]"],
+        },
+    ),
+    (
+        "orders.status_calculated",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.status_proxy",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.status_proxy_multi_stage",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.status_proxy_case",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.status_proxy_switch",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.count_proxy_sub_query",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.count",
+        Ownership {
+            owned_by_cube: true,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.total_amount",
+        Ownership {
+            owned_by_cube: true,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.amount_sum_of_dimension",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.amount_per_order",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.total_amount_proxy_filtered",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.count_filtered_by_cube",
+        Ownership {
+            owned_by_cube: true,
+            cube_refs: &["Name orders [orders]"],
+        },
+    ),
+    (
+        "orders.count_drill_filtered_by_cube",
+        Ownership {
+            owned_by_cube: true,
+            cube_refs: &["Name orders [orders]"],
+        },
+    ),
+    (
+        "orders.total_amount_proxy_multi_stage",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders.created_at.day",
+        Ownership {
+            owned_by_cube: true,
+            cube_refs: &[],
+        },
+    ),
+    // Known: a granularity with its own SQL reads the cube, yet ownership
+    // comes from the base dimension alone.
+    (
+        "orders.created_at_proxy.fiscal_month",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &["Name orders [orders]"],
+        },
+    ),
+    (
+        "orders.big_orders",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &["Name orders [orders]"],
+        },
+    ),
+    (
+        "orders.big_orders_proxy",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    // Known: the cube reference's path is the instance alone, while the
+    // member's path starts at the root.
+    (
+        "orders.manager.name_upper",
+        Ownership {
+            owned_by_cube: true,
+            cube_refs: &["Name orders.manager [orders.manager]"],
+        },
+    ),
+    (
+        "orders_view.status",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+    (
+        "orders_view.status_view_calculated",
+        Ownership {
+            owned_by_cube: false,
+            cube_refs: &[],
+        },
+    ),
+];
+
+fn cube_ref(cube_ref: &CubeRef) -> String {
+    let kind = match cube_ref {
+        CubeRef::Name(_) => "Name",
+        CubeRef::Table(_) => "Table",
+    };
+    let path = cube_ref
+        .path()
+        .iter()
+        .map(|cube| cube.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{kind} {} [{path}]", cube_ref.cube_id())
+}
+
+#[test]
+fn test_ownership() {
+    let mut model = Model::base();
+    check_table("ownership", OWNERSHIP, |member, expected, cells| {
+        let symbol = model.member(member);
+        cells.eq(
+            "owned_by_cube",
+            symbol.owned_by_cube(),
+            expected.owned_by_cube,
+        );
+        cells.eq(
+            "cube_refs",
+            symbol
+                .get_cube_refs()
+                .iter()
+                .map(cube_ref)
+                .collect::<Vec<_>>(),
+            strings(expected.cube_refs),
+        );
+    });
 }
