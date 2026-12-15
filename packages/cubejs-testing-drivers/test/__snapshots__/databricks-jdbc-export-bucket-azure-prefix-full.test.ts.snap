@@ -19432,6 +19432,12 @@ Array [
 exports[`Queries with the @cubejs-backend/databricks-jdbc-driver export-bucket-azure-prefix querying custom granularities ECommerce: count by half_year + dimension 1`] = `
 Array [
   Object {
+    "ECommerce.city": "Auburn",
+    "ECommerce.count": "1",
+    "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year": "2020-01-01T00:00:00.000",
+  },
+  Object {
     "ECommerce.city": "Baltimore",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
@@ -19439,7 +19445,7 @@ Array [
   },
   Object {
     "ECommerce.city": "Columbus",
-    "ECommerce.count": "1",
+    "ECommerce.count": "3",
     "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-01-01T00:00:00.000",
   },
@@ -19468,6 +19474,12 @@ Array [
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-01-01T00:00:00.000",
   },
   Object {
+    "ECommerce.city": "Los Angeles",
+    "ECommerce.count": "1",
+    "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year": "2020-01-01T00:00:00.000",
+  },
+  Object {
     "ECommerce.city": "Louisville",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
@@ -19475,7 +19487,13 @@ Array [
   },
   Object {
     "ECommerce.city": "New York City",
-    "ECommerce.count": "2",
+    "ECommerce.count": "4",
+    "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year": "2020-01-01T00:00:00.000",
+  },
+  Object {
+    "ECommerce.city": "Olympia",
+    "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-01-01T00:00:00.000",
   },
@@ -19498,12 +19516,6 @@ Array [
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-07-01T00:00:00.000",
   },
   Object {
-    "ECommerce.city": "Auburn",
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2020-07-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year": "2020-07-01T00:00:00.000",
-  },
-  Object {
     "ECommerce.city": "Bakersfield",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-07-01T00:00:00.000",
@@ -19517,7 +19529,7 @@ Array [
   },
   Object {
     "ECommerce.city": "Columbus",
-    "ECommerce.count": "7",
+    "ECommerce.count": "9",
     "ECommerce.customOrderDateNoPreAgg": "2020-07-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-07-01T00:00:00.000",
   },
@@ -19540,13 +19552,13 @@ Array [
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-07-01T00:00:00.000",
   },
   Object {
-    "ECommerce.city": "Lakewood",
+    "ECommerce.city": "Lafayette",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-07-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-07-01T00:00:00.000",
   },
   Object {
-    "ECommerce.city": "Los Angeles",
+    "ECommerce.city": "Lakewood",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-07-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-07-01T00:00:00.000",
@@ -19565,12 +19577,12 @@ Array [
   },
   Object {
     "ECommerce.city": "New York City",
-    "ECommerce.count": "3",
+    "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-07-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-07-01T00:00:00.000",
   },
   Object {
-    "ECommerce.city": "Olympia",
+    "ECommerce.city": "Oakland",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-07-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-07-01T00:00:00.000",
@@ -19599,43 +19611,20 @@ Array [
     "ECommerce.customOrderDateNoPreAgg": "2020-07-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-07-01T00:00:00.000",
   },
-  Object {
-    "ECommerce.city": "Columbus",
-    "ECommerce.count": "4",
-    "ECommerce.customOrderDateNoPreAgg": "2021-01-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year": "2021-01-01T00:00:00.000",
-  },
-  Object {
-    "ECommerce.city": "Lafayette",
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2021-01-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year": "2021-01-01T00:00:00.000",
-  },
-  Object {
-    "ECommerce.city": "Oakland",
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2021-01-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year": "2021-01-01T00:00:00.000",
-  },
 ]
 `;
 
 exports[`Queries with the @cubejs-backend/databricks-jdbc-driver export-bucket-azure-prefix querying custom granularities ECommerce: count by half_year + no dimension 1`] = `
 Array [
   Object {
-    "ECommerce.count": "11",
+    "ECommerce.count": "18",
     "ECommerce.customOrderDateNoPreAgg": "2020-01-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-01-01T00:00:00.000",
   },
   Object {
-    "ECommerce.count": "27",
+    "ECommerce.count": "26",
     "ECommerce.customOrderDateNoPreAgg": "2020-07-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year": "2020-07-01T00:00:00.000",
-  },
-  Object {
-    "ECommerce.count": "6",
-    "ECommerce.customOrderDateNoPreAgg": "2021-01-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year": "2021-01-01T00:00:00.000",
   },
 ]
 `;
@@ -19655,13 +19644,37 @@ Array [
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2019-10-01T00:00:00.000",
   },
   Object {
+    "ECommerce.city": "Houston",
+    "ECommerce.count": "1",
+    "ECommerce.customOrderDateNoPreAgg": "2019-10-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2019-10-01T00:00:00.000",
+  },
+  Object {
     "ECommerce.city": "Lorain",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2019-10-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2019-10-01T00:00:00.000",
   },
   Object {
+    "ECommerce.city": "New York City",
+    "ECommerce.count": "1",
+    "ECommerce.customOrderDateNoPreAgg": "2019-10-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2019-10-01T00:00:00.000",
+  },
+  Object {
+    "ECommerce.city": "Arlington",
+    "ECommerce.count": "1",
+    "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
+  },
+  Object {
     "ECommerce.city": "Auburn",
+    "ECommerce.count": "1",
+    "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
+  },
+  Object {
+    "ECommerce.city": "Bakersfield",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
@@ -19674,18 +19687,12 @@ Array [
   },
   Object {
     "ECommerce.city": "Columbus",
-    "ECommerce.count": "3",
+    "ECommerce.count": "4",
     "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
   },
   Object {
     "ECommerce.city": "Detroit",
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
-  },
-  Object {
-    "ECommerce.city": "Houston",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
@@ -19703,8 +19710,14 @@ Array [
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
   },
   Object {
+    "ECommerce.city": "Morristown",
+    "ECommerce.count": "1",
+    "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
+  },
+  Object {
     "ECommerce.city": "New York City",
-    "ECommerce.count": "4",
+    "ECommerce.count": "3",
     "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
   },
@@ -19727,16 +19740,10 @@ Array [
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
   },
   Object {
-    "ECommerce.city": "Arlington",
+    "ECommerce.city": "Provo",
     "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
-  },
-  Object {
-    "ECommerce.city": "Bakersfield",
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
+    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
   },
   Object {
     "ECommerce.city": "Bowling",
@@ -19746,7 +19753,7 @@ Array [
   },
   Object {
     "ECommerce.city": "Columbus",
-    "ECommerce.count": "9",
+    "ECommerce.count": "8",
     "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
   },
@@ -19781,12 +19788,6 @@ Array [
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
   },
   Object {
-    "ECommerce.city": "Morristown",
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
-  },
-  Object {
     "ECommerce.city": "New York City",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
@@ -19800,12 +19801,6 @@ Array [
   },
   Object {
     "ECommerce.city": "Philadelphia",
-    "ECommerce.count": "1",
-    "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
-    "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
-  },
-  Object {
-    "ECommerce.city": "Provo",
     "ECommerce.count": "1",
     "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
@@ -19828,17 +19823,17 @@ Array [
 exports[`Queries with the @cubejs-backend/databricks-jdbc-driver export-bucket-azure-prefix querying custom granularities ECommerce: count by half_year_by_1st_april + no dimension 1`] = `
 Array [
   Object {
-    "ECommerce.count": "3",
+    "ECommerce.count": "5",
     "ECommerce.customOrderDateNoPreAgg": "2019-10-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2019-10-01T00:00:00.000",
   },
   Object {
-    "ECommerce.count": "16",
+    "ECommerce.count": "19",
     "ECommerce.customOrderDateNoPreAgg": "2020-04-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-04-01T00:00:00.000",
   },
   Object {
-    "ECommerce.count": "25",
+    "ECommerce.count": "20",
     "ECommerce.customOrderDateNoPreAgg": "2020-10-01T00:00:00.000",
     "ECommerce.customOrderDateNoPreAgg.half_year_by_1st_april": "2020-10-01T00:00:00.000",
   },

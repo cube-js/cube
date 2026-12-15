@@ -134,7 +134,6 @@ export class MssqlQuery extends BaseQuery {
   /**
    * Returns SQL for source expression floored to timestamps aligned with
    * intervals relative to the origin timestamp point.
-   * The formula operates with seconds diffs, so it won't produce human-expected dates aligned with offset date parts.
    */
   public dateBin(interval: string, source: string, origin: string): string {
     // Both source and origin are now DATETIME2 in the query timezone (naive timestamps),
