@@ -189,7 +189,9 @@ declared it. So these references in the parent's code point to the child:
 - A refresh group named alone, such as `nightly_load` in a `refresh_group`, is
   the child's copy of the group, with a watermark of its own. To keep the
   child's pre-aggregations in the parent's group, write `base_events.nightly_load`
-  (see [`refresh_groups`](/reference/data-modeling/cube#refresh_groups)).
+  in each `refresh_group` that names the group: the parent's and the child's, and
+  those of their pre-aggregations (see
+  [`refresh_groups`](/reference/data-modeling/cube#refresh_groups)).
 
 ## Extend a view {#extending-views}
 
