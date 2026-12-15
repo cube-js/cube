@@ -515,9 +515,10 @@ The `measureFilter` operator is used to apply an existing measure's filters to
 the current query.
 
 [`ResultSet.drillDown()`][ref-client-core-resultset-drilldown] adds this filter for
-the measure you drill into, so that the drill-down rows are the ones the measure
-counts: the measure's [`filters`](/reference/data-modeling/measures#filters) apply
-to them. Not supported by pre-aggregations.
+the measure you drill into: the measure's
+[`filters`](/reference/data-modeling/measures#filters) and
+[`drill_filters`](/reference/data-modeling/measures#drill_filters) apply to the
+drill-down rows. Not supported by pre-aggregations.
 
 - Applied to measures.
 

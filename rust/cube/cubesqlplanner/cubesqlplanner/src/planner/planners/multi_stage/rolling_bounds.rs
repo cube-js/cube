@@ -243,7 +243,9 @@ impl RollingWindowBounds {
 
         if is_to_date {
             if let Some(granularity) = &rolling_window.granularity {
-                Ok(Some(granularity.clone()))
+                Ok(Some(GranularityHelper::canonical_granularity_name(
+                    granularity,
+                )))
             } else {
                 Err(CubeError::user(format!(
                     "Granularity required for to_date rolling window"

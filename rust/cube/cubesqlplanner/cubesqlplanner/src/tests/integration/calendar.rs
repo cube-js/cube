@@ -837,3 +837,30 @@ async fn test_view_time_dimension_spelled_in_another_case_keeps_alias() {
         "the calendar's week SQL must be used:\n{sql}"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_windows_in_two_spellings_in_one_query() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders.count_week_to_date
+          - calendar_orders.count_week_to_date_spelled_capitalized
+        time_dimensions:
+          - dimension: custom_calendar.date_val
+            granularity: day
+            dateRange:
+              - "2024-02-08"
+              - "2024-02-18"
+        order:
+          - id: custom_calendar.date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        for row in table_rows(&result) {
+            assert_eq!(row[1], row[2], "both windows must agree:\n{result}");
+        }
+    }
+}
