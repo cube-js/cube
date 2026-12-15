@@ -1,0 +1,12 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/multi_stage/measure_kinds.rs
+expression: result
+---
+single_pk__status | single_pk__category | single_pk__window_max
+------------------+---------------------+----------------------
+cancelled         | electronics         | 200.00               
+completed         | books               | 350.00               
+completed         | clothing            | 350.00               
+completed         | electronics         | 350.00               
+pending           | books               | 90.00                
+pending           | clothing            | 90.00
