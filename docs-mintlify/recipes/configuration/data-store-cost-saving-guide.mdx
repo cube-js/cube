@@ -191,9 +191,13 @@ update window. To find the time range to split into partitions, it also runs `MI
 and `MAX` over the time dimension on your data source, which can scan the whole
 column of a large table. To avoid that scan, set [`build_range_start` and
 `build_range_end`][ref-build-range] to queries that don't read the table, such as
-`SELECT CURRENT_DATE - INTERVAL '3 year'` and `SELECT NOW()`. Cube doesn't build
-partitions outside that range, and returns no data there unless the rollup sets
-[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range).
+`SELECT CURRENT_DATE - INTERVAL '3 year'` and `SELECT CURRENT_DATE + INTERVAL '1 day'`.
+Cube doesn't build partitions outside that range, and returns no data there unless
+the rollup sets
+[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range),
+which runs those queries on your data source. With that option, end the range
+after the periods your queries use, such as the end of this month for `this
+month`, or those queries run on your data source too.
 
 In Cube, you can see each partition, when it was built, and its size on the
 [Pre-Aggregations][ref-pre-aggs-page] page:

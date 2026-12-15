@@ -1663,6 +1663,21 @@ describe('QueryOrchestrator', () => {
         .toEqual(['2021-05-25T00:00:00.000Z']);
     });
 
+    test('a query that fell back finds its cached result when it is too slow to renew', async () => {
+      const body = {
+        ...query({
+          matchedTimeDimensionDateRange: ['2021-05-25T00:00:00.000', '2021-06-07T23:59:59.999'],
+          requestId: 'slow fallback',
+        }),
+        cacheMode: 'stale-if-slow' as const,
+      };
+      expect(await queryOrchestrator.resultFromCacheIfExists(body)).toBeNull();
+      await queryOrchestrator.fetchQuery(body);
+
+      const cached = await queryOrchestrator.resultFromCacheIfExists(body);
+      expect(cached?.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+    });
+
     test('a query reaching before the start of the build range runs on the data source', async () => {
       const result = await queryOrchestrator.fetchQuery(query({
         matchedTimeDimensionDateRange: ['2021-04-25T00:00:00.000', '2021-05-07T23:59:59.999'],

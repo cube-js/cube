@@ -11,7 +11,9 @@ import {
 } from '@cubejs-backend/base-driver';
 import type { QueryDef } from '@cubejs-backend/base-driver';
 
-import { QueryCache, Query, QueryBody, TempTable, QueryWithParams, CacheKey, QueryCacheOptions } from './QueryCache';
+import {
+  QueryCache, Query, QueryBody, TempTable, QueryWithParams, CacheKey, QueryCacheOptions, SourceFallbackQuery,
+} from './QueryCache';
 import {
   PreAggregations,
   PreAggregationDescription,
@@ -349,19 +351,7 @@ export class QueryOrchestrator {
       return { ...loaded, queryBody, sourceFallback: false };
     }
 
-    const { sql: [query, values], ...sourceFallbackQuery } = queryBody.sourceFallbackQuery;
-    const sourceQueryBody: QueryBody = {
-      ...queryBody,
-      query,
-      values,
-      external: sourceFallbackQuery.external,
-      preAggregations: sourceFallbackQuery.preAggregations,
-      cacheKeyQueries: sourceFallbackQuery.cacheKeyQueries,
-      watermarks: sourceFallbackQuery.watermarks,
-      watermarkScope: sourceFallbackQuery.watermarkScope,
-      lambdaQueries: undefined,
-      sourceFallbackQuery: undefined,
-    };
+    const sourceQueryBody = QueryOrchestrator.sourceFallbackBody(queryBody, queryBody.sourceFallbackQuery);
     this.logger('Pre-aggregation falls back to source', {
       requestId: queryBody.requestId,
       preAggregationIds: (queryBody.preAggregations || [])
@@ -372,6 +362,25 @@ export class QueryOrchestrator {
       ...await this.preAggregations.loadAllPreAggregationsIfNeeded(sourceQueryBody),
       queryBody: sourceQueryBody,
       sourceFallback: true,
+    };
+  }
+
+  /**
+   * The query as it runs on the data source in place of the rollup that it reads outside its build range
+   */
+  protected static sourceFallbackBody(queryBody: QueryBody, fallback: SourceFallbackQuery): QueryBody {
+    const { sql: [query, values], ...sourceFallbackQuery } = fallback;
+    return {
+      ...queryBody,
+      query,
+      values,
+      external: sourceFallbackQuery.external,
+      preAggregations: sourceFallbackQuery.preAggregations,
+      cacheKeyQueries: sourceFallbackQuery.cacheKeyQueries,
+      watermarks: sourceFallbackQuery.watermarks,
+      watermarkScope: sourceFallbackQuery.watermarkScope,
+      lambdaQueries: undefined,
+      sourceFallbackQuery: undefined,
     };
   }
 
@@ -427,8 +436,15 @@ export class QueryOrchestrator {
     }
   }
 
-  public resultFromCacheIfExists(queryBody: QueryBody) {
-    return this.queryCache.resultFromCacheIfExists(queryBody);
+  public async resultFromCacheIfExists(queryBody: QueryBody) {
+    const result = await this.queryCache.resultFromCacheIfExists(queryBody);
+    if (result || !queryBody.sourceFallbackQuery) {
+      return result;
+    }
+    // The last run may have fallen back to the data source, which caches under the source query
+    return this.queryCache.resultFromCacheIfExists(
+      QueryOrchestrator.sourceFallbackBody(queryBody, queryBody.sourceFallbackQuery)
+    );
   }
 
   public async testConnections(): Promise<void> {
