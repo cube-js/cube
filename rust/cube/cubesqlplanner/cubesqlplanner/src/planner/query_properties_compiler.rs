@@ -270,11 +270,9 @@ impl QueryPropertiesCompiler {
                 } else {
                     None
                 };
-                // Honor an explicit `memberToAlias` override for the granularized
-                // member. The SQL API (cubesql) keys it `{member}.{granularity}`
-                // (dotted) and references the CubeScan column by that alias; the
-                // default `{base alias}_{granularity}` would otherwise mismatch.
-                // A predefined name in another case keeps its spelling in the alias.
+                // An explicit `memberToAlias` entry wins: the SQL API reads the CubeScan
+                // column by it. Otherwise a predefined name in another case keeps its
+                // spelling in the alias.
                 let alias_override = d.granularity.as_ref().and_then(|requested| {
                     evaluator_compiler
                         .alias_for_member(&format!("{}.{}", base_symbol.full_name(), requested))

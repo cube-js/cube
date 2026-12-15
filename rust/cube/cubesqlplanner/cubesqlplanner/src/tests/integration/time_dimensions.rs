@@ -452,3 +452,21 @@ async fn test_predefined_granularity_spelled_in_another_case() {
         assert_same_rows_as_lowercase(&ctx, &query, "integration_basic_tables.sql", spelled).await;
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_predefined_granularity_in_two_spellings_keeps_both_columns() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - orders.count
+        time_dimensions:
+          - dimension: orders.created_at
+            granularity: Week
+          - dimension: orders.created_at
+            granularity: week
+    "};
+    let sql = ctx.build_sql(query).unwrap();
+    for alias in ["created_at_Week\"", "created_at_week\""] {
+        assert!(sql.contains(alias), "{alias} not in:\n{sql}");
+    }
+}

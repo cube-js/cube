@@ -525,7 +525,7 @@ The `measureFilter` operator is used to apply an existing measure's filters to
 the current query.
 
 This usually happens when you call
-[`ResultSet.drilldown()`][ref-client-core-resultset-drilldown], which will
+[`ResultSet.drillDown()`][ref-client-core-resultset-drilldown], which will
 return a query for the drill members. If the original query has a filter on a
 measure, that filter will be added as otherwise the drilldown query will lose
 that context. Not supported by pre-aggregations.
@@ -635,7 +635,7 @@ or the other.
 
 Since grouping and filtering by a time dimension is quite a common case, Cube
 provides a convenient shortcut to pass a dimension and a filter as a
-`timeDimension` property.
+`timeDimensions` property.
 
 - `dimension`: Time dimension name.
 - `dateRange`: An array of dates with the following format `YYYY-MM-DD` or in

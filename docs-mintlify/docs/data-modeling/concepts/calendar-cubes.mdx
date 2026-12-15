@@ -347,8 +347,7 @@ to the data source.
 
 A granularity defined with `sql` must be named after a default granularity:
 `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`. Write the
-name in lowercase: a name such as `Week` compiles, but Cube never applies it (see
-[Limitations](#limitations)).
+name in lowercase (see [Limitations](#limitations)).
 The `sql` parameter changes what an existing unit of time means; it can't introduce a
 new one. A granularity under a name of your own, such as `fiscal_week`, doesn't
 compile:
