@@ -111,9 +111,11 @@ every region granted by every matching policy:
   [Masking across multiple policies](#masking-across-multiple-policies), and
   for measures,
   [Conditional masking on measures](#conditional-masking-on-measures).
-- **Access is denied** (an empty result) when a queried member is granted by
-  no matching policy. A query can also return no rows when its members' row
-  filters don't overlap (see [Diagram and behavior](#diagram-and-behavior)).
+- **Access is denied** when a queried member is granted by no matching policy.
+  Cube hides such a member from the data model the user sees, so a query that
+  selects it fails with an error. In [development mode][ref-dev-mode], the query returns an empty
+  result instead. A query can also return no rows when its members' row filters
+  don't overlap (see [Diagram and behavior](#diagram-and-behavior)).
 
 #### Diagram and behavior
 
@@ -216,7 +218,7 @@ filtered by the row-level security rules of both views.
 
 With data masking, you can return masked values for restricted members instead
 of denying access entirely. Users who don't have full access to a member see a
-transformed value (e.g., `***`, `-1`, `NULL`) instead of getting an empty result.
+transformed value, such as `***`, `-1` or `NULL`.
 
 To use data masking, define a [`mask` parameter][ref-ref-mask-dim] on dimensions
 or measures, and add `member_masking` to your access policy alongside `member_level`.
@@ -753,12 +755,13 @@ view(`country_data_view`, {
 
 ## Custom mapping
 
-On the Cube cloud platform, Cube takes groups from `cubeCloud.groups` in the security context.
+On the Cube cloud platform, Cube takes groups from `cubeCloud.groups` in the security context when the [authentication integration][ref-auth-integration] is on.
 Cube users get them when they sign in, and a JWT you sign can carry them (see [this recipe][ref-recipe-cubecloud-claims]).
+With the integration off, requests have no groups. Turn it on, or map groups as in Cube Core.
 
 In Cube Core, requests have no groups until you map the security context to groups with [`context_to_groups`][ref-context-to-groups].
 The example below reads them from the `cubeCloud.groups` claim of your JWT, so the same tokens work in Cube Core and on the Cube cloud platform.
-On the Cube cloud platform, `context_to_groups` replaces the `cubeCloud.groups` mapping. Return `securityContext.cubeCloud.groups` from it, as the example does, to keep Cube users' groups.
+With the integration on, `context_to_groups` replaces the `cubeCloud.groups` mapping. Return `securityContext.cubeCloud.groups` from it, as the example does, to keep Cube users' groups.
 
 <CodeGroup>
 
@@ -836,3 +839,5 @@ cube(`orders`, {
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-context-to-groups]: /reference/configuration/config#context_to_groups
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
+[ref-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
