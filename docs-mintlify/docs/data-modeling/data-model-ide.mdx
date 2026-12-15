@@ -55,7 +55,7 @@ Use the arrow on the right of the panel to collapse or expand it.
 
 {/* TODO: screenshot — IDE in development mode with the bottom panel open on the Compile errors tab, showing an error and the copy button */}
 
-## Query, sync and check the model from the header {#ide-header}
+## Query and sync the model from the header {#ide-header}
 
 The IDE header has the tools that use the data model you're working on:
 
@@ -67,10 +67,6 @@ The IDE header has the tools that use the data model you're working on:
   (**Import** and **Export**). dbt, Snowflake semantic views and Ossie **Import** work
   only in development mode. Snowflake semantic views appear only when the deployment has
   a Snowflake data source.
-- **Workbooks** lists the deployment's workbooks you opened recently, with **Create
-  workbook** and, if there are more, **Browse all workbooks**. Use it to check your
-  changes in a report. The menu appears once you have opened a workbook of the
-  deployment.
 - **Reconcile agent configs (N)** appears when the data model has agent configs that
   haven't been imported yet. Click it to import them on the **Agents** page. See
   [Reconciliation][ref-reconcile].
@@ -81,7 +77,7 @@ To query as a given end user, apply a [security context][ref-security-context] w
 padlock in the top bar, the bar with the branch picker. Explore and the agent then run
 their queries under it.
 
-{/* TODO: screenshot — IDE header with the Integrations menu open, the Workbooks menu, the Explore button, the chat button, and the padlock in the top bar */}
+{/* TODO: screenshot — IDE header with the Integrations menu open, the Explore button, the chat button, and the padlock in the top bar */}
 
 ## Review the agent's edits
 
