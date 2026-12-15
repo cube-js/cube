@@ -109,15 +109,14 @@ describe('Refresh groups', () => {
     const compilers = prepareYamlCompiler(`cubes:${order === 'parent first' ? parent + child : child + parent}`);
     await compilers.compiler.compile();
 
-    const describe = (cube: string) => compilers.createQuery(PostgresQuery, {
+    const groupIdsOf = (cube: string) => compilers.createQuery(PostgresQuery, {
       measures: [`${cube}.count`],
       timeDimensions: [{ dimension: `${cube}.created_at`, granularity: 'day' }],
       timezone: 'UTC',
-    }).preAggregations!.preAggregationsDescription()[0];
+    }).preAggregations!.preAggregationsDescription()[0].refreshGroups.map(({ id }: { id: string }) => id);
 
-    expect(describe('orders').refreshGroups.map(({ id }: { id: string }) => id)).toEqual(['orders.etl']);
-    // A group named alone is one of the cube being compiled: the extending cube's own copy
-    expect(describe('orders_eu').refreshGroups.map(({ id }: { id: string }) => id)).toEqual([extendedGroup]);
+    expect(groupIdsOf('orders')).toEqual(['orders.etl']);
+    expect(groupIdsOf('orders_eu')).toEqual([extendedGroup]);
   });
 
   it('rejects a streaming pre-aggregation', async () => {
