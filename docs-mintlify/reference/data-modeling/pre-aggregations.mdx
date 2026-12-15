@@ -1417,7 +1417,9 @@ pre-aggregation holds. By default, the range runs from the earliest to the
 latest value of the [`time_dimension`][self-timedimension]. They have no effect
 without [`partition_granularity`][self-partitiongranularity].
 
-Cube returns no data outside the build range. To serve rows newer than `build_range_end`, use a
+Partitions are whole periods of `partition_granularity`, so the first one starts
+at the start of the period that holds `build_range_start`. Cube returns no data
+before that or after `build_range_end`. To serve rows newer than `build_range_end`, use a
 [`rollup_lambda`][self-rolluplambda]. To query the data source instead, set
 [`fallback_to_source_outside_build_range`][self-fallback].
 
@@ -1500,7 +1502,8 @@ partitions allow:
 ### `fallback_to_source_outside_build_range`
 
 Whether a query that would read this `rollup` runs on the data source instead
-when its date range isn't fully within the [build range][self-buildrange]. Use it when a
+when its date range starts before the first partition or ends after
+`build_range_end` (see [build range][self-buildrange]). Use it when a
 correct answer for any date range matters more than latency, for example when a
 dashboard compares this quarter with the same quarter two years ago, before the
 build range starts. Defaults to `false`.
@@ -1526,11 +1529,7 @@ query a date range.
 The pre-aggregation needs a
 [`partition_granularity`][self-partitiongranularity]. The option has no effect
 when the rollup serves a query through a [`rollup_join`](#rollup_join) or a
-[`rollup_lambda`][self-rolluplambda]. In a `rollup_lambda`,
-[`union_with_source_data`](#union_with_source_data) reads the rows after the last
-rollup's build range from the data source. To serve older rows too, leave
-`build_range_start` unset on the lambda's first rollup, so that its build range
-starts at the earliest data.
+[`rollup_lambda`][ref-caching-lambda-preaggs].
 
 <CodeGroup>
 
@@ -1577,9 +1576,9 @@ cube(`orders`, {
 
 </CodeGroup>
 
-In this example, queries over the last 90 days, up to the end of this month,
-read the pre-aggregation, and a query that reaches further back runs on the data
-source.
+In this example, queries from the start of the month that holds the date 91 days
+ago up to the end of this month read the pre-aggregation, and a query that
+reaches further back runs on the data source.
 
 Set both `build_range_start` and `build_range_end` when you use this option.
 Without `build_range_end`, the build range ends at the latest value of the time
