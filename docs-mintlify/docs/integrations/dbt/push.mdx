@@ -35,19 +35,18 @@ that fails validation never lands. How far validation goes depends on the
 />
 
 Once the pull request merges, the next [dbt pull](/docs/integrations/dbt) brings
-the model back into Cube as a generated cube, if the pull's **Model selector**
-and **Only pull marts** options include it. Push leaves your original cube in
-place. Once the generated cube arrives, move the original's measures to a cube
-that
-[`extends`](/docs/integrations/dbt/generated-cubes#build-on-top-of-the-generated-cubes)
-the generated one, and delete the original.
+the model back into Cube as a generated cube, and you [switch your cube to
+it](#switch-to-the-dbt-model-after-the-merge).
 
 ## Prerequisites
 
-- The **Manage deployments (account-wide)** permission, which the Admin and
-  Developer roles have. Without it, the push dialog says you can't push to dbt
-  here (see
+- To push from the IDE, the **Manage deployments (account-wide)** permission,
+  which the Admin and Developer roles have. Without it, you see that you can't
+  push to dbt here (see
   [Troubleshooting](/docs/integrations/dbt#the-dialog-says-you-cant-pull-from-dbt-or-push-to-dbt-here)).
+- To [ask the agent to push](#ask-the-agent-to-push), permission to
+  [edit the data model](/admin/users-and-permissions/custom-roles), including
+  on dev branches only.
 - A [connected dbt repository](/docs/integrations/dbt#connect-your-dbt-repository)
   whose credential can write to it. Pulls need only read access, so you may have
   to update it:
@@ -60,6 +59,9 @@ the generated one, and delete the original.
   host, Cube pushes the branch, and you open the pull request from it.
 
 ## Turn on push
+
+Turn on push in the deployment's dbt settings, and choose how Cube validates and
+delivers each model.
 
 <Steps>
 
@@ -99,6 +101,9 @@ Then click **Save dbt settings**.
 
 ## Push a cube
 
+Push a cube from the IDE when you want to see and edit the generated files
+before they reach your repository.
+
 <Steps>
 
 <Step title="Open the push dialog">
@@ -123,7 +128,7 @@ lowercase `snake_case`; the files are named after it. Click **Generate preview**
 
 The preview shows the `.sql` and `.yml` files that Cube will push, and any
 conversion warnings. You can edit both files; what you see is what Cube pushes.
-If the cube can't be converted, the preview shows why (see [What you can
+If the cube can't be converted, you see why in the preview (see [What you can
 push](#what-you-can-push)).
 
 For a pull request, you can change its **Pull request title** and add a **Pull
@@ -140,12 +145,57 @@ Cube clones the repository, adds the files, runs `dbt deps` and the validation
 level's check. If the check fails, the push stops with dbt's output, and nothing
 reaches your repository. Otherwise, Cube pushes the branch or commit, and opens
 the pull request where it can (see [Prerequisites](#prerequisites)); elsewhere,
-open it from the pushed branch in your Git host. When the push finishes or fails,
-you get a **Model sync** notification in your [inbox](/docs/inbox).
+open it from the pushed branch in your Git host.
+
+When the push finishes or fails, you get a **dbt push finished** or **dbt push
+failed** notification in your [inbox](/docs/inbox), under **Model syncs**.
 
 </Step>
 
 </Steps>
+
+## Ask the agent to push
+
+In [Analytics Chat](/docs/explore-analyze/analytics-chat), ask the agent to
+"push the `orders` cube to dbt as `orders`". Nothing reaches your repository
+until you confirm.
+
+The agent drafts the model from the cube, following the layout and naming of the
+models next to it, then validates it with dbt and fixes what dbt reports. Once
+the model passes, it shows you the files and the result, and asks you to
+confirm. Then it opens a pull request or commits, as set in **How changes
+land**, and replies with the branch and the link to the pull request.
+
+Unlike the push dialog, the agent can also change a model that's already in your
+dbt repository: ask it to "add a `status` column to the `orders` dbt model".
+
+The agent needs push [turned on](#turn-on-push). Without the **Access SQL
+Runner** permission, it validates with `dbt parse`, which doesn't connect to
+your warehouse.
+
+{/* TODO: screenshot — Analytics Chat after "push the orders cube to dbt as orders", with the generated files, the dbt validation result and the agent asking to confirm */}
+
+## Switch to the dbt model after the merge
+
+After the merge, point your original cube at the generated one: replace its
+`sql:` and dimensions with `extends: dbt_<model>`. Keep its name and measures, so
+the queries, views and dashboards that use it keep working.
+
+```yaml
+cubes:
+  - name: orders
+    extends: dbt_orders
+
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
+```
+
+`dbt_` is the pull's default **Name prefix**. The next pull brings in the model
+only if the pull's **Model selector** and **Only pull marts** options include
+it. See [Build on top of the generated
+cubes](/docs/integrations/dbt/generated-cubes#build-on-top-of-the-generated-cubes).
 
 ## What you can push
 
@@ -167,10 +217,13 @@ Each push adds two files to the models path:
 - **`<model>.yml`:** the model's properties: the cube's and dimensions'
   descriptions, `unique` and `not_null` tests on the primary key, `relationships`
   tests from the cube's joins to cubes that came from dbt, and the cube's measures
-  under `meta.cube.measures` for reference. A pull ignores them.
+  under `meta.cube.measures` for reference. A dbt pull doesn't turn
+  `meta.cube.measures` into measures (see [Switch to the dbt model after the
+  merge](#switch-to-the-dbt-model-after-the-merge)).
 
 ## Limitations
 
-- Push only creates files and never force-pushes. If a file with the model's name already exists in the
-  dbt repository, the push fails. To change a model you pushed, edit it in dbt,
-  or push it under a new name.
+- The push dialog only creates files, and never force-pushes. If a file with the
+  model's name already exists in the dbt repository, the push fails. To change a
+  model you pushed, [ask the agent](#ask-the-agent-to-push), edit it in dbt, or
+  push it under a new name.
