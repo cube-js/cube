@@ -12,7 +12,10 @@ Controls are widgets that let dashboard viewers change what's shown without leav
 
 In the [dashboard builder][ref-workbooks], add a control from the **Controls** menu in the toolbar.
 
-{/* TODO: screenshot — the dashboard builder toolbar with the Controls menu open on Filter, Time granularity, Field switcher, Parent and Dynamic controls */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/389f8b22-1a47-43f3-b55d-60c75d7e17e3/-/format/auto/-/quality/smart/controls-menu-light.png" alt="Dashboard builder toolbar with the Controls menu open on Filter, Time granularity, Field switcher, Parent and Dynamic controls" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2b919367-abaf-4cb9-a023-92d6d2c35793/-/format/auto/-/quality/smart/controls-menu-dark.png" alt="Dashboard builder toolbar with the Controls menu open on Filter, Time granularity, Field switcher, Parent and Dynamic controls" />
+</Frame>
 
 A [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget goes one step further: instead of placing a control yourself, you let viewers add their own filters, time granularity switchers and field switchers on the published dashboard. Viewers can also save the values they pick as presets of [parent controls of their own](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls).
 
@@ -178,7 +181,10 @@ Every control offers at most one of two actions in the control itself, beside it
 | **Clear** (✕) | The control has a value. A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) never shows it, and neither does a [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters). | Stops applying the control: a cleared filter leaves its charts unfiltered, and a cleared time granularity switcher hands each chart back to the granularity it was built with. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) mid-session only deselects it: the parent stops driving, and each child keeps the value it is showing rather than reverting. |
 | **Reset to default** (↩) | The control has been changed, it has a value published in the last dashboard version, and the two differ. On a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#changing-a-value-the-data-picked), ↩ shows whenever the viewer has changed or cleared the filter. | Puts the control back on that published value, or, on a filter whose default is resolved from the data, on the value the data resolves to. |
 
-{/* TODO: screenshot — a filter with a changed value showing the ↩ Reset to default action, and its open dropdown with the Reset and Clear links */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/09118e61-113a-4083-9f41-76eca4e3d372/-/format/auto/-/quality/smart/reset-and-clear-light.png" alt="Status filter changed to completed, shipped with the Reset to default action, and its open dropdown with the Reset and Clear links" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/466fb105-4245-466a-ac92-b1230bd10452/-/format/auto/-/quality/smart/reset-and-clear-dark.png" alt="Status filter changed to completed, shipped with the Reset to default action, and its open dropdown with the Reset and Clear links" />
+</Frame>
 
 <Note>
 This is the control's *own* published value, which is not always what a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) means by its **Reset to default** [child mapping](/docs/explore-analyze/dashboards/widgets/parent-controls#children): despite the shared label, that one returns the child to the value it opens on *for that viewer*. A filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#changing-a-value-the-data-picked) has no published value: there, ↩ and the parent's mapping both return it to the value the data resolves to.
