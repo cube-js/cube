@@ -256,6 +256,7 @@ views:
       - join_path: calendar_orders
         includes:
           - count
+          - count_week_to_date
           - count_month_to_date
       - join_path: calendar_orders.custom_calendar
         prefix: true
