@@ -455,8 +455,8 @@ fn trailing_query(granularity: &str) -> String {
     )
 }
 
-/// A rolling window by the calendar's `sql` week walks a series read off the
-/// calendar table, so no rollup may serve it, even one storing that week.
+/// No rollup serves a rolling window by a `sql` granularity, even one storing it,
+/// so its series read off the calendar never sits beside a rollup scan.
 #[tokio::test(flavor = "multi_thread")]
 async fn calendar_sql_granularity_rolling_window_falls_back_to_source() {
     if let Some((rollup, source)) = fallback_vs_source(

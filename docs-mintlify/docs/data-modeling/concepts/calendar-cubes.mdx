@@ -333,13 +333,18 @@ GROUP BY 1
 
 An override applies only to the dimension and the granularity it is defined on. It
 doesn't need `calendar: true`: a granularity with `sql` works on a time dimension of
-any cube. Here, `day` isn't overridden, so `fiscal_calendar.date` with the `day` granularity
+any cube. Only rolling-window measures need it on a calendar cube (see
+[Limitations](#limitations)). Here, `day` isn't overridden, so `fiscal_calendar.date` with the `day` granularity
 still uses `DATE_TRUNC`. The [custom calendar recipe][ref-recipe-custom-calendar]
 models a 4-5-4 retail calendar in full.
 
 **A [pre-aggregation][ref-pre-aggregations] serves an overridden granularity only if
 it declares that granularity.** A rollup with `granularity: month` is built from
-`fiscal_month_start` and serves monthly queries. Cube never derives an overridden
+`fiscal_month_start` and serves monthly queries. Keep [rolling-window
+measures][ref-matching-rolling-window] out of it: no rollup serves them by an
+overridden granularity, so the refresh worker never builds an overridden-granularity
+rollup that holds one.
+Cube never derives an overridden
 granularity from a finer one, so monthly queries don't match a `day` rollup and go
 to the data source.
 
@@ -490,6 +495,10 @@ measures][ref-matching-time-shift].
 - Granularities defined with `sql`, such as the fiscal `month` above, don't carry
   over to a [shared view dimension][ref-view-shared]: a query that groups it by
   `month` gets Gregorian months, with no error.
+- On a cube without `calendar: true`, a rolling-window measure grouped by a
+  granularity defined with `sql` steps by the interval that granularity is named
+  after, not by the periods its `sql` defines. Define such granularities on a
+  calendar cube.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
@@ -501,6 +510,7 @@ measures][ref-matching-time-shift].
 [ref-recipe-custom-calendar]: /recipes/data-modeling/custom-calendar
 [ref-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-matching-time-shift]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-shift-measures
+[ref-matching-rolling-window]: /docs/pre-aggregations/matching-pre-aggregations#matching-rolling-window-measures
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
 [ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-join-alias-views]: /reference/data-modeling/joins#using-join-aliases-in-views
