@@ -252,7 +252,13 @@ export class PreAggregations {
 
       return descriptions.map(desc => {
         if (unbounded && desc.matchedTimeDimensionDateRange) {
-          return { ...desc, usageMapping: usageInfo.usages, matchedTimeDimensionDateRange: undefined };
+          return {
+            ...desc,
+            usageMapping: usageInfo.usages,
+            matchedTimeDimensionDateRange: undefined,
+            // A usage reads dates before or after the query's date range
+            dateRangeUnresolved: desc.fallbackToSourceOutsideBuildRange || undefined,
+          };
         }
         return {
           ...desc,
@@ -283,6 +289,8 @@ export class PreAggregations {
           matchedTimeDimensionDateRange: knownRange && range
             ? PreAggregations.mergeUsageDateRanges({ known: { dateRange: knownRange }, desc: { dateRange: range } })
             : undefined,
+          dateRangeUnresolved: known.dateRangeUnresolved || desc.dateRangeUnresolved ||
+            (known.fallbackToSourceOutsideBuildRange && Boolean(knownRange) !== Boolean(range)) || undefined,
         });
       }
     }
@@ -310,13 +318,24 @@ export class PreAggregations {
   }
 
   private preAggregationDescriptionsFor(foundPreAggregation: PreAggregationForQuery): FullPreAggregationDescription[] {
-    let preAggregations: PreAggregationForQuery[] = [foundPreAggregation];
-    if (foundPreAggregation.preAggregation.type === 'rollupJoin') {
-      preAggregations = foundPreAggregation.preAggregationsToJoin || [];
-    } else if (foundPreAggregation.preAggregation.type === 'rollupLambda') {
-      preAggregations = foundPreAggregation.referencedPreAggregations || [];
+    const { type } = foundPreAggregation.preAggregation;
+    if (type !== 'rollupJoin' && type !== 'rollupLambda') {
+      return this.descriptionsOfRollups([foundPreAggregation]);
     }
 
+    const descriptions = this.descriptionsOfRollups(
+      (type === 'rollupJoin' ? foundPreAggregation.preAggregationsToJoin : foundPreAggregation.referencedPreAggregations) || []
+    );
+    // Only a rollup that serves the query on its own falls back to the data source: a rollup join
+    // may read other data sources, and a rollup lambda reads the data source past its last rollup.
+    return descriptions.map(desc => (
+      desc.fallbackToSourceOutsideBuildRange
+        ? { ...desc, fallbackToSourceOutsideBuildRange: undefined, dateRangeUnresolved: undefined }
+        : desc
+    ));
+  }
+
+  private descriptionsOfRollups(preAggregations: PreAggregationForQuery[]): FullPreAggregationDescription[] {
     return preAggregations.map(preAggregation => {
       if (this.canPartitionsBeUsed(preAggregation)) {
         const { dimension, partitionDimension } = this.partitionDimension(preAggregation);
@@ -475,6 +494,23 @@ export class PreAggregations {
       undefined;
   }
 
+  /**
+   * Whether the query limits the rollup's time dimension by dates that `matchedTimeDimensionDateRangeFor()`
+   * gives no range for: with a cumulative measure, or a filter other than a top-level `inDateRange`.
+   * Such a query can read dates outside the build range of the rollup.
+   */
+  protected limitsTimeDimension(foundPreAggregation: PreAggregationForDescription): boolean {
+    const dateFilters = (filters: unknown[]): boolean => filters.some(filter => (
+      filter instanceof BaseGroupFilter
+        ? dateFilters((filter as unknown as { values: unknown[] }).values || [])
+        : filter instanceof BaseFilter && filter.isDateOperator() &&
+          this.isTimeDimensionReference(foundPreAggregation, filter.dimension)
+    ));
+    return this.query.timeDimensions.some(
+      td => td.dateRange && this.isTimeDimensionReference(foundPreAggregation, td.dimension)
+    ) || dateFilters(this.query.filters || []);
+  }
+
   // TODO support all date operators
   public dateRangeFiltersFor(foundPreAggregation: PreAggregationForDescription): BaseFilter[] {
     return (this.query.filters || []).filter((filter): filter is BaseFilter => filter.isDateOperator() &&
@@ -572,6 +608,7 @@ export class PreAggregations {
       uniqueKeyColumns = preAggregation.uniqueKeyColumns || null;
     }
     const rollup = preAggregation.type === 'originalSql' ? undefined : preAggregation;
+    const matchedTimeDimensionDateRange = this.matchedTimeDimensionDateRangeFor(foundPreAggregation);
 
     const aggregationsColumns = this.aggregationsColumns(preAggregation, queryForSqlEvaluation);
 
@@ -605,7 +642,9 @@ export class PreAggregations {
       preAggregationStartEndQueries:
         (preAggregation.partitionGranularity || references.timeDimensions[0]?.granularity) &&
         this.refreshRangeQuery(cube).preAggregationStartEndQueries(cube, preAggregation),
-      matchedTimeDimensionDateRange: this.matchedTimeDimensionDateRangeFor(foundPreAggregation),
+      matchedTimeDimensionDateRange,
+      dateRangeUnresolved: rollup?.fallbackToSourceOutsideBuildRange && !matchedTimeDimensionDateRange &&
+        this.limitsTimeDimension(foundPreAggregation) || undefined,
       indexesSql: Object.keys(preAggregation.indexes || {})
         .map(
           index => {

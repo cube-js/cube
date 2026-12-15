@@ -1594,9 +1594,10 @@ describe('QueryOrchestrator', () => {
 
   describe('fallback to source outside build range', () => {
     // The build range is [2021-05-01, 2021-06-01], see MockDriver
-    const query = ({ fallback = true, matchedTimeDimensionDateRange, requestId }: {
+    const query = ({ fallback = true, matchedTimeDimensionDateRange, dateRangeUnresolved, requestId }: {
       fallback?: boolean,
       matchedTimeDimensionDateRange?: QueryDateRange,
+      dateRangeUnresolved?: boolean,
       requestId: string,
     }): TestQueryBody => ({
       query: 'SELECT * FROM stb_pre_aggregations.orders_fallback',
@@ -1619,6 +1620,7 @@ describe('QueryOrchestrator', () => {
           ['SELECT MAX(timestamp) FROM orders', []],
         ],
         matchedTimeDimensionDateRange,
+        dateRangeUnresolved,
         partitionGranularity: 'day',
         timestampPrecision: 3,
         timezone: 'UTC',
@@ -1665,6 +1667,15 @@ describe('QueryOrchestrator', () => {
       expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
     });
 
+    test('a query whose dates the compiler couldn\'t resolve to a range runs on the data source', async () => {
+      const result = await queryOrchestrator.fetchQuery(query({
+        dateRangeUnresolved: true,
+        requestId: 'unresolved date range',
+      }));
+      expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+      expect(builtFallbackPartitions()).toEqual([]);
+    });
+
     test('a query without a date range reads the pre-aggregation', async () => {
       const result = await queryOrchestrator.fetchQuery(query({ requestId: 'no date range' }));
       expect(result.data[0]).toMatch(/orders_fallback/);
@@ -1705,6 +1716,18 @@ describe('QueryOrchestrator', () => {
         requestId: 'a partition not built',
       }));
       expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+    });
+
+    test('with an external refresh, a query without a date range reads the partitions built so far', async () => {
+      // Builds only the partition of May 10th
+      await queryOrchestrator.fetchQuery(query({
+        matchedTimeDimensionDateRange: ['2021-05-10T00:00:00.000', '2021-05-10T23:59:59.999'],
+        requestId: 'build one partition',
+      }));
+
+      const result = await queryOrchestratorExternalRefresh.fetchQuery(query({ requestId: 'no date range, partitions not built' }));
+      expect(result.data[0]).toMatch(/orders_fallback20210510/);
+      expect(result.data[0]).not.toMatch(/public\.orders/);
     });
   });
 

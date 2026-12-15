@@ -31,6 +31,11 @@ to `true`, and [run a refresh worker][ref-prod-list-refresh]. In production,
 API instances don't build pre-aggregations, so without a refresh worker every
 query fails.
 
+A query outside the build range of a rollup with
+[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+still runs on the data source, and so does one that reads a partition of that
+rollup that isn't built yet. Leave the option off if you suspend the warehouse.
+
 In this mode, a query that no pre-aggregation matches fails with this error:
 
 ```text

@@ -1497,24 +1497,34 @@ partitions allow:
 
 ### `fallback_to_source_outside_build_range`
 
-Whether a query whose date range isn't fully within the
-[build range][self-buildrange] runs on the data source instead of the
-pre-aggregation. Use it when a correct answer for any date range matters more
-than latency, for example when dashboards compare the current period with one
-the pre-aggregation doesn't hold yet. Defaults to `false`.
+Whether a query to a `rollup` whose date range isn't fully within the
+[build range][self-buildrange] runs on the data source instead. Use it when a
+correct answer for any date range matters more than latency, for example when a
+dashboard compares this quarter with the same quarter two years ago, before the
+build range starts. Defaults to `false`.
 
 Cube compares the query's date range on the pre-aggregation's
 [`time_dimension`][self-timedimension] with the build range at query time. When
 the query reaches before `build_range_start` or after `build_range_end`, Cube
-runs the whole query on the data source, as if the pre-aggregation didn't
-exist. When a [refresh worker][ref-refresh-worker] builds the pre-aggregation,
-Cube also queries the data source while a partition of the query's date range
-isn't built yet. A query without a date range on the time dimension reads the
-pre-aggregation.
+runs the whole query on the data source without any rollup, not only without
+this one. Only the [`original_sql`](#original_sql) pre-aggregations of its cubes
+still apply. Cube also queries the data source when:
+
+- a [refresh worker][ref-refresh-worker] builds the pre-aggregation and a
+  partition of the query's date range isn't built yet;
+- the query limits the time dimension in a way Cube can't compare with the build
+  range, such as a rolling window or a cumulative measure, or a filter other than
+  `inDateRange`.
+
+A query without a date range on the time dimension reads the pre-aggregation.
+In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
+the data source.
 
 The pre-aggregation needs a
-[`partition_granularity`][self-partitiongranularity]. The fallback also applies
-with [`CUBEJS_ROLLUP_ONLY`][ref-env-rollup-only].
+[`partition_granularity`][self-partitiongranularity]. The option has no effect
+when the rollup serves a query through a [`rollup_join`](#rollup_join) or a
+[`rollup_lambda`][self-rolluplambda]: use
+[`union_with_source_data`](#union_with_source_data) with a lambda.
 
 <CodeGroup>
 
@@ -1533,7 +1543,7 @@ cubes:
         build_range_start:
           sql: SELECT CURRENT_DATE - INTERVAL '90 day'
         build_range_end:
-          sql: SELECT CURRENT_DATE + INTERVAL '1 day'
+          sql: SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'
         fallback_to_source_outside_build_range: true
 ```
 
@@ -1551,7 +1561,7 @@ cube(`orders`, {
         sql: `SELECT CURRENT_DATE - INTERVAL '90 day'`
       },
       build_range_end: {
-        sql: `SELECT CURRENT_DATE + INTERVAL '1 day'`
+        sql: `SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'`
       },
       fallback_to_source_outside_build_range: true
     }
@@ -1561,12 +1571,15 @@ cube(`orders`, {
 
 </CodeGroup>
 
-In this example, queries over the last 90 days read the pre-aggregation, and a
-query that reaches further back runs on the data source.
+In this example, queries over the last 90 days, up to the end of this month,
+read the pre-aggregation, and a query that reaches further back runs on the data
+source.
 
-An end at the current timestamp, such as `SELECT NOW()`, lags behind queries
-that end later the same day, so they run on the data source. End the build range
-in the future, as in the example, to keep them on the pre-aggregation.
+A query falls back whenever its date range ends after `build_range_end`. That
+includes relative date ranges such as `this month`, which end at the end of the
+period, and queries that end later today when the build range ends at `NOW()`.
+End the build range at least as far ahead as the periods your queries use, as
+the example does for `this month`.
 
 ### `union_with_source_data`
 
@@ -2017,11 +2030,11 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
   key that uses `FILTER_PARAMS`. End the range in the future instead, such as
   with `SELECT CURRENT_DATE + INTERVAL '1 day'`. The less often the refresh key
   changes, the further ahead the end needs to be.
-- A SQL API query that Cube runs with SQL pushdown can't fall back per cube
-  query. It reads none of the pre-aggregations with
-  [`fallback_to_source_outside_build_range`][self-fallback] that are stored in
-  Cube Store, and reads one with [`external: false`](#external) even outside
-  its build range.
+- With SQL pushdown, a SQL API query never falls back. Instead of a Cube Store
+  rollup that sets [`fallback_to_source_outside_build_range`][self-fallback], it
+  runs on the data source, even inside the build range. A rollup with
+  [`external: false`](#external) that sets the option still serves it outside
+  its build range, so rows outside that range are missing.
 - Queries served through a `rollup_lambda` don't read from refresh groups, even
   when the rollups it references belong to one.
 - When a cube's SQL reads [`WATERMARKS`][ref-watermarks], queries to a
@@ -2043,7 +2056,7 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
 [ref-cube-store-join-batches]: /docs/pre-aggregations/cube-store-architecture#distributed-joins
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
-[ref-env-rollup-only]: /reference/configuration/environment-variables#cubejs_rollup_only
+[ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-env-allow-non-strict]: /reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match
 [ref-indexes]: /docs/pre-aggregations/indexing-pre-aggregations
 [ref-joining-max-partitions]: /docs/pre-aggregations/joining-pre-aggregations#max-number-of-joined-partitions-per-batch-limit-is-hit

@@ -2309,7 +2309,8 @@ compute different refresh keys, which can build the same pre-aggregation twice.
 
 ### `CUBEJS_ROLLUP_ONLY`
 
-If `true`, the API instance answers queries only from pre-aggregations. See
+If `true`, the API instance answers queries only from pre-aggregations, except
+for those that fall back to the data source. See
 [rollup-only mode][ref-rollup-only-mode]. On the Cube cloud platform, turn on
 the **Rollup Only mode** [configuration flag][ref-configuration-flags]
 instead.

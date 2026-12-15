@@ -2631,6 +2631,81 @@ ${preAggregation}
         expect(sql).toContain('visits_source_table');
         expect(preAggregations.map(p => p.tableName)).toEqual(['visits_source_table']);
       });
+
+      it(`[${planner}] a date filter the rollup has no range for leaves the date range unresolved`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{ dimension: 'visits.created_at', granularity: 'day' }],
+          filters: [{ member: 'visits.created_at', operator: 'afterDate', values: ['2024-01-01'] }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        if (!useNativeSqlPlanner) {
+          // The legacy planner doesn't match the rollup to a date filter other than inDateRange
+          expect(description).toBeUndefined();
+          return;
+        }
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+
+      it(`[${planner}] a query without a date range reads the rollup`, () => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const [description] = query.preAggregations.preAggregationsDescription();
+
+        expect(description.tableName).toEqual('visits_daily');
+        expect(description.dateRangeUnresolved).toBeUndefined();
+      });
+
+      it(`[${planner}] a rollup read through a rollup_lambda doesn't fall back`, async () => {
+        const lambdaCompilers = prepareYamlCompiler(schema(`
+            - name: lambda
+              type: rollup_lambda
+              rollups:
+                - daily
+            - name: daily
+              measures:
+                - count
+              dimensions:
+                - source
+              time_dimension: created_at
+              granularity: day
+              partition_granularity: month
+              fallback_to_source_outside_build_range: true
+        `));
+        await lambdaCompilers.compiler.compile();
+        const query = lambdaCompilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{
+            dimension: 'visits.created_at',
+            granularity: 'day',
+            dateRange: ['2024-01-01', '2024-01-31'],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const [description] = query.preAggregations.preAggregationsDescription();
+
+        expect(description.tableName).toEqual('visits_daily');
+        expect(description.rollupLambdaId).toEqual('visits.lambda');
+        expect(description.fallbackToSourceOutsideBuildRange).toBeUndefined();
+      });
     }
 
     it('takes effect only with partition_granularity', async () => {

@@ -392,6 +392,11 @@ export type PreAggregationDescription = {
   unionWithSourceData: boolean;
   /** A query whose date range isn't fully within the build range runs on the data source instead */
   fallbackToSourceOutsideBuildRange?: boolean;
+  /**
+   * The query limits the time dimension by dates without a `matchedTimeDimensionDateRange`, such as
+   * a rolling window: set only with `fallbackToSourceOutsideBuildRange`, which then falls back
+   */
+  dateRangeUnresolved?: boolean;
   buildRangeStart?: string;
   buildRangeEnd?: string;
   updateWindowSeconds?: number;
