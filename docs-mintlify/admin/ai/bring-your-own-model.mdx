@@ -32,8 +32,8 @@ models your agents run on and to pay your provider directly instead of using
 ## Adding a model
 
 1. In **Admin → Models**, click **Add model**.
-2. Enter a **Name**. You reference the model by this name, or by its ID, in
-   the agents YAML configuration.
+2. Enter a **Name**. You reference the model by this name in the agents YAML
+   configuration.
 3. Select the **Model type**: **LLM (language model)** for the agent's
    answers, **Small LLM (short tasks)** for chat titles, suggested questions
    and other [short tasks](#small-llm), or **Embedding model** for semantic
@@ -60,9 +60,8 @@ models your agents run on and to pay your provider directly instead of using
 ## Assigning a model to an agent
 
 In [`agents/config.yml`](/admin/ai#configure-the-agent), reference a model by
-`name` or by `id`: in `llm` for the LLM, `small_llm` for the small LLM and
-`embedding_llm` for the embedding model. The ID is in the **ID** column of the
-**Models** page.
+its **Name** on the **Models** page: in `llm` for the LLM, `small_llm` for the
+small LLM and `embedding_llm` for the embedding model.
 
 ```yaml agents/config.yml
 llm:
@@ -73,8 +72,12 @@ small_llm:
     name: "my-anthropic-haiku"
 embedding_llm:
   byom:
-    id: 12
+    name: "my-openai-embeddings"
 ```
+
+Under [Approved only](/admin/ai#approve-models), also approve the LLM, and a
+small LLM other than `auto`, in **Admin → Models**. Otherwise the agent's
+chats, evals and automations fail.
 
 In a [multi-agent setup](/admin/ai/multi-agent#agents), set these keys on each
 agent's entry in the `agents` array.
@@ -90,16 +93,17 @@ uses. A reference that matches no model shows as
 
 ## Managing models
 
-The **Models** page lists every model with its **ID**, **Name**, **Type**,
-**Provider** and **Model**. Use **Search models...** to find one. From a
-model's row, you can:
+To edit or delete one of your models, find it on the **Models** page, on the
+tab of its type. Set **Source** to **Your models** to hide the models Cube
+hosts. The same page lets you [restrict the models](/admin/ai#restricting-models)
+agents can use. From the row of one of your models, you can:
 
 - **Edit** the model, for example to rotate a key. Leave a credential field
-  blank to keep the stored value. Renaming the model breaks a YAML reference
-  by `name`, so update the reference in `agents/config.yml`. A reference by
-  `id` survives a rename.
+  blank to keep the stored value. Renaming the model breaks its references,
+  so update them in `agents/config.yml`.
 - **Delete** the model. This can't be undone. An agent that used it gets the
-  same model as if its YAML key were left out.
+  same model as if its YAML key were left out. Under
+  [Approved only](/admin/ai#approve-models), that model must be approved too.
 
 {/* TODO: screenshot — Models page with the model list and the Edit and Delete row actions */}
 
@@ -134,7 +138,7 @@ Set the agent's `small_llm` to one of these values:
 
 - A `byom` reference to a model of type **Small LLM**. A reference to a model
   of another type is ignored, and the agent uses `auto`.
-- `claude-haiku-5-5` or `gpt-6-luna`: a small LLM that Cube hosts. These IDs
+- `claude-haiku-5-5` or `gpt-6-luna`: a small LLM that Cube hosts. These names
   use hyphens, unlike the [`llm`](/admin/ai#llm) names.
 - `auto`, the default. The agent's LLM decides the small LLM.
 
