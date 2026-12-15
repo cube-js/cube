@@ -43,7 +43,7 @@ Each run:
 - Runs as the user who deployed. A build that a Git push started has no user, so the run uses
   whoever last saved the settings. For a data model with
   [Jinja templates](/docs/integrations/databricks-metric-views/what-can-be-published#jinja-templates),
-  the user the run runs as needs **Query data sources with SQL**, or the build isn't published.
+  that user needs **Query data sources with SQL** (`SqlRunnerRead`), or the build isn't published.
 - Shows **Deployment** under **Triggered by** in run history (`trigger: DEPLOYMENT` in the API).
   Runs you start yourself show **Manual** (`MANUAL`).
 

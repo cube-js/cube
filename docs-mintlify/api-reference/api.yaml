@@ -5256,8 +5256,8 @@ paths:
       x-mint:
         content: >-
           Pulls Snowflake Semantic Views into a Cube branch and returns a job ID to poll. Generated
-          files are committed to the branch. Requires SQL runner access; an OAuth token needs the
-          deployment.write scope. This is currently in preview — reach out to the Cube support team
+          files are committed to the branch. Requires the **Edit data model** and **Query data
+          sources with SQL** permissions; an OAuth token needs the deployment.write scope. This is currently in preview — reach out to the Cube support team
           to activate it for your account.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}:
     delete:
