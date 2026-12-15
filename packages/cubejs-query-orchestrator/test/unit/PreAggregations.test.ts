@@ -3201,3 +3201,27 @@ describe('PreAggregations', () => {
     });
   });
 });
+
+describe('outsideBuildRange', () => {
+  // The build range starts mid-January, and its first partition holds all of January
+  const outside = (matchedTimeDimensionDateRange: QueryDateRange) => {
+    const loader = createLoader(
+      { partitionGranularity: 'month', fallbackToSourceOutsideBuildRange: true, matchedTimeDimensionDateRange },
+      { sourceFallback: true },
+    );
+    jest.spyOn(loader, 'loadBuildRange').mockResolvedValue(['2024-01-15T00:00:00.000', '2024-03-31T23:59:59.999']);
+    return loader.outsideBuildRange();
+  };
+
+  it('reads the pre-aggregation from the start of the first partition', async () => {
+    expect(await outside(['2024-01-01T00:00:00.000', '2024-02-10T23:59:59.999'])).toBe(false);
+  });
+
+  it('falls back for a date range that starts before the first partition', async () => {
+    expect(await outside(['2023-12-31T00:00:00.000', '2024-02-10T23:59:59.999'])).toBe(true);
+  });
+
+  it('falls back for a date range that ends after the build range', async () => {
+    expect(await outside(['2024-03-01T00:00:00.000', '2024-04-01T23:59:59.999'])).toBe(true);
+  });
+});
