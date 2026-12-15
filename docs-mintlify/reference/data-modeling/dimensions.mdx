@@ -1416,7 +1416,8 @@ Each custom granularity has a `name` and these parameters:
 | `title` | The name that tools show for the granularity. |
 
 Don't give a custom granularity a name that differs from a default one only in
-case, such as `Week`: Cube treats it as the default granularity.
+case, such as `Week`: Cube never applies it, and a query for `Week` or `week` gets
+the default granularity.
 
 Without `origin`, `interval` must be a single quantity and unit, one of these:
 

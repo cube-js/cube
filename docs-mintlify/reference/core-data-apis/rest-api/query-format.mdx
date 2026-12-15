@@ -644,9 +644,7 @@ granularity][ref-custom-granularities]. Default granularity names are
 case-insensitive: `Week` and `WEEK` group by week, and the response keys the column
 with the spelling you sent, such as `stories.time.Week`. One query can't ask for
 the same time dimension in two spellings. Custom granularity names are
-case-sensitive and must match their definition. A custom granularity whose name
-differs from a default one only in case, such as `Week`, is never applied:
-queries for it get the default granularity.
+case-sensitive and must match their definition.
   If you don't provide a granularity, Cube will only perform filtering by a
   specified time dimension, without grouping.
 

@@ -472,3 +472,29 @@ async fn test_predefined_granularity_in_two_spellings_is_rejected() {
         err.message
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_granularity_spelled_differently_in_dimensions_and_time_dimensions_is_rejected() {
+    let ctx = TestContext::new(MockSchema::from_yaml_file(
+        "common/integration_derived_time_dim_shift_pre_agg.yaml",
+    ))
+    .unwrap();
+    let query = indoc! {"
+        measures:
+          - pa_customers.total_value_prev_month
+        dimensions:
+          - pa_customers.return_day.MONTH
+        time_dimensions:
+          - dimension: pa_customers.return_day
+            granularity: month
+            dateRange:
+              - \"2024-01-01\"
+              - \"2024-12-31\"
+    "};
+    let err = ctx.build_sql(query).unwrap_err();
+    assert!(
+        err.message.contains("spelled differently"),
+        "unexpected error: {}",
+        err.message
+    );
+}
