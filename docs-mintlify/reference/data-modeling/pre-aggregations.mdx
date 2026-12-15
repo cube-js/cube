@@ -2042,13 +2042,11 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
   key that uses `FILTER_PARAMS`. End the range in the future instead, such as
   with `SELECT CURRENT_DATE + INTERVAL '1 day'`. The less often the refresh key
   changes, the further ahead the end needs to be.
-- SQL that Cube pushes down for a SQL API query never falls back. Cube doesn't
-  push SQL down to a Cube Store rollup that sets
+- Cube doesn't push SQL API queries down to a Cube Store rollup that sets
   [`fallback_to_source_outside_build_range`][self-fallback]: it plans the query
-  another way, which may run on the data source even inside the build range. A
-  rollup with [`external: false`](#external) that sets the option still serves
-  pushed-down SQL outside its build range, so rows outside that range are
-  missing.
+  another way, which may run on the data source even inside the build range. SQL
+  pushed down to a rollup with [`external: false`](#external) that sets the
+  option never falls back, so rows outside its build range are missing.
 - Queries served through a `rollup_lambda` don't read from refresh groups, even
   when the rollups it references belong to one.
 - When a cube's SQL reads [`WATERMARKS`][ref-watermarks], queries to a
