@@ -26,14 +26,15 @@ database connection** step and in **Settings → Data sources**:
 - **Hostname:** the host name or IP address of the server only, such as
   `abc123.us-east-1.aws.clickhouse.cloud`. Leave out the `https://` scheme and
   the port.
-- **Port:** the HTTP or HTTPS port. The form fills in `8123`. For ClickHouse
-  Cloud, enter `8443` and check **SSL**.
+- **Port:** the HTTP or HTTPS port, such as `8123`. For ClickHouse Cloud,
+  enter `8443` and check **SSL**.
 - **Database:** the database to query, such as `default`.
 - **Username** and **Password:** the credentials of the ClickHouse user. Leave
   **Password** empty for a user without a password.
 - **SSL:** check it to connect over HTTPS. See [SSL](#ssl).
 
-Every field except **Password** and **SSL** is required.
+Every field except **Password** and **SSL** is required. The ClickHouse form
+has the same fields as the Postgres form below:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="Database connection form with the Hostname, Port, Database, Username and Password fields and the SSL checkbox" />
@@ -72,7 +73,7 @@ CUBEJS_DB_PASS=**********
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
 | [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name or IP address of the ClickHouse server, without a scheme or port | A valid host name or IP address | ✅ |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The HTTP or HTTPS port of the server. Default: `8123`, also when `CUBEJS_DB_SSL` is `true` | A valid port number | ❌ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The HTTP or HTTPS port of the server. See [SSL](#ssl). Default: `8123` | A valid port number | ❌ |
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The database to query. Default: `default` | A valid database name | ❌ |
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The ClickHouse user. Default: `default` | A valid username | ❌ |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password of the ClickHouse user. Default: empty | A valid password | ❌ |
@@ -80,10 +81,10 @@ CUBEJS_DB_PASS=**********
 | [`CUBEJS_DB_CLICKHOUSE_READONLY`](/reference/configuration/environment-variables#cubejs_db_clickhouse_readonly) | Set to `true` if the user can't change settings, such as a user with `readonly = 1`. See [Read-only users](#read-only-users). Default: `false` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_CLICKHOUSE_COMPRESSION`](/reference/configuration/environment-variables#cubejs_db_clickhouse_compression) | If `true`, Cube compresses its requests and asks ClickHouse to compress responses. Responses stay uncompressed when `CUBEJS_DB_CLICKHOUSE_READONLY` is `true`. Default: `false` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for ClickHouse to answer a request before it fails the query. In Cube, set it with **Query timeout** in [Model configuration](/docs/data-modeling/configuration#query-timeout). Default: `10m` | A number in seconds or a duration string, such as `30s` or `2h` | ❌ |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of open connections to ClickHouse. Cube reads it only when `driver_factory` returns options besides `type`. See [Limitations](#limitations). Default: `10` | A valid number | ❌ |
+| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of open connections to ClickHouse. Cube reads it only when `driver_factory` returns options besides `type`. See [Connection pooling][ref-connection-pooling]. Default: `10` | A valid number | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10` | A valid number | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The storage type of the [export bucket](#export-bucket) | `s3` | ❌ |
-| [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The name of the S3 bucket, optionally with a path, such as `my-bucket/cube` | A valid bucket name | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The name of the S3 bucket, optionally with a path, such as `my-bucket/cube`. Required with an export bucket | A valid bucket name | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_region) | The AWS region of the bucket. Required with an export bucket | A valid AWS region | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_key) | The AWS access key ID for the bucket | A valid AWS access key ID | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_secret) | The AWS secret access key for the bucket | A valid AWS secret access key | ❌ |
@@ -123,10 +124,12 @@ You can send custom HTTP headers with every request to ClickHouse, for example
 when requests pass through a proxy or gateway that routes or traces them by
 header.
 
-Set custom headers with the
+To set custom headers, return a `headers` object from the
 [`driver_factory`](/reference/configuration/config#driver_factory)
-configuration option, which passes a `headers` object to the driver. There's
-no environment variable for them.
+configuration option. There's no environment variable for them. The driver
+takes the other connection settings from the environment variables. Returning
+`headers` changes how Cube sizes the connection pool: see [Connection
+pooling][ref-connection-pooling].
 
 <CodeGroup>
 
@@ -158,16 +161,13 @@ module.exports = {
 
 </CodeGroup>
 
-The driver takes the other connection settings from the environment variables.
-Returning `headers` also makes Cube size the connection pool from
-`CUBEJS_DB_MAX_POOL` (default `10`) instead of from the queue concurrency.
-Return `maxPoolSize` too if you need more connections. See
-[Limitations](#limitations).
+### Send headers per tenant
 
-To send different headers per tenant, build them from the [security
-context](/docs/data-modeling/access-control/context), for example to tag each
-request with its tenant. That makes it a multitenant setup, so also set these
-options:
+To tag each request with its tenant, build the headers in `driver_factory` from
+the [security context](/docs/data-modeling/access-control/context). That makes
+it a [multitenant][ref-multitenancy] setup, so also set these four options.
+They give each tenant its own driver and pre-aggregations, and keep scheduled
+refreshes working:
 
 - [`context_to_orchestrator_id`][ref-orchestrator-id]: return the tenant. Cube
   calls `driver_factory` once per data source for each orchestrator ID, and all
@@ -177,13 +177,12 @@ options:
 - [`context_to_app_id`][ref-app-id]: return the tenant. Cube resolves the
   pre-aggregation schema once per app ID.
 - [`scheduled_refresh_contexts`][ref-refresh-ctx]: return every tenant's
-  security context. The refresh worker builds pre-aggregations only for the
-  contexts it returns.
+  security context, so that scheduled refreshes keep working. The refresh
+  worker builds pre-aggregations only for the contexts it returns.
 
-Every request's security context must carry a `tenant_id`. If you set
-`cube_store_pre_aggregations_schema`, make it a function of the security
-context too. [Multitenancy][ref-multitenancy] covers the full setup. Here,
-`list_tenant_ids` and `listTenantIds` are your own functions:
+If you set `cube_store_pre_aggregations_schema`, make it a function of the
+security context too. The example reads the tenant from `tenant_id` in the
+security context. `list_tenant_ids` and `listTenantIds` are your own functions:
 
 <CodeGroup>
 
@@ -246,20 +245,26 @@ module.exports = {
 
 </CodeGroup>
 
-To tag requests per user instead, such as with the user's email, return the
-user instead of the tenant from `context_to_orchestrator_id`,
-`context_to_app_id` and `pre_aggregations_schema`. Return every user's security
+### Send headers per user
+
+Don't put a user's token, or any other value that expires, in the headers.
+Cube reuses the driver it built for each orchestrator ID, so it can keep
+sending a token after the token expires.
+
+To tag requests with a stable value per user instead, such as the user's email,
+follow [Send headers per tenant](#send-headers-per-tenant) with the user in
+place of the tenant: return the user from `context_to_orchestrator_id`,
+`context_to_app_id` and `pre_aggregations_schema`, and every user's security
 context from `scheduled_refresh_contexts`. Each user then gets a compiled data
 model and a copy of every pre-aggregation, so memory use and refresh load grow
-with the number of users (see [Run many tenants in
-production][ref-multitenancy-scale]). Cube keeps the driver it built for each
-orchestrator ID, so don't put values that expire, such as a user's token, in
-the headers.
+with the number of users. See [Run many tenants in
+production][ref-multitenancy-scale].
 
 ## Query attribution
 
 You can trace each statement that ClickHouse runs back to the Cube query that
-caused it.
+caused it. To also tag statements with their tenant, see [Send headers per
+tenant](#send-headers-per-tenant).
 
 Cube identifies itself to ClickHouse as the client application
 `CubeDev_Cube/<version>`, such as `CubeDev_Cube/1.7.37`. It's the start of the
@@ -284,9 +289,10 @@ WHERE query_id LIKE '<cube-query-id>%'
 
 ### Indexes
 
-Every [pre-aggregation][ref-preaggs] on ClickHouse needs at least one
-[index][ref-preaggs-indexes]. Without one, the query fails with
-`ClickHouse doesn't support pre-aggregations without indexes`.
+Add at least one [index][ref-preaggs-indexes] to every
+[pre-aggregation][ref-preaggs] on ClickHouse, including one stored in Cube
+Store. Without one, the query fails with `ClickHouse doesn't support
+pre-aggregations without indexes`.
 
 ### `count_distinct_approx`
 
@@ -309,10 +315,10 @@ only data source.
 ClickHouse supports two of the [pre-aggregation build
 strategies][ref-caching-using-preaggs-build-strats]:
 
-| Feature       | Works with a [read-only user](#read-only-users)? | Is default? |
+| Strategy      | Works with a [read-only user](#read-only-users)? | Is default? |
 | ------------- | :----------------------------------------------: | :---------: |
 | Batching      |                        ✅                        |     ✅      |
-| Export bucket |                        ❌                        |      -      |
+| Export bucket |                        ❌                        |     ❌      |
 
 ### Batching
 
@@ -370,9 +376,9 @@ Set both keys or neither: with only one of them, the export fails.
 ## SSL
 
 To encrypt the connection between Cube and ClickHouse, set `CUBEJS_DB_SSL` to
-`true`, or check **SSL** in the connection form. Cube then connects over HTTPS.
-The port stays `8123` unless you change it, so also set the port to the
-server's HTTPS port, such as `8443`: **Port** in the connection form, or
+`true`, or check **SSL** in the connection form. Cube then connects over HTTPS,
+but the port stays `8123` unless you change it. Also set the port to the
+server's HTTPS port, such as `8443`, with **Port** in the connection form or
 `CUBEJS_DB_PORT`:
 
 ```dotenv
@@ -391,12 +397,6 @@ deployment. See
 
 ## Limitations
 
-- By default, Cube sizes the connection pool at twice the sum of the query and
-  pre-aggregation queue concurrency, and ignores `CUBEJS_DB_MAX_POOL`. Cube
-  reads the variable, with a default of `10`, only when
-  [`driver_factory`](/reference/configuration/config#driver_factory) returns
-  options besides `type`. To set the pool size, return `maxPoolSize` from
-  `driver_factory`.
 - With temporary export bucket credentials, an export that runs longer than
   about 50 minutes can fail. Cube shares one set of credentials across exports
   while it has at least 50 minutes left, and OIDC and IRSA sessions last one
@@ -406,9 +406,10 @@ deployment. See
   `CUBEJS_DB_SSL_KEY` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`. So you can't give
   Cube a client certificate or turn off the certificate check.
 - With [multiple data sources](/admin/connect-to-data/multiple-data-sources), a
-  named ClickHouse data source reads `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, not
-  the **Query timeout** setting. Set it for each named data source in
-  **Settings → Environment variables**. See [Query
+  named ClickHouse data source reads `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, which
+  defaults to `10m`. So a **Query timeout** above 10 minutes doesn't reach it.
+  Set the variable for each named data source in **Settings → Environment
+  variables**. See [Query
   timeout](/docs/data-modeling/configuration#limitations).
 
 [clickhouse-docs-users]: https://clickhouse.com/docs/en/operations/access-rights
@@ -419,6 +420,7 @@ deployment. See
 [ref-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
 [ref-preaggs-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-refresh-ctx]: /reference/configuration/config#scheduled_refresh_contexts
+[ref-connection-pooling]: /admin/connect-to-data/concurrency#connection-pooling
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-caching-large-preaggs]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
