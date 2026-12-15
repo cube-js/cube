@@ -639,16 +639,14 @@ provides a convenient shortcut to pass a dimension and a filter as a
   range][ref-relative-date-range], for example, `last quarter`.
 - `compareDateRange`: An array of date ranges to compare measure values. See
 [compare date range queries][ref-compare-date-range] for details.
-- `granularity`: A granularity for a time dimension. It can be one of the [default
-granularities][ref-default-granularities] (e.g., `year` or `week`) or a [custom
-granularity][ref-custom-granularities]. Default granularity names are
-case-insensitive: `Week` and `WEEK` group by week, and the response keys the column
-with the spelling you sent, such as `stories.time.Week`. A query that asks for one
-time dimension at the same granularity spelled two ways, such as `Week` and `week`,
-fails with an error. Custom granularity names are
-case-sensitive and must match their definition.
-  If you don't provide a granularity, Cube will only perform filtering by a
-  specified time dimension, without grouping.
+- `granularity`: A granularity for a time dimension: one of the [default
+  granularities][ref-default-granularities] (e.g., `year` or `week`) or a [custom
+  granularity][ref-custom-granularities]. Without it, Cube filters by the time
+  dimension but doesn't group by it. Default granularity names are
+  case-insensitive: `Week` groups by week, and the response names the column as you
+  spelled it, `stories.time.Week`. A custom granularity name must match its
+  definition exactly. A query that asks for one time dimension at one granularity
+  spelled two ways, such as `Week` and `week`, fails with an error.
 
 ```json
 {

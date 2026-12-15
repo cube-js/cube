@@ -1510,6 +1510,7 @@ cubes][ref-calendar-cubes], for custom calendars such as fiscal calendars.
 
 A granularity defined with `sql` must be named after a default granularity, in
 lowercase: `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`.
+Cube doesn't reject a name such as `Week`, but it never applies it.
 A granularity under a name of your own, such as
 `fiscal_week`, must be defined with `interval` instead. See [overriding
 granularities][ref-calendar-cubes-granularities] for when to use each style.
