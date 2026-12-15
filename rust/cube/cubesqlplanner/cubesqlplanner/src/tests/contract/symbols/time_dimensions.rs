@@ -475,7 +475,7 @@ fn test_rollup_granularity() {
 enum Series {
     Range(&'static str, &'static str),
     NoRange,
-    Error,
+    Error(&'static str),
 }
 
 struct TimeSeries {
@@ -530,7 +530,7 @@ const TIME_SERIES: &[(&str, TimeSeries)] = &[
         TimeSeries {
             member: "base.col_time.month",
             date_range: Some(&["2024-02-15"]),
-            series: Series::Error,
+            series: Series::Error(r#"Invalid date range: ["2024-02-15"]"#),
         },
     ),
     (
@@ -538,7 +538,9 @@ const TIME_SERIES: &[(&str, TimeSeries)] = &[
         TimeSeries {
             member: "base.col_time.half_year",
             date_range: Some(&["__FROM_PARTITION_RANGE", "__TO_PARTITION_RANGE"]),
-            series: Series::Error,
+            series: Series::Error(
+                "A partitioned pre-aggregation can't be built over a time series with a custom granularity",
+            ),
         },
     ),
     (
@@ -567,12 +569,12 @@ fn test_range_for_time_series() {
             ) {
                 Ok(Some((from, to))) => format!("{from} .. {to}"),
                 Ok(None) => "no range".to_string(),
-                Err(_) => "error".to_string(),
+                Err(e) => format!("error: {}", e.message),
             };
             let expected = match expected.series {
                 Series::Range(from, to) => format!("{from} .. {to}"),
                 Series::NoRange => "no range".to_string(),
-                Series::Error => "error".to_string(),
+                Series::Error(message) => format!("error: {message}"),
             };
             cells.eq("get_range_for_time_series", actual, expected);
         },

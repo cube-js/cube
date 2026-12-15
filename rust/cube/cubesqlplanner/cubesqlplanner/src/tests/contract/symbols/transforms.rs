@@ -413,7 +413,7 @@ const ROWS: &[(&str, Row)] = &[
             member: "base.count_distinct_approx",
             setup: &[],
             transform: Transform::PatchMeasure(Some("sum"), false),
-            changes: &["error"],
+            changes: &["error: Unsupported measure type replacement for count_distinct_approx: countDistinctApprox => sum"],
             idempotent: false,
         },
     ),
@@ -423,7 +423,7 @@ const ROWS: &[(&str, Row)] = &[
             member: "base.count",
             setup: &[],
             transform: Transform::PatchMeasure(Some("sum"), false),
-            changes: &["error"],
+            changes: &["error: Unsupported measure type replacement for count: count => sum"],
             idempotent: false,
         },
     ),
@@ -446,7 +446,7 @@ const ROWS: &[(&str, Row)] = &[
             member: "base.calc",
             setup: &[],
             transform: Transform::PatchMeasure(None, true),
-            changes: &["error"],
+            changes: &["error: Unsupported additional filters for measure calc type number"],
             idempotent: false,
         },
     ),
@@ -548,7 +548,7 @@ fn test_transforms() {
                 let idempotent = twice.is_ok_and(|twice| changes(&once, &twice).is_empty());
                 (changes(&symbol, &once), idempotent)
             }
-            Err(_) => (vec!["error".to_string()], false),
+            Err(e) => (vec![format!("error: {}", e.message)], false),
         };
         cells.eq(
             "changes",

@@ -286,6 +286,7 @@ struct Expression {
     is_reference: bool,
     is_segment: bool,
     is_parenthesized: bool,
+    definition: Option<&'static str>,
     cube_names_if_dimension_only_expression: Option<&'static [&'static str]>,
 }
 
@@ -294,6 +295,7 @@ const SEGMENT: Expression = Expression {
     is_reference: false,
     is_segment: false,
     is_parenthesized: false,
+    definition: None,
     cube_names_if_dimension_only_expression: Some(&["base"]),
 };
 
@@ -357,33 +359,48 @@ const EXPRESSIONS: &[(&str, Expression)] = &[
         "patched(base.count)",
         Expression {
             full_name: "expr:base.patched",
+            definition: Some(PATCHED_DEFINITION),
+            cube_names_if_dimension_only_expression: None,
+            ..SEGMENT
+        },
+    ),
+    (
+        "with_parenthesized(with_is_segment(patched(base.count)))",
+        Expression {
+            full_name: "expr:base.patched",
+            is_segment: true,
+            is_parenthesized: true,
+            definition: Some(PATCHED_DEFINITION),
             cube_names_if_dimension_only_expression: None,
             ..SEGMENT
         },
     ),
 ];
 
-/// A member expression, or a form of one written `form(member)`.
+const PATCHED_DEFINITION: &str = "patched definition";
+
+/// A member expression, or a form of one written `form(...)`; forms nest.
 fn expression(model: &mut Model, row: &str) -> Rc<MemberExpressionSymbol> {
-    let (form, member) = match row.split_once('(') {
-        Some((form, rest)) => (Some(form), rest.trim_end_matches(')')),
-        None => (None, row),
+    let Some((form, inner)) = row.split_once('(') else {
+        return model.member(row).as_member_expression().unwrap();
     };
-    let symbol = model.member(member);
+    let inner = inner.strip_suffix(')').unwrap();
     match form {
-        None => symbol.as_member_expression().unwrap(),
-        Some("with_is_segment") => symbol.as_member_expression().unwrap().with_is_segment(),
-        Some("with_parenthesized") => symbol.as_member_expression().unwrap().with_parenthesized(),
-        Some("patched") => MemberExpressionSymbol::try_new(
-            symbol.compiled_path().cube().clone(),
-            "patched".to_string(),
-            MemberExpressionExpression::PatchedSymbol(symbol.clone()),
-            None,
-            None,
-            symbol.path().clone(),
-        )
-        .unwrap(),
-        Some(other) => panic!("unknown form {other}"),
+        "with_is_segment" => expression(model, inner).with_is_segment(),
+        "with_parenthesized" => expression(model, inner).with_parenthesized(),
+        "patched" => {
+            let symbol = model.member(inner);
+            MemberExpressionSymbol::try_new(
+                symbol.compiled_path().cube().clone(),
+                "patched".to_string(),
+                MemberExpressionExpression::PatchedSymbol(symbol.clone()),
+                Some(PATCHED_DEFINITION.to_string()),
+                None,
+                symbol.path().clone(),
+            )
+            .unwrap()
+        }
+        other => panic!("unknown form {other}"),
     }
 }
 
@@ -409,7 +426,11 @@ fn test_member_expressions() {
             expression.is_parenthesized(),
             expected.is_parenthesized,
         );
-        cells.eq("definition", expression.definition().clone(), None);
+        cells.eq(
+            "definition",
+            expression.definition().clone(),
+            owned(expected.definition),
+        );
         let cube_names = expression
             .clone()
             .cube_names_if_dimension_only_expression()
