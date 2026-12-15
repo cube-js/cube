@@ -731,3 +731,39 @@ async fn test_view_without_prefix_count_by_calendar_year() {
         insta::assert_snapshot!(result);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_count_by_retail_week_spelled_in_another_case() {
+    let ctx = create_context();
+
+    let query = |granularity: &str| {
+        format!(
+            indoc! {r#"
+                measures:
+                  - calendar_orders.count
+                time_dimensions:
+                  - dimension: custom_calendar.retail_date
+                    granularity: {}
+                    dateRange:
+                      - "2025-02-02"
+                      - "2025-04-01"
+                order:
+                  - id: custom_calendar.retail_date
+            "#},
+            granularity
+        )
+    };
+
+    ctx.build_sql(&query("Week")).unwrap();
+
+    if let (Some(result), Some(expected)) = (
+        ctx.try_execute_pg(&query("Week"), SEED).await,
+        ctx.try_execute_pg(&query("week"), SEED).await,
+    ) {
+        assert_eq!(
+            table_rows(&result),
+            table_rows(&expected),
+            "Week:\n{result}\nweek:\n{expected}"
+        );
+    }
+}

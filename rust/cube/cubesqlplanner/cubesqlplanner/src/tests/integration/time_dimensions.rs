@@ -1,5 +1,5 @@
 use crate::test_fixtures::cube_bridge::MockSchema;
-use crate::test_fixtures::test_utils::TestContext;
+use crate::test_fixtures::test_utils::{table_rows, TestContext};
 use indoc::indoc;
 
 fn create_context() -> TestContext {
@@ -407,4 +407,47 @@ fn test_raw_time_dimension_converted_once() {
         .unwrap();
 
     assert_eq!(sql.matches("AT TIME ZONE").count(), 1, "got: {sql}");
+}
+
+async fn assert_same_rows_as_lowercase(ctx: &TestContext, query: &str, seed: &str, spelled: &str) {
+    let lowercase = query.replace(spelled, &spelled.to_lowercase());
+
+    ctx.build_sql(query).unwrap();
+
+    if let (Some(result), Some(expected)) = (
+        ctx.try_execute_pg(query, seed).await,
+        ctx.try_execute_pg(&lowercase, seed).await,
+    ) {
+        assert_eq!(
+            table_rows(&result),
+            table_rows(&expected),
+            "{spelled}:\n{result}\nlowercase:\n{expected}"
+        );
+        let alias = format!("created_at_{spelled}");
+        assert!(result.contains(&alias), "{alias} not in:\n{result}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_predefined_granularity_spelled_in_another_case() {
+    let ctx = create_context();
+
+    for spelled in ["Week", "MONTH"] {
+        let query = format!(
+            indoc! {"
+                measures:
+                  - orders.count
+                time_dimensions:
+                  - dimension: orders.created_at
+                    granularity: {}
+                    dateRange:
+                      - \"2024-01-01\"
+                      - \"2024-12-31\"
+                order:
+                  - id: orders.created_at
+            "},
+            spelled
+        );
+        assert_same_rows_as_lowercase(&ctx, &query, "integration_basic_tables.sql", spelled).await;
+    }
 }

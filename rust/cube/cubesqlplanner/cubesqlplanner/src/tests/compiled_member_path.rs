@@ -218,3 +218,12 @@ fn test_time_dimension_path() {
     assert_eq!(names(td.path()), vec!["orders".to_string()]);
     assert_eq!(td.cube_id().to_string(), "orders");
 }
+
+#[test]
+fn test_time_dimension_path_predefined_granularity_in_another_case() {
+    let ctx = simple_ctx();
+    let td = ctx.create_dimension("orders.created_at.Week").unwrap();
+    let time_dimension = td.as_time_dimension().unwrap();
+    assert_eq!(time_dimension.granularity(), &Some("week".to_string()));
+    assert!(td.alias().ends_with("_Week"), "alias: {}", td.alias());
+}

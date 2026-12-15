@@ -936,3 +936,13 @@ async fn date_range_on_a_member_computed_from_the_stored_one() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn predefined_granularity_spelled_in_another_case_matches_rollups() {
+    for pre_agg in ["all_grains", "month_then_day"] {
+        let query = query("Week", "2025-01-01", "2025-02-28");
+        if let Some((rollup, source)) = rollup_vs_source(&query, pre_agg).await {
+            assert_eq!(rollup, source);
+        }
+    }
+}

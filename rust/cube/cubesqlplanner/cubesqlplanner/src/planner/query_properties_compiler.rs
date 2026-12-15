@@ -254,11 +254,15 @@ impl QueryPropertiesCompiler {
             .map(|d| -> Result<Rc<MemberSymbol>, CubeError> {
                 let base_symbol =
                     evaluator_compiler.add_dimension_evaluator(d.dimension.clone())?;
+                let granularity = d
+                    .granularity
+                    .as_deref()
+                    .map(GranularityHelper::canonical_granularity_name);
                 let granularity_obj = GranularityHelper::make_granularity_obj(
                     self.query_tools.cube_evaluator().clone(),
                     evaluator_compiler,
                     &base_symbol,
-                    d.granularity.clone(),
+                    granularity.clone(),
                 )?;
                 let date_range_tuple = if let Some(date_range) = &d.date_range {
                     assert_eq!(date_range.len(), 2);
@@ -270,17 +274,19 @@ impl QueryPropertiesCompiler {
                 // member. The SQL API (cubesql) keys it `{member}.{granularity}`
                 // (dotted) and references the CubeScan column by that alias; the
                 // default `{base alias}_{granularity}` would otherwise mismatch.
-                let alias_override = d.granularity.as_ref().and_then(|granularity| {
-                    evaluator_compiler.alias_for_member(&format!(
-                        "{}.{}",
-                        base_symbol.full_name(),
-                        granularity
-                    ))
+                // A predefined name in another case keeps its spelling in the alias.
+                let alias_override = d.granularity.as_ref().and_then(|requested| {
+                    evaluator_compiler
+                        .alias_for_member(&format!("{}.{}", base_symbol.full_name(), requested))
+                        .or_else(|| {
+                            (granularity.as_ref() != Some(requested))
+                                .then(|| format!("{}_{}", base_symbol.alias(), requested))
+                        })
                 });
                 Ok(MemberSymbol::new_time_dimension(
                     TimeDimensionSymbol::new_with_alias(
                         base_symbol,
-                        d.granularity.clone(),
+                        granularity,
                         granularity_obj,
                         date_range_tuple,
                         alias_override,
