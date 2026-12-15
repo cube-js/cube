@@ -13,21 +13,20 @@ pub struct Model {
     compiler: Compiler,
 }
 
-const BASE: &str = "contract/symbols/base.yaml";
-
 impl Model {
-    pub fn base() -> Self {
-        Self::from(TestCompiler::new(evaluator(BASE)))
+    /// Compiles `contract/symbols/<fixture>.yaml`.
+    pub fn new(fixture: &str) -> Self {
+        Self::from(TestCompiler::new(evaluator(fixture)))
     }
 
-    /// The base model compiled for a query that overrides member aliases.
-    pub fn base_with_aliases(overrides: &[(&str, &str)]) -> Self {
+    /// The fixture compiled for a query that overrides member aliases.
+    pub fn with_aliases(fixture: &str, overrides: &[(&str, &str)]) -> Self {
         let member_to_alias = overrides
             .iter()
             .map(|(member, alias)| (member.to_string(), alias.to_string()))
             .collect::<HashMap<_, _>>();
         Self::from(TestCompiler::new_with_member_to_alias(
-            evaluator(BASE),
+            evaluator(fixture),
             member_to_alias,
         ))
     }
@@ -53,5 +52,5 @@ pub fn sym(symbol: &Rc<MemberSymbol>) -> String {
 }
 
 fn evaluator(fixture: &str) -> Rc<MockCubeEvaluator> {
-    MockSchema::from_yaml_file(fixture).create_evaluator()
+    MockSchema::from_yaml_file(&format!("contract/symbols/{fixture}.yaml")).create_evaluator()
 }

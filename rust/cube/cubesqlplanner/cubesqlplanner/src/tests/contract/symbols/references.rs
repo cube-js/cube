@@ -36,109 +36,109 @@ const NOT_A_REFERENCE: IsReference = IsReference {
 };
 
 const IS_REFERENCE: &[(&str, IsReference)] = &[
-    ("orders.status", NOT_A_REFERENCE),
-    ("orders.status_calculated", NOT_A_REFERENCE),
+    ("base.col", NOT_A_REFERENCE),
+    ("base.calc", NOT_A_REFERENCE),
     (
-        "orders.status_proxy",
+        "base.proxy",
         IsReference {
             is_reference: true,
-            reference_member: Some(r#"Dimension("orders.status")"#),
+            reference_member: Some(r#"Dimension("base.col")"#),
         },
     ),
     (
-        "orders.customer_name_proxy",
+        "base.proxy_cross_cube",
         IsReference {
             is_reference: true,
-            reference_member: Some(r#"Dimension("customers.name")"#),
+            reference_member: Some(r#"Dimension("other.col")"#),
         },
     ),
-    ("orders.status_proxy_multi_stage", NOT_A_REFERENCE),
-    ("orders.status_proxy_case", NOT_A_REFERENCE),
-    ("orders.count_proxy_sub_query", NOT_A_REFERENCE),
+    ("base.proxy_multi_stage", NOT_A_REFERENCE),
+    ("base.proxy_case", NOT_A_REFERENCE),
+    ("base.proxy_measure_sub_query", NOT_A_REFERENCE),
     // Known: a switch whose SQL is a direct reference counts as a reference
     // to that member, values and all.
     (
-        "orders.status_proxy_switch",
+        "base.proxy_switch",
         IsReference {
             is_reference: true,
-            reference_member: Some(r#"Dimension("orders.status")"#),
+            reference_member: Some(r#"Dimension("base.col")"#),
         },
     ),
-    ("orders.total_amount", NOT_A_REFERENCE),
+    ("base.col_sum", NOT_A_REFERENCE),
     // An aggregate over a member computes on its own.
-    ("orders.amount_sum_of_dimension", NOT_A_REFERENCE),
-    ("orders.amount_per_order", NOT_A_REFERENCE),
+    ("base.sum_of_member", NOT_A_REFERENCE),
+    ("base.calc_measure", NOT_A_REFERENCE),
     (
-        "orders.total_amount_proxy",
+        "base.proxy_measure",
         IsReference {
             is_reference: true,
-            reference_member: Some(r#"Measure("orders.total_amount")"#),
+            reference_member: Some(r#"Measure("base.col_sum")"#),
         },
     ),
-    ("orders.total_amount_proxy_filtered", NOT_A_REFERENCE),
-    ("orders.total_amount_proxy_drill_filtered", NOT_A_REFERENCE),
-    ("orders.total_amount_proxy_multi_stage", NOT_A_REFERENCE),
-    ("orders.created_at.day", NOT_A_REFERENCE),
+    ("base.proxy_measure_filtered", NOT_A_REFERENCE),
+    ("base.proxy_measure_drill_filtered", NOT_A_REFERENCE),
+    ("base.proxy_measure_multi_stage", NOT_A_REFERENCE),
+    ("base.col_time.day", NOT_A_REFERENCE),
     // A time dimension references the same granularity of its base's target.
     (
-        "orders.created_at_proxy.day",
+        "base.proxy_time.day",
         IsReference {
             is_reference: true,
-            reference_member: Some(r#"TimeDimension("orders.created_at_day")"#),
+            reference_member: Some(r#"TimeDimension("base.col_time_day")"#),
         },
     ),
     // Known: a granularity with its own SQL makes the time dimension not a
     // reference, yet `reference_member` still answers through the base.
     (
-        "orders.created_at_proxy.fiscal_month",
+        "base.proxy_time.own_sql_month",
         IsReference {
-            reference_member: Some(r#"TimeDimension("orders.created_at_fiscal_month")"#),
+            reference_member: Some(r#"TimeDimension("base.col_time_own_sql_month")"#),
             ..NOT_A_REFERENCE
         },
     ),
-    ("orders.big_orders", NOT_A_REFERENCE),
+    ("base.segment_cube_ref", NOT_A_REFERENCE),
     (
-        "orders.big_orders_proxy",
+        "base.segment_proxy",
         IsReference {
             is_reference: true,
-            reference_member: Some(r#"Dimension("orders.is_big")"#),
+            reference_member: Some(r#"Dimension("base.cube_ref")"#),
         },
     ),
     (
-        "orders_view.status",
+        "view.col",
         IsReference {
             is_reference: true,
-            reference_member: Some(r#"Dimension("orders.status")"#),
+            reference_member: Some(r#"Dimension("base.col")"#),
         },
     ),
     (
-        "orders_view.big_orders",
+        "view.segment_cube_ref",
         IsReference {
             is_reference: true,
-            reference_member: Some(r#"MemberExpression("orders.big_orders")"#),
+            reference_member: Some(r#"MemberExpression("base.segment_cube_ref")"#),
         },
     ),
-    ("orders_view.who", NOT_A_REFERENCE),
+    ("view.shared", NOT_A_REFERENCE),
     (
-        "orders_view.status_view_proxy",
+        "view.view_proxy",
         IsReference {
             is_reference: true,
-            reference_member: Some(r#"Ref("orders_view.status")"#),
+            reference_member: Some(r#"Ref("view.col")"#),
         },
     ),
     (
-        "orders_view.count_view_proxy",
+        "view.view_proxy_measure",
         IsReference {
             is_reference: true,
-            reference_member: Some(r#"Ref("orders_view.count")"#),
+            reference_member: Some(r#"Ref("view.count")"#),
         },
     ),
-    ("orders_view.status_view_calculated", NOT_A_REFERENCE),
+    ("view.view_calc", NOT_A_REFERENCE),
 ];
 
 #[test]
 fn test_is_reference() {
-    let mut model = Model::base();
+    let mut model = Model::new("references");
     check_table("is reference", IS_REFERENCE, |member, expected, cells| {
         let symbol = model.member(member);
         cells.eq("is_reference", symbol.is_reference(), expected.is_reference);
@@ -159,129 +159,129 @@ struct ChainEnd {
 
 const CHAIN_ENDS: &[(&str, ChainEnd)] = &[
     (
-        "orders.status",
+        "base.col",
         ChainEnd {
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Dimension("orders.status")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Dimension("base.col")"#,
         },
     ),
     (
-        "orders.status_proxy",
+        "base.proxy",
         ChainEnd {
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Dimension("orders.status_proxy")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Dimension("base.proxy")"#,
         },
     ),
     (
-        "orders.status_proxy_proxy",
+        "base.proxy_proxy",
         ChainEnd {
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Dimension("orders.status_proxy_proxy")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Dimension("base.proxy_proxy")"#,
         },
     ),
     (
-        "orders.customer_name_proxy",
+        "base.proxy_cross_cube",
         ChainEnd {
-            resolve_reference_chain: r#"Dimension("customers.name")"#,
-            peel_refs: r#"Dimension("orders.customer_name_proxy")"#,
+            resolve_reference_chain: r#"Dimension("other.col")"#,
+            peel_refs: r#"Dimension("base.proxy_cross_cube")"#,
         },
     ),
     (
-        "orders.big_orders_proxy",
+        "base.segment_proxy",
         ChainEnd {
-            resolve_reference_chain: r#"Dimension("orders.is_big")"#,
-            peel_refs: r#"MemberExpression("orders.big_orders_proxy")"#,
+            resolve_reference_chain: r#"Dimension("base.cube_ref")"#,
+            peel_refs: r#"MemberExpression("base.segment_proxy")"#,
         },
     ),
     (
-        "orders_view.status",
+        "view.col",
         ChainEnd {
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Dimension("orders.status")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Dimension("base.col")"#,
         },
     ),
     (
-        "orders_view.status_proxy",
+        "view.proxy",
         ChainEnd {
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Dimension("orders.status_proxy")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Dimension("base.proxy")"#,
         },
     ),
     (
-        "orders_view_view.status",
+        "view_of_view.col",
         ChainEnd {
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Dimension("orders.status")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Dimension("base.col")"#,
         },
     ),
     // Known: a direct reference a view declares itself is not a `Ref`, so
     // `peel_refs` stops on it, also when it is reached through another view.
     (
-        "orders_view.status_view_proxy",
+        "view.view_proxy",
         ChainEnd {
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Dimension("orders_view.status_view_proxy")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Dimension("view.view_proxy")"#,
         },
     ),
     (
-        "orders_view_view.status_view_proxy",
+        "view_of_view.view_proxy",
         ChainEnd {
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Dimension("orders_view.status_view_proxy")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Dimension("view.view_proxy")"#,
         },
     ),
     // Known: a segment a view includes is a member expression, not a `Ref`.
     (
-        "orders_view.big_orders",
+        "view.segment_cube_ref",
         ChainEnd {
-            resolve_reference_chain: r#"MemberExpression("orders.big_orders")"#,
-            peel_refs: r#"MemberExpression("orders_view.big_orders")"#,
+            resolve_reference_chain: r#"MemberExpression("base.segment_cube_ref")"#,
+            peel_refs: r#"MemberExpression("view.segment_cube_ref")"#,
         },
     ),
     (
-        "orders.created_at_proxy.day",
+        "base.proxy_time.day",
         ChainEnd {
-            resolve_reference_chain: r#"TimeDimension("orders.created_at_day")"#,
-            peel_refs: r#"TimeDimension("orders.created_at_proxy_day")"#,
+            resolve_reference_chain: r#"TimeDimension("base.col_time_day")"#,
+            peel_refs: r#"TimeDimension("base.proxy_time_day")"#,
         },
     ),
     // Known: `peel_refs` does not look into a time dimension, so a view time
     // dimension peels to itself.
     (
-        "orders_view.created_at.day",
+        "view.col_time.day",
         ChainEnd {
-            resolve_reference_chain: r#"TimeDimension("orders.created_at_day")"#,
-            peel_refs: r#"TimeDimension("orders_view.created_at_day")"#,
+            resolve_reference_chain: r#"TimeDimension("base.col_time_day")"#,
+            peel_refs: r#"TimeDimension("view.col_time_day")"#,
         },
     ),
     (
-        "orders_view.created_at_proxy.day",
+        "view.proxy_time.day",
         ChainEnd {
-            resolve_reference_chain: r#"TimeDimension("orders.created_at_day")"#,
-            peel_refs: r#"TimeDimension("orders_view.created_at_proxy_day")"#,
+            resolve_reference_chain: r#"TimeDimension("base.col_time_day")"#,
+            peel_refs: r#"TimeDimension("view.proxy_time_day")"#,
         },
     ),
     (
-        "orders_view_view.created_at.day",
+        "view_of_view.col_time.day",
         ChainEnd {
-            resolve_reference_chain: r#"TimeDimension("orders.created_at_day")"#,
-            peel_refs: r#"TimeDimension("orders_view_view.created_at_day")"#,
+            resolve_reference_chain: r#"TimeDimension("base.col_time_day")"#,
+            peel_refs: r#"TimeDimension("view_of_view.col_time_day")"#,
         },
     ),
     // Known: see `IS_REFERENCE`; the chain goes on past a time dimension that
     // is not a reference.
     (
-        "orders.created_at_proxy.fiscal_month",
+        "base.proxy_time.own_sql_month",
         ChainEnd {
-            resolve_reference_chain: r#"TimeDimension("orders.created_at_fiscal_month")"#,
-            peel_refs: r#"TimeDimension("orders.created_at_proxy_fiscal_month")"#,
+            resolve_reference_chain: r#"TimeDimension("base.col_time_own_sql_month")"#,
+            peel_refs: r#"TimeDimension("base.proxy_time_own_sql_month")"#,
         },
     ),
 ];
 
 #[test]
 fn test_chain_ends() {
-    let mut model = Model::base();
+    let mut model = Model::new("references");
     check_table("chain ends", CHAIN_ENDS, |member, expected, cells| {
         let symbol = model.member(member);
         cells.eq(
@@ -304,18 +304,18 @@ struct ViewMember {
     /// other variants, where no caller asks.
     is_view: Option<bool>,
     /// `RefSymbol::target_member`; `None` when the member is not a `Ref`.
-    ref_target: Option<&'static str>,
+    target_member_of_ref: Option<&'static str>,
     is_terminal_ref: bool,
     /// `RefSymbol::dimension_remap` as (shared dimension, target).
     dimension_remap: &'static [(&'static str, &'static str)],
 }
 
-const ORDERS_VIEW_REMAP: &[(&str, &str)] = &[("orders_view.who", "customers.name")];
-const ORDERS_VIEW_MANAGER_REMAP: &[(&str, &str)] = &[("orders_view.who", "orders.manager.name")];
+const OTHER_REMAP: &[(&str, &str)] = &[("view.shared", "other.col")];
+const VIA_ALIAS_REMAP: &[(&str, &str)] = &[("view.shared", "base.via_alias.col")];
 
 const NOT_A_REF: ViewMember = ViewMember {
     is_view: None,
-    ref_target: None,
+    target_member_of_ref: None,
     is_terminal_ref: false,
     dimension_remap: &[],
 };
@@ -323,64 +323,64 @@ const NOT_A_REF: ViewMember = ViewMember {
 /// Rows are (member, (variant, answers)).
 const VIEW_MEMBERS: &[(&str, (&str, ViewMember))] = &[
     (
-        "orders_view.status",
+        "view.col",
         (
             "Ref",
             ViewMember {
-                ref_target: Some(r#"Dimension("orders.status")"#),
-                dimension_remap: ORDERS_VIEW_REMAP,
+                target_member_of_ref: Some(r#"Dimension("base.col")"#),
+                dimension_remap: OTHER_REMAP,
                 ..NOT_A_REF
             },
         ),
     ),
     (
-        "orders_view.count",
+        "view.count",
         (
             "Ref",
             ViewMember {
-                ref_target: Some(r#"Measure("orders.count")"#),
-                dimension_remap: ORDERS_VIEW_REMAP,
+                target_member_of_ref: Some(r#"Measure("base.count")"#),
+                dimension_remap: OTHER_REMAP,
                 ..NOT_A_REF
             },
         ),
     ),
     (
-        "orders_view.status_proxy",
+        "view.proxy",
         (
             "Ref",
             ViewMember {
-                ref_target: Some(r#"Dimension("orders.status_proxy")"#),
-                dimension_remap: ORDERS_VIEW_REMAP,
+                target_member_of_ref: Some(r#"Dimension("base.proxy")"#),
+                dimension_remap: OTHER_REMAP,
                 ..NOT_A_REF
             },
         ),
     ),
     (
-        "orders_view.customers_name",
+        "view.other_col",
         (
             "Ref",
             ViewMember {
-                ref_target: Some(r#"Dimension("customers.name")"#),
-                dimension_remap: ORDERS_VIEW_REMAP,
+                target_member_of_ref: Some(r#"Dimension("other.col")"#),
+                dimension_remap: OTHER_REMAP,
                 ..NOT_A_REF
             },
         ),
     ),
     (
-        "orders_view.manager_name",
+        "view.via_alias_col",
         (
             "Ref",
             ViewMember {
-                ref_target: Some(r#"Dimension("orders.manager.name")"#),
-                dimension_remap: ORDERS_VIEW_MANAGER_REMAP,
+                target_member_of_ref: Some(r#"Dimension("base.via_alias.col")"#),
+                dimension_remap: VIA_ALIAS_REMAP,
                 ..NOT_A_REF
             },
         ),
     ),
-    ("orders_view.created_at.day", ("TimeDimension", NOT_A_REF)),
-    ("orders_view.big_orders", ("MemberExpression", NOT_A_REF)),
+    ("view.col_time.day", ("TimeDimension", NOT_A_REF)),
+    ("view.segment_cube_ref", ("MemberExpression", NOT_A_REF)),
     (
-        "orders_view.who",
+        "view.shared",
         (
             "Dimension",
             ViewMember {
@@ -390,7 +390,7 @@ const VIEW_MEMBERS: &[(&str, (&str, ViewMember))] = &[
         ),
     ),
     (
-        "orders_view.status_view_proxy",
+        "view.view_proxy",
         (
             "Dimension",
             ViewMember {
@@ -400,7 +400,7 @@ const VIEW_MEMBERS: &[(&str, (&str, ViewMember))] = &[
         ),
     ),
     (
-        "orders_view.count_view_proxy",
+        "view.view_proxy_measure",
         (
             "Measure",
             ViewMember {
@@ -410,7 +410,7 @@ const VIEW_MEMBERS: &[(&str, (&str, ViewMember))] = &[
         ),
     ),
     (
-        "orders_view.status_view_calculated",
+        "view.view_calc",
         (
             "Dimension",
             ViewMember {
@@ -420,7 +420,7 @@ const VIEW_MEMBERS: &[(&str, (&str, ViewMember))] = &[
         ),
     ),
     (
-        "orders_view.amount_per_count_view_calculated",
+        "view.view_calc_measure",
         (
             "Measure",
             ViewMember {
@@ -430,28 +430,28 @@ const VIEW_MEMBERS: &[(&str, (&str, ViewMember))] = &[
         ),
     ),
     (
-        "orders_view_view.status",
+        "view_of_view.col",
         (
             "Ref",
             ViewMember {
-                ref_target: Some(r#"Ref("orders_view.status")"#),
+                target_member_of_ref: Some(r#"Ref("view.col")"#),
                 ..NOT_A_REF
             },
         ),
     ),
     (
-        "orders_view_view.status_view_proxy",
+        "view_of_view.view_proxy",
         (
             "Ref",
             ViewMember {
-                ref_target: Some(r#"Dimension("orders_view.status_view_proxy")"#),
+                target_member_of_ref: Some(r#"Dimension("view.view_proxy")"#),
                 ..NOT_A_REF
             },
         ),
     ),
     // Cube members answer as members a view declares, with no view.
     (
-        "orders.status",
+        "base.col",
         (
             "Dimension",
             ViewMember {
@@ -461,7 +461,7 @@ const VIEW_MEMBERS: &[(&str, (&str, ViewMember))] = &[
         ),
     ),
     (
-        "orders.count",
+        "base.count",
         (
             "Measure",
             ViewMember {
@@ -489,7 +489,7 @@ fn is_view(symbol: &MemberSymbol) -> Option<bool> {
 
 #[test]
 fn test_view_members() {
-    let mut model = Model::base();
+    let mut model = Model::new("references");
     check_table(
         "view members",
         VIEW_MEMBERS,
@@ -499,9 +499,9 @@ fn test_view_members() {
             cells.eq("variant", variant_of(&symbol), variant.to_string());
             cells.eq("is_view", is_view(&symbol), expected.is_view);
             cells.eq(
-                "ref_target",
+                "target_member_of_ref",
                 reference.as_ref().and_then(|r| r.target_member().map(sym)),
-                owned(expected.ref_target),
+                owned(expected.target_member_of_ref),
             );
             cells.eq(
                 "is_terminal_ref",
@@ -535,21 +535,21 @@ fn test_view_members() {
 
 /// The time dimension a member stands for, looking through terminal refs only.
 const TIME_DIMENSIONS_BEHIND: &[(&str, Option<&str>)] = &[
-    ("orders.created_at", None),
+    ("base.col_time", None),
     (
-        "orders.created_at.day",
-        Some(r#"TimeDimension("orders.created_at_day")"#),
+        "base.col_time.day",
+        Some(r#"TimeDimension("base.col_time_day")"#),
     ),
-    ("orders_view.created_at", None),
+    ("view.col_time", None),
     (
-        "orders_view.created_at.day",
-        Some(r#"TimeDimension("orders_view.created_at_day")"#),
+        "view.col_time.day",
+        Some(r#"TimeDimension("view.col_time_day")"#),
     ),
 ];
 
 #[test]
 fn test_time_dimension_behind_references() {
-    let mut model = Model::base();
+    let mut model = Model::new("references");
     check_table(
         "time dimension behind references",
         TIME_DIMENSIONS_BEHIND,
@@ -577,57 +577,55 @@ struct TerminalRef {
 
 const TERMINAL_REFS: &[(&str, TerminalRef)] = &[
     (
-        "orders.status",
+        "base.col",
         TerminalRef {
-            reference_member: r#"Dimension("orders.status")"#,
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Ref("orders.status")"#,
+            reference_member: r#"Dimension("base.col")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Ref("base.col")"#,
             time_dimension_behind_references: None,
         },
     ),
     (
-        "orders.status_proxy",
+        "base.proxy",
         TerminalRef {
-            reference_member: r#"Dimension("orders.status_proxy")"#,
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Ref("orders.status_proxy")"#,
+            reference_member: r#"Dimension("base.proxy")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Ref("base.proxy")"#,
             time_dimension_behind_references: None,
         },
     ),
     (
-        "orders_view.status",
+        "view.col",
         TerminalRef {
-            reference_member: r#"Ref("orders_view.status")"#,
-            resolve_reference_chain: r#"Dimension("orders.status")"#,
-            peel_refs: r#"Ref("orders_view.status")"#,
+            reference_member: r#"Ref("view.col")"#,
+            resolve_reference_chain: r#"Dimension("base.col")"#,
+            peel_refs: r#"Ref("view.col")"#,
             time_dimension_behind_references: None,
         },
     ),
     (
-        "orders.created_at.day",
+        "base.col_time.day",
         TerminalRef {
-            reference_member: r#"TimeDimension("orders.created_at_day")"#,
-            resolve_reference_chain: r#"TimeDimension("orders.created_at_day")"#,
-            peel_refs: r#"Ref("orders.created_at_day")"#,
-            time_dimension_behind_references: Some(r#"TimeDimension("orders.created_at_day")"#),
+            reference_member: r#"TimeDimension("base.col_time_day")"#,
+            resolve_reference_chain: r#"TimeDimension("base.col_time_day")"#,
+            peel_refs: r#"Ref("base.col_time_day")"#,
+            time_dimension_behind_references: Some(r#"TimeDimension("base.col_time_day")"#),
         },
     ),
     (
-        "orders_view.created_at.day",
+        "view.col_time.day",
         TerminalRef {
-            reference_member: r#"TimeDimension("orders_view.created_at_day")"#,
-            resolve_reference_chain: r#"TimeDimension("orders.created_at_day")"#,
-            peel_refs: r#"Ref("orders_view.created_at_day")"#,
-            time_dimension_behind_references: Some(
-                r#"TimeDimension("orders_view.created_at_day")"#,
-            ),
+            reference_member: r#"TimeDimension("view.col_time_day")"#,
+            resolve_reference_chain: r#"TimeDimension("base.col_time_day")"#,
+            peel_refs: r#"Ref("view.col_time_day")"#,
+            time_dimension_behind_references: Some(r#"TimeDimension("view.col_time_day")"#),
         },
     ),
 ];
 
 #[test]
 fn test_terminal_refs() {
-    let mut model = Model::base();
+    let mut model = Model::new("references");
     check_table("terminal refs", TERMINAL_REFS, |member, expected, cells| {
         let origin = model.member(member);
         let forms = [
