@@ -1,7 +1,6 @@
 //! How a member leads to the member it stands for. Planners, the logical
 //! plan, collectors and filters walk these links to reach the member that
-//! computes the value. Each table answers one question; its rows go through
-//! the cases that change the answer.
+//! computes the value.
 
 use super::{sym, Model};
 use crate::planner::MemberSymbol;
@@ -55,8 +54,6 @@ const IS_REFERENCE: &[(&str, IsReference)] = &[
     ("base.proxy_multi_stage", NOT_A_REFERENCE),
     ("base.proxy_case", NOT_A_REFERENCE),
     ("base.proxy_measure_sub_query", NOT_A_REFERENCE),
-    // Known: a switch whose SQL is a direct reference counts as a reference
-    // to that member, values and all.
     (
         "base.proxy_switch",
         IsReference {
@@ -87,8 +84,6 @@ const IS_REFERENCE: &[(&str, IsReference)] = &[
             reference_member: Some(r#"TimeDimension("base.col_time_day")"#),
         },
     ),
-    // Known: a granularity with its own SQL makes the time dimension not a
-    // reference, yet `reference_member` still answers through the base.
     (
         "base.proxy_time.own_sql_month",
         IsReference {
@@ -214,8 +209,6 @@ const CHAIN_ENDS: &[(&str, ChainEnd)] = &[
             peel_refs: r#"Dimension("base.col")"#,
         },
     ),
-    // Known: a direct reference a view declares itself is not a `Ref`, so
-    // `peel_refs` stops on it, also when it is reached through another view.
     (
         "view.view_proxy",
         ChainEnd {
@@ -230,7 +223,6 @@ const CHAIN_ENDS: &[(&str, ChainEnd)] = &[
             peel_refs: r#"Dimension("view.view_proxy")"#,
         },
     ),
-    // Known: a segment a view includes is a member expression, not a `Ref`.
     (
         "view.segment_cube_ref",
         ChainEnd {
@@ -245,8 +237,6 @@ const CHAIN_ENDS: &[(&str, ChainEnd)] = &[
             peel_refs: r#"TimeDimension("base.proxy_time_day")"#,
         },
     ),
-    // Known: `peel_refs` does not look into a time dimension, so a view time
-    // dimension peels to itself.
     (
         "view.col_time.day",
         ChainEnd {
@@ -268,8 +258,6 @@ const CHAIN_ENDS: &[(&str, ChainEnd)] = &[
             peel_refs: r#"TimeDimension("view_of_view.col_time_day")"#,
         },
     ),
-    // Known: see `IS_REFERENCE`; the chain goes on past a time dimension that
-    // is not a reference.
     (
         "base.proxy_time.own_sql_month",
         ChainEnd {
@@ -298,15 +286,12 @@ fn test_chain_ends() {
 }
 
 /// What a view member compiles to: a `Ref` to the member it re-exports, or a
-/// member of the view's own. Rows go through the ways a view gets a member.
+/// member of the view's own.
 struct ViewMember {
     /// `DimensionSymbol::is_view` / `MeasureSymbol::is_view`; `None` for the
     /// other variants, where no caller asks.
     is_view: Option<bool>,
-    /// `RefSymbol::target_member`; `None` when the member is not a `Ref`.
     target_member_of_ref: Option<&'static str>,
-    is_terminal_ref: bool,
-    /// `RefSymbol::dimension_remap` as (shared dimension, target).
     dimension_remap: &'static [(&'static str, &'static str)],
 }
 
@@ -316,11 +301,9 @@ const VIA_ALIAS_REMAP: &[(&str, &str)] = &[("view.shared", "base.via_alias.col")
 const NOT_A_REF: ViewMember = ViewMember {
     is_view: None,
     target_member_of_ref: None,
-    is_terminal_ref: false,
     dimension_remap: &[],
 };
 
-/// Rows are (member, (variant, answers)).
 const VIEW_MEMBERS: &[(&str, (&str, ViewMember))] = &[
     (
         "view.col",
@@ -503,11 +486,7 @@ fn test_view_members() {
                 reference.as_ref().and_then(|r| r.target_member().map(sym)),
                 owned(expected.target_member_of_ref),
             );
-            cells.eq(
-                "is_terminal_ref",
-                symbol.is_terminal_ref(),
-                expected.is_terminal_ref,
-            );
+            cells.eq("is_terminal_ref", symbol.is_terminal_ref(), false);
             cells.eq(
                 "dimension_remap",
                 reference
@@ -568,9 +547,7 @@ fn test_time_dimension_behind_references() {
 /// physical plan builds them — over each kind of origin. Both forms answer
 /// the same.
 struct TerminalRef {
-    reference_member: &'static str,
     resolve_reference_chain: &'static str,
-    /// Known: peeling stops at the terminal `Ref` itself.
     peel_refs: &'static str,
     time_dimension_behind_references: Option<&'static str>,
 }
@@ -579,7 +556,6 @@ const TERMINAL_REFS: &[(&str, TerminalRef)] = &[
     (
         "base.col",
         TerminalRef {
-            reference_member: r#"Dimension("base.col")"#,
             resolve_reference_chain: r#"Dimension("base.col")"#,
             peel_refs: r#"Ref("base.col")"#,
             time_dimension_behind_references: None,
@@ -588,7 +564,6 @@ const TERMINAL_REFS: &[(&str, TerminalRef)] = &[
     (
         "base.proxy",
         TerminalRef {
-            reference_member: r#"Dimension("base.proxy")"#,
             resolve_reference_chain: r#"Dimension("base.col")"#,
             peel_refs: r#"Ref("base.proxy")"#,
             time_dimension_behind_references: None,
@@ -597,7 +572,6 @@ const TERMINAL_REFS: &[(&str, TerminalRef)] = &[
     (
         "view.col",
         TerminalRef {
-            reference_member: r#"Ref("view.col")"#,
             resolve_reference_chain: r#"Dimension("base.col")"#,
             peel_refs: r#"Ref("view.col")"#,
             time_dimension_behind_references: None,
@@ -606,7 +580,6 @@ const TERMINAL_REFS: &[(&str, TerminalRef)] = &[
     (
         "base.col_time.day",
         TerminalRef {
-            reference_member: r#"TimeDimension("base.col_time_day")"#,
             resolve_reference_chain: r#"TimeDimension("base.col_time_day")"#,
             peel_refs: r#"Ref("base.col_time_day")"#,
             time_dimension_behind_references: Some(r#"TimeDimension("base.col_time_day")"#),
@@ -615,7 +588,6 @@ const TERMINAL_REFS: &[(&str, TerminalRef)] = &[
     (
         "view.col_time.day",
         TerminalRef {
-            reference_member: r#"TimeDimension("view.col_time_day")"#,
             resolve_reference_chain: r#"TimeDimension("base.col_time_day")"#,
             peel_refs: r#"Ref("view.col_time_day")"#,
             time_dimension_behind_references: Some(r#"TimeDimension("view.col_time_day")"#),
@@ -659,7 +631,7 @@ fn test_terminal_refs() {
             cells.eq(
                 &column("reference_member"),
                 opt_sym(symbol.reference_member()),
-                Some(expected.reference_member.to_string()),
+                Some(sym(&origin)),
             );
             cells.eq(
                 &column("resolve_reference_chain"),

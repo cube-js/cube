@@ -1,4 +1,4 @@
-mod location;
+mod cube_binding;
 mod references;
 
 use crate::planner::{Compiler, MemberSymbol};

@@ -1,4 +1,4 @@
-# Members of the location contract tables, each named after the case it
+# Members of the cube binding contract tables, each named after the case it
 # stands for.
 cubes:
   - name: base

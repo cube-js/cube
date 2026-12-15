@@ -1,7 +1,5 @@
-//! Where a member lives — the cube instance it belongs to, the join path
-//! leading to it, the names it is selected under — and whether reading it
-//! needs its cube in the join. Each table answers one question; its rows go
-//! through the cases that change the answer.
+//! How a member is bound to a cube: the cube instance and join path, the names
+//! it is selected under, and whether reading it needs its cube in the join.
 
 use super::Model;
 use crate::planner::CubeRef;
@@ -11,15 +9,12 @@ fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|v| v.to_string()).collect()
 }
 
-/// The cube instance a member belongs to. Rows go through the ways a cube is
-/// reached.
+/// The cube instance a member belongs to.
 struct Instance {
     cube_id: &'static str,
     is_joined: bool,
-    /// `CubeId::root`: the cube a joined instance hangs off.
     cube_id_root: &'static str,
     path: &'static [&'static str],
-    /// `CompiledMemberPath::cube().alias()`.
     cube_table_alias: &'static str,
     join_map: Option<&'static [&'static [&'static str]]>,
 }
@@ -127,7 +122,7 @@ const INSTANCES: &[(&str, Instance)] = &[
 
 #[test]
 fn test_cube_instance() {
-    let mut model = Model::new("location");
+    let mut model = Model::new("cube_binding");
     check_table("cube instance", INSTANCES, |member, expected, cells| {
         let symbol = model.member(member);
         cells.eq(
@@ -192,7 +187,6 @@ const ALIASES: &[(&str, Aliases)] = &[
             canonical_alias: "custom_alias__col",
         },
     ),
-    // Known: the JS snake-caser turns a leading capital into `_lowercase`.
     (
         "sql_alias_cube.Leading_capital",
         Aliases {
@@ -249,8 +243,6 @@ const ALIASES: &[(&str, Aliases)] = &[
             canonical_alias: "view__col",
         },
     ),
-    // Known: a capital inside the view name of a prefixed member gives a
-    // double underscore, not the leading-capital `_lowercase`.
     (
         "view.sql_alias_cube_Leading_capital",
         Aliases {
@@ -269,7 +261,7 @@ const ALIASES: &[(&str, Aliases)] = &[
 
 #[test]
 fn test_aliases() {
-    let mut model = Model::new("location");
+    let mut model = Model::new("cube_binding");
     check_table("aliases", ALIASES, |member, expected, cells| {
         let symbol = model.member(member);
         cells.eq("alias", symbol.alias(), expected.alias.to_string());
@@ -341,7 +333,7 @@ const OVERRIDDEN_ALIASES: &[(&str, Aliases)] = &[
 
 #[test]
 fn test_alias_overrides() {
-    let mut model = Model::with_aliases("location", ALIAS_OVERRIDES);
+    let mut model = Model::with_aliases("cube_binding", ALIAS_OVERRIDES);
     check_table(
         "alias overrides",
         OVERRIDDEN_ALIASES,
@@ -358,7 +350,7 @@ fn test_alias_overrides() {
 }
 
 /// Whether reading the member needs its cube in the join, and the cube
-/// references its SQL makes. Rows go through what a member's SQL reads.
+/// references its SQL makes.
 struct Ownership {
     owned_by_cube: bool,
     /// `get_cube_refs` as `Kind cube_id [path]`.
@@ -430,8 +422,6 @@ const OWNERSHIP: &[(&str, Ownership)] = &[
             ..NOT_OWNED
         },
     ),
-    // Known: a granularity with its own SQL reads the cube, yet ownership
-    // comes from the base dimension alone.
     (
         "base.proxy_time.own_sql_month",
         Ownership {
@@ -447,8 +437,6 @@ const OWNERSHIP: &[(&str, Ownership)] = &[
         },
     ),
     ("base.segment_proxy", NOT_OWNED),
-    // Known: the cube reference's path is the instance alone, while the
-    // member's path starts at the root.
     (
         "base.via_alias.cube_ref",
         Ownership {
@@ -476,7 +464,7 @@ fn cube_ref(cube_ref: &CubeRef) -> String {
 
 #[test]
 fn test_ownership() {
-    let mut model = Model::new("location");
+    let mut model = Model::new("cube_binding");
     check_table("ownership", OWNERSHIP, |member, expected, cells| {
         let symbol = model.member(member);
         cells.eq(
