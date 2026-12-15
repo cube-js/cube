@@ -1499,8 +1499,9 @@ cube(`orders`, {
 
 A granularity with `sql` instead of `interval` overrides a default granularity:
 `sql` maps each date to the start of its period, read from a precomputed column.
-This works in any cube and is most useful in [calendar
-cubes][ref-calendar-cubes], for custom calendars such as fiscal calendars.
+This works in any cube with Tesseract, the default SQL planner, and is most useful
+in [calendar cubes][ref-calendar-cubes], for custom calendars such as fiscal
+calendars.
 
 A granularity defined with `sql` must be named after a default granularity:
 `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`. Write the
@@ -1709,8 +1710,9 @@ cube(`fiscal_calendar`, {
 - The legacy SQL planner, used with
   [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, generates
   broken SQL for `switch` dimensions, for `case` with `switch`, and for
-  [multi-stage](#multi_stage) dimensions. Leave the variable at its default to
-  use them.
+  [multi-stage](#multi_stage) dimensions. It also ignores granularities defined
+  with `sql`, so queries get `DATE_TRUNC` periods. Leave the variable at its
+  default to use them.
 - With several `primary_key: true` dimensions, Cube joins their values without
   a separator when it counts distinct rows, so keys such as `(1, 12)` and
   `(11, 2)` count as one row. Build one key from the columns, with a separator,

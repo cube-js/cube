@@ -93,7 +93,7 @@ impl TimeDimensionSymbol {
             granularity,
             granularity_obj,
             date_range,
-            alias_suffix: canonical_suffix,
+            alias_suffix: name_suffix,
             alias_override,
             tz_converted_at_source: false,
         })
@@ -205,9 +205,8 @@ impl TimeDimensionSymbol {
         self.compiled_path.id()
     }
 
-    /// Granularity name appended to the base symbol's alias and full
-    /// name (e.g. `day`, `month`). Defaults to `day` when no
-    /// granularity is set.
+    /// Granularity name appended to the default alias, spelled as requested
+    /// (e.g. `day`, `Week`). Defaults to `day` when no granularity is set.
     pub fn alias_suffix(&self) -> String {
         self.alias_suffix.clone()
     }

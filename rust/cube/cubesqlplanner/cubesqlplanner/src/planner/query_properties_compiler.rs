@@ -249,6 +249,7 @@ impl QueryPropertiesCompiler {
         let Some(time_dimensions) = &options.static_data().time_dimensions else {
             return Ok(Vec::new());
         };
+        let is_pre_aggregation_query = options.static_data().pre_aggregation_query == Some(true);
         let symbols = time_dimensions
             .iter()
             .map(|d| -> Result<Rc<MemberSymbol>, CubeError> {
@@ -266,16 +267,18 @@ impl QueryPropertiesCompiler {
                 } else {
                     None
                 };
-                // Honor an explicit `memberToAlias` override for the granularized
-                // member. The SQL API (cubesql) keys it `{member}.{granularity}`
-                // (dotted) and references the CubeScan column by that alias; the
-                // default `{base alias}_{granularity}` would otherwise mismatch.
+                // An explicit `memberToAlias` entry wins: the SQL API reads the CubeScan
+                // column by it. A rollup build names the column by the canonical
+                // granularity, which is how the rollup is read.
                 let alias_override = d.granularity.as_ref().and_then(|granularity| {
-                    evaluator_compiler.alias_for_member(&format!(
-                        "{}.{}",
-                        base_symbol.full_name(),
-                        granularity
-                    ))
+                    evaluator_compiler
+                        .alias_for_member(&format!("{}.{}", base_symbol.full_name(), granularity))
+                        .or_else(|| {
+                            let canonical =
+                                GranularityHelper::canonical_granularity_name(granularity);
+                            (is_pre_aggregation_query && &canonical != granularity)
+                                .then(|| format!("{}_{}", base_symbol.canonical_alias(), canonical))
+                        })
                 });
                 Ok(MemberSymbol::new_time_dimension(
                     TimeDimensionSymbol::new_with_alias(
