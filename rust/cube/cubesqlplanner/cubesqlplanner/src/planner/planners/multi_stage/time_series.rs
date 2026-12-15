@@ -210,7 +210,14 @@ impl<'a> TimeSeriesStagePlanner<'a> {
     ) -> Result<Rc<Subquery>, CubeError> {
         let time_dimension = time_series.time_dimension.clone();
         let period_dimensions = self.calendar_period_dimensions(time_series)?;
-        let calendar_source = if period_dimensions.is_empty() {
+        // Points of a granularity that defines its own SQL are calendar rows,
+        // which no generated interval series reproduces.
+        let steps_by_calendar = time_dimension
+            .as_time_dimension()?
+            .granularity_obj()
+            .as_ref()
+            .is_some_and(|granularity| granularity.calendar_sql().is_some());
+        let calendar_source = if period_dimensions.is_empty() && !steps_by_calendar {
             None
         } else {
             Some(self.plan_calendar_period_source(&time_dimension, &period_dimensions, scope)?)
