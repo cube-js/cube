@@ -212,28 +212,6 @@ filtered by the row-level security rules of both views.
 
 </Info>
 
-### Subquery dimensions
-
-A [subquery dimension][ref-subquery-dimensions] reads a measure of another cube
-in a subquery of its own. Access policies of the cubes the subquery reads apply
-inside it, whichever cube or view the dimension is queried through, except
-through a [join alias](#limitations):
-
-- Row-level filters restrict the rows the measure aggregates. A user who can
-  only see the orders of their tenant gets `users.order_count` computed over
-  those orders, and `NULL` for a user with no such orders.
-- A member the subquery reads that the user has no member-level access to
-  leaves the query with no rows. When the dimension is queried through a view
-  that includes it, the view also grants the members its subquery reads; their
-  row-level filters still apply.
-- A masked member the subquery reads masks the whole dimension, even when the
-  member is masked only for some rows. The query returns the dimension's own
-  [`mask`][ref-ref-mask-dim] value, or `NULL` when it has none.
-
-A rollup pre-aggregation stores a subquery dimension computed over all rows, so
-it doesn't serve a query whose user has row-level filters on a cube the
-subquery reads.
-
 ### Data masking
 
 With data masking, you can return masked values for restricted members instead
@@ -479,6 +457,33 @@ security: masking rules from both the view and relevant cubes are applied.
 
 For more details on available parameters, check out the
 [`member_masking` reference][ref-ref-dap-masking].
+
+### Subquery dimensions
+
+A [subquery dimension][ref-subquery-dimensions] reads a measure of another cube
+in a subquery of its own. Access policies of the cubes the subquery reads apply
+inside it, whichever cube or view you query the dimension through:
+
+- Row-level filters restrict the rows the measure aggregates. With the
+  `users.order_count` dimension from the
+  [subquery dimensions example][ref-subquery-dimensions], a user who can see
+  only their tenant's orders gets, for each row of `users`, the count of those
+  orders, and `NULL` for a row with no such orders.
+- A member the subquery reads that the user has no member-level access to
+  leaves the query with no rows. When the dimension is queried through a view
+  that includes it, the view also grants the members its subquery reads; their
+  row-level filters still apply.
+- A masked member the subquery reads masks the whole dimension, even when the
+  member is masked only for some rows. The query returns the dimension's own
+  [`mask`][ref-ref-mask-dim] value, or the default mask for its type when it
+  has none (see [Data masking](#data-masking)).
+
+A [join alias][ref-join-alias] is the exception (see
+[Limitations](#limitations)).
+
+A rollup pre-aggregation stores a subquery dimension computed over all rows, so
+it doesn't serve a query whose user has row-level filters on a cube the
+subquery reads.
 
 ## Common patterns
 
@@ -850,10 +855,12 @@ cube(`orders`, {
 
 ## Limitations
 
-A query can't read a [subquery dimension](#subquery-dimensions) through a join
-alias when access policies restrict the cubes its subquery reads for the user.
-Such a query fails with an error. Query the dimension through the cube that
-defines it or through a view instead.
+- A query can't read a [subquery dimension](#subquery-dimensions) through a
+  [join alias][ref-join-alias], directly or through a view whose `join_path`
+  uses the alias, when access policies restrict the cubes its subquery reads
+  for the user; it fails with an error. Query the dimension through the cube
+  that defines it, or through a view whose `join_path` reaches that cube
+  without the alias.
 
 
 [ref-mls-public]: /docs/data-modeling/access-control/member-level-security#managing-member-level-access
@@ -863,6 +870,7 @@ defines it or through a view instead.
 [ref-ref-dap-masking]: /reference/data-modeling/data-access-policies#member_masking
 [ref-ref-mask-dim]: /reference/data-modeling/dimensions#mask
 [ref-subquery-dimensions]: /docs/data-modeling/dimensions#subquery-dimensions
+[ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-context-to-groups]: /reference/configuration/config#context_to_groups

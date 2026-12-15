@@ -123,10 +123,9 @@ impl DimensionSubqueryPlanner {
         })
     }
 
-    // Plans the sub-query with every propagated filter. If that plans this very
-    // dimension with the same filters again, some filter's join reads it: the
-    // filters are then added one by one, keeping those the sub-query plans with.
-    // The required filter enforces access policies, so it is never dropped.
+    // A propagated filter whose join reads this dimension would plan it again,
+    // so on a cycle only the filters the sub-query plans with are kept. The
+    // required filter enforces access policies, so it is never dropped.
     fn plan_sub_query_without_cycles(
         &self,
         subquery_dimension: &Rc<MemberSymbol>,
