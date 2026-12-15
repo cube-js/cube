@@ -3,12 +3,13 @@
 //! again to its own result to tell whether it is idempotent.
 
 use super::{case_form, kind, modifier_name, sym, syms, QueryModel};
+use crate::cube_bridge::measure_definition::RollingWindow;
 use crate::planner::symbols::transforms::{
     mark_tz_converted_at_source, measure_over_reference, measures_as_state,
     measures_render_modifier, patch_measure, strip_rolling_window, substitute_by_name,
     unroll_rolling, Specializer,
 };
-use crate::planner::symbols::MeasureRenderModifier;
+use crate::planner::symbols::{MeasureRenderModifier, MultiStageProperties};
 use crate::planner::{Case, MemberSymbol};
 use crate::tests::contract::table::check_table;
 use cubenativeutils::CubeError;
@@ -35,6 +36,52 @@ fn case(case: Option<&Case>) -> String {
     }
 }
 
+fn multi_stage(properties: Option<&MultiStageProperties>) -> String {
+    let Some(p) = properties else {
+        return "none".to_string();
+    };
+    let list = |members: &Option<Vec<Rc<MemberSymbol>>>| members.as_deref().map(syms);
+    let mut parts = vec![format!("{:?}", p.grain_declaration)];
+    for (name, members) in [
+        ("exclude", &p.grain.exclude),
+        ("keep_only", &p.grain.keep_only),
+        ("include", &p.grain.include),
+    ] {
+        if let Some(members) = list(members) {
+            parts.push(format!("{name} {members:?}"));
+        }
+    }
+    if let Some(f) = &p.filter {
+        parts.push(format!(
+            "filter {:?} exclude {:?} keep_only {:?}",
+            f.mode,
+            list(&f.exclude),
+            list(&f.keep_only)
+        ));
+    }
+    if let Some(shift) = &p.time_shift {
+        parts.push(format!("time_shift {shift:?}"));
+    }
+    parts.join(", ")
+}
+
+fn rolling_window(window: &Option<RollingWindow>) -> String {
+    let Some(w) = window else {
+        return "none".to_string();
+    };
+    [
+        ("trailing", &w.trailing),
+        ("leading", &w.leading),
+        ("offset", &w.offset),
+        ("type", &w.rolling_type),
+        ("granularity", &w.granularity),
+    ]
+    .iter()
+    .filter_map(|(name, value)| value.as_ref().map(|v| format!("{name} {v}")))
+    .collect::<Vec<_>>()
+    .join(", ")
+}
+
 /// Everything a transform may change, by name.
 fn facts(symbol: &Rc<MemberSymbol>) -> Vec<(&'static str, String)> {
     let mut facts = vec![
@@ -51,6 +98,9 @@ fn facts(symbol: &Rc<MemberSymbol>) -> Vec<(&'static str, String)> {
         MemberSymbol::Measure(m) => {
             facts.push(("kind", kind(m.kind())));
             facts.push(("is_rolling_window", m.is_rolling_window().to_string()));
+            facts.push(("rolling_window", rolling_window(m.rolling_window())));
+            facts.push(("time_shift", format!("{:?}", m.time_shift())));
+            facts.push(("multi_stage", multi_stage(m.multi_stage())));
             facts.push(("render_modifier", modifier(m.render_modifier())));
             facts.push(("measure_filters", m.measure_filters().len().to_string()));
             facts.push((
@@ -72,8 +122,15 @@ fn facts(symbol: &Rc<MemberSymbol>) -> Vec<(&'static str, String)> {
                 "tz_converted_at_source",
                 td.tz_converted_at_source().to_string(),
             ));
+            facts.push(("base_symbol", sym(td.base_symbol())));
+            facts.push(("granularity", format!("{:?}", td.granularity())));
+            facts.push(("date_range", format!("{:?}", td.date_range_vec())));
+            facts.push(("alias", td.alias()));
         }
-        MemberSymbol::Dimension(_) | MemberSymbol::MemberExpression(_) | MemberSymbol::Ref(_) => {}
+        MemberSymbol::Dimension(d) => {
+            facts.push(("multi_stage", multi_stage(d.multi_stage())));
+        }
+        MemberSymbol::MemberExpression(_) | MemberSymbol::Ref(_) => {}
     }
     facts
 }
@@ -345,6 +402,7 @@ const ROWS: &[(&str, Row)] = &[
             transform: Transform::StripRollingWindow,
             changes: &[
                 "is_rolling_window: true → false",
+                "rolling_window: trailing 7 day → none",
                 "render_modifier: RollingMerge → none",
             ],
             idempotent: true,
@@ -358,6 +416,7 @@ const ROWS: &[(&str, Row)] = &[
             transform: Transform::UnrollRolling,
             changes: &[
                 "is_rolling_window: true → false",
+                "rolling_window: trailing 7 day → none",
                 "render_modifier: RollingMerge → none",
             ],
             idempotent: true,
@@ -373,6 +432,8 @@ const ROWS: &[(&str, Row)] = &[
                 "is_multi_stage: true → false",
                 "kind: sum · sum() → number · as is",
                 "is_rolling_window: true → false",
+                "rolling_window: trailing 7 day → none",
+                "multi_stage: Grain → none",
             ],
             idempotent: true,
         },
@@ -515,6 +576,7 @@ const ROWS: &[(&str, Row)] = &[
                 r#"dependencies: ["Dimension(\"base.switch\")", "Measure(\"base.count\")", "Measure(\"base.sum\")", "Measure(\"base.sum\")"] → ["Dimension(\"base.switch\")", "Measure(\"base.count\")"]"#,
                 "is_multi_stage: true → false",
                 r#"case: when ["a", "b"], else kept → when ["a"], else dropped"#,
+                "multi_stage: GroupByKeys → none",
             ],
             idempotent: true,
         },
