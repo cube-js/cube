@@ -28,7 +28,7 @@ const compileQueries = (request: CompilationRequest): Promise<Exclude<Compilatio
   worker.send(request);
 });
 
-describe.each([false, true])('MSSQL float literals (native planner: %s)', useNativeSqlPlanner => {
+describe('MSSQL float literals', () => {
   jest.setTimeout(200000);
   const from = 'FROM Visitors WHERE id > 0';
   const cases = [
@@ -50,7 +50,6 @@ describe.each([false, true])('MSSQL float literals (native planner: %s)', useNat
 
   beforeAll(async () => {
     generated = await compileQueries({
-      useNativeSqlPlanner,
       candidateQueries: cases.map(({ expression }) => `SELECT ${expression} AS value ${from}`),
     });
   });

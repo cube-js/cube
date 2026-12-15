@@ -1,3 +1,4 @@
+import { getEnv } from '@cubejs-backend/shared';
 import { PostgresQuery } from '../../../src/adapter/PostgresQuery';
 import { prepareYamlCompiler } from '../../unit/PrepareCompiler';
 import { dbRunner } from './PostgresDBRunner';
@@ -153,10 +154,7 @@ const PARTIAL_DAYS_QUERY = {
   preAggregationsSchema: '',
 };
 
-const PLANNERS: [string, boolean][] = [
-  ['legacy planner', false],
-  ['native planner', true],
-];
+const itNative = getEnv('nativeSqlPlanner') ? it : it.skip;
 
 const usedPreAggregations = (query: any): string[] => query.preAggregations?.preAggregationsDescription()
   .map((d: any) => d.preAggregationId);
@@ -167,10 +165,10 @@ describe('PreAggregations ungrouped query over a rollupLambda', () => {
   describe('with both branches on the same cube', () => {
     const compilers = prepareYamlCompiler(lambdaOver(['events.batch', 'events.recent']));
 
-    it.each(PLANNERS)('is served by the lambda (%s)', async (_label, useNativeSqlPlanner) => {
+    it('is served by the lambda', async () => {
       await compilers.compile();
 
-      const query = compilers.createQuery(PostgresQuery, { ...QUERY, useNativeSqlPlanner } as any);
+      const query = compilers.createQuery(PostgresQuery, { ...QUERY } as any);
 
       expect(usedPreAggregations(query)).toEqual(['events.batch', 'events.recent']);
     });
@@ -179,20 +177,20 @@ describe('PreAggregations ungrouped query over a rollupLambda', () => {
   describe('with a branch on another cube', () => {
     const compilers = prepareYamlCompiler(lambdaOver(['events.batch', 'events_stream.stream']));
 
-    it.each(PLANNERS)('is served by the lambda (%s)', async (_label, useNativeSqlPlanner) => {
+    it('is served by the lambda', async () => {
       await compilers.compile();
 
-      const query = compilers.createQuery(PostgresQuery, { ...QUERY, useNativeSqlPlanner } as any);
+      const query = compilers.createQuery(PostgresQuery, { ...QUERY } as any);
 
       expect(usedPreAggregations(query)).toEqual(['events.batch', 'events_stream.stream']);
     });
 
     // Native planner only: legacy renders a non-external lambda as an unaliased
     // subquery that Postgres refuses to run.
-    it('returns the rows of both branches (native planner)', async () => {
+    itNative('returns the rows of both branches', async () => {
       await compilers.compile();
 
-      const query = compilers.createQuery(PostgresQuery, { ...QUERY, useNativeSqlPlanner: true } as any);
+      const query = compilers.createQuery(PostgresQuery, { ...QUERY } as any);
 
       const res = await dbRunner.evaluateQueryWithPreAggregations(query);
       expect(res).toEqual([
@@ -211,19 +209,19 @@ describe('PreAggregations ungrouped query over a rollupLambda', () => {
   describe('grouped query over partial days', () => {
     const compilers = prepareYamlCompiler(lambdaOver(['events.batch', 'events_stream.stream']));
 
-    it.each(PLANNERS)('is served by the lambda (%s)', async (_label, useNativeSqlPlanner) => {
+    it('is served by the lambda', async () => {
       await compilers.compile();
 
-      const query = compilers.createQuery(PostgresQuery, { ...PARTIAL_DAYS_QUERY, useNativeSqlPlanner } as any);
+      const query = compilers.createQuery(PostgresQuery, { ...PARTIAL_DAYS_QUERY } as any);
 
       expect(usedPreAggregations(query)).toEqual(['events.batch', 'events_stream.stream']);
     });
 
     // Native planner only, for the same reason as the ungrouped rows above.
-    it('counts the rows of both branches (native planner)', async () => {
+    itNative('counts the rows of both branches', async () => {
       await compilers.compile();
 
-      const query = compilers.createQuery(PostgresQuery, { ...PARTIAL_DAYS_QUERY, useNativeSqlPlanner: true } as any);
+      const query = compilers.createQuery(PostgresQuery, { ...PARTIAL_DAYS_QUERY } as any);
 
       // The range is applied to day-truncated values, so the 3rd starts before it.
       // The 5th lives only in the streaming branch.
@@ -240,10 +238,10 @@ describe('PreAggregations ungrouped query over a rollupLambda', () => {
   describe('grouped query over partial days, strict through the first branch', () => {
     const compilers = prepareYamlCompiler(lambdaOver(['events.strict', 'events.batch']));
 
-    it('skips the batch branch for the next rollup (native planner)', async () => {
+    itNative('skips the batch branch for the next rollup', async () => {
       await compilers.compile();
 
-      const query = compilers.createQuery(PostgresQuery, { ...PARTIAL_DAYS_QUERY, useNativeSqlPlanner: true } as any);
+      const query = compilers.createQuery(PostgresQuery, { ...PARTIAL_DAYS_QUERY } as any);
 
       expect(usedPreAggregations(query)).toEqual(['events.recent']);
     });
@@ -255,10 +253,10 @@ describe('PreAggregations ungrouped query over a rollupLambda', () => {
     const compilers = prepareYamlCompiler(lambdaOver(['events.batch', 'events_keyless_stream.stream']));
 
     // `events.recent` is no branch of this lambda, so it stays a candidate.
-    it('skips the batch branch for the next rollup (native planner)', async () => {
+    itNative('skips the batch branch for the next rollup', async () => {
       await compilers.compile();
 
-      const query = compilers.createQuery(PostgresQuery, { ...QUERY, useNativeSqlPlanner: true } as any);
+      const query = compilers.createQuery(PostgresQuery, { ...QUERY } as any);
 
       expect(usedPreAggregations(query)).toEqual(['events.recent']);
     });
