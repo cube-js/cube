@@ -218,7 +218,10 @@ overlays:
         has `formatDescription`, unless its format is dynamic. A time dimension with
         [custom granularities](/reference/data-modeling/dimensions#granularities) lists them
         under `granularities`, each with `name`, `title` and `interval`, as well as `offset` or
-        `origin` when set. `order` and `links` appear when set. A
+        `origin` when set. `order` and `links` appear when set. A dimension with a
+        [`key`](/reference/data-modeling/dimensions#key) has `key`, the qualified name of the
+        key dimension. A [link dimension](/reference/data-modeling/dimensions#synthetic-dimensions)
+        has `synthetic: true`. A
         [`switch` dimension](/reference/data-modeling/dimensions#type) has `type: string` and
         lists its declared values in order, under `values`.
     parameters:
@@ -1913,8 +1916,8 @@ paths:
         with both `meta` and `meta-private`. Request `"scopes": ["meta-private"]` when minting
         the token, as described in
         [Private cubes and members](/reference/core-data-apis/rest-api#private-cubes-and-members).
-        Self-issued API-secret tokens and customer identity-provider tokens can't gain export
-        access by claiming scopes; the request returns `403`.
+        A JWT you sign with your `CUBEJS_API_SECRET`, or one from your identity provider, can't
+        get export access by listing scopes in its claims: the request returns `403`.
 
         If neither `cubes` nor `views` is provided, all cubes and views are exported. The
         response has the same `data` and `pagination` structure as

@@ -27,9 +27,6 @@ endpoint's entry for what it returns.
 
 </Info>
 
-REST (JSON) API also serves the endpoints of the [GraphQL API][ref-graphql-api]
-and the [Orchestration API][ref-orchestration-api].
-
 ## Transport
 
 The REST (JSON) API supports the following transports:
@@ -180,8 +177,7 @@ configuration option.
 
 Most REST (JSON) API endpoints belong to an API scope, e.g., the `/v1/load` endpoint
 belongs to the `data` scope. The endpoints in the **No scope** row need none. Use API scopes to let only
-some users call an endpoint, or nobody. By default, API endpoints in all scopes, except for `jobs`, are
-accessible for everyone.
+some users call an endpoint, or nobody.
 
 | API scope | REST (JSON) API endpoints | Accessible by default? |
 | --- | --- | --- |
@@ -382,7 +378,9 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
   --meta-sync --security-context '{"tenant_id": "acme"}' --json
 ```
 
-Take `ENVIRONMENT_ID` from
+Take `DEPLOYMENT_ID` from
+[`cube deployments list`](/reference/cli/deployments#deployments-list) and
+`ENVIRONMENT_ID` from
 [`cube environments list`](/reference/cli/deployments#environments-list). See
 [`environments create-token`][ref-cli-create-token].
 
@@ -391,7 +389,8 @@ Take `ENVIRONMENT_ID` from
 
 Call the [Platform API][ref-platform-api]'s
 [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
-endpoint with a `security_context`. Take the environment's `id` from
+endpoint with a `security_context`. Take the deployment's `id` from
+[Get deployments][ref-cpa-deployments] and the environment's `id` from
 [Get deployment environments][ref-cpa-environments].
 
 </Tab>
@@ -471,7 +470,6 @@ curl \
 [ref-ref-cancel]: /api-reference/data/cancel-a-query
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
-[ref-orchestration-api]: /reference/orchestration-api
 [self-api-scopes]: #api-scopes
 [self-cors]: #cors
 [ref-api-credentials]: /admin/deployment/environments#find-an-environments-endpoints
@@ -498,6 +496,7 @@ curl \
 [ref-ref-model-export]: /api-reference/data/export-the-data-model
 [ref-cpa-meta-sync-token]: /api-reference/environments/create-deployment-environment-token-for-meta-sync
 [ref-cpa-environments]: /api-reference/environments/get-deployment-environments
+[ref-cpa-deployments]: /api-reference/deployments/get-deployments
 [ref-cpa-create-token]: /api-reference/environments/create-deployment-environment-token
 [ref-cli-create-token]: /reference/cli/deployments#environments-create-token
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
