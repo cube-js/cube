@@ -1570,8 +1570,9 @@ fn test_change_operator() {
     });
 }
 
-/// `carry_op` keeps a decoded operation as it is: the builder neither decodes
-/// the operator and values again nor checks them.
+/// `carry_op` swaps the member under a decoded operation, keeping the operator
+/// and values: the operation is kept as it is, its cast type included, and the
+/// values are not checked against the new member.
 #[test]
 fn test_carry_op() {
     let model = Model::new("operators");
@@ -1583,18 +1584,20 @@ fn test_carry_op() {
         false,
     )
     .unwrap();
-    let carried = TypedFilter::builder()
+    let swapped = original
+        .to_builder()
         .member_evaluator(model.member("base.col_number"))
-        .filter_type(FilterType::Dimension)
-        .operator(FilterOperator::Gt)
-        .values(Some(vec![FilterValue::Str("abc".to_string())]))
         .carry_op(original.operation().clone())
         .build(None)
         .unwrap();
     assert_eq!(
-        op(carried.operation()),
+        op(swapped.operation()),
         r#"Equality negated=false value="a" type=string"#
     );
-    assert_eq!(*carried.operator(), FilterOperator::Gt);
-    assert_eq!(values(carried.values()), r#"["abc"]"#);
+    assert_eq!(*swapped.operator(), FilterOperator::Equal);
+    assert_eq!(values(swapped.values()), r#"["a"]"#);
+    assert_eq!(
+        format!("{:?}", swapped.member_evaluator()),
+        r#"Dimension("base.col_number")"#
+    );
 }
