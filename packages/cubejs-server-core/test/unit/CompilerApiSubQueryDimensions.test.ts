@@ -237,6 +237,19 @@ describe.each([
     expect((query as any).subQueryFilters).toBeUndefined();
   });
 
+  test('returns no rows for a denied sub-query dimension read through a join alias', async () => {
+    // The legacy planner rejects every join alias on its own
+    if (nativeSqlPlanner === 'false') {
+      return;
+    }
+
+    const { query, denied } = await applyRls({ dimensions: ['shipments.id', 'shipments.item.last_secret_code'] });
+    expect(denied).toBe(true);
+
+    const { sql } = await compilerApi.getSql(query);
+    expect(sql[0]).toMatch(/WHERE \(1 = 0\)/);
+  });
+
   test('leaves the sub-query unfiltered for a policy that allows all rows', async () => {
     const { query, denied } = await applyRls({ dimensions: ['products.name', 'products.total_sales'] }, ['admin']);
     expect(denied).toBe(false);
