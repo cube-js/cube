@@ -1,0 +1,140 @@
+# Members of the dependency contract table, one per place a member's SQL
+# can name another member.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: col
+        type: string
+        sql: col
+      - name: other_col
+        type: string
+        sql: other_col
+      - name: col_time
+        type: time
+        sql: col_time
+        granularities:
+          - name: own_sql_month
+            interval: 1 month
+            sql: "{other_time}"
+      - name: other_time
+        type: time
+        sql: other_time
+      - name: cube_ref
+        type: string
+        sql: "{CUBE}.col"
+      - name: calc
+        type: string
+        sql: "{col} || {other_col}"
+      - name: calc_repeated
+        type: string
+        sql: "{col} || {col}"
+      - name: proxy
+        type: string
+        sql: "{col}"
+      - name: proxy_cross_cube
+        type: string
+        sql: "{other.col}"
+      - name: proxy_time
+        type: time
+        sql: "{col_time}"
+      - name: mixed_time
+        type: time
+        sql: "CASE WHEN {col} = 'a' THEN {col_time} END"
+      - name: case_labels
+        type: string
+        case:
+          when:
+            - sql: "{col} = 'a'"
+              label:
+                sql: "{other_col}"
+          else:
+            label:
+              sql: "{calc}"
+      - name: switch
+        type: switch
+        values:
+          - a
+          - b
+      - name: switch_sql
+        type: switch
+        sql: "{col}"
+        values:
+          - a
+          - b
+      - name: case_switch
+        type: string
+        case:
+          switch: "{switch}"
+          when:
+            - value: a
+              sql: "{col}"
+          else:
+            sql: "{other_col}"
+      - name: masked
+        type: string
+        sql: col
+        mask:
+          sql: "{other_col}"
+      - name: multi_stage_dim
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+    measures:
+      - name: count
+        type: count
+      - name: sum
+        type: sum
+        sql: val
+      - name: sum_of_member
+        type: sum
+        sql: "{col}"
+      - name: calc_measure
+        type: number
+        sql: "{sum} / {count}"
+      - name: filtered
+        type: sum
+        sql: val
+        filters:
+          - sql: "{col} = 'a'"
+        drill_filters:
+          - sql: "{other_col} = 'b'"
+      - name: filtered_by_its_member
+        type: sum
+        sql: "{col}"
+        filters:
+          - sql: "{col} IS NOT NULL"
+      - name: ordered
+        type: sum
+        sql: val
+        order_by:
+          - sql: "{col_time}"
+            dir: asc
+      - name: masked_measure
+        type: sum
+        sql: val
+        mask:
+          sql: "{col}"
+    segments:
+      - name: segment
+        sql: "{col} = 'a'"
+
+  - name: other
+    sql_table: other
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col
+          - col_time
+          - sum

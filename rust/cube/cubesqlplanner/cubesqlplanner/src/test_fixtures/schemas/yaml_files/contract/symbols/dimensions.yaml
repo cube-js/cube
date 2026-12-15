@@ -1,0 +1,181 @@
+# Members of the dimension contract tables: switches and the cases over them,
+# subquery dimensions, masks and segments.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+      - name: switch
+        type: switch
+        values:
+          - a
+          - b
+          - c
+      - name: switch_one_value
+        type: switch
+        values:
+          - a
+      - name: switch_sql
+        type: switch
+        sql: col
+        values:
+          - a
+          - b
+      - name: case_plain
+        type: string
+        case:
+          when:
+            - sql: "{col} = 'a'"
+              label: A
+          else:
+            label: Other
+      - name: case_switch_partial
+        type: number
+        case:
+          switch: "{switch}"
+          when:
+            - value: a
+              sql: "1"
+          else:
+            sql: "0"
+      - name: case_switch_full
+        type: number
+        case:
+          switch: "{switch}"
+          when:
+            - value: a
+              sql: "1"
+            - value: b
+              sql: "2"
+            - value: c
+              sql: "3"
+          else:
+            sql: "0"
+      - name: case_switch_unknown_value
+        type: number
+        case:
+          switch: "{switch}"
+          when:
+            - value: a
+              sql: "1"
+            - value: z
+              sql: "26"
+          else:
+            sql: "0"
+      - name: case_switch_one_value
+        type: number
+        case:
+          switch: "{switch_one_value}"
+          when:
+            - value: a
+              sql: "1"
+          else:
+            sql: "0"
+      - name: case_switch_over_column
+        type: number
+        case:
+          switch: "{col}"
+          when:
+            - value: a
+              sql: "1"
+          else:
+            sql: "0"
+      - name: case_switch_over_expression
+        type: number
+        case:
+          switch: "lower({col})"
+          when:
+            - value: a
+              sql: "1"
+          else:
+            sql: "0"
+      - name: case_switch_over_view_switch
+        type: number
+        case:
+          switch: "{view.switch}"
+          when:
+            - value: a
+              sql: "1"
+          else:
+            sql: "0"
+      - name: sub_query
+        type: number
+        sql: "{count}"
+        sub_query: true
+      - name: sub_query_propagating
+        type: number
+        sql: "{count}"
+        sub_query: true
+        propagate_filters_to_sub_query: true
+      - name: propagating_without_sub_query
+        type: string
+        sql: col
+        propagate_filters_to_sub_query: true
+      - name: masked
+        type: string
+        sql: col
+        mask:
+          sql: "{col_hash}"
+      - name: masked_literal
+        type: string
+        sql: col
+        mask: "***"
+      - name: col_hash
+        type: string
+        sql: "md5(col)"
+      - name: masked_time
+        type: time
+        sql: col_time
+        mask:
+          sql: "{col_time_floor}"
+      - name: col_time_floor
+        type: time
+        sql: "date_trunc('year', col_time)"
+    measures:
+      - name: count
+        type: count
+      - name: masked_measure
+        type: sum
+        sql: val
+        mask: 0
+      - name: case_switch_measure
+        type: sum
+        case:
+          switch: "{switch}"
+          when:
+            - value: a
+              sql: "{CUBE}.val_a"
+          else:
+            sql: "{CUBE}.val"
+    segments:
+      - name: segment
+        sql: "{col} = 'a'"
+      - name: segment_cube_ref
+        sql: "{CUBE}.flag"
+      - name: segment_proxy
+        sql: "{switch_sql}"
+      - name: segment_cross_cube
+        sql: "{col} = {other.col}"
+      - name: segment_over_measure
+        sql: "{count} > 0"
+
+  - name: other
+    sql_table: other
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col
+          - switch
+          - case_switch_partial
+          - masked
+          - sub_query
+          - segment

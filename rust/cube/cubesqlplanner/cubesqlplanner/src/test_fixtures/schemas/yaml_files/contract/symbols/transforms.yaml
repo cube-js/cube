@@ -1,0 +1,99 @@
+# Members the symbol transforms are applied to, one per case a transform
+# treats differently.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: col
+        type: string
+        sql: col
+      - name: col_time
+        type: time
+        sql: col_time
+      - name: switch
+        type: switch
+        values:
+          - a
+          - b
+          - c
+      - name: case_switch
+        type: number
+        case:
+          switch: "{switch}"
+          when:
+            - value: a
+              sql: "1"
+            - value: b
+              sql: "2"
+          else:
+            sql: "0"
+      - name: case_switch_multi_stage
+        type: number
+        multi_stage: true
+        case:
+          switch: "{switch}"
+          when:
+            - value: a
+              sql: "{count}"
+            - value: b
+              sql: "{sum}"
+          else:
+            sql: "{sum}"
+      - name: case_switch_sub_query
+        type: number
+        sub_query: true
+        case:
+          switch: "{switch}"
+          when:
+            - value: a
+              sql: "{count}"
+            - value: b
+              sql: "{sum}"
+          else:
+            sql: "{sum}"
+    measures:
+      - name: count
+        type: count
+      - name: sum
+        type: sum
+        sql: val
+      - name: count_distinct_approx
+        type: count_distinct_approx
+        sql: col
+      - name: calc
+        type: number
+        sql: "{count_distinct_approx} + {count}"
+      - name: filtered
+        type: sum
+        sql: val
+        filters:
+          - sql: "{col} = 'a'"
+        drill_filters:
+          - sql: "{col} = 'b'"
+        order_by:
+          - sql: "{col_time}"
+            dir: asc
+      - name: case_measure
+        type: sum
+        case:
+          switch: "{switch}"
+          when:
+            - value: a
+              sql: "{CUBE}.val_a"
+          else:
+            sql: "{CUBE}.val"
+      - name: rolling
+        type: sum
+        sql: val
+        rolling_window:
+          trailing: 7 day
+      - name: multi_stage_rolling
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        rolling_window:
+          trailing: 7 day
