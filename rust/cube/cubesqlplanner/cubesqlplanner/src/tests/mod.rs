@@ -2,6 +2,7 @@ mod auto_parentheses;
 mod calc_group_resolution;
 mod common_sql_generation;
 mod compiled_member_path;
+mod contract;
 mod cube_evaluator;
 mod cube_names_collector;
 mod date_filters;

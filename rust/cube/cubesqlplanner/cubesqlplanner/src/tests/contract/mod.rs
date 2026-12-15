@@ -1,0 +1,5 @@
+//! Contract tests: what other layers of the planner rely on, pinned per module.
+//! A changed assertion here is a changed contract.
+
+mod symbols;
+mod table;
