@@ -22,6 +22,10 @@ class TestQueryOrchestrator extends QueryOrchestrator {
     return super.fetchQuery(queryBody as QueryBody);
   }
 
+  public streamQuery(queryBody: TestQueryBody) {
+    return super.streamQuery(queryBody as QueryBody);
+  }
+
   public queryStage(queryBody: TestQueryBody) {
     return super.queryStage(queryBody as QueryBody);
   }
@@ -1696,6 +1700,31 @@ describe('QueryOrchestrator', () => {
         requestId: 'rollup only mode',
       }));
       expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+    });
+
+    const streamOutsideBuildRange = async (orchestrator: TestQueryOrchestrator) => {
+      const stream = await orchestrator.streamQuery({
+        ...query({
+          matchedTimeDimensionDateRange: ['2021-05-25T00:00:00.000', '2021-06-07T23:59:59.999'],
+          requestId: 'streamed outside the build range',
+        }),
+        persistent: true,
+        aliasNameToMember: { query: 'Foo.query' },
+      });
+      const row = await new Promise<Record<string, unknown>>((resolve, reject) => {
+        stream.on('data', resolve);
+        stream.on('error', reject);
+      });
+      expect(row['Foo.query']).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+      expect(builtFallbackPartitions()).toEqual([]);
+    };
+
+    test('a streamed query outside the build range streams from the data source', async () => {
+      await streamOutsideBuildRange(queryOrchestrator);
+    });
+
+    test('rollup only mode lets a streamed query fall back', async () => {
+      await streamOutsideBuildRange(queryOrchestratorRollupOnly);
     });
 
     test('with an external refresh, a partition of the range not built yet runs the query on the data source', async () => {

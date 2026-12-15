@@ -1497,8 +1497,8 @@ partitions allow:
 
 ### `fallback_to_source_outside_build_range`
 
-Whether a query to a `rollup` whose date range isn't fully within the
-[build range][self-buildrange] runs on the data source instead. Use it when a
+Whether a query that would read this `rollup` runs on the data source instead
+when its date range isn't fully within the [build range][self-buildrange]. Use it when a
 correct answer for any date range matters more than latency, for example when a
 dashboard compares this quarter with the same quarter two years ago, before the
 build range starts. Defaults to `false`.
@@ -1513,8 +1513,9 @@ still apply. Cube also queries the data source when:
 - a [refresh worker][ref-refresh-worker] builds the pre-aggregation and a
   partition of the query's date range isn't built yet;
 - the query limits the time dimension in a way Cube can't compare with the build
-  range, such as a rolling window or a cumulative measure, or a filter other than
-  `inDateRange`.
+  range: with a rolling window or other cumulative measure, or with a filter on
+  the time dimension other than a top-level `inDateRange`, such as `beforeDate`
+  or an `inDateRange` inside `or`.
 
 A query without a date range on the time dimension reads the pre-aggregation.
 In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
@@ -1523,8 +1524,10 @@ the data source.
 The pre-aggregation needs a
 [`partition_granularity`][self-partitiongranularity]. The option has no effect
 when the rollup serves a query through a [`rollup_join`](#rollup_join) or a
-[`rollup_lambda`][self-rolluplambda]: use
-[`union_with_source_data`](#union_with_source_data) with a lambda.
+[`rollup_lambda`][self-rolluplambda]. In a lambda,
+[`union_with_source_data`](#union_with_source_data) adds rows after the build
+range from the data source. To serve rows before it, leave `build_range_start`
+unset on the lambda's first rollup.
 
 <CodeGroup>
 
@@ -1575,11 +1578,16 @@ In this example, queries over the last 90 days, up to the end of this month,
 read the pre-aggregation, and a query that reaches further back runs on the data
 source.
 
-A query falls back whenever its date range ends after `build_range_end`. That
-includes relative date ranges such as `this month`, which end at the end of the
-period, and queries that end later today when the build range ends at `NOW()`.
-End the build range at least as far ahead as the periods your queries use, as
-the example does for `this month`.
+Set both `build_range_start` and `build_range_end` when you use this option.
+Without `build_range_end`, the build range ends at the latest value of the time
+dimension, and without `build_range_start` it starts at the earliest one, so most
+queries that reach the present or the start of the data fall back.
+
+A query also falls back whenever its date range ends after `build_range_end`.
+That includes relative date ranges such as `this month`, which end at the end of
+the period, and queries that end later today when the build range ends at
+`NOW()`. End the build range at least as far ahead as the periods your queries
+use, as the example does for `this month`.
 
 ### `union_with_source_data`
 

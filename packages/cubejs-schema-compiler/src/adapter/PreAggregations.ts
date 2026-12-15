@@ -283,14 +283,18 @@ export class PreAggregations {
       } else {
         const knownRange = known.matchedTimeDimensionDateRange;
         const range = desc.matchedTimeDimensionDateRange;
+        // The query falls back only if every usage may: a rollup join or lambda leg may not
+        const fallback = Boolean(known.fallbackToSourceOutsideBuildRange && desc.fallbackToSourceOutsideBuildRange);
         byTable.set(desc.tableName, {
           ...known,
           usageMapping: { ...known.usageMapping, ...desc.usageMapping },
           matchedTimeDimensionDateRange: knownRange && range
             ? PreAggregations.mergeUsageDateRanges({ known: { dateRange: knownRange }, desc: { dateRange: range } })
             : undefined,
-          dateRangeUnresolved: known.dateRangeUnresolved || desc.dateRangeUnresolved ||
-            (known.fallbackToSourceOutsideBuildRange && Boolean(knownRange) !== Boolean(range)) || undefined,
+          fallbackToSourceOutsideBuildRange: fallback || undefined,
+          dateRangeUnresolved: fallback && (
+            known.dateRangeUnresolved || desc.dateRangeUnresolved || Boolean(knownRange) !== Boolean(range)
+          ) || undefined,
         });
       }
     }
