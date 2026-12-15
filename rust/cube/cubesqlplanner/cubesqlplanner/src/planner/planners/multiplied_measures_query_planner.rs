@@ -167,7 +167,7 @@ impl MultipliedMeasuresQueryPlanner {
             vec![]
         } else {
             let subquery_dimensions =
-                collect_sub_query_dimensions_from_symbols(&measures, &key_join)?;
+                collect_sub_query_dimensions_from_symbols(&measures, &key_join, &self.query_tools)?;
             DimensionSubqueryPlanner::new(self.query_tools.clone(), self.analysis.query().clone())
                 .plan_queries(&subquery_dimensions, scope)?
         };
@@ -319,7 +319,8 @@ impl MultipliedMeasuresQueryPlanner {
             }
         }
         let measures = &measure_subquery_components(measures);
-        let subquery_dimensions = collect_sub_query_dimensions_from_members(&measures, &key_join)?;
+        let subquery_dimensions =
+            collect_sub_query_dimensions_from_members(&measures, &key_join, &self.query_tools)?;
         let dimension_inputs =
             DimensionSubqueryPlanner::new(self.query_tools.clone(), self.analysis.query().clone())
                 .plan_queries(&subquery_dimensions, scope)?;
@@ -378,7 +379,8 @@ impl MultipliedMeasuresQueryPlanner {
             .query()
             .get_member_symbols(true, true, false, true, &measures);
 
-        let subquery_dimensions = collect_sub_query_dimensions_from_symbols(&all_symbols, &join)?;
+        let subquery_dimensions =
+            collect_sub_query_dimensions_from_symbols(&all_symbols, &join, &self.query_tools)?;
 
         let dimension_inputs =
             DimensionSubqueryPlanner::new(self.query_tools.clone(), self.analysis.query().clone())
@@ -424,7 +426,7 @@ impl MultipliedMeasuresQueryPlanner {
                 .get_member_symbols(true, true, false, true, &dimensions);
 
         let subquery_dimensions =
-            collect_sub_query_dimensions_from_symbols(&all_symbols, &key_join)?;
+            collect_sub_query_dimensions_from_symbols(&all_symbols, &key_join, &self.query_tools)?;
 
         let dimension_inputs =
             DimensionSubqueryPlanner::new(self.query_tools.clone(), self.analysis.query().clone())

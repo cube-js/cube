@@ -1826,6 +1826,7 @@ class ApiGateway {
           }
 
           rewrittenQuery.maskedMembers = queryWithRlsFilters.maskedMembers;
+          // Policy filters name members by path, so these hold no member expressions to parse
           rewrittenQuery.subQueryFilters = queryWithRlsFilters.subQueryFilters;
 
           // applyRowLevelSecurity may add new filters which may contain raw member expressions

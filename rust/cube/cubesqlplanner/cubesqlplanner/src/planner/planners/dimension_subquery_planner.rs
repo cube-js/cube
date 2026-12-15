@@ -8,6 +8,7 @@ use crate::planner::QueryProperties;
 use crate::planner::{MemberExpressionExpression, MemberExpressionSymbol, MemberSymbol};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 /// Plans `sub_query: true` dimensions. Each one becomes an inline subquery
@@ -33,14 +34,23 @@ impl DimensionSubqueryPlanner {
         dimensions: &Vec<Rc<MemberSymbol>>,
         scope: &mut PlanningScope,
     ) -> Result<Vec<DimensionInput>, CubeError> {
+        let query_tools = self.query_tools.query_tools();
+        let mut read_by_mask_filters = HashSet::new();
+        for member in query_tools.mask_filter_members() {
+            for dimension in collect_sub_query_dimensions(&member)? {
+                read_by_mask_filters.insert(dimension.full_name());
+            }
+        }
+
         let mut result = Vec::new();
         for subquery_dimension in dimensions.iter() {
             // The sub-query computes the dimension unmasked. Without it the
-            // dimension stays computed, and so renders its mask.
+            // dimension stays computed, and so renders its mask. A mask filter
+            // reads the dimension unmasked, so it needs the sub-query.
             let full_name = subquery_dimension.full_name();
-            let query_tools = self.query_tools.query_tools();
             if query_tools.is_member_masked(&full_name)
                 && query_tools.member_mask_filter(&full_name).is_none()
+                && !read_by_mask_filters.contains(&full_name)
             {
                 continue;
             }

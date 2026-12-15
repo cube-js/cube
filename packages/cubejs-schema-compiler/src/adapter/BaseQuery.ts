@@ -151,6 +151,8 @@ export type BaseQueryOptions = {
   maskedMembers?: MaskedMember[];
   /** Filters the sub-queries of `sub_query` dimensions always apply, set by access policies */
   subQueryFilters?: { dimension: string; filter: any }[];
+  /** The `sub_query` dimensions whose sub-queries enclose this query, outermost first */
+  subQueryDimensionPath?: string[];
   memberToAlias?: Record<string, string>;
   joinHints?: (string | string[])[];
   /** Planned for the same options without the dialect, see `plan()` */
@@ -343,6 +345,8 @@ export class BaseQuery {
   public ungrouped!: any;
 
   public _subQueryDimensions: string[] | undefined;
+
+  protected maskFilterSubQueryDimensions: string[] | undefined;
 
   public filtersWithoutSubQueriesValue: (BaseTimeDimension | BaseSegment | BaseFilter | BaseGroupFilter)[] | undefined;
 
@@ -923,14 +927,44 @@ export class BaseQuery {
     // eslint-disable-next-line no-underscore-dangle
     if (!this._subQueryDimensions) {
       // eslint-disable-next-line no-underscore-dangle
-      this._subQueryDimensions = this.collectFromMembers(
-        false,
-        this.collectSubQueryDimensionsFor.bind(this),
-        'collectSubQueryDimensionsFor'
+      this._subQueryDimensions = this.subQueryDimensionsFrom(
+        (fn, methodName) => this.collectFromMembers(false, fn, methodName)
       );
     }
     // eslint-disable-next-line no-underscore-dangle
     return this._subQueryDimensions;
+  }
+
+  /**
+   * The `sub_query` dimensions to join for the members `collect` runs a collector over.
+   */
+  protected subQueryDimensionsFrom(
+    collect: (fn: (t: () => void) => string[], methodName: string) => string[]
+  ): string[] {
+    if (!this.maskFilterSubQueryDimensions) {
+      // A mask filter renders its members unmasked, and no member of the query may read them
+      const maskFilterMembers = R.uniq(this.collectFilterMemberPaths(Object.values(this.memberMaskFilters || {})))
+        .map((path): BaseDimension | BaseMeasure | undefined => {
+          if (this.cubeEvaluator.isDimension(path)) {
+            return this.newDimension(path);
+          }
+          return this.cubeEvaluator.isMeasure(path) ? this.newMeasure(path) : undefined;
+        })
+        .filter(member => !!member);
+      this.maskFilterSubQueryDimensions = this.collectFrom(
+        maskFilterMembers,
+        this.collectUnmaskedSubQueryDimensionsFor.bind(this),
+        'collectUnmaskedSubQueryDimensionsFor'
+      );
+    }
+    // The masked pass reads what a SQL mask references. Its result is kept
+    // across queries by member, whoever the member was masked for, so the
+    // members' own sub-query dimensions come from the unmasked pass.
+    return R.uniq([
+      ...collect(this.collectSubQueryDimensionsFor.bind(this), 'collectSubQueryDimensionsFor'),
+      ...collect(this.collectUnmaskedSubQueryDimensionsFor.bind(this), 'collectUnmaskedSubQueryDimensionsFor'),
+      ...this.maskFilterSubQueryDimensions,
+    ]);
   }
 
   public get asSyntaxTable() {
@@ -2147,6 +2181,7 @@ export class BaseQuery {
       multiStageQuery: true, // !!fromDimensions.find(d => this.newDimension(d).isMultiStage())
       disableExternalPreAggregations: true,
       subQueryFilters: this.options.subQueryFilters,
+      subQueryDimensionPath: this.options.subQueryDimensionPath,
     });
 
     const measures = fromSubQuery && fromMeasures.map((m: string) => fromSubQuery.newMeasure(m));
@@ -2185,6 +2220,7 @@ export class BaseQuery {
       }),
       disableExternalPreAggregations: true,
       subQueryFilters: this.options.subQueryFilters,
+      subQueryDimensionPath: this.options.subQueryDimensionPath,
     };
     const subQuery = this.newSubQuery(subQueryOptions);
 
@@ -2637,11 +2673,7 @@ export class BaseQuery {
   }
 
   public query() {
-    return this.from && this.joinSql([this.from]) || this.joinQuery(this.join!, this.collectFromMembers(
-      false,
-      this.collectSubQueryDimensionsFor.bind(this),
-      'collectSubQueryDimensionsFor'
-    ));
+    return this.from && this.joinSql([this.from]) || this.joinQuery(this.join!, this.subQueryDimensions);
   }
 
   public rewriteInlineCubeSql(cube: string, isLeftJoinCondition?: boolean): [string, string, string?] {
@@ -2714,6 +2746,12 @@ export class BaseQuery {
   }
 
   public subQueryJoin(dimension: string): JoinItem {
+    // A filter set by access policies may read the dimension it restricts
+    if (this.options.subQueryDimensionPath?.includes(dimension)) {
+      throw new UserError(
+        `Sub-query dimension ${dimension} can't be computed: its own sub-query needs a join that reads it`
+      );
+    }
     const { prefix, subQuery, cubeName } = this.subQueryDescription(dimension);
     const primaryKeys = this.cubeEvaluator.primaryKeys[cubeName];
     const subQueryAlias = this.escapeColumnName(this.aliasName(prefix));
@@ -2734,7 +2772,7 @@ export class BaseQuery {
   public get filtersWithoutSubQueries() {
     if (!this.filtersWithoutSubQueriesValue) {
       this.filtersWithoutSubQueriesValue = this.allFilters.filter(
-        f => this.collectFrom([f], this.collectSubQueryDimensionsFor.bind(this), 'collectSubQueryDimensionsFor').length === 0
+        f => this.collectFrom([f], this.collectUnmaskedSubQueryDimensionsFor.bind(this), 'collectUnmaskedSubQueryDimensionsFor').length === 0
       );
     }
     return this.filtersWithoutSubQueriesValue;
@@ -2786,6 +2824,7 @@ export class BaseQuery {
       timeDimensions,
       order: [],
       subQueryFilters: this.options.subQueryFilters,
+      subQueryDimensionPath: (this.options.subQueryDimensionPath || []).concat(dimension),
     });
     return { prefix, subQuery, cubeName };
   }
@@ -2801,11 +2840,11 @@ export class BaseQuery {
 
     const query = this.rewriteInlineWhere(() => this.joinQuery(
       this.join!,
-      this.collectFrom(
+      this.subQueryDimensionsFrom((fn, methodName) => this.collectFrom(
         (this.dimensionsForSelect() as any[]).concat(measures).concat(this.allFilters),
-        this.collectSubQueryDimensionsFor.bind(this),
-        'collectSubQueryDimensionsFor'
-      )
+        fn,
+        methodName
+      ))
     ), inlineWhereConditions);
 
     return `SELECT ${this.selectAllDimensionsAndMeasures(measures)} FROM ${query
@@ -2824,10 +2863,8 @@ export class BaseQuery {
     let keyCubeSql;
     let keyCubeAlias;
     let keyCubeInlineLeftJoinConditions;
-    const measureSubQueryDimensions = this.collectFrom(
-      measures,
-      this.collectSubQueryDimensionsFor.bind(this),
-      'collectSubQueryDimensionsFor'
+    const measureSubQueryDimensions = this.subQueryDimensionsFrom(
+      (fn, methodName) => this.collectFrom(measures, fn, methodName)
     );
 
     if (shouldBuildJoinForMeasureSelect) {
@@ -2958,11 +2995,11 @@ export class BaseQuery {
     const inlineWhereConditions: FilterToWhere[] = [];
     const query = this.rewriteInlineWhere(() => this.joinQuery(
       this.join!,
-      this.collectFrom(
+      this.subQueryDimensionsFrom((fn, methodName) => this.collectFrom(
         this.keyDimensions(primaryKeyDimensions),
-        this.collectSubQueryDimensionsFor.bind(this),
-        'collectSubQueryDimensionsFor'
-      )
+        fn,
+        methodName
+      ))
     ), inlineWhereConditions);
     return `SELECT DISTINCT ${this.keysSelect(primaryKeyDimensions)} FROM ${query
     } ${this.baseWhere(filters.concat(inlineWhereConditions))}`;
@@ -3313,6 +3350,12 @@ export class BaseQuery {
       fn,
       context
     );
+    return R.uniq(context.subQueryDimensions);
+  }
+
+  public collectUnmaskedSubQueryDimensionsFor(fn: () => void): Array<string> {
+    const context = { subQueryDimensions: [], skipMasking: true };
+    this.evaluateSymbolSqlWithContext(fn, context);
     return R.uniq(context.subQueryDimensions);
   }
 

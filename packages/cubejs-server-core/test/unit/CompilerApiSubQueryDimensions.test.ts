@@ -129,12 +129,83 @@ cubes:
               operator: gt
               values: ["100"]
 
+  - name: self_guarded_products
+    sql_table: products
+    joins:
+      - name: orders
+        sql: "{CUBE.sku} = {orders.product_id}"
+        relationship: one_to_many
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+        public: true
+      - name: sku
+        sql: sku
+        type: string
+      - name: name
+        sql: name
+        type: string
+      - name: total_sales
+        sql: "{orders.total_amount}"
+        type: number
+        sub_query: true
+    access_policy:
+      - group: admin
+        row_level:
+          allow_all: true
+      - group: tenant_user
+        row_level:
+          filters:
+            - member: total_sales
+              operator: gt
+              values: ["100"]
+
+  - name: mask_guarded_products
+    sql_table: products
+    joins:
+      - name: orders
+        sql: "{CUBE}.id = {orders.product_id}"
+        relationship: one_to_many
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+        public: true
+      - name: name
+        sql: name
+        type: string
+      - name: total_sales
+        sql: "{orders.total_amount}"
+        type: number
+        sub_query: true
+    access_policy:
+      - group: masked_user
+        member_level:
+          excludes:
+            - name
+        member_masking:
+          includes:
+            - name
+      - group: masked_user
+        row_level:
+          filters:
+            - member: total_sales
+              operator: gt
+              values: ["100"]
+
   - name: shipments
     sql_table: shipments
     joins:
       - name: products
         alias: item
         sql: "{CUBE}.product_id = {products}.id"
+        relationship: many_to_one
+      - name: guarded_products
+        alias: guarded_item
+        sql: "{CUBE}.product_id = {guarded_products}.id"
         relationship: many_to_one
     dimensions:
       - name: id
@@ -404,6 +475,50 @@ describe.each([true, false])('CompilerApi access policies inside sub-query dimen
   test('denies a nested sub-query over a cube no policy grants', async () => {
     const { denied } = await applyRls({ dimensions: ['categories.name', 'categories.total_sales'] }, ['nobody']);
     expect(denied).toBe(true);
+  });
+
+  test('a masked read of a sub-query dimension leaves it joined for the next user', async () => {
+    const members = { dimensions: ['products.name', 'products.total_sales'] };
+    const masked = await applyRls(members, ['masked_user']);
+    await compilerApi.getSql(masked.query);
+
+    const admin = await applyRls(members, ['admin']);
+    const { sql } = await compilerApi.getSql(admin.query);
+    expect(sql[0]).toContain('products_total_sales_subquery');
+  });
+
+  test('joins a masked sub-query dimension that a mask filter reads', async () => {
+    const { query, denied } = await applyRls({ dimensions: ['mask_guarded_products.name'] }, ['masked_user']);
+    expect(denied).toBe(false);
+    expect(query.maskedMembers).toEqual(expect.arrayContaining([
+      { member: 'mask_guarded_products.name', filter: { member: 'mask_guarded_products.total_sales', operator: 'gt', values: ['100'] } },
+      { member: 'mask_guarded_products.total_sales', filter: undefined },
+    ]));
+
+    const { sql } = await compilerApi.getSql(query);
+    expect(sql[0]).toMatch(/CASE\s+WHEN/);
+    expect(sql[0]).toContain(') AS "mask_guarded_products_total_sales_subquery"');
+  });
+
+  test('rejects a policy filter that reads the sub-query dimension it restricts', async () => {
+    const { query, denied } = await applyRls({ dimensions: ['self_guarded_products.name'] });
+    expect(denied).toBe(false);
+
+    await expect(compilerApi.getSql(query)).rejects.toThrow(/self_guarded_products\.total_sales/);
+  });
+
+  test('rejects a restricted sub-query dimension a policy filter reads through a join alias', async () => {
+    const aliased = { dimensions: ['shipments.id', 'shipments.guarded_item.name'] };
+
+    // The legacy planner rejects every join alias on its own
+    if (!useNativeSqlPlanner) {
+      await expect(applyRls(aliased)).rejects.toThrow();
+      return;
+    }
+
+    await expect(applyRls(aliased)).rejects.toThrow(
+      "'shipments.guarded_item.total_sales' reads a sub-query dimension through a join alias, which access policies of the cubes it reads don't support yet"
+    );
   });
 });
 

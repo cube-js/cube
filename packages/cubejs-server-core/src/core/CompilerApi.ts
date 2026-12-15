@@ -891,9 +891,12 @@ export class CompilerApi {
         .concat([...knownDimensions].filter(d => maskedMembersSet.has(d)))
     );
     if (restrictedSubQueryDimensions.size > 0) {
-      const allAccesses = memberAccesses.concat(...policySubQueryAccesses.map(({ accesses }) => accesses));
+      const readMembers = memberAccesses.concat(...policySubQueryAccesses.map(({ accesses }) => accesses))
+        .map(({ name }) => name)
+        // A policy filter moved onto a cube instance reads the dimension through the alias too
+        .concat([...policyFilterMembers]);
 
-      for (const { name } of allAccesses) {
+      for (const name of readMembers) {
         const resolved = cubeEvaluator.resolveMemberPath(name);
         if (resolved?.aliased && restrictedSubQueryDimensions.has(resolved.targetPath)) {
           throw new UserError(

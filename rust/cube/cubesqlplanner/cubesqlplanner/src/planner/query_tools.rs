@@ -7,6 +7,7 @@ use crate::cube_bridge::sql_templates_render::SqlTemplatesRender;
 use crate::planner::filter::FilterItem;
 use crate::planner::model_context::QueryModelContext;
 use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::MemberSymbol;
 use chrono_tz::Tz;
 use cubenativeutils::CubeError;
 use std::cell::RefCell;
@@ -164,6 +165,16 @@ impl QueryTools {
 
     pub fn member_mask_filter(&self, member_path: &str) -> Option<FilterItem> {
         self.member_mask_filters.borrow().get(member_path).cloned()
+    }
+
+    /// The members the mask filters of the query read. A mask filter renders
+    /// them unmasked.
+    pub fn mask_filter_members(&self) -> Vec<Rc<MemberSymbol>> {
+        self.member_mask_filters
+            .borrow()
+            .values()
+            .flat_map(|filter| filter.all_member_evaluators())
+            .collect()
     }
 
     pub fn cube_evaluator(&self) -> &Rc<dyn CubeEvaluator> {

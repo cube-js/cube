@@ -156,3 +156,32 @@ fn test_masked_sub_query_dimension_renders_mask() {
     assert!(sql.contains(r#"(NULL) "customers__total_spend""#), "{sql}");
     assert!(sql.contains("WHERE ((NULL) IS NULL)"), "{sql}");
 }
+
+// A mask filter reads the dimension unmasked, so the sub-query is joined for
+// it even when the dimension itself is masked
+#[test]
+fn test_mask_filter_joins_masked_sub_query_dimension() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        dimensions:
+          - Customers.name
+        order:
+          - id: Customers.name
+        maskedMembers:
+          - member: Customers.name
+            filter:
+              member: Customers.totalSpend
+              operator: gt
+              values:
+                - "100"
+          - member: Customers.totalSpend
+    "#};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(sql.contains("CASE WHEN"), "{sql}");
+    assert!(
+        sub_query_sql(&sql, "Customers_totalSpend_subquery").contains("customer_orders"),
+        "{sql}"
+    );
+}
