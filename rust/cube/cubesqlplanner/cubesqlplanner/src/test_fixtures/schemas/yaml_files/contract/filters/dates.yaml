@@ -1,0 +1,23 @@
+# Members of the date filter contract tables, each named after the case it
+# stands for.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+      - name: col_time
+        type: time
+        sql: col_time
+    measures:
+      - name: count
+        type: count
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col_time
+          - count
