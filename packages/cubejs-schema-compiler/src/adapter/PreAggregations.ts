@@ -504,15 +504,14 @@ export class PreAggregations {
    * Such a query can read dates outside the build range of the rollup.
    */
   protected limitsTimeDimension(foundPreAggregation: PreAggregationForDescription): boolean {
-    const dateFilters = (filters: unknown[]): boolean => filters.some(filter => (
-      filter instanceof BaseGroupFilter
-        ? dateFilters((filter as unknown as { values: unknown[] }).values || [])
-        : filter instanceof BaseFilter && filter.isDateOperator() &&
-          this.isTimeDimensionReference(foundPreAggregation, filter.dimension)
+    // A group filter's members are its leaf filters, at any depth
+    const leafFilters: unknown[] = R.flatten((this.query.filters || []).map(
+      filter => (filter instanceof BaseGroupFilter ? filter.getMembers() : filter)
     ));
     return this.query.timeDimensions.some(
       td => td.dateRange && this.isTimeDimensionReference(foundPreAggregation, td.dimension)
-    ) || dateFilters(this.query.filters || []);
+    ) || leafFilters.some(filter => filter instanceof BaseFilter && filter.isDateOperator() &&
+      this.isTimeDimensionReference(foundPreAggregation, filter.dimension));
   }
 
   // TODO support all date operators

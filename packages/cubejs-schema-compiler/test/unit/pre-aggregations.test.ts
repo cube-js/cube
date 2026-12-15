@@ -2762,6 +2762,54 @@ ${preAggregation}
       });
     }
 
+    describe('usages of the rollup in a Tesseract query', () => {
+      // The usages Tesseract reports for a multi-stage query, set after matching as it fills them
+      const descriptionFor = (usages: Record<string, unknown>) => {
+        const query = compilers.createQuery(OpenedPostgresQuery, {
+          measures: ['visits.count'],
+          timeDimensions: [{
+            dimension: 'visits.created_at',
+            granularity: 'day',
+            dateRange: ['2024-01-01', '2024-01-31'],
+          }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner: true,
+        });
+        const { preAggregations } = query;
+        expect(preAggregations.findPreAggregationForQuery()).toBeDefined();
+        preAggregations.preAggregationUsageInfos = [{
+          cubeName: 'visits',
+          preAggregationName: 'daily',
+          external: false,
+          usages,
+        } as unknown as PreAggregationUsageInfo];
+        return preAggregations.preAggregationsDescription().find(p => p.tableName === 'visits_daily');
+      };
+      const queryRange: [string, string] = ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999'];
+
+      it('compares the range a time shift reads with the build range', () => {
+        const description = descriptionFor({
+          main: { dateRange: queryRange },
+          prior_year: { dateRange: ['2023-01-01T00:00:00.000', '2023-01-31T23:59:59.999'] },
+        });
+
+        expect(description.matchedTimeDimensionDateRange)
+          .toEqual(['2023-01-01T00:00:00.000', '2024-01-31T23:59:59.999']);
+        expect(description.dateRangeUnresolved).toBeUndefined();
+      });
+
+      it('leaves the date range unresolved for an unbounded usage', () => {
+        const description = descriptionFor({
+          main: { dateRange: queryRange },
+          running: { unbounded: true },
+        });
+
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+    });
+
     describe('merging the descriptions of one table across usages', () => {
       const description = (fallback: boolean, matchedTimeDimensionDateRange?: [string, string]) => ({
         tableName: 'visits_daily',

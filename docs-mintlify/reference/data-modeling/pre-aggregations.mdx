@@ -1503,11 +1503,10 @@ correct answer for any date range matters more than latency, for example when a
 dashboard compares this quarter with the same quarter two years ago, before the
 build range starts. Defaults to `false`.
 
-Cube compares the query's date range on the pre-aggregation's
-[`time_dimension`][self-timedimension] with the build range at query time. When
-the query reaches before `build_range_start` or after `build_range_end`, Cube
-runs the whole query on the data source without any rollup, not only without
-this one. Only the [`original_sql`](#original_sql) pre-aggregations of its cubes
+When the query's date range on the [`time_dimension`][self-timedimension]
+reaches before `build_range_start` or after `build_range_end`, Cube runs the
+whole query on the data source without any rollup, not only without this one.
+Only the [`original_sql`](#original_sql) pre-aggregations of its cubes
 still apply. Cube also queries the data source when:
 
 - a [refresh worker][ref-refresh-worker] builds the pre-aggregation and a
@@ -1583,10 +1582,9 @@ Without `build_range_end`, the build range ends at the latest value of the time
 dimension, and without `build_range_start` it starts at the earliest one, so most
 queries that reach the present or the start of the data fall back.
 
-A query also falls back whenever its date range ends after `build_range_end`.
-That includes relative date ranges such as `this month`, which end at the end of
-the period, and queries that end later today when the build range ends at
-`NOW()`. End the build range at least as far ahead as the periods your queries
+Relative date ranges such as `this month` end at the end of the period, and
+queries that end later today pass a build range that ends at `NOW()`, so both
+fall back. End the build range at least as far ahead as the periods your queries
 use, as the example does for `this month`.
 
 ### `union_with_source_data`
