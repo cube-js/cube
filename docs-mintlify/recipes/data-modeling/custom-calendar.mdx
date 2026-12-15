@@ -288,8 +288,8 @@ This rollup serves monthly queries, but only by `orders.created_calendar.date`,
 which goes through the `created_calendar` alias. It includes `count_prior_year`, because a rollup
 serves a calendar time shift only if it has the time-shift measure itself (see
 [matching time-shift measures][ref-matching-time-shift]). Leave `count_month_to_date`
-out: no rollup serves a rolling window by a retail period, and a rollup at such a
-period that holds one is never built. Add a rollup for each retail period and each
+out: no rollup serves a rolling window by a retail period, and a rollup that holds
+one at a retail period is never built. Add a rollup for each retail period and each
 alias you query by:
 
 <CodeGroup>

@@ -343,8 +343,9 @@ it declares that granularity.** A rollup with `granularity: month` is built from
 `fiscal_month_start` and serves monthly queries. Cube never derives an overridden
 granularity from a finer one, so monthly queries don't match a `day` rollup and go
 to the data source. No rollup serves a [rolling-window measure][ref-matching-rolling-window]
-by an overridden granularity, and the refresh worker never builds a rollup at such a
-granularity that holds one. Keep rolling-window measures out of these rollups.
+by an overridden granularity, and the refresh worker never builds a rollup that holds
+a rolling-window measure at such a granularity. Keep rolling-window measures out of
+rollups at an overridden granularity.
 
 ### Naming a granularity defined with `sql`
 
@@ -493,18 +494,17 @@ measures][ref-matching-time-shift].
 - Granularities defined with `sql`, such as the fiscal `month` above, don't carry
   over to a [shared view dimension][ref-view-shared]: a query that groups it by
   `month` gets Gregorian months, with no error.
-- On a cube without `calendar: true`, a rolling-window measure by a granularity
-  defined with `sql` returns the wrong rows, with no error. Trailing and leading
-  windows, and `to_date` windows over a default or `interval` period, return the
-  default periods of the granularity's name, such as Gregorian months for `month`.
-  A `to_date` window over a period defined with `sql` returns no row for a period
-  without facts at any query granularity, such as month-to-date by `day`. Define
-  such granularities on a calendar cube.
+- On a cube without `calendar: true`, rolling-window measures return the wrong rows,
+  with no error. Define such granularities on a calendar cube.
+  - By a granularity defined with `sql`, trailing and leading windows, and `to_date`
+    windows over a default or `interval` period, return the default periods of that
+    name, such as Gregorian months for `month`.
+  - A `to_date` window over a period defined with `sql` returns no row for a period
+    without facts, at any query granularity, such as month-to-date by `day`.
 - Through a join alias, such as `subscriptions.cancellation_calendar.date`, a
-  rolling-window measure returns no row for a period without facts. This happens
-  when the query groups by a granularity defined with `sql`. It also happens when
-  the measure is a `to_date` window over such a granularity, such as month-to-date
-  by `day`.
+  rolling-window measure returns no row for a period without facts in two cases:
+  the query groups by a granularity defined with `sql`, or the measure is a
+  `to_date` window over such a granularity, such as month-to-date by `day`.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
