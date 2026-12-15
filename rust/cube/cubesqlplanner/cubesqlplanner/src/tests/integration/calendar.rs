@@ -586,7 +586,7 @@ async fn test_trailing_window_alone_by_retail_month() {
     }
 }
 
-/// With no date range the calendar series takes its bounds from the facts.
+/// With no date range the calendar series spans the calendar's own dates.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_trailing_window_by_retail_month_without_date_range() {
     let ctx = create_context();
