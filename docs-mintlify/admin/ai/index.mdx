@@ -23,9 +23,9 @@ repository, next to your cubes and views. It's on for every deployment on Cube
 to `true` explicitly if users certify queries from chat (see
 [Limitations](#limitations)).
 
-To turn it off, set the variable to `false`: the agent then ignores the
-`agents/` directory. To read the configuration from a directory other than
-`agents`, set `CUBE_CLOUD_AGENTS_CONFIG_PATH`.
+To make the agent ignore the `agents/` directory, set the variable to `false`.
+To read the configuration from a directory other than `agents`, set
+`CUBE_CLOUD_AGENTS_CONFIG_PATH`.
 
 Because the configuration is code, it goes through the same branches, reviews
 and deploys as your data model:
@@ -73,7 +73,7 @@ suggestions:
 Cube validates the YAML files under `agents/` with the data model. A key it doesn't know,
 or a value a key doesn't take, is a data model error: the data model on that
 branch doesn't compile until you fix it, and the IDE shows the error. Check the
-spelling against the table below.
+spelling against the [properties](#properties) below and the [LLM](#llm) names.
 
 ### Properties
 
@@ -103,11 +103,6 @@ specific model.
 To pin a model, set `llm` to one of these names:
 
 **Anthropic Claude:**
-- `claude_3_5_sonnetv2`
-- `claude_3_7_sonnet`
-- `claude_3_7_sonnet_thinking`
-- `claude_4_sonnet`
-- `claude_4_5_sonnet`
 - `claude_4_5_haiku`
 - `claude_4_5_opus`
 - `claude_4_6_sonnet`
@@ -124,16 +119,11 @@ To pin a model, set `llm` to one of these names:
 - `gpt_4o`
 - `gpt_4_1`
 - `gpt_4_1_mini`
-- `gpt_5`
-- `gpt_5_mini`
-- `gpt_5_3`
 - `gpt_5_4`
 - `gpt_5_6_sol`
 - `gpt_5_6_terra`
 - `gpt_6_astra`
 - `gpt_6_1_sol`
-- `o3`
-- `o4_mini`
 
 **Fireworks:**
 - `glm_5_3`
