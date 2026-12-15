@@ -30,9 +30,7 @@ CUBE_CLOUD_MONITORING_GCS_CREDENTIALS=eyJ0eXBlIjogInNlcnZpY2VfYWNjb3VudCIsIC4uLn
 ```
 
 Then add a [`gcp_cloud_storage`](https://vector.dev/docs/reference/configuration/sinks/gcp_cloud_storage/)
-sink to your [`vector.toml` file][ref-monitoring-integrations-conf]. Name it with
-lowercase letters, numbers, and dashes only, or it gets no credentials file (see
-[Limitations][ref-limitations]):
+sink to your [`vector.toml` file][ref-monitoring-integrations-conf]:
 
 ```toml
 [sinks.gcp-cloud-storage]
@@ -92,7 +90,6 @@ healthy even when it can't authenticate. Check the following:
   mounts no credentials file and the sink writes nothing.
 - `vector.toml` is committed to the production branch, and the build after it
   succeeded.
-- The name of the sink contains only lowercase letters, numbers, and dashes.
 - The service account has a role that can write objects to the bucket.
 - For Query History, the tier is set as described in [Export Query
   History](#exporting-query-history).
@@ -110,4 +107,3 @@ logging is off by default.
 [ref-monitoring-integrations-logs]: /admin/monitoring/monitoring-integrations#vector-agent-logs
 [ref-monitoring-integrations-creds]: /admin/monitoring/monitoring-integrations#credentials-files
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
-[ref-limitations]: /admin/monitoring/monitoring-integrations#limitations
