@@ -186,6 +186,11 @@ The first and last value are offered on string, number and time dimensions. Pick
 - **Natural**, the default, is the dimension's own order: alphabetical for a string, numeric for a number, chronological for a time dimension. The first value is the lowest, and the last value is the highest.
 - **Database** is the order the database returns the dimension's values in when it's asked for no order, and is offered on a string dimension only. It reads the first 100 of them, so **Last value of dimension** under **Database** is the 100th value in that order, not the last value the dimension holds.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/aa2b71c0-1fbb-41e5-bf37-d84065b62137/-/format/auto/-/quality/smart/defaults-first-value-light.png" alt="Configure filter sidebar for the Status filter with Default value on First value of dimension and the Natural sort order, next to the Status filter showing First value of Status after its title" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2c293df5-8b50-4c94-86de-4430f52fd302/-/format/auto/-/quality/smart/defaults-first-value-dark.png" alt="Configure filter sidebar for the Status filter with Default value on First value of dimension and the Natural sort order, next to the Status filter showing First value of Status after its title" />
+</Frame>
+
 The max and min options show a measure dropdown instead, grouped by semantic view, with nothing picked and the note *Measures of views that share this dimension.* under it. It lists the measures of the filter's own view first, followed by those of every other view that includes the same dimension — one the data model declares as the same underlying cube member, the way a **Customers** view and an **Orders** view can both include the users cube's city. For a measure of another view, the ranking query runs in that view, over its own copy of the dimension, and the value it returns is applied to this filter. A view is not matched by name: one holding a same-named dimension of a *different* cube offers no measures. Where no view has any measures to offer, neither option appears in the **Default value** dropdown.
 
 Until you pick a measure, the sidebar reads *Pick a measure — otherwise the saved value is kept.*, and saving without one keeps the filter on **Saved widget value**. Choosing a different dimension for the filter also puts a data-resolved default back on **Saved widget value**, so pick the option again for the new dimension.
@@ -216,9 +221,10 @@ When the data gives no value, the filter applies none: the note after its title 
 
 In the dashboard builder, clicking the warning icon opens the filter's settings, where you can pick another measure or option.
 
-{/* TODO: screenshot — a filter's edit sidebar with Default value on First value of dimension and its sort order dropdown, and the filter on the dashboard with the muted source note after its title */}
-
-{/* TODO: screenshot — a filter with a default resolved from the data showing No value applied and the warning icon on its title line */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fa74a1e2-fdd1-4121-86e5-f5c6afa3533c/-/format/auto/-/quality/smart/defaults-no-value-light.png" alt="Status filter showing No value applied, with its warning icon's tooltip saying the dimension returned no rows, next to a Created at filter set to 2015" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f25394d1-2c70-4ab7-8266-8d185c340988/-/format/auto/-/quality/smart/defaults-no-value-dark.png" alt="Status filter showing No value applied, with its warning icon's tooltip saying the dimension returned no rows, next to a Created at filter set to 2015" />
+</Frame>
 
 ## The value list
 
@@ -305,6 +311,11 @@ Deleting a filter takes it out of every source list it is picked in, together wi
 ### Sources on another semantic view
 
 A filter on one semantic view can narrow a faceted filter on another, once you say which dimension of the faceted filter's own view the source stands for. Pick it in the source picker like any other sibling and a row appears under the picker: **Based on** names the source's own view and dimension, and the picker beneath it — **Matching dimension for "*the source's title*"** — takes a dimension of *this* filter's view. The value list is scoped through that dimension, so the query behind it never names the source's view. The match is part of the dashboard, so it applies on a published dashboard and in an embed too, including when the source's value arrives in a [URL parameter](/docs/explore-analyze/dashboards/widgets/control-values-in-links).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/360371b9-9ec7-4175-b123-9ed333335bc3/-/format/auto/-/quality/smart/facet-other-view-light.png" alt="Configure filter sidebar for the Customer city filter faceted by the State filter, with Based on Orders, Users State and the Matching dimension for “State” picker set to State" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/53280482-67db-4a7c-9e86-71f9c22e1405/-/format/auto/-/quality/smart/facet-other-view-dark.png" alt="Configure filter sidebar for the Customer city filter faceted by the State filter, with Based on Orders, Users State and the Matching dimension for “State” picker set to State" />
+</Frame>
 
 The match is pre-selected for you when the answer is unambiguous: a dimension of this view the model declares as the same underlying column, then one the dashboard already maps that control to for a chart, then one matching by name and type. Several equally good candidates count as no answer, as does one of a different data type, and the row then opens unmatched. Only the dimensions the scope can use are selectable: one of the same data type as the source's dimension, whose type can express the source's condition.
 
