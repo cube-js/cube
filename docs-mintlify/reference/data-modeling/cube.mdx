@@ -597,11 +597,13 @@ A cube that [extends](#extends) another inherits its groups, and a group it
 defines with the same name replaces the inherited one. If `orders_eu` extends
 `orders`, a group named alone, such as `nightly_load`, means
 `orders_eu.nightly_load` for the pre-aggregations of `orders_eu`. That holds in
-the [`refresh_group`](#refresh_group) of `orders_eu` and in the
+the [`refresh_group`](#refresh_group) of `orders_eu`, whether it inherits it or
+sets its own, and in the
 [`refresh_group`](/reference/data-modeling/pre-aggregations#refresh_group) of
-its pre-aggregations, including the ones they inherit from `orders`. To keep the pre-aggregations of `orders_eu` in the group
-of `orders`, write `orders.nightly_load` in each `refresh_group` that names the
-group: those of `orders` and `orders_eu`, and those of their pre-aggregations.
+each of its pre-aggregations, including those it inherits from `orders`. To
+keep the pre-aggregations of `orders_eu` in the group of `orders`, write
+`orders.nightly_load` in each `refresh_group` that names the group: those of
+`orders` and `orders_eu`, and those of their pre-aggregations.
 
 `watermark.every` is an optional [interval](#interval) that sets how often the
 `watermark` query runs; a cron string and `timezone` aren't accepted. Without
