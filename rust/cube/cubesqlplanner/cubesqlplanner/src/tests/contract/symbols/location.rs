@@ -1,4 +1,4 @@
-//! K3: where a member lives — the cube instance it belongs to, the join path
+//! Where a member lives — the cube instance it belongs to, the join path
 //! leading to it, the names it is selected under — and whether reading it
 //! needs its cube in the join.
 

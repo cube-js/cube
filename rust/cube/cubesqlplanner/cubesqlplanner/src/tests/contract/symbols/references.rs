@@ -1,4 +1,4 @@
-//! K2: how a member leads to the member it stands for. Planners, the logical
+//! How a member leads to the member it stands for. Planners, the logical
 //! plan, collectors and filters walk these links to reach the member that
 //! computes the value.
 //!
