@@ -1516,10 +1516,10 @@ also queries the data source when:
 
 - a [refresh worker][ref-refresh-worker] builds the pre-aggregation and a
   partition of the query's date range isn't built yet;
-- the query limits the time dimension in a way Cube can't compare with the build
-  range: with a rolling window or other cumulative measure, or with a filter on
-  the time dimension other than a top-level `inDateRange`, such as `beforeDate`
-  or an `inDateRange` inside `or`.
+- the query filters the time dimension in a way Cube can't compare with the
+  build range: with a date range combined with a rolling window or other
+  cumulative measure, or with a filter other than a top-level `inDateRange`, such
+  as `beforeDate` or an `inDateRange` inside `or`.
 
 In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
 the data source.

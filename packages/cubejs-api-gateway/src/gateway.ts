@@ -2945,6 +2945,7 @@ class ApiGateway {
           ...sqlQueries[0],
           // The version of one cube query without rollups, not of the SQL built over it
           sourceFallbackQuery: undefined,
+          sourceFallbackError: undefined,
           // TODO Can we just pass through data? Ensure hidden members can't be queried
           aliasNameToMember: null,
           ...(external ? { external: true } : {}),

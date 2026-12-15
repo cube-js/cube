@@ -1498,7 +1498,7 @@ export class PreAggregations {
             orphanedTimeout: queryBody.orphanedTimeout,
             lambdaQuery: (queryBody.lambdaQueries ?? {})[p.preAggregationId],
             externalRefresh: this.externalRefresh,
-            sourceFallback: Boolean(queryBody.sourceFallbackQuery),
+            sourceFallback: Boolean(queryBody.sourceFallbackQuery || queryBody.sourceFallbackError),
           },
         );
 
