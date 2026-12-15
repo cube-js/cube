@@ -174,6 +174,56 @@ async fn test_multiplied_measure_reads_keys_under_the_row_filter() {
     }
 }
 
+// Only `eu` grants `orders.total_amount`, so its row filter holds the
+// measure even where the keys of the fanned-out query are granted by `public`.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_multiplied_measure_is_held_to_the_policies_that_grant_it() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - orders.total_amount
+            dimensions:
+              - line_items.qty
+            order:
+              - id: line_items.qty
+        "},
+        &["public", "eu"],
+    );
+
+    let sql = ctx.build_sql(&query).unwrap();
+    assert!(sql.contains("region"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// The keys of a multiplied measure read the primary key of its cube, which
+// `analyst` doesn't grant: the query names only granted members.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_multiplied_measure_reads_a_primary_key_the_policy_does_not_grant() {
+    let ctx = create_context();
+    let query = for_groups(
+        indoc! {"
+            measures:
+              - orders.count
+            dimensions:
+              - line_items.qty
+            order:
+              - id: line_items.qty
+        "},
+        &["analyst"],
+    );
+
+    let sql = ctx.build_sql(&query).unwrap();
+    assert!(!sql.contains("1 = 0"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 // `reduce_by` widens the rows the stage reads past the query's grain, never
 // past the rows the policies grant.
 #[tokio::test(flavor = "multi_thread")]

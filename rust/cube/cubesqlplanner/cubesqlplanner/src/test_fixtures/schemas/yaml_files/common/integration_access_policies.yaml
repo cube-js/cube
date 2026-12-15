@@ -139,6 +139,12 @@ cubes:
                     - member: created_at
                       operator: beforeDate
                       values: ["next 2 years"]
+          - group: public
+            member_level:
+                includes: "*"
+                excludes: [total_amount]
+            row_level:
+                allow_all: true
 
     - name: line_items
       sql: "SELECT * FROM ap_line_items"
@@ -163,6 +169,12 @@ cubes:
                     - member: qty
                       operator: gt
                       values: ["1"]
+          - group: public
+            row_level:
+                allow_all: true
+          - group: analyst
+            row_level:
+                allow_all: true
 
     - name: regional_orders
       sql: "SELECT * FROM ap_orders WHERE {FILTER_PARAMS_COLUMN:regional_orders.region:region}"

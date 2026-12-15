@@ -29,10 +29,19 @@ impl AccessPolicyOptimizer {
             return Ok(plan);
         };
         let mut cubes_and_views = HashSet::new();
+        let mut keys_measures = HashMap::new();
         LogicalPlanRewriter::new().rewrite_top_down_with(plan.clone(), |node| {
-            if let PlanNode::Query(query) = node {
-                cubes_and_views.extend(read_cubes(query).map(|cube| cube.target().to_string()));
-                cubes_and_views.extend(MembersRead::collect(query)?.by_view.into_keys());
+            match node {
+                PlanNode::Query(query) => {
+                    cubes_and_views.extend(read_cubes(query).map(|cube| cube.target().to_string()));
+                    cubes_and_views.extend(MembersRead::collect(query, &[])?.by_view.into_keys());
+                }
+                PlanNode::AggregateMultipliedSubquery(agg) if agg.measure_values.is_none() => {
+                    let measures = agg.schema.measures.clone();
+                    cubes_and_views.extend(MembersRead::of(&measures)?.by_view.into_keys());
+                    keys_measures.insert(agg.keys.id(), measures);
+                }
+                _ => {}
             }
             Ok(NodeRewriteResult::pass())
         })?;
@@ -43,26 +52,48 @@ impl AccessPolicyOptimizer {
             user_groups,
         )?;
 
-        LogicalPlanRewriter::new().rewrite_top_down_with(plan, |node| {
+        let plan = LogicalPlanRewriter::new().rewrite_top_down_with(plan, |node| {
             let PlanNode::Query(query) = node else {
                 return Ok(NodeRewriteResult::pass());
             };
-            let read_filter = self.read_filter(query, &policies)?;
+            let read_filter = self.read_filter(query, &[], &policies)?;
             Ok(match read_filter {
                 ReadFilter::Unrestricted => NodeRewriteResult::pass(),
                 read_filter => {
                     NodeRewriteResult::rewritten(query.with_read_filter(read_filter).as_plan_node())
                 }
             })
+        })?;
+        if keys_measures.is_empty() {
+            return Ok(plan);
+        }
+
+        // A multiplied measure is aggregated over the rows its keys query
+        // reads, so that query is held to the policies of the measure too.
+        LogicalPlanRewriter::new().rewrite_top_down_with(plan, |node| {
+            let PlanNode::Subquery(subquery) = node else {
+                return Ok(NodeRewriteResult::pass());
+            };
+            let (Some(measures), SubqueryBody::Query(keys)) =
+                (keys_measures.get(&subquery.id), &subquery.body)
+            else {
+                return Ok(NodeRewriteResult::pass());
+            };
+            let read_filter = self.read_filter(keys, measures, &policies)?;
+            let keys = keys.with_read_filter(read_filter);
+            Ok(NodeRewriteResult::rewritten(
+                subquery.with_body(SubqueryBody::Query(keys)).as_plan_node(),
+            ))
         })
     }
 
     fn read_filter(
         &self,
         query: &Rc<Query>,
+        measures: &[Rc<MemberSymbol>],
         policies: &QueryAccessPolicies,
     ) -> Result<ReadFilter, CubeError> {
-        let members = MembersRead::collect(query)?;
+        let members = MembersRead::collect(query, measures)?;
         let mut items = vec![];
         let mut semi_joins = vec![];
         let mut view_filters = HashMap::new();
@@ -196,8 +227,9 @@ struct MembersRead {
 }
 
 impl MembersRead {
-    fn collect(query: &Query) -> Result<Self, CubeError> {
+    fn collect(query: &Query, measures: &[Rc<MemberSymbol>]) -> Result<Self, CubeError> {
         let mut symbols = all_symbols(query.schema(), query.filter());
+        symbols.extend(measures.iter().cloned());
         symbols.extend(
             query
                 .modifers()
@@ -209,6 +241,10 @@ impl MembersRead {
             symbols.push(conditional.base.clone());
             symbols.extend(conditional.condition.all_member_evaluators());
         }
+        Self::of(&symbols)
+    }
+
+    fn of(symbols: &[Rc<MemberSymbol>]) -> Result<Self, CubeError> {
         let mut result = Self::default();
         for symbol in symbols.iter() {
             result.apply(symbol, &vec![])?;
