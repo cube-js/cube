@@ -39,14 +39,11 @@ export class PostgresQuery extends BaseQuery {
    * This implementation should also work for AWS RedShift.
    */
   public dateBin(interval: string, source: string, origin: string): string {
-    const parsed = parseSqlInterval(interval);
-    const totalMonths = (parsed.year || 0) * 12 + (parsed.quarter || 0) * 3 + (parsed.month || 0);
-    const isMonthBased = totalMonths > 0 && Object.keys(parsed).every(unit => ['year', 'quarter', 'month'].includes(unit));
-
+    const totalMonths = this.monthsInInterval(interval);
     const intervalStr = this.intervalString(interval);
 
     // Months differ in length, so counting them through epoch seconds drifts by days.
-    if (isMonthBased) {
+    if (totalMonths !== null) {
       const originTs = `'${origin}'::timestamp`;
       const monthsCrossed = `((EXTRACT(YEAR FROM ${source}) - EXTRACT(YEAR FROM ${originTs})) * 12 +
         EXTRACT(MONTH FROM ${source}) - EXTRACT(MONTH FROM ${originTs}))`;
@@ -62,6 +59,16 @@ export class PostgresQuery extends BaseQuery {
         EXTRACT(EPOCH FROM (${source} - '${origin}'::timestamp)) /
         EXTRACT(EPOCH FROM INTERVAL ${intervalStr})
       ))`;
+  }
+
+  /**
+   * The interval's length in months, or null unless it has only year, quarter and month parts.
+   */
+  protected monthsInInterval(interval: string): number | null {
+    const parsed = parseSqlInterval(interval);
+    const totalMonths = (parsed.year || 0) * 12 + (parsed.quarter || 0) * 3 + (parsed.month || 0);
+    const isMonthBased = totalMonths > 0 && Object.keys(parsed).every(unit => ['year', 'quarter', 'month'].includes(unit));
+    return isMonthBased ? totalMonths : null;
   }
 
   public override intervalString(interval: string): string {
