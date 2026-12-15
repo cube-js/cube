@@ -763,23 +763,23 @@ Cube cancels it. On the Cube cloud platform, set it with **Query timeout** in
 | --------------------------------------------------------------------- | ------- |
 | A number of seconds, or a number followed by `s`, `m` or `h`, e.g., `20m` | `10m`   |
 
-Drivers that also read this variable for their own timeout, such as Postgres,
-BigQuery and Snowflake, read `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` for a named
-data source and `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` for a dedicated
-pre-aggregation connection. Each has its own `10m` default, so when you raise
-`CUBEJS_DB_QUERY_TIMEOUT`, set those forms too (see
+The `executionTimeout` queue option in the
+[`orchestrator_options`][ref-config-orchestrator-options] configuration option
+takes precedence over this variable. Set it in `queryCacheOptions.queueOptions`
+for queries and in `preAggregationsOptions.queueOptions` for pre-aggregation
+builds.
+
+Some drivers, such as Postgres, BigQuery and Snowflake, also read this
+variable for their own timeout, even when `executionTimeout` is set. For a
+named data source, they read `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, and for a
+dedicated pre-aggregation connection,
+`CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`. Each has its own `10m` default, so
+when you raise `CUBEJS_DB_QUERY_TIMEOUT`, set those forms too (see
 [Model configuration limitations][ref-model-config-limitations]).
 
 Cube Store has its own limit for loading a pre-aggregation's data: each import
 job may run for [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout),
 10 minutes by default, and the whole load for twice that.
-
-The `executionTimeout` queue option in the
-[`orchestrator_options`][ref-config-orchestrator-options] configuration option
-takes precedence over this variable. Set it in `queryCacheOptions.queueOptions`
-for queries and in `preAggregationsOptions.queueOptions` for pre-aggregation
-builds. Drivers that also read this variable for their own timeout, such as
-Postgres, BigQuery and Snowflake, still use the variable.
 
 ### `CUBEJS_DEFAULT_TIMEZONE`
 
@@ -1290,7 +1290,10 @@ and secret aren't required.
 
 ### `CUBEJS_DB_EXPORT_GCS_CREDENTIALS`
 
-A Base64 encoded JSON key file for connecting to Google Cloud.
+The Google Cloud service account key that Cube uses to read pre-aggregation
+data from a `gcs` [export bucket](#cubejs_db_export_bucket_type), with
+Snowflake, Databricks, Presto or Trino. BigQuery, whose bucket type is `gcp`,
+doesn't read it.
 
 | Possible values                                          | Default |
 | -------------------------------------------------------- | ------- |
@@ -2359,10 +2362,11 @@ builds pre-aggregations. It still serves the APIs.
 With the `cubejs-server` command that the Docker images run, the default
 follows development mode (see [`NODE_ENV`](#node_env)). The
 [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer] configuration
-option takes precedence over this variable, unless
+option takes precedence over this variable. The exception is a number in that
+option while
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](#cubejs_scheduled_refresh_timer_interval_only)
-is `true` and the option is a number: then the option only sets the interval,
-and this variable decides.
+is `true`. Then the option only sets the interval, and the instance refreshes
+only when this variable is `true`, whatever `NODE_ENV` is.
 
 ### `CUBEJS_REFRESH_WORKER_CONCURRENCY`
 
@@ -3364,32 +3368,13 @@ from persistent storage. Use it to inspect a dump offline.
 | ------------------------ | ------- |
 | A path to a directory    | None    |
 
-### `CUBESTORE_ENABLE_REMOVE_ORPHANED_REMOTE_FILES`
-
-If `true`, Cube Store deletes Parquet files in remote storage that its
-metastore no longer refers to, once they're older than
-[`CUBESTORE_REMOTE_FILES_CLEANUP_DELAY_SECS`](#cubestore_remote_files_cleanup_delay_secs).
-It frees the space that files left by failed or interrupted jobs take.
-
-| Possible values | Default |
-| --------------- | ------- |
-| `true`, `false` | `false` |
-
-<Warning>
-
-Cube Store deletes every Parquet file in its bucket path that its own metastore
-doesn't refer to. Don't turn it on when another Cube Store cluster writes to
-the same bucket path or directory.
-
-</Warning>
-
 ### `CUBESTORE_GCP_CREDENTIALS`
 
 A [Google Cloud service account JSON key][gcp-docs-creds-json], encoded as
 Base64, that Cube Store uses for the GCS bucket. Set it or
-[`CUBESTORE_GCP_KEY_FILE`](#cubestore_gcp_key_file): Cube Store doesn't use
-application default credentials. When both are set, the key file takes
-precedence.
+[`CUBESTORE_GCP_KEY_FILE`](#cubestore_gcp_key_file): Cube Store needs one of
+them, because it can't get credentials from the metadata server, so workload
+identity doesn't work. When both are set, the key file takes precedence.
 
 | Possible values                                  | Default |
 | ------------------------------------------------ | ------- |
@@ -3567,17 +3552,6 @@ remote storage, Cube Store keeps its data only in
 | Possible values                 | Default |
 | ------------------------------- | ------- |
 | A path to a writable directory  | None    |
-
-### `CUBESTORE_REMOTE_FILES_CLEANUP_DELAY_SECS`
-
-How old, in seconds, a file in remote storage that the metastore doesn't refer
-to must be before
-[`CUBESTORE_ENABLE_REMOVE_ORPHANED_REMOTE_FILES`](#cubestore_enable_remove_orphaned_remote_files)
-deletes it. It leaves time for files that jobs are still writing.
-
-| Possible values           | Default         |
-| ------------------------- | --------------- |
-| A whole number of seconds | `3600` (1 hour) |
 
 ### `CUBESTORE_S3_BUCKET`
 
@@ -3786,8 +3760,8 @@ once.
 
 If `true`, Cube Store batches its metastore requests when it writes new data
 from imports and streams, and during compaction and repartitioning, which cuts
-the number of requests to the metastore. Set it to `false` to go back to one
-request for each item.
+the number of requests to the metastore. Set it to `false` to send one request
+for each item.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -3831,8 +3805,10 @@ splits][ref-cubestore-partition-splits] and
 
 ### `CUBESTORE_CHUNKS_COUNT_THRESHOLD`
 
-The number of persisted chunks a partition holds before Cube Store compacts
-them into the partition's main file.
+Cube Store compacts a partition's persisted chunks into its main file once
+the partition holds more than this many of them. In-memory chunks don't count.
+[`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
+scales this value.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -3849,12 +3825,34 @@ Store compacts the partition's chunks.
 
 ### `CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`
 
-The number of rows in a partition's persisted chunks past which Cube Store
-compacts them. It also caps the rows one compaction takes in.
+Cube Store compacts a partition's chunks once they hold more than this many
+rows, counting in-memory chunks too. It also caps the rows one compaction takes
+in.
+[`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
+scales this value.
 
 | Possible values        | Default   |
 | ---------------------- | --------- |
 | A number of rows       | `2097152` |
+
+### `CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`
+
+A factor that Cube Store multiplies
+[`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold) and
+[`CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`](#cubestore_chunks_total_size_threshold)
+by, rounding down. Raise it to compact less often, in larger batches. Lower it
+to compact sooner.
+
+| Possible values                    | Default |
+| ---------------------------------- | ------- |
+| A non-negative number, e.g., `1.5` | `1.0`   |
+
+Cube Store checks
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
+against the count threshold without this factor. With a factor above `1`, set
+it to at least the multiplied count. Otherwise a table can stay not ready until
+its chunks reach
+[`CUBESTORE_CHUNKS_MAX_LIFETIME_THRESHOLD`](#cubestore_chunks_max_lifetime_threshold).
 
 ### `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`
 
@@ -3862,7 +3860,9 @@ If set, Cube Store marks a table that it loads from files as ready only when
 each of its partitions has at most this many chunks, so that queries don't
 read a table before compaction. It can't be lower than
 [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold): Cube
-Store then doesn't start.
+Store then doesn't start. With
+[`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
+above `1`, set it to at least the multiplied count.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -4142,7 +4142,9 @@ off.
 When the data a query reads has changed since its result was cached, Cube
 Store returns the cached result if it's at most this many seconds old, and
 runs the query again in the background for later requests. `0` turns this
-off.
+off. It keeps the stale results in a second cache as large as
+[`CUBESTORE_QUERY_CACHE_MAX_CAPACITY`](#cubestore_query_cache_max_capacity), so
+query results can take up to twice that memory.
 
 | Possible values           | Default |
 | ------------------------- | ------- |
