@@ -672,6 +672,21 @@ describe('CompilerApi member level access to a cube that is only a middle step o
     expect(JSON.stringify(query.filters)).toContain(customersRowFilter);
   });
 
+  test('grants a view of root join paths next to a granted member of one of its cubes read directly', async () => {
+    const { query, denied } = await applyRls({
+      dimensions: ['orders_and_customers.number', 'orders_and_customers.status', 'orders.number'],
+    });
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain(customersRowFilter);
+  });
+
+  test('requires a grant on the join keys of a cube of a root join path view read directly', async () => {
+    const { denied } = await applyRls({
+      dimensions: ['orders_and_customers.number', 'orders_and_customers.status', 'customers.status'],
+    });
+    expect(denied).toBe(true);
+  });
+
   test('requires a grant on the join key of a cube of a root join path view for a join to a cube outside it', async () => {
     const { denied } = await applyRls({
       dimensions: ['orders_and_customers.number', 'orders_and_customers.status', 'payments.amount'],
