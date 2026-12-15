@@ -12,7 +12,7 @@ const DATE_RANGE: &[&str] = &["2024-01-01", "2024-12-31"];
 
 /// The member a filter binds to. `member_evaluator` unwraps a time dimension
 /// to its base, `raw_member_evaluator` keeps the symbol the filter was built
-/// on.
+/// on; `member_id` and `member_name` are those of `member_evaluator`.
 struct Binding {
     node: Node,
     member_evaluator: &'static str,
@@ -135,10 +135,18 @@ fn test_binding() {
         };
         let member = filter.member_evaluator();
         let raw = filter.raw_member_evaluator();
-        assert!(Rc::ptr_eq(filter.raw_member_evaluator_ref(), &raw));
-        assert_eq!(sym(&resolve_base_symbol(&raw)), sym(&member));
-        assert_eq!(&filter.member_id(), member.id());
-        assert_eq!(filter.member_name(), member.full_name());
+        cells.eq(
+            "raw_member_evaluator_ref is raw_member_evaluator",
+            Rc::ptr_eq(filter.raw_member_evaluator_ref(), &raw),
+            true,
+        );
+        cells.eq(
+            "resolve_base_symbol of raw",
+            sym(&resolve_base_symbol(&raw)),
+            sym(&member),
+        );
+        cells.eq("member_id", filter.member_id(), member.id().clone());
+        cells.eq("member_name", filter.member_name(), member.full_name());
         let time_dimension = filter.time_dimension_symbol();
         cells.eq(
             "member_evaluator",

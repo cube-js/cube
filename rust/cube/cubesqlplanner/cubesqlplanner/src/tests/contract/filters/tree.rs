@@ -1,7 +1,5 @@
-//! The filter tree and its traversals. Symbol transforms rewrite a query's
-//! filters through `map_symbols`, collectors walk them through
-//! `visit_symbols` and `all_member_evaluators`, and FILTER_PARAMS reads the
-//! whole query filter as one item.
+//! The filter tree and its traversals: which members a traversal visits and
+//! replaces, in what order, and what the tree keeps.
 
 use super::{eq, item_shape, shape, Filters, Node};
 use crate::planner::filter::{map_filter, map_filter_items, Filter, FilterItem, FilterOperator};
@@ -124,9 +122,13 @@ fn test_leaves() {
     let filters = Filters::new("tree");
     check_table("leaves", LEAVES, |_, expected, cells| {
         let item = filters.build(&expected.node);
-        let replaced = handed_to_map_symbols(&item);
-        assert_eq!(handed_to_visit_symbols(&item), replaced);
-        cells.eq("replaced", replaced, vec![expected.replaced.to_string()]);
+        let replaced = vec![expected.replaced.to_string()];
+        cells.eq(
+            "map_symbols",
+            handed_to_map_symbols(&item),
+            replaced.clone(),
+        );
+        cells.eq("visit_symbols", handed_to_visit_symbols(&item), replaced);
         cells.eq(
             "all_member_evaluators",
             syms(&item.all_member_evaluators()),

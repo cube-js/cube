@@ -1,7 +1,4 @@
 //! Pruning a filter tree down to some members, and reading what it allows.
-//! Multi-stage planning drops or keeps the filters of members, FILTER_PARAMS
-//! and query analysis take the subtree over some members, and case pruning
-//! reads the values a member is restricted to.
 
 use super::{eq, item_shape, shape, Filters, Node};
 use crate::planner::filter::{tree_ops, FilterItem, FilterOperator};
