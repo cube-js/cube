@@ -514,11 +514,10 @@ Rollup pre-aggregations serve this filter as they serve
 The `measureFilter` operator is used to apply an existing measure's filters to
 the current query.
 
-This usually happens when you call
-[`ResultSet.drillDown()`][ref-client-core-resultset-drilldown], which will
-return a query for the drill members. If the original query has a filter on a
-measure, that filter will be added as otherwise the drilldown query will lose
-that context. Not supported by pre-aggregations.
+[`ResultSet.drillDown()`][ref-client-core-resultset-drilldown] adds this filter for
+the measure you drill into, so that the drill-down rows are the ones the measure
+counts: the measure's [`filters`](/reference/data-modeling/measures#filters) apply
+to them. Not supported by pre-aggregations.
 
 - Applied to measures.
 
