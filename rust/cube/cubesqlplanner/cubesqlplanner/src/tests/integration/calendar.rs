@@ -864,3 +864,46 @@ async fn test_to_date_windows_in_two_spellings_in_one_query() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_multi_stage_measures_by_granularity_spelled_in_another_case() {
+    let ctx = create_context();
+
+    let query = |granularity: &str| {
+        format!(
+            indoc! {r#"
+                measures:
+                  - calendar_orders.count
+                  - calendar_orders.count_week_to_date
+                  - calendar_orders.count_shifted_calendar_m
+                time_dimensions:
+                  - dimension: custom_calendar.date_val
+                    granularity: {}
+                    dateRange:
+                      - "2024-02-01"
+                      - "2024-04-30"
+                order:
+                  - id: custom_calendar.date_val
+            "#},
+            granularity
+        )
+    };
+
+    let sql = ctx.build_sql(&query("MONTH")).unwrap();
+    assert!(
+        sql.contains("date_val_MONTH\""),
+        "the requested spelling must stay in the alias:\n{sql}"
+    );
+
+    if let (Some(result), Some(expected)) = (
+        ctx.try_execute_pg(&query("MONTH"), SEED).await,
+        ctx.try_execute_pg(&query("month"), SEED).await,
+    ) {
+        assert!(result.contains("date_val_MONTH"), "{result}");
+        assert_eq!(
+            table_rows(&result),
+            table_rows(&expected),
+            "MONTH:\n{result}\nmonth:\n{expected}"
+        );
+    }
+}
