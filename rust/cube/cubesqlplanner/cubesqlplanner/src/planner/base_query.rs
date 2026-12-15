@@ -1,3 +1,4 @@
+use super::access_policy::ModelAccessPolicies;
 use super::state::State;
 use super::top_level_planner::TopLevelPlanner;
 use super::{
@@ -79,6 +80,7 @@ impl<IT: InnerTypes> BaseQuery<IT> {
             ),
             RequestOptions::from_static_data(options.static_data()),
             options.access_policy_security_context()?,
+            ModelAccessPolicies::try_new(&options.access_policies()?.unwrap_or_default())?,
         )?;
 
         let request = QueryPropertiesCompiler::new(query_tools.clone()).build(options)?;

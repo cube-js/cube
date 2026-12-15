@@ -46,7 +46,7 @@ impl AccessPolicyOptimizer {
             Ok(NodeRewriteResult::pass())
         })?;
         let security_context = self.query_tools.access_policy_security_context();
-        let policies = self.query_tools.model_context().access_policies().compile(
+        let policies = self.query_tools.access_policies().compile(
             cubes_and_views.iter().map(|name| name.as_str()),
             &security_context,
             user_groups,

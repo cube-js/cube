@@ -32,13 +32,9 @@ use crate::transport::NodeBridgeTransport;
 use crate::utils::{
     batch_to_dataframe, ColumnarDataChunk, DataChunk, NonDebugInRelease, SqlResponseFormat,
 };
-use cubenativeutils::wrappers::inner_types::InnerTypes;
 use cubenativeutils::wrappers::neon::neon_guarded_funcion_call;
-use cubenativeutils::wrappers::object::NativeType;
-use cubenativeutils::wrappers::rust_handle::NativeRustHandle;
-use cubenativeutils::wrappers::{NativeContextHolder, NativeObjectHandle};
+use cubenativeutils::wrappers::NativeContextHolder;
 use cubesqlplanner::cube_bridge::base_query_options::NativeBaseQueryOptions;
-use cubesqlplanner::cube_bridge::model_context_options::NativeModelContextOptions;
 use cubesqlplanner::planner::base_query::BaseQuery;
 use cubesqlplanner::planner::ModelContext;
 use std::rc::Rc;
@@ -1041,25 +1037,16 @@ pub fn reset_logger(mut cx: FunctionContext) -> JsResult<JsUndefined> {
 
 //============ sql planner ===================
 
-fn new_model_context_inner<IT: InnerTypes>(
-    context_holder: NativeContextHolder<IT>,
-    options: NativeModelContextOptions<IT>,
-) -> Result<NativeObjectHandle<IT>, cubenativeutils::CubeError> {
-    let model_context = ModelContext::try_new(&options)?;
-    let rust_box = context_holder.rust_box(NativeRustHandle::new(model_context))?;
-    Ok(NativeObjectHandle::new(rust_box.into_object()))
-}
+struct JsModelContext(Rc<ModelContext>);
 
-fn new_model_context(cx: FunctionContext) -> JsResult<JsValue> {
-    neon_guarded_funcion_call(cx, new_model_context_inner)
+impl Finalize for JsModelContext {}
+
+fn new_model_context(mut cx: FunctionContext) -> JsResult<JsBox<JsModelContext>> {
+    Ok(cx.boxed(JsModelContext(Rc::new(ModelContext::new()))))
 }
 
 fn build_sql_and_params(mut cx: FunctionContext) -> JsResult<JsValue> {
-    let model_context_handle = cx.argument::<JsBox<NativeRustHandle>>(1)?;
-    let model_context = match NativeRustHandle::downcast::<ModelContext>(&model_context_handle) {
-        Ok(model_context) => model_context,
-        Err(e) => return cx.throw_error(e.message),
-    };
+    let model_context = cx.argument::<JsBox<JsModelContext>>(1)?.0.clone();
     neon_guarded_funcion_call(
         cx,
         move |context_holder: NativeContextHolder<_>, options: NativeBaseQueryOptions<_>| {

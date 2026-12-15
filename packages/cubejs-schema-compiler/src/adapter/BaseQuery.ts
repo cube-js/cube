@@ -1146,6 +1146,11 @@ export class BaseQuery {
     return false;
   }
 
+  // Passed with each query, never held by the model context: Rust roots the policy functions, which close over the compiler
+  protected nativeAccessPolicies() {
+    return this.options.userGroups ? this.cubeEvaluator.nativeAccessPolicies() : undefined;
+  }
+
   protected nativeFilters() {
     return this.foldedRowLevelFilter ?
       this.options.filters?.filter(filter => filter !== this.foldedRowLevelFilter) :
@@ -1259,6 +1264,7 @@ export class BaseQuery {
       maskedMembers: this.options.maskedMembers,
       userGroups: this.options.userGroups,
       accessPolicySecurityContext: this.options.accessPolicySecurityContext,
+      accessPolicies: this.nativeAccessPolicies(),
       memberToAlias: this.options.memberToAlias,
       subqueryJoins: this.options.subqueryJoins,
       dataSource: this.options.dataSource ?? null,
@@ -1332,6 +1338,7 @@ export class BaseQuery {
       maskedMembers: this.options.maskedMembers,
       userGroups: this.options.userGroups,
       accessPolicySecurityContext: this.options.accessPolicySecurityContext,
+      accessPolicies: this.nativeAccessPolicies(),
       subqueryJoins: this.options.subqueryJoins,
       dataSource: this.options.dataSource ?? null,
     };

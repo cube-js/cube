@@ -391,6 +391,7 @@ export class CubeEvaluator extends CubeSymbols {
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
     this.dateRowFilterGroups = new Set();
+    this.nativeAccessPoliciesCache = null;
     this.cubeRefreshGroups = {};
     this.refreshGroupMembersByPath = null;
     super.compile(cubes, errorReporter);
@@ -1828,12 +1829,17 @@ export class CubeEvaluator extends CubeSymbols {
     return null;
   }
 
+  protected nativeAccessPoliciesCache: NativeAccessPolicy[] | null = null;
+
   /** The access policies of every cube and view, shaped for the native planner. */
   public nativeAccessPolicies(): NativeAccessPolicy[] {
-    return this.cubeNames().flatMap((cubeName) => {
-      const cube = this.cubeFromPath(cubeName);
-      return (cube.accessPolicy || []).map((policy) => this.nativeAccessPolicy(cube, policy));
-    });
+    if (!this.nativeAccessPoliciesCache) {
+      this.nativeAccessPoliciesCache = this.cubeNames().flatMap((cubeName) => {
+        const cube = this.cubeFromPath(cubeName);
+        return (cube.accessPolicy || []).map((policy) => this.nativeAccessPolicy(cube, policy));
+      });
+    }
+    return this.nativeAccessPoliciesCache;
   }
 
   protected nativeAccessPolicy(cube: any, policy: AccessPolicyDefinition): NativeAccessPolicy {

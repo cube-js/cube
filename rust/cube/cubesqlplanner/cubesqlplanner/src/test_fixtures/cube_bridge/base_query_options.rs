@@ -5,6 +5,7 @@ use std::rc::Rc;
 use cubenativeutils::CubeError;
 use typed_builder::TypedBuilder;
 
+use crate::cube_bridge::access_policy_definition::AccessPolicyDefinition;
 use crate::cube_bridge::{
     base_query_options::{
         BaseQueryOptions, BaseQueryOptionsStatic, FilterItem, FilterValue, MaskedMemberItem,
@@ -232,6 +233,14 @@ impl BaseQueryOptions for MockBaseQueryOptions {
     }
 
     fn access_policy_security_context(&self) -> Result<Option<Rc<dyn SecurityContext>>, CubeError> {
+        Ok(None)
+    }
+
+    fn has_access_policies(&self) -> Result<bool, CubeError> {
+        Ok(false)
+    }
+
+    fn access_policies(&self) -> Result<Option<Vec<Rc<dyn AccessPolicyDefinition>>>, CubeError> {
         Ok(None)
     }
 

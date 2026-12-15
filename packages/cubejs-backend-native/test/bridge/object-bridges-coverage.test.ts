@@ -53,6 +53,8 @@ const BRIDGES: BridgeSpec[] = [
   {
     name: 'baseQueryOptions',
     expected: [
+      'access_policies',
+      'access_policy_security_context',
       'base_tools',
       'convert_tz_for_raw_time_dimension',
       'cube_evaluator',
@@ -240,7 +242,6 @@ const BRIDGES: BridgeSpec[] = [
     expected: ['cube_name', 'definition', 'expression', 'expression_name', 'name'],
   },
   { name: 'memberOrderBy', expected: ['dir', 'sql'] },
-  { name: 'modelContextOptions', expected: ['access_policies'] },
   {
     name: 'multiStageFilter',
     expected: ['exclude', 'include', 'keep_only', 'mode'],

@@ -25,17 +25,14 @@ export function invokeFilterParamsCallback(
 /** A compiled policy: `rowFilters` is absent when the policy grants every row. */
 export type CompiledAccessPolicy = { rowFilters?: unknown[] };
 
-/**
- * Compiles the access policies of `cubes` held by a model context, in a call of
- * its own. `null` for a cube without policies.
- */
+/** Compiles the access policies of `cubes` as a query does. `null` for a cube without policies. */
 export function compileAccessPolicies(
-  modelContext: unknown,
+  policies: unknown[],
   cubes: string[],
   securityContext: unknown,
   userGroups: string[]
 ): Record<string, CompiledAccessPolicy[] | null> {
-  return native.__testBridgeCompileAccessPolicies(modelContext, cubes, securityContext, userGroups);
+  return native.__testBridgeCompileAccessPolicies(policies, cubes, securityContext, userGroups);
 }
 
 export type BridgeFieldKind = 'field' | 'call' | 'static';

@@ -632,12 +632,7 @@ export type NativeAccessPolicy = {
   };
 };
 
-/** What a compiled data model hands the native planner once, for every query against it. */
-export type NativeModelContextOptions = {
-  accessPolicies?: NativeAccessPolicy[];
-};
-
-export const newModelContext = (options: NativeModelContextOptions = {}): ModelContext => loadNative().newModelContext(options);
+export const newModelContext = (): ModelContext => loadNative().newModelContext();
 
 /**
  * Mirrors `BaseQueryOptions` in `cubesqlplanner/src/cube_bridge/base_query_options.rs`. Nested
@@ -674,6 +669,8 @@ export type NativeQueryOptions = {
   convertTzForRawTimeDimension?: boolean;
   maskedMembers?: unknown[];
   userGroups?: string[];
+  accessPolicySecurityContext?: unknown;
+  accessPolicies?: NativeAccessPolicy[];
   memberToAlias?: Record<string, string>;
   /** The data source whose dialect builds the query: its compiled templates are cached under it. `null` doesn't cache. */
   dataSource?: string | null;

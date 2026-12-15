@@ -8,7 +8,7 @@ import R from 'ramda';
 import { LRUCache } from 'lru-cache';
 
 import { FileContent, isNativeSupported, SchemaFileRepository } from '@cubejs-backend/shared';
-import { NativeInstance, NativeModelContextOptions, newModelContext, PythonCtx } from '@cubejs-backend/native';
+import { NativeInstance, newModelContext, PythonCtx } from '@cubejs-backend/native';
 import type { ModelContext } from '@cubejs-backend/native';
 import { UserError } from './UserError';
 import { ErrorReporter, ErrorReporterOptions, SyntaxErrorInterface } from './ErrorReporter';
@@ -259,8 +259,6 @@ export type DataSchemaCompilerOptions = {
   errorReport?: ErrorReporterOptions;
   compilerId?: string;
   standalone?: boolean;
-  /** What the compiled model hands the native planner, read once the model is compiled */
-  modelContextOptions?: () => NativeModelContextOptions;
   compileContext?: any;
   allowNodeRequire?: boolean;
   compiledScriptCache: LRUCache<string, vm.Script>;
@@ -346,8 +344,6 @@ export abstract class AbstractDataSchemaCompiler {
 
   protected modelContextInstance: ModelContext | undefined;
 
-  protected readonly modelContextOptions: (() => NativeModelContextOptions) | undefined;
-
   protected readonly compileContext: CompileContext;
 
   protected errorReportOptions: ErrorReporterOptions | undefined;
@@ -406,7 +402,6 @@ export abstract class AbstractDataSchemaCompiler {
     this.standalone = options.standalone || false;
     this.nativeInstance = options.nativeInstance;
     this.jinjaRenderer = options.jinjaRenderer;
-    this.modelContextOptions = options.modelContextOptions;
     this.pythonContext = null;
     this.compilerId = options.compilerId || 'default';
     this.compiledScriptCache = options.compiledScriptCache;
@@ -777,7 +772,7 @@ export abstract class AbstractDataSchemaCompiler {
         if (!this.omitErrors) {
           this.throwIfAnyErrors();
         }
-        this.modelContextInstance = newModelContext(this.modelContextOptions?.());
+        this.modelContextInstance = newModelContext();
 
         // Free unneeded resources
         this.compileV8ContextCache = null;

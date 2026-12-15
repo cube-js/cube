@@ -297,10 +297,6 @@ export const accessPolicyDefinitionFixture = (): unknown => ({
   rowLevel: accessPolicyRowLevelFixture(),
 });
 
-export const modelContextOptionsFixture = (): unknown => ({
-  accessPolicies: [accessPolicyDefinitionFixture()],
-});
-
 export const baseQueryOptionsFixture = (): unknown => ({
   // Static fields
   exportAnnotatedSql: false,
@@ -312,7 +308,9 @@ export const baseQueryOptionsFixture = (): unknown => ({
   baseTools: baseToolsFixture(),
   joinGraph: joinGraphFixture(),
   securityContext: securityContextFixture(),
-  // Optional vec fields can be omitted
+  accessPolicySecurityContext: securityContextFixture(),
+  accessPolicies: [accessPolicyDefinitionFixture()],
+  // Other optional vec fields can be omitted
 });
 
 export type BridgeFixtureFactory = () => unknown;
@@ -348,7 +346,6 @@ export const FIXTURES: Record<string, BridgeFixtureFactory> = {
   memberDefinition: memberDefinitionFixture,
   memberExpressionDefinition: memberExpressionDefinitionFixture,
   memberOrderBy: memberOrderByFixture,
-  modelContextOptions: modelContextOptionsFixture,
   multiStageFilter: multiStageFilterFixture,
   multiStageGrain: multiStageGrainFixture,
   preAggregationDescription: preAggregationDescriptionFixture,
