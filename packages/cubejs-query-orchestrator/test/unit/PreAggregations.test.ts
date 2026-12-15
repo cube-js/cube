@@ -2382,7 +2382,7 @@ describe('PreAggregations', () => {
       public async loadFromRefreshGroupSnapshot(
         preAggregation: PreAggregationDescription,
         loadCache: PreAggregationLoadCache,
-      ): Promise<LoadPreAggregationResult | null> {
+      ): Promise<(LoadPreAggregationResult & { partitionStarts?: string[] }) | null> {
         return super.loadFromRefreshGroupSnapshot(preAggregation, loadCache);
       }
 
@@ -2790,6 +2790,54 @@ describe('PreAggregations', () => {
         loadFromSnapshot.mockRestore();
         load.mockRestore();
       }
+    });
+
+    describe('of a rollup that falls back to the data source outside its build range', () => {
+      // The snapshot holds 2024-01 to 2024-03, and the build range has since moved on to 2024-04
+      const query = (matchedTimeDimensionDateRange: QueryDateRange) => preAggregations.loadAllPreAggregationsIfNeeded({
+        preAggregations: [description({
+          fallbackToSourceOutsideBuildRange: true,
+          matchedTimeDimensionDateRange,
+          timezone: 'UTC',
+        })],
+        sourceFallbackQuery: { sql: ['SELECT 1', []], external: false, preAggregations: [], cacheKeyQueries: { queries: [] } },
+        requestId: 'snapshot fallback',
+      });
+      let loadFromSnapshot: jest.SpyInstance;
+      let loadBuildRange: jest.SpyInstance;
+      let load: jest.SpyInstance;
+
+      beforeEach(() => {
+        loadFromSnapshot = jest.spyOn(preAggregations, 'loadFromRefreshGroupSnapshot').mockResolvedValue({
+          targetTableName: 'snapshot',
+          refreshKeyValues: [],
+          lastUpdatedAt: 1,
+          buildRangeEnd: '',
+          partitionStarts: months.map(m => `${m}-01T00:00:00.000`),
+        });
+        loadBuildRange = jest.spyOn(PreAggregationPartitionRangeLoader.prototype, 'loadBuildRange')
+          .mockResolvedValue(['2024-01-01T00:00:00.000', '2024-04-30T23:59:59.999']);
+        load = jest.spyOn(PreAggregationPartitionRangeLoader.prototype, 'loadPreAggregations');
+      });
+
+      afterEach(() => {
+        loadFromSnapshot.mockRestore();
+        loadBuildRange.mockRestore();
+        load.mockRestore();
+      });
+
+      test('serves a date range whose partitions the snapshot holds', async () => {
+        const { preAggregationsTablesToTempTables, sourceFallback } = await query(['2024-02-01T00:00:00.000', '2024-03-15T23:59:59.999']);
+        expect(sourceFallback).toBeFalsy();
+        expect(preAggregationsTablesToTempTables[0][1].targetTableName).toEqual('snapshot');
+        expect(preAggregationsTablesToTempTables[0][1]).not.toHaveProperty('partitionStarts');
+      });
+
+      test('falls back for a date range with a partition the snapshot lacks', async () => {
+        const { sourceFallback } = await query(['2024-03-15T00:00:00.000', '2024-04-10T23:59:59.999']);
+        expect(sourceFallback).toBe(true);
+        expect(load).not.toHaveBeenCalled();
+      });
     });
 
     test('loads a rollup a query reaches through a rollup_lambda as usual', async () => {
