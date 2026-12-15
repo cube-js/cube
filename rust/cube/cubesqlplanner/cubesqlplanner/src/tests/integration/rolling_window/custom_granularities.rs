@@ -270,3 +270,26 @@ async fn test_two_to_date_custom_granularities() {
         insta::assert_snapshot!(result);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_custom_fiscal_year_with_reversed_date_range() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - orders.rolling_sum_to_date_fiscal_year
+        time_dimensions:
+          - dimension: orders.created_at
+            granularity: fiscal_year
+            dateRange:
+              - "2024-06-30"
+              - "2024-06-01"
+    "#};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(!sql.contains("VALUES )"), "got: {sql}");
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        assert!(!result.contains("2024-"), "expected no rows, got: {result}");
+    }
+}

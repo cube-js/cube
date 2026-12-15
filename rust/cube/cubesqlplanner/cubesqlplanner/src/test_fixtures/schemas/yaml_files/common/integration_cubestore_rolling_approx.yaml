@@ -1,0 +1,33 @@
+cubes:
+  - name: rcd_sessions
+    sql: "SELECT * FROM rcd_sessions"
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: created_at
+        type: time
+        sql: created_at
+    measures:
+      - name: weekly_amount
+        type: sum
+        sql: amount
+        rolling_window:
+          trailing: 7 day
+      - name: weekly_users_approx
+        type: count_distinct_approx
+        sql: user_id
+        rolling_window:
+          trailing: 7 day
+      - name: amount_per_user
+        type: number
+        sql: "{weekly_amount} / {weekly_users_approx}"
+    pre_aggregations:
+      - name: hourly
+        type: rollup
+        measures:
+          - weekly_amount
+          - weekly_users_approx
+        time_dimension: created_at
+        granularity: hour

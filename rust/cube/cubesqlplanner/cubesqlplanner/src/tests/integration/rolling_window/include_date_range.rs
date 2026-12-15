@@ -48,7 +48,10 @@ fn test_include_outside_the_query_range_has_no_rows() {
         "#};
 
         let sql = ctx.build_sql(query).unwrap();
-        assert!(sql.contains("WHERE 1 = 0"), "got: {sql}");
+        assert!(
+            sql.contains(r#"WHERE "empty_series"."date_from" > "empty_series"."date_to""#),
+            "got: {sql}"
+        );
     }
 }
 
@@ -68,5 +71,8 @@ fn test_include_years_outside_the_query_range_has_no_rows() {
     "#};
 
     let sql = ctx.build_sql(query).unwrap();
-    assert!(sql.contains("WHERE 1 = 0"), "got: {sql}");
+    assert!(
+        sql.contains(r#"WHERE "empty_series"."date_from" > "empty_series"."date_to""#),
+        "got: {sql}"
+    );
 }

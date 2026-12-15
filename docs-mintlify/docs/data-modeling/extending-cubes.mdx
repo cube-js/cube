@@ -195,7 +195,11 @@ parent view:
 - The [`cubes`][ref-view-cubes] includes. The child view's own `cubes` items are
   added to them.
 - The [measures][ref-view-measures] and [dimensions][ref-view-dimensions]
-  that the parent view defines itself.
+  that the parent view defines itself. The child view's own items are added to
+  them, and an item of its own replaces the parent's item with the same name.
+- The [segments][ref-view-segments] and [member sets][ref-view-member-sets].
+  The child view's own items are added to them, and an item of its own replaces
+  the parent's item with the same name.
 - The [folders][ref-view-folders]. The child view's own folders are added to
   them.
 - The [access policies][ref-view-access-policy]. The child view's own policies
@@ -375,6 +379,8 @@ cube(`base_events`, {
 [ref-view-cubes]: /reference/data-modeling/view#cubes
 [ref-view-measures]: /reference/data-modeling/view#measures
 [ref-view-dimensions]: /reference/data-modeling/view#dimensions
+[ref-view-segments]: /reference/data-modeling/view#segments
+[ref-view-member-sets]: /reference/data-modeling/view#member_sets
 [ref-view-folders]: /reference/data-modeling/view#folders
 [ref-view-access-policy]: /reference/data-modeling/view#access_policy
 [ref-recipe-reuse-view-measures]: /recipes/data-modeling/reusing-view-measures

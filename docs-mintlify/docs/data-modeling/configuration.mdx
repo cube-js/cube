@@ -134,8 +134,8 @@ environment][ref-environments-dev] of the branch you have open.
 ## Limitations
 
 - With [multiple data sources][ref-multiple-data-sources], the Athena,
-  BigQuery, ClickHouse, Pinot, Postgres, Redshift, Materialize, CrateDB, Presto,
-  Trino and Snowflake drivers of a named data source read
+  BigQuery, ClickHouse, Dremio, Pinot, Postgres, Presto, Redshift, Snowflake and
+  Trino drivers of a named data source read
   `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, which defaults to `10m`. A query timeout
   above 10 minutes doesn't reach them. This section doesn't manage that
   variable, so set it for each named data source on the [Environment

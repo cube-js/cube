@@ -22,6 +22,10 @@ pub struct ApiError {
     pub method: Method,
     pub path: String,
     pub detail: String,
+    /// For a 401: whether the credential itself was refused, rather than a working
+    /// one being turned away by this endpoint. Only then does the message send the
+    /// user to `cube login`. Ignored for every other status.
+    pub credential_rejected: bool,
 }
 
 impl std::fmt::Display for ApiError {
@@ -31,6 +35,7 @@ impl std::fmt::Display for ApiError {
             method,
             path,
             detail,
+            credential_rejected,
         } = self;
         // Each arm joins the detail with its own punctuation, and drops both when there
         // is nothing to join: a 502 that answers with no body at all would otherwise end
@@ -44,11 +49,12 @@ impl std::fmt::Display for ApiError {
             }
         };
         match *status {
-            StatusCode::UNAUTHORIZED => write!(
+            StatusCode::UNAUTHORIZED if *credential_rejected => write!(
                 f,
                 "unauthorized (401): session expired — run `cube login` (or set CUBE_API_KEY).{}",
                 tail(" ")
             ),
+            StatusCode::UNAUTHORIZED => write!(f, "unauthorized (401){}", tail(": ")),
             StatusCode::FORBIDDEN => write!(f, "forbidden (403){}", tail(": ")),
             StatusCode::NOT_FOUND => write!(f, "not found (404): {method} {path}{}", tail(". ")),
             _ => write!(f, "{method} {path} failed with {status}{}", tail(": ")),
@@ -126,6 +132,10 @@ struct RefreshAuth {
 
 pub type Query = Vec<(String, String)>;
 
+/// Who the credential belongs to. Answers for any working credential, so
+/// [`Client::credential_rejected`] asks it too.
+pub const IDENTITY_PATH: &str = "/api/v1/users/me";
+
 /// The explanation to carry in an [`ApiError`], from whatever the server sent.
 ///
 /// A JSON body's `message`/`error` when there is one, the whole body when there isn't —
@@ -146,7 +156,8 @@ fn failure_detail(text: &str) -> String {
     // candidate or over the body. Same rule `reported_ref_verified` and `is_blank`
     // settled elsewhere on this branch.
     let said = body.as_ref().and_then(|v| {
-        ["message", "error"]
+        // `detail` is where SCIM endpoints explain themselves (RFC 7644 §3.12).
+        ["message", "error", "detail"]
             .iter()
             .filter_map(|key| v.get(*key))
             .find_map(explains)
@@ -291,13 +302,16 @@ impl Client {
     /// access tokens — not necessarily JWTs — and legacy deploy JWTs) uses
     /// `Bearer`. `CUBE_AUTH_SCHEME=bearer|api-key` overrides the detection.
     fn authorization(token: &str) -> String {
-        let scheme = match std::env::var("CUBE_AUTH_SCHEME").as_deref() {
+        format!("{} {token}", Self::scheme(token))
+    }
+
+    fn scheme(token: &str) -> &'static str {
+        match std::env::var("CUBE_AUTH_SCHEME").as_deref() {
             Ok("bearer") | Ok("Bearer") => "Bearer",
             Ok("api-key") | Ok("Api-Key") => "Api-Key",
             _ if token.starts_with("sk-") => "Api-Key",
             _ => "Bearer",
-        };
-        format!("{scheme} {token}")
+        }
     }
 
     /// Send a single attempt, returning the status and body text.
@@ -352,13 +366,40 @@ impl Client {
         let (mut status, mut text) = self.send_once(&method, path, query, body).await?;
 
         // On 401, try a one-shot token refresh and retry.
-        if status == StatusCode::UNAUTHORIZED && self.try_refresh().await? {
-            let (s, t) = self.send_once(&method, path, query, body).await?;
-            status = s;
-            text = t;
+        let refreshed = status == StatusCode::UNAUTHORIZED && self.try_refresh().await?;
+        if refreshed {
+            (status, text) = self.send_once(&method, path, query, body).await?;
         }
 
-        self.finish_response(&method, path, status, text)
+        let rejected = self.credential_rejected(status, path, refreshed).await;
+        self.finish_response(&method, path, status, text, rejected)
+    }
+
+    /// Whether a 401 refused the credential itself. A refreshed token is fresh by
+    /// definition; with nothing to refresh, the identity endpoint decides.
+    async fn credential_rejected(&self, status: StatusCode, path: &str, refreshed: bool) -> bool {
+        if status != StatusCode::UNAUTHORIZED {
+            return false;
+        }
+        if path == IDENTITY_PATH {
+            return true;
+        }
+        !refreshed && (self.refresh.is_some() || !self.identity_works().await)
+    }
+
+    /// Whether the current credential authenticates at all. A 403 counts: an API key
+    /// scoped to other endpoints authenticates, then is refused this one.
+    async fn identity_works(&self) -> bool {
+        matches!(
+            self.send_once(&Method::GET, IDENTITY_PATH, &Vec::new(), None).await,
+            Ok((status, _)) if status.is_success() || status == StatusCode::FORBIDDEN
+        )
+    }
+
+    /// Whether the credential is a Cube Cloud API key rather than a `cube login`
+    /// session or another token.
+    pub fn uses_api_key(&self) -> bool {
+        Self::scheme(&self.token()) == "Api-Key"
     }
 
     /// POST a multipart form. `build_form` is called per attempt because a
@@ -390,12 +431,12 @@ impl Client {
         };
 
         let (mut status, mut text) = send(build_form(), self.token()).await?;
-        if status == StatusCode::UNAUTHORIZED && self.try_refresh().await? {
-            let (s, t) = send(build_form(), self.token()).await?;
-            status = s;
-            text = t;
+        let refreshed = status == StatusCode::UNAUTHORIZED && self.try_refresh().await?;
+        if refreshed {
+            (status, text) = send(build_form(), self.token()).await?;
         }
-        self.finish_response(&Method::POST, path, status, text)
+        let rejected = self.credential_rejected(status, path, refreshed).await;
+        self.finish_response(&Method::POST, path, status, text, rejected)
     }
 
     /// Shared tail of every request: error mapping + JSON/HTML handling.
@@ -405,6 +446,7 @@ impl Client {
         path: &str,
         status: StatusCode,
         text: String,
+        credential_rejected: bool,
     ) -> Result<Value> {
         if !status.is_success() {
             return Err(anyhow::Error::new(ApiError {
@@ -412,6 +454,7 @@ impl Client {
                 method: method.clone(),
                 path: path.to_string(),
                 detail: failure_detail(&text),
+                credential_rejected,
             }));
         }
 
@@ -550,6 +593,7 @@ mod tests {
             "/api/v1/deployments",
             status,
             body.to_string(),
+            true,
         )
     }
 
@@ -725,6 +769,7 @@ mod tests {
             method: Method::POST,
             path: "/api/v1/deployments/42/dbt-sync".to_string(),
             detail: String::new(),
+            credential_rejected: false,
         };
         assert_eq!(
             err.to_string(),
@@ -744,6 +789,7 @@ mod tests {
                 method: Method::POST,
                 path: "/api/v1/deployments/42/dbt-sync".to_string(),
                 detail: "   ".to_string(),
+                credential_rejected: false,
             };
             assert_eq!(err.to_string(), expected, "{status}");
         }
@@ -754,7 +800,211 @@ mod tests {
             method: Method::GET,
             path: "/x".to_string(),
             detail: "not your deployment".to_string(),
+            credential_rejected: false,
         };
         assert_eq!(err.to_string(), "forbidden (403): not your deployment");
+    }
+
+    #[test]
+    fn a_refused_working_credential_gets_the_reason_without_the_login_hint() {
+        let refused = |credential_rejected| ApiError {
+            status: StatusCode::UNAUTHORIZED,
+            method: Method::POST,
+            path: "/api/v1/embed/session/token".to_string(),
+            detail: "Embed session not found".to_string(),
+            credential_rejected,
+        };
+        assert_eq!(
+            refused(false).to_string(),
+            "unauthorized (401): Embed session not found"
+        );
+        assert_eq!(
+            refused(true).to_string(),
+            "unauthorized (401): session expired — run `cube login` (or set CUBE_API_KEY). \
+             Embed session not found"
+        );
+    }
+
+    #[test]
+    fn a_scim_error_explains_itself_in_detail() {
+        assert_eq!(
+            failure_detail(
+                r#"{"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"detail":"Invalid API key","status":"401"}"#
+            ),
+            "Invalid API key"
+        );
+    }
+
+    /// A one-thread HTTP server for the 401 paths, answering with [`respond`]. Returns
+    /// the base URL and the paths requested so far.
+    fn fake_api() -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let path = line.split(' ').nth(1).unwrap_or("").to_string();
+                let (mut auth, mut length) = (String::new(), 0);
+                loop {
+                    let mut header = String::new();
+                    reader.read_line(&mut header).unwrap();
+                    let header = header.trim_end();
+                    if header.is_empty() {
+                        break;
+                    }
+                    let (name, value) = header.split_once(": ").unwrap_or((header, ""));
+                    match name.to_ascii_lowercase().as_str() {
+                        "authorization" => auth = value.to_string(),
+                        "content-length" => length = value.parse().unwrap_or(0),
+                        _ => {}
+                    }
+                }
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                let (status, json) = respond(&path, &auth, &String::from_utf8_lossy(&body));
+                log.lock().unwrap().push(path);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n\
+                     Content-Length: {}\r\nConnection: close\r\n\r\n{json}",
+                    json.len()
+                );
+            }
+        });
+        (url, seen)
+    }
+
+    /// The API every test below talks to: a used embed session, an identity endpoint
+    /// that knows two working credentials, and a refresh that only takes `rt-good`.
+    fn respond(path: &str, auth: &str, body: &str) -> (u16, &'static str) {
+        let works = auth == "Api-Key sk-good" || auth == "Bearer fresh";
+        match path {
+            IDENTITY_PATH if auth == "Api-Key sk-scoped" => (403, r#"{"message":"Out of scope"}"#),
+            _ if auth == "Api-Key sk-scoped" => (401, r#"{"message":"Embed session not found"}"#),
+            "/auth/oauth2/refresh" if body.contains("refresh_token=rt-deactivated") => {
+                (200, r#"{"access_token":"deactivated"}"#)
+            }
+            "/auth/oauth2/refresh" if body.contains("refresh_token=rt-good") => {
+                (200, r#"{"access_token":"fresh"}"#)
+            }
+            "/auth/oauth2/refresh" => (400, r#"{"error":"invalid_grant"}"#),
+            IDENTITY_PATH if works => (200, r#"{"id":1}"#),
+            _ if works => (401, r#"{"message":"Embed session not found"}"#),
+            _ => (401, r#"{"message":"Unauthorized"}"#),
+        }
+    }
+
+    const EMBED_TOKEN: &str = "/api/v1/embed/session/token";
+
+    #[tokio::test]
+    async fn an_endpoint_refusing_a_working_api_key_does_not_blame_the_key() {
+        let (url, seen) = fake_api();
+        let err = Client::new(&url, "sk-good")
+            .unwrap()
+            .post(EMBED_TOKEN, None)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "unauthorized (401): Embed session not found"
+        );
+        assert_eq!(*seen.lock().unwrap(), [EMBED_TOKEN, IDENTITY_PATH]);
+    }
+
+    #[tokio::test]
+    async fn a_key_scoped_away_from_the_identity_endpoint_still_works() {
+        let (url, _) = fake_api();
+        let err = Client::new(&url, "sk-scoped")
+            .unwrap()
+            .post(EMBED_TOKEN, None)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "unauthorized (401): Embed session not found"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_dead_api_key_still_gets_the_login_hint() {
+        let (url, _) = fake_api();
+        let err = Client::new(&url, "sk-revoked")
+            .unwrap()
+            .post(EMBED_TOKEN, None)
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("session expired — run `cube login`"),
+            "{err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_session_still_refused_after_refreshing_is_not_expired() {
+        let (url, seen) = fake_api();
+        let err = Client::with_refresh(&url, "stale", "rt-good", None)
+            .unwrap()
+            .post(EMBED_TOKEN, None)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "unauthorized (401): Embed session not found"
+        );
+        // The successful refresh is the proof; no identity call is needed.
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [EMBED_TOKEN, "/auth/oauth2/refresh", EMBED_TOKEN]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_session_that_cannot_refresh_has_expired() {
+        let (url, seen) = fake_api();
+        let err = Client::with_refresh(&url, "stale", "rt-revoked", None)
+            .unwrap()
+            .get("/api/v1/deployments", &Vec::new())
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("session expired — run `cube login`"),
+            "{err}"
+        );
+        assert_eq!(
+            *seen.lock().unwrap(),
+            ["/api/v1/deployments", "/auth/oauth2/refresh"]
+        );
+    }
+
+    #[tokio::test]
+    async fn whoami_refused_after_refreshing_blames_the_credential() {
+        let (url, _) = fake_api();
+        let err = Client::with_refresh(&url, "stale", "rt-deactivated", None)
+            .unwrap()
+            .get(IDENTITY_PATH, &Vec::new())
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("session expired"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn whoami_with_a_dead_key_is_judged_without_asking_twice() {
+        let (url, seen) = fake_api();
+        let err = Client::new(&url, "sk-revoked")
+            .unwrap()
+            .get(IDENTITY_PATH, &Vec::new())
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("session expired"), "{err}");
+        assert_eq!(*seen.lock().unwrap(), [IDENTITY_PATH]);
     }
 }

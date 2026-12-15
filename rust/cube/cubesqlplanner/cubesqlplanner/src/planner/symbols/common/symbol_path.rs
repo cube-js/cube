@@ -207,14 +207,8 @@ impl SymbolPath {
             if current.is_joined() && current.target() == name {
                 return Ok(Some(current.clone()));
             }
-            if let Some(join) = cubes.find_join(current.target(), name)? {
-                if join.alias().is_some() || current.is_joined() {
-                    return Ok(Some(CubeId::joined(
-                        current.clone(),
-                        name,
-                        join.name().clone(),
-                    )));
-                }
+            if let Some(next) = cubes.step(current, name)? {
+                return Ok(Some(next));
             }
             let is_table_ref = parts.get(1).is_some_and(|part| part == "__sql_fn");
             if current.is_joined()

@@ -208,10 +208,15 @@ impl TimeSeries {
             format!("'{}'", to_date),
             vec![bucket],
         )?;
+        let alias = "empty_series".to_string();
+        // A constant-false filter lets the planner fold the series into an empty relation,
+        // which Pinot then fails to plan under a LIMIT; the bucket never ends before it starts.
         Ok(format!(
-            "SELECT * FROM ({}) {} WHERE 1 = 0",
+            "SELECT * FROM ({}) {} WHERE {} > {}",
             series,
-            templates.quote_identifier("empty_series")?
+            templates.quote_identifier(&alias)?,
+            templates.column_reference(&Some(alias.clone()), "date_from")?,
+            templates.column_reference(&Some(alias), "date_to")?
         ))
     }
 

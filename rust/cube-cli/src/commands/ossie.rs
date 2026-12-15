@@ -1073,6 +1073,7 @@ mod tests {
                 method: reqwest::Method::GET,
                 path: "/result".to_string(),
                 detail: String::new(),
+                credential_rejected: false,
             }))
         };
 

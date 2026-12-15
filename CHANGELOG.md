@@ -3,6 +3,33 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.42](https://github.com/cube-js/cube/compare/v1.8.41...v1.8.42) (2026-12-14)
+
+### Bug Fixes
+
+- **cube-cli:** List agent skills in the `cube agents skills` table ([#13803](https://github.com/cube-js/cube/issues/13803)) ([782c627](https://github.com/cube-js/cube/commit/782c6276675fdaa6633041ad9390f7889e978ed5))
+- **cube-cli:** List only the resource types `policies` accepts ([#13805](https://github.com/cube-js/cube/issues/13805)) ([108ef22](https://github.com/cube-js/cube/commit/108ef2209956bfcfe02aa22f18a4513aa3c749b3))
+- **cube-cli:** Move a report to the workspace root with `reports update --folder 0` ([#13799](https://github.com/cube-js/cube/issues/13799)) ([5693783](https://github.com/cube-js/cube/commit/5693783009f6332fe79e94ee0b6723f04d1863fe))
+- **cube-cli:** Say "session expired" only when the credential is refused ([#13796](https://github.com/cube-js/cube/issues/13796)) ([a5c714e](https://github.com/cube-js/cube/commit/a5c714e3fb95e2a90b546d52fc7ae71d055697d4))
+- **cube-cli:** Set a value with `attributes values set --value` ([#13808](https://github.com/cube-js/cube/issues/13808)) ([d11b7be](https://github.com/cube-js/cube/commit/d11b7be50046b4902f536c39ffae3e2e4b55055d))
+- **cube-cli:** Show a folder's parent in the FOLDER column of `workspace list` ([#13797](https://github.com/cube-js/cube/issues/13797)) ([3450105](https://github.com/cube-js/cube/commit/3450105bee4259145e004a4c96492d560a3811d6))
+- **cube-cli:** Suggest `cube login --name` for an unknown --context ([#13795](https://github.com/cube-js/cube/issues/13795)) ([1dbde8b](https://github.com/cube-js/cube/commit/1dbde8bf874cf63a5b36ccdd594c82d30b4dd0ca))
+- **docker:** Don't move latest, jdk and non-avx tags on LTS patch releases ([#13896](https://github.com/cube-js/cube/issues/13896)) ([29568b7](https://github.com/cube-js/cube/commit/29568b7c79bb6a938eb8950aea0a4687c4212ec3)), closes [#13897](https://github.com/cube-js/cube/issues/13897)
+- **server-core:** Stop writing deprecated variables to .env from the connection wizard ([#13886](https://github.com/cube-js/cube/issues/13886)) ([41fc28c](https://github.com/cube-js/cube/commit/41fc28cda7a620fbd43169225d9a1009fcf45bf9))
+- **tesseract:** Push FILTER_PARAMS down through join aliases ([#13467](https://github.com/cube-js/cube/issues/13467)) ([c3d4d66](https://github.com/cube-js/cube/commit/c3d4d66b075e73e4b2567365bcf03ca081f7d743))
+
+### Features
+
+- **native:** Drop x86_64-apple-darwin builds ([#13473](https://github.com/cube-js/cube/issues/13473)) ([7114c1e](https://github.com/cube-js/cube/commit/7114c1ef530989b2071b00ac023b955082800787))
+- **query-orchestrator:** Record a build as running only when its table can be incomplete, and report partitions' watermarks ([#13872](https://github.com/cube-js/cube/issues/13872)) ([d98493e](https://github.com/cube-js/cube/commit/d98493e95d38d004ca00e673457ebb498f3efe44))
+
+## [1.8.41](https://github.com/cube-js/cube/compare/v1.8.40...v1.8.41) (2026-12-14)
+
+### Bug Fixes
+
+- **server-core:** Let an explicit CUBEJS_DEV_MODE=false override devServer: true ([#13657](https://github.com/cube-js/cube/issues/13657)) ([b75b6d1](https://github.com/cube-js/cube/commit/b75b6d1f2dd7972b22993569c63772be2ee66dbf))
+- **server-core:** Record refresh group snapshots after manual pre-aggregation builds ([#13792](https://github.com/cube-js/cube/issues/13792)) ([c8b65c2](https://github.com/cube-js/cube/commit/c8b65c23a5d2ae9e666d4ee8e36282e8529e2d91))
+
 ## [1.8.40](https://github.com/cube-js/cube/compare/v1.8.39...v1.8.40) (2026-12-13)
 
 ### Bug Fixes

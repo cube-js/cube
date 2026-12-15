@@ -37,7 +37,8 @@ with a dot, such as `.env`, except `.gitignore`. Cube installs the packages list
 The deployment doesn't run the image version you pinned in Docker. It runs
 the version that its update channel selects. To keep a specific version,
 select it in **Settings → General** and turn off **Auto-upgrade** (see [Cube
-version][ref-cube-version]).
+version][ref-cube-version]). You can't when the [version controls are
+disabled][ref-cube-managed-version].
 
 Environment variables don't come from the upload. Cube takes them from the
 deployment's settings, not from a `.env` file or your Docker settings:
@@ -152,7 +153,8 @@ CLI][ref-deploy-with-cli]).
 ### With the CLI
 
 Create the deployment. Pass a value from the `NAME` column of `cube regions`
-to `--region`.
+to `--region`. If the region's `PROVIDER` isn't `aws`, also pass it to
+`--target-platform`, such as `--target-platform gcp`.
 
 ```bash
 cube regions
@@ -268,6 +270,7 @@ Then run `cube deploy` again.
 [ref-import-git]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh
 [ref-dependencies]: /admin#runtimes-and-dependencies
 [ref-cube-version]: /admin/deployment#cube-version
+[ref-cube-managed-version]: /admin/deployment#versions-that-cube-manages
 [ref-env-vars]: /admin/deployment#environment-variables
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses

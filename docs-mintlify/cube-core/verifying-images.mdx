@@ -3,85 +3,211 @@ title: Verifying Cube images
 description: Check that a Cube or Cube Store Docker image was built by Cube's GitHub Actions workflows, and read its SBOM.
 ---
 
-Every Docker image that Cube publishes to Docker Hub carries signed
-[GitHub artifact attestations][link-gh-attestations]:
+You can check that a Cube or Cube Store image you pull from Docker Hub was built
+by Cube's GitHub Actions workflows from the release tag or branch you expect. You can also read the list of
+packages inside the image, its SBOM, for a vulnerability scan or a license review.
+
+Both checks read signed [GitHub artifact attestations][link-gh-attestations] that
+Cube publishes with each image:
 
 - **Build provenance** ([SLSA v1][link-slsa]): the repository, workflow, Git ref
   and commit that built the image.
 - **SBOM** ([SPDX 2.3][link-spdx]): the packages inside the image.
 
-They are signed keylessly with [Sigstore][link-sigstore]: the signing certificate
-is issued to the GitHub Actions workflow run itself, and every signature is
-recorded in the public [Rekor][link-rekor] transparency log. There is no
-long-lived key to distribute or trust.
+They are signed with [Sigstore][link-sigstore], with no long-lived key to
+distribute: the signing certificate is issued to the GitHub Actions workflow run,
+and every signature is recorded in the public [Rekor][link-rekor] transparency
+log.
 
-This covers [`cubejs/cube`][link-dockerhub-cube] (release, `-jdk` and `dev`
-tags) and [`cubejs/cubestore`][link-dockerhub-cubestore] (release, `-non-avx`,
-`-arm64v8` and `edge` tags). Images published before attestations were
-introduced have none, and fail verification. Replace `vX.Y.Z` in the examples
-below with the tag you run.
+Images from v1.8.36 on carry attestations: release images of
+[`cubejs/cube`][link-dockerhub-cube] and
+[`cubejs/cubestore`][link-dockerhub-cubestore], their `-jdk` and `-non-avx`
+variants, `cubejs/cube:dev` and `cubejs/cubestore:edge`. Earlier releases, v1.6
+LTS releases included, have none and fail verification.
 
-## With the GitHub CLI
+## Prerequisites
 
-Install the [GitHub CLI][link-gh-cli] and verify that the image was built by
-the release workflow from its tag:
+- The [GitHub CLI][link-gh-cli], signed in with `gh auth login`. It needs a GitHub
+  token even to verify a public repository's attestations.
+- [cosign][link-cosign] v3 or later, if you verify with cosign instead.
+- Docker, to read the version a moving tag points to, and Buildx, to
+  [verify the image for one platform](#verify-the-image-for-one-platform).
+- [ORAS][link-oras], to [verify in an air-gapped environment](#verify-in-an-air-gapped-environment).
+
+## Verify an image
+
+Verify a version tag, such as `v1.8.41`: the check pins the Git tag the image was
+built from. Minor tags, `latest`, `jdk` and `non-avx` move as new releases
+are published, so verify the version tag the image points to. Read that version from
+the label of the image you pulled:
 
 ```bash
-gh attestation verify oci://cubejs/cube:vX.Y.Z \
-  --repo cube-js/cube \
-  --signer-workflow cube-js/cube/.github/workflows/publish.yml \
-  --source-ref refs/tags/vX.Y.Z
+docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' cubejs/cube:latest
 ```
 
-Pin the workflow and ref as shown. CI runs for pull requests in `cube-js/cube`
-also sign attestations, so `--owner cube-js` or `--repo` on their own would
-accept those too.
+```text
+v1.8.41
+```
 
-| Tags | `--signer-workflow` | `--source-ref` |
+The label has no `-jdk` or `-non-avx` suffix. Add your image's suffix back to the
+image tag, but not to the Git ref: for `cubejs/cube:v1.8-jdk`, a label of `v1.8.41`
+means you verify `cubejs/cube:v1.8.41-jdk` with `--source-ref refs/tags/v1.8.41`.
+
+If it prints a version before v1.8.36, the image has no attestations and fails
+verification.
+
+<Tabs>
+  <Tab title="GitHub CLI">
+    ```bash
+    gh attestation verify oci://cubejs/cube:vX.Y.Z \
+      --repo cube-js/cube \
+      --signer-workflow cube-js/cube/.github/workflows/publish.yml \
+      --source-ref refs/tags/vX.Y.Z
+    ```
+
+    In a terminal, it ends with the workflow that built the image:
+
+    ```text
+    ✓ Verification succeeded!
+
+    The following 1 attestation matched the policy criteria
+
+    - Attestation #1
+      - Build repo:..... cube-js/cube
+      - Build workflow:. .github/workflows/publish.yml@refs/tags/v1.8.41
+      - Signer repo:.... cube-js/cube
+      - Signer workflow: .github/workflows/publish.yml@refs/tags/v1.8.41
+    ```
+
+    When its output isn't a terminal, as in CI, it prints nothing on success.
+    Check the exit code: `0` when the image passes, `1` when it fails. An image
+    without attestations fails with `HTTP 404: Not Found`.
+  </Tab>
+  <Tab title="cosign">
+    ```bash
+    cosign verify-attestation cubejs/cube:vX.Y.Z \
+      --type https://slsa.dev/provenance/v1 \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      --certificate-identity 'https://github.com/cube-js/cube/.github/workflows/publish.yml@refs/tags/vX.Y.Z'
+    ```
+
+    It lists the checks it performed, then prints the signed attestation as JSON,
+    with the statement Base64-encoded in `payload`. It exits with `1` when no
+    attestation matches.
+  </Tab>
+</Tabs>
+
+For other images, pin the workflow and the Git ref from this table.
+
+| Images | `--signer-workflow` | `--source-ref` |
 | --- | --- | --- |
-| Releases (`cubejs/cube`, `cubejs/cubestore`) | `cube-js/cube/.github/workflows/publish.yml` | `refs/tags/vX.Y.Z` |
+| Releases of `cubejs/cube` and `cubejs/cubestore`, `-jdk` and `-non-avx` included | `cube-js/cube/.github/workflows/publish.yml` | `refs/tags/vX.Y.Z` |
 | `cubejs/cube:dev` | `cube-js/cube/.github/workflows/master.yml` | `refs/heads/master` |
 | `cubejs/cubestore:edge` | `cube-js/cube/.github/workflows/rust-cubestore-master.yml` | `refs/heads/master` |
 
-To verify and print the SBOM, add its predicate type:
+With cosign, join them into the identity:
+`--certificate-identity 'https://github.com/cube-js/cube/.github/workflows/master.yml@refs/heads/master'`.
+
+Keep both pins. CI runs for pull requests in `cube-js/cube` also sign attestations
+for the images they build, and the workflow pin rejects those images. The ref pin
+rejects an image from another release or branch.
+
+## Read an image's SBOM
+
+Verify the SBOM attestation and save its SPDX JSON to a file you can pass to a
+scanner:
+
+<Tabs>
+  <Tab title="GitHub CLI">
+    ```bash
+    gh attestation verify oci://cubejs/cube:vX.Y.Z \
+      --repo cube-js/cube \
+      --signer-workflow cube-js/cube/.github/workflows/publish.yml \
+      --source-ref refs/tags/vX.Y.Z \
+      --predicate-type https://spdx.dev/Document/v2.3 \
+      --format json --jq '.[].verificationResult.statement.predicate' \
+      > sbom.spdx.json
+    ```
+  </Tab>
+  <Tab title="cosign">
+    cosign prints the attestation with the SBOM encoded in Base64, so decode it
+    with `jq` and `base64`:
+
+    ```bash
+    cosign verify-attestation cubejs/cube:vX.Y.Z \
+      --type https://spdx.dev/Document/v2.3 \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      --certificate-identity 'https://github.com/cube-js/cube/.github/workflows/publish.yml@refs/tags/vX.Y.Z' \
+      | jq -r .payload | base64 -d | jq .predicate > sbom.spdx.json
+    ```
+  </Tab>
+</Tabs>
+
+On a multi-architecture tag, this is the SBOM of the `linux/amd64` image. For the
+`linux/arm64` image, [verify the image for one platform](#verify-the-image-for-one-platform).
+
+A Cube image's SBOM lists its Debian, npm and Maven packages, and a Cube Store
+image's SBOM its Debian packages. Neither lists Rust crates (see
+[Limitations](#limitations)).
+
+## Verify the image for one platform
+
+Release tags of `cubejs/cube` and `cubejs/cubestore`, and `cubejs/cubestore:edge`,
+cover both `linux/amd64` and `linux/arm64`, and each platform's image carries its own
+provenance and SBOM. To verify the image your `linux/arm64` nodes run, or read its
+SBOM, verify it by its digest.
+
+`-jdk` and `-non-avx` tags cover `linux/amd64` only. Their attestations are on the
+digest the tag points to, which `docker buildx imagetools inspect` prints on its
+`Digest:` line. The `linux/amd64` image's digest has none and fails with
+`HTTP 404: Not Found`, so verify them by tag, as in [Verify an image](#verify-an-image).
+
+List the platform digests:
 
 ```bash
-gh attestation verify oci://cubejs/cube:vX.Y.Z \
+docker buildx imagetools inspect cubejs/cube:vX.Y.Z
+```
+
+```text
+Name:      docker.io/cubejs/cube:v1.8.41
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:51008486f9d4da19845c7bbd249b6789da570116edd18a5584976f8dd1fd0a5c
+
+Manifests:
+  Name:        docker.io/cubejs/cube:v1.8.41@sha256:18a62a5012e93faf3dcd31bd9ae0747165b0a1102fd8f942b89eb9a1797f7e5b
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/amd64
+
+  Name:        docker.io/cubejs/cube:v1.8.41@sha256:f924d54a86e69045c55a140f0c0fe8724d9a0462f58f6b2beed5b00793a05904
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm64
+
+  Name:        docker.io/cubejs/cube:v1.8.41@sha256:079f36b2e5ce5113fab66586e58949814ac5576b67dec6a092b9f0cf878e184f
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+...
+```
+
+Skip the entries with `Platform: unknown/unknown`: they aren't images. Then verify
+the platform's digest with the same flags as for the tag, here for the SBOM:
+
+```bash
+gh attestation verify oci://cubejs/cube@sha256:f924d54a86e69045c55a140f0c0fe8724d9a0462f58f6b2beed5b00793a05904 \
   --repo cube-js/cube \
   --signer-workflow cube-js/cube/.github/workflows/publish.yml \
-  --source-ref refs/tags/vX.Y.Z \
+  --source-ref refs/tags/v1.8.41 \
   --predicate-type https://spdx.dev/Document/v2.3 \
-  --format json --jq '.[].verificationResult.statement.predicate'
+  --format json --jq '.[].verificationResult.statement.predicate' \
+  > sbom-arm64.spdx.json
 ```
 
-Add `--bundle-from-oci` to read the attestations from the registry, where they
-are stored next to the image, rather than from the GitHub API.
+With cosign, pass `cubejs/cube@sha256:<digest>` in place of the tag.
 
-On the multi-architecture tags (`cubejs/cube` and `cubejs/cubestore`
-releases, and `cubejs/cubestore:edge`), the SBOM attested on the tag describes
-`linux/amd64`. Their `linux/amd64` and `linux/arm64` manifests carry their own:
-verify `oci://<image>@<digest>`, with the same flags as above, using the platform
-digest that `docker buildx imagetools inspect <image>:<tag>` lists.
+## Verify in an air-gapped environment
 
-## With cosign
-
-[cosign][link-cosign] v3 or later reads the same attestations. Pin the identity
-to the release workflow and a tag:
-
-```bash
-cosign verify-attestation cubejs/cube:vX.Y.Z \
-  --type https://slsa.dev/provenance/v1 \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity 'https://github.com/cube-js/cube/.github/workflows/publish.yml@refs/tags/vX.Y.Z'
-```
-
-Use `--type https://spdx.dev/Document/v2.3` for the SBOM. For `dev` and `edge`,
-use the workflow from the table above with `@refs/heads/master`.
-
-## In an air-gapped environment
-
-Verification needs Sigstore's trusted root and the attestations, both of which
-can be carried across with the image.
+The attestations are stored in the registry next to the image, and Sigstore's
+trusted root is a file. Carry both into your network, and you can verify images
+without reaching GitHub or Sigstore.
 
 <Steps>
   <Step title="Export the trusted root">
@@ -90,16 +216,32 @@ can be carried across with the image.
     ```bash
     gh attestation trusted-root > trusted_root.jsonl
     ```
+
+    Copy `trusted_root.jsonl` to the machine where you verify images.
   </Step>
   <Step title="Copy the image with its attestations">
-    `oras cp -r` copies the image together with the attestations that refer
-    to it:
+    On a machine that can reach both Docker Hub and your registry, copy the image.
+    `-r` copies the attestations of the tag and of each platform's image with it:
 
     ```bash
-    oras cp -r cubejs/cube:vX.Y.Z registry.internal.example.com/cubejs/cube:vX.Y.Z
+    oras cp -r docker.io/cubejs/cube:vX.Y.Z registry.internal.example.com/cubejs/cube:vX.Y.Z
     ```
+
+    If your registry needs credentials, sign in with
+    `oras login registry.internal.example.com` first.
   </Step>
   <Step title="Verify from your registry">
+    `gh` won't run without a GitHub token, even though this check doesn't
+    contact GitHub. If you can't run `gh auth login` on this machine, set
+    `GH_TOKEN` to any value:
+
+    ```bash
+    export GH_TOKEN=offline
+    ```
+
+    `--bundle-from-oci` reads the attestations from your registry instead of the
+    GitHub API, and `--custom-trusted-root` uses the file you copied:
+
     ```bash
     gh attestation verify oci://registry.internal.example.com/cubejs/cube:vX.Y.Z \
       --repo cube-js/cube \
@@ -108,11 +250,20 @@ can be carried across with the image.
       --bundle-from-oci \
       --custom-trusted-root trusted_root.jsonl
     ```
+
+    Sigstore rotates its keys and certificate authorities, so export the trusted
+    root again each time you copy in newly published images.
   </Step>
 </Steps>
 
-Refresh `trusted_root.jsonl` periodically: Sigstore rotates its keys and
-certificate authorities.
+## Limitations
+
+- The SBOMs don't list the Rust crates compiled into Cube and Cube Store. A Cube
+  image's SBOM shows them only as the npm packages `@cubejs-backend/native` and
+  `@cubejs-backend/cubestore`. Read them from the `Cargo.lock` files in the
+  repository at the release tag: for v1.8.41,
+  [`packages/cubejs-backend-native/Cargo.lock`][link-native-cargo-lock] for Cube and
+  [`rust/cubestore/Cargo.lock`][link-cubestore-cargo-lock] for Cube Store.
 
 [link-gh-attestations]: https://docs.github.com/en/actions/concepts/security/artifact-attestations
 [link-slsa]: https://slsa.dev/spec/v1.0/provenance
@@ -121,5 +272,8 @@ certificate authorities.
 [link-rekor]: https://search.sigstore.dev
 [link-gh-cli]: https://cli.github.com
 [link-cosign]: https://github.com/sigstore/cosign
+[link-oras]: https://oras.land
 [link-dockerhub-cube]: https://hub.docker.com/r/cubejs/cube/tags
 [link-dockerhub-cubestore]: https://hub.docker.com/r/cubejs/cubestore/tags
+[link-native-cargo-lock]: https://github.com/cube-js/cube/blob/v1.8.41/packages/cubejs-backend-native/Cargo.lock
+[link-cubestore-cargo-lock]: https://github.com/cube-js/cube/blob/v1.8.41/rust/cubestore/Cargo.lock

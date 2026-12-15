@@ -10,6 +10,7 @@ import { graphqlHTTP } from 'express-graphql';
 import structuredClone from '@ungap/structured-clone';
 import {
   getEnv,
+  resolveDevMode,
   getRealType,
   parseUtcIntoLocalDate,
   QueryAlias,
@@ -359,9 +360,7 @@ class ApiGateway {
 
     this.queryRewrite = options.queryRewrite || (async (query) => query);
     this.subscriptionStore = options.subscriptionStore || new LocalSubscriptionStore();
-    // server-core resolves dev mode and passes it down; CUBEJS_DEV_MODE is the fallback
-    // for anyone constructing the gateway directly
-    this.devServer = options.devServer ?? getEnv('devMode');
+    this.devServer = resolveDevMode(options.devServer);
     // `||`, not `??`: master's semantics, where an explicit `false` cannot disable auth
     // outside dev mode. server-core never passes this key, so the `!devServer` default
     // is reached either way - `??` would only loosen it for direct gateway embedders
@@ -1089,6 +1088,7 @@ class ApiGateway {
           refreshGroups: partition.refreshGroups,
           partitionTableName: partition.tableName,
           structureVersion: versionEntriesResult.structureVersionsByTableName[partition.tableName],
+          versionEntries: versionEntriesResult.versionEntriesByTableName[partition.tableName] || [],
           timezone: partition.timezone,
           preAggregationsSchema: partition.sourcePreAggregationsSchema || partition.preAggregationsSchema,
         }))),

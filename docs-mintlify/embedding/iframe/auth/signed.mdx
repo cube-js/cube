@@ -124,8 +124,7 @@ selection][ref-branch-selection].
 
 ## Embed the session {#embed-via-iframe}
 
-Add the session to the embed URL as the `session` parameter. The `sessionId`
-parameter works too.
+Add the session to the embed URL as the `session` parameter.
 
 ```text
 https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=SESSION_ID
@@ -135,9 +134,10 @@ https://your-tenant.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sessi
 Chat](/embedding/iframe/analytics-chat) have the iframe snippet for each kind
 of content.
 
-Before you embed a dashboard, allow signed embedding on it: open the dashboard,
-click **Share** → **Embed** and turn on **Allow signed embedding**. Until you
-do, the embedded dashboard doesn't load.
+Before you embed a dashboard, [publish](/docs/explore-analyze/dashboards#publishing-and-versions)
+it and allow signed embedding on it: open the dashboard, click **Share** →
+**Embed** and turn on **Allow signed embedding**. Until you do both, the
+embedded dashboard doesn't load.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/auth/private/share-embed-code-v2-light.png" alt="Share dialog on a published dashboard with Embed open, showing the iframe code and the Allow signed embedding switch" />
@@ -246,7 +246,8 @@ The page:
 Pass user attributes in the session to show each user only their own rows. An
 access policy in your data model filters every query by the attribute values,
 including the queries Analytics Chat runs. For example, a sales rep whose `city`
-is `San Francisco` sees only San Francisco's orders.
+is `San Francisco` sees only San Francisco's orders. While [LDAP][ref-ldap] is
+connected, Cube ignores the values you pass in the session.
 
 1. Create the attributes under **Admin → Attributes**: see [User
    attributes][ref-user-attributes]. Generate Session rejects an attribute that
@@ -292,8 +293,9 @@ embedding locally, or use it as a starting point.
 [ref-allow-embed-api]: /api-reference/embed/enable-or-disable-signed-embedding-for-a-dashboard
 [ref-branch-selection]: /reference/embed-apis/generate-session#branch-selection
 [ref-cli]: /reference/cli
-[ref-cli-auth]: /reference/cli#authentication
+[ref-cli-auth]: /reference/cli#log-in
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-ldap]: /admin/sso/ldap
 [ref-access-policy]: /admin/users-and-permissions/user-attributes#implementing-row-level-access-policy
 [ref-embed-tenant]: /embedding/iframe/creator-mode#embed-tenant-scoping
 [ref-support]: /admin/account-billing/support

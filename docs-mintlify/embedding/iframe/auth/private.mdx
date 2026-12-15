@@ -1,76 +1,126 @@
 ---
 title: Private embedding
-description: Authenticate iframe-embedded Cube content with users' existing Cube accounts.
+description: Embed dashboards and Analytics Chat in internal tools, such as Notion or Salesforce, for people who sign in with their Cube accounts.
 ---
 
 <Note>
-  Private embedding is available on [Premium and Enterprise plans](https://cube.dev/pricing).
+  Private embedding is available on [Premium and above plans](https://cube.dev/pricing).
 </Note>
 
-Private embedding is designed for **internal use cases** where team members already have Cube accounts. Simply drop an iframe into your internal tools — no API keys or session generation required. Users authenticate with their existing Cube credentials when accessing embedded content.
+With private embedding, you put Cube content into a tool your team already
+uses, such as a Notion page, a Salesforce record or an internal portal. You
+paste an iframe, and viewers sign in with their own Cube accounts, so you need
+no API key and no backend. Each viewer sees only what their Cube account can
+see.
 
-Use private embedding to embed:
+You can embed [dashboards][ref-dashboards] and [Analytics
+Chat][ref-analytics-chat]. To embed for people who have no Cube account, such
+as your customers, or to embed [Creator Mode][ref-creator-mode], use [signed
+embedding][ref-signed] instead.
 
-- [Dashboards](/embedding/iframe/dashboards)
-- [Analytics Chat](/embedding/iframe/analytics-chat)
+## Embed a dashboard
 
-<Note>
-  Private embedding does not support [Creator Mode](/embedding/iframe/creator-mode) — use [Signed embedding](/embedding/iframe/auth/signed) instead.
-</Note>
-
-## How it works
-
-To embed Cube content with private embedding, paste an `<iframe>` tag into your application or tool. Get the embed code from Cube and paste it wherever you want the content to appear.
+1. [Publish][ref-publish] the dashboard. Only a published dashboard can be
+   embedded.
+2. Click **Share**, expand **Embed**, and copy the iframe code.
+3. Paste the code into the page or tool where the dashboard should appear.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/auth/private/share-embed-code-v2-light.png" alt="Share dialog on a published dashboard with Embed open next to Copy link, showing the iframe code and the Allow signed embedding switch" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/auth/private/share-embed-code-v2-dark.png" alt="Share dialog on a published dashboard with Embed open next to Copy link, showing the iframe code and the Allow signed embedding switch" />
 </Frame>
 
-When users open the page containing the iframe, they'll be prompted to sign in with their Cube credentials if they're not already authenticated. Access is then governed by their normal Cube [roles and permissions](/admin/users-and-permissions/roles-and-permissions).
+Private embedding doesn't need the **Allow signed embedding** switch: it
+controls only [signed embedding][ref-signed].
 
-## Common applications
+To open the dashboard with preset filters, keep it refreshing or set its
+language, add parameters to the iframe URL: see [Dashboards][ref-dashboards].
+The example URLs there include `session=YOUR_SESSION_ID`, which only signed
+embedding uses. Leave it out of a private embed and start the first parameter
+with `?`, as in
+`https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?allowExport=true`.
 
-### Embedding in Notion
+## Embed Analytics Chat
 
-To embed a Cube dashboard in Notion:
-
-1. In Cube, open your dashboard and click **Share** → **Embed**
-2. Copy the embed URL (just the URL, not the iframe code):
-   ```
-   https://your-account.cubecloud.dev/embed/dashboard/OwVQpbdaZmBT
-   ```
-3. In Notion, type `/embed` and select **Embed**
-4. Paste the URL when prompted
-
-When team members open the Notion page, they'll be prompted to sign in with their Cube credentials if not already authenticated.
-
-### Embedding in Salesforce
-
-To embed Cube analytics in Salesforce:
-
-1. Navigate to the Salesforce page where you want to add the dashboard
-2. Add a **Visualforce Page** component
-3. Use an iframe to embed your Cube dashboard:
+Point an iframe at your deployment's chat. Replace `{deploymentId}` with the
+number in the deployment's URL, such as `32` in
+`https://your-account.cubecloud.dev/d/32`:
 
 ```html
-<apex:page>
-  <iframe
-    src="https://your-account.cubecloud.dev/embed/dashboard/OwVQpbdaZmBT"
-    allow="microphone; fullscreen"
-    width="100%"
-    height="800"
-    frameborder="0"
-  ></iframe>
-</apex:page>
+<iframe
+  title="Analytics Chat"
+  src="https://your-account.cubecloud.dev/embed/d/{deploymentId}/chat"
+  width="100%"
+  height="800"
+  allow="microphone; fullscreen"
+></iframe>
 ```
 
-## Security
+See [Analytics Chat][ref-analytics-chat] to open a chat by its ID or turn off
+AI features in embeds.
 
-Private embedding uses Cube's built-in authentication. Users must:
+## Sign in to an embed
 
-- Have an active Cube account
-- Be signed in to Cube (or will be prompted to sign in)
-- Have appropriate permissions to view the embedded content
+A viewer who isn't signed in to Cube sees a sign-in prompt in place of the
+content. **Sign in** opens the Cube sign-in page in a pop-up window, with the
+same sign-in methods as the Cube app, such as single sign-on. Once the viewer
+signs in, the embed loads. Every other Cube embed on the same page reloads
+signed in too, so viewers sign in once per page.
 
-Access control is managed through your existing Cube [roles and permissions](/admin/users-and-permissions/roles-and-permissions) settings.
+{/* TODO: screenshot — private embed sign-in prompt: Cube logo, "Authentication required" and the Sign in button */}
+
+## Control what viewers see
+
+A viewer can open an embedded dashboard when they can open it in Cube, for
+example when it's [shared][ref-sharing] with them. Otherwise the embed doesn't
+show the dashboard. The data in dashboards and Analytics Chat follows the
+viewer's [roles and permissions][ref-roles] and the data access policies of
+your data model.
+
+To let viewers download charts and data, add `allowExport=true` to the iframe
+URL: see [Allow chart and dashboard export][ref-allow-export].
+
+## Embed in Notion
+
+1. [Get the iframe code](#embed-a-dashboard) and copy the URL in its `src`,
+   such as `https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID`.
+2. In Notion, type `/embed`, select **Embed**, and paste the URL.
+
+## Embed in Salesforce
+
+1. In Salesforce Setup, create a Visualforce page with the [iframe
+   code](#embed-a-dashboard) inside `<apex:page>`:
+
+   ```html
+   <apex:page>
+     <iframe
+       src="https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID"
+       width="100%"
+       height="600"
+       frameborder="0"
+       allow="microphone; fullscreen"
+     ></iframe>
+   </apex:page>
+   ```
+
+2. In the Lightning App Builder, add a **Visualforce** component to the page
+   where the dashboard should appear, and pick the Visualforce page.
+
+## Limitations
+
+- The **Download data** role action doesn't apply in a private embed: a viewer
+  whose role lacks it can still download when the iframe URL has
+  `allowExport=true`, and anyone who opens the embed URL can add that
+  parameter. To stop downloads in embeds, turn off **Allow data downloads** in
+  [**Admin → Settings**][ref-restrict-downloads], which stops them for everyone
+  in your account.
+
+[ref-dashboards]: /embedding/iframe/dashboards
+[ref-analytics-chat]: /embedding/iframe/analytics-chat
+[ref-creator-mode]: /embedding/iframe/creator-mode
+[ref-signed]: /embedding/iframe/auth/signed
+[ref-publish]: /docs/explore-analyze/dashboards#publishing-and-versions
+[ref-sharing]: /docs/organize-content/sharing
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-allow-export]: /embedding/iframe/dashboards#allow-csv-export
+[ref-restrict-downloads]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads

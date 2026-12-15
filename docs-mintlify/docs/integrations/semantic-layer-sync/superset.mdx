@@ -1,46 +1,70 @@
 ---
 title: Semantic Layer Sync with Apache Superset
 sidebarTitle: Superset
-description: This page details the support for Apache Superset in Semantic Layer Sync.
+description: Publish the cubes and views of your Cube data model to Apache Superset as datasets with Semantic Layer Sync.
 hidden: true
 ---
 
-This page details the support for [Apache Superset](https://superset.apache.org)
-in [Semantic Layer Sync](/docs/integrations/semantic-layer-sync).
+A [Semantic Layer Sync](/docs/integrations/semantic-layer-sync) with
+[Apache Superset](https://superset.apache.org) publishes the cubes and views of
+your data model to Superset. You can use it so that people build charts in
+Superset on the measures and dimensions defined in Cube, without modeling them
+again in Superset.
 
-## Configuration
+In Superset, the sync creates a database named after the **Database name**
+you enter, which connects to the Cube [SQL API][ref-sql-api], and a dataset for
+each cube and view. Each run updates them, as
+[What gets synced](#what-gets-synced) describes.
 
-To create a new sync, choose **Apache Superset**:
+## Prerequisites
+
+- **A Superset user.** Cube signs in to the [Superset API][superset-api] with a
+  user name and a password, so the user's password must be stored in Superset:
+  a user who signs in with LDAP or OAuth doesn't work. The user needs a role
+  that can create databases and datasets, such as **Admin**. You can use your own
+  user or create one for the sync.
+- **Network access.** Cube must be able to reach your Superset instance, and
+  Superset must be able to reach the deployment's SQL API on port 5432.
+- **The SQL API.** Superset queries Cube through the SQL API, so the
+  deployment's **Enable SQL API** [configuration flag][ref-config-flags] must be
+  on. It's on by default.
+
+## Create a sync
+
+Go to **IDE → Integrations → Semantic Layer Sync** and click **Create sync**. A
+sync lives in your configuration file, so you create it in
+[development mode][ref-dev-mode]. If you aren't in development mode yet, Cube
+asks you to pick a branch first. Then choose
+**Apache Superset**:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/create-sync-dialog-light.png" alt="Create sync dialog on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/create-sync-dialog-dark.png" alt="Create sync dialog on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
 </Frame>
 
-Data model is synchronized via [Superset API][superset-api] which uses a `user`
-name and a `password` for authentication. You can use your own user name and
-password or create a new service account. You can copy a `url` at any page of
-your Superset workspace.
+Then enter a **Name** for the sync and fill in these fields. Each one is a key
+in the sync's `config`:
 
-<Note>
+| Field | Key | Description |
+| --- | --- | --- |
+| **Database name** | `database` | Name of the database that the sync creates and updates in Superset. The wizard fills in a name based on your deployment. |
+| **User name** | `user` | The Superset user from the [prerequisites](#prerequisites). |
+| **Password** | `password` | The user's password. |
+| **URL** | `url` | Address of your Superset instance, such as `superset.example.com`. The sync connects over HTTPS on port 443. For another port, a path, a `www.` host or plain HTTP, see [Limitations](#limitations). |
 
-If your Superset instance is served with a certificate from a private or
-internal CA, the sync fails at the connection step with a
-`SELF_SIGNED_CERT_IN_CHAIN` / "self-signed certificate in certificate chain"
-error. Commit the CA certificate (PEM) to your
-data model's Git repository, e.g., as `certs/my-ca.pem`, and set the
-[`NODE_EXTRA_CA_CERTS`][ref-node-extra-ca-certs] environment variable to its
-absolute path, e.g., `/cube/conf/certs/my-ca.pem` — the sync's outbound
-requests run in Node.js, so this is what makes it trust the certificate.
+{/* TODO: screenshot — Create sync wizard, Configuration step for Apache Superset with the Name, Database name, User name, Password and URL fields */}
 
-</Note>
-
-Example confguration for Superset:
+Cube signs in to Superset to test the connection, then shows the configuration
+it adds to your configuration file. Cube doesn't write the password to the
+file: it stores the password as an encrypted environment variable of the
+deployment, such as `CUBE_SLS_SUPERSET_PASSWORD`, and the configuration reads it
+from there:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
+import os
 
 @config('semantic_layer_sync')
 def semantic_layer_sync(ctx: dict) -> list[dict]:
@@ -50,7 +74,7 @@ def semantic_layer_sync(ctx: dict) -> list[dict]:
       'name': 'Superset Sync',
       'config': {
         'user': 'mail@example.com',
-        'password': '4dceae-606a03-93ae6dc7',
+        'password': os.environ['CUBE_SLS_SUPERSET_PASSWORD'],
         'url': 'superset.example.com',
         'database': 'Cube: production-deployment'
       }
@@ -67,7 +91,7 @@ module.exports = {
         name: "Superset Sync",
         config: {
           user: "mail@example.com",
-          password: "4dceae-606a03-93ae6dc7",
+          password: process.env.CUBE_SLS_SUPERSET_PASSWORD,
           url: "superset.example.com",
           database: "Cube: production-deployment"
         }
@@ -79,6 +103,96 @@ module.exports = {
 
 </CodeGroup>
 
+{/* TODO: screenshot — Create sync wizard, review step with the generated configuration */}
 
-[superset-api]: https://superset.apache.org/docs/api/
+Click **Create sync** to add the sync to the file. Then commit it and
+[merge or publish it][ref-dev-mode-publish] to the deploy branch to make the
+sync [run on each build][ref-sls-running]. To write a sync in the configuration
+file yourself, and for the options shared by all syncs, such as
+`scheduleInterval`, see [Configuration][ref-sls-config].
+
+## What gets synced
+
+Each run creates the database if it doesn't exist, then creates or updates a
+dataset named after each public cube and view that the sync can see under
+[data access policies][ref-sls-dap]:
+
+- Each dimension becomes a column, and each measure becomes a metric that
+  queries the measure with `MEASURE()`. Segments aren't synced.
+- Columns and metrics get the titles and descriptions of their members. Time
+  dimensions become temporal columns.
+- In Superset 6.0 or later with the `DATASET_FOLDERS` feature flag on in
+  `FEATURE_FLAGS` of `superset_config.py`, the [folders][ref-view-folders] of a
+  view become folders in its dataset. The members of a nested folder go into
+  its top-level folder, and a member in several folders appears only in the
+  first one. Without the flag, the sync skips folders.
+
+Each run overwrites the dataset's description, the columns and metrics that
+it synced, and the dataset's folders, so define titles, descriptions and
+folders in the data model. Calculated columns and metrics that you add to a
+synced dataset in Superset stay.
+
+## Control access
+
+The synced database connects to the SQL API as the user on the **SQL API** tab
+of **Settings → API credentials**. So every chart in Superset queries Cube as that
+user, whoever builds it. That user has no groups and no user attributes.
+
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
+
+Cube checks access only on cubes and views that have
+[data access policies][ref-dap], so the others need nothing. In each cube or
+view that has policies, grant the members that Superset users may query in a policy
+with `group: "*"` whose `conditions` and row-level filters don't use the
+security context or user attributes. Such a policy grants these members to
+everyone who queries Cube, not only to Superset, so move members that only some
+groups may see to a separate view that Superset doesn't need.
+
+Policies for named groups, and conditions or row-level filters that use the
+security context or user attributes, don't work for the SQL API user:
+
+- A query to a member that only policies for named groups, or policies with
+  such conditions, grant is denied and returns no rows. The sync can still
+  publish that member, as [Data access policies][ref-sls-dap] describes, so its
+  charts come back empty.
+- A row-level filter that uses the security context or user attributes gets no
+  value for the SQL API user, so the charts don't return the rows you expect.
+
+To decide who can open the synced datasets, grant access to the database or its
+datasets with roles in Superset.
+
+## Troubleshooting
+
+### The connection test fails with `SELF_SIGNED_CERT_IN_CHAIN`
+
+Your Superset instance uses a certificate from a private or internal CA. To
+make Cube trust it, commit the CA certificate (PEM) to your data model's Git
+repository, for example as `certs/my-ca.pem`, and set the
+[`NODE_EXTRA_CA_CERTS`][ref-node-extra-ca-certs] environment variable to its
+absolute path, `/cube/conf/certs/my-ca.pem`.
+
+## Limitations
+
+- The wizard keeps only the host name from **URL**: it drops the port (such as
+  `:8088`), the path, a leading `www.` and `http://`. To reach Superset on
+  another port, under a path, on a `www.` host or over plain HTTP, create the
+  sync even if the connection test fails, then set `url` in the configuration
+  file to the full address, such as `http://superset.example.com:8088/superset`.
+- When you remove or rename a cube, view or member, the sync doesn't delete its
+  dataset, column or metric. Delete it in Superset. [**Delete synced
+  assets**][ref-sls-cleanup] deletes the whole database with all of its
+  datasets, including ones you built on it yourself.
+
+
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-dev-mode-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-sls-running]: /docs/integrations/semantic-layer-sync#running-syncs
+[ref-config-flags]: /admin/deployment#configuration-flags
+[ref-sls-config]: /docs/integrations/semantic-layer-sync#configuration
+[ref-sls-dap]: /docs/integrations/semantic-layer-sync#data-access-policies
+[ref-sls-cleanup]: /docs/integrations/semantic-layer-sync#cleaning-up
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-view-folders]: /reference/data-modeling/view#folders
 [ref-node-extra-ca-certs]: /reference/configuration/environment-variables#node_extra_ca_certs
+[superset-api]: https://superset.apache.org/docs/api/

@@ -22,15 +22,18 @@ them give that role access to [Athena](#athena), [Redshift](#redshift) or an
 
 ## Prerequisites
 
-- OIDC is enabled for your tenant, and it has an `AWS` token config under
-  **Admin → OIDC** (see [Enabling OIDC for your tenant][ref-oidc-enable]).
+- OIDC is on for your account, and it has an `AWS` token config under
+  **Admin → OIDC** (see [Enabling OIDC for your account][ref-oidc-enable]).
 - Your AWS user can create IAM OIDC providers and IAM roles.
 - Your issuer URL. In **Admin → OIDC**, expand **Issuer and federation
   setup** to see it under **Issuer URL**. It's usually `https://<tenant-name>.cubecloud.dev`, and this page writes it that
   way. If yours differs, use its host wherever this page has
   `<tenant-name>.cubecloud.dev`.
 
-{/* TODO: screenshot — Admin → OIDC with Issuer and federation setup expanded, showing the Issuer URL */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c46804ba-5013-4128-9e22-0aa32a629ab3/-/format/auto/-/quality/smart/oidc-issuer-url-light.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bb477718-9736-4ab8-83bc-58c66c90a313/-/format/auto/-/quality/smart/oidc-issuer-url-dark.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
+</Frame>
 
 Replace every angle-bracket placeholder on this page, such as `<tenant-name>`
 and `<aws-account-id>`, with your value. `<deployment-id>` is the number after
@@ -40,7 +43,7 @@ a missed one shows up only when Cube fails to assume the role.
 ## Step 1: Register Cube as an OIDC provider in AWS
 
 Register your issuer once per AWS account. Every IAM role in that account can
-then trust your Cube tenant.
+then trust your Cube issuer.
 
 ```bash
 aws iam create-open-id-connect-provider \
@@ -385,7 +388,7 @@ The `sub` pattern in the trust policy decides how many deployments share the
 role and bucket:
 
 - `cube:deployment:*:component:cube_store`: one role and one bucket for every
-  deployment in the tenant. Cube Store keeps each deployment's data under its
+  deployment in your Cube account. Cube Store keeps each deployment's data under its
   own path prefix.
 - `cube:deployment:<deployment-id>:component:cube_store`: a role and bucket for
   one deployment, which no other deployment can read or write.
@@ -471,12 +474,18 @@ of `*`.
 ## Bedrock for Bring Your Own Model {#bedrock-for-bring-your-own-llm}
 
 With [Bring Your Own Model][ref-byom], the agent calls models on Bedrock in your
-AWS account. One role serves the whole tenant: the agent in every deployment
+AWS account. One role serves your whole Cube account: the agent in every deployment
 assumes it. With the subject claim format from
 [Step 3](#step-3-build-the-trust-policy), the agent's token has the `sub`
-`cube:deployment:global:component:ai_engineer`. Under the default format, it's
-`cube:component:ai_engineer:deployment_id:global`. The trust policy below
-matches both, and its trailing `*` also matches a `sub` with a region.
+`cube:deployment:global:component:ai_engineer`. If you keep the default subject
+claim format, the config stores none, and the agent's `sub` is
+`cube:component:ai_engineer:deployment_id:global`. If the config stores
+`cube:deployment:{deployment_id}` as its `subFormat`, the agent's `sub` is
+`cube:deployment:global`. A config stores it when someone set it through the
+CLI or API, or saved the config in the dialog of an earlier version of the
+console. [Subject claim format][ref-sub-editor] shows how to read the stored
+`subFormat`. The trust policy below
+matches all three, and its trailing `*` also matches a `sub` with a region.
 
 <Steps>
   <Step title="Create the Bedrock IAM role">
@@ -498,6 +507,7 @@ matches both, and its trailing `*` also matches a `sub` with a region.
             },
             "StringLike": {
               "<tenant-name>.cubecloud.dev:sub": [
+                "cube:deployment:global",
                 "cube:component:ai_engineer:deployment_id:global",
                 "cube:deployment:global:component:ai_engineer*"
               ]
@@ -631,12 +641,15 @@ what it's for.
 
 ## Verifying the setup
 
-Click **Test connection** in the data source settings or in **Settings →
-Pre-aggregation storage**: Cube assumes the role and shows any AWS error.
+To check a data source, save its connection form: click **Test & create**
+when you add one, or **Test & save** when you edit one. In the deployment
+wizard, the button is **Apply**. Cube assumes the role before it saves, shows
+any AWS error, and saves nothing if the test fails. For a CSPS bucket, click
+**Test connection** in **Settings → Pre-aggregation storage**.
 
 Monitoring integrations, Bedrock and the S3 export bucket have no such check.
-**Test connection** doesn't use the export bucket, so a role that can't read
-or write it fails the first pre-aggregation build that unloads to it. For
+A role that can't read or write the S3 export bucket fails the first
+pre-aggregation build that unloads to it. For
 monitoring integrations, the AWS errors appear in the
 [Vector agent's logs][ref-vector-agent-logs]. For Bedrock, a role that Cube
 can't assume makes the chat fail with an error the first time the agent calls

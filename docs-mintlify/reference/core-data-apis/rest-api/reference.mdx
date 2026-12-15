@@ -926,10 +926,9 @@ Each security context in `selector.contexts` goes through
 [`extend_context`][ref-config-extend-context], like that of any other request,
 both when jobs are triggered and when their statuses are retrieved.
 
-Builds run in the process that receives the request, even on an instance that
-doesn't build pre-aggregations while it serves queries. Restarting that instance
-stops its builds, and they're reported as `failure`. Trigger the job again for
-those partitions.
+The instance that receives the request queues the builds, even if it doesn't
+build pre-aggregations while it serves queries. Restarting an instance stops the
+builds it runs; see [Jobs of stopped builds](#jobs-of-stopped-builds).
 
 With `"force": false`, only partitions that lack their current version, or whose
 last build of it failed, are built. A job for an up-to-date partition reports
@@ -994,10 +993,12 @@ The `status` of each job is one of these:
 | Status | Description |
 | --- | --- |
 | `scheduled` | The job hasn't run yet |
-| `processing` | The job is running |
+| `processing` | The job is running. A job whose build stopped can report `processing` for a while too, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
+| `stalled` | The instance running the build stopped. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
+| `orphaned` | The build waited in the queue for an hour without starting: no instance that processes the queue started it, or too many builds were queued ahead of it. The job reports another status once Cube removes the build from its queue, see [Jobs of stopped builds](#jobs-of-stopped-builds) |
 | `done` | The build finished and its data is in the pre-aggregation storage. A partition with no matching source data is built with zero rows and reported as `done` too |
-| `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the instance running the build stopped before it finished, for example because it restarted |
-| `missing_partition` | No table exists for this partition, and no build outcome is recorded for it. Trigger the job again |
+| `failure: <error>` | The build failed, with the error message appended. `failure: the build has not completed` means the build hasn't finished within twice the build timeout, for example because its instance restarted; see [Jobs of stopped builds](#jobs-of-stopped-builds) |
+| `missing_partition` | No table exists for this partition, and Cube has no error for its build: the build stopped before it published the table, or it never started and Cube removed it from the queue as `orphaned`. Trigger the job again |
 | `not_found` | The token is unknown, or the job record expired. Job records are kept for 24 hours |
 | `pre_agg_not_found` | The data model no longer defines the pre-aggregation the job was triggered for |
 
@@ -1096,6 +1097,39 @@ curl \
 ]
 ```
 
+#### Jobs of stopped builds
+
+When an instance restarts, the jobs of its running builds report `stalled`
+within a few minutes. A build that hadn't started yet stays in the queue, where
+[another instance that processes the queue][ref-queue-instances] can start it.
+Otherwise its job reports `scheduled` until an hour after it was triggered, then
+`orphaned`.
+
+A build that waits in the queue for an hour reports `orphaned` even when nothing
+restarted. The queue runs as many builds at once as its
+[concurrency][ref-queue-concurrency] allows, so trigger at most as many
+partitions as it can build in an hour: with a concurrency of 2 and 10-minute
+builds, 12.
+
+Once Cube removes a build from its queue, its job reports `missing_partition`,
+unless the build is one of the two kinds below. Trigger the job again.
+
+Two kinds of build that had started can leave an incomplete table behind when
+they stop: a build of a pre-aggregation stored in the data source
+(`external: false`, the default for `original_sql` pre-aggregations), and a
+[simple build strategy][ref-build-strategies] build that had started inserting
+rows into Cube Store. The job of such a build reports `processing` after
+`stalled`, not `missing_partition`. Twice the build timeout after the table
+build or the row insert started, the job reports
+`failure: the build has not completed`. Until then, a job triggered with
+`"force": false` doesn't rebuild the partition, so trigger it with
+`"force": true`, the default, to rebuild it right away.
+
+The build timeout is
+[`orchestratorOptions.preAggregationsOptions.queueOptions.executionTimeout`][ref-config-orchestrator-options],
+or [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-db-query-timeout] when it isn't set, 10
+minutes by default, so the job reports `failure` after 20 minutes.
+
 ## Metadata API
 
 The Metadata API returns the data model with its data lineage: the source
@@ -1103,7 +1137,7 @@ tables and columns of each cube and member, the members' SQL, and the joins.
 Data catalogs, lineage tools and other integrations use it. It's available in
 Cube, not in Cube Core.
 
-Authenticate with a token from the [Control Plane API][ref-control-plane-api].
+Authenticate with a token from the Platform API's [`tokens-for-meta-sync`][ref-cpa-meta-sync-token] endpoint. Take the environment's `id` from [Get deployment environments](/api-reference/environments/get-deployment-environments).
 
 ### `{base_path}/v1/data-sources`
 
@@ -1590,7 +1624,7 @@ default, these are left out.
 `include_private` needs a token with the `meta-private` scope as well as
 `meta`. Without it, the request fails with `403`. To get such a token:
 
-- Call the Control Plane API's
+- Call the Platform API's
   [`tokens-for-meta-sync`][ref-cpa-meta-sync-token] endpoint with a
   `security_context` and `"scopes": ["meta-private"]`. It always adds `meta`.
 - The scope is granted to admins, and to users whose
@@ -1705,6 +1739,11 @@ Content-Type: application/json; charset=utf-8
 ```
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-env-db-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
+[ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-queue-instances]: /docs/pre-aggregations/cube-store-cache-and-queue#how-instances-share-the-queue
+[ref-queue-concurrency]: /docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once
+[ref-config-orchestrator-options]: /reference/configuration/config#orchestrator_options
 [ref-basepath]: /reference/core-data-apis/rest-api#base-path
 [ref-api-scopes]: /reference/core-data-apis/rest-api#api-scopes
 [ref-auth]: /reference/core-data-apis/rest-api#authentication
@@ -1735,9 +1774,8 @@ Content-Type: application/json; charset=utf-8
 [ref-datasources-env]: /admin/connect-to-data/multiple-data-sources#under-the-hood
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-config-extend-context]: /reference/configuration/config#extend_context
-[ref-control-plane-api]: /reference/control-plane-api
 [ref-cpa-create-token]: /api-reference/environments/create-deployment-environment-token
-[ref-cpa-meta-sync-token]: /reference/control-plane-api#apiv1deploymentsdeployment_idenvironmentsenvironment_idtokens-for-meta-sync
+[ref-cpa-meta-sync-token]: /api-reference/environments/create-deployment-environment-token-for-meta-sync
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-view-groups]: /reference/data-modeling/view-group
 [ref-hierarchies]: /reference/data-modeling/hierarchies

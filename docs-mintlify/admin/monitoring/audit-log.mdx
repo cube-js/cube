@@ -3,16 +3,16 @@ title: Audit Log
 description: Turn on Audit Log, review security events across all deployments, and download them for compliance reviews.
 ---
 
-Audit Log collects, stores, and displays security-related events across all
-deployments in your account: sign-ins, user and role changes, deployment and
-data model changes, and more. Use it to find out who changed what and when, and
-to keep a record of activity for compliance.
-
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
+
+Audit Log collects, stores, and displays security-related events across all
+deployments in your account: sign-ins, user and role changes, deployment and
+data model changes, and more. Use it to find out who changed what and when, and
+to keep a record of activity for compliance.
 
 ## Turn on Audit Log {#configuration}
 
@@ -66,8 +66,9 @@ Admins can open the audit log, and so can users whose [custom
 role][ref-custom-roles] has the **Manage audit log** permission. Those users
 click **Account** in the sidebar, then **Audit log**.
 
-Events arrive in the audit log with a delay of up to a few hours. For how long
-events are kept and how many are collected, see [Limits][ref-limits].
+Events arrive in the audit log with a delay of up to a few hours, and are kept
+for 365 days. For how many you can export at once, see
+[Limitations](#limitations).
 
 ## Find events {#viewing-events}
 
@@ -210,6 +211,9 @@ belongs to.
   name** filters. To download events filtered by search or event name, use the
   [Export the audit log][ref-api-export] endpoint with `search` or `eventName`.
   Neither **CSV** nor the endpoint can filter events by deployment.
+- **CSV** and the endpoint return at most the 10,000 newest events in the date
+  range. To export more, split the range into shorter ones, or narrow the
+  export with the endpoint's `eventName` or `userEmail` filter.
 
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
 [ref-cli]: /reference/cli
@@ -218,7 +222,6 @@ belongs to.
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-tiers]: /admin/account-billing/pricing#audit-log-tiers
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-limits]: /admin/deployment/limits
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-embed-comments]: /reference/embed-apis/dashboard-comments
 [ref-embed-tenant]: /reference/embed-apis/dashboard-comments#a-conversation-lives-inside-a-single-embed-tenant

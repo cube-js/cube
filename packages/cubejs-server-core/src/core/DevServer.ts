@@ -160,6 +160,19 @@ export class DevServer {
       });
     }));
 
+    app.get('/playground/schema/format', catchErrors(async (req: Request, res: Response) => {
+      const { cubeName } = req.query;
+
+      if (typeof cubeName !== 'string' || !cubeName) {
+        return res.status(400).json({ error: 'cubeName is required' });
+      }
+
+      const schemaConverter = new CubeSchemaConverter(this.cubejsServer.repository, []);
+      const format = await schemaConverter.getCubeSchemaFormat(cubeName);
+
+      return res.json({ format: format ?? null });
+    }));
+
     app.post('/playground/generate-schema', catchErrors(async (req, res) => {
       this.cubejsServer.event('Dev Server Generate Schema');
       if (!req.body) {
@@ -572,8 +585,6 @@ export class DevServer {
 
       const schemaPath = envs.CUBEJS_SCHEMA_PATH || process.env.CUBEJS_SCHEMA_PATH || 'model';
 
-      variables.CUBEJS_EXTERNAL_DEFAULT = 'true';
-      variables.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
       variables.CUBEJS_DEV_MODE = 'true';
       variables.CUBEJS_SCHEMA_PATH = schemaPath;
       variables = Object.entries(variables).map(([key, value]) => ([key, value].join('=')));

@@ -3,6 +3,7 @@ import cloneDeep from 'lodash.clonedeep';
 import { BaseDriver } from '@cubejs-backend/query-orchestrator';
 import {
   getEnv,
+  resolveDevMode,
   assertDataSource,
   isDockerImage,
   displayCLIWarning,
@@ -402,7 +403,6 @@ export class OptsHandler {
     }
 
     const options: ServerCoreInitializedOptions = {
-      devServer: this.isDevMode(),
       dialectFactory: (ctx) => (
         lookupDriverClass(ctx.dbType).dialectClass &&
         lookupDriverClass(ctx.dbType).dialectClass()
@@ -429,6 +429,8 @@ export class OptsHandler {
       sqlCache: true,
       livePreview: getEnv('livePreview'),
       ...opts,
+      // After the spread: the raw option must not undo an explicit CUBEJS_DEV_MODE=false
+      devServer: this.isDevMode(),
       jwt: {
         key: getEnv('jwtKey'),
         algorithms: getEnv('jwtAlgorithms'),
@@ -515,13 +517,8 @@ export class OptsHandler {
     return options;
   }
 
-  /**
-   * Determines whether current instance should be bootstraped in the
-   * dev mode or not. CreateOptions.devServer if the embedder set it, otherwise
-   * CUBEJS_DEV_MODE; off by default, and NODE_ENV has no say in it.
-   */
-  private isDevMode(): boolean {
-    return this.createOptions.devServer ?? getEnv('devMode');
+  protected isDevMode(): boolean {
+    return resolveDevMode(this.createOptions.devServer);
   }
 
   /**

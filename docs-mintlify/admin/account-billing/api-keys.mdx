@@ -8,7 +8,8 @@ An API key lets a script, a CI job or an integration call Cube's
 without signing in. Each key acts with its owner's permissions, and you can limit it to
 some deployments or to some endpoints, so a leaked key reaches only what its job
 needs. See [Authentication](/api-reference/authentication) for how to send a key
-with a request.
+to the Platform API, and [Chat API authentication](/reference/embed-apis/chat-api#api-key-authentication)
+for the Chat API.
 
 The **API keys** page lists each key with its owner, the last characters of
 the key, what it's limited to, and when it was last used, so you can find keys
@@ -104,7 +105,7 @@ The response carries the secret in `token`.
 
 ## Limit a key to some deployments {#deployment-scope}
 
-A key works with every deployment in your account by default (**All
+A key works with every deployment its owner can access by default (**All
 deployments**). To limit it, pick **Specific deployments** under
 **Deployments** and choose the deployments. Someone who isn't an admin can only
 pick deployments they have access to.
@@ -129,13 +130,14 @@ These endpoints act on the whole account, with no deployment to check the key
 against. They need a key with **All deployments** and reject any other key with
 `403 Forbidden`:
 
-- [getting an MCP server token](/docs/integrations/mcp-server#authenticate-with-an-api-key)
+- [getting an MCP server token](/docs/integrations/mcp-server/api-keys)
 - [exporting the audit log](/api-reference/audit-log/export-the-audit-log)
 - [managing users](/api-reference/users-admin/create-user): creating, updating,
   and deleting users, and listing a user's roles
 - [managing roles](/api-reference/roles/list-custom-roles) and their assignments
 - [managing OIDC token configs](/api-reference/oidc-token-configs/list-oidc-token-configs)
 - [sending email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups)
+- [provisioning users and groups over SCIM](/api-reference/authentication#scim-api-apiscimv2)
 
 From the CLI or the API, set the scope with `deploymentIds`: a list of
 deployment IDs, which `cube deployments list` shows.
@@ -171,7 +173,7 @@ A request to an endpoint outside the key's scope is rejected with `403
 Forbidden`. The endpoint scope and the [deployment scope](#deployment-scope)
 apply together, so a request must pass both. Endpoints that return another
 credential, such as [getting an MCP server
-token](/docs/integrations/mcp-server#authenticate-with-an-api-key), reject
+token](/docs/integrations/mcp-server/api-keys), reject
 every key limited to specific endpoints.
 
 The **Endpoints** column of the table shortens group names, such as **AuditLog
@@ -273,7 +275,7 @@ once you turn it on.
 Endpoints that act on behalf of someone else still require an admin's key:
 [generating an embed session](/reference/embed-apis/generate-session), and
 getting an [MCP server token that acts as another
-user](/docs/integrations/mcp-server#act-as-another-user).
+user](/docs/integrations/mcp-server/api-keys#act-as-another-user).
 
 ## Limitations
 

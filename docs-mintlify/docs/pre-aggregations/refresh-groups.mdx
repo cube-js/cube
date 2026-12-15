@@ -3,6 +3,15 @@ title: Refresh groups
 description: Keep several pre-aggregations at a consistent state across a batch load, so a dashboard never mixes rollups from different loads, and read the load they serve with WATERMARKS.
 ---
 
+<Warning>
+
+Refresh groups are currently in preview, and their data model parameters and
+behavior may still change. Reach out to the [Cube support
+team](/admin/account-billing/support) to activate this feature for your
+account.
+
+</Warning>
+
 A [refresh group](/reference/data-modeling/cube#refresh_groups) makes queries
 read its pre-aggregations at a consistent state. Use one when several
 pre-aggregations read source tables that load in batches, so a dashboard never
@@ -150,6 +159,25 @@ partitions:
 
 Any other partition is current for the new value without a rebuild.
 
+```mermaid actions={false}
+flowchart TB
+  accTitle: Which partitions a new watermark value rebuilds
+  accDescr: When the group's watermark returns a new value, a partition is rebuilt if its pre-aggregation's SQL reads WATERMARKS, directly or through the sql or sql_table of its cube or a joined cube. Otherwise, it is rebuilt if its pre-aggregation is a rollup built from an original_sql pre-aggregation whose SQL reads WATERMARKS. Otherwise, it is rebuilt if its refresh key reads WATERMARKS and returns a new value. Any other partition is current for the new value without a rebuild.
+  A(["<b>The group's <code>watermark</code><br/>returns a new value</b>"]):::start
+  Q1{{"Does the partition's pre-aggregation SQL<br/>read <code>WATERMARKS</code>, directly or through<br/>the <code>sql</code> or <code>sql_table</code> of its cube<br/>or a joined cube?"}}:::ask
+  Q2{{"Is that pre-aggregation a rollup built<br/>from an <code>original_sql</code> pre-aggregation<br/>whose SQL reads <code>WATERMARKS</code>?"}}:::ask
+  Q3{{"Does the partition's refresh key<br/>read <code>WATERMARKS</code> and<br/>return a new value?"}}:::ask
+  R["<b>Rebuild the partition</b>"]:::out
+  C["<b>The partition is current<br/>for the new value</b>"]:::out
+  A -.-> Q1
+  Q1 -.->|<b class=yes>Yes</b>| R
+  Q1 -.->|<b class=no>No</b>| Q2
+  Q2 -.->|<b class=yes>Yes</b>| R
+  Q2 -.->|<b class=no>No</b>| Q3
+  Q3 -.->|<b class=yes>Yes</b>| R
+  Q3 -.->|<b class=no>No</b>| C
+```
+
 A pre-aggregation outside the group whose SQL reads the group's watermark
 through `WATERMARKS`, such as a
 rollup of another cube that joins a grouped cube, is rebuilt the same way, but
@@ -164,9 +192,13 @@ After each run of the [refresh worker](/docs/pre-aggregations/refreshing-pre-agg
 in the [cache and queue
 store](/docs/pre-aggregations/cube-store-architecture#cache-and-queue-store). A
 run that ends while a build is still in progress records them at most once a
-minute. Builds through the [Orchestration API](/reference/orchestration-api)
-record them too, when you request the status of their jobs (see
-[Keep the group's record without a refresh worker](#keep-the-groups-record-without-a-refresh-worker)).
+minute. A build you start with **Build all** or **Build N selected** on the
+**Pre-Aggregations** page (see [Rebuild
+partitions](/admin/monitoring/pre-aggregations#rebuild-partitions)) checks the group
+when it finishes. Builds through the [Orchestration
+API](/reference/orchestration-api) check the group when you request the status of
+their jobs (see [Keep the group's record without a refresh
+worker](#keep-the-groups-record-without-a-refresh-worker)).
 Queries read the recorded tables as follows:
 
 - Queries switch to all of the group's tables at once when every partition of
@@ -178,6 +210,25 @@ Queries read the recorded tables as follows:
 - Once the group's `watermark` returns a new value, queries keep reading the
   tables recorded for its previous value until every partition is current for
   the new one.
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: How a refresh group moves to a new watermark value
+  accDescr: When the group's watermark returns a new value, the partitions that need it are rebuilt, while queries keep reading the tables the group last recorded. At each check, if every partition is current for the same value, queries switch to all of the group's tables at once. If not, and the watermark has returned a newer value in the meantime, the partitions that need it are rebuilt for that value. Otherwise, the rebuilds go on until the next check.
+  A(["<b>The group's <code>watermark</code><br/>returns a new value</b>"]):::start
+  R["<b>Rebuild the partitions that need it</b><br/>Queries keep reading the tables<br/>the group last recorded"]:::tile
+  C{{"At a check: is every partition<br/>current for the same value?"}}:::ask
+  W{{"Has the <code>watermark</code> returned<br/>a newer value meanwhile?"}}:::ask
+  K["<b>Rebuilds go on</b><br/>until the next check"]:::tile
+  S["<b>Queries switch to all of<br/>the group's tables at once</b>"]:::out
+  A -.-> R
+  R -.-> C
+  C -.->|<b class=yes>Yes</b>| S
+  C -.->|<b class=no>No</b>| W
+  W -.->|<b class=yes>Yes</b>| R
+  W -.->|<b class=no>No</b>| K
+  K -.-> C
+```
 
 Keep each `watermark` value for longer than it takes to rebuild every
 partition that a new value rebuilds (see
@@ -227,20 +278,21 @@ current for the group's recorded `watermark`.
 
 ## Keep the group's record without a refresh worker
 
-Without a refresh worker, as on a Shared deployment, only Orchestration API
-build jobs check the group. To keep its record:
+Without a refresh worker, as on a Shared deployment, only builds you start from
+the **Pre-Aggregations** page or with build jobs check the group. Builds that
+queries trigger don't. Trigger Orchestration API build jobs on a schedule: each
+run rebuilds the partitions that a new `watermark` value changes, checks the group,
+and keeps its record from expiring (see [When queries read the latest
+tables](#when-queries-read-the-latest-tables)).
 
 <Steps>
 <Step title="Trigger build jobs">
-More often than once per half of `CUBEJS_TOUCH_PRE_AGG_TIMEOUT` (see [When
-queries read the latest tables](#when-queries-read-the-latest-tables)), [trigger build
+More often than once per half of `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`, [trigger build
 jobs](/reference/core-data-apis/rest-api/reference#triggering-jobs) for the
 group's pre-aggregations with `"force": false` in the `selector`. List every
 pre-aggregation of the group: a job rebuilds only the pre-aggregations it
-selects. List every security context your queries use in `contexts` and every time zone in
-`timezones`. Each time zone keeps its own record, and so does each security
-context that renders the group's SQL differently. A job for a partition that's
-already current finishes without a rebuild.
+selects. List every security context your queries use in `contexts` and every
+time zone in `timezones`.
 
 ```bash
 curl \
@@ -268,8 +320,54 @@ check it again.
 </Step>
 </Steps>
 
+### Switch to a new load before the next run
+
+Between scheduled build jobs, you can switch queries to a new load from the
+**Pre-Aggregations** page:
+
+<Steps>
+<Step title="Wait for the new value">
+Wait until the `every` of the group's `watermark` has passed since the load
+finished, so that the build reads the new value. Without `every`, that's 10
+seconds, or 2 minutes on the data sources listed under
+[`refresh_key`](/reference/data-modeling/cube#refresh_key).
+</Step>
+<Step title="Pick a security context">
+If your data model depends on the security context, pick one with **Security
+context** in the header of the **Pre-Aggregations** page. Each security context
+that renders the group's SQL differently has its own record (see [Which tables
+queries read](#which-tables-queries-read)), so repeat the next step for each one.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page with the Security context picker in its header" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-dark.png" alt="Pre-Aggregations page with the Security context picker in its header" />
+</Frame>
+</Step>
+<Step title="Build each pre-aggregation">
+Open each pre-aggregation of the group that the new value rebuilds (see [When
+partitions are rebuilt](#when-partitions-are-rebuilt)) and click **Build all**
+(see [Rebuild partitions](/admin/monitoring/pre-aggregations#rebuild-partitions)).
+If the deployment builds pre-aggregations for more than one time zone, do this
+for each time zone your queries use, picking it with **Timezone** in the header.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64bc4571-3e9f-4854-a5b9-d345f5de1702/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f51281d0-6488-4030-bf21-dee484d168fe/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+</Frame>
+</Step>
+</Steps>
+
 ## Limitations
 
+- Without a refresh worker, a build you start with **Build all** or **Build N
+  selected** switches queries only if it ends within an hour of starting. If it
+  takes longer, or the deployment stops before it ends, check the group with a
+  build job. Once the build's partitions no longer show **Queued...** or
+  **Processing...** on the **Partitions** tab, [trigger a build
+  job](/reference/core-data-apis/rest-api/reference#triggering-jobs) with
+  `"force": false` for the same pre-aggregations, security context and time
+  zone. Then request its status until it's `done`: the first request that finds
+  it `done` checks the group.
 - Queries served through a
   [`rollup_lambda`](/reference/data-modeling/pre-aggregations#rollup_lambda) read
   the latest tables of the rollups it references, even when those rollups are in

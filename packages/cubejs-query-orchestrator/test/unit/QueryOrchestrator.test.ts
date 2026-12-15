@@ -840,7 +840,7 @@ describe('QueryOrchestrator', () => {
     expect(await queryOrchestrator.resultFromCacheIfExists(queryBody)).toBeNull();
   });
 
-  test('a build that fails to record its refresh group key values fails and drops its touch key', async () => {
+  test('a build that fails to record its refresh group key values fails, drops its touch key and records its failure', async () => {
     const preAggregations = queryOrchestrator.getPreAggregations();
     const preAggregation = partialMock<PreAggregationDescription>({
       preAggregationsSchema: 'stb_pre_aggregations',

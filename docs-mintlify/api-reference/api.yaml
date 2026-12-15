@@ -218,6 +218,12 @@ paths:
 
 
           An API key scoped to specific deployments answers `403` here.
+
+
+          Use it to keep [audit log](/admin/monitoring/audit-log) events for compliance reviews or
+          to send them to a SIEM tool. An API key [limited to specific
+          endpoints](/admin/account-billing/api-keys#endpoint-scope) must include this one. For a
+          SIEM integration, use a key limited to this endpoint only.
   /api/v1/automation-settings:
     get:
       operationId: getAutomationSettings
@@ -300,26 +306,6 @@ paths:
                 items:
                   $ref: '#/components/schemas/CreationStep'
         - in: query
-          name: offset
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
-          name: limit
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
           name: after
           schema:
             type: string
@@ -338,6 +324,8 @@ paths:
       summary: Get deployments
       tags:
         - Deployments
+      x-mint:
+        content: Lists the deployments you can access.
   /api/v1/deployments/{deploymentId}:
     delete:
       operationId: deleteDeployment
@@ -2044,7 +2032,7 @@ paths:
 
           Pass `filters`, `timeGrains` and `memberSwitchers` to render the board with specific
           control values, exactly as a scheduled notification does; omit them and the dashboard's
-          published defaults apply.
+          published defaults apply, or the draft's for a `workbookId` export.
 
 
           `format` and `layout` are the Format and Layout of the dashboard's Download settings. The
@@ -2082,6 +2070,15 @@ paths:
           built-in scheduled notification does — and `429` when there are already too many exports
           in flight for the identity being rendered as. Returns `503` when a `workbookId` export
           could not start for now; submit it again.
+
+
+          Passing none of `dashboardId`, `dashboardPublicId` and `workbookId`, or more than one,
+          returns `400`. A print version larger than the export size limit ends `failed`, with an
+          `error` that asks you to narrow the dashboard's filters.
+
+
+          Use `renderAs` for scheduled per-recipient reports: one API key produces a file scoped to
+          each person, in either layout.
   /api/v1/deployments/{deploymentId}/dashboard-exports/{jobId}:
     get:
       operationId: getExportStatus
@@ -2861,14 +2858,15 @@ paths:
           existing values. Passing the `[ENCRYPTED]` placeholder (the masked read value) is rejected
           — omit variables you do not intend to change. New variable names must be POSIX identifiers
           (`^[A-Za-z_][A-Za-z0-9_]*$`); names already stored on the deployment may be resent
-          unchanged so a legacy name can still be updated or removed. A deployment connects to its
-          databases through these variables — there is no separate connections endpoint. The default
-          data source uses `CUBEJS_DB_*` (for example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`,
-          `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or
-          `CUBEJS_FIREBOLT_*` families some drivers use. Additional data sources are listed in
-          `CUBEJS_DATASOURCES` and configured as `CUBEJS_DS_<NAME>_DB_*`. Saving does not test the
-          connection: a wrong value is accepted here and only fails when the deployment next
-          connects to the database.
+          unchanged so a legacy name can still be updated. This endpoint only adds or updates
+          variables by name: the Platform API cannot delete an environment variable. Remove a
+          variable in the Cube Cloud console. A deployment connects to its databases through these
+          variables — there is no separate connections endpoint. The default data source uses
+          `CUBEJS_DB_*` (for example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`,
+          `CUBEJS_DB_PASS`), plus the `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*`
+          families some drivers use. Additional data sources are listed in `CUBEJS_DATASOURCES` and
+          configured as `CUBEJS_DS_<NAME>_DB_*`. Saving does not test the connection: a wrong value
+          is accepted here and only fails when the deployment next connects to the database.
   /api/v1/deployments/{deploymentId}/environments:
     get:
       operationId: getDeploymentEnvironments
@@ -2891,26 +2889,6 @@ paths:
               - staging
               - development
         - in: query
-          name: offset
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
-          name: limit
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
           name: after
           schema:
             type: string
@@ -2929,6 +2907,11 @@ paths:
       summary: Get deployment environments
       tags:
         - Environments
+      x-mint:
+        content: >-
+          Lists the environments of a deployment: production, the staging environment of each shared
+          branch that has one enabled, and your own development environment. Pass `type` to list one
+          kind.
   /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens:
     get:
       operationId: getDeploymentEnvironmentTokens
@@ -2943,26 +2926,6 @@ paths:
           required: true
           schema:
             type: integer
-        - in: query
-          name: offset
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
-          name: limit
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
         - in: query
           name: after
           schema:
@@ -2982,6 +2945,8 @@ paths:
       summary: Get deployment environment tokens
       tags:
         - Environments
+      x-mint:
+        content: Lists the tokens you created for the environment that haven't expired yet.
     post:
       operationId: createDeploymentEnvironmentToken
       parameters:
@@ -3012,6 +2977,14 @@ paths:
       summary: Create deployment environment token
       tags:
         - Environments
+      x-mint:
+        content: >-
+          Creates a JWT for querying the environment through its [REST (JSON)
+          API](/reference/core-data-apis/rest-api), e.g., a branch's staging environment from CI.
+          Take the environment's `id` from [Get deployment
+          environments](/api-reference/environments/get-deployment-environments). The token carries
+          the security context only if you can edit the deployment, as [Query an environment from a
+          script](/admin/deployment/environments#query-an-environment-from-a-script) explains.
   /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync:
     post:
       operationId: createDeploymentEnvironmentTokenForMetaSync
@@ -3043,6 +3016,35 @@ paths:
       summary: Create deployment environment token for meta sync
       tags:
         - Environments
+      x-mint:
+        content: >-
+          Creates a JWT for the [Metadata
+          API](/reference/core-data-apis/rest-api/reference#metadata-api), for integrations such as
+          data catalogs and lineage tools that read the data model but don't query data. The token
+          always carries the `meta` scope, which reads metadata but can't query data through the
+          [REST (JSON) API](/reference/core-data-apis/rest-api).
+
+
+          The `security_context` selects the compiled data model under your multi-tenancy
+          configuration, and [data access policies](/docs/data-modeling/data-access-policies)
+          evaluate it to decide which members are visible. The token carries it only if you can edit
+          the deployment.
+
+
+          To also read [private cubes, views, and
+          members](/reference/core-data-apis/rest-api/reference#private-cubes-and-members) and call
+          [model export](/reference/core-data-apis/rest-api/reference#model-export), pass `"scopes":
+          ["meta-private"]`. The scope is granted to admins and, on an account that enforces [roles
+          and permissions](/admin/users-and-permissions/roles-and-permissions), to users with the
+          **View data model** permission on the deployment. For anyone else it is left out rather
+          than refused, so check `scopes` in the response. Any other scope you request is ignored.
+
+
+          With an [API key](/admin/account-billing/api-keys), the token is issued for the key's
+          owner. So a personal key gets `meta-private` only if its owner has **View data model** on
+          the deployment, and data access policies hide from the token whatever they hide from that
+          user. The key must be scoped to this deployment or to all deployments. A dedicated user
+          for the integration keeps what the catalog sees independent of any one person's access.
   /api/v1/deployments/{deploymentId}/folders:
     get:
       operationId: getFolders
@@ -7609,21 +7611,25 @@ paths:
             oneOf:
               - type: boolean
               - type: 'null'
+          description: '`true` returns resolved threads as well as open ones.'
         - in: query
           name: resolvedOnly
           schema:
             oneOf:
               - type: boolean
               - type: 'null'
+          description: '`true` returns only resolved threads. Takes precedence over `includeResolved`.'
         - in: query
           name: after
           schema:
             type: string
+          description: The previous page's `pageInfo.endCursor`.
         - in: query
           name: first
           schema:
             minimum: 1
             type: integer
+          description: Page size. Defaults to `100`. A larger value than `200` returns 200 items.
       responses:
         '200':
           content:
@@ -7645,14 +7651,21 @@ paths:
           widen the page to resolved ones too, or `resolvedOnly` to replace the set with just those.
 
 
-          A comment whose author deleted it is returned with an empty `body` and `removedAt` set, so
-          a thread keeps its shape and the surviving replies stay readable.
+          Deleted comments aren't returned: deleting a reply removes it from its thread's `replies`,
+          and deleting a thread root removes the whole thread.
 
 
           Requires a signed embed session scoped to an embed tenant. Every comment endpoint does: a
           conversation lives inside one embed tenant's partition, so a credential that names no
           tenant — an API key, a console session — has no conversation to be served and receives
           `403`.
+
+
+          Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`:
+          on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and
+          `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come
+          back empty while matching threads sit on later pages. A thread carries all of its replies,
+          so keep `first` modest where threads run long.
     post:
       operationId: createDashboardComment
       parameters:
@@ -7703,15 +7716,18 @@ paths:
               - maxLength: 255
                 type: string
               - type: 'null'
+          description: Case-insensitive match on the username or email.
         - in: query
           name: after
           schema:
             type: string
+          description: The previous page's `pageInfo.endCursor`.
         - in: query
           name: first
           schema:
             minimum: 1
             type: integer
+          description: Page size. Defaults to `100`. A larger value than `200` returns 200 items.
       responses:
         '200':
           content:
@@ -7746,10 +7762,8 @@ paths:
           schema:
             type: number
       responses:
-        '200':
-          content:
-            application/json: {}
-          description: Successful response
+        '204':
+          description: Comment deleted.
       summary: Delete a comment on an embeddable dashboard
       tags:
         - Embed
@@ -7759,8 +7773,7 @@ paths:
 
 
           Deleting a thread root takes its replies with it, so a deleted thread leaves nothing
-          behind. Deleting a reply re-derives its thread's last-activity marker, so the thread does
-          not keep its position on the strength of a message that is gone.
+          behind.
     patch:
       operationId: updateDashboardComment
       parameters:
@@ -7841,9 +7854,7 @@ paths:
 
 
           Threads only — a reply has no resolve state of its own, and one carrying it would put two
-          answers on the same thread, so `400` is returned for a reply's id. A thread whose root was
-          deleted while replies survive is still resolvable, or it would sit in the unresolved list
-          forever.
+          answers on the same thread, so `400` is returned for a reply's id.
   /api/v1/embed/dashboard/{publicId}/python-run:
     post:
       operationId: postDashboardPythonRun
@@ -7967,8 +7978,8 @@ paths:
 
           - **`tenantGroups`** — per-embed-tenant groups for **sharing and organizing content within
           a single embed tenant** (e.g. sharing a workbook or dashboard with a group in Creator
-          Mode). Requires `creatorMode: true` and `embedTenantName`; create them inline via
-          `tenantGroupDefinitions`. In the security context they are namespaced as
+          Mode). Requires `creatorMode: true`; create them inline via `tenantGroupDefinitions`. In
+          the security context they are namespaced as
           `system:tenant:{embedTenantName}:group:{group}`, so they never collide with a same-named
           global group.
 
@@ -7978,6 +7989,40 @@ paths:
 
           `deploymentId` is required and the caller must have read access to it. Embedding must be
           enabled for the tenant, otherwise `403` is returned.
+
+
+          With `internalId`, the Cube user's own groups, attributes and permissions apply. Then
+          `groups`, `tenantGroups`, `tenantGroupDefinitions` and `userAttributes` must be empty or
+          omitted, and `securityContext`, `userProfile` and `embedTenantProfile` must be omitted.
+
+
+          Errors:
+
+
+          - `400`: `deploymentId` is missing; both or neither of `externalId` and `internalId` are
+          passed; `externalId` isn't lowercase and trimmed; a field isn't allowed with `internalId`;
+          or the branch isn't being served.
+
+          - `400`: a name in `groups`, `tenantGroups` or `userAttributes` doesn't exist, or a value
+          doesn't match its attribute's type.
+
+          - `400`: `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`;
+          a name is passed twice in `userAttributes` or `tenantGroupDefinitions`; a group
+          definition's name starts with `system:`; or `embedTenantName` doesn't match its pattern.
+
+          - `400`: a switch in `settings` is neither `true`, `false` nor `null`.
+
+          - `401`: the API key is missing or invalid.
+
+          - `403`: embedding isn't enabled for your account; the API key doesn't belong to an admin,
+          is scoped to deployments that don't include `deploymentId`, or is limited to endpoints
+          that don't include this one; or `creatorMode` is `true` and Creator Mode isn't activated
+          for your account.
+
+          - `404`: `branchName` isn't a branch of the deployment, no Cube user has the `internalId`
+          username, or `publicDashboardId` names no dashboard.
+
+          - `429`: the embed tenant reached its limit of 50,000 external users.
   /api/v1/embed/session/revoke:
     post:
       operationId: revokeSession
@@ -9333,11 +9378,15 @@ paths:
         - Data Model
       x-mint:
         content: >-
-          Enabling a branch keeps its staging environment always active and accessible at
+          Enabling a branch lets its staging environment answer queries at any time at
           `<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1`; disabled (the default) it is only
           active while the branch is viewed in Cube Cloud. Enabled branches are the ones listed by
           `GET /api/v1/deployments/{deploymentId}/environments?type=staging`. Only shared branches
           qualify — personal dev branches and the deploy branch are rejected.
+
+
+          An enabled staging environment still suspends after 10 minutes without requests and
+          resumes on the next one.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge:
     post:
       operationId: approveAndMerge
@@ -10464,6 +10513,8 @@ components:
             - type: 'null'
         floatChatEnabled:
           type: boolean
+        hideScheduledPage:
+          type: boolean
         restrictDataDownload:
           type: boolean
         sheetsAgentChatEnabled:
@@ -10483,6 +10534,7 @@ components:
         - dashboardAppsEnabled
         - boardDashboardsEnabled
         - floatChatEnabled
+        - hideScheduledPage
         - aiPaywalled
       type: object
     AppTheme:
@@ -13375,6 +13427,7 @@ components:
               type: integer
               minimum: 1
             - type: 'null'
+          description: Token lifetime in seconds, at most `3600`. Defaults to `3600`.
         scopes:
           oneOf:
             - items:
@@ -13386,6 +13439,7 @@ components:
           not:
             type: 'null'
           type: object
+          description: '[Security context](/docs/data-modeling/access-control/context) to sign into the token.'
       required:
         - security_context
       type: object
@@ -13487,6 +13541,7 @@ components:
           oneOf:
             - type: integer
             - type: 'null'
+          description: ID of the thread root to reply to. Omit it to start a thread.
       required:
         - body
       type: object
@@ -13547,9 +13602,14 @@ components:
             - type: 'null'
         subFormat:
           oneOf:
-            - pattern: ^(?:[A-Za-z0-9:_-]|\{(?:deployment_id|component|region)\})+$
+            - pattern: >-
+                ^(?:[A-Za-z0-9:_.@+-]|\{(?:deployment_id|component|region|user_email|username|user_id)\})+$
               type: string
               maxLength: 200
+            - type: 'null'
+        subjectType:
+          oneOf:
+            - $ref: '#/components/schemas/CreateOidcTokenConfigInputSubjectType'
             - type: 'null'
         targetEnvVar:
           oneOf:
@@ -13560,6 +13620,11 @@ components:
       required:
         - audienceType
       type: object
+    CreateOidcTokenConfigInputSubjectType:
+      enum:
+        - deployment
+        - user
+      type: string
     CreateReportInput:
       properties:
         endResultCell:
@@ -16423,12 +16488,6 @@ components:
       type: object
     DeploymentEnvironmentTokensListResponse:
       properties:
-        data:
-          deprecated: true
-          description: 'Deprecated: use `items` instead. Kept for backward compatibility.'
-          items:
-            $ref: '#/components/schemas/DeploymentEnvironmentToken'
-          type: array
         items:
           items:
             $ref: '#/components/schemas/DeploymentEnvironmentToken'
@@ -16437,15 +16496,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PageInfo'
             - type: 'null'
-        pagination:
-          deprecated: true
-          description: 'Deprecated: use `pageInfo` instead. Kept for backward compatibility.'
-          oneOf:
-            - $ref: '#/components/schemas/DeploymentsPagination'
-            - type: 'null'
       required:
         - items
-        - data
       type: object
     DeploymentEnvironmentType:
       enum:
@@ -16455,12 +16507,6 @@ components:
       type: string
     DeploymentEnvironmentsListResponse:
       properties:
-        data:
-          deprecated: true
-          description: 'Deprecated: use `items` instead. Kept for backward compatibility.'
-          items:
-            $ref: '#/components/schemas/DeploymentEnvironment'
-          type: array
         items:
           items:
             $ref: '#/components/schemas/DeploymentEnvironment'
@@ -16469,15 +16515,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PageInfo'
             - type: 'null'
-        pagination:
-          deprecated: true
-          description: 'Deprecated: use `pageInfo` instead. Kept for backward compatibility.'
-          oneOf:
-            - $ref: '#/components/schemas/DeploymentsPagination'
-            - type: 'null'
       required:
         - items
-        - data
       type: object
     DeploymentLogLine:
       properties:
@@ -16761,21 +16800,6 @@ components:
       type: object
     DeploymentsListResponse:
       properties:
-        count:
-          deprecated: true
-          description: >-
-            Deprecated: total number of accessible deployments, ignoring pagination. Kept for
-            backward compatibility.
-          oneOf:
-            - minimum: 0
-              type: integer
-            - type: 'null'
-        data:
-          deprecated: true
-          description: 'Deprecated: use `items` instead. Kept for backward compatibility.'
-          items:
-            $ref: '#/components/schemas/Deployment'
-          type: array
         items:
           items:
             $ref: '#/components/schemas/Deployment'
@@ -16784,37 +16808,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PageInfo'
             - type: 'null'
-        pagination:
-          $ref: '#/components/schemas/DeploymentsPagination'
-          deprecated: true
-          description: 'Deprecated: use `pageInfo` instead. Kept for backward compatibility.'
-        totalCount:
-          deprecated: true
-          description: 'Deprecated: use `count`. Kept for backward compatibility.'
-          oneOf:
-            - minimum: 0
-              type: integer
-            - type: 'null'
       required:
         - items
-        - data
-        - pagination
-      type: object
-    DeploymentsPagination:
-      properties:
-        limit:
-          minimum: 0
-          type: integer
-        offset:
-          minimum: 0
-          type: integer
-        total:
-          minimum: 0
-          type: integer
-      required:
-        - total
-        - offset
-        - limit
       type: object
     DevBranchResponse:
       properties:
@@ -16944,14 +16939,17 @@ components:
       properties:
         body:
           type: string
+          description: Comment text, up to 10,000 characters, stored and returned verbatim.
         createdAt:
           oneOf:
             - format: date
               type: string
             - format: date-time
               type: string
+          description: When the comment was posted.
         dashboardId:
           type: string
+          description: The dashboard's `publicId`.
         editedAt:
           oneOf:
             - oneOf:
@@ -16960,10 +16958,15 @@ components:
                 - format: date-time
                   type: string
             - type: 'null'
+          description: When the author last edited the comment, or `null` if never.
         id:
           type: integer
+          description: ID of the comment. Pass it as `commentId`.
         isOwn:
           type: boolean
+          description: >-
+            Whether the calling embed user wrote the comment. Use it to decide which controls to
+            render.
         removedAt:
           oneOf:
             - oneOf:
@@ -16972,10 +16975,15 @@ components:
                 - format: date-time
                   type: string
             - type: 'null'
+          description: '`null` or absent: deleted comments aren''t returned.'
         userId:
           oneOf:
             - type: integer
             - type: 'null'
+          description: >-
+            ID of the author's embed user, not of a Cube user: the two are numbered independently.
+            Resolve it with the list of mentionable users. `null` once that embed user is deleted,
+            since the comment outlives them.
       required:
         - id
         - dashboardId
@@ -16989,6 +16997,7 @@ components:
           items:
             $ref: '#/components/schemas/EmbedDashboardComment'
           type: array
+          description: Replies to the root, oldest first.
         resolvedAt:
           oneOf:
             - oneOf:
@@ -16997,12 +17006,15 @@ components:
                 - format: date-time
                   type: string
             - type: 'null'
+          description: When the thread was resolved. `null` or absent while it is open, so test with `== null`.
         resolvedBy:
           oneOf:
             - type: integer
             - type: 'null'
+          description: ID of the embed user who resolved the thread. `null` or absent while it is open.
         root:
           $ref: '#/components/schemas/EmbedDashboardComment'
+          description: The thread's first comment.
       required:
         - root
         - replies
@@ -17074,6 +17086,7 @@ components:
             - type: 'null'
         id:
           type: integer
+          description: ID of the embed user, matching `userId` on a comment.
         username:
           type: string
       required:
@@ -17780,43 +17793,51 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+          description: >-
+            `true` creates a [Creator Mode](/embedding/iframe/creator-mode) session, in which the
+            user can build their own workbooks and dashboards. Creator Mode must be activated for
+            your account: reach out to the [Cube support team](/admin/account-billing/support).
         deploymentId:
           type: number
+          description: ID of the deployment the session grants access to.
         email:
           oneOf:
             - type: string
             - type: 'null'
+          description: Email of the embed user, saved when the user is created. Used only with `externalId`.
         embedTenantName:
           oneOf:
             - pattern: ^[a-z][a-z0-9-]{0,34}[a-z0-9]$
               type: string
             - type: 'null'
+          description: >-
+            Embed tenant the user belongs to. Omit it to use the default embed tenant, named after
+            your account.
         embedTenantProfile:
           oneOf:
             - $ref: '#/components/schemas/EmbedTenantProfile'
               type: object
             - type: 'null'
+          description: >-
+            A readable `displayName` for the embed tenant, shown in the admin UI. Omit it to keep
+            the saved one.
         embedTheme:
           oneOf:
             - $ref: '#/components/schemas/EmbedTheme'
               type: object
             - type: 'null'
+          description: >-
+            Colors of the AI chat. Cube keeps them for the user until the next Generate Session call
+            for that user. A call without `embedTheme` resets them to the defaults. See [Set AI chat
+            colors for a user](/embedding/iframe/customization#app-customization).
         externalId:
           oneOf:
             - type: string
             - type: 'null'
-        groupDefinitions:
-          deprecated: true
           description: >-
-            Deprecated and ignored. Global groups can no longer be created through this endpoint —
-            define them beforehand via the Cube UI or admin API. Still accepted for backward
-            compatibility (no error), but it has no effect. To create per-embed-tenant groups, use
-            `tenantGroupDefinitions`.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/GroupDefinition'
-              type: array
-            - type: 'null'
+            Stable ID of the user in your application. The first session for an `externalId` creates
+            an embed user, and later sessions update it. Pass either `externalId` or `internalId`.
+            Must be lowercase, with no leading or trailing spaces.
         groups:
           description: >-
             Global user groups — defined once at the tenant level and shared across every embed
@@ -17837,25 +17858,27 @@ components:
           oneOf:
             - type: string
             - type: 'null'
-        isEphemeral:
-          oneOf:
-            - type: boolean
-            - type: 'null'
+          description: >-
+            Username of an existing Cube user, to embed content with that user's own permissions.
+            Pass either `externalId` or `internalId`.
         publicDashboardId:
           oneOf:
             - type: string
             - type: 'null'
-        roles:
-          oneOf:
-            - items:
-                type: string
-              type: array
-            - type: 'null'
+          description: >-
+            `publicId` of a dashboard, the one its [embed URL](/embedding/iframe/dashboards)
+            carries. The session grants the embed user read access to that dashboard only. Omit it
+            to grant read access to every dashboard. Grants add up and are never taken back: once
+            any session for an `externalId` omits it, that embed user can read every dashboard. Used
+            only with `externalId`.
         securityContext:
           oneOf:
             - type: object
               additionalProperties: true
             - type: 'null'
+          description: >-
+            Security context for the user's Cube queries. It's saved on the user: an object replaces
+            the saved one, `{}` clears it, and omitting the field keeps it.
         settings:
           description: >-
             Per-session overrides for embed behavior, stored in the signed embed token. Each
@@ -17868,10 +17891,9 @@ components:
         tenantGroupDefinitions:
           description: >-
             Idempotently create or update the per-embed-tenant groups referenced by `tenantGroups`,
-            before they are assigned. Requires `creatorMode: true` and `embedTenantName`. Use this
-            to declare a tenant’s groups in the same call that assigns them, so you do not need a
-            separate admin request. Applies only to per-embed-tenant groups; global groups must be
-            defined beforehand.
+            before they are assigned. Requires `creatorMode: true`. Use this to declare a tenant’s
+            groups in the same call that assigns them, so you do not need a separate admin request.
+            Applies only to per-embed-tenant groups; global groups must be defined beforehand.
           oneOf:
             - items:
                 $ref: '#/components/schemas/GroupDefinition'
@@ -17883,9 +17905,9 @@ components:
             `embedTenantName` — to assign this embed user to. Use `tenantGroups` for **content
             sharing and organization within one embed tenant**: for example, so a creator can share
             a workbook, dashboard, or folder with a group of that tenant’s users. These are the only
-            groups shown in the embed tenant’s Creator Mode UI. Requires `creatorMode: true` and
-            `embedTenantName`. Define the groups beforehand — or in the same request — via
-            `tenantGroupDefinitions`. In the Cube security context they appear namespaced as
+            groups shown in the embed tenant’s Creator Mode UI. Requires `creatorMode: true`. Define
+            the groups beforehand — or in the same request — via `tenantGroupDefinitions`. In the
+            Cube security context they appear namespaced as
             `system:tenant:{embedTenantName}:group:{groupName}`, so a tenant group can never collide
             with — or be mistaken for — a global `groups` entry of the same name. For
             organization-wide data-model access policies, use `groups`.
@@ -17894,23 +17916,23 @@ components:
                 type: string
               type: array
             - type: 'null'
-        userAttributeDefinitions:
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/UserAttributeDefinition'
-              type: array
-            - type: 'null'
         userAttributes:
           oneOf:
             - items:
                 $ref: '#/components/schemas/UserAttributeInput'
               type: array
             - type: 'null'
+          description: >-
+            Attribute values for row-level security. See [User
+            attributes](/reference/embed-apis/generate-session#user-attributes).
         userProfile:
           oneOf:
             - $ref: '#/components/schemas/EmbedUserProfile'
               type: object
             - type: 'null'
+          description: >-
+            Display name and picture of the embed user. See [User
+            profile](/reference/embed-apis/generate-session#user-profile).
       required:
         - deploymentId
       type: object
@@ -17918,6 +17940,9 @@ components:
       properties:
         sessionId:
           type: string
+          description: >-
+            Single-use session ID, valid for 5 minutes. Pass it to the embed, or exchange it for an
+            embed token.
       required:
         - sessionId
       type: object
@@ -18472,6 +18497,8 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+        subjectType:
+          $ref: '#/components/schemas/OidcTokenConfigSubjectType'
         targetEnvVar:
           oneOf:
             - type: string
@@ -18488,9 +18515,15 @@ components:
         - audience
         - name
         - isEnabled
+        - subjectType
         - createdAt
         - updatedAt
       type: object
+    OidcTokenConfigSubjectType:
+      enum:
+        - deployment
+        - user
+      type: string
     OssieConversionCounts:
       properties:
         cubes:
@@ -21239,12 +21272,17 @@ components:
           oneOf:
             - type: integer
             - type: 'null'
+          description: >-
+            ID of the branch, as `GET /build/api/v1/deployments/{deploymentId}/branches` returns it.
+            Pass `branchName` or `branchId`.
         branchName:
           oneOf:
             - type: string
             - type: 'null'
+          description: Name of the branch. Pass `branchName` or `branchId`.
         enabled:
           type: boolean
+          description: '`true` enables the branch''s staging environment, `false` disables it.'
       required:
         - enabled
       type: object
@@ -21259,6 +21297,7 @@ components:
       properties:
         resolved:
           type: boolean
+          description: '`true` resolves the thread, `false` re-opens it.'
       required:
         - resolved
       type: object
@@ -22307,6 +22346,9 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+          description: >-
+            A version that `GET /api/v1/deployments/{deploymentId}/versions` lists, as `1.7.20`,
+            `v1.7.20` or `cubejs/cube:v1.7.20`.
         releaseChannelVersionHold:
           oneOf:
             - type: boolean
@@ -22437,7 +22479,8 @@ components:
             - type: 'null'
         subFormat:
           oneOf:
-            - pattern: ^(?:[A-Za-z0-9:_-]|\{(?:deployment_id|component|region)\})+$
+            - pattern: >-
+                ^(?:[A-Za-z0-9:_.@+-]|\{(?:deployment_id|component|region|user_email|username|user_id)\})+$
               type: string
               maxLength: 200
             - type: 'null'
@@ -22872,36 +22915,6 @@ components:
         - type
       type: object
     UserAttributeCreateInputType:
-      enum:
-        - string
-        - number
-        - boolean
-        - string_array
-        - number_array
-      type: string
-    UserAttributeDefinition:
-      properties:
-        defaultValue:
-          oneOf:
-            - type: string
-            - type: 'null'
-        description:
-          oneOf:
-            - type: string
-            - type: 'null'
-        displayName:
-          oneOf:
-            - type: string
-            - type: 'null'
-        name:
-          type: string
-        type:
-          $ref: '#/components/schemas/UserAttributeDefinitionType'
-      required:
-        - name
-        - type
-      type: object
-    UserAttributeDefinitionType:
       enum:
         - string
         - number

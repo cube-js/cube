@@ -49,9 +49,11 @@ environment instead.
 All users share pre-aggregations, whoever built them. The refresh worker
 builds them as the service account. [Shared deployments][ref-deployment-types]
 and [staging and development environments][ref-environments] have no scheduled
-refresh, so there a user's query builds a missing pre-aggregation with that
-user's token. Either way, a query that a pre-aggregation answers returns the
-data its builder could see, whoever runs it.
+refresh, so there a user's query builds a missing or stale pre-aggregation
+with that user's token. All environments of a deployment share pre-aggregation
+tables, so the production environment can serve a table that a user's query
+built in another environment. Either way, a query that a pre-aggregation
+answers returns the data its builder could see, whoever runs it.
 
 Anyone who can sign tokens with the deployment's API secret can set
 `cubeCloud.username` and query as that user, with that user's OAuth token.
@@ -557,7 +559,7 @@ accounts**.
 [ref-config]: /reference/configuration/config
 [ref-driver-factory]: /reference/configuration/config#driver_factory
 [ref-context-to-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
-[ref-oidc-per-user]: /admin/deployment/oidc#per-user-tokens
+[ref-oidc-per-user]: /admin/deployment/oidc/per-user-tokens#query-as-the-user
 [ref-databricks-jdbc]: /admin/connect-to-data/data-sources/databricks-jdbc
 [ref-snowflake]: /admin/connect-to-data/data-sources/snowflake
 [ref-data-sources]: /admin/connect-to-data/data-sources

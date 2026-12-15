@@ -4,33 +4,44 @@ sidebarTitle: GCP
 description: Let Cube access BigQuery, GCS buckets and Vertex AI in your GCP project with Workload Identity Federation instead of service account keys.
 ---
 
-Workload Identity Federation lets Cube access your GCP project with
-short-lived tokens from Cube's OIDC issuer, so you don't create, upload or
-rotate service account keys. Use it to connect BigQuery, a GCS export bucket,
-a Cube Store pre-aggregation bucket (CSPS) and Vertex AI models for Bring
-Your Own Model.
-
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
+Workload Identity Federation lets Cube access your GCP project with
+short-lived tokens from Cube's OIDC issuer, so you don't create, upload or
+rotate service account keys. Use it to connect BigQuery, a GCS export bucket,
+a Cube Store pre-aggregation bucket (CSPS) and Vertex AI models for Bring
+Your Own Model.
+
 ## Prerequisites
 
-- OIDC is enabled for your tenant. See the [OIDC overview][ref-oidc-overview].
+- OIDC is on for your account (see
+  [Enabling OIDC for your account][ref-oidc-enable]). You create the `GCP`
+  token config in [Step 2](#step-2-create-the-gcp-token-config).
 - Permissions in your GCP project to create Workload Identity Pools,
   providers, service accounts and IAM bindings.
 - The IAM, Security Token Service and Service Account Credentials APIs are
   enabled in the project, and so is the API of each target, such as
   BigQuery or Vertex AI.
-- Your tenant name: the leftmost label of your tenant's console URL, such as
-  `acme` in `https://acme.cubecloud.dev`.
+- Your issuer URL. In **Admin → OIDC**, expand **Issuer and federation
+  setup** to see it under **Issuer URL**. It's usually
+  `https://<tenant-name>.cubecloud.dev`, and this page writes it that way. If
+  yours differs, use it wherever this page has
+  `https://<tenant-name>.cubecloud.dev`.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c46804ba-5013-4128-9e22-0aa32a629ab3/-/format/auto/-/quality/smart/oidc-issuer-url-light.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bb477718-9736-4ab8-83bc-58c66c90a313/-/format/auto/-/quality/smart/oidc-issuer-url-dark.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
+</Frame>
 
 The commands on this page use placeholders. Replace each one with your value
 before you run a command:
 
-- `<tenant-name>`: your tenant name.
+- `<tenant-name>`: the name in your issuer URL, such as `acme` in
+  `https://acme.cubecloud.dev`.
 - `<project-number>`: the number of the project that holds the Workload
   Identity Pool. It's in the provider name that
   [Step 1](#step-1-create-a-workload-identity-pool-and-provider) prints.
@@ -76,8 +87,8 @@ them to attributes in Step 1 and grant access by attribute in Step 3:
 
 ## Step 1: Create a Workload Identity Pool and provider
 
-Create one pool and one OIDC provider that trusts your tenant's issuer.
-Create them once for your tenant, in any project: members of the pool can get
+Create one pool and one OIDC provider that trusts your Cube issuer.
+Create them once for your account, in any project: members of the pool can get
 access to resources in other projects too.
 
 ```bash
@@ -94,7 +105,7 @@ gcloud iam workload-identity-pools providers create-oidc cube \
 
 | Option                | What it does                                                                                                 |
 | --------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `--issuer-uri`        | Your tenant URL. GCP reads Cube's signing keys from its `/.well-known/openid-configuration`.                 |
+| `--issuer-uri`        | Your issuer URL. GCP reads Cube's signing keys from its `/.well-known/openid-configuration`.                 |
 | `--attribute-mapping` | Copies the token's `sub` into `google.subject`, which audit logs show, and its claims into the `component` and `deployment_id` attributes that IAM bindings use. |
 
 The provider accepts tokens whose audience is its own resource name, so
@@ -117,15 +128,28 @@ The full audience is this name with `//iam.googleapis.com/` in front:
 
 ## Step 2: Create the GCP token config
 
+<Warning>
+
+An enabled `GCP` config sets `GOOGLE_APPLICATION_CREDENTIALS` in every
+deployment and replaces a value that a deployment sets itself. Before you
+create it, move each deployment that points that variable to a service
+account file to `CUBEJS_DB_BQ_KEY_FILE` or `CUBEJS_DB_BQ_CREDENTIALS`. Once
+the config exists, switch each such deployment to OIDC as [BigQuery](#bigquery) shows.
+
+</Warning>
+
 In **Admin → OIDC**, create a `GCP` token config, or edit the existing one,
 and paste the full audience from Step 1 into **WIF provider audience**. Cube puts it into the `aud` claim
 of every GCP token, and the provider rejects a token with any other
 audience.
 
-{/* TODO: screenshot — Edit OIDC token config dialog for GCP with the WIF provider audience field */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2977a050-0d6d-4e4f-a9e5-daa8e9da704e/-/format/auto/-/quality/smart/oidc-gcp-token-config-light.png" alt="Create OIDC token config dialog with the GCP audience type, the locked Name gcp and the WIF provider audience field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/778e0506-607f-4b6b-a7a6-77a3be4b2a5e/-/format/auto/-/quality/smart/oidc-gcp-token-config-dark.png" alt="Create OIDC token config dialog with the GCP audience type, the locked Name gcp and the WIF provider audience field" />
+</Frame>
 
 The bindings on this page use the `cube:component` and `cube:deployment_id`
-claims, so you can leave **Subject claim format** empty.
+claims, so you can keep the default **Subject claim format**.
 
 ## Step 3: Choose who gets access
 
@@ -134,7 +158,7 @@ in Step 1. Pick the one that matches who should get access:
 
 | Who gets access                          | Member                                                                                                                       |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Every deployment in the tenant           | `principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/attribute.component/cube_api`    |
+| Every deployment in the account          | `principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/attribute.component/cube_api`    |
 | One deployment                           | `principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/attribute.deployment_id/<deployment-id>` |
 | Cube Store of every deployment           | `principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/attribute.component/cube_store`  |
 | The agent                                | `principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/attribute.component/ai_engineer` |
@@ -169,7 +193,7 @@ account it impersonates. To skip the service account, use
   <Step title="Let Cube impersonate it">
     Grant a member from [Step 3](#step-3-choose-who-gets-access) the right
     to impersonate the service account. This example lets every deployment in
-    the tenant impersonate it:
+    the account impersonate it:
 
     ```bash
     gcloud iam service-accounts add-iam-policy-binding \
@@ -205,14 +229,8 @@ account it impersonates. To skip the service account, use
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or the deployment's data source settings,
-    select **Google BigQuery**:
-
-    <Frame>
-      <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-light.png" alt="Google BigQuery connection form with the authentication options, the key file upload and paste fields, Project ID and Location" />
-      <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-dark.png" alt="Google BigQuery connection form with the authentication options, the key file upload and paste fields, Project ID and Location" />
-    </Frame>
-
-    Select **OIDC workload identity federation**, then fill in:
+    select **Google BigQuery**, then **OIDC workload identity federation**,
+    and fill in:
 
     - **WIF pool audience:** the full audience from
       [Step 1](#step-1-create-a-workload-identity-pool-and-provider).
@@ -220,12 +238,17 @@ account it impersonates. To skip the service account, use
       `cube-deployment@<project-id>.iam.gserviceaccount.com`. Leave it empty
       for [direct federation](#direct-federation).
 
-    {/* TODO: screenshot — Google BigQuery connection form with OIDC workload identity federation selected, showing the WIF pool audience and Service account email fields */}
+    <Frame>
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/26c228c4-3340-453d-9178-6ba259da4c7d/-/format/auto/-/quality/smart/oidc-bigquery-connection-light.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Test & create button" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8bcea615-ec45-44f3-a2c0-c27822d50f60/-/format/auto/-/quality/smart/oidc-bigquery-connection-dark.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Test & create button" />
+    </Frame>
 
     The two fields set the `GCP_POOL_AUDIENCE` and
-    `GCP_SERVICE_ACCOUNT_EMAIL` environment variables. Click
-    **Test connection** to check that Cube can authenticate and list the
-    project's datasets. See
+    `GCP_SERVICE_ACCOUNT_EMAIL` environment variables. Click **Test & create**
+    to save the form. Cube first checks that it can authenticate and list the
+    project's datasets, and saves nothing if that fails. When you edit a data
+    source, the button is **Test & save**, and in the deployment wizard it's
+    **Apply**. See
     [Google BigQuery][ref-bigquery] for the other connection fields.
   </Step>
 </Steps>
@@ -316,11 +339,18 @@ bq update --source dataset.json <project-id>:<dataset>
 
 ## Cube Store CSPS bucket
 
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing) with the
+[Single-tenant infrastructure][ref-single-tenant] add-on.
+
+</Note>
+
 With customer-supplied pre-aggregation storage (CSPS), Cube Store keeps
 pre-aggregations in your own GCS bucket. Cube Store requests its own tokens,
 with `cube:component` set to `cube_store`.
 
-To share one bucket across the tenant with Cube Store only, bind the Cube
+To share one bucket across the account with Cube Store only, bind the Cube
 Store member from [Step 3](#step-3-choose-who-gets-access). To give one
 deployment a bucket that no other deployment can reach, bind the
 one-deployment member instead. That member also matches the deployment
@@ -394,7 +424,7 @@ itself, so the rest of that deployment can reach the bucket too.
 With [Bring Your Own Model][ref-byom], the agent calls Vertex AI in your own
 GCP project. With OIDC, you don't upload a service account key, which helps
 when your organization policy blocks service account keys. The agent
-requests tokens for the whole tenant, with `cube:component` set to
+requests tokens for the whole account, with `cube:component` set to
 `ai_engineer`.
 
 <Steps>
@@ -459,19 +489,26 @@ requests tokens for the whole tenant, with `cube:component` set to
 
 ## Troubleshooting
 
-To check a setup, click **Test connection** in the deployment wizard or the
-data source settings for BigQuery, or in **Pre-aggregation storage** for a
-CSPS bucket. Cube issues a real token, exchanges it with GCP, impersonates
-the service account if one is set, and shows GCP's error if a step fails.
+To check a BigQuery setup, save its connection form: Cube tests the
+connection before it saves. For a CSPS bucket, click **Test connection** in
+**Pre-aggregation storage**. Cube issues a real token, exchanges it with
+GCP, impersonates the service account if one is set, and shows GCP's error if
+a step fails.
+
+Vertex AI models and the GCS export bucket have no such check. A wrong
+audience or a missing binding on a model makes the chat fail with an error the
+first time the agent calls the model. A service account that can't read or
+write the export bucket, or sign URLs for it, fails the first pre-aggregation
+build that unloads to it.
 
 | Error                                                        | Cause and fix                                                                                                                              |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `invalid_grant: The audience in ID Token ... does not match the expected audience` | **WIF provider audience** on the token config isn't the provider's full audience. Copy it again from [Step 1](#step-1-create-a-workload-identity-pool-and-provider). |
 | An invalid audience                                          | **WIF pool audience** on the data source or **Workload Identity Pool Audience** on the model isn't the provider's full audience: it lacks the `//iam.googleapis.com/` prefix, or its project number, pool ID or provider ID is wrong. Copy it again from [Step 1](#step-1-create-a-workload-identity-pool-and-provider). |
-| An issuer that doesn't match                                 | The provider's `--issuer-uri` isn't your tenant URL. Update the provider with the command below.                                          |
+| An issuer that doesn't match                                 | The provider's `--issuer-uri` isn't your issuer URL. Update the provider with the command below.                                          |
 | `Permission iam.serviceAccounts.getAccessToken denied`       | The `roles/iam.workloadIdentityUser` binding on the service account is missing, or its member doesn't match the component or deployment. |
 
-To set the provider's issuer to your tenant URL:
+To update the provider's issuer:
 
 ```bash
 gcloud iam workload-identity-pools providers update-oidc cube \
@@ -485,7 +522,8 @@ audit logs for the Security Token Service and IAM Service Account Credentials
 APIs. Cloud Audit Logs then record each token exchange and impersonation,
 with the token's `sub`.
 
-[ref-oidc-overview]: /admin/deployment/oidc
+[ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-byom]: /admin/ai/bring-your-own-model
+[ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket

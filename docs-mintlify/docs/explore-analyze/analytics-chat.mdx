@@ -69,7 +69,7 @@ You can also ask the agent to:
   in the [chat sidebar](#chat-sidebar).
 - **Find or delete a dashboard's schedules:** with the Explorer role or higher,
   list a published dashboard's [refreshes, dashboard deliveries, and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat).
-  With **Edit** or **Manage** permission on its workbook, you can also delete
+  With **Can edit** or **Full access** on its workbook, you can also delete
   one. To schedule something new, create an
   [automation](/docs/explore-analyze/automations/create).
 - **Refresh a dashboard now:** depending on its configuration, the agent can
@@ -269,11 +269,9 @@ use the key as part of another shortcut. The shortcut works while the Cube tab
 is active.
 
 The default key is Right Option (⌥) on macOS and Right Ctrl on Windows and
-Linux. To change it, go to **Preferences → Voice input → Dictation shortcut**.
-You can pick Right Command (⌘) on macOS or Right Alt on Windows and Linux, or
-turn the shortcut off. The choice is stored in your browser.
-
-{/* TODO: screenshot — Preferences with the Voice input section and the Dictation shortcut picker open */}
+Linux. To pick another key or turn the shortcut off, use
+[**Dictation shortcut**](/docs/preferences#voice-input) on the **Preferences**
+page.
 
 ### Recording limit
 
@@ -297,8 +295,8 @@ can't click it. Allow microphone access in your browser settings.
 
 ### Availability
 
-Voice input is not available in the [Google Sheets](/docs/integrations/google-sheets)
-add-on and the [Microsoft Excel](/docs/integrations/microsoft-excel) add-in.
+Voice input is not available in [Cube for Sheets](/docs/integrations/google-sheets)
+and [Cube for Excel](/docs/integrations/microsoft-excel).
 In an [embedded chat](/embedding/iframe/analytics-chat#voice-input), an
 [embedded dashboard](/embedding/iframe/dashboards#iframe-permissions), or a
 [Creator Mode](/embedding/iframe/creator-mode#ai) embed, the host page has to
@@ -343,8 +341,7 @@ close the chat sidebar, click **Hide sidebar**.
 **Recent chats** in the main sidebar on the left lists your chats, the most recent first. A
 spinner next to a chat means the agent is still answering in it, and a branch
 icon means the chat has data model changes. Recent chats doesn't list chats
-from a workbook's chat panel, the Google Sheets add-on, or the Microsoft Excel
-add-in.
+from a workbook's chat panel, Cube for Sheets, or Cube for Excel.
 
 {/* TODO: screenshot — Recent chats in the main sidebar with a running-chat spinner, a branch icon, and the ⋮ menu open on Rename */}
 
@@ -363,12 +360,10 @@ rename it.
 In the chat panel of a workbook, a dashboard, or the Semantic Model IDE, click
 **Chat history** in the panel header to reopen an earlier chat. In a workbook
 or a dashboard, it lists the chats started there and the chats not tied to a
-workbook. In the Semantic Model IDE, it lists all your chats in the deployment
-except those from the Google Sheets add-on and the Microsoft Excel add-in.
-Chats from the Google Sheets add-on or the Microsoft Excel add-in are under
-**Chat History** in the
-[Google Sheets](/docs/integrations/google-sheets#chat) or
-[Microsoft Excel](/docs/integrations/microsoft-excel#chat) pane.
+workbook. In the Semantic Model IDE, it lists all your chats in the deployment.
+Chats from Cube for Sheets or Cube for Excel aren't in either list. They're
+under **Chat History** in the [Cube for Sheets](/docs/integrations/google-sheets#chat)
+or [Cube for Excel](/docs/integrations/microsoft-excel#chat) pane.
 
 <Frame>
   <img
@@ -419,9 +414,9 @@ messages the next time they open it.
   allowFullScreen
 />
 
-Someone without access to the chat sees **Chat not available**, and can
-[request access](/docs/organize-content/sharing#requesting-access) from its
-link.
+Someone without access to the chat sees **Chat not available**. If your
+account has [access requests](/docs/organize-content/sharing#requesting-access)
+turned on, they can request access from there.
 
 ## Embedding
 

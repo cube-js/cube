@@ -14,6 +14,7 @@ import { generateAuthToken } from './utils';
 import {
   preAggregationsResultFactory,
   preAggregationPartitionsResultFactory,
+  preAggregationVersionEntriesResultFactory,
   compilerApi,
   RefreshSchedulerMock,
   DataSourceStorageMock,
@@ -123,6 +124,13 @@ describe('enforceSecurityChecks resolution', () => {
 
     expect(build({ devServer: true }).securityChecksEnforced).toBe(false);
     expect(build({ devServer: false }).securityChecksEnforced).toBe(true);
+  });
+
+  test('does not let devServer: true override an explicit CUBEJS_DEV_MODE=false', () => {
+    // Code that builds ApiGateway directly, without server-core resolving dev mode first
+    process.env.CUBEJS_DEV_MODE = 'false';
+
+    expect(build({ devServer: true }).securityChecksEnforced).toBe(true);
   });
 
   test('falls back to CUBEJS_DEV_MODE when devServer is not supplied', () => {
@@ -1815,6 +1823,37 @@ describe('API Gateway', () => {
         ]);
       } finally {
         partitionsSpy.mockRestore();
+      }
+    });
+    test('pre-aggregations/partitions passes each partition\'s tables, to report what its newest one is built for', async () => {
+      const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions')
+        .mockImplementation(async () => preAggregationPartitionsResultFactory().map(p => ({
+          ...p,
+          partitions: [{
+            tableName: 'dev_pre_aggregations.usage_usages20210430',
+            refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }],
+            timezone: 'UTC',
+          }],
+        })));
+      const statusesSpy = jest.spyOn(AdapterApiMock.prototype, 'getRefreshGroupPartitionStatuses');
+
+      try {
+        const { app, token } = await appPrepareFactory(['']);
+
+        await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ query: { preAggregations: [{ id: 'cube.preAggregationName' }], expand: ['partitions.refreshGroupSnapshots'] } })
+          .expect(200);
+
+        expect(statusesSpy).toHaveBeenCalledWith([expect.objectContaining({
+          partitionTableName: 'dev_pre_aggregations.usage_usages20210430',
+          structureVersion: 'osacmcoe',
+          versionEntries: preAggregationVersionEntriesResultFactory().versionEntriesByTableName['dev_pre_aggregations.usage_usages20210430'],
+        })]);
+      } finally {
+        partitionsSpy.mockRestore();
+        statusesSpy.mockRestore();
       }
     });
     test('pre-aggregations/partitions reads no refresh group snapshots unless they are expanded', async () => {

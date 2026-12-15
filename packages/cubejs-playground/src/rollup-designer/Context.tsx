@@ -22,7 +22,8 @@ type RollupDesignerContextValue = {
   setQuery: (query: Query | null) => void;
   transformedQuery: TransformedQuery | null;
   setTransformedQuery: (transformedQuery: TransformedQuery | null) => void;
-  defaultSchemaFormat: SchemaFormat
+  // When not set, the Rollup Designer picks the format of the cube's file
+  defaultSchemaFormat?: SchemaFormat
 };
 
 export const Context = createContext<RollupDesignerContextValue>(
@@ -103,7 +104,7 @@ export function RollupDesignerContext({
         setTransformedQuery,
         memberTypeCubeMap,
         error,
-        defaultSchemaFormat: props.defaultSchemaFormat || SchemaFormat.js
+        defaultSchemaFormat: props.defaultSchemaFormat
       }}
     >
       {children}

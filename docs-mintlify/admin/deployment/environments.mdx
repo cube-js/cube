@@ -42,7 +42,7 @@ Cube version they run:
 | Available | Always, unless the deployment is [suspended][ref-suspend] | While someone has the branch selected, or always if you [enable it](#keep-a-staging-environment-available) | While its user is in development mode |
 | Runs on | The [deployment type][ref-deployment-types]: Shared, Dedicated or Multi-cluster | One Cube instance on shared compute | One Cube instance on shared compute |
 | Costs | The deployment type's [rate][ref-pricing-tiers] | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests |
-| Cube version | The version set for the deployment, which you can pin | The newest version in the deployment's update channel | The newest version in the deployment's update channel |
+| Cube version | The version set for the deployment, which you can pin unless its [version controls are disabled][ref-managed-versions] | The newest version in the deployment's update channel | The newest version in the deployment's update channel |
 | Scheduled refresh of pre-aggregations | On Dedicated and Multi-cluster deployments | No | No |
 | [Rollup-only mode][ref-rollup-only] | Follows the deployment's setting | Follows the deployment's setting | Off, so a query that no pre-aggregation matches still reaches the data source |
 
@@ -54,11 +54,16 @@ with **Deploy with Git**, or the project last uploaded with `cube deploy` with
 [**Settings → Build & deploy**][ref-continuous-deployment]. Your apps, BI tools
 and embedded content query it unless you point them at a branch.
 
-A Shared deployment [auto-suspends][ref-suspend] after 30 minutes without
-activity. A Dedicated one auto-suspends only if you turn on auto-suspension,
-after the threshold you set. Either resumes on the next request. You can also
-suspend a deployment yourself under **Settings → General**. To pin the Cube
-version, see [update channels][ref-update-channels].
+A Shared deployment [auto-suspends][ref-suspend] after 10 or 30 minutes
+without activity, depending on the account. On some accounts, it doesn't
+suspend. A Dedicated one auto-suspends only if you turn on
+auto-suspension, after the threshold you set. Either resumes on the next
+request. You can also [suspend][ref-suspend-deployment] a deployment yourself
+under **Settings → General**: a Shared one that has the **Suspend deployment**
+row, or a Dedicated one with auto-suspension on. To pin
+the Cube version, see [update channels][ref-update-channels]. On some accounts,
+Cube keeps a Shared deployment on the newest version, and you can't pin it (see
+[Shared][ref-deployment-types-shared]).
 
 ## Staging environments
 
@@ -214,7 +219,8 @@ cube environments list DEPLOYMENT_ID --type staging --json
 ```
 
 Without `--json`, the CLI prints only each environment's ID, type, branch and
-user. Omit `--type` to list all environments. See the [CLI reference][ref-cli].
+user. Omit `--type` to list all environments. See
+[`environments list`][ref-cli-environments-list] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -234,9 +240,9 @@ See [Get deployment environments][ref-api-environments] in the API reference.
 
 To query an environment, e.g., a branch from CI, create a short-lived token for
 it with the environment's `id` from the [list](#find-an-environments-endpoints).
-The token lasts up to 3,600 seconds. If you're an admin or a [custom
-role][ref-custom-roles] lets you edit the deployment, the token carries the
-security context you pass. Otherwise, it's issued without one:
+The token lasts up to 3,600 seconds. If you're an admin or a developer, or
+a [custom role][ref-custom-roles] lets you edit the deployment, the token
+carries the security context you pass. Otherwise, it's issued without one:
 
 <Tabs>
 <Tab title="CLI">
@@ -249,7 +255,8 @@ cube environments tokens DEPLOYMENT_ID ENVIRONMENT_ID
 
 The first command prints the token. The second lists the tokens you created.
 Pass the token in the `Authorization` header of requests to the environment's
-REST (JSON) API endpoint from the list. See the [CLI reference][ref-cli].
+REST (JSON) API endpoint from the list. See
+[`environments create-token`][ref-cli-create-token] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -293,7 +300,10 @@ upgrade offer on their tabs instead.
   credentials, see [Troubleshooting](#the-sql-api-tab-shows-no-credentials).
   See the [SQL API][ref-sql-api].
 
-  {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6003ce07-3045-4791-b797-efeb4eac1c4d/-/format/auto/-/quality/smart/sql-api-credentials-light.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3beb006d-b9c8-4497-a5a3-8f72c48a6d4a/-/format/auto/-/quality/smart/sql-api-credentials-dark.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+  </Frame>
 - **DAX API**: the **XMLA endpoint** that Power BI connects to, with a
   **Username** and **Password**. If **Token-based authentication in DAX API and
   MDX API** is set to **Expire tokens after 24 hours** or **Expire tokens after 7
@@ -311,7 +321,7 @@ upgrade offer on their tabs instead.
   the MDX API is activated for your account. See the [MDX API][ref-mdx-api].
 - **Chat API**: the deployment's Chat API **Endpoint**, and a `curl` command
   that sends it a question. It works only with **Use Cube authentication for Chat
-  and embedding APIs** turned on under **Settings → Configuration**, so turn it
+  and embedding APIs** turned on in [configuration flags][ref-config-flags], so turn it
   on first. Call it with a Cube token that has the `chat` scope, not the token
   from the **REST API** tab. See [Cube token authentication][ref-chat-api-auth].
 
@@ -329,33 +339,37 @@ time. For a development environment, enter development mode on the branch again.
 ### The DAX API or MDX API tab shows no endpoint
 
 **Enable DAX API and MDX API** or **Enable SQL API** is off. The DAX API and MDX
-API connect through the SQL API, so turn on both under **Settings →
-Configuration**.
+API connect through the SQL API, so turn on both in [configuration
+flags][ref-config-flags].
 
 ### The SQL API tab shows no credentials
 
 **Enable SQL API** is off, or the deployment has no SQL API credentials. Turn
-on **Enable SQL API** under **Settings → Configuration**. If the tab still shows
+on **Enable SQL API** in [configuration flags][ref-config-flags]. If the tab still shows
 no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [`CUBEJS_SQL_PASSWORD`][ref-sql-password] [environment variables][ref-env-vars].
-
 
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-scheduled-refresh]: /docs/data-modeling/dev-mode#scheduled-refresh
 [ref-env-vars]: /admin/deployment#environment-variables
 [ref-update-channels]: /admin/deployment#update-channels
+[ref-managed-versions]: /admin/deployment#versions-that-cube-manages
 [ref-status]: /admin/deployment#deployment-status
+[ref-config-flags]: /admin/deployment#configuration-flags
 [ref-suspend]: /admin/deployment/auto-suspension
+[ref-suspend-deployment]: /admin/deployment#suspend-or-resume-a-deployment
 [ref-deployment-types]: /admin/deployment/deployment-types
+[ref-deployment-types-shared]: /admin/deployment/deployment-types#shared
 [ref-continuous-deployment]: /admin/deployment/continuous-deployment
 [ref-pricing-tiers]: /admin/account-billing/pricing#deployment-tiers
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-preagg-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-preaggs-page]: /admin/monitoring/pre-aggregations#rebuild-partitions
-[ref-cli]: /reference/cli
+[ref-cli-environments-list]: /reference/cli/deployments#environments-list
+[ref-cli-create-token]: /reference/cli/deployments#environments-create-token
 [ref-api-keys]: /admin/account-billing/api-keys
-[ref-cli-enable-branch]: /reference/cli#keeping-a-branch-queryable-with-enable-branch
+[ref-cli-enable-branch]: /reference/cli/data-model#keeping-a-branch-queryable-with-enable-branch
 [ref-api-staging]: /api-reference/data-model/enable-or-disable-a-branchs-staging-environment
 [ref-api-environments]: /api-reference/environments/get-deployment-environments
 [ref-api-create-token]: /api-reference/environments/create-deployment-environment-token
