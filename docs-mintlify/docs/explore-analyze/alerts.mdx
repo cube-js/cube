@@ -80,8 +80,10 @@ schedule's [control values][ref-control-values] and
 other control, so it reads the data the notification's screenshot shows. As on
 the dashboard, a cross-filter doesn't filter the chart it comes from. For
 example, if the Status filter defaults to completed orders and the schedule
-clears it, the alert reads orders of every status. After you republish the
-dashboard or change a default, the next check uses the new version.
+clears it, the alert reads orders of every status, unless the filter is
+[required][ref-required-filters], which puts it back on completed orders.
+After you republish the dashboard or change a default, the next check uses the
+new version.
 
 **The last complete period.** On a chart with a time dimension, the alert
 skips the period still in progress, and any later periods the data holds. A
@@ -329,6 +331,7 @@ for who can ask.
 [ref-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-added-controls]: /docs/explore-analyze/dashboard-deliveries#added-controls
 [ref-schedule-cross-filters]: /docs/explore-analyze/dashboard-deliveries#cross-filters
+[ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
 [ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-time-granularity]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
 [ref-trash]: /docs/organize-content/trash
