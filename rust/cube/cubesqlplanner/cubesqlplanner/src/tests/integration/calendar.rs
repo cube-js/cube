@@ -586,6 +586,53 @@ async fn test_trailing_window_alone_by_retail_month() {
     }
 }
 
+/// A `sql` granularity on a cube that is not a calendar keeps a generated
+/// series: read off the fact table, it would lose every week without facts.
+/// Only the absence of gaps is asserted: where the generated weeks start is not
+/// what this test is about.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_trailing_window_by_sql_granularity_of_plain_cube() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders.count_trailing_two_weeks
+        time_dimensions:
+          - dimension: calendar_orders.created_at
+            granularity: week
+            dateRange:
+              - "2024-03-04"
+              - "2024-04-14"
+        order:
+          - id: calendar_orders.created_at
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        let weeks = result
+            .lines()
+            .skip(2)
+            .map(|line| {
+                let date = line.split('|').next().unwrap().trim();
+                chrono::NaiveDate::parse_from_str(&date[..10], "%Y-%m-%d").unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            weeks.len() >= 6,
+            "expected every week of the range:\n{}",
+            result
+        );
+        assert!(
+            weeks
+                .windows(2)
+                .all(|pair| pair[1] - pair[0] == chrono::Duration::days(7)),
+            "expected consecutive weeks:\n{}",
+            result
+        );
+    }
+}
+
 // --- Calendar granularities through a view ---
 
 /// Cubes the granularity `sql` of `member` (a `cube.dimension.granularity`

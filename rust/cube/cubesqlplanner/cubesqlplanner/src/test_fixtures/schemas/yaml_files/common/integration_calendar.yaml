@@ -190,6 +190,11 @@ cubes:
         sql: created_at
         type: time
 
+        # Overridden like a calendar's, on a cube that is not one.
+        granularities:
+          - name: week
+            sql: "date_trunc('week', {CUBE}.created_at)"
+
     measures:
       - name: count
         type: count
