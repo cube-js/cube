@@ -67,18 +67,11 @@ For more details on available parameters, check out the [access policies referen
 
 ## Policy evaluation
 
-When processing a request, Cube will evaluate the access policies and combine them
-with relevant custom security rules, e.g., [`public` parameters][ref-mls-public] for member-level security
-and `query_rewrite` filters for row-level security.
-
 ### The permission space
 
 Think of access control as a **two-dimensional permission space** —
 a grid of **members** (the columns a user may query: dimensions and measures)
-and **rows** (the records a user may see):
-
-- one axis is **members** — _what_ a user can look at;
-- the other axis is **rows** — _which_ records they can look at.
+and **rows** (the records a user may see).
 
 Each access policy grants visibility over a rectangular region of this space:
 its `member_level` chooses the members (the horizontal extent) and its
@@ -116,9 +109,10 @@ every region granted by every matching policy:
   [Conditional masking on measures](#conditional-masking-on-measures).
 - **Access is denied** when a queried member is granted by no matching policy:
   the query fails with a `You requested hidden member` error. When a cube the
-  query reads through a view, or joins through, has policies and none of them
-  matches, the query reads no rows of that cube: it returns no rows, or a zero
-  count when it has no dimensions. A query can also return no rows
+  query reads through a view, or only joins through, has policies and none of
+  them matches, the query reads no rows of that cube, as if a row filter hid all
+  of them. [Row-level access](#row-level-access) describes how that affects the
+  other cubes of the query. A query can also return no rows
   when its members' row filters don't overlap (see
   [Diagram and behavior](#diagram-and-behavior)).
 
@@ -206,19 +200,21 @@ filtered by the row-level security rules of both views.
 
 A row filter applies to the rows of its cube, or of every cube read through its
 view, wherever the query reads them. Rows of other cubes that join to no
-visible row drop out too, including rows that join to no row at all: with a row
-filter on `users`, `orders.count` by `users.name` counts only the orders of
-visible users, and orders with no user are left out. A measure whose cube fans
-out to the filtered cube is computed apart from it and keeps all its rows: with
-a row filter on `line_items`, querying `orders.total` and `line_items.count` by
-`users.name` returns every user with orders, with `line_items.count` empty where
-all of a user's line items are hidden.
+visible row drop out too, including rows that join to no row at all. For
+example, with a row filter on `users`, `orders.count` by `users.name` counts
+only the orders of visible users, and orders with no user are left out.
 
-A row filter can read other cubes: a view policy that filters on
-`users_country`, or a cube policy on a dimension whose `sql` references a
-joined cube. Each cube the filter applies to, unless the filter reads only that
-cube, is narrowed to the [primary keys][ref-ref-pk] of the rows the filter
-keeps, so each of those cubes needs a primary key.
+A measure of a cube that has a `one_to_many` join to the filtered cube keeps all
+its rows when the query reads no dimension of the filtered cube. For example,
+with a row filter on `line_items`, querying `orders.total` and
+`line_items.count` by `users.name` returns every user with orders, with
+`line_items.count` empty where all of a user's line items are hidden.
+
+A row filter can read other cubes: a view policy that filters on a member of
+another cube of the view, such as `users_country`, or a cube policy on a
+dimension whose `sql` references a joined cube. Cube narrows every other cube
+the filter applies to by its [primary key][ref-ref-pk], so each of those cubes
+needs one.
 
 ### Data masking
 
@@ -838,12 +834,11 @@ cube(`orders`, {
 
 - A query that reads a cube under a row filter that reads other cubes isn't
   served by pre-aggregations.
-- A query with a [subquery dimension][ref-subquery] isn't served by a
-  pre-aggregation that stores it when the subquery reads a cube under a row
-  filter.
+- A pre-aggregation that stores a [subquery dimension][ref-subquery] doesn't
+  serve queries with that dimension when the user has a row filter on a cube
+  the subquery reads.
 
 
-[ref-mls-public]: /docs/data-modeling/access-control/member-level-security#managing-member-level-access
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
