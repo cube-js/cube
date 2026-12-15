@@ -1,0 +1,158 @@
+# Base model of the symbols contract tests: one fact, two dimension cubes (one
+# reached through an aliased join), a view over the fact, and a view over that
+# view. Each member exists to give a contract table one distinct row.
+cubes:
+  - name: orders
+    sql_table: orders
+    joins:
+      - name: customers
+        sql: "{CUBE}.customer_id = {customers}.id"
+        relationship: many_to_one
+      - name: users
+        alias: manager
+        sql: "{CUBE}.manager_id = {manager}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: status
+        type: string
+        sql: status
+      - name: created_at
+        type: time
+        sql: created_at
+      # In-cube proxies: direct references to another member, no SQL of their own.
+      - name: status_proxy
+        type: string
+        sql: "{status}"
+      - name: status_proxy_proxy
+        type: string
+        sql: "{CUBE.status_proxy}"
+      - name: created_at_proxy
+        type: time
+        sql: "{created_at}"
+      # Cross-cube proxy: a direct reference into a joined cube.
+      - name: customer_name
+        type: string
+        sql: "{customers.name}"
+      # Calculated over members: not a reference, owns no column.
+      - name: status_label
+        type: string
+        sql: "{status} || '!'"
+      # Reads its own column through `{CUBE}`.
+      - name: status_upper
+        type: string
+        sql: "UPPER({CUBE}.status)"
+    measures:
+      - name: count
+        type: count
+      - name: total_amount
+        type: sum
+        sql: amount
+      - name: total_amount_proxy
+        type: number
+        sql: "{total_amount}"
+      - name: amount_per_order
+        type: number
+        sql: "{total_amount} / {count}"
+      # Reads its own column only through a filter.
+      - name: large_count
+        type: count
+        filters:
+          - sql: "{CUBE}.amount > 100"
+
+  - name: customers
+    sql_table: customers
+    sql_alias: cust
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: name
+        type: string
+        sql: name
+      # The JS snake-caser turns a leading capital into `_lowercase`.
+      - name: Region
+        type: string
+        sql: region
+    measures:
+      - name: count
+        type: count
+
+  - name: users
+    sql_table: users
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: name
+        type: string
+        sql: name
+      - name: name_upper
+        type: string
+        sql: "UPPER({CUBE}.name)"
+    measures:
+      - name: count
+        type: count
+
+views:
+  - name: orders_view
+    dimensions:
+      # Shared dimension: each include remaps it to its own dimension.
+      - name: who
+        shared: true
+      # Declared on the view itself: a direct reference to a view member.
+      - name: status_again
+        type: string
+        sql: "{status}"
+      # Declared on the view itself and calculated.
+      - name: status_shout
+        type: string
+        sql: "{status} || '!'"
+    measures:
+      - name: count_again
+        type: number
+        sql: "{count}"
+      - name: amount_per_count
+        type: number
+        sql: "{total_amount_proxy} / {count}"
+    cubes:
+      - join_path: orders
+        includes:
+          - status
+          - status_proxy
+          - created_at
+          - created_at_proxy
+          - count
+          - total_amount_proxy
+          - amount_per_order
+        dimension_remap:
+          who: orders.customers.name
+      - join_path: orders.customers
+        prefix: true
+        includes:
+          - name
+          - Region
+        dimension_remap:
+          who: orders.customers.name
+      - join_path: orders.manager
+        prefix: true
+        includes:
+          - name
+          - name_upper
+        dimension_remap:
+          who: orders.manager.name
+
+  - name: orders_view_view
+    cubes:
+      - join_path: orders_view
+        includes:
+          - status
+          - status_again
+          - created_at
+          - count
+          - customers_name
