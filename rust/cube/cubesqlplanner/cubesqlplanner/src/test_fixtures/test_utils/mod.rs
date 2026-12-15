@@ -1,3 +1,4 @@
+pub(crate) mod sql_dump;
 mod test_context;
 
 #[cfg(feature = "integration-cubestore")]
