@@ -1,0 +1,16 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/ungrouped_forms.rs
+expression: result
+---
+single_pk__id | single_pk__status | single_pk__avg
+--------------+-------------------+---------------
+1             | completed         | 150.00        
+2             | pending           | 45.00         
+3             | completed         | 75.00         
+4             | cancelled         | 200.00        
+5             | completed         | 30.00         
+6             | completed         | 350.00        
+7             | pending           | 90.00         
+8             | completed         | 60.00         
+9             | cancelled         | 120.00        
+10            | completed         | 180.00

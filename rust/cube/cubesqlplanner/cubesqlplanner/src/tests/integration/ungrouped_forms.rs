@@ -1,6 +1,8 @@
 //! Ungrouped rendering of measures in the contexts where it combines
 //! with other machinery: masking, multiplied measures, ORDER BY of an
-//! unselected measure, rolling windows over count-like measures.
+//! unselected measure, rolling windows over count-like measures. Each
+//! measure kind on its own, since count-like kinds keep a counting wrap
+//! and the others pass through.
 
 use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::TestContext;
@@ -9,6 +11,7 @@ use indoc::indoc;
 const BASIC_SEED: &str = "integration_basic_tables.sql";
 const JOINS_SEED: &str = "integration_joins_tables.sql";
 const ROLLING_SEED: &str = "integration_rolling_window_tables.sql";
+const MEASURE_KINDS_SEED: &str = "integration_measure_kinds_tables.sql";
 
 fn create_basic_context() -> TestContext {
     let schema = MockSchema::from_yaml_file("common/integration_basic.yaml");
@@ -22,6 +25,11 @@ fn create_joins_context() -> TestContext {
 
 fn create_rolling_context() -> TestContext {
     let schema = MockSchema::from_yaml_file("common/integration_rolling_window.yaml");
+    TestContext::new(schema).unwrap()
+}
+
+fn create_measure_kinds_context() -> TestContext {
+    let schema = MockSchema::from_yaml_file("common/integration_measure_kinds.yaml");
     TestContext::new(schema).unwrap()
 }
 
@@ -197,4 +205,80 @@ async fn test_ungrouped_rolling_count_distinct() {
     if let Some(result) = ctx.try_execute_pg(query, ROLLING_SEED).await {
         insta::assert_snapshot!(result);
     }
+}
+
+fn ungrouped_measure_kind_query(measure: &str) -> String {
+    let cube = measure.split('.').next().unwrap();
+    format!(
+        "measures:\n  - {measure}\ndimensions:\n  - {cube}.id\n  - {cube}.status\norder:\n  - id: {cube}.id\nungrouped: true\n"
+    )
+}
+
+async fn check_ungrouped_measure_kind(measure: &str) {
+    let ctx = create_measure_kinds_context();
+    let query = ungrouped_measure_kind_query(measure);
+
+    ctx.build_sql(&query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(&query, MEASURE_KINDS_SEED).await {
+        insta::assert_snapshot!(measure.replace('.', "__"), result);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_count_without_primary_key() {
+    check_ungrouped_measure_kind("no_pk.count").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_count_with_one_primary_key() {
+    check_ungrouped_measure_kind("single_pk.count").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_count_with_composite_primary_key() {
+    check_ungrouped_measure_kind("composite_pk.count").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_sum() {
+    check_ungrouped_measure_kind("single_pk.sum").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_avg() {
+    check_ungrouped_measure_kind("single_pk.avg").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_min() {
+    check_ungrouped_measure_kind("single_pk.min").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_max() {
+    check_ungrouped_measure_kind("single_pk.max").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_count_distinct() {
+    check_ungrouped_measure_kind("single_pk.count_distinct").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_count_distinct_approx() {
+    check_ungrouped_measure_kind("single_pk.count_distinct_approx").await;
+}
+
+// Planned only: the test Postgres can't run the SQL of this case.
+#[test]
+fn test_ungrouped_number_agg() {
+    let ctx = create_measure_kinds_context();
+    ctx.build_sql(&ungrouped_measure_kind_query("single_pk.number_agg"))
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_ungrouped_calculated() {
+    check_ungrouped_measure_kind("single_pk.calculated").await;
 }
