@@ -588,8 +588,6 @@ async fn test_trailing_window_alone_by_retail_month() {
 
 /// A `sql` granularity on a cube that is not a calendar keeps a generated
 /// series: read off the fact table, it would lose every week without facts.
-/// Only the absence of gaps is asserted: where the generated weeks start is not
-/// what this test is about.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_trailing_window_by_sql_granularity_of_plain_cube() {
     let ctx = create_context();

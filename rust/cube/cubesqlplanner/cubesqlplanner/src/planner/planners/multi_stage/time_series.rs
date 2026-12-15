@@ -232,10 +232,8 @@ impl<'a> TimeSeriesStagePlanner<'a> {
         )))
     }
 
-    /// Whether the series points are rows of a calendar cube: a granularity that
-    /// defines its own SQL there has periods no generated interval series reproduces.
-    /// Elsewhere the cube holds facts, and reading points off it would drop the
-    /// periods without any.
+    /// Points of a `sql` granularity are rows of its cube, which only a calendar
+    /// holds one per period: a fact cube's rows would drop the periods without facts.
     fn steps_by_calendar(&self, time_dimension: &Rc<MemberSymbol>) -> Result<bool, CubeError> {
         let time_dimension = time_dimension.as_time_dimension()?;
         let defines_sql = time_dimension

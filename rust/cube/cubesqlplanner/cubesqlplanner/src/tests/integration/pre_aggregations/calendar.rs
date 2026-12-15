@@ -436,3 +436,48 @@ async fn date_filter_reads_the_raw_date_beside_a_sql_week() {
         }
     }
 }
+
+fn trailing_query(granularity: &str) -> String {
+    format!(
+        indoc! {r#"
+            measures:
+              - demand.gross_demand_trailing_two_weeks
+            time_dimensions:
+              - dimension: retail_calendar.retail_date
+                granularity: {}
+                dateRange:
+                  - "2025-02-02"
+                  - "2025-03-01"
+            order:
+              - id: retail_calendar.retail_date
+        "#},
+        granularity
+    )
+}
+
+/// A rolling window by the calendar's `sql` week walks a series read off the
+/// calendar table, so no rollup may serve it, even one storing that week.
+#[tokio::test(flavor = "multi_thread")]
+async fn calendar_sql_granularity_rolling_window_falls_back_to_source() {
+    if let Some((rollup, source)) = fallback_vs_source(
+        &trailing_query("week"),
+        &[
+            "trailing_demand_by_retail_week",
+            "trailing_demand_by_retail_day",
+        ],
+    )
+    .await
+    {
+        assert_eq!(rollup, source);
+    }
+}
+
+/// Control: by day the series is generated and the day rollup serves it.
+#[tokio::test(flavor = "multi_thread")]
+async fn calendar_day_rolling_window_from_rollup_matches_source() {
+    if let Some((rollup, source)) =
+        rollup_vs_source(&trailing_query("day"), &["trailing_demand_by_retail_day"]).await
+    {
+        assert_eq!(rollup, source);
+    }
+}
