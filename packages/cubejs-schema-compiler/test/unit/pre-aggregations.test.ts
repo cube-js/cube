@@ -2660,6 +2660,33 @@ ${preAggregation}
         expect(description.dateRangeUnresolved).toBe(true);
       });
 
+      it.each([
+        { operator: 'gt', values: ['2024-01-01'] },
+        { operator: 'gte', values: ['2024-01-01'] },
+        { operator: 'lt', values: ['2024-01-31'] },
+        { operator: 'equals', values: ['2024-01-15T00:00:00.000'] },
+      ])(`[${planner}] a query with a $operator filter on the time dimension doesn't read the rollup past its build range`, (filter) => {
+        const query = compilers.createQuery(PostgresQuery, {
+          measures: ['visits.count'],
+          dimensions: ['visits.source'],
+          timeDimensions: [{ dimension: 'visits.created_at', granularity: 'day' }],
+          filters: [{ member: 'visits.created_at', ...filter }],
+          timezone: 'UTC',
+          preAggregationsSchema: '',
+          useNativeSqlPlanner,
+        });
+        query.buildSqlAndParams();
+        const description = query.preAggregations.preAggregationsDescription()
+          .find(p => p.tableName === 'visits_daily');
+
+        if (!description) {
+          // Neither planner matches the rollup to such a filter today; if one starts to, it must fall back
+          return;
+        }
+        expect(description.matchedTimeDimensionDateRange).toBeUndefined();
+        expect(description.dateRangeUnresolved).toBe(true);
+      });
+
       it(`[${planner}] a rolling window over the date range leaves the date range unresolved`, () => {
         const query = compilers.createQuery(PostgresQuery, {
           measures: ['visits.running_count'],
