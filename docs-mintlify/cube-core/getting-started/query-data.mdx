@@ -61,10 +61,11 @@ To connect a BI tool the same way, see [Visualization tools][ref-bi-tools].
 ## Query through the REST (JSON) API
 
 Apps query Cube Core through the [REST (JSON) API][ref-rest-api] or the
-[GraphQL API][ref-graphql-api], often with the [JavaScript SDK][ref-js-sdk]. The
-**REST API** and **GraphQL API** tabs show the query you built in Playground in
-the format of each API. Send the same measures and dimensions to the
-[`/v1/load` endpoint][ref-rest-load] of the REST (JSON) API:
+[GraphQL API][ref-graphql-api], often with the [JavaScript SDK][ref-js-sdk]. To
+use the query you built in Playground in an app, copy it from the **REST API** or
+**GraphQL API** tab, which show it in the format of each API. Send the same
+measures and dimensions to the [`/v1/load` endpoint][ref-rest-load] of the REST
+(JSON) API:
 
 ```bash
 curl -G \
@@ -85,13 +86,24 @@ field of the response (other fields omitted):
 }
 ```
 
-The **Frontend Integrations** tab lists the URLs of the REST (JSON) API, the
-GraphQL API and the WebSocket transport, which you need to configure an app. Its
-**Terminal**, **Vanilla JS**, **React**, **Angular** and **Vue** tabs show example
-code to adapt to your data model:
+## Connect an app
+
+To configure an app, copy the URLs of the REST (JSON) API, the GraphQL API and
+the WebSocket transport from the **Frontend Integrations** tab. The tab also
+shows code that connects to Cube Core with these URLs and a token that
+Playground issues. Outside development mode, every request needs a
+[token][ref-rest-auth].
+
+- The `curl` commands on the **Terminal** tab query a measure of your data
+  model, `orders.count` in this tutorial. You can run them as they are, and then
+  change the query.
+- The **Vanilla JS** and **React** tabs show the same query as JavaScript SDK
+  code to add to your app.
+- The **Angular** and **Vue** tabs show how to set up the JavaScript SDK client
+  for that framework.
 
 <Frame>
-  <img src="https://lgo0ecceic.ucarecd.net/8a3d45db-3c6b-4b17-9440-91e7d7c73b9f/-/format/auto/-/quality/smart/cube-core-frontend-integrations.png" alt="Frontend Integrations tab with the REST API, Websockets and GraphQL endpoint URLs and the Terminal, Vanilla JS, React, Angular and Vue tabs" />
+  <img src="https://lgo0ecceic.ucarecd.net/d2d4f848-ce78-4cb3-83b6-39ce12486ba9/-/format/auto/-/quality/smart/cube-core-frontend-integrations.png" alt="Frontend Integrations tab with the REST API, Websockets and GraphQL endpoint URLs, and the Terminal tab with the curl commands for the REST API and the GraphQL API that query orders.count" />
 </Frame>
 
 Next, [speed up this query with a pre-aggregation][ref-add-a-pre-aggregation].
@@ -100,6 +112,7 @@ Next, [speed up this query with a pre-aggregation][ref-add-a-pre-aggregation].
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-bi-tools]: /admin/connect-to-data/visualization-tools
 [ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-rest-auth]: /reference/core-data-apis/rest-api#authentication
 [ref-rest-load]: /api-reference/data/json-query
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-js-sdk]: /reference/javascript-sdk
