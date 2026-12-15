@@ -1405,7 +1405,9 @@ dimension by them, as by the default granularities: `year`, `quarter`, `month`,
 `week` (starting on Monday), `day`, `hour`, `minute` and `second`. See [this
 recipe][ref-custom-granularity-recipe] for more examples.
 
-Each custom granularity has a `name` and these parameters:
+Each custom granularity has a `name` and these parameters. Don't give a custom
+granularity a name that differs from a default one only in case, such as `Week`:
+Cube treats it as the default granularity.
 
 | Parameter | Description |
 |---|---|
@@ -1500,9 +1502,9 @@ cube(`orders`, {
 
 A granularity with `sql` instead of `interval` overrides a default granularity:
 `sql` maps each date to the start of its period, read from a precomputed column.
-With Tesseract, the default SQL planner, this works in any cube. It is most useful
-in [calendar cubes][ref-calendar-cubes], for custom calendars such as fiscal
-calendars.
+This works in any cube, not only calendar cubes, and needs Tesseract, the default
+SQL planner (see [Limitations](#limitations)). It is most useful in [calendar
+cubes][ref-calendar-cubes], for custom calendars such as fiscal calendars.
 
 A granularity defined with `sql` must be named after a default granularity:
 `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`. Write the

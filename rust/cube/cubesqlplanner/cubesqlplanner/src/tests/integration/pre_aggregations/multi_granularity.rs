@@ -947,12 +947,16 @@ async fn predefined_granularity_spelled_in_another_case_matches_rollups() {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn rollup_granularity_spelled_capitalized_matches() {
-    for granularity in ["week", "Week"] {
-        let query = query(granularity, "2024-12-30", "2025-02-23");
-        if let Some((rollup, source)) = rollup_vs_source(&query, "week_spelled_capitalized").await {
-            assert_eq!(rollup, source);
-        }
-    }
+#[test]
+fn rollup_granularity_spelled_capitalized_is_rejected() {
+    let ctx = ctx_with(&["week_spelled_capitalized"]);
+    let query = query("week", "2024-12-30", "2025-02-23");
+    let Err(err) = ctx.build_sql_with_used_pre_aggregations(&query) else {
+        panic!("a rollup with granularity 'Week' must be rejected");
+    };
+    assert!(
+        err.message.contains("write it as 'week'"),
+        "unexpected error: {}",
+        err.message
+    );
 }
