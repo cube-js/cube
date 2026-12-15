@@ -130,6 +130,10 @@ export class QuestQuery extends BaseQuery {
 
   public dateBin(interval: string, source: string, origin: string): string {
     const { stride, unit, count } = this.questFloorStride(interval);
+    if (unit === 'M' || unit === 'y') {
+      return this.monthDateBin(unit === 'y' ? count * 12 : count, source, origin);
+    }
+
     // timestamp_floor(stride, ts, origin) only buckets forward from `origin`, so
     // an origin later than the data collapses every row into a single bucket.
     // Shift `origin` back by a whole number of strides (which preserves the bin
@@ -141,6 +145,19 @@ export class QuestQuery extends BaseQuery {
       : `cast('${origin}' as timestamp)`;
 
     return `timestamp_floor('${stride}', ${source}, ${shiftedOrigin})`;
+  }
+
+  // timestamp_floor() compares days of month without clamping: from a 31st origin
+  // it files Nov 30 under Oct 31. Count whole months instead, as dateadd() clamps.
+  protected monthDateBin(months: number, source: string, origin: string): string {
+    if (!moment.utc(origin).isValid()) {
+      throw new Error(`QuestDB custom granularity has an unparseable origin: ${origin}`);
+    }
+
+    const originTs = `cast('${origin}' as timestamp)`;
+    const monthsCrossed = `((year(${source}) - year(${originTs})) * 12 + month(${source}) - month(${originTs}))`;
+    const wholeMonthsElapsed = `(${monthsCrossed} - case when dateadd('M', ${monthsCrossed}, ${originTs}) > ${source} then 1 else 0 end)`;
+    return `dateadd('M', cast(floor(${wholeMonthsElapsed} / ${months}.0) * ${months} as int), ${originTs})`;
   }
 
   private dateBinOriginShift(origin: string, unit: string, count: number): number {
