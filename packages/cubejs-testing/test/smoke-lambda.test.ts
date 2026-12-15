@@ -432,8 +432,9 @@ describe('lambda', () => {
       const dateRange: [string, string] = ['2020-05-01', '2020-07-31'];
       const response = await loadByMonth(dateRange);
 
+      // The response leaves usedPreAggregations out when the query reads none
       // @ts-ignore
-      expect(response.loadResponse.results[0].usedPreAggregations).toEqual({});
+      expect(response.loadResponse.results[0].usedPreAggregations ?? {}).toEqual({});
       const counts = response.rawData().map(row => row['OrdersSourceFallback.count']);
       expect(counts.length).toBeGreaterThan(0);
       expect(counts).toEqual(await sourceCountsByMonth(dateRange));
