@@ -693,16 +693,20 @@ cube whose pre-aggregations join a group only through their own `refresh_group`
 can't read its watermark.
 
 In this example, the `returns` cube joins the `nightly_load` group of the
-`orders` cube and its own `refunds_sync` group. Its pre-aggregations join both
-groups. Queries read them at a consistent state only while both groups record
-the same tables for them; otherwise, queries read their latest tables:
+`orders` cube and its own `refunds_sync` group, and its SQL reads the
+`refunds_sync` watermark. Its pre-aggregations join both groups. Queries read
+them at a consistent state only while both groups record the same tables for
+them; otherwise, queries read their latest tables:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: returns
-    sql_table: lake.returns
+    # Reads the table as of the last refund sync
+    sql: >
+      SELECT * FROM lake.returns
+      FOR TIMESTAMP AS OF CAST({WATERMARKS.refunds_sync} AS timestamp(6) with time zone)
     refresh_group:
       - orders.nightly_load
       - refunds_sync
@@ -719,7 +723,11 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`returns`, {
-  sql_table: `lake.returns`,
+  // Reads the table as of the last refund sync
+  sql: `
+    SELECT * FROM lake.returns
+    FOR TIMESTAMP AS OF CAST(${WATERMARKS.refunds_sync} AS timestamp(6) with time zone)
+  `,
   refresh_group: [`orders.nightly_load`, `refunds_sync`],
   // ...
 

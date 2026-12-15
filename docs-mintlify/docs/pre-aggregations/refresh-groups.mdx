@@ -31,8 +31,7 @@ Read the load in the cube's `sql` with
 [`WATERMARKS`](/reference/data-modeling/context-variables#watermarks), so that
 every table of the group is built from the same load. The group needs it: a
 table whose SQL doesn't read `WATERMARKS`, directly or through a cube it joins,
-reads the source data as it was when that table was built. So two tables can
-still come from different loads.
+reads the source data as it was when that table was built.
 
 In this example, the `orders` and `returns` cubes read Iceberg tables on Trino as
 of the last finished load. Their rollups move to a new load together:
@@ -411,10 +410,10 @@ check it again.
 ### Switch to a new load before the next run
 
 Between scheduled build jobs, you can switch queries to a new load by building
-the group's pre-aggregations with **Build all** on the **Pre-Aggregations**
-page. Queries switch when the last of these builds finishes, once every
-partition of the group is current for the new value. If you skip a
-pre-aggregation, if a build runs longer than about an hour, or if the API
+the group's pre-aggregations that the new value rebuilds, with **Build all** on
+the **Pre-Aggregations** page. Queries switch when the last of these builds
+finishes, once every partition of the group is current for the new value. If
+you skip one of them, if a build runs longer than about an hour, or if the API
 instance restarts before the build ends, they don't switch (see
 [Limitations](#limitations)).
 
