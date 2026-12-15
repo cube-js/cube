@@ -442,7 +442,7 @@ as leaving `row_level` out. `row_level` must set exactly one of `filters` or
 
 In the following example, users in the `manager` group are allowed to access only
 rows whose `state` dimension matches their `state` [user attribute][ref-user-attributes].
-All other users are disallowed from accessing any rows at all.
+Queries from users in other groups fail with a `You requested hidden member` error.
 
 <CodeGroup>
 

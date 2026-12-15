@@ -109,9 +109,8 @@ every region granted by every matching policy:
 - **Access is denied** when a queried member is granted by no matching policy:
   the query fails with a `You requested hidden member` error. When a cube the
   query reads through a view, or only joins through, has policies and none of
-  them matches, the query reads no rows of that cube, as if a row filter hid all
-  of them. [Row-level access](#row-level-access) describes how that affects the
-  other cubes of the query. A query can also return no rows
+  them matches, the query returns no rows, or a zero count when it has no
+  dimensions. A query can also return no rows
   when its members' row filters don't overlap (see
   [Diagram and behavior](#diagram-and-behavior)).
 
@@ -203,14 +202,13 @@ visible row drop out too, including rows that join to no row at all. For
 example, with a row filter on `users`, `orders.count` by `users.name` counts
 only the orders of visible users, and orders with no user are left out.
 
-When the row filter belongs to a cube's policy, a measure of a cube that has a
-`one_to_many` join to the filtered cube keeps all its rows when the query reads
+A cube policy's row filter doesn't narrow a measure of a cube with a
+`one_to_many` join to the filtered cube. This holds as long as the query reads
 no dimension of the filtered cube. For example, with a row filter on
 `line_items`, querying `orders.total` and `line_items.count` by `users.name`
 returns every user with orders, with `line_items.count` empty where all of a
-user's line items are hidden. A view's row filter filters every cube read
-through the view. So with a view filter on `line_items_qty`, the view's order
-count includes only orders that have a visible line item.
+user's line items are hidden. With a view filter on `line_items_qty`, the view's
+order count includes only orders that have a visible line item.
 
 A row filter can read other cubes: a view policy that filters on a member of
 another cube of the view, such as `users_country`, or a cube policy on a
@@ -222,8 +220,8 @@ policy, it is the policy's own cube.
 
 ### Data masking
 
-With data masking, you can return masked values for restricted members instead
-of denying access entirely. Users who don't have full access to a member see a
+With data masking, you can return masked values for restricted members. Users
+who don't have full access to a member see a
 transformed value (e.g., `***`, `-1`, `NULL`) instead of the query failing with
 a `You requested hidden member` error.
 
