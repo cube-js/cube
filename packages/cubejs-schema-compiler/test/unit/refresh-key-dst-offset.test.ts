@@ -113,3 +113,30 @@ describe('refresh key UTC offset per query time zone', () => {
     expect(invalidateSql({ ...query, timezone: 'UTC' })).not.toContain(`${PST_OFFSET}`);
   });
 });
+
+describe('refresh key time zones moment has no data for', () => {
+  const compilers = prepareJsCompiler(
+    createCubeSchema({
+      name: 'cards',
+      preAggregations: `
+        fixedOffset: {
+          type: 'rollup',
+          measureReferences: [count],
+          refreshKey: { every: '0 0 * * *', timezone: 'UTC+03:00' },
+        },
+      `,
+    })
+  );
+
+  it('are not looked up for every query', async () => {
+    await compilers.compile();
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      compilers.cubeEvaluator.refreshKeyUtcOffsets('UTC');
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+});
