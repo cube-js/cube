@@ -26,8 +26,6 @@ status=0
 TESSERACT_SQL_DUMP="$out" cargo test --lib --features integration-postgres "$@" || status=$?
 
 {
-  echo "commit: $(git rev-parse HEAD)"
-  echo "uncommitted changes: $([ -n "$(git status --porcelain -- .)" ] && echo yes || echo no)"
   echo "cargo test args: $*"
   echo "cargo test exit code: $status"
 } > "$out/MANIFEST"

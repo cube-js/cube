@@ -685,7 +685,14 @@ impl TestContext {
         }
         match self.plan_options_unrecorded(options.clone()) {
             Ok((ctx, properties, sql, usages)) => {
-                let (rendered, params) = ctx.render_sql_and_params(&sql, &usages)?;
+                // Callers that never render must not fail on a render error only the dump hits.
+                let (rendered, params) = match ctx.render_sql_and_params(&sql, &usages) {
+                    Ok(rendered) => rendered,
+                    Err(error) => {
+                        super::sql_dump::record_error(dump_dir, options.as_ref(), &error);
+                        return Ok((ctx, sql, usages));
+                    }
+                };
                 let dialect = if ctx.external_cubestore && Self::is_external(&usages) {
                     "cubestore"
                 } else {
