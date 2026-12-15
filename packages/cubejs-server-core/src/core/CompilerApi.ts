@@ -458,9 +458,11 @@ export class CompilerApi {
       // Relative date ranges in the data model resolve to the current time, so
       // SQL reaching a cube with one is reused within the minute only.
       const { cubeEvaluator } = compilers;
-      const { relativeDateFilterCubes } = cubeEvaluator;
-      // Tesseract resolves the dates of access policy row filters on its own
-      const isRelative = (!!query.userGroups && cubeEvaluator.hasDateRowFilters) || (relativeDateFilterCubes.size > 0 &&
+      const { relativeDateFilterCubes, dateRowFilterGroups } = cubeEvaluator;
+      // A row filter by date reaches cubes the query only joins through, so it isn't narrowed by cube
+      const underDateRowFilter = !!query.userGroups && (dateRowFilterGroups.has('*') ||
+        query.userGroups.some(group => dateRowFilterGroups.has(group)));
+      const isRelative = underDateRowFilter || (relativeDateFilterCubes.size > 0 &&
         sql.memberNames?.some((member: string) => relativeDateFilterCubes.has(
           cubeEvaluator.resolveMemberPath(member)?.targetCube ?? member.split('.')[0]
         )));

@@ -232,7 +232,10 @@ views:
       expect(nextMinute).toBe(first);
     });
 
-    test('a query under access policies that filter by date is compiled again in the next minute', async () => {
+    test.each([
+      ['a user under an access policy that filters by date is', 'recent', true],
+      ['a user under no access policy that filters by date isn\'t', 'other', false],
+    ])('%s compiled again in the next minute', async (_title, group, recompiled) => {
       const compilerApi = new CompilerApi(
         {
           localPath: () => '/mock/path',
@@ -269,13 +272,13 @@ cubes:
           sqlCache: true,
         }
       );
-      const query: any = { measures: ['events.count'], timezone: 'UTC', userGroups: ['recent'] };
+      const query: any = { measures: ['events.count'], timezone: 'UTC', userGroups: [group] };
       const now = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 9, 7, 12, 0, 10));
 
       try {
         const first = await compilerApi.getSql(query);
         now.mockReturnValue(Date.UTC(2026, 9, 7, 12, 1, 10));
-        expect(await compilerApi.getSql(query)).not.toBe(first);
+        expect(await compilerApi.getSql(query) !== first).toBe(recompiled);
       } finally {
         now.mockRestore();
         compilerApi.dispose();

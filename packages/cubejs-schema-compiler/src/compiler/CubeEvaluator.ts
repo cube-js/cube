@@ -376,10 +376,10 @@ export class CubeEvaluator extends CubeSymbols {
   public relativeDateFilterCubes: Set<string> = new Set();
 
   /**
-   * Whether some access policy filters rows by a date. Its values are evaluated per
-   * request, so whether they are relative isn't known here.
+   * The groups of the access policies that filter rows by a date, `*` for a policy of every
+   * group. Filter values are evaluated per request, so whether they are relative isn't known here.
    */
-  public hasDateRowFilters: boolean = false;
+  public dateRowFilterGroups: Set<string> = new Set();
 
   public constructor(
     protected readonly cubeValidator: CubeValidator,
@@ -390,7 +390,7 @@ export class CubeEvaluator extends CubeSymbols {
 
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
-    this.hasDateRowFilters = false;
+    this.dateRowFilterGroups = new Set();
     this.cubeRefreshGroups = {};
     this.refreshGroupMembersByPath = null;
     super.compile(cubes, errorReporter);
@@ -590,10 +590,11 @@ export class CubeEvaluator extends CubeSymbols {
       return this.pathFromArray([cube.name, member]);
     };
 
+    let filtersByDate = false;
     const filterEvaluator = (filter: any) => {
       if (filter.member) {
         if (DATE_OPERATORS.includes(filter.operator)) {
-          this.hasDateRowFilters = true;
+          filtersByDate = true;
         }
         filter.memberReference = this.evaluateReferences(cube.name, filter.member);
         filter.memberReference = memberMapper('a filter member reference')(filter.memberReference);
@@ -608,8 +609,14 @@ export class CubeEvaluator extends CubeSymbols {
     };
 
     for (const policy of cube.accessPolicy) {
+      filtersByDate = false;
+
       for (const filter of policy?.rowLevel?.filters || []) {
         filterEvaluator(filter);
+      }
+      if (filtersByDate) {
+        const groups = policy.groups ?? (policy.group !== undefined ? [policy.group].flat() : ['*']);
+        groups.forEach((group: string) => this.dateRowFilterGroups.add(group));
       }
 
       if (policy.memberLevel) {
