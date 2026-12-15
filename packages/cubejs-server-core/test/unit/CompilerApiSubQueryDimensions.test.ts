@@ -406,3 +406,79 @@ describe.each([true, false])('CompilerApi access policies inside sub-query dimen
     expect(denied).toBe(true);
   });
 });
+
+describe('CompilerApi access policies of a model without sub-query dimensions', () => {
+  class CountingCompilerApi extends CompilerApi {
+    public subQueryLookups = 0;
+
+    protected async subQueryAccessesOfMember(member: string, requestId: string | undefined, cubeEvaluator: any) {
+      this.subQueryLookups++;
+      return super.subQueryAccessesOfMember(member, requestId, cubeEvaluator);
+    }
+  }
+
+  const createCompilerApi = (content: string) => new CountingCompilerApi(
+    { localPath: () => '/mock/path', dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content }]) },
+    async () => 'postgres',
+    {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async ({ securityContext }: any) => securityContext.groups,
+    }
+  );
+
+  const applyRls = async (compilerApi: CompilerApi) => {
+    const query: any = { timezone: 'UTC', measures: ['orders.count'], dimensions: [], filters: [] };
+    return compilerApi.applyRowLevelSecurity(
+      query,
+      query,
+      { securityContext: { groups: ['tenant_user'], tenant_id: 'A' }, requestId: 'test' } as any
+    );
+  };
+
+  test('applies the row-level filter without looking up sub-query dimensions', async () => {
+    const compilerApi = createCompilerApi(`
+cubes:
+  - name: orders
+    sql_table: orders
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: tenant_id
+        sql: tenant_id
+        type: string
+    measures:
+      - name: count
+        type: count
+    access_policy:
+      - group: tenant_user
+        row_level:
+          filters:
+            - member: tenant_id
+              operator: equals
+              values: ["{ securityContext.tenant_id }"]
+`);
+
+    try {
+      const { query, denied } = await applyRls(compilerApi);
+      expect(denied).toBe(false);
+      expect(query.filters).toEqual([{ member: 'orders.tenant_id', operator: 'equals', values: ['A'] }]);
+      expect((query as any).subQueryFilters).toBeUndefined();
+      expect(compilerApi.subQueryLookups).toBe(0);
+    } finally {
+      compilerApi.dispose();
+    }
+  });
+
+  test('looks them up once the model has one', async () => {
+    const compilerApi = createCompilerApi(model);
+
+    try {
+      await applyRls(compilerApi);
+      expect(compilerApi.subQueryLookups).toBe(1);
+    } finally {
+      compilerApi.dispose();
+    }
+  });
+});
