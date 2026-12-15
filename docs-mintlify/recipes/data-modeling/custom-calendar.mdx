@@ -287,8 +287,10 @@ A rollup serves an overridden granularity only if it declares that granularity: 
 This rollup serves monthly queries, but only by `orders.created_calendar.date`,
 which goes through the `created_calendar` alias. It includes `count_prior_year`, because a rollup
 serves a calendar time shift only if it has the time-shift measure itself (see
-[matching time-shift measures][ref-matching-time-shift]). Add a rollup for each
-retail period and each alias you query by:
+[matching time-shift measures][ref-matching-time-shift]). Leave `count_month_to_date`
+out: no rollup serves a rolling window by a retail period, and a rollup at such a
+period that holds one is never built. Add a rollup for each retail period and each
+alias you query by:
 
 <CodeGroup>
 
@@ -386,9 +388,10 @@ month:
 
 ## Limitations
 
-- A rolling window, such as `count_month_to_date`, grouped by a calendar
-  cube's time dimension returns no row for a period without facts, such as a week
-  with no orders.
+- Grouped by `orders.created_calendar.date` or `orders.completed_calendar.date`,
+  `count_month_to_date` returns no row for a period without facts, such as a week
+  or day with no orders. So does any rolling window grouped by `week`, `month`,
+  `quarter` or `year`.
 
 
 [link-454]: https://nrf.com/resources/4-5-4-calendar
