@@ -49,10 +49,11 @@ pub trait CubeEvaluator {
     fn is_dimension(&self, path: Vec<String>) -> Result<bool, CubeError>;
     fn is_segment(&self, path: Vec<String>) -> Result<bool, CubeError>;
     fn cube_exists(&self, name: String) -> Result<bool, CubeError>;
+    #[nbridge(optional)]
     fn resolve_granularity(
         &self,
         path: Vec<String>,
-    ) -> Result<Rc<dyn GranularityDefinition>, CubeError>;
+    ) -> Result<Option<Rc<dyn GranularityDefinition>>, CubeError>;
     #[nbridge(vec)]
     fn pre_aggregations_for_cube_as_array(
         &self,

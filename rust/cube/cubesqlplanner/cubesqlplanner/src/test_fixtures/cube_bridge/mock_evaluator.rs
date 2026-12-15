@@ -212,10 +212,14 @@ impl CubeEvaluator for MockCubeEvaluator {
         Ok(self.schema.get_cube(&name).is_some())
     }
 
+    fn has_resolve_granularity(&self) -> Result<bool, CubeError> {
+        Ok(true)
+    }
+
     fn resolve_granularity(
         &self,
         path: Vec<String>,
-    ) -> Result<Rc<dyn GranularityDefinition>, CubeError> {
+    ) -> Result<Option<Rc<dyn GranularityDefinition>>, CubeError> {
         if path.len() != 4 {
             return Err(CubeError::user(format!(
                 "Invalid granularity path: expected 4 parts (cube.dimension.granularities.granularity), got {}",
@@ -234,7 +238,7 @@ impl CubeEvaluator for MockCubeEvaluator {
 
         // Check custom granularities in schema first
         if let Some(custom) = self.schema.get_granularity(&path[0], &path[1], granularity) {
-            return Ok(custom as Rc<dyn GranularityDefinition>);
+            return Ok(Some(custom as Rc<dyn GranularityDefinition>));
         }
 
         // Fall back to predefined granularities
@@ -244,16 +248,13 @@ impl CubeEvaluator for MockCubeEvaluator {
 
         if predefined.contains(&granularity.as_str()) {
             use crate::test_fixtures::cube_bridge::MockGranularityDefinition;
-            Ok(Rc::new(
+            Ok(Some(Rc::new(
                 MockGranularityDefinition::builder()
                     .interval(format!("1 {}", granularity))
                     .build(),
-            ) as Rc<dyn GranularityDefinition>)
+            ) as Rc<dyn GranularityDefinition>))
         } else {
-            Err(CubeError::user(format!(
-                "Granularity '{}' not found",
-                granularity
-            )))
+            Ok(None)
         }
     }
 
@@ -323,7 +324,7 @@ mod tests {
     fn resolve(
         evaluator: &MockCubeEvaluator,
         granularity: &str,
-    ) -> Result<Rc<dyn GranularityDefinition>, CubeError> {
+    ) -> Result<Option<Rc<dyn GranularityDefinition>>, CubeError> {
         evaluator.resolve_granularity(vec![
             "orders".to_string(),
             "created_at".to_string(),
@@ -337,7 +338,9 @@ mod tests {
         let schema = create_custom_granularity_schema();
         let evaluator = schema.create_evaluator();
 
-        let result = resolve(&evaluator, "day").expect("should resolve predefined granularity");
+        let result = resolve(&evaluator, "day")
+            .expect("should resolve predefined granularity")
+            .expect("predefined granularity should exist");
         assert_eq!(result.static_data().interval, "1 day");
         assert_eq!(result.static_data().origin, None);
         assert_eq!(result.static_data().offset, None);
@@ -348,7 +351,9 @@ mod tests {
         let schema = create_custom_granularity_schema();
         let evaluator = schema.create_evaluator();
 
-        let result = resolve(&evaluator, "half_year").expect("should resolve custom granularity");
+        let result = resolve(&evaluator, "half_year")
+            .expect("should resolve custom granularity")
+            .expect("custom granularity should exist");
         assert_eq!(result.static_data().interval, "6 months");
         assert_eq!(result.static_data().origin, Some("2024-01-01".to_string()));
         assert_eq!(result.static_data().offset, None);
@@ -359,23 +364,19 @@ mod tests {
         let schema = create_custom_granularity_schema();
         let evaluator = schema.create_evaluator();
 
-        let result = resolve(&evaluator, "fiscal_year").expect("should resolve custom granularity");
+        let result = resolve(&evaluator, "fiscal_year")
+            .expect("should resolve custom granularity")
+            .expect("custom granularity should exist");
         assert_eq!(result.static_data().interval, "1 year");
         assert_eq!(result.static_data().offset, Some("1 month".to_string()));
     }
 
     #[test]
-    fn test_resolve_unknown_granularity_error() {
+    fn test_resolve_unknown_granularity_is_none() {
         let schema = create_custom_granularity_schema();
         let evaluator = schema.create_evaluator();
 
-        let result = resolve(&evaluator, "nonexistent");
-        assert!(result.is_err());
-        let err = result.err().unwrap();
-        assert!(
-            err.message.contains("Granularity 'nonexistent' not found"),
-            "unexpected error: {}",
-            err.message
-        );
+        let result = resolve(&evaluator, "nonexistent").expect("lookup should not fail");
+        assert!(result.is_none());
     }
 }
