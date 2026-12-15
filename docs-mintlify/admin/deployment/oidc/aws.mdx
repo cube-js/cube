@@ -11,11 +11,10 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 </Note>
 
 With [OIDC][ref-oidc-overview], Cube deployments assume IAM roles in your AWS
-account with short-lived tokens, so you store no AWS access keys in Cube and
-have none to rotate. Steps 1 to 3 set up the trust: you register Cube once per
-AWS account and give each deployment a role that trusts it. The sections after
-them give that role access to [Athena](#athena), [Redshift](#redshift) or an
-[S3 export bucket](#s3-export-bucket), and create separate roles for a
+account with short-lived tokens, so you store no AWS access keys in Cube.
+Steps 1 and 2 set up the trust. The sections after them create a role for each
+job: [Athena](#athena), [Redshift](#redshift), an
+[S3 export bucket](#s3-export-bucket), a
 [Cube Store CSPS bucket](#cube-store-csps-bucket),
 [Bedrock](#bedrock-for-bring-your-own-llm), and
 [monitoring integrations](#monitoring-integrations-cloudwatch-s3).
@@ -35,8 +34,8 @@ them give that role access to [Athena](#athena), [Redshift](#redshift) or an
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bb477718-9736-4ab8-83bc-58c66c90a313/-/format/auto/-/quality/smart/oidc-issuer-url-dark.png" alt="OIDC token configs page with Issuer and federation setup expanded, showing the Issuer URL and the links to the OpenID configuration and JWKS endpoint" />
 </Frame>
 
-Replace every angle-bracket placeholder on this page, such as `<tenant-name>`
-and `<aws-account-id>`, with your value. `<deployment-id>` is the number after
+Replace every placeholder on this page, such as `<tenant-name>`,
+`<aws-account-id>` or `DEPLOYMENT_ID`, with your value. `<deployment-id>` is the number after
 `/d/` in the deployment's URL. AWS accepts a placeholder as a literal string, so
 a missed one shows up only when Cube fails to assume the role.
 
@@ -58,27 +57,7 @@ as the `Federated` principal:
 arn:aws:iam::<aws-account-id>:oidc-provider/<tenant-name>.cubecloud.dev
 ```
 
-## Step 2: Set the deployment identity
-
-`AWS_ROLE_ARN` is the IAM role a deployment assumes for its AWS calls: data
-source drivers, export bucket access, and AWS SDK clients in your
-configuration and data model code. The [Athena](#athena) and [Redshift](#redshift) data source settings set
-it for you. Otherwise, add it to the deployment under **Settings → Environment
-variables**:
-
-```dotenv
-AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/cube-deployment-<deployment-id>
-```
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-</Frame>
-
-Create this role with the trust policy from Step 3, then give it access to your
-data as the sections below show.
-
-## Step 3: Build the trust policy
+## Step 2: Build the trust policy {#step-3-build-the-trust-policy}
 
 A trust policy lets Cube's tokens assume an IAM role. Its `sub` condition
 decides which deployments and components can assume it.
@@ -90,19 +69,38 @@ first set the format: under **Admin → OIDC**, edit the `AWS` token
 config and set **Subject claim format** to
 `cube:deployment:{deployment_id}:component:{component}`.
 
+<Warning>
+
+If roles already trust this config's current `sub`, add the new `sub` to their
+trust policies before you change the format. Otherwise, Cube can't assume those
+roles. Remove the old `sub` an hour later, when tokens issued before the change
+expire.
+
+</Warning>
+
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-dark.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
 </Frame>
 
-<Warning>
+To set it from a script:
 
-If trust policies already match the `sub` this token config issues, add the new
-`sub` to them before you change the format, and keep the old `sub` for an hour
-after it: tokens issued before the change stay valid that long. Otherwise, Cube
-can't assume those roles.
+<Tabs>
+  <Tab title="CLI">
+    `oidc list` shows each config's ID:
 
-</Warning>
+    ```bash
+    cube oidc list
+    cube oidc update CONFIG_ID --data '{"subFormat": "cube:deployment:{deployment_id}:component:{component}"}'
+    ```
+
+    See [`oidc update`][ref-cli-oidc-update].
+  </Tab>
+  <Tab title="API">
+    Find the config's `id` with [List OIDC token configs][ref-api-list-configs],
+    then set `subFormat` with [Update OIDC token config][ref-api-update-config].
+  </Tab>
+</Tabs>
 
 To pin a [region][ref-cube-cloud-region] as well, for example when you keep
 separate regions per environment, use
@@ -142,7 +140,7 @@ assume the role:
 | Who can assume the role                                 | `sub` pattern                                            |
 | ------------------------------------------------------- | -------------------------------------------------------- |
 | One deployment, any component                           | `cube:deployment:<deployment-id>:component:*`            |
-| One deployment's Cube API and refresh worker            | `cube:deployment:<deployment-id>:component:cube_api`     |
+| One deployment's Cube API, refresh worker and other workloads, such as Vector | `cube:deployment:<deployment-id>:component:cube_api`     |
 | One deployment's Cube Store                             | `cube:deployment:<deployment-id>:component:cube_store`   |
 | Cube Store in every deployment, such as a shared CSPS bucket | `cube:deployment:*:component:cube_store`            |
 | Every deployment, any component                         | `cube:deployment:*:component:*`                          |
@@ -158,7 +156,7 @@ the deployment's role.
 <Steps>
   <Step title="Create the IAM role">
     Create a role, such as `cube-deployment-<deployment-id>`, with the
-    [trust policy from Step 3](#step-3-build-the-trust-policy). You enter its
+    [trust policy from Step 2](#step-3-build-the-trust-policy). You enter its
     ARN when you connect the deployment.
   </Step>
   <Step title="Attach the Athena permissions">
@@ -256,7 +254,7 @@ credentials.
 <Steps>
   <Step title="Create the IAM role">
     Create a role, such as `cube-deployment-<deployment-id>`, with the
-    [trust policy from Step 3](#step-3-build-the-trust-policy). You enter its
+    [trust policy from Step 2](#step-3-build-the-trust-policy). You enter its
     ARN when you connect the deployment.
   </Step>
   <Step title="Attach the Redshift permissions">
@@ -305,6 +303,12 @@ credentials.
     CUBEJS_DB_REDSHIFT_AWS_REGION=us-east-1
     CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER=my-cluster
     ```
+
+    If the cluster is in another AWS account, also set
+    [`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`][ref-redshift-assume-role] to a role in
+    that account, and put the Redshift permissions on that role. Give the
+    deployment's role `sts:AssumeRole` on it, and make its trust policy trust
+    the deployment's role.
   </Step>
 </Steps>
 
@@ -315,6 +319,42 @@ pre-aggregation data to S3, and Cube reads it from there with an IAM role
 instead of access keys.
 
 <Steps>
+  <Step title="Give the deployment a role">
+    `AWS_ROLE_ARN` holds the deployment's role. An [Athena](#athena) or
+    [Redshift](#redshift) connection from this page sets it for you. With
+    another data source, create a role, such as
+    `cube-deployment-<deployment-id>`, with the
+    [trust policy from Step 2](#step-3-build-the-trust-policy). Then add it to
+    the deployment under **Settings → Environment variables**:
+
+    ```dotenv
+    AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/cube-deployment-<deployment-id>
+    ```
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+    </Frame>
+
+    To set it from a script:
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        cube variables set DEPLOYMENT_ID AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/cube-deployment-<deployment-id>
+        ```
+
+        See [`variables set`][ref-cli-variables-set].
+      </Tab>
+      <Tab title="API">
+        Set `AWS_ROLE_ARN` with
+        [Set environment variables][ref-api-set-env-vars].
+      </Tab>
+    </Tabs>
+
+    AWS SDK clients that you create with no credentials in your code use this
+    role too.
+  </Step>
   <Step title="Grant the deployment's role access to the bucket">
     Add this policy to the role in `AWS_ROLE_ARN`. If you set
     [`CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`](#athena), add it to that role
@@ -354,12 +394,16 @@ instead of access keys.
     CUBEJS_DB_EXPORT_BUCKET=my-export-bucket
     CUBEJS_DB_EXPORT_BUCKET_AWS_REGION=us-east-1
     ```
+
+    Athena reads only `CUBEJS_DB_EXPORT_BUCKET`, so set just that one. It can
+    also hold a path, such as `s3://my-export-bucket/athena`. Cube reads
+    Athena's bucket in the region from `CUBEJS_AWS_REGION`.
   </Step>
   <Step title="Let the data source write to the bucket">
 
     | Data source | What to set |
     | --- | --- |
-    | Athena | Nothing more: Athena writes with the role that runs its queries, which is the deployment's role or the one in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`. Of the variables in the previous step, Athena reads only `CUBEJS_DB_EXPORT_BUCKET`, which can also hold a path, such as `s3://my-export-bucket/athena`. Cube reads the bucket in the region from `CUBEJS_AWS_REGION`. |
+    | Athena | Nothing more: Athena writes with the role that runs its queries. |
     | ClickHouse | Nothing more: Cube passes ClickHouse short-lived credentials for the deployment's role. |
     | Redshift | [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-export-bucket-redshift-arn]: an IAM role that is associated with your cluster and can write to the bucket. |
     | Snowflake | [`CUBEJS_DB_EXPORT_INTEGRATION`][ref-export-integration]: a [Snowflake storage integration][snowflake-docs-aws-integration] that can write to the bucket, in place of access keys. |
@@ -374,14 +418,15 @@ instead of access keys.
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing) with the
-[Single-tenant infrastructure][ref-single-tenant] add-on.
+[Single-tenant infrastructure][ref-single-tenant] add-on. Reach out to the
+[Cube support team][ref-support] to make CSPS available in your account.
 
 </Note>
 
 With customer-supplied pre-aggregation storage (CSPS), Cube Store keeps a
 deployment's pre-aggregations in an S3 bucket you own. Cube Store requests its own token, whose `sub` ends in
 `component:cube_store` with the subject claim format from
-[Step 3](#step-3-build-the-trust-policy). So you can give Cube Store a role that
+[Step 2](#step-3-build-the-trust-policy). So you can give Cube Store a role that
 the rest of the deployment can't assume.
 
 The `sub` pattern in the trust policy decides how many deployments share the
@@ -475,17 +520,17 @@ of `*`.
 
 With [Bring Your Own Model][ref-byom], the agent calls models on Bedrock in your
 AWS account. One role serves your whole Cube account: the agent in every deployment
-assumes it. With the subject claim format from
-[Step 3](#step-3-build-the-trust-policy), the agent's token has the `sub`
-`cube:deployment:global:component:ai_engineer`. If you keep the default subject
-claim format, the config stores none, and the agent's `sub` is
-`cube:component:ai_engineer:deployment_id:global`. If the config stores
-`cube:deployment:{deployment_id}` as its `subFormat`, the agent's `sub` is
-`cube:deployment:global`. A config stores it when someone set it through the
-CLI or API, or saved the config in the dialog of an earlier version of the
-console. [Subject claim format][ref-sub-editor] shows how to read the stored
-`subFormat`. The trust policy below
-matches all three, and its trailing `*` also matches a `sub` with a region.
+assumes it. The agent's token names the agent, not a deployment, so its `sub`
+depends on your [subject claim format][ref-sub-editor]. The trust policy below
+matches each `sub` the agent can get:
+
+- `cube:deployment:global:component:ai_engineer`, with the format from
+  [Step 2](#step-3-build-the-trust-policy). The trailing `*` also matches a
+  region added to it.
+- `cube:component:ai_engineer:deployment_id:global`, if you keep the default
+  format.
+- `cube:deployment:global`, if the config stores
+  `cube:deployment:{deployment_id}`.
 
 <Steps>
   <Step title="Create the Bedrock IAM role">
@@ -575,13 +620,14 @@ matches all three, and its trailing `*` also matches a `sub` with a region.
 
 [Monitoring integrations][ref-monitoring-integrations] can send deployment
 logs to AWS with an IAM role instead of an access key pair. Vector, which sends
-the logs, assumes one role for all its AWS sinks: [CloudWatch][ref-cloudwatch],
+the logs, assumes the role in `CUBE_CLOUD_MONITORING_AWS_ROLE_ARN` for all its
+AWS sinks: [CloudWatch][ref-cloudwatch],
 [S3][ref-s3], and [Query History export][ref-query-history-export]. Give that
 role what each of your sinks needs.
 
 <Steps>
   <Step title="Create the role">
-    Create a role with the [trust policy from Step 3](#step-3-build-the-trust-policy):
+    Create a role with the [trust policy from Step 2](#step-3-build-the-trust-policy):
     Vector assumes it as the `cube_api` component. Attach a policy that can
     write to your log group:
 
@@ -617,7 +663,7 @@ role what each of your sinks needs.
 
     For the S3 and Query History export sinks, add `s3:PutObject` on
     `arn:aws:s3:::<bucket>/*`. Add `s3:ListBucket` on `arn:aws:s3:::<bucket>`
-    if you enable the sink's healthcheck.
+    unless the sink sets `healthcheck.enabled = false`.
   </Step>
   <Step title="Point the deployment at the role">
     Set this under **Settings → Environment variables**:
@@ -626,11 +672,28 @@ role what each of your sinks needs.
     CUBE_CLOUD_MONITORING_AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/<role-name>
     ```
 
+    To set it from a script:
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        cube variables set DEPLOYMENT_ID CUBE_CLOUD_MONITORING_AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/<role-name>
+        ```
+
+        See [`variables set`][ref-cli-variables-set].
+      </Tab>
+      <Tab title="API">
+        Set `CUBE_CLOUD_MONITORING_AWS_ROLE_ARN` with
+        [Set environment variables][ref-api-set-env-vars].
+      </Tab>
+    </Tabs>
+
     Cube takes the region for the credential exchange (AWS STS) from the
     `region` of your first `aws_cloudwatch_logs` sink. With no CloudWatch sink,
     or to use another STS region, set `CUBE_CLOUD_MONITORING_AWS_REGION` too.
 
-    Then remove the `auth` blocks from the sinks in `vector.toml`, as
+    Then remove the `auth` blocks and the `warmup-job` input from the sinks in
+    `vector.toml`, as
     [Integration with Amazon CloudWatch][ref-cloudwatch] shows.
   </Step>
 </Steps>
@@ -655,13 +718,18 @@ monitoring integrations, the AWS errors appear in the
 can't assume makes the chat fail with an error the first time the agent calls
 the model.
 
+To see which deployment assumed which role, use the
+[audit trail][ref-audit-trail].
+
+## Troubleshooting
+
 | Error | Cause and fix |
 | --- | --- |
-| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The trust policy doesn't admit the token. Compare its `sub` condition with the deployment, the component, and the [subject claim format](#step-3-build-the-trust-policy), and remove any `sts:ExternalId` condition. |
+| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The trust policy doesn't admit the token. Compare its `sub` condition with the token's `sub`, which the [audit trail][ref-audit-trail] shows, and remove any `sts:ExternalId` condition. |
 | `Incorrect token audience` | The OIDC provider in AWS doesn't list `sts.amazonaws.com` as an audience. Add it, as shown below the table. |
 | `No OpenIDConnect provider found in your account` | This AWS account has no provider for your issuer URL, or the provider's URL differs from it. [Register the provider](#step-1-register-cube-as-an-oidc-provider-in-aws) with your issuer URL. |
 | `OpenIDConnect provider's HTTPS certificate doesn't match configured thumbprint` | The provider's thumbprints don't match the certificates your issuer URL serves now. Replace them, as shown below the table. |
-| `Couldn't retrieve verification key from your identity provider` | AWS couldn't fetch your issuer's signing keys. Retry in a few minutes. |
+| `Couldn't retrieve verification key from your identity provider` | AWS couldn't fetch your issuer's signing keys. Check that token issuance is on in **Admin → OIDC**. If it is, retry in a few minutes. |
 
 To add the missing audience to the provider:
 
@@ -681,21 +749,25 @@ aws iam update-open-id-connect-provider-thumbprint \
   --thumbprint-list <thumbprint>
 ```
 
-AWS CloudTrail records each `AssumeRoleWithWebIdentity` call with the token's
-`sub`, so you can audit which deployment assumed which role.
-
 ## Limitations
 
 - Redshift IAM authentication works with provisioned clusters only. For
   Redshift Serverless, use a database password.
 - Monitoring integrations don't send the logs of the pre-aggregation warm-up
-  job with the role. To get them in CloudWatch, use an access key pair (see
+  job with the role. To export them to AWS, use an access key pair (see
   [Integration with Amazon CloudWatch][ref-cloudwatch]).
 
 [ref-oidc-overview]: /admin/deployment/oidc
 [ref-vector-agent-logs]: /admin/monitoring/monitoring-integrations#vector-agent-logs
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-sub-editor]: /admin/deployment/oidc#subject-claim-format
+[ref-audit-trail]: /admin/deployment/oidc#audit-trail
+[ref-support]: /admin/account-billing/support
+[ref-cli-oidc-update]: /reference/cli/administration#oidc-update
+[ref-api-list-configs]: /api-reference/oidc-token-configs/list-oidc-token-configs
+[ref-api-update-config]: /api-reference/oidc-token-configs/update-oidc-token-config
+[ref-cli-variables-set]: /reference/cli/deployments#variables-set
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
 [ref-cube-cloud-region]: /admin/deployment/infrastructure#what-is-a-cube-cloud-region
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-export-bucket-env]: /reference/configuration/environment-variables#cubejs_db_export_bucket
@@ -709,7 +781,8 @@ AWS CloudTrail records each `AssumeRoleWithWebIdentity` call with the token's
 [ref-cloudwatch]: /admin/monitoring/monitoring-integrations/cloudwatch
 [ref-s3]: /admin/monitoring/monitoring-integrations/s3
 [ref-query-history-export]: /admin/monitoring/query-history-export
-[ref-athena-assume-role]: /admin/connect-to-data/data-sources/aws-athena#environment-variables
+[ref-athena-assume-role]: /admin/connect-to-data/data-sources/aws-athena#assuming-an-iam-role
+[ref-redshift-assume-role]: /admin/connect-to-data/data-sources/aws-redshift#assuming-an-iam-role
 [ref-redshift-driver-iam]: /admin/connect-to-data/data-sources/aws-redshift#iam-authentication
 [ref-redshift-batching]: /admin/connect-to-data/data-sources/aws-redshift#batching
 [aws-docs-thumbprint]: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc_verify-thumbprint.html
