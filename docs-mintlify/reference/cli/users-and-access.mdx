@@ -110,8 +110,8 @@ they hold, such as the built-in Explorer role, `-4`:
 cube api GET /api/v1/roles/-4/users
 ```
 
-This doesn't find an admin who holds no other role: the Admin role's ID
-answers `404` when you list its holders. To find your own user ID, run
+This doesn't find an admin who holds no other role: listing the Admin role's
+holders returns `404`. To find your own user ID, run
 [`cube whoami`](/reference/cli#log-in).
 
 ### `users create`
@@ -159,11 +159,16 @@ security.
 
 ### `attributes list`
 
-List the attribute definitions, with their names, types, display names and
-default values.
+List the attribute definitions with their IDs, names, types, display names
+and default values.
 
 ```bash
-cube attributes list --type string
+cube attributes list --name region
+```
+
+```text
+ID  NAME    TYPE    DISPLAY NAME  DEFAULT
+7   region  string  Region        EMEA
 ```
 
 | Option | Description |
@@ -219,17 +224,27 @@ cube attributes values get USER_ID
 
 ### `attributes values set`
 
-Set a user's value for an attribute. This command sends no value, so Cube
-rejects it: use the workaround under [Limitations](#limitations).
+Set a user's value for an attribute, replacing the value they have. Both IDs
+are numeric: see [Users](#users) for `USER_ID`, and take `ATTRIBUTE_ID` from
+[`attributes list`](#attributes-list).
 
 ```bash
-cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID
+cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID --value APAC
+```
+
+For a boolean attribute, pass `true` or `false`. For a `string_array` or
+`number_array` attribute, separate the items with commas, and write a comma
+inside an item as `\,`:
+
+```bash
+cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID --value 'EMEA,APAC'
 ```
 
 | Option | Description |
 | --- | --- |
-| `--user USER_ID` | Required. The user. |
-| `--attribute ATTRIBUTE_ID` | Required. The attribute. |
+| `--user USER_ID` | Required. The user's ID. |
+| `--attribute ATTRIBUTE_ID` | Required. The attribute's ID. |
+| `--value VALUE` | Required. The value to set. It can't be empty. For a value that starts with `-`, such as `-1,-2`, write `--value=-1,-2`. |
 
 ## Roles
 
@@ -500,15 +515,3 @@ cube scim resource-types
 cube scim schemas
 cube scim service-provider-config
 ```
-
-## Limitations
-
-- `attributes values set` can't set a value: it sends none, and the request is
-  rejected. Set the value with [Upsert user attribute
-  value](/api-reference/user-attribute-values/upsert-user-attribute-value)
-  through `cube api`, with numeric IDs:
-
-  ```bash
-  cube api POST /api/v1/user-attribute-values --data '{"userId": 42, "userAttributeId": 7, "value": "APAC"}'
-  ```
-
