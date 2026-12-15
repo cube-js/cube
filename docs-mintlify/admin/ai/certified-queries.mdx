@@ -12,9 +12,8 @@ customers, the same way every time.
 
 Each certified query belongs to a [space](/admin/ai/multi-agent#spaces), and the
 agents in that space use it. In the single-agent setup, the agent is **Auto**.
-With [code-first agent configuration](/admin/ai#agent-configuration), its space
-is `auto`. Without code-first agent configuration, Auto has no space and uses
-no certified queries.
+When [agent configuration](/admin/ai#agent-configuration) is on, its space is
+`auto`. When it's off, Auto has no space and uses no certified queries.
 
 When a user asks a data question, the agent searches the space's certified
 queries for ones similar to the question, by their user request and
@@ -128,11 +127,13 @@ answer.
 
 To keep a query the agent ran, click **Certify** on its result card in chat.
 When [agent configuration](/admin/ai#agent-configuration) is on, Cube saves
-the query as a file on a development branch. When it's off, only admins see
-**Certify**, and only on agents other than Auto. There, **Certify** adds the
-query to the agent's space in Cube. See
+the query as a file on a development branch. Agents outside that branch use
+the query once you [check it](#checking-a-change-before-you-merge) and merge
+the branch. When agent configuration is off, only admins see **Certify**, and
+only on agents other than Auto. There, **Certify** adds the query to the
+agent's space in Cube. See
 [Reading a query result](/docs/explore-analyze/analytics-chat#reading-a-query-result)
-for who can certify and where the query goes.
+for who can certify.
 
 {/* TODO: screenshot — a query result card in chat with the Certify button, next to a card with the Certified mark */}
 

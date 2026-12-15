@@ -107,7 +107,11 @@ Who can certify depends on the deployment's
 
 - When agent configuration is on, anyone who can edit the data model can.
   **Certify** saves the query to a file under `agents/certified_queries/` on a
-  development branch.
+  development branch: the one you're on in
+  [development mode](/docs/data-modeling/dev-mode), or a new one named after
+  the file, such as `certify-quarterly-revenue`. The confirmation names the
+  branch, and **Open in IDE** opens the file there. Agents outside that branch
+  use the query once you merge the branch.
 - When it's off, admins can, on agents other than Auto. **Certify** adds the
   query to the agent's [space](/admin/ai/multi-agent#spaces) in Cube.
 
