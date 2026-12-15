@@ -97,10 +97,12 @@ export class MysqlQuery extends BaseQuery {
     const intervalFormatted = this.formatInterval(interval);
     const timeUnit = this.isIntervalYM(interval) ? 'MONTH' : 'SECOND';
     const originTs = this.dateTimeCast(`'${origin}'`);
-    // TIMESTAMPDIFF truncates toward zero: one too many for a source before the origin.
+    // TIMESTAMPDIFF truncates toward zero and ignores month-end clamping, so it can be
+    // one off either way; check the steps on both sides of it.
     const unitsDiff = `TIMESTAMPDIFF(${timeUnit}, ${originTs}, ${source})`;
     const wholeUnitsElapsed = `(${unitsDiff} -
-          IF(TIMESTAMPADD(${timeUnit}, ${unitsDiff}, ${originTs}) > ${source}, 1, 0))`;
+          IF(TIMESTAMPADD(${timeUnit}, ${unitsDiff}, ${originTs}) > ${source}, 1, 0) +
+          IF(TIMESTAMPADD(${timeUnit}, ${unitsDiff} + 1, ${originTs}) <= ${source}, 1, 0))`;
 
     return `TIMESTAMPADD(${timeUnit},
         FLOOR(

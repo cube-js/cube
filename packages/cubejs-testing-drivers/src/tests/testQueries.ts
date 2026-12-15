@@ -2698,45 +2698,53 @@ export function testQueries(type: string, { includeIncrementalSchemaSuite, exten
     });
 
     // Each row must land in the bucket starting at the last origin-aligned step at or
-    // before it. Both origins sit mid-unit, where counting unit boundaries overshoots.
-    const expectBucketsStartAtOrBeforeRows = async (granularity: string, bucketStart: (day: Date) => Date) => {
+    // before it. Both origins sit mid-unit, where counting unit boundaries goes wrong.
+    const loadBucketsByDay = async (dimension: string, measures: string[], granularity: string, bucketStart: (day: Date) => Date) => {
       const response = await client.load({
-        measures: ['ECommerce.count'],
+        measures,
         timeDimensions: [{
-          dimension: 'ECommerce.customOrderDateNoPreAgg',
+          dimension,
           granularity: 'day',
         }, {
-          dimension: 'ECommerce.customOrderDateNoPreAgg',
+          dimension,
           granularity,
-          dateRange: ['2020-01-01', '2020-12-31'],
+          dateRange: ['2019-01-01', '2021-12-31'],
         }],
       });
       const rows = response.rawData();
       expect(rows.length).toBeGreaterThan(0);
 
       for (const row of rows) {
-        const day = String(row['ECommerce.customOrderDateNoPreAgg.day']);
+        const day = String(row[`${dimension}.day`]);
         const expected = bucketStart(new Date(`${day}Z`)).toISOString().replace('Z', '');
-        expect({ day, bucket: row[`ECommerce.customOrderDateNoPreAgg.${granularity}`] }).toEqual({ day, bucket: expected });
+        expect({ day, bucket: row[`${dimension}.${granularity}`] }).toEqual({ day, bucket: expected });
       }
+
+      return rows.map(row => String(row[`${dimension}.day`]));
     };
 
-    execute('querying custom granularities ECommerce: count by monthly_from_31st + day', async () => {
+    execute('querying custom granularities RetailCalendar: monthly_from_31st + day', async () => {
       // 2019-12-31 plus whole months, clamped to each month's last day.
       const monthStart = (k: number) => {
         const lastDay = new Date(Date.UTC(2019, 12 + k, 0)).getUTCDate();
         return new Date(Date.UTC(2019, 11 + k, Math.min(31, lastDay)));
       };
-      await expectBucketsStartAtOrBeforeRows('monthly_from_31st', (day) => {
+      const days = await loadBucketsByDay('RetailCalendar.date_val', [], 'monthly_from_31st', (day) => {
         const k = (day.getUTCFullYear() - 2019) * 12 + day.getUTCMonth() - 11;
         return monthStart(k) > day ? monthStart(k - 1) : monthStart(k);
       });
+      // The calendar's daily rows reach the clamped bucket starts and precede the origin.
+      expect(days).toEqual(expect.arrayContaining([
+        '2019-11-30T00:00:00.000', '2020-02-29T00:00:00.000', '2020-04-30T00:00:00.000',
+      ]));
     });
 
     execute('querying custom granularities ECommerce: count by two_days_from_noon + day', async () => {
       const origin = Date.UTC(2019, 11, 31, 12);
       const step = 2 * 24 * 60 * 60 * 1000;
-      await expectBucketsStartAtOrBeforeRows(
+      await loadBucketsByDay(
+        'ECommerce.customOrderDateNoPreAgg',
+        ['ECommerce.count'],
         'two_days_from_noon',
         (day) => new Date(origin + Math.floor((day.getTime() - origin) / step) * step),
       );

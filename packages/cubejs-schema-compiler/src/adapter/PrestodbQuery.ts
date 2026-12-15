@@ -102,10 +102,12 @@ export class PrestodbQuery extends BaseQuery {
 
     const [unit, count] = intervalParts[0];
     const originExpr = `CAST(${this.timeStampCast(`'${origin}'`)} AS TIMESTAMP)`;
-    // date_diff truncates toward zero: one too many for a source before the origin.
+    // date_diff truncates toward zero and ignores month-end clamping, so it can be
+    // one off either way; check the steps on both sides of it.
     const unitsDiff = `date_diff('${unit}', ${originExpr}, ${source})`;
     const wholeUnitsElapsed = `(${unitsDiff} -
-        IF(date_add('${unit}', ${unitsDiff}, ${originExpr}) > ${source}, 1, 0))`;
+        IF(date_add('${unit}', ${unitsDiff}, ${originExpr}) > ${source}, 1, 0) +
+        IF(date_add('${unit}', ${unitsDiff} + 1, ${originExpr}) <= ${source}, 1, 0))`;
 
     // A double divisor: bigint division would truncate toward zero before floor.
     return `date_add('${unit}',
