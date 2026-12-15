@@ -4,6 +4,33 @@ use cubenativeutils::CubeError;
 use std::rc::Rc;
 use typed_builder::TypedBuilder;
 
+/// Query over the calendar cube supplying the period each series point
+/// belongs to, for `to_date` windows whose granularity defines its own SQL.
+#[derive(Clone)]
+pub struct CalendarSource {
+    query: Rc<Query>,
+    /// The series time dimension on the calendar cube itself: the column of
+    /// `query` the series points are read from.
+    time_dimension: Rc<MemberSymbol>,
+}
+
+impl CalendarSource {
+    pub fn new(query: Rc<Query>, time_dimension: Rc<MemberSymbol>) -> Self {
+        Self {
+            query,
+            time_dimension,
+        }
+    }
+
+    pub fn query(&self) -> &Rc<Query> {
+        &self.query
+    }
+
+    pub fn time_dimension(&self) -> &Rc<MemberSymbol> {
+        &self.time_dimension
+    }
+}
+
 /// Date-axis subquery for a rolling window — generates the series of
 /// points the rolling computation walks over. The range comes
 /// either from a literal `date_range` or from a sibling
@@ -18,15 +45,9 @@ pub struct MultiStageTimeSeries {
     date_range: Option<Vec<String>>,
     #[builder(default)]
     get_date_range_multistage_ref: Option<Rc<SubqueryRef>>,
-    /// Query over the calendar cube supplying the period each series point
-    /// belongs to, for `to_date` windows whose granularity defines its own SQL.
     /// `None` when every window on this series bounds itself by interval math.
     #[builder(default)]
-    calendar_source: Option<Rc<Query>>,
-    /// The series time dimension on the calendar cube itself: the column of
-    /// `calendar_source` the series points are read from.
-    #[builder(default)]
-    calendar_time_dimension: Option<Rc<MemberSymbol>>,
+    calendar_source: Option<CalendarSource>,
     /// The time dimension at each granularity `calendar_source` projects a
     /// period for.
     #[builder(default)]
@@ -50,12 +71,8 @@ impl MultiStageTimeSeries {
         &self.get_date_range_multistage_ref
     }
 
-    pub fn calendar_source(&self) -> &Option<Rc<Query>> {
+    pub fn calendar_source(&self) -> &Option<CalendarSource> {
         &self.calendar_source
-    }
-
-    pub fn calendar_time_dimension(&self) -> &Option<Rc<MemberSymbol>> {
-        &self.calendar_time_dimension
     }
 
     pub fn period_dimensions(&self) -> &Vec<Rc<MemberSymbol>> {
@@ -90,18 +107,18 @@ impl PrettyPrint for MultiStageTimeSeries {
                 &state,
             );
         }
-        if let Some(calendar_time_dimension) = self.calendar_time_dimension() {
+        if let Some(calendar_source) = self.calendar_source() {
             result.println(
                 &format!(
                     "calendar_time_dimension: {}",
-                    calendar_time_dimension.full_name()
+                    calendar_source.time_dimension().full_name()
                 ),
                 &state,
             );
-        }
-        if let Some(calendar_source) = self.calendar_source() {
             result.println("calendar_source:", &state);
-            calendar_source.pretty_print(result, &state.new_level());
+            calendar_source
+                .query()
+                .pretty_print(result, &state.new_level());
         }
         if let Some(get_date_range_multistage_ref) = self.get_date_range_multistage_ref() {
             result.println(
@@ -124,21 +141,25 @@ impl LogicalNode for MultiStageTimeSeries {
     fn inputs(&self) -> Vec<PlanNode> {
         self.calendar_source
             .iter()
-            .map(|source| source.as_plan_node())
+            .map(|source| source.query().as_plan_node())
             .collect()
     }
 
     fn with_inputs(self: Rc<Self>, inputs: Vec<PlanNode>) -> Result<Rc<Self>, CubeError> {
         let expected = if self.calendar_source.is_some() { 1 } else { 0 };
         check_inputs_len(&inputs, expected, self.node_name())?;
-        if let Some(source) = inputs.into_iter().next() {
+        if let (Some(source), Some(calendar_source)) =
+            (inputs.into_iter().next(), &self.calendar_source)
+        {
             Ok(Rc::new(Self {
                 name: self.name.clone(),
                 time_dimension: self.time_dimension.clone(),
                 date_range: self.date_range.clone(),
                 get_date_range_multistage_ref: self.get_date_range_multistage_ref.clone(),
-                calendar_source: Some(source.into_logical_node()?),
-                calendar_time_dimension: self.calendar_time_dimension.clone(),
+                calendar_source: Some(CalendarSource::new(
+                    source.into_logical_node()?,
+                    calendar_source.time_dimension().clone(),
+                )),
                 period_dimensions: self.period_dimensions.clone(),
             }))
         } else {
@@ -169,7 +190,6 @@ impl LogicalNode for MultiStageTimeSeries {
                 .as_ref()
                 .map(|input| input.forwarded(forwards)),
             calendar_source: self.calendar_source.clone(),
-            calendar_time_dimension: self.calendar_time_dimension.clone(),
             period_dimensions: self.period_dimensions.clone(),
         }))
     }
