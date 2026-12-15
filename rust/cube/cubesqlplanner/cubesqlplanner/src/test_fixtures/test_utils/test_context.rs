@@ -679,9 +679,9 @@ impl TestContext {
             let (ctx, _, sql, usages) = self.plan_options_unrecorded(options)?;
             return Ok((ctx, sql, usages));
         };
-        // Without a database, helpers stop at the first `None` and plan only part of a test.
-        if cfg!(not(feature = "integration-postgres")) {
-            panic!("TESSERACT_SQL_DUMP needs the integration-postgres feature");
+        // Without the databases, helpers stop at the first `None` and plan only part of a test.
+        if cfg!(not(feature = "integration-cubestore")) {
+            panic!("TESSERACT_SQL_DUMP needs the integration-cubestore feature");
         }
         match self.plan_options_unrecorded(options.clone()) {
             Ok((ctx, properties, sql, usages)) => {
@@ -763,15 +763,6 @@ impl TestContext {
             Self::new_with_external_cubestore(self.schema.clone())
                 .expect("Failed to create external CubeStore context")
         })
-    }
-
-    /// Plans and records the query when dumping SQL; stands in for CubeStore
-    /// execution in builds without it.
-    #[cfg(not(feature = "integration-cubestore"))]
-    fn record_without_execution(&self, options: Rc<dyn BaseQueryOptions>) {
-        if super::sql_dump::dump_dir().is_some() {
-            let _ = self.plan_options(options);
-        }
     }
 
     /// Executes the query the way production would route it: when the query
@@ -1327,10 +1318,9 @@ impl TestContext {
     #[cfg(not(feature = "integration-cubestore"))]
     pub async fn try_execute_and_explain_cubestore(
         &self,
-        query_yaml: &str,
+        _query_yaml: &str,
         _seed_file: &str,
     ) -> Option<(String, String)> {
-        self.record_without_execution(self.create_query_options_from_yaml(query_yaml));
         None
     }
 
@@ -1436,10 +1426,9 @@ impl TestContext {
     #[cfg(not(feature = "integration-cubestore"))]
     pub async fn try_execute_cubestore(
         &self,
-        query_yaml: &str,
+        _query_yaml: &str,
         _seed_file: &str,
     ) -> Option<String> {
-        self.record_without_execution(self.create_query_options_from_yaml(query_yaml));
         None
     }
 

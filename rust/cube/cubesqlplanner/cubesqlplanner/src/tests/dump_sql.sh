@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the cubesqlplanner tests and writes the SQL of every query they plan
-# into <out-dir>, one file per query. Needs Docker: queries run on Postgres,
-# as some tests plan their later queries only after a result. Extra arguments
-# go to `cargo test`, e.g. `--features integration-cubestore` or a test filter.
+# into <out-dir>, one file per query. Queries run on Postgres (Docker) and
+# CubeStore (a cubestored binary, see cubestore_service.rs), as some tests plan
+# their later queries only after a result. Extra arguments go to `cargo test`.
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
@@ -23,7 +23,7 @@ out="$(cd "$out" && pwd)"
 cd "$(dirname "$0")/../.."
 
 status=0
-TESSERACT_SQL_DUMP="$out" cargo test --lib --features integration-postgres "$@" || status=$?
+TESSERACT_SQL_DUMP="$out" cargo test --lib --features integration-cubestore "$@" || status=$?
 
 {
   echo "cargo test args: $*"
