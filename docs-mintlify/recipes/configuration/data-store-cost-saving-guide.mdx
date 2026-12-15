@@ -192,6 +192,7 @@ and `MAX` over the time dimension on your data source, which can scan the whole
 column of a large table. To avoid that scan, set [`build_range_start` and
 `build_range_end`][ref-build-range] to queries that don't read the table, such as
 `SELECT CURRENT_DATE - INTERVAL '3 year'` and `SELECT CURRENT_DATE + INTERVAL '1 day'`.
+
 Cube doesn't build partitions outside that range, and a query reads no data
 there. To run such queries on your data source instead, set
 [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range).

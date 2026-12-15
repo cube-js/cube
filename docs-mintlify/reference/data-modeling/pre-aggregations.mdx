@@ -1525,8 +1525,8 @@ In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
 the data source.
 
 A query that doesn't filter the time dimension at all reads the pre-aggregation,
-so it returns only the rows inside the build range. To get every row, give the
-query a date range.
+so it returns only the rows from the start of the first partition to
+`build_range_end`. To get every row, give the query a date range.
 
 The pre-aggregation needs a
 [`partition_granularity`][self-partitiongranularity]. The option has no effect
@@ -1587,8 +1587,9 @@ Without `build_range_end`, the build range ends at the latest value of the time
 dimension, and without `build_range_start` it starts at the earliest one, so most
 queries that reach the present or the start of the data fall back.
 
-Relative date ranges end at the end of their period: `today` at the end of the
-day and `this month` at the end of the month.
+A relative date range such as `today` or `this month` ends at the end of its
+period, so a `build_range_end` before the end of the current period sends such
+queries to the data source.
 
 Cube reads the timestamps that the build range queries return as UTC, and compares
 them with the query's date range in its time zone. Outside UTC, leave a day of
