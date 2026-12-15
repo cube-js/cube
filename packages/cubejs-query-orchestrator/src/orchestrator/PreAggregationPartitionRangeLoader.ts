@@ -483,6 +483,19 @@ export class PreAggregationPartitionRangeLoader {
   }
 
   /**
+   * Whether a refresh group snapshot that holds the partitions starting at `servedPartitionStarts`
+   * lacks one of the query's date range, which then falls back to the data source like an unbuilt one.
+   */
+  public async snapshotMissesPartitions(servedPartitionStarts: string[] = []): Promise<boolean> {
+    if (!this.fallsBackToSource() || !this.preAggregation.matchedTimeDimensionDateRange) {
+      return false;
+    }
+    const served = new Set(servedPartitionStarts);
+    const { partitionRanges } = await this.partitionRanges();
+    return partitionRanges.some(([start]) => !served.has(start));
+  }
+
+  /**
    * Whether the query's date range isn't fully within the build range, for a pre-aggregation
    * that then falls back to the data source. A query without a date range reads whatever is built;
    * one whose dates the compiler couldn't resolve to a range may read outside it.

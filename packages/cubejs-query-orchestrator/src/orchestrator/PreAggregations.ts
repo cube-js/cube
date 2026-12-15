@@ -1043,7 +1043,7 @@ export class PreAggregations {
   protected async loadFromRefreshGroupSnapshot(
     preAggregation: PreAggregationDescription,
     loadCache: PreAggregationLoadCache,
-  ): Promise<LoadPreAggregationResult | null> {
+  ): Promise<(LoadPreAggregationResult & { partitionStarts?: string[] }) | null> {
     const snapshots = await Promise.all(
       PreAggregations.refreshGroupKeyDescriptions(preAggregation).map(group => loadCache.getRefreshGroupSnapshot(group))
     );
@@ -1103,6 +1103,11 @@ export class PreAggregations {
       buildRangeEnd: selected.length ? selected[selected.length - 1].versionEntry.build_range_end : undefined,
       isMultiTableUnion: selected.length !== 1,
       usageTargetTableNames,
+      // The query's partitions the snapshot holds
+      partitionStarts: selected.flatMap(({ versionEntry }) => {
+        const range = PreAggregations.partitionRange(preAggregation, versionEntry.table_name);
+        return range ? [range[0]] : [];
+      }),
     };
   }
 
@@ -1502,7 +1507,17 @@ export class PreAggregations {
           if (await loader.outsideBuildRange()) {
             return [p.tableName, SOURCE_FALLBACK_RESULT] as PreAggregationTableToTempTable;
           }
-          const loadResult = snapshotResult || await loader.loadPreAggregations();
+          let loadResult: LoadPreAggregationResult;
+          if (snapshotResult) {
+            const { partitionStarts, ...snapshotLoadResult } = snapshotResult;
+            // A snapshot taken before the build range moved may lack a partition of the query's date range
+            if (await loader.snapshotMissesPartitions(partitionStarts)) {
+              return [p.tableName, SOURCE_FALLBACK_RESULT] as PreAggregationTableToTempTable;
+            }
+            loadResult = snapshotLoadResult;
+          } else {
+            loadResult = await loader.loadPreAggregations();
+          }
           if (loadResult.fallsBackToSource) {
             return [p.tableName, loadResult] as PreAggregationTableToTempTable;
           }
