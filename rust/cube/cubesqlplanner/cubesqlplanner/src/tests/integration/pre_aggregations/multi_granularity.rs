@@ -949,14 +949,19 @@ async fn predefined_granularity_spelled_in_another_case_matches_rollups() {
 
 #[test]
 fn rollup_granularity_spelled_capitalized_is_rejected() {
-    let ctx = ctx_with(&["week_spelled_capitalized"]);
-    let query = query("week", "2024-12-30", "2025-02-23");
-    let Err(err) = ctx.build_sql_with_used_pre_aggregations(&query) else {
-        panic!("a rollup with granularity 'Week' must be rejected");
-    };
-    assert!(
-        err.message.contains("write it as 'week'"),
-        "unexpected error: {}",
-        err.message
-    );
+    for pre_agg in [
+        "week_spelled_capitalized",
+        "week_spelled_capitalized_single",
+    ] {
+        let ctx = ctx_with(&[pre_agg]);
+        let query = query("week", "2024-12-30", "2025-02-23");
+        let Err(err) = ctx.build_sql_with_used_pre_aggregations(&query) else {
+            panic!("{pre_agg}: a rollup with granularity 'Week' must be rejected");
+        };
+        assert!(
+            err.message.contains("write it as 'week'"),
+            "{pre_agg}: unexpected error: {}",
+            err.message
+        );
+    }
 }

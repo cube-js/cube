@@ -652,7 +652,8 @@ provides a convenient shortcut to pass a dimension and a filter as a
 - `granularity`: A granularity for a time dimension. It can be one of the [default
 granularities][ref-default-granularities] (e.g., `year` or `week`) or a [custom
 granularity][ref-custom-granularities]. Default granularity names are
-case-insensitive: `Week` and `WEEK` mean `week`. Custom granularity names are
+case-insensitive: `Week` and `WEEK` mean `week`, but one query can't ask for the
+same time dimension in two spellings. Custom granularity names are
 case-sensitive and must match their definition. A custom granularity whose name
 differs from a default one only in case, such as `Week`, is never applied:
 queries for it get the default granularity.
