@@ -1,6 +1,6 @@
 ---
 title: Access policies
-description: Declares group-scoped policies that combine member access, row filters, and masking rules directly in the data model.
+description: Control which members, rows and masked values each user group can query, from your data model.
 ---
 
 Access policies decide, per user group, which members a user can query
@@ -10,8 +10,7 @@ Access policies decide, per user group, which members a user can query
 
 ## Policies
 
-You can define policies that target specific groups and contain member-level and (or)
-row-level security rules:
+Each policy targets one or more groups and grants members, rows, or both:
 
 <CodeGroup>
 
@@ -204,17 +203,22 @@ visible row drop out too, including rows that join to no row at all. For
 example, with a row filter on `users`, `orders.count` by `users.name` counts
 only the orders of visible users, and orders with no user are left out.
 
-A measure of a cube that has a `one_to_many` join to the filtered cube keeps all
-its rows when the query reads no dimension of the filtered cube. For example,
-with a row filter on `line_items`, querying `orders.total` and
-`line_items.count` by `users.name` returns every user with orders, with
-`line_items.count` empty where all of a user's line items are hidden.
+When the row filter belongs to a cube's policy, a measure of a cube that has a
+`one_to_many` join to the filtered cube keeps all its rows when the query reads
+no dimension of the filtered cube. For example, with a row filter on
+`line_items`, querying `orders.total` and `line_items.count` by `users.name`
+returns every user with orders, with `line_items.count` empty where all of a
+user's line items are hidden. A view's row filter filters every cube read
+through the view. So with a view filter on `line_items_qty`, the view's order
+count includes only orders that have a visible line item.
 
 A row filter can read other cubes: a view policy that filters on a member of
 another cube of the view, such as `users_country`, or a cube policy on a
-dimension whose `sql` references a joined cube. Cube narrows every other cube
-the filter applies to by its [primary key][ref-ref-pk], so each of those cubes
-needs one.
+dimension whose `sql` references a joined cube. Each cube the filter applies to,
+other than one the filter reads alone, is narrowed by its
+[primary key][ref-ref-pk], so it needs one. For a view policy on
+`users_country`, that is every cube of the view other than `users`. For a cube
+policy, it is the policy's own cube.
 
 ### Data masking
 
@@ -457,7 +461,7 @@ becomes part of the `GROUP BY`.
 
 </Tip>
 
-_When querying a view,_ data masking follows the same pattern as row-level
+When querying a view, data masking follows the same pattern as row-level
 security: masking rules from both the view and relevant cubes are applied.
 
 For more details on available parameters, check out the

@@ -1,20 +1,19 @@
 ---
 title: Access policies
-description: Access policies control row-level and member-level security on cubes and views, restricting what data users can see.
+description: Reference for the access_policy parameter of cubes and views, which sets the members, rows and masked values each user group can query.
 ---
 
 ## Parameters
 
-The `access_policy` parameter should define a list of access policies. Each policy
-can be configured using the following parameters:
+The `access_policy` parameter is a list of access policies. Each policy is
+configured with the following parameters:
 
 - [`group`](#group) or [`groups`](#groups) define which groups a policy applies to.
-- [`conditions`](#conditions) can be optionally used to specify when a policy
-takes effect.
+- [`conditions`](#conditions) set when a policy takes effect.
 - [`member_level`](#member_level) and [`row_level`](#row_level) parameters are used
 to configure [member-level][ref-dap-mls] and [row-level][ref-dap-rls] access.
-- [`member_masking`](#member_masking) can be optionally used to configure
-[data masking][ref-dap-masking] for members not included in `member_level`.
+- [`member_masking`](#member_masking) configures [data masking][ref-dap-masking]
+for members not in `member_level`.
 
 <Info>
 
@@ -214,7 +213,7 @@ The `if` expression must evaluate to a boolean. The syntax you can use inside it
 depends on the data model format:
 
 - In **YAML** data models, the expression inside `{ }` is evaluated as a Python
-expression. Only logical operators, member access, and method calls are supported.
+expression.
 - In **JavaScript** data models, the expression is evaluated as a JavaScript
 expression, so a broader set of operators is available.
 
@@ -234,9 +233,7 @@ The following operators and constructs are supported:
 | Optional chaining | — | `?.` |
 
 For example, the following policy applies to users who are not blocked, are either
-administrators or based in the EMEA region, and belong to the `admins` group. Each
-requirement is expressed as a separate condition, and all conditions must be `true`
-for the policy to take effect:
+administrators or based in the EMEA region, and belong to the `admins` group:
 
 <CodeGroup>
 
