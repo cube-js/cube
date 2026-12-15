@@ -16,8 +16,8 @@ added to the name, in the following format: `cube_name.time_dimension_name.granu
 e.g., `stories.time.week`. It can be one of the [default granularities][ref-default-granularities]
 (e.g., `year` or `week`) or a [custom granularity][ref-custom-granularities].
 
-To run a [data blending](/docs/data-modeling/concepts/data-blending) query, send an
-array of queries and set `queryType` to `multi` (see
+To run a [data blending](/docs/data-modeling/concepts/data-blending) query (an array
+of queries) or a query with `compareDateRange`, set `queryType` to `multi` (see
 [`/v1/load`](/reference/core-data-apis/rest-api/reference#base_path/v1/load)). The
 JavaScript SDK sets it for you.
 
