@@ -1,4 +1,4 @@
-use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::naming;
 use crate::planner::{CubeId, CubeNameSymbol, CubeTableSymbol, MemberId};
 use std::rc::Rc;
 
@@ -22,7 +22,7 @@ impl CompiledMemberPath {
         alias: String,
         path: Vec<CubeId>,
     ) -> Self {
-        let canonical_alias = PlanSqlTemplates::member_alias_name(&cube.alias(), &name, &None);
+        let canonical_alias = naming::member_alias_name(&cube.alias(), &name, &None);
         Self::new_with_canonical_alias(cube, id, name, alias, canonical_alias, path)
     }
 

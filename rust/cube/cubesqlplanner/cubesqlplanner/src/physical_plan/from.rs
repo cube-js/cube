@@ -2,6 +2,7 @@ use super::{
     CalcGroupsJoin, Join, QueryPlan, ReferenceSubstitutions, Schema, Select, VisitorContext,
 };
 use crate::physical_plan::Union;
+use crate::planner::naming;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::BaseCube;
 use cubenativeutils::CubeError;
@@ -76,7 +77,7 @@ impl SingleAliasedSource {
         schema: Rc<Schema>,
         alias: Option<String>,
     ) -> Self {
-        let alias = alias.unwrap_or_else(|| PlanSqlTemplates::alias_name(&reference));
+        let alias = alias.unwrap_or_else(|| naming::alias_name(&reference));
         Self {
             source: SingleSource::TableReference(reference, schema),
             alias,

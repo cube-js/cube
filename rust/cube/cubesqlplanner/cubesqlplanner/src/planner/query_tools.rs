@@ -6,6 +6,7 @@ use crate::cube_bridge::join_graph::JoinGraph;
 use crate::cube_bridge::sql_templates_render::SqlTemplatesRender;
 use crate::planner::filter::FilterItem;
 use crate::planner::model_context::QueryModelContext;
+use crate::planner::naming;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::MemberSymbol;
 use chrono_tz::Tz;
@@ -226,7 +227,7 @@ impl QueryTools {
     }
 
     pub fn alias_name(&self, name: &str) -> String {
-        PlanSqlTemplates::alias_name(name)
+        naming::alias_name(name)
     }
 
     pub fn cube_alias_name(&self, name: &str, prefix: &Option<String>) -> String {

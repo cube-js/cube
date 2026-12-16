@@ -1,5 +1,6 @@
 use crate::physical_plan::sql_nodes::SqlNode;
 use crate::physical_plan::SqlEvaluatorVisitor;
+use crate::planner::naming;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::{CubeId, SqlCall};
@@ -39,7 +40,7 @@ impl CubeNameSymbol {
         &self.path
     }
     pub fn alias(&self) -> String {
-        PlanSqlTemplates::alias_name(&self.cube_id.to_string())
+        naming::alias_name(&self.cube_id.to_string())
     }
 }
 

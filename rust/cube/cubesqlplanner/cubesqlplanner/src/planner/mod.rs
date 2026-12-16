@@ -15,6 +15,7 @@ pub mod member_id;
 pub mod model_context;
 pub mod model_cubes;
 pub mod multi_fact_join_groups;
+pub mod naming;
 pub mod sql_call;
 mod sql_call_builder;
 pub mod symbols;

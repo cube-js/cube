@@ -9,9 +9,9 @@ use crate::cube_bridge::base_tools::BaseTools;
 use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::member_sql::MemberSql;
 use crate::cube_bridge::security_context::SecurityContext;
+use crate::planner::naming;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_call_builder::SqlCallBuilder;
-use crate::planner::sql_templates::PlanSqlTemplates;
 use chrono_tz::Tz;
 use cubenativeutils::CubeError;
 use std::collections::HashMap;
@@ -252,11 +252,7 @@ impl Compiler {
             compiler.compile_sql_call(path.cube_id(), definition.sql()?)
         })?;
         let alias = self.alias_for_member(&full_name).unwrap_or_else(|| {
-            PlanSqlTemplates::member_alias_name(
-                &path.cube_id().to_string(),
-                path.symbol_name(),
-                &None,
-            )
+            naming::member_alias_name(&path.cube_id().to_string(), path.symbol_name(), &None)
         });
         let cube_symbol = self.add_cube_table_evaluator(path.cube_id().clone(), vec![])?;
         let symbol = MemberExpressionSymbol::try_new_segment(

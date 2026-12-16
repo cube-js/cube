@@ -5,7 +5,7 @@ use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::measure_definition::MeasureDefinition;
 use crate::cube_bridge::member_sql::MemberSql;
 use crate::planner::collectors::find_owned_by_cube_child;
-use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::naming;
 use crate::planner::symbols::measure_kinds::MeasureKind;
 use crate::planner::symbols::measure_symbol::MeasureOrderBy;
 use crate::planner::symbols::{
@@ -114,13 +114,13 @@ impl SymbolFactory for MeasureSymbolFactory {
         // The alias a query asking for none gets names the member's column in a
         // pre-aggregation table, however the query reading it aliases its own output
         let canonical_alias = if path.cube_id().is_joined() {
-            PlanSqlTemplates::member_alias_name(
+            naming::member_alias_name(
                 &compiler.model_cubes().alias_base(path.cube_id())?,
                 path.symbol_name(),
                 &None,
             )
         } else {
-            PlanSqlTemplates::member_alias_name(
+            naming::member_alias_name(
                 cube.static_data().resolved_alias(),
                 path.symbol_name(),
                 &None,

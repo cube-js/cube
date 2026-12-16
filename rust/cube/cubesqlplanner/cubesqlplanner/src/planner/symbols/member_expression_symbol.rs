@@ -2,7 +2,7 @@ use super::common::CompiledMemberPath;
 use super::deps::{self, symbol_deps, DepVisitor, DepVisitorMut, SymbolDeps};
 use super::MemberSymbol;
 use crate::planner::collectors::member_childs;
-use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::naming;
 use crate::planner::{CubeId, CubeTableSymbol, MemberId, SqlCall};
 use crate::utils::debug::DebugSql;
 use cubenativeutils::CubeError;
@@ -110,7 +110,7 @@ impl MemberExpressionSymbol {
         alias: Option<String>,
         path: Vec<CubeId>,
     ) -> Result<Rc<Self>, CubeError> {
-        let alias = alias.unwrap_or_else(|| PlanSqlTemplates::alias_name(&name));
+        let alias = alias.unwrap_or_else(|| naming::alias_name(&name));
         let is_reference = match &expression {
             MemberExpressionExpression::SqlCall(sql_call) => sql_call.is_direct_reference(),
             MemberExpressionExpression::PatchedSymbol(_symbol) => false,
