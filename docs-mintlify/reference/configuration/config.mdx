@@ -1232,7 +1232,8 @@ In `cube.py`, raise
 as a step they can take. Apps can recognise it by the `Python error: UserError: `
 text in the `error` field and show its message to the user. Analytics Chat shows
 a `UserError`'s message to every user, and the message of any other exception
-only to users whose role can edit the data model.
+from `cube.py` only to users whose role can edit the data model. It shows the
+message of an error that `cube.js` throws to every user.
 
 ### `sql_cache`
 
