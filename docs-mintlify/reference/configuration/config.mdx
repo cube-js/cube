@@ -1230,8 +1230,9 @@ In `cube.py`, raise
 [`UserError`](/reference/data-modeling/cube-package#usererror-class) instead of
 `Exception` when the message is written for the person who sent the query, such
 as a step they can take. Apps can recognise a `UserError` by the
-`Python error: UserError: ` prefix of the `error` field, and Analytics Chat
-shows its message to every user.
+`Python error: UserError: ` text in the `error` field (see
+[`UserError`](/reference/data-modeling/cube-package#usererror-class) for how
+to extract the message), and Analytics Chat shows its message to every user.
 
 ### `sql_cache`
 

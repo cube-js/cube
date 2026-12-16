@@ -30,9 +30,12 @@ class ConfigurationException(Exception):
     pass
 
 class UserError(Exception):
-    """Raise it from a configuration function, such as query_rewrite or check_sql_auth,
-    for an error message written for the person who ran the query."""
-    pass
+    """Raise it from a configuration function, such as query_rewrite, for an error
+    message written for the person who ran the query."""
+
+    # Apps recognise it by its class name in the error, so a subclass would go unrecognised
+    def __init_subclass__(cls, **kwargs):
+        raise TypeError('UserError cannot be subclassed: raise UserError itself')
 
 class RequestContext:
     url: str
