@@ -292,9 +292,9 @@ WHERE query_id LIKE '<cube-query-id>%'
 ### Indexes
 
 Add at least one [index][ref-preaggs-indexes] to every
-[pre-aggregation][ref-preaggs] built from ClickHouse, whether it's stored in
-Cube Store or in ClickHouse. Without one, the query fails with `ClickHouse
-doesn't support pre-aggregations without indexes`.
+[pre-aggregation][ref-preaggs] stored in ClickHouse: Cube uses the first
+index's columns as the table's sort key. Without one, the query fails with
+`ClickHouse doesn't support pre-aggregations without indexes`.
 
 ### `count_distinct_approx`
 
@@ -409,10 +409,14 @@ deployment. See
   Cube a client certificate or turn off the certificate check.
 - With [multiple data sources](/admin/connect-to-data/multiple-data-sources), a
   named ClickHouse data source reads `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, which
-  defaults to `10m`. So a **Query timeout** above 10 minutes doesn't reach it.
-  Set the variable for each named data source in **Settings → Environment
-  variables**. See [Query
+  defaults to `10m`. So a **Query timeout** above 10 minutes doesn't apply to a
+  named data source. Set the variable for each named data source in **Settings
+  → Environment variables**. See [Query
   timeout](/docs/data-modeling/configuration#limitations).
+- A pre-aggregation built from ClickHouse and stored in Cube Store also needs
+  at least one [index][ref-preaggs-indexes]. Without one, the query fails with
+  `ClickHouse doesn't support pre-aggregations without indexes`. Add an index
+  to it.
 
 [clickhouse-docs-users]: https://clickhouse.com/docs/en/operations/access-rights
 [clickhouse-readonly]: https://clickhouse.com/docs/en/operations/settings/permissions-for-queries#readonly
