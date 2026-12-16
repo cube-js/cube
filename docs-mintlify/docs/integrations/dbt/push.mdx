@@ -83,7 +83,7 @@ or a commit.
 | Setting | What it does |
 | --- | --- |
 | **Models path** | The folder in the dbt project for pushed models. `models/marts/cube/` by default. |
-| **Validation level** | The dbt check that must pass before Cube pushes: **Parse only**, **Compile (recommended)**, or **Build in a validation schema**. On Google BigQuery, Databricks and Amazon Athena, every level runs **Parse only**. If **Compile** can't connect to the warehouse, Cube validates with **Parse only** and pushes. |
+| **Validation level** | The dbt check that must pass before Cube pushes: **Parse only**, **Compile (recommended)**, or **Build in a validation schema**. On Google BigQuery, Databricks and Amazon Athena, every level runs **Parse only**. For some connection errors during **Compile**, such as a refused connection, Cube falls back to **Parse only** and pushes. On Trino, a TLS handshake or certificate error stops the push. |
 | **Validation schema** | For **Build in a validation schema**: an existing schema where Cube creates and drops temporary relations. Cube never creates or drops the schema itself. |
 | **How changes land** | **Open a pull request (recommended)** pushes a new `cube/dbt-push/…` branch for review. **Commit directly to a branch** commits to **Target branch**, after the same validation. |
 | **Base branch** | The branch pull requests go into. **Branch (optional)** of the dbt project card by default. |
