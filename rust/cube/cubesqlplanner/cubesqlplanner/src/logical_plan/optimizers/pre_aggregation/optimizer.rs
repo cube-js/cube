@@ -940,6 +940,10 @@ impl PreAggregationOptimizer {
             return Ok(None);
         }
 
+        if self.reads_filtered_sub_query_dimension() {
+            return Ok(None);
+        }
+
         if let RowGrain::RawRows(node_join) = &row_grain {
             if !self.is_raw_rows_match(node_join.as_ref(), pre_aggregation)? {
                 return Ok(None);
@@ -1347,6 +1351,13 @@ impl PreAggregationOptimizer {
                 .chain(all_measures.iter())
                 .chain(filter_members.iter()),
         )
+    }
+
+    // A rollup stores a sub-query dimension computed over all rows, so it can't
+    // serve one whose sub-query has to apply a filter of its own. Only the
+    // dimensions a query reaches get such a filter, wherever it reaches them from.
+    fn reads_filtered_sub_query_dimension(&self) -> bool {
+        self.query_tools.query_tools().has_sub_query_filters()
     }
 
     fn match_dimensions(

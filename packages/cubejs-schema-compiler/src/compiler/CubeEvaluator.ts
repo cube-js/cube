@@ -114,6 +114,7 @@ export type DimensionDefinition = {
   filter?: MultiStageFilterDirective;
   links?: LinkDefinition[];
   granularities?: Record<string, GranularityDefinition>;
+  subQuery?: boolean;
   propagateFiltersToSubQuery?: boolean;
   aliasMember?: string;
 };
@@ -367,6 +368,8 @@ export class CubeEvaluator extends CubeSymbols {
   private isRbacEnabledCache: boolean | null = null;
 
   protected hasSharedDimensionsCache: boolean | null = null;
+
+  protected hasSubQueryDimensionsCache: boolean | null = null;
 
   /**
    * Cubes with a multi-stage `filter.include` on a relative date range. Their
@@ -1821,6 +1824,15 @@ export class CubeEvaluator extends CubeSymbols {
       );
     }
     return this.hasSharedDimensionsCache;
+  }
+
+  public hasSubQueryDimensions(): boolean {
+    if (this.hasSubQueryDimensionsCache === null) {
+      this.hasSubQueryDimensionsCache = Object.values(this.evaluatedCubes).some(
+        cube => Object.values(cube.dimensions || {}).some(dimension => dimension.subQuery)
+      );
+    }
+    return this.hasSubQueryDimensionsCache;
   }
 
   public isRbacEnabled(): boolean {

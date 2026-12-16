@@ -306,6 +306,44 @@ tables allows.
 
 </Info>
 
+Inside a [subquery dimension](#subquery-dimensions), only the row filters of
+the cubes the subquery reads apply: neither `query_rewrite` filters nor a
+view's filters do.
+
+### Subquery dimensions
+
+A [subquery dimension][ref-subquery-dimensions] reads a measure of another cube
+in a subquery of its own. Access policies of the cubes the subquery reads apply
+inside it, whichever cube or view you query the dimension through:
+
+- Row filters restrict the rows the measure aggregates. With the
+  `users.order_count` dimension from the
+  [subquery dimensions example][ref-subquery-dimensions], a user who can see
+  only their tenant's orders gets, for each row of `users`, the count of those
+  orders, and `NULL` for a row with no such orders.
+- A member the subquery reads that the user has no member-level access to
+  leaves the query with no rows. When the dimension is queried through a view
+  that includes it, the view also grants the members its subquery reads; their
+  row filters still apply.
+- A masked member the subquery reads masks the whole dimension, even when the
+  member is masked only for some rows. The query returns the dimension's own
+  [`mask`][ref-ref-mask-dim] value, or the default mask for its type when it
+  has none (see [Data masking](#data-masking)).
+
+A [join alias][ref-join-alias] is the exception (see
+[Limitations](#limitations)).
+
+Policies defined on a view and `query_rewrite` filters don't apply inside the
+subquery: they narrow the rows of the query, not the rows the measure
+aggregates. Define the row filters that must restrict the measure on the cube
+that defines it. A dimension with
+[`propagate_filters_to_sub_query`][ref-ref-propagate-filters] also applies the
+query's filters, `query_rewrite` ones included, inside its subquery.
+
+A rollup pre-aggregation stores a subquery dimension computed over all rows, so
+it doesn't serve a query whose user has row filters on a cube the subquery
+reads.
+
 ## Data masking
 
 With data masking, users without full access to a member get a masked value,
@@ -646,6 +684,12 @@ that cube.
   Postgres, when the query groups by a row filter member that is itself
   conditionally masked. Give every group full access to the members the row
   filter references, so they are never masked.
+- A query can't read a [subquery dimension](#subquery-dimensions) through a
+  [join alias][ref-join-alias], directly or through a view whose `join_path`
+  uses the alias, when access policies restrict the cubes its subquery reads
+  for the user; it fails with an error. Query the dimension through the cube
+  that defines it, or through a view whose `join_path` reaches that cube
+  without the alias.
 
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
@@ -666,4 +710,7 @@ that cube.
 [ref-ref-row-level]: /reference/data-modeling/data-access-policies#row_level
 [ref-ref-member-masking]: /reference/data-modeling/data-access-policies#member_masking
 [ref-ref-mask-dim]: /reference/data-modeling/dimensions#mask
+[ref-subquery-dimensions]: /docs/data-modeling/dimensions#subquery-dimensions
+[ref-join-alias]: /reference/data-modeling/joins#alias
+[ref-ref-propagate-filters]: /reference/data-modeling/dimensions#propagate_filters_to_sub_query
 [ref-ref-mask-lift]: /reference/data-modeling/data-access-policies#query-filters-and-conditional-masks
