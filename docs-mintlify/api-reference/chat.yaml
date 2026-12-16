@@ -330,9 +330,9 @@ paths:
                             description: >-
                               `-32600` when Cube refuses the credential or what it carries, such
                               as an API key used with the deployment-scoped URL, an API key that
-                              doesn't belong to an admin, a Cube token without the `chat` scope,
-                              or a `sessionSettings.securityContext` over 64 KB. `-32603` for the
-                              rest.
+                              doesn't belong to an admin, an API key limited to specific endpoints
+                              used with `internalId`, a Cube token without the `chat` scope, or a
+                              `sessionSettings.securityContext` over 64 KB. `-32603` for the rest.
                             type: integer
                           message:
                             type: string
@@ -671,7 +671,9 @@ components:
           description: >-
             Username of an internal Cube user, matched lowercased and trimmed; the user must
             already exist and must not be external. An email is a common username form but is not
-            required. Either `externalId` or `internalId` is required.
+            required. Either `externalId` or `internalId` is required. With an API key, the key
+            must have **All endpoints**; a key limited to specific endpoints is refused with
+            `-32600`.
           type: string
         securityContext:
           description: >-
