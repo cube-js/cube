@@ -1956,6 +1956,8 @@ impl Config {
     }
 
     pub fn default() -> Config {
+        // Read now so a malformed value stops the node at startup, not on its first select.
+        slim_select_plans();
         let query_timeout = env_parse("CUBESTORE_QUERY_TIMEOUT", 120);
         let query_cache_stale_while_revalidate_secs: u64 =
             env_parse("CUBESTORE_QUERY_CACHE_STALE_WHILE_REVALIDATE", 0);
