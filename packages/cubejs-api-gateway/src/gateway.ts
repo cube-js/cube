@@ -257,23 +257,28 @@ function mergePreAggregationDescriptions(
     if (!known) {
       merged.push({ ...description });
     } else if (JSON.stringify(known) !== JSON.stringify(description)) {
-      if (known.fallbackToSourceOutsideBuildRange || description.fallbackToSourceOutsideBuildRange) {
-        // The build range is checked against the range both read, as the schema compiler merges it:
-        // a usage without a resolved range may read outside it
-        const [knownRange, range] = [known.matchedTimeDimensionDateRange, description.matchedTimeDimensionDateRange];
-        known.fallbackToSourceOutsideBuildRange = true;
-        if (knownRange && range && !known.dateRangeUnresolved && !description.dateRangeUnresolved) {
+      // As the schema compiler merges usages: the rollup falls back only if every usage may (a rollup
+      // join or lambda leg may not), checked against the range all of them read
+      const [knownRange, range] = [known.matchedTimeDimensionDateRange, description.matchedTimeDimensionDateRange];
+      if (known.fallbackToSourceOutsideBuildRange && description.fallbackToSourceOutsideBuildRange) {
+        const unresolved = known.dateRangeUnresolved || description.dateRangeUnresolved || Boolean(knownRange) !== Boolean(range);
+        if (knownRange && range && !unresolved) {
           known.matchedTimeDimensionDateRange = [
             knownRange[0] < range[0] ? knownRange[0] : range[0],
             knownRange[1] > range[1] ? knownRange[1] : range[1],
           ];
         } else {
+          // Undated usages read whatever is built; a usage without a resolved range may read outside it
           delete known.matchedTimeDimensionDateRange;
-          known.dateRangeUnresolved = true;
+          if (unresolved) {
+            known.dateRangeUnresolved = true;
+          }
         }
       } else {
         // Every usage of either description reads every partition
         delete known.matchedTimeDimensionDateRange;
+        delete known.fallbackToSourceOutsideBuildRange;
+        delete known.dateRangeUnresolved;
       }
       const usages = Object.entries<any>({ ...known.usageMapping, ...description.usageMapping });
       if (usages.length > 0) {
