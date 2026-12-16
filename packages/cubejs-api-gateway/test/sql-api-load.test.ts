@@ -386,6 +386,38 @@ describe('sqlApiLoad over source database pre-aggregations', () => {
     expect(executed.sourceFallbackQuery).toBeUndefined();
     expect(executed.sourceFallbackError).toBe('the SQL API can\'t run pushed-down SQL on the data source');
   });
+
+  // Two scans of a rollup that falls back are checked against the build range as one read:
+  // dropping their date ranges would read whatever is built
+  test('sqlQuery over two scans of a rollup that falls back keeps the range both read', async () => {
+    const fallbackRollup = { ...OUTER_PRE_AGGREGATION, fallbackToSourceOutsideBuildRange: true };
+    const executed = await sqlApiLoadWithOuterRollup(
+      new FreshnessAdapterApiMock(),
+      {
+        preAggregations: [
+          fallbackRollup,
+          { ...fallbackRollup, matchedTimeDimensionDateRange: ['2023-06-01T00:00:00.000', '2023-06-30T23:59:59.999'] },
+        ],
+      },
+    );
+
+    expect(executed.preAggregations).toEqual([{
+      ...fallbackRollup,
+      matchedTimeDimensionDateRange: ['2023-06-01T00:00:00.000', '2024-01-31T23:59:59.999'],
+    }]);
+  });
+
+  test('sqlQuery over a scan of a rollup that falls back without a resolved range may read outside it', async () => {
+    const fallbackRollup = { ...OUTER_PRE_AGGREGATION, fallbackToSourceOutsideBuildRange: true };
+    const executed = await sqlApiLoadWithOuterRollup(
+      new FreshnessAdapterApiMock(),
+      { preAggregations: [{ ...fallbackRollup, matchedTimeDimensionDateRange: undefined, dateRangeUnresolved: true }] },
+    );
+
+    expect(executed.preAggregations).toHaveLength(1);
+    expect(executed.preAggregations[0].matchedTimeDimensionDateRange).toBeUndefined();
+    expect(executed.preAggregations[0].dateRangeUnresolved).toBe(true);
+  });
 });
 
 describe('sqlApiLoad watermarks', () => {
