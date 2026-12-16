@@ -523,11 +523,12 @@ when the limit resets.
 
 ### The Suspend deployment row is missing
 
-Deployments that Cube suspends after 10 minutes without requests have no
-**Suspend deployment** row in **Settings → General**. These are the
-deployments whose [version Cube manages][ref-cube-version-managed]. On some
-accounts, they also include a Shared deployment that runs the newest version in
-its update channel.
+A deployment whose [version Cube manages][ref-cube-version-managed] has no
+**Suspend deployment** row in **Settings → General**. On some accounts, neither
+does a Shared deployment that runs the newest version in its update channel.
+You don't need to suspend such a deployment yourself: it suspends after 10
+minutes without requests, unless **Enable instance keep-alive** is on. To let
+it suspend, turn that flag off in [configuration flags][ref-settings-flags].
 
 ## Limitations
 

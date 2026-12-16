@@ -28,7 +28,8 @@ latest [LTS version][ref-lts] every few months.
 To switch the channel from a script, pass `release` for LTS or `latest` for
 Regular. This also moves the production environment to the newest version in
 the new channel. To land on a specific version, pass it with
-`--release-channel-version` (`releaseChannelVersion`) in the same call:
+`--release-channel-version` (`releaseChannelVersion`) in the same call. Replace
+`DEPLOYMENT_ID` with the **Deployment ID** from [Settings → General][ref-general]:
 
 <Tabs>
 <Tab title="CLI">
@@ -49,8 +50,7 @@ curl -X PUT \
 ```
 
 Replace `YOUR_CUBE_HOST` with the host you open Cube at, e.g.,
-`TENANT.cubecloud.dev`, and `DEPLOYMENT_ID` with the **Deployment ID** from
-[Settings → General][ref-general]. The API takes an [API key][ref-api-keys].
+`TENANT.cubecloud.dev`. The API takes an [API key][ref-api-keys].
 See [Update a deployment][ref-api-update] in the API reference.
 
 </Tab>
@@ -93,7 +93,8 @@ new version are ready.
 To change the version from a script, list the versions the deployment can run,
 then pass one of them. A version that isn't the newest in its channel also
 turns Auto-upgrade off. Picking the newest version later doesn't turn it back
-on; set `releaseChannelVersionHold` to `false` to do that:
+on; set `releaseChannelVersionHold` to `false` to do that. Replace
+`DEPLOYMENT_ID` with the **Deployment ID** from [Settings → General][ref-general]:
 
 <Tabs>
 <Tab title="CLI">
@@ -135,8 +136,8 @@ channel, even if Auto-upgrade was off before. It also suspends after 10
 minutes without requests, unless **Enable instance keep-alive** is on; see
 [resource consumption][ref-resource-consumption].
 
-You can tell which case applies from the controls that are disabled in
-**Settings → General**:
+If **Version** or **Auto-upgrade** is disabled in **Settings → General**, the
+controls that are disabled tell you why:
 
 - **Version** and **Auto-upgrade** are disabled on a Shared deployment, and
   **Update channel** isn't: Cube manages the version of the account's Shared
