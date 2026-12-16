@@ -13,10 +13,10 @@ mod time_dimension_symbol;
 pub mod transforms;
 
 pub use common::*;
-pub use cube_symbol::{CubeNameSymbol, CubeTableSymbol, CubeTableSymbolFactory};
+pub use cube_symbol::{CubeNameSymbol, CubeTableSymbol};
 pub use dimension_kinds::DimensionKind;
 pub use dimension_symbol::*;
-pub use factories::{CubeNameSymbolFactory, SymbolFactory};
+pub use factories::{CubeNameSymbolFactory, CubeTableSymbolFactory, SymbolFactory};
 pub use measure_kinds::{
     AggregateWrap, AggregatedMeasure, CalculatedMeasure, CalculatedMeasureType, CountMeasure,
     CountSql, MeasureKind,
