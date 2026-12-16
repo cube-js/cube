@@ -11,7 +11,7 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 If your team already models data in [dbt](https://www.getdbt.com/), you can turn
 those models into cubes instead of defining them again in Cube. **dbt pull**
-converts each dbt model into a cube with its dimensions, measures, descriptions
+converts your dbt models into cubes with their dimensions, measures, descriptions
 and joins, and commits the generated files to a branch, where you review them
 before they reach production. **dbt push**, in preview, goes the other way: it turns a cube
 you built in Cube into a dbt model and opens a pull request in your dbt project.
@@ -64,7 +64,7 @@ Where the generated files go depends on how the pull starts:
 | --- | --- |
 | The IDE | Your development branch |
 | `cube dbt sync`, [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment), a repository webhook or Analytics Chat | A new review branch, named `dbt-sync/…` by default |
-| `cube dbt generate`, or the API with `"output": "files"` | Your own working copy, with no branch in Cube |
+| `cube dbt generate`, or [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment) with `"output": "files"` | Your own working copy, with no branch in Cube |
 
 dbt pull writes static cube files. To render cubes from a manifest each time the
 data model compiles instead, in Cube or Cube Core, see
@@ -198,12 +198,16 @@ files in that folder (see
 Click **Start pull**. When the pull finishes, the cube files appear in the file
 tree under the output folder.
 
+{/* TODO: screenshot — IDE file tree with the generated dbt cubes under the output folder */}
+
 </Step>
 
 </Steps>
 
 Review the generated cubes in the **Changes** view, then merge your branch as
 usual.
+
+{/* TODO: screenshot — Changes view listing the generated cube files */}
 
 ## Review sync history
 
@@ -358,8 +362,19 @@ team.
 **Model selector** or **Only pull marts** excluded every model. The pull fails
 rather than generating nothing and deleting the existing cubes, and its error
 names the filters. Check the selector with `dbt ls --select <selector>` in your
-dbt project, then adjust it in the
-[pull settings](/docs/integrations/dbt/pull-settings).
+dbt project. With **Only pull marts**, check that **Marts folder** is a path
+under your dbt models folder made of whole folder names: `marts` and
+`marts/core` match those folders, but `mart` doesn't match `marts/`. Then adjust
+them in the [pull settings](/docs/integrations/dbt/pull-settings).
+
+The same error appears when **Model selector** or **Only pull marts** matches
+only ephemeral models, or only versions of a [versioned
+model](/docs/integrations/dbt/generated-cubes#versioned-models) that aren't the
+latest. `dbt ls` lists these models, but they get no cube. With **Model
+selector**, select the models built on the ephemeral ones, or the versioned
+model by its name, such as `dim_customers`. With **Only pull marts**, turn it
+off, or set **Marts folder** to a folder that also holds non-ephemeral models or
+the versioned model's latest version.
 
 ### The pull succeeded, but queries return no data
 

@@ -217,8 +217,9 @@ your files. Cube keeps them for an hour after the sync finishes.
 
 </Tabs>
 
-A write doesn't remove the cube of a dbt model you deleted, and `--check` doesn't
-report it. Delete that file yourself.
+A write doesn't delete files it no longer generates, and `--check` doesn't
+report them: the cube of a dbt model you deleted, renamed or made ephemeral, and
+the old files after a **Name prefix** change. Delete them yourself.
 
 ## Sync on every push {#trigger-on-every-push}
 
