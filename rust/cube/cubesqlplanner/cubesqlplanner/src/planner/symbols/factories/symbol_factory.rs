@@ -1,4 +1,4 @@
-use super::MemberSymbol;
+use crate::planner::symbols::MemberSymbol;
 use crate::planner::Compiler;
 use cubenativeutils::CubeError;
 use std::rc::Rc;
