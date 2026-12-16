@@ -1575,6 +1575,7 @@ fn pick_index(
     }
 
     let schema = Arc::new(schema);
+    let table = IdRow::new(table.get_id(), table.get_row().without_import_locations());
     let create_snapshot = |index: &IdRow<Index>| {
         // An empty join `on` (a cross/range join, as rolling-window queries produce) yields an
         // empty `sort_on`. Normalize it to `None` here so every consumer of `IndexSnapshot::sort_on`

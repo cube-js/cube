@@ -216,11 +216,53 @@ pub struct PreSerializedPlan {
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct SerializedPlan {
+    /// Sent as one byte string: serialized element by element, flexbuffers builds a value per
+    /// byte, which costs tens of times the plan size for every worker a select fans out to.
+    #[serde(serialize_with = "serialize_plan_bytes")]
+    #[serde(deserialize_with = "deserialize_plan_bytes")]
     logical_plan: Arc<Vec<u8>>,
     schema_snapshot: Arc<SchemaSnapshot>,
     partition_ids_to_execute: Vec<(u64, RowFilter)>,
     inline_table_ids_to_execute: Vec<InlineTableId>,
     trace_obj: Option<String>,
+}
+
+fn serialize_plan_bytes<S: serde::Serializer>(
+    bytes: &Arc<Vec<u8>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_bytes(bytes.as_slice())
+}
+
+/// Also reads the element-by-element sequence older nodes send.
+fn deserialize_plan_bytes<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Arc<Vec<u8>>, D::Error> {
+    struct PlanBytes;
+    impl<'de> serde::de::Visitor<'de> for PlanBytes {
+        type Value = Vec<u8>;
+
+        fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
+            f.write_str("plan bytes")
+        }
+
+        fn visit_bytes<E: serde::de::Error>(self, v: &[u8]) -> Result<Vec<u8>, E> {
+            Ok(v.to_vec())
+        }
+
+        fn visit_byte_buf<E: serde::de::Error>(self, v: Vec<u8>) -> Result<Vec<u8>, E> {
+            Ok(v)
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<u8>, A::Error> {
+            let mut v = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+            while let Some(b) = seq.next_element()? {
+                v.push(b);
+            }
+            Ok(v)
+        }
+    }
+    deserializer.deserialize_bytes(PlanBytes).map(Arc::new)
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -1830,5 +1872,55 @@ mod tests {
             "message must name depth as the cause, got: {}",
             err
         );
+    }
+
+    #[derive(Serialize, Deserialize, Debug, PartialEq)]
+    struct PlanBytesBefore {
+        logical_plan: Arc<Vec<u8>>,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, PartialEq)]
+    struct PlanBytes {
+        #[serde(serialize_with = "serialize_plan_bytes")]
+        #[serde(deserialize_with = "deserialize_plan_bytes")]
+        logical_plan: Arc<Vec<u8>>,
+    }
+
+    fn to_flexbuffers<T: serde::Serialize>(v: &T) -> Vec<u8> {
+        let mut ser = flexbuffers::FlexbufferSerializer::new();
+        serde::Serialize::serialize(v, &mut ser).unwrap();
+        ser.take_buffer()
+    }
+
+    #[test]
+    fn plan_bytes_are_a_blob_and_read_both_encodings() {
+        let bytes: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+        let before = PlanBytesBefore {
+            logical_plan: Arc::new(bytes.clone()),
+        };
+        let now = PlanBytes {
+            logical_plan: Arc::new(bytes.clone()),
+        };
+
+        let encoded_before = to_flexbuffers(&before);
+        let encoded_now = to_flexbuffers(&now);
+        assert!(
+            encoded_now.len() < bytes.len() + 64,
+            "blob of {} bytes encoded into {}",
+            bytes.len(),
+            encoded_now.len()
+        );
+        assert!(encoded_before.len() > encoded_now.len());
+
+        for encoded in [&encoded_before, &encoded_now] {
+            let reader = flexbuffers::Reader::get_root(encoded.as_slice()).unwrap();
+            let read: PlanBytes = serde::Deserialize::deserialize(reader).unwrap();
+            assert_eq!(*read.logical_plan, bytes);
+        }
+
+        let ipc = bincode::serialize(&now).unwrap();
+        assert_eq!(ipc, bincode::serialize(&before).unwrap());
+        let read: PlanBytes = bincode::deserialize(&ipc).unwrap();
+        assert_eq!(*read.logical_plan, bytes);
     }
 }
