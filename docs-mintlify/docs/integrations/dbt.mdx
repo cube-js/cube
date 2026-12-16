@@ -76,9 +76,8 @@ data model compiles instead, in Cube or Cube Core, see
   **PostgreSQL**, **Google BigQuery**, **Databricks**, **Amazon Athena**,
   **ClickHouse** or **Trino**.
 - With a password or token, dbt connects to **Trino** only over HTTPS.
-  [Enable SSL and set the HTTPS port](/admin/connect-to-data/data-sources/trino#ssl).
-  By default, dbt [verifies the coordinator's certificate](#limitations)
-  even when Cube doesn't.
+  [Enable SSL and set the HTTPS port](/admin/connect-to-data/data-sources/trino#ssl),
+  then check the [certificate requirements](#limitations).
 - The dbt models are built in your warehouse by your production dbt job.
 - To pull or push in the IDE: the **Manage deployments (account-wide)**
   permission, which the Admin and Developer roles have.
@@ -353,9 +352,14 @@ The error names the cause:
 
 ### dbt can't connect to Trino over TLS
 
-If the TLS handshake fails, a pull from Git continues without
-[column types from the dbt catalog](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog).
-A push stops at [**Compile** or **Build in a validation schema**](/docs/integrations/dbt/push#turn-on-push).
+A pull from the Git source connects to Trino only when you turn on
+[**Infer column types from dbt catalog**](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog)
+in the pull settings. If the TLS handshake fails, the pull continues without
+the catalog. Cube infers dimension types from declared types, dbt semantic
+models and column names.
+
+A TLS error stops a push at
+[**Compile** or **Build in a validation schema**](/docs/integrations/dbt/push#turn-on-push).
 
 Check that **SSL** is selected and **Port** is the Trino coordinator's HTTPS
 port. Check that the certificate matches **Hostname**. If Cube can connect
