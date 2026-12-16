@@ -61,9 +61,6 @@ it](#switch-to-the-dbt-model-after-the-merge).
 
 ## Turn on push
 
-Turn on push in the deployment's dbt settings, and choose how Cube validates and
-delivers each model.
-
 <Steps>
 
 <Step title="Open the Push to dbt section">
@@ -165,11 +162,11 @@ layout and naming, or to change a model that's already in your repository. In
 
 The agent drafts the model with the same conversion as the push dialog, so the
 cube must meet [What you can push](#what-you-can-push). It then adapts the draft
-to the layout and naming of the models next to it, validates it with dbt and
-fixes what dbt reports. Once the model passes, it shows you the files and the
-result, and asks you to confirm. Then it pushes a branch or commits, as set in
-**How changes land**, and replies with the branch, and with the pull request
-where Cube can open one (see [Prerequisites](#prerequisites)).
+to the layout and naming of the models in your dbt project, validates it with
+dbt and fixes what dbt reports. Once the model passes, it shows you the files
+and the result, and asks you to confirm. Then it pushes a branch or commits, as
+set in **How changes land**, and replies with the branch, and with the pull
+request where Cube can open one (see [Prerequisites](#prerequisites)).
 
 To change a model that's already in your dbt repository, ask the agent, for
 example, to "add a `status` column to the `orders` dbt model".
@@ -185,11 +182,13 @@ permission, it runs **Parse only**, which doesn't connect to your warehouse.
 Once dbt has built the model in your warehouse and a dbt pull has brought in
 `dbt_<model>`, point your original cube at it: replace its `sql:` with `extends:
 dbt_<model>`. Then delete each dimension that only exposes a column and that
-`dbt_<model>` has under the same name and type. Keep everything else, including
-its name, measures, joins, segments and pre-aggregations, and any dimension that
-sets more than its column, such as a title, a format, custom granularities or
-`public: false`, so the queries, views and dashboards that use it keep working.
-A dimension you keep overrides the generated one with the same name.
+`dbt_<model>` has under the same name and type. Keep the rest of the cube, so
+the queries, views and dashboards that use it keep working:
+
+- its name, measures, joins, segments and pre-aggregations;
+- each dimension that sets more than its column, such as a title, a format,
+  custom granularities or `public: false`. A dimension you keep overrides the
+  generated one with the same name.
 
 `dbt_` is the pull's default **Name prefix**. The pull brings in the model only
 if its **Model selector** and **Only pull marts** options include it.
@@ -205,9 +204,11 @@ cubes:
         type: sum
 ```
 
-If the generated cube is
-[private](/docs/integrations/dbt/pull-settings#cube-visibility), your cube
-inherits that, so set `public: true` on it. See [Build on top of the generated
+Your cube inherits the generated cube's title, such as `(dbt) orders`, and its
+visibility. If your cube has no `title`, set one, such as `title: Orders`, to
+keep the label it shows in Explore and on dashboards. If the generated cube is
+[private](/docs/integrations/dbt/pull-settings#cube-visibility), set
+`public: true` on your cube. See [Build on top of the generated
 cubes](/docs/integrations/dbt/generated-cubes#build-on-top-of-the-generated-cubes).
 
 ## What you can push
