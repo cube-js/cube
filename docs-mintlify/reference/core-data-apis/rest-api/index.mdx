@@ -181,12 +181,15 @@ some users call an endpoint, or nobody.
 
 | API scope | REST (JSON) API endpoints | Accessible by default? |
 | --- | --- | --- |
-| `meta`    | [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata], `/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` (internal), [`/v1/sql-filters`][ref-ref-sql-filters] (with `sql`), [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `data`) | ✅ Yes |
-| `data`    | [`/v1/load`][ref-ref-load], [`/v1/subscribe`][ref-ref-load], [`/v1/dry-run`][ref-ref-dry-run], [`/v1/cubesql`][ref-ref-cubesql], [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `meta`) | ✅ Yes |
+| `meta`    | [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata], `/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` (internal), [`/v1/cubesql`][ref-ref-cubesql] and [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `data`), [`/v1/sql`][ref-ref-sql] with `format=sql`, [`/v1/convert-query`][ref-ref-convert-query] and [`/v1/sql-filters`][ref-ref-sql-filters] (with `sql`) | ✅ Yes |
+| `data`    | [`/v1/load`][ref-ref-load], [`/v1/subscribe`][ref-ref-load], [`/v1/dry-run`][ref-ref-dry-run], [`/v1/cubesql`][ref-ref-cubesql] and [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `meta`) | ✅ Yes |
 | `graphql` | `/graphql` | ✅ Yes |
-| `sql`     | [`/v1/sql`][ref-ref-sql], [`/v1/convert-query`][ref-ref-convert-query], [`/v1/sql-filters`][ref-ref-sql-filters] (with `meta`) | ✅ Yes |
+| `sql`     | [`/v1/sql`][ref-ref-sql] (with `meta` for `format=sql`), [`/v1/convert-query`][ref-ref-convert-query] and [`/v1/sql-filters`][ref-ref-sql-filters] (with `meta`) | ✅ Yes |
 | `jobs`    | [`/v1/pre-aggregations/jobs`][ref-ref-paj] | ❌ No |
 | No scope  | [`/v1/running-query/{requestId}`][ref-ref-cancel], [`/livez`][ref-ref-livez], [`/readyz`][ref-ref-readyz] | ✅ Yes |
+
+An endpoint listed with another scope needs both, because planning a SQL query
+reads the data model.
 
 You can set accessible API scopes _for all requests_ using the
 [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) environment variable. For example, to disallow
@@ -199,7 +202,9 @@ on the provided [security context][ref-security-context]. For example, to
 restrict access to the `/v1/meta` endpoint to service accounts only, you can set
 [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) to `data,graphql,sql` and use the following
 configuration in the `cube.js` file, assuming that service accounts have
-`service: true` in their security context:
+`service: true` in their security context. Other users then can't call the
+endpoints that need `meta` with another scope either, such as
+[`/v1/cubesql`][ref-ref-cubesql]:
 
 ```javascript
 module.exports = {

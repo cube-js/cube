@@ -316,7 +316,9 @@ paths:
       description: |-
         Runs a [SQL API](/reference/core-data-apis/sql-api) query over HTTP and streams the
         result. Use it when you want SQL API queries without a Postgres client. The endpoint
-        needs the `data` [API scope](/reference/core-data-apis/rest-api#api-scopes).
+        needs both the `data` and the `meta`
+        [API scopes](/reference/core-data-apis/rest-api#api-scopes), because planning reads the
+        data model.
 
         Unlike in [`/v1/load`](/api-reference/data/json-query), rows are arrays in both
         layouts, never objects, and `compact` isn't accepted.
@@ -588,7 +590,8 @@ paths:
         query, to see how Cube translates it, or to show the SQL to your users. Running that SQL
         yourself skips Cube's cache, and when `external` is `true`, it reads a Cube Store table,
         not your data source. The endpoint needs the `sql`
-        [API scope](/reference/core-data-apis/rest-api#api-scopes).
+        [API scope](/reference/core-data-apis/rest-api#api-scopes). A SQL API query
+        (`format=sql`) also needs the `meta` scope, because planning reads the data model.
 
         `GET /v1/sql` takes the same parameters in the query string. A REST (JSON) API query is
         then URL-encoded JSON.
@@ -845,8 +848,9 @@ paths:
       description: |-
         Converts a [SQL API](/reference/core-data-apis/sql-api) query to a
         [REST (JSON) API query](/reference/core-data-apis/rest-api/query-format) that you can run
-        with [`/v1/load`](/api-reference/data/json-query). The endpoint needs the `sql`
-        [API scope](/reference/core-data-apis/rest-api#api-scopes).
+        with [`/v1/load`](/api-reference/data/json-query). The endpoint needs both the `sql` and
+        the `meta` [API scopes](/reference/core-data-apis/rest-api#api-scopes), because planning
+        reads the data model.
 
         A query can't be converted when it needs post-processing beyond what a REST (JSON) API
         query can do, or when it becomes more than one REST (JSON) API query.
