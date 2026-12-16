@@ -1494,10 +1494,8 @@ partitions allow:
   as `NOW()`, also works, unless the `refresh_key` uses a small
   `update_window` or `FILTER_PARAMS`. Then the last partition can stop
   refreshing (see [Limitations](#limitations)). With
-  [`fallback_to_source_outside_build_range`][self-fallback], end it after the
-  end of the longest current period your queries use instead, because a
-  relative date range such as `this month` ends at the end of its period. For
-  `this month`, use `DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month 1 day'`.
+  [`fallback_to_source_outside_build_range`][self-fallback], see that option
+  for where to end the range.
 - For `build_range_start`, use an expression such as `CURRENT_DATE` rather than
   `NOW()` for daily or coarser partitions.
 
@@ -1585,7 +1583,11 @@ reaches further back runs on the data source.
 Set both `build_range_start` and `build_range_end` when you use this option.
 Without `build_range_end`, the build range ends at the latest value of the time
 dimension, and without `build_range_start` it starts at the earliest one, so most
-queries that reach the present or the start of the data fall back.
+queries that reach the present or the start of the data fall back. End
+`build_range_end` after the end of the longest current period your queries use,
+as the example does for `this month`: a relative date range such as `this month`
+ends at the end of its period, so with an end such as `CURRENT_DATE + INTERVAL
+'1 day'` it would fall back on every day but the last of the month.
 
 Cube reads the timestamps that the build range queries return as UTC, and compares
 them with the query's date range in its time zone. Outside UTC, leave a day of

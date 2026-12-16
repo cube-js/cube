@@ -2863,8 +2863,7 @@ them only when a `LIMIT` at or below that limit bounds its whole result:
 - In a `UNION`, the rows of each query add up.
 
 With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), a streamed query fails unless a pre-aggregation stored in the
-data source serves it, or it falls back to the data source through
-[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range). For clients that can't add such a `LIMIT`, turn off the
+data source serves it. For clients that can't add such a `LIMIT`, turn off the
 streaming mode, which caps results at that limit.
 
 ### `CUBESQL_TEMP_TABLE_SESSION_MEM`
