@@ -544,6 +544,9 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'lets its staging environment answer queries at any time at'],
     ['/api/v1/deployments/{deploymentId}/folders', 'get', /A\s+folder\s+is\s+visible\s+when\s+the\s+user\s+owns\s+it,\s+has\s+been\s+granted\s+access\s+to\s+it\s+directly,\s+or\s+has\s+access\s+to\s+something\s+inside\s+it\s+\(a\s+sub-folder,\s+workbook,\s+or\s+dashboard\),\s+in\s+which\s+case\s+the\s+ancestor\s+folders\s+are\s+surfaced\s+as\s+navigation\./,
       "A folder is visible when the user has been granted access to it or to a folder above it, created it or a folder above or inside it, or has been granted access to something inside it (a sub-folder, workbook, exploration, or dashboard), in which case the ancestor folders are surfaced as navigation. A workbook, exploration, or dashboard the user owns but hasn't been granted access to doesn't surface the folders above it."],
+    // Names the permissions by their Roles page labels. Drop it once upstream does.
+    ['/api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs', 'post', /Requires\s+SQL\s+DDL\s+access;/,
+      'Requires the **Edit data model** and **Query data sources with SQL** permissions and the **Enable DDL operations in SQL** configuration flag;'],
   ];
   for (const [p, m, re, repl] of OP_PROSE) {
     const op = src.paths[p]?.[m];

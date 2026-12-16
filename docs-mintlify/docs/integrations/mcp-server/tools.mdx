@@ -415,7 +415,7 @@ whose role can edit the data model, Admin and Developer by default.
 | `getCommitDiff` | Shows what committed changes did: one commit against its parent (`toCommit` alone), or every change between two commits (`fromCommit` and `toCommit`). Pass `branchName` to read another branch. Returns the changed files with line counts per file, and the unified diff. | Read-only |
 | `getDeploymentEnv` | Lists the deployment's environment variables. Cube replaces every value that looks like a secret with `[ENCRYPTED]`, so a client can check that a variable is set without seeing its value. | Read-only |
 | `listDataSources` | Lists the deployment's data sources, with the name and database type of each. | Read-only |
-| `runSourceQuery` | Runs SQL directly against a data source, in its own dialect, to inspect data the data model doesn't cover yet. Needs the **Access SQL Runner** [permission][ref-custom-roles]. With **Enable DDL operations in SQL** on in the deployment's [configuration flags][ref-config-flags], the query can also write to or drop data in the data source. | Destructive — prompts |
+| `runSourceQuery` | Runs SQL directly against a data source, in its own dialect, to inspect data the data model doesn't cover yet. Needs the **Query data sources with SQL** [permission][ref-custom-roles]. With **Enable DDL operations in SQL** on in the deployment's [configuration flags][ref-config-flags], the query can also write to or drop data in the data source. | Destructive — prompts |
 
 To answer "what have I changed?", call `getDataModelChanges` on your dev branch. To review
 a branch you didn't write, such as a colleague's feature branch, call `getBranchDiff` with

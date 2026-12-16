@@ -269,7 +269,7 @@ adds later, or check the actions you need:
 | Data model  | View data model                     | Read data model files and dev branches.                                                                                                                                   |
 | Data model  | Edit data model                     | Edit the data model on any branch, including the main branch: commit and merge to main, force-sync main, and start dev mode against main.                                  |
 | Data model  | Edit data model on dev branches     | Edit the data model only on branches other than main. Every write to the main branch, merging included, is refused.                                                       |
-| Data model  | Access SQL Runner                   | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks and the dashboard widgets based on them, the agent's SQL queries against data sources, and the SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in workbooks, in chat and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. |
+| Data model  | Query data sources with SQL         | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks and the dashboard widgets based on them, the agent's SQL queries against data sources, [`runSourceQuery`][ref-mcp-server-run-source-query] on the MCP server, and the SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in Explore, workbooks and chat and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. Also needed to start a [Snowflake semantic view][ref-snowflake-semantic-views] push or pull, together with **Edit data model**, and to render Jinja templates when exporting to [Apache Ossie][ref-apache-ossie] or building [Databricks Metric Views][ref-databricks-metric-views]. |
 | AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE and dashboards.                                                                                                       |
 | AI          | Create scheduled tasks              | Has no effect: scheduled tasks can't be created. Grant **Create automations** for recurring work. |
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
@@ -289,12 +289,12 @@ these actions (see [Base role](#base-role)).
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/custom-roles/policy-full-light.png"
+    src="https://lgo0ecceic.ucarecd.net/711e0902-085e-4491-b6c9-16e6ad96d80d/-/format/auto/-/quality/smart/policy-full-light.png"
     alt="Deployment policy card with Full access checked and the granular actions checked and disabled"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/custom-roles/policy-full-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/97a43016-eb10-413a-84a1-e1585b1a34f5/-/format/auto/-/quality/smart/policy-full-dark.png"
     alt="Deployment policy card with Full access checked and the granular actions checked and disabled"
   />
 </Frame>
@@ -316,6 +316,10 @@ these actions (see [Base role](#base-role)).
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
 [ref-inspecting-chart-queries]: /docs/explore-analyze/dashboards/widgets/charts#inspecting-a-charts-query
 [ref-chart-lineage]: /docs/explore-analyze/dashboards/widgets/charts#tracing-a-charts-lineage
+[ref-mcp-server-run-source-query]: /docs/integrations/mcp-server/tools#data-model-editing
+[ref-snowflake-semantic-views]: /docs/integrations/snowflake-semantic-views
+[ref-apache-ossie]: /docs/integrations/apache-ossie#jinja-templates
+[ref-databricks-metric-views]: /docs/integrations/databricks-metric-views
 
 ### Policies the role builder can't edit
 
@@ -654,7 +658,7 @@ See [Base role](#base-role) for what each tier licenses.
 | `SchemaRead`              | View data model                                             |
 | `SchemaUpdate`            | Edit data model                                             |
 | `SchemaUpdateDevBranches` | Edit data model on dev branches                             |
-| `SqlRunnerRead`           | Access SQL Runner                                           |
+| `SqlRunnerRead`           | Query data sources with SQL                                 |
 | `DeploymentAgentRead`     | Access AI agents                                            |
 | `ScheduledTasksCreate`    | Create scheduled tasks                                      |
 | `ScheduledTasksRead`      | View all scheduled tasks                                    |
