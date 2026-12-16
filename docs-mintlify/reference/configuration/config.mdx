@@ -1231,7 +1231,8 @@ In `cube.py`, raise
 `Exception` when the message is written for the person who sent the query, such
 as a step they can take. Apps can recognise it by the `Python error: UserError: `
 text in the `error` field and show its message to the user. Analytics Chat shows
-it to every user.
+a `UserError`'s message to every user, and the message of any other exception
+only to users whose role can edit the data model.
 
 ### `sql_cache`
 
