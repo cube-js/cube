@@ -1,6 +1,6 @@
 ---
 title: Generated cubes
-description: Know what dbt pull generates from each dbt model, build your own measures and views on top, and keep your changes when the next pull runs.
+description: Know what dbt pull generates from your dbt models, build your own measures and views on top, and keep your changes when the next pull runs.
 ---
 
 <Note>
@@ -18,8 +18,8 @@ undo.
 
 A pull converts dbt models, their columns, their relationships and, if you
 [turn it on](/docs/integrations/dbt/pull-settings#import-dbt-semantic-metrics),
-simple dbt metrics. For each model, including models from installed dbt
-packages, it writes one `.yml` file with one cube:
+simple dbt metrics. For each model it pulls, including models from installed
+dbt packages, it writes one `.yml` file with one cube:
 
 - **Name and title:** the cube is named `<name prefix><model name>`, and titled
   `<title prefix><model alias or name>`.
@@ -42,7 +42,8 @@ generated cubes](#build-on-top-of-the-generated-cubes)).
 A [versioned model](https://docs.getdbt.com/docs/mesh/govern/model-versions)
 gets one cube, named after the model, such as `dbt_dim_customers`. Its
 `sql_table` is the latest version's relation, the one `ref('dim_customers')`
-resolves to. Older versions get no cube.
+resolves to. Every other version, older or a prerelease above
+`latest_version`, gets no cube.
 
 When you make a newer version the latest in dbt, the next pull points the same
 cube at it. Cubes and views built on the cube keep working, as long as the new
@@ -168,19 +169,20 @@ Each pull makes the output folder match your current dbt project:
 - It overwrites the files of the models it pulls.
 - It deletes every other file directly in the output folder, including files you
   added there yourself. The exception is a model that a **Model selector** or
-  **Only pull marts** leaves out: its file stays while the model is in dbt and
-  isn't ephemeral. So the pull deletes the cube of a model you made ephemeral,
-  even when **Model selector** or **Only pull marts** leaves the model out.
+  **Only pull marts** leaves out: its file stays while the model is in dbt,
+  unless you made the model ephemeral.
 - It never touches subfolders of the output folder or files elsewhere, which
   lets [several dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)
   pull into folders of their own.
 
-`cube dbt generate` writes files but deletes none, so remove the cubes of models
-you deleted or made ephemeral yourself. Changing **Path** leaves the files in the old folder; delete
-them yourself too.
+Changing **Path** leaves the files in the old folder; delete them yourself.
 Changing **Name prefix** renames every cube and its file, so the next pull
 deletes the old files and writes new ones. Update the cubes and views that
 reference the old names.
+
+`cube dbt generate` writes files but deletes none, so delete the files it no
+longer generates yourself: the cubes of models you deleted, renamed or made
+ephemeral, and the old files after you change **Name prefix**.
 
 ## Troubleshooting
 

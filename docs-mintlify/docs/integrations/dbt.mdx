@@ -11,7 +11,7 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 If your team already models data in [dbt](https://www.getdbt.com/), you can turn
 those models into cubes instead of defining them again in Cube. **dbt pull**
-converts each dbt model into a cube with its dimensions, measures, descriptions
+converts your dbt models into cubes with their dimensions, measures, descriptions
 and joins, and commits the generated files to a branch, where you review them
 before they reach production. **dbt push**, in preview, goes the other way: it turns a cube
 you built in Cube into a dbt model and opens a pull request in your dbt project.
@@ -361,8 +361,9 @@ names the filters. Check the selector with `dbt ls --select <selector>` in your
 dbt project, then adjust it in the
 [pull settings](/docs/integrations/dbt/pull-settings).
 
-A selector that matches only ephemeral models, or only older versions of a
-[versioned model](/docs/integrations/dbt/generated-cubes#versioned-models), also
+A selector that matches only ephemeral models, or only versions of a
+[versioned model](/docs/integrations/dbt/generated-cubes#versioned-models) that
+aren't the latest, also
 pulls nothing: `dbt ls` lists these models, but they get no cube.
 
 ### The pull succeeded, but queries return no data
