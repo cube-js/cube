@@ -5,7 +5,6 @@ use crate::planner::filter::{Filter, FilterGroup, FilterGroupOperator, FilterIte
 use crate::planner::symbols::deps::{DepVisitorMut, SymbolDeps};
 use crate::planner::{SqlCall, SqlCallFilterParamsItem};
 use cubenativeutils::CubeError;
-use std::cell::LazyCell;
 use std::rc::Rc;
 
 pub fn find_value_restriction(
@@ -43,12 +42,12 @@ pub fn get_filtered_values(symbol: &Rc<MemberSymbol>, filter: &Option<Filter>) -
 /// Specializes symbols against the query node that computes them: prunes
 /// `case` branches the node's filters rule out, picks the branch of a
 /// QUERY_CONTEXT case and marks which `FILTER_PARAMS` bindings they reach.
-pub struct Specializer<'a> {
+pub struct Specializer {
     case_filters: Vec<FilterItem>,
     activity_filters: FilterItem,
     reach: Reach,
-    // Only a QUERY_CONTEXT case reads it.
-    node_context: LazyCell<QueryNodeContext, Box<dyn FnOnce() -> QueryNodeContext + 'a>>,
+    // Left out when no symbol of the node is a QUERY_CONTEXT case.
+    node_context: Option<QueryNodeContext>,
 }
 
 enum Reach {
@@ -60,11 +59,11 @@ enum Reach {
     ComputedHere { plans_multi_stage: bool },
 }
 
-impl<'a> Specializer<'a> {
+impl Specializer {
     pub fn for_query(
         case_filters: Vec<FilterItem>,
         filters: Vec<FilterItem>,
-        node_context: impl FnOnce() -> QueryNodeContext + 'a,
+        node_context: Option<QueryNodeContext>,
         plans_multi_stage: bool,
     ) -> Self {
         Self::new(
@@ -78,7 +77,7 @@ impl<'a> Specializer<'a> {
     pub fn for_stage_member(
         case_filters: Vec<FilterItem>,
         filters: Vec<FilterItem>,
-        node_context: impl FnOnce() -> QueryNodeContext + 'a,
+        node_context: Option<QueryNodeContext>,
     ) -> Self {
         Self::new(case_filters, filters, node_context, Reach::OwnNode)
     }
@@ -88,7 +87,7 @@ impl<'a> Specializer<'a> {
     fn new(
         case_filters: Vec<FilterItem>,
         filters: Vec<FilterItem>,
-        node_context: impl FnOnce() -> QueryNodeContext + 'a,
+        node_context: Option<QueryNodeContext>,
         reach: Reach,
     ) -> Self {
         Self {
@@ -98,7 +97,7 @@ impl<'a> Specializer<'a> {
                 items: filters,
             })),
             reach,
-            node_context: LazyCell::new(Box::new(node_context)),
+            node_context,
         }
     }
 
@@ -128,7 +127,13 @@ impl<'a> Specializer<'a> {
             MemberSymbol::Measure(meas) => match meas.case() {
                 // The stage computing a multi-stage measure resolves it at its own grain.
                 Some(Case::CaseContext(case)) if !self.computed_elsewhere(symbol) => {
-                    let sql = case.resolve(&self.node_context)?;
+                    let node_context = self.node_context.as_ref().ok_or_else(|| {
+                        CubeError::internal(format!(
+                            "No query context to resolve QUERY_CONTEXT case of {}",
+                            symbol.full_name()
+                        ))
+                    })?;
+                    let sql = case.resolve(node_context)?;
                     return Ok(MemberSymbol::new_measure(resolve_measure_case(meas, sql)));
                 }
                 Some(case) => {
@@ -171,11 +176,11 @@ fn is_computed_elsewhere(symbol: &MemberSymbol, plans_multi_stage: bool) -> bool
     }
 }
 
-struct SpecializeVisitor<'s, 'a> {
-    specializer: &'s Specializer<'a>,
+struct SpecializeVisitor<'s> {
+    specializer: &'s Specializer,
 }
 
-impl DepVisitorMut for SpecializeVisitor<'_, '_> {
+impl DepVisitorMut for SpecializeVisitor<'_> {
     fn symbol(&mut self, slot: &mut Rc<MemberSymbol>) -> Result<(), CubeError> {
         if let Reach::ComputedHere { .. } = self.specializer.reach {
             *slot = self.specializer.specialize(slot)?;

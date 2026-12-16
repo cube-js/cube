@@ -238,13 +238,13 @@ fn apply(
             let query = model.context().create_query_properties(&format!(
                 "dimensions:\n  - base.col\nfilters:\n  - member: base.switch\n    operator: equals\n    values:\n      - {switch_value}\n"
             ))?;
-            let specializer = Specializer::for_query(
+            Specializer::for_query(
                 query.dimensions_filters().clone(),
                 query.all_filter_items(),
-                || QueryNodeContext::from_node(&query, &query),
+                Some(QueryNodeContext::from_node(&query, &query)),
                 *plans_multi_stage,
-            );
-            specializer.specialize(symbol)
+            )
+            .specialize(symbol)
         }
     }
 }

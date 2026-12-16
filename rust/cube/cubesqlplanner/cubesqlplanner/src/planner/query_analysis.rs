@@ -2,7 +2,7 @@ use super::query_properties::QueryProperties;
 use super::symbol_classification::{FullKeyAggregateMeasures, SymbolClassification};
 use super::MemberSymbol;
 use crate::logical_plan::{FilterPlacement, LogicalFilter};
-use crate::planner::collectors::has_multi_stage_members;
+use crate::planner::collectors::{has_multi_stage_members, has_query_context_cases};
 use crate::planner::dimension_remap::{self, partition_by_dimension_remap};
 use crate::planner::filter::{FilterGroupOperator, FilterItem};
 use crate::planner::multi_fact_join_groups::{MeasuresJoinHints, MultiFactJoinGroups};
@@ -67,15 +67,18 @@ impl QueryAnalysis {
             }
             _ => (request, vec![]),
         };
-        let query = {
-            let specializer = transforms::Specializer::for_query(
-                request.dimensions_filters().clone(),
-                request.all_filter_items(),
-                || QueryNodeContext::from_node(&request, &request),
-                request.allow_multi_stage(),
-            );
-            request.map_symbols(&|symbol| specializer.specialize(symbol))?
+        let node_context = if request.any_symbol(&has_query_context_cases)? {
+            Some(QueryNodeContext::from_node(&request, &request))
+        } else {
+            None
         };
+        let specializer = transforms::Specializer::for_query(
+            request.dimensions_filters().clone(),
+            request.all_filter_items(),
+            node_context,
+            request.allow_multi_stage(),
+        );
+        let query = request.map_symbols(&|symbol| specializer.specialize(symbol))?;
         // Over legs the query only reads their measures' columns.
         let classified = if remapped_legs.is_empty() {
             query.clone()

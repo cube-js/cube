@@ -165,6 +165,37 @@ impl QueryProperties {
         Ok(Rc::new(result))
     }
 
+    /// Whether `f` holds for any of the symbols `map_symbols` replaces.
+    pub(crate) fn any_symbol<F>(&self, f: &F) -> Result<bool, CubeError>
+    where
+        F: Fn(&Rc<MemberSymbol>) -> Result<bool, CubeError>,
+    {
+        let mut found = false;
+        let mut check = |symbol: &Rc<MemberSymbol>| -> Result<(), CubeError> {
+            found = found || f(symbol)?;
+            Ok(())
+        };
+        for symbol in self
+            .measures
+            .iter()
+            .chain(&self.dimensions)
+            .chain(&self.time_dimensions)
+            .chain(self.order_by.iter().map(|item| &item.member_evaluator))
+        {
+            check(symbol)?;
+        }
+        for item in self
+            .dimensions_filters
+            .iter()
+            .chain(&self.time_dimensions_filters)
+            .chain(&self.measures_filters)
+            .chain(&self.segments)
+        {
+            item.visit_symbols(&mut check)?;
+        }
+        Ok(found)
+    }
+
     /// This query with its dimensions, time dimensions, their filters, segments
     /// and the dimensions it orders by replaced by `f`. Measures are left alone.
     pub(crate) fn map_dimension_symbols<F>(&self, f: &F) -> Result<Rc<QueryProperties>, CubeError>
