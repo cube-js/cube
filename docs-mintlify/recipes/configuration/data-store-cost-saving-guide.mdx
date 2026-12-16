@@ -82,8 +82,9 @@ refresh_key:
 
 A refresh key with only `every` doesn't query your data source to decide when to
 refresh. A refresh key with `sql` runs its query on your data source at each check.
-Unless you also set `every`, Cube checks every 10 seconds, or every 2 minutes on
-Snowflake, BigQuery, Databricks, Athena, Presto, Trino, Hive, Firebolt and Pinot.
+Unless you also set `every`, the refresh worker checks on each of its runs, every
+30 seconds by default, or every 2 minutes on Snowflake, BigQuery, Databricks,
+Athena, Presto, Trino, Hive, Firebolt and Pinot.
 
 To refresh right after your data pipeline finishes, also trigger the refresh from the
 pipeline with the [Orchestration API][ref-orchestration-api]. Scheduled refresh keeps
