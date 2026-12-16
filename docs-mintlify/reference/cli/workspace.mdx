@@ -334,10 +334,13 @@ cube workbooks dashboard DEPLOYMENT_ID WORKBOOK_ID -d @dashboard.json
 
 ### `workbooks ai-thread`
 
-Points an [Analysis widget][ref-analysis] on a published dashboard at another chat
-thread, so viewers see that thread's analysis. Cube publishes a new version that
-changes only this widget, and leaves other unpublished draft changes out. The draft
-gets the same thread.
+Points an [Analysis widget][ref-analysis] on a published dashboard at another
+analysis thread, so viewers see that analysis. Cube publishes a new version that
+changes only this widget, and leaves other unpublished draft changes out. If the
+draft has the same Analysis widget, it gets the same thread.
+
+Use a thread that an Analysis widget of this workbook generated. The widget can't
+replay a thread from an AI chat.
 
 ```bash
 cube workbooks ai-thread DEPLOYMENT_ID WORKBOOK_ID --widget-id WIDGET_ID --thread-id THREAD_ID
@@ -345,8 +348,8 @@ cube workbooks ai-thread DEPLOYMENT_ID WORKBOOK_ID --widget-id WIDGET_ID --threa
 
 | Option | Description |
 | --- | --- |
-| `--widget-id WIDGET_ID` | Required. The `id` of the Analysis widget in the published dashboard. |
-| `--thread-id THREAD_ID` | Required. The ID of the chat thread whose analysis the widget shows. |
+| `--widget-id WIDGET_ID` | Required. The `id` of an Analysis widget in the published dashboard, as it appears in the output of [`workbooks get`](#workbooks-get). Cube answers `400` if the widget isn't an Analysis widget. |
+| `--thread-id THREAD_ID` | Required. The ID of the thread, which must be a UUID. Cube answers `400` otherwise. |
 
 ## Reports
 
