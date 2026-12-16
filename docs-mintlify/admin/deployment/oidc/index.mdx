@@ -201,7 +201,7 @@ return `404` while OIDC token issuance is off:
     <Tabs>
       <Tab title="CLI">
         ```bash
-        cube variables set DEPLOYMENT_ID AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/<role-name>
+        cube variables set <deployment-id> AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/<role-name>
         ```
 
         See [`variables set`][ref-cli-variables-set].
@@ -267,7 +267,8 @@ To admit only part of a deployment, such as Cube Store, choose one of the
 - `cube:deployment:{deployment_id}:component:{component}`
 - `cube:deployment:{deployment_id}:component:{component}:region:{region}`
 
-Any other template that the config stores applies to the agent too: with
+Any other template that the config stores applies to the agent too,
+including `cube:deployment:{deployment_id}` set through the CLI or API. With
 `cube:deployment:{deployment_id}:component:{component}`, the agent's `sub` is
 `cube:deployment:global:component:ai_engineer`.
 
@@ -370,7 +371,7 @@ cloud:
   which uses a [custom token config](#custom-token-configs).
 - **Export buckets.** Cube reads the pre-aggregation data with this identity.
   The exceptions are Athena with `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`, which
-  reads with the assumed role, and Snowflake on GCS (see below). The table
+  reads with the assumed role, and Snowflake on GCS (see [Limitations](#limitations)). The table
   below shows what each data source needs to write it.
 - **Your code.** An AWS, GCP or Azure SDK client that you create with no
   credentials, in `driverFactory`, `checkAuth` or a dynamic data model, uses
@@ -534,10 +535,11 @@ audience and `sub`. Your cloud records the other side:
 
 ## Troubleshooting
 
-### The agent can't assume the Bedrock role after a subject format change {#agent-sub-stored-format}
+### The agent's `sub` doesn't match the default {#agent-sub-stored-format}
 
-A config can store `cube:deployment:{deployment_id}` as its `subFormat`. Then
-deployments get the same `sub` as with the default, but the agent's `sub` is
+Setting `subFormat` to `cube:deployment:{deployment_id}` through the CLI or API
+stores that template, unlike keeping the default in the dialog. Deployments then
+get the same `sub` as with no stored format, but the agent's `sub` is
 `cube:deployment:global`, not `cube:component:ai_engineer:deployment_id:global`.
 The dialog shows the default template in both cases, and **Live preview**
 shows the `sub` that saving would give. To see what the config stores, read
@@ -553,8 +555,9 @@ your `AWS` config's `subFormat`. It's `null` when the config stores none:
     See [`oidc get`][ref-cli-oidc-get].
   </Tab>
   <Tab title="API">
-    Read `subFormat` in the response of
-    [Get OIDC token config][ref-api-get-config].
+    Read your `AWS` config's `subFormat` in the response of
+    [List OIDC token configs][ref-api-list-configs], or of
+    [Get OIDC token config][ref-api-get-config] with its `id`.
   </Tab>
 </Tabs>
 

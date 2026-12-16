@@ -162,7 +162,7 @@ account, because it can't sign in with Cube's tokens.
     <Tabs>
       <Tab title="CLI">
         ```bash
-        cube variables set DEPLOYMENT_ID AZURE_TENANT_ID=<tenant-id> AZURE_CLIENT_ID=<client-id>
+        cube variables set <deployment-id> AZURE_TENANT_ID=<tenant-id> AZURE_CLIENT_ID=<client-id>
         ```
 
         See [`variables set`][ref-cli-variables-set].
@@ -230,7 +230,8 @@ account, because it can't sign in with Cube's tokens.
 With [CSPS][ref-csps], Cube Store keeps a deployment's pre-aggregations in a
 Blob Storage container that you own.
 
-Roles belong to the app registration, not to a federated credential. So if the
+Roles belong to the app registration's service principal, not to a federated
+credential. So if the
 export bucket and the container share an app registration, Cube API gets the
 container's role as well. To keep Cube API out, give Cube Store its own app
 registration, created as in [Step 1](#step-1-create-the-app-registration), and
