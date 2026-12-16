@@ -1,11 +1,10 @@
-use crate::cube_bridge::query_context::{
-    QueryContextData, QueryContextFilter, QueryContextTimeDimension,
-};
 use crate::planner::filter::{FilterGroupOperator, FilterItem};
-use crate::planner::{MemberSymbol, QueryProperties};
+use crate::planner::{
+    MemberSymbol, QueryNodeContext, QueryNodeFilter, QueryNodeTimeDimension, QueryProperties,
+};
 use std::rc::Rc;
 
-impl QueryContextData {
+impl QueryNodeContext {
     /// The context of the node planned at `state`: its grain and filters, with the measures
     /// and measure filters of `query`, since a stage computes one measure and applies none.
     /// Members are named `cube.member` of the data model cube.
@@ -26,7 +25,7 @@ impl QueryContextData {
                 context.dimensions.push(dimension);
                 continue;
             };
-            context.time_dimensions.push(QueryContextTimeDimension {
+            context.time_dimensions.push(QueryNodeTimeDimension {
                 dimension,
                 granularity: time_dimension.granularity().clone(),
             });
@@ -53,7 +52,7 @@ impl QueryContextData {
             }
             FilterItem::Item(filter) => {
                 if let Some(member) = member_name(&filter.member_evaluator()) {
-                    self.filters.push(QueryContextFilter {
+                    self.filters.push(QueryNodeFilter {
                         member,
                         operator: filter.filter_operator().to_string(),
                         values: Some(

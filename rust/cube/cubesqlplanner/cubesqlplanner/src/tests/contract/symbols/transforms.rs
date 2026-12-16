@@ -10,7 +10,7 @@ use crate::planner::symbols::transforms::{
 };
 use crate::planner::symbols::RollingWindow;
 use crate::planner::symbols::{MeasureRenderModifier, MultiStageProperties};
-use crate::planner::{Case, MemberSymbol};
+use crate::planner::{Case, MemberSymbol, QueryNodeContext};
 use crate::tests::contract::table::check_table;
 use cubenativeutils::CubeError;
 use std::collections::{HashMap, HashSet};
@@ -238,7 +238,13 @@ fn apply(
             let query = model.context().create_query_properties(&format!(
                 "dimensions:\n  - base.col\nfilters:\n  - member: base.switch\n    operator: equals\n    values:\n      - {switch_value}\n"
             ))?;
-            Specializer::for_query(&query, *plans_multi_stage).specialize(symbol)
+            let specializer = Specializer::for_query(
+                query.dimensions_filters().clone(),
+                query.all_filter_items(),
+                || QueryNodeContext::from_node(&query, &query),
+                *plans_multi_stage,
+            );
+            specializer.specialize(symbol)
         }
     }
 }
