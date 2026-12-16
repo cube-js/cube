@@ -1635,6 +1635,32 @@ fn env_flag(name: &str, default: bool) -> bool {
     }
 }
 
+/// Whether nodes send select plans' bytes as one byte string. Cube Store versions without this
+/// flag can't read that, so it stays off until every node of a cluster can.
+pub fn slim_select_plans() -> bool {
+    static SLIM_SELECT_PLANS: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| env_strict_flag("CUBESTORE_SLIM_SELECT_PLANS", false));
+    *SLIM_SELECT_PLANS
+}
+
+/// Whether select plans carry tables without their import locations, which queries never read.
+pub fn select_plans_without_import_locations() -> bool {
+    static WITHOUT_IMPORT_LOCATIONS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        env_strict_flag("CUBESTORE_SELECT_PLANS_WITHOUT_IMPORT_LOCATIONS", true)
+    });
+    *WITHOUT_IMPORT_LOCATIONS
+}
+
+/// A boolean env read that panics on a value [`parse_flag`] does not recognize, for switches where
+/// falling back to the default could send nodes data they can't read.
+fn env_strict_flag(name: &str, default: bool) -> bool {
+    match env::var(name) {
+        Err(_) => default,
+        Ok(v) => parse_flag(&v)
+            .unwrap_or_else(|| panic!("expected a boolean for '{}', found '{}'", name, v)),
+    }
+}
+
 pub fn env_parse<T>(name: &str, default: T) -> T
 where
     T: FromStr,
@@ -1948,6 +1974,9 @@ impl Config {
     }
 
     pub fn default() -> Config {
+        // Read now so a malformed value stops the node at startup, not on its first select.
+        slim_select_plans();
+        select_plans_without_import_locations();
         let query_timeout = env_parse("CUBESTORE_QUERY_TIMEOUT", 120);
         let query_cache_stale_while_revalidate_secs: u64 =
             env_parse("CUBESTORE_QUERY_CACHE_STALE_WHILE_REVALIDATE", 0);
