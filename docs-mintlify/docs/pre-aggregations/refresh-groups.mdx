@@ -236,9 +236,10 @@ flowchart TB
   K -.-> C
 ```
 
-So space your loads further apart than it takes to rebuild the group. If the
-`watermark` returns a newer value before the rebuilds for the last one finish,
-queries switch only once the rebuilds for the newer value finish. If every load
+So set `every` longer than it takes to rebuild the group. The `watermark`
+returns a new value at most once per `every`, however often loads finish. If it
+returns a newer value before the rebuilds for the last one finish, queries
+switch only once the rebuilds for the newer value finish. If each new value
 arrives that soon, they never switch.
 
 Cube keeps the group's record in the [cache and queue
