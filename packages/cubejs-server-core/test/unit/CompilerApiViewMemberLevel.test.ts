@@ -485,6 +485,9 @@ cubes:
       - name: country
         sql: "{countries.name}"
         type: string
+      - name: continent
+        sql: "{countries.continents.name}"
+        type: string
     access_policy:
       - group: "*"
         member_level:
@@ -494,6 +497,28 @@ cubes:
 
   - name: countries
     sql_table: countries
+    joins:
+      - name: continents
+        sql: "{CUBE.continent_id} = {continents.id}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: continent_id
+        sql: continent_id
+        type: number
+      - name: name
+        sql: name
+        type: string
+    access_policy:
+      - group: "*"
+        member_level:
+          includes: []
+
+  - name: continents
+    sql_table: continents
     dimensions:
       - name: id
         sql: id
@@ -502,10 +527,6 @@ cubes:
       - name: name
         sql: name
         type: string
-    access_policy:
-      - group: "*"
-        member_level:
-          includes: []
 
   - name: payments
     sql_table: payments
@@ -551,6 +572,7 @@ views:
         includes:
           - city
           - country
+          - continent
 
   - name: orders_and_customers
     cubes:
@@ -696,6 +718,11 @@ describe('CompilerApi member level access to a cube that is only a middle step o
 
   test('grants a view member whose own SQL joins a cube with hidden join keys', async () => {
     const { denied } = await applyRls({ dimensions: ['orders_by_region.number', 'orders_by_region.country'] });
+    expect(denied).toBe(false);
+  });
+
+  test('grants a view member whose own SQL crosses a cube with hidden join keys that the query does not read', async () => {
+    const { denied } = await applyRls({ dimensions: ['orders_by_region.number', 'orders_by_region.continent'] });
     expect(denied).toBe(false);
   });
 
