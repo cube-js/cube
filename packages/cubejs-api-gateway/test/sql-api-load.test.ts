@@ -372,6 +372,19 @@ describe('sqlApiLoad over source database pre-aggregations', () => {
 
     expect(executed.external).toBeFalsy();
     expect(executed.preAggregations).toEqual([OUTER_PRE_AGGREGATION]);
+    expect(executed.sourceFallbackError).toBeUndefined();
+  });
+
+  // The orchestrator can't run SQL built over cube queries on the data source: outside the build
+  // range of a rollup that falls back it fails the query with this reason, rather than miss rows
+  test('sqlQuery over a rollup that falls back to the source can\'t run on the source', async () => {
+    const executed = await sqlApiLoadWithOuterRollup(
+      new FreshnessAdapterApiMock(),
+      { preAggregations: [{ ...SUB_QUERY_PRE_AGGREGATION, fallbackToSourceOutsideBuildRange: true }] },
+    );
+
+    expect(executed.sourceFallbackQuery).toBeUndefined();
+    expect(executed.sourceFallbackError).toBe('the SQL API can\'t run pushed-down SQL on the data source');
   });
 });
 
