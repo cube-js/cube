@@ -1657,7 +1657,7 @@ describe('QueryOrchestrator', () => {
           requestId: 'no source query within the build range',
         }),
         sourceFallbackQuery: undefined,
-        sourceFallbackError: 'Can\'t join cubes from different data sources',
+        sourceFallbackError: 'The query failed to plan without rollups',
       });
       expect(result.data[0]).toMatch(/orders_fallback20210510/);
     });
@@ -1669,8 +1669,8 @@ describe('QueryOrchestrator', () => {
           requestId: 'no source query past the end of the build range',
         }),
         sourceFallbackQuery: undefined,
-        sourceFallbackError: 'Can\'t join cubes from different data sources',
-      })).rejects.toThrow(/can't run on the data source: Can't join cubes from different data sources/);
+        sourceFallbackError: 'The query failed to plan without rollups',
+      })).rejects.toThrow(/can't run on the data source: The query failed to plan without rollups/);
     });
 
     test('a query reaching past the end of the build range runs on the data source, building nothing', async () => {

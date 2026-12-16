@@ -457,8 +457,8 @@ export class CompilerApi {
         disableRollupPreAggregations: true,
       };
 
-      // A query only rollups can serve, such as one that a rollup_join takes across data sources,
-      // still reads them inside their build ranges: it fails only when it would fall back
+      // A query that fails to plan without rollups still reads them inside their build ranges:
+      // it fails, with the reason, only when it would fall back
       try {
         const sourceSqlGenerator = await this.createSqlGenerator(compilers, sourceQuery);
         return { ...sql, sourceFallbackQuery: this.buildSourceFallbackQuery(compilers, sourceSqlGenerator, options) };
