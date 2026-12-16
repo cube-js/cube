@@ -117,6 +117,19 @@ views:
     timezone,
   }, [byDay[1]], compilers));
 
+  // The bound keeps the dialect's timestamp format; only the shift to UTC is skipped.
+  it('renders local bounds in the dialect timestamp format', async () => {
+    await compilers.compile();
+    const query = new PostgresQuery(compilers, {
+      measures: ['sales.total'],
+      timeDimensions: [{ dimension: 'sales.sale_date', dateRange: ['2025-01-02', '2025-01-02'] }],
+      timezone,
+    });
+    const [, params] = query.buildSqlAndParams();
+
+    expect(params).toEqual(['2025-01-02T00:00:00.000Z', '2025-01-02T23:59:59.999Z']);
+  });
+
   it('reads the raw dimension and its filter without conversion', async () => dbRunner.runQueryTest({
     measures: ['sales.total'],
     dimensions: ['sales.sale_date'],

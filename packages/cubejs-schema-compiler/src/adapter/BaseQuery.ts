@@ -4617,6 +4617,13 @@ export class BaseQuery {
     return localTimestampToUtc(this.timezone || 'UTC', this.timestampFormat(), date);
   }
 
+  /**
+   * A local timestamp in the dialect's timestamp format, without moving it to UTC.
+   */
+  public formatTimestamp(date: string) {
+    return localTimestampToUtc('UTC', this.timestampFormat(), date);
+  }
+
   public timestampFormat(): string {
     return 'YYYY-MM-DD[T]HH:mm:ss.SSS[Z]';
   }

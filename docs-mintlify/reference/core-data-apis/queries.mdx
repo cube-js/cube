@@ -70,14 +70,14 @@ To run a query in another time zone, pass the `timezone` option with the
 or the `timezone` parameter of
 [`/v1/cubesql`](/reference/core-data-apis/rest-api/reference#base_path/v1/cubesql)
 over HTTP.
-Cube converts `time` dimensions to the query's time zone. It also converts them
-when a query lists them in `dimensions` instead of `timeDimensions`, unless
+Cube converts `time` dimensions to the query's time zone in `timeDimensions`,
+and in `dimensions` unless
 [`CUBESQL_SQL_PUSH_DOWN`](/reference/configuration/environment-variables#cubesql_sql_push_down)
-is set to `false`. To compute something else from a timestamp in
+is set to `false`. It never converts a dimension with
+[`local_time: true`](/reference/data-modeling/dimensions#local_time): it uses the
+value that the dimension's `sql` returns as is. To compute something else from a timestamp in
 the query's time zone, such as the hour of the day, use the
 [`SQL_UTILS` context variable][ref-sql-utils] in the member's SQL.
-To read a column that already holds local time as stored, set
-[`local_time`](/reference/data-modeling/dimensions#local_time) on its dimension.
 
 Cube builds a separate copy of a rollup pre-aggregation for each time zone in
 [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]. In

@@ -113,6 +113,10 @@ impl PlanSqlTemplates {
         self.driver_tools.in_db_time_zone(date)
     }
 
+    pub fn format_timestamp(&self, date: String) -> Result<String, CubeError> {
+        self.driver_tools.format_timestamp(date)
+    }
+
     pub fn subtract_interval(&self, date: String, interval: String) -> Result<String, CubeError> {
         self.driver_tools.subtract_interval(date, interval)
     }

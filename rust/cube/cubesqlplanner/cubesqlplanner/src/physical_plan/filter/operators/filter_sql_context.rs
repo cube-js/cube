@@ -209,6 +209,8 @@ impl<'a> FilterSqlContext<'a> {
     fn apply_db_time_zone(&self, value: String) -> Result<String, CubeError> {
         if self.use_db_time_zone {
             self.plan_templates.in_db_time_zone(value)
+        } else if self.member_is_local_time {
+            self.plan_templates.format_timestamp(value)
         } else {
             Ok(value)
         }

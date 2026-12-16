@@ -64,7 +64,9 @@ database session. Cube's connection to Postgres uses UTC. A date without a time,
 such as `'2024-02-01'`, becomes midnight UTC, so in a query in a time zone west of
 UTC, such as `America/Los_Angeles`, it falls on the previous day. If your strings
 are in local time, read them in that time zone, as in [Strings in local
-time](#strings-in-local-time).
+time](#strings-in-local-time). If the strings hold dates with no time, set
+[`local_time: true`](/reference/data-modeling/dimensions#local_time) so that each
+date stays on its own day in every time zone.
 
 Other databases have their own functions. For example, BigQuery's
 [`PARSE_TIMESTAMP`][link-bq-parse-timestamp] reads the string in UTC unless you

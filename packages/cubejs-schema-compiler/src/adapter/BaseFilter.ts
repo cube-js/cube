@@ -447,7 +447,7 @@ export class BaseFilter extends BaseDimension {
       return date;
     }
     if (this.isLocalTime()) {
-      return this.formatFromDate(date);
+      return this.query.formatTimestamp(this.formatFromDate(date));
     }
 
     return this.query.inDbTimeZone(this.formatFromDate(date));
@@ -490,7 +490,7 @@ export class BaseFilter extends BaseDimension {
       return date;
     }
     if (this.isLocalTime()) {
-      return this.formatToDate(date);
+      return this.query.formatTimestamp(this.formatToDate(date));
     }
     return this.query.inDbTimeZone(this.formatToDate(date));
   }
