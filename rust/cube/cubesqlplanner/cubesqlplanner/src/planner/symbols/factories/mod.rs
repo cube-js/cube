@@ -1,7 +1,9 @@
 mod cube_name_symbol_factory;
 mod cube_table_symbol_factory;
+mod dimension_symbol_factory;
 mod symbol_factory;
 
 pub use cube_name_symbol_factory::CubeNameSymbolFactory;
 pub use cube_table_symbol_factory::CubeTableSymbolFactory;
+pub use dimension_symbol_factory::DimensionSymbolFactory;
 pub use symbol_factory::SymbolFactory;
