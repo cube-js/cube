@@ -512,7 +512,7 @@ export class PreAggregationPartitionRangeLoader {
       return false;
     }
     const [buildRangeStart, buildRangeEnd] = await this.loadBuildRange();
-    // The first partition loads from its own start, which can be before the build range's
+    // The first partition loads from its own start, which can be before the build range's start
     const [[firstPartitionStart] = [buildRangeStart]] = PreAggregationPartitionRangeLoader.timeSeries(
       this.preAggregation.partitionGranularity, [buildRangeStart, buildRangeStart], this.preAggregation.timestampPrecision
     );
