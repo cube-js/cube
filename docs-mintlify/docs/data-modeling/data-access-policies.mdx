@@ -293,6 +293,30 @@ only when both allow it. A view includes a cube's members whatever their
 `public` setting, as a SQL view returns the columns it selects whatever the
 column permissions of its tables are.
 
+The view's `member_level` covers only the members read through the view. A cube
+member that the same query reads directly, as a dimension, measure, segment or
+filter, is checked against the `member_level` of its cube.
+
+Members that a join condition references, such as `{customers.id}`, are checked
+against the `member_level` of their cube too, unless a view in the query makes
+the join and the query reads no member of that cube directly. A view makes a
+join when:
+
+- the join is on the `join_path` that leads to a view member in the query;
+- the SQL of that view member references a member of a directly joined cube;
+- the query reads members of both joined cubes through views.
+
+For example, a view includes `orders.number` and, through
+`join_path: orders.customers.regions`, `regions.city`. A query of both view
+members joins through `customers` with no grant on its join keys. A query that
+reads `orders.number` and `regions.city` directly, or one that also reads a
+member of a cube that `customers` joins outside the view, needs `customers` to
+grant its join keys. Otherwise, the query returns no rows.
+
+Join keys aren't checked in a join that defines an
+[`alias`](/reference/data-modeling/joins#alias) or in joins reached through
+one, nor when the join condition references columns, such as `{customers}.id`.
+
 ### Row filters through views {#row-level-access}
 
 When a user queries a view, Cube applies the row filters of the view and of the
@@ -616,8 +640,10 @@ every user.
 
 ### A query returns no data although a policy grants its members
 
-A query also reads the members it filters by and the members that its members
-reference, and the user needs access to those too. A `count` measure reads the
+A query also reads the members it filters by, the members that its members
+reference and the members that its join conditions reference (see
+[Member access through views](#member-level-access)), and the user needs access
+to those too. A `count` measure reads the
 cube's primary key, and a measure with `sql: "{amount}"` reads the `amount`
 dimension. When one of them isn't granted, the query returns an empty result,
 so a `count` shows `0`.
