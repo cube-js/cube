@@ -297,6 +297,9 @@ Add at least one [index][ref-preaggs-indexes] to every
 index's columns as the table's sort key. Without one, the query fails with
 `ClickHouse doesn't support pre-aggregations without indexes`.
 
+A pre-aggregation stored in Cube Store, the default for `rollup`, fails the
+same way without an index. See [Limitations](#limitations).
+
 ### `count_distinct_approx`
 
 Measures of type
