@@ -89,6 +89,12 @@ or a commit.
 | **Base branch** | The branch pull requests go into. **Branch (optional)** of the dbt project card by default. |
 | **Target branch** | The branch direct commits land on. |
 
+For **Build in a validation schema** on Trino, create a separate schema in the
+[configured catalog](/docs/integrations/dbt/generated-cubes#table-and-schema).
+Grant the Trino user permission to create and drop tables or views there.
+In **Validation schema**, enter only the schema name, such as `cube_validation`
+for `iceberg.cube_validation`.
+
 Then click **Save dbt settings**.
 
 {/* TODO: screenshot — Push to dbt section of the dbt project card with Enable push to dbt checked, Verify write access, Models path, Validation level and How changes land */}

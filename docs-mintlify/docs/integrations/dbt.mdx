@@ -73,8 +73,8 @@ data model compiles instead, in Cube or Cube Core, see
 ## Prerequisites
 
 - The deployment's default data source is **Snowflake**, **Amazon Redshift**,
-  **PostgreSQL**, **Google BigQuery**, **Databricks**, **Amazon Athena** or
-  **ClickHouse**.
+  **PostgreSQL**, **Google BigQuery**, **Databricks**, **Amazon Athena**,
+  **ClickHouse** or **Trino**.
 - The dbt models are built in your warehouse by your production dbt job.
 - To pull or push in the IDE: the **Manage deployments (account-wide)**
   permission, which the Admin and Developer roles have.
@@ -123,6 +123,12 @@ expand **dbt project (optional)**.
 
 Cube generates its own `profiles.yml` for each pull from the data source's
 connection, so the target name doesn't have to exist in your repository.
+
+For [Trino](/admin/connect-to-data/data-sources/trino), set **Catalog** on the
+data source to the catalog that holds your production models. In **dbt target
+schema**, enter the schema within that catalog. Password and token
+authentication require the Trino coordinator's HTTPS port. The dbt adapter
+verifies the coordinator's certificate by default.
 
 </Step>
 
