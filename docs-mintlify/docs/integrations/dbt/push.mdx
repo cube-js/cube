@@ -83,7 +83,7 @@ or a commit.
 | Setting | What it does |
 | --- | --- |
 | **Models path** | The folder in the dbt project for pushed models. `models/marts/cube/` by default. |
-| **Validation level** | The dbt check that must pass before Cube pushes: **Parse only**, **Compile (recommended)**, or **Build in a validation schema**. On Google BigQuery, Databricks and Amazon Athena, every level runs **Parse only**. For some connection errors during **Compile**, such as a refused connection, Cube falls back to **Parse only** and pushes. On Trino, a TLS handshake or certificate error stops the push. |
+| **Validation level** | Choose **Parse only**, **Compile (recommended)** or **Build in a validation schema**. On Google BigQuery, Databricks and Amazon Athena, every level runs **Parse only**. See [When Compile falls back to Parse only](#when-compile-falls-back-to-parse-only). |
 | **Validation schema** | For **Build in a validation schema**: an existing schema where Cube creates and drops temporary relations. Cube never creates or drops the schema itself. |
 | **How changes land** | **Open a pull request (recommended)** pushes a new `cube/dbt-push/…` branch for review. **Commit directly to a branch** commits to **Target branch**, after the same validation. |
 | **Base branch** | The branch pull requests go into. **Branch (optional)** of the dbt project card by default. |
@@ -102,6 +102,23 @@ Then click **Save dbt settings**.
 </Step>
 
 </Steps>
+
+### When Compile falls back to Parse only
+
+After a successful `dbt parse`, Cube can push a model even if `dbt compile`
+fails. On every warehouse that supports **Compile**, Cube falls back to
+**Parse only** when the dbt output contains `Database Error` or
+`Connection Error` and one of the phrases below. Case doesn't matter.
+
+| Failure | Message in the dbt output |
+| --- | --- |
+| Connection failed | `could not connect` or `connection refused` |
+| Timeout | `connection timed out` or `timeout expired` |
+| Host name lookup failed | `name or service not known` or `no such host` |
+| Authentication failed | `authentication failed`, including `password authentication failed` |
+
+Other errors, including TLS handshake and certificate errors, stop the push.
+A failed **Build in a validation schema** also stops the push.
 
 ## Push a cube
 

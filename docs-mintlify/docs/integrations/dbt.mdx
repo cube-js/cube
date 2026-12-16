@@ -77,10 +77,8 @@ data model compiles instead, in Cube or Cube Core, see
   **ClickHouse** or **Trino**.
 - With a password or token, dbt connects to **Trino** only over HTTPS.
   [Enable SSL and set the HTTPS port](/admin/connect-to-data/data-sources/trino#ssl).
-  Use a publicly trusted certificate that matches the coordinator's hostname.
-  If the TLS handshake fails, a pull continues without
-  [catalog types](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog)
-  and a push fails at [**Compile** or **Build in a validation schema**](/docs/integrations/dbt/push#turn-on-push).
+  By default, dbt [verifies the coordinator's certificate](#limitations)
+  even when Cube doesn't.
 - The dbt models are built in your warehouse by your production dbt job.
 - To pull or push in the IDE: the **Manage deployments (account-wide)**
   permission, which the Admin and Developer roles have.
@@ -353,6 +351,16 @@ The error names the cause:
 - **Could not resolve host, or the host isn't reachable from Cube:** check the
   URL. The Git host must be reachable from the internet.
 
+### dbt can't connect to Trino over TLS
+
+If the TLS handshake fails, a pull from Git continues without
+[column types from the dbt catalog](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog).
+A push stops at [**Compile** or **Build in a validation schema**](/docs/integrations/dbt/push#turn-on-push).
+
+Check that **SSL** is selected and **Port** is the Trino coordinator's HTTPS
+port. Check that the certificate matches **Hostname**. If Cube can connect
+but dbt reports a certificate error, check the [certificate authority](#limitations).
+
 ### A pull fails
 
 The error says which step failed. For a sync you didn't start, open it in
@@ -397,10 +405,12 @@ wrong, see
 
 ## Limitations
 
-- On **Trino**, dbt doesn't use `CUBEJS_DB_SSL_CA` to trust a private
-  certificate authority. dbt verifies the coordinator's certificate unless
-  you explicitly set `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `false`. Cube
-  verifies it only when you set that variable to `true`.
+- On **Trino**, dbt can't use `CUBEJS_DB_SSL_CA` to trust a private
+  certificate authority. For a verified connection, use a publicly trusted
+  certificate that matches the coordinator's hostname.
+  With `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` unset, only dbt verifies the
+  certificate. Setting it explicitly to `false` disables verification for
+  both Cube and dbt.
 - A deployment has one dbt project connection. The Git source, webhooks and
   manual pulls use that project; bring other projects in as manifest uploads
   (see [Multiple dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)).

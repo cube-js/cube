@@ -274,10 +274,9 @@ With an export bucket, the pre-aggregation data doesn't pass through Cube:
 Trino writes it to cloud storage as CSV files, and Cube Store loads them from
 there. Cube runs `CREATE TABLE ... WITH (external_location = ..., format =
 'CSV')` in the pre-aggregation schema of the data source's catalog, then drops
-the table. Cube uses **Catalog** from the connection form unless you override
-it with `CUBEJS_DB_PRESTO_CATALOG`. Trino writes the files with the catalog's
-own storage credentials. Cube's credentials below need to list and read the
-files and, on GCS, to sign URLs for them.
+the table. Trino writes the files with the catalog's own storage credentials.
+Cube's credentials below need to list and read the files and, on GCS, to sign
+URLs for them.
 
 Before the first build, make sure that:
 
@@ -337,6 +336,9 @@ certificate, set `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true` on the
 deployment's [**Environment variables**][ref-env-vars-page] page or in your
 Cube Core `.env` file. To use your own certificate authority or a client
 certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl].
+
+The [dbt integration](/docs/integrations/dbt#limitations) verifies the
+coordinator's certificate by default and ignores `CUBEJS_DB_SSL_CA`.
 
 ## Limitations
 
