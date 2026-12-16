@@ -41,6 +41,9 @@ run in the IDE, from **Integrations → Snowflake semantic views**, or through t
 - In the IDE, you're in [development mode][ref-dev-mode]. Outside it, the item
   is disabled. A pull writes files to your development branch, and a push reads
   the views defined on it.
+- You have the **Edit data model** and **Query data sources with SQL**
+  [permissions][ref-custom-roles] on the deployment, in the IDE and through the
+  API alike.
 - The data source's Snowflake role, set with
   [`CUBEJS_DB_SNOWFLAKE_ROLE`][ref-env-role], has `USAGE` on the database and
   the schema you pull from or push to, and on the warehouse set with
@@ -182,9 +185,9 @@ deployment][ref-find-deployment]).
 | List runs | [`GET …/snowflake-semantic-view-syncs`][api-push-runs] | [`GET …/snowflake-semantic-view-pulls`][api-pull-runs] |
 | Cancel | [`DELETE …/snowflake-semantic-view-syncs/{syncJobId}`][api-push-cancel] | [`DELETE …/snowflake-semantic-view-pulls/{syncJobId}`][api-pull-cancel] |
 
-To start a run, you need **Edit data model** and **Query data sources with SQL** on the
-deployment; to follow and list runs, **View data model**; to cancel one, **Edit
-data model** (see [custom roles][ref-custom-roles]).
+Starting a run needs the permissions in [Prerequisites](#prerequisites).
+Following and listing runs needs **View data model**, and cancelling one needs
+**Edit data model** (see [custom roles][ref-custom-roles]).
 
 A push or pull start request runs against `branchName`, which defaults to the
 deployment's deploy branch. A pull commits its files to that branch, so set
