@@ -1003,9 +1003,9 @@ const ROLLING_VALUES_ROUND_TRIP: &[(&str, Rewrite)] = &[
         },
     ),
     (
-        "to_date · series not known while planning",
+        "to_date · year, series not known while planning",
         Rewrite::ToDate {
-            granularity: "month",
+            granularity: "year",
             span: None,
         },
     ),
@@ -1059,7 +1059,12 @@ fn test_rolling_values_round_trip() {
                         written_span(span),
                     );
                 }
-                (Rewrite::ToDate { span, .. }, FilterOp::ToDateRollingWindow(op)) => {
+                (Rewrite::ToDate { granularity, span }, FilterOp::ToDateRollingWindow(op)) => {
+                    cells.eq(
+                        "granularity",
+                        op.granularity.granularity().as_str(),
+                        granularity,
+                    );
                     cells.eq(
                         "span",
                         span_debug(op.window_range.as_ref()),
