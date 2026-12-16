@@ -196,8 +196,8 @@ workbooks.
 cube folders delete DEPLOYMENT_ID FOLDER_ID
 ```
 
-Deleting a folder on the **Workspace** page moves its workbooks to the Trash instead:
-see [Deleting folders][ref-deleting-folders].
+Deleting a folder on the **Workspace** page moves its workbooks and explorations to
+the Trash instead: see [Deleting folders][ref-deleting-folders].
 
 ### `folders ancestors`
 
@@ -369,7 +369,9 @@ cube reports list DEPLOYMENT_ID --workbook WORKBOOK_ID --sort-by updatedAt --sor
 
 ### `reports get`, `reports delete`
 
-`reports get` shows a report as JSON, with its query. `reports delete` deletes it.
+`reports get` shows a report as JSON, with its query. `reports delete` deletes it
+permanently, without the [Trash][ref-trash]. To move an exploration to the Trash
+instead, see [Deleting with the CLI or the API][ref-trash-cli].
 
 ```bash
 cube reports get DEPLOYMENT_ID REPORT_ID
@@ -608,6 +610,7 @@ cube notifications recipients remove DEPLOYMENT_ID NOTIFICATION_ID \
 [ref-dashboards-as-code]: /docs/explore-analyze/dashboards/dashboards-as-code
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-trash]: /docs/organize-content/trash
+[ref-trash-cli]: /docs/organize-content/trash#deleting-with-the-cli-or-the-api
 [ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
 [ref-json-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-excel]: /docs/integrations/microsoft-excel
