@@ -952,10 +952,11 @@ and is rebuilt as often as such a rollup.
 #### `sql`
 
 A query whose result Cube checks: when the result changes, Cube rebuilds the
-pre-aggregation. Without [`every`][self-refreshkey-every], Cube reuses the
-query's result for 10 seconds, or 2 minutes on the data sources listed under
-[`refresh_key`][self-refreshkey]. Once that time has passed, the refresh worker
-runs the query on each of its runs, every 30 seconds by default.
+pre-aggregation. Without [`every`][self-refreshkey-every], the refresh worker
+runs the query on each of its runs, every 30 seconds by default, but reuses a
+result for 2 minutes on the data sources listed under
+[`refresh_key`][self-refreshkey]. So there, it runs the query about every 2
+minutes.
 
 <CodeGroup>
 
