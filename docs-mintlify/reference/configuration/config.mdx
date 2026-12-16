@@ -1196,10 +1196,11 @@ module.exports = {
 
 </CodeGroup>
 
-To reject a query, raise an exception. The API returns its message as the
-error. In Python, raise [`UserError`](/reference/data-modeling/cube-package#usererror-class)
-for a message written for the person who sent the query, such as a step they
-can take:
+To reject a query, raise an exception. The API fails the query with status 500,
+and its `error` holds the exception's message. In Python, raise
+[`UserError`](/reference/data-modeling/cube-package#usererror-class) for a
+message written for the person who sent the query, such as a step they can
+take:
 
 <CodeGroup>
 

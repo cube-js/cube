@@ -266,15 +266,41 @@ template.add_variable('not_a_sequence', UserDict(a=1))
 });
 
 suite('Python UserError', () => {
-  // Apps tell a message meant for the user by this class name, so it must stay `UserError`
-  test('a UserError keeps its class name and message', async () => {
-    await expect(nativeInstance.loadPythonContext(
-      path.join(process.cwd(), 'test', 'globals.py'),
-      `
-from cube import UserError
+  const message = 'Open Account, then Connected Accounts, and authorize the warehouse';
 
-raise UserError('Open Account, then Connected Accounts, and authorize the warehouse')
-`
-    )).rejects.toThrow('Python error: UserError: Open Account, then Connected Accounts, and authorize the warehouse');
+  let config: PyConfiguration;
+
+  beforeAll(async () => {
+    config = await native.pythonLoadConfig(
+      `
+from cube import config, UserError
+
+@config('query_rewrite')
+def query_rewrite(query, ctx):
+    raise UserError('${message}')
+
+@config('check_auth')
+async def check_auth(req, authorization):
+    raise UserError('${message}')
+`,
+      { fileName: path.join(process.cwd(), 'test', 'user_error.py') }
+    );
+  });
+
+  // Apps tell a message meant for the user by this format, so a hook's error must keep it
+  test('a sync hook keeps its class name and message', async () => {
+    if (!config.queryRewrite) {
+      throw new Error('queryRewrite was not defined');
+    }
+
+    await expect(config.queryRewrite({}, {})).rejects.toThrow(`Python error: UserError: ${message}`);
+  });
+
+  test('an async hook keeps its class name and message', async () => {
+    if (!config.checkAuth) {
+      throw new Error('checkAuth was not defined');
+    }
+
+    await expect(config.checkAuth({}, 'token')).rejects.toThrow(`Python error: UserError: ${message}`);
   });
 });
