@@ -1,7 +1,9 @@
 use super::query_tools::QueryTools;
 use super::Compiler;
 use super::JoinTreeCache;
-use crate::cube_bridge::base_query_options::MaskedMemberItem;
+use crate::cube_bridge::base_query_options::{
+    FilterItem as NativeFilterItem, MaskedMemberItem, SubQueryFilterItem,
+};
 use crate::cube_bridge::base_tools::BaseTools;
 use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::join_graph::JoinGraph;
@@ -46,6 +48,7 @@ impl State {
         export_annotated_sql: bool,
         convert_tz_for_raw_time_dimension: bool,
         masked_members: Option<Vec<MaskedMemberItem>>,
+        sub_query_filters: Option<Vec<SubQueryFilterItem>>,
         member_to_alias: Option<HashMap<String, String>>,
     ) -> Result<Rc<Self>, CubeError> {
         let query_tools = QueryTools::try_new(
@@ -82,6 +85,9 @@ impl State {
         if let Some(items) = masked_members {
             Self::compile_mask_filters(&result, items)?;
         }
+        if let Some(items) = sub_query_filters {
+            Self::compile_sub_query_filters(&result, items)?;
+        }
 
         Ok(result)
     }
@@ -107,25 +113,57 @@ impl State {
             let Some(native_filter) = item.filter else {
                 continue;
             };
-            let mut compiler = this.compiler.borrow_mut();
-            let mut filter_compiler = FilterCompiler::new(&mut compiler, this.query_tools.clone());
-            filter_compiler.add_item(&native_filter)?;
-            let (dimension_filters, _, _) = filter_compiler.extract_result();
-            if dimension_filters.is_empty() {
-                continue;
+            if let Some(filter_item) = Self::compile_dimension_filter(this, &native_filter)? {
+                compiled.insert(item.member, filter_item);
             }
-            let filter_item = if dimension_filters.len() == 1 {
-                dimension_filters.into_iter().next().unwrap()
-            } else {
-                FilterItem::Group(Rc::new(FilterGroup::new(
-                    FilterGroupOperator::And,
-                    dimension_filters,
-                )))
-            };
-            compiled.insert(item.member, filter_item);
         }
         this.query_tools.set_member_mask_filters(compiled);
         Ok(())
+    }
+
+    fn compile_sub_query_filters(
+        this: &Rc<Self>,
+        items: Vec<SubQueryFilterItem>,
+    ) -> Result<(), CubeError> {
+        let mut compiled: HashMap<String, FilterItem> = HashMap::new();
+        for item in items {
+            // These filters enforce access policies, so one that doesn't compile to
+            // a dimension filter fails the query instead of being skipped.
+            let Some(filter_item) = Self::compile_dimension_filter(this, &item.filter)? else {
+                return Err(CubeError::user(format!(
+                    "Filter of sub-query dimension '{}' must filter by dimensions",
+                    item.dimension
+                )));
+            };
+            let filter_item = match compiled.remove(&item.dimension) {
+                Some(existing) => FilterItem::Group(Rc::new(FilterGroup::new(
+                    FilterGroupOperator::And,
+                    vec![existing, filter_item],
+                ))),
+                None => filter_item,
+            };
+            compiled.insert(item.dimension, filter_item);
+        }
+        this.query_tools.set_sub_query_filters(compiled);
+        Ok(())
+    }
+
+    fn compile_dimension_filter(
+        this: &Rc<Self>,
+        native_filter: &NativeFilterItem,
+    ) -> Result<Option<FilterItem>, CubeError> {
+        let mut compiler = this.compiler.borrow_mut();
+        let mut filter_compiler = FilterCompiler::new(&mut compiler, this.query_tools.clone());
+        filter_compiler.add_item(native_filter)?;
+        let (dimension_filters, _, _) = filter_compiler.extract_result();
+        Ok(match dimension_filters.len() {
+            0 => None,
+            1 => dimension_filters.into_iter().next(),
+            _ => Some(FilterItem::Group(Rc::new(FilterGroup::new(
+                FilterGroupOperator::And,
+                dimension_filters,
+            )))),
+        })
     }
 }
 

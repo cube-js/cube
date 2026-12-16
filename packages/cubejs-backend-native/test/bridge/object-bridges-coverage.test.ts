@@ -58,6 +58,7 @@ const BRIDGES: BridgeSpec[] = [
       'row_limit',
       'security_context',
       'segments',
+      'sub_query_filters',
       'subquery_joins',
       'time_dimensions',
       'timezone',

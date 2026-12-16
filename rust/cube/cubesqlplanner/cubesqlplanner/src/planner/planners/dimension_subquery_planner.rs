@@ -9,7 +9,7 @@ use crate::planner::QueryProperties;
 use crate::planner::{MemberExpressionExpression, MemberExpressionSymbol, MemberSymbol};
 use cubenativeutils::CubeError;
 use std::cell::{Ref, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Plans `DimensionSubQuery` nodes for `sub_query: true` dimensions.
@@ -70,8 +70,26 @@ impl DimensionSubqueryPlanner {
         dimensions: &Vec<Rc<MemberSymbol>>,
         scope: &mut PlanningScope,
     ) -> Result<Vec<Rc<DimensionSubQuery>>, CubeError> {
+        let query_tools = self.query_tools.query_tools();
+        let mut read_by_mask_filters = HashSet::new();
+        for member in query_tools.mask_filter_members() {
+            for dimension in collect_sub_query_dimensions(&member)? {
+                read_by_mask_filters.insert(dimension.full_name());
+            }
+        }
+
         let mut result = Vec::new();
         for subquery_dimension in dimensions.iter() {
+            // The sub-query computes the dimension unmasked. Without it the
+            // dimension stays computed, and so renders its mask. A mask filter
+            // reads the dimension unmasked, so it needs the sub-query.
+            let full_name = subquery_dimension.full_name();
+            if query_tools.is_member_masked(&full_name)
+                && query_tools.member_mask_filter(&full_name).is_none()
+                && !read_by_mask_filters.contains(&full_name)
+            {
+                continue;
+            }
             result.push(self.plan_query(subquery_dimension.clone(), scope)?)
         }
         Ok(result)
@@ -112,7 +130,7 @@ impl DimensionSubqueryPlanner {
         )?;
         let measure = MemberSymbol::new_member_expression(member_expression_symbol);
 
-        let (dimensions_filters, time_dimensions_filters) = if dimension_symbol
+        let (mut dimensions_filters, time_dimensions_filters) = if dimension_symbol
             .propagate_filters_to_sub_query()
         {
             let dimensions_filters = self
@@ -124,6 +142,12 @@ impl DimensionSubqueryPlanner {
         } else {
             (vec![], vec![])
         };
+        // Set by access policies of the cubes the sub-query reads, so it applies
+        // whether or not the dimension propagates the query filters
+        let full_name = subquery_dimension.full_name();
+        if let Some(required_filter) = self.query_tools.sub_query_filter(&full_name) {
+            dimensions_filters.push(required_filter);
+        }
 
         let sub_query_properties = QueryProperties::builder()
             .query_tools(self.query_tools.clone())
@@ -141,7 +165,9 @@ impl DimensionSubqueryPlanner {
             )
             .build()?;
         let query_planner = QueryPlanner::new(sub_query_properties, self.query_tools.clone());
-        let sub_query = query_planner.plan(scope)?;
+        let sub_query = self
+            .query_tools
+            .with_planning_sub_query_dimension(&full_name, || query_planner.plan(scope))?;
         let result = Rc::new(DimensionSubQuery {
             query: sub_query,
             primary_keys_dimensions,

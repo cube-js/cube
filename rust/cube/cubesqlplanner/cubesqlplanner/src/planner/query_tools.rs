@@ -9,6 +9,7 @@ use crate::cube_bridge::sql_templates_render::SqlTemplatesRender;
 use crate::planner::filter::FilterItem;
 use crate::planner::join_hints::JoinHints;
 use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::MemberSymbol;
 use chrono_tz::Tz;
 use cubenativeutils::CubeError;
 use itertools::Itertools;
@@ -38,6 +39,12 @@ pub struct QueryTools {
     // so this cache forms no reference cycle. It stays here only until the
     // early-compilation refactor resolves mask filters up front.
     member_mask_filters: RefCell<HashMap<String, FilterItem>>,
+    // Filters the sub-queries of `sub_query` dimensions always apply, keyed by
+    // dimension full path. Compiled and installed by `State` like the mask filters.
+    sub_query_filters: RefCell<HashMap<String, FilterItem>>,
+    // The `sub_query` dimensions whose sub-queries are being planned: a filter
+    // set by access policies may read the dimension it restricts.
+    planning_sub_query_dimensions: RefCell<Vec<String>>,
 }
 
 impl QueryTools {
@@ -81,6 +88,8 @@ impl QueryTools {
             convert_tz_for_raw_time_dimension,
             masked_members: masked_set,
             member_mask_filters: RefCell::new(HashMap::new()),
+            sub_query_filters: RefCell::new(HashMap::new()),
+            planning_sub_query_dimensions: RefCell::new(Vec::new()),
         }))
     }
 
@@ -88,6 +97,44 @@ impl QueryTools {
     /// has compiled them (it owns the `Compiler` needed to do so).
     pub(crate) fn set_member_mask_filters(&self, filters: HashMap<String, FilterItem>) {
         *self.member_mask_filters.borrow_mut() = filters;
+    }
+
+    pub(crate) fn set_sub_query_filters(&self, filters: HashMap<String, FilterItem>) {
+        *self.sub_query_filters.borrow_mut() = filters;
+    }
+
+    pub fn sub_query_filter(&self, dimension_path: &str) -> Option<FilterItem> {
+        self.sub_query_filters.borrow().get(dimension_path).cloned()
+    }
+
+    pub fn has_sub_query_filters(&self) -> bool {
+        !self.sub_query_filters.borrow().is_empty()
+    }
+
+    /// Runs `f` while the sub-query of `dimension_path` is planned. Fails when
+    /// that sub-query is already being planned, as its own sub-query would read it.
+    pub fn with_planning_sub_query_dimension<T>(
+        &self,
+        dimension_path: &str,
+        f: impl FnOnce() -> Result<T, CubeError>,
+    ) -> Result<T, CubeError> {
+        if self
+            .planning_sub_query_dimensions
+            .borrow()
+            .iter()
+            .any(|d| d == dimension_path)
+        {
+            return Err(CubeError::user(format!(
+                "Sub-query dimension {} can't be computed: its own sub-query needs a join that reads it",
+                dimension_path
+            )));
+        }
+        self.planning_sub_query_dimensions
+            .borrow_mut()
+            .push(dimension_path.to_string());
+        let result = f();
+        self.planning_sub_query_dimensions.borrow_mut().pop();
+        result
     }
 
     pub fn is_member_masked(&self, member_path: &str) -> bool {
@@ -103,6 +150,16 @@ impl QueryTools {
 
     pub fn member_mask_filter(&self, member_path: &str) -> Option<FilterItem> {
         self.member_mask_filters.borrow().get(member_path).cloned()
+    }
+
+    /// The members the mask filters of the query read. A mask filter renders
+    /// them unmasked.
+    pub fn mask_filter_members(&self) -> Vec<Rc<MemberSymbol>> {
+        self.member_mask_filters
+            .borrow()
+            .values()
+            .flat_map(|filter| filter.all_member_evaluators())
+            .collect()
     }
 
     pub fn cube_evaluator(&self) -> &Rc<dyn CubeEvaluator> {
