@@ -200,8 +200,9 @@ With the option on, a query for `this month` reaches past `CURRENT_DATE +
 INTERVAL '1 day'` on every day except the last of the month, so it runs on your
 data source. End the range after the end of the longest current period your
 queries use, such as `SELECT DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 day') +
-INTERVAL '1 month 1 day'` for `this month` (the extra day covers time zones east
-of UTC, where a new month starts while the UTC date is still in the previous one). Cube builds a partition for each period up to that end
+INTERVAL '1 month 1 day'` for `this month`. Taking the month of the next UTC day
+covers time zones east of UTC, and the extra day after the month covers those west
+of it. Cube builds a partition for each period up to that end
 and rebuilds the future ones at every refresh. With `partition_granularity: day`
 and the daily refresh above, each refresh rebuilds the rest of the month's
 partitions: up to about 30 extra queries to your data source a day.
