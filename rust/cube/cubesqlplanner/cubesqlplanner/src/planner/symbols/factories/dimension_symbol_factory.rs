@@ -1,3 +1,4 @@
+use super::measure_symbol_factory::compile_dimension_remap;
 use super::SymbolFactory;
 use crate::cube_bridge::case_variant::CaseVariant;
 use crate::cube_bridge::dimension_definition::DimensionDefinition;
@@ -7,7 +8,6 @@ use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::symbols::dimension_kinds::{
     CaseDimension, DimensionKind, GeoDimension, RegularDimension, SharedDimension, SwitchDimension,
 };
-use crate::planner::symbols::measure_symbol::compile_dimension_remap;
 use crate::planner::symbols::{
     CalendarDimensionTimeShift, Case, CompiledMemberPath, DimensionSymbol, DimensionType,
     MemberSymbol, MultiStageProperties, RefSymbol, SymbolPath,

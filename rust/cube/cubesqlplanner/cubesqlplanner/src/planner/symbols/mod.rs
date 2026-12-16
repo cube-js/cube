@@ -17,15 +17,15 @@ pub use cube_symbol::{CubeNameSymbol, CubeTableSymbol};
 pub use dimension_kinds::DimensionKind;
 pub use dimension_symbol::*;
 pub use factories::{
-    CubeNameSymbolFactory, CubeTableSymbolFactory, DimensionSymbolFactory, SymbolFactory,
+    CubeNameSymbolFactory, CubeTableSymbolFactory, DimensionSymbolFactory, MeasureSymbolFactory,
+    SymbolFactory,
 };
 pub use measure_kinds::{
     AggregateWrap, AggregatedMeasure, CalculatedMeasure, CalculatedMeasureType, CountMeasure,
     CountSql, MeasureKind,
 };
 pub use measure_symbol::{
-    DimensionTimeShift, MeasureRenderModifier, MeasureSymbol, MeasureSymbolFactory,
-    MeasureTimeShifts,
+    DimensionTimeShift, MeasureRenderModifier, MeasureSymbol, MeasureTimeShifts,
 };
 pub use member_expression_symbol::{MemberExpressionExpression, MemberExpressionSymbol};
 pub use member_symbol::MemberSymbol;
