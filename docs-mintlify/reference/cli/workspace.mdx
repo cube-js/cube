@@ -188,7 +188,9 @@ cube folders update DEPLOYMENT_ID FOLDER_ID --name "2027 planning"
 
 Deletes a folder. The workbooks and explorations in it move to the workspace root,
 and lose the access that came from the folder. A folder that still holds folders
-can't be deleted: delete or move them first.
+can't be deleted: delete or move them first. Neither can a folder that holds
+workbooks when your role can't create and edit them: the error names those
+workbooks.
 
 ```bash
 cube folders delete DEPLOYMENT_ID FOLDER_ID

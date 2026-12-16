@@ -3181,8 +3181,10 @@ paths:
           is detached and returned to the workspace root.
 
 
-          Requires **manage** access to the folder. Returns `404` if the folder does not exist or
-          belongs to a different deployment.
+          Requires **manage** access to the folder, and the right to delete everything inside it:
+          when the caller can't delete an item inside, such as a workbook their role can't edit, the
+          request is rejected with `403` naming those items, and nothing changes. Returns `404` if
+          the folder does not exist or belongs to a different deployment.
     put:
       operationId: updateFolder
       parameters:
