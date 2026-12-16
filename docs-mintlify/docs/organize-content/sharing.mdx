@@ -198,8 +198,7 @@ dashboard is shared with it):
 You can also share several items with the
 [API][ref-api-bulk-share].
 
-Sharing several items only adds access, and it sends no notifications or
-emails. If someone already has the same or a higher level on an item, that
+Sharing several items only adds access. If someone already has the same or a higher level on an item, that
 level stays. This holds whether the level was set on the item or comes from a
 folder. To lower access, use the
 [Share dialog](#changing-access-for-existing-collaborators) of each item. For
@@ -207,6 +206,22 @@ access that comes from a folder, see [How inheritance works](#how-inheritance-wo
 
 If some items can't be shared, Cube tells you, and they stay selected, so you
 can click **Share** again to retry just those.
+
+Each person you share with, including each member of a group, gets one
+[inbox][ref-inbox] notification for the whole share and at most one email. The
+email follows the same **Shared with you** switch and 5-minute hold as
+[sharing one item](#sharing-with-users-and-groups).
+
+Both list the items that are new to the person, up to 10, and say how many
+more there are. For someone you share with directly, an item is new if they
+couldn't open it before. For a group member, an item is new if the group
+couldn't open it before. Explorations are never listed. If only one item is
+new, the person gets the same notification as for sharing one item. If none
+is, for example when the share only raises their access, they get nothing.
+
+The notification's **Go to folder** button opens the folder that holds all the
+items. When the items are in different folders or at the top level of the
+**Workspace** page, the button is **Go to Workspace**.
 
 ## Permission inheritance
 
