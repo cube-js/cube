@@ -173,8 +173,8 @@ auto-suspension](#configuration).
 Some Shared deployments don't have the **Suspend deployment** row, because
 Cube already stops them after 10 minutes without activity: those whose
 [version Cube manages][ref-managed-versions] and, on some accounts, those that
-run the newest version in their update channel. See [suspend or resume a
-deployment][ref-suspend-deployment].
+run the newest version in their update channel. If one of them keeps
+running, see [the Suspend deployment row is missing][ref-missing-suspend-row].
 
 {/* TODO: screenshot — Danger zone section in Settings → General with the Suspend deployment row and its Suspend button */}
 
@@ -188,10 +188,10 @@ deployment][ref-suspend-deployment].
 [ref-data-model]: /docs/data-modeling/overview
 [ref-multitenancy]: /embedding/multitenancy
 [ref-refresh-worker]: /cube-core/architecture#refresh-worker
-[ref-update-channels]: /admin/deployment#update-channels
-[ref-configuration-flags]: /admin/deployment#configuration-flags
-[ref-managed-versions]: /admin/deployment#versions-that-cube-manages
-[ref-suspend-deployment]: /admin/deployment#suspend-or-resume-a-deployment
+[ref-update-channels]: /admin/deployment/cube-version#update-channels
+[ref-configuration-flags]: /admin/deployment/settings#configuration-flags
+[ref-managed-versions]: /admin/deployment/cube-version#versions-that-cube-manages
+[ref-missing-suspend-row]: /admin/deployment#the-suspend-deployment-row-is-missing
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-sql-api]: /reference/core-data-apis/sql-api
