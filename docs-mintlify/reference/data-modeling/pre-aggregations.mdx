@@ -1550,7 +1550,7 @@ cubes:
         build_range_start:
           sql: SELECT CURRENT_DATE - INTERVAL '91 day'
         build_range_end:
-          sql: SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month 1 day'
+          sql: SELECT DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 day') + INTERVAL '1 month 1 day'
         fallback_to_source_outside_build_range: true
 ```
 
@@ -1568,7 +1568,7 @@ cube(`orders`, {
         sql: `SELECT CURRENT_DATE - INTERVAL '91 day'`
       },
       build_range_end: {
-        sql: `SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month 1 day'`
+        sql: `SELECT DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 day') + INTERVAL '1 month 1 day'`
       },
       fallback_to_source_outside_build_range: true
     }
@@ -1595,7 +1595,10 @@ Cube reads the timestamps that the build range queries return as UTC, and compar
 them with the query's date range in its time zone. Outside UTC, leave a day of
 margin at each end: start the range a day before the earliest date your queries
 need, as the example does with `91 day` to keep 90 days, and end it a day after
-the end of the longest current period, as with `1 month 1 day`.
+the end of the longest current period, as with `1 month 1 day`. East of UTC, a
+new local period starts while the UTC date is still in the previous one, so take
+the period of the next UTC day, as the example does with `CURRENT_DATE +
+INTERVAL '1 day'`.
 
 ### `union_with_source_data`
 
