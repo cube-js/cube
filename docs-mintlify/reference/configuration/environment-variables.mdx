@@ -3930,10 +3930,7 @@ at most [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows
 pile up. After the last import, Cube Store merges a partition's smallest chunks
 until the partition has at most this many. Each merge takes up to
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-rows. If its two smallest chunks
-together hold more than `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS` rows, Cube
-Store doesn't merge them, and the first compaction reads only the smallest
-chunk. Larger
+rows. Larger
 values use more memory per compaction; values below `2` are raised to `2`. Set
 it on every worker. See [compaction][ref-cubestore-compaction].
 
