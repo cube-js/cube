@@ -453,6 +453,37 @@ describe('Cube RBAC Engine', () => {
     });
   });
 
+  // https://github.com/cube-js/cube/issues/11769
+  describe('RBAC member-level denial via REST API', () => {
+    const token = sign({
+      auth: {
+        username: 'mg_group_a_only',
+        userAttributes: {},
+        groups: ['mg_group_a'],
+      },
+    }, DEFAULT_CONFIG.CUBEJS_API_SECRET, {
+      expiresIn: '2 days'
+    });
+
+    test('a member denied by member_level is a client error, not a 500 suggesting `public: true`', async () => {
+      const response = await fetch(`${birdbox.configuration.apiUrl}/load`, {
+        method: 'POST',
+        headers: { Authorization: token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: {
+            measures: ['multi_group_test.count'],
+            dimensions: ['multi_group_test.member_c'],
+          },
+        }),
+      });
+      const body = await response.json() as { error?: string };
+
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(response.status).toBeLessThan(500);
+      expect(body.error).not.toContain('public: true');
+    });
+  });
+
   /**
    * Data masking tests via member_masking access policies.
    *
