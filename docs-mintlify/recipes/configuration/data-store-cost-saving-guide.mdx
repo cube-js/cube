@@ -53,8 +53,8 @@ Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggrega
 stored in the data source serves them: a streamed query can't read pre-aggregations
 in Cube Store.
 
-Leave [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
-off: a query to a rollup with that option can still run on the data source, such as
+With the mode on, leave [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+off: a query to a rollup with that option still runs on the data source, such as
 when it reads outside the build range.
 
 Turn the mode on only when Query History shows no **No cache** requests that
@@ -196,7 +196,8 @@ column of a large table. To avoid that scan, set [`build_range_start` and
 `SELECT CURRENT_DATE - INTERVAL '3 year'` and `SELECT CURRENT_DATE + INTERVAL '1 day'`.
 
 Cube doesn't build partitions outside that range, and a query reads no data
-there. To run such queries on your data source instead, set
+there. Outside rollup-only mode, you can run such queries on your data source
+instead: set
 [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range).
 With the option on, a query for `this month` reaches past `CURRENT_DATE +
 INTERVAL '1 day'` on every day except the last of the month, so it runs on your
