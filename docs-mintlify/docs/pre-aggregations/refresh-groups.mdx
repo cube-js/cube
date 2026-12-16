@@ -347,8 +347,8 @@ expiring.
 
 <Steps>
 <Step title="Trigger build jobs">
-At least every 12 hours (half of `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`, 24 hours by
-default), [trigger build
+More often than every 12 hours (half of `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`, 24
+hours by default), such as every 6 hours, [trigger build
 jobs](/reference/core-data-apis/rest-api/reference#triggering-jobs) for the
 group's pre-aggregations with `"force": false` in the `selector`. List every
 pre-aggregation of the group: a job rebuilds only the pre-aggregations it
@@ -425,10 +425,9 @@ finished, so that the build reads the new value. Without `every`, that's 10
 seconds, or 2 minutes on the data sources listed under
 [`refresh_key`](/reference/data-modeling/cube#refresh_key).
 </Step>
-<Step title="Pick a security context and a time zone">
+<Step title="Pick a security context">
 Pick a security context with **Security context** in the header of the
-**Pre-Aggregations** page. If the deployment builds pre-aggregations for more
-than one time zone, pick one with **Timezone** in the header.
+**Pre-Aggregations** page.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page with the Security context picker in its header" />
@@ -437,8 +436,10 @@ than one time zone, pick one with **Timezone** in the header.
 </Step>
 <Step title="Build each pre-aggregation">
 Open each pre-aggregation of the group that the new value rebuilds (see [When
-partitions are rebuilt](#when-partitions-are-rebuilt)) and click **Build all**
-(see [Rebuild partitions](/admin/monitoring/pre-aggregations#rebuild-partitions)).
+partitions are rebuilt](#when-partitions-are-rebuilt)). If the deployment builds
+pre-aggregations for more than one time zone, pick one with **Timezone** in the
+header of its page. Then click **Build all** (see [Rebuild
+partitions](/admin/monitoring/pre-aggregations#rebuild-partitions)).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64bc4571-3e9f-4854-a5b9-d345f5de1702/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
