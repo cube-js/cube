@@ -364,8 +364,10 @@ dbt project, then adjust it in the
 The same error appears when **Model selector** or **Only pull marts** matches
 only ephemeral models, or only versions of a [versioned
 model](/docs/integrations/dbt/generated-cubes#versioned-models) that aren't the
-latest. `dbt ls` lists these models, but they get no cube. Select the models
-built on the ephemeral ones, or the versioned model by its name.
+latest. `dbt ls` lists these models, but they get no cube. Set **Model
+selector** to the models built on the ephemeral ones, or to the versioned model
+by its name, such as `dim_customers`. With **Only pull marts**, set **Marts
+folder** to a folder that holds models with a cube, or turn the option off.
 
 ### The pull succeeded, but queries return no data
 
