@@ -217,8 +217,9 @@ pub struct PreSerializedPlan {
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct SerializedPlan {
-    /// Sent as one byte string: serialized element by element, flexbuffers builds a value per
-    /// byte, which costs tens of times the plan size for every worker a select fans out to.
+    /// Sent as one byte string when `slim_select_plans()` is on: serialized element by element,
+    /// flexbuffers builds a value per byte, which costs tens of times the plan size for every
+    /// worker a select fans out to. Read in both encodings.
     #[serde(serialize_with = "serialize_plan_bytes")]
     #[serde(deserialize_with = "deserialize_plan_bytes")]
     logical_plan: Arc<Vec<u8>>,
@@ -1898,6 +1899,21 @@ mod tests {
         trace_obj: Option<String>,
     }
 
+    fn write_blob<S: serde::Serializer>(bytes: &Arc<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+        write_plan_bytes(bytes.as_slice(), true, s)
+    }
+
+    /// `SerializedPlan` with its plan bytes as a blob whatever the switch says.
+    #[derive(Serialize)]
+    struct SerializedPlanBlob {
+        #[serde(serialize_with = "write_blob")]
+        logical_plan: Arc<Vec<u8>>,
+        schema_snapshot: Arc<SchemaSnapshot>,
+        partition_ids_to_execute: Vec<(u64, RowFilter)>,
+        inline_table_ids_to_execute: Vec<InlineTableId>,
+        trace_obj: Option<String>,
+    }
+
     fn to_flexbuffers<T: serde::Serialize>(v: &T) -> Vec<u8> {
         let mut ser = flexbuffers::FlexbufferSerializer::new();
         serde::Serialize::serialize(v, &mut ser).unwrap();
@@ -1933,6 +1949,13 @@ mod tests {
             blob.len()
         );
 
+        let encoded_blob = to_flexbuffers(&SerializedPlanBlob {
+            logical_plan: plan.logical_plan.clone(),
+            schema_snapshot: plan.schema_snapshot.clone(),
+            partition_ids_to_execute: plan.partition_ids_to_execute.clone(),
+            inline_table_ids_to_execute: plan.inline_table_ids_to_execute.clone(),
+            trace_obj: plan.trace_obj.clone(),
+        });
         let encoded = to_flexbuffers(&plan);
         let encoded_before = to_flexbuffers(&before);
         assert!(encoded_before.len() > 2 * plan_bytes);
@@ -1942,7 +1965,8 @@ mod tests {
             assert_eq!(encoded, encoded_before);
         }
 
-        for buf in [&encoded, &encoded_before] {
+        assert!(encoded_blob.len() < plan_bytes + 1024);
+        for buf in [&encoded_blob, &encoded, &encoded_before] {
             let read = from_flexbuffers(buf);
             assert_eq!(read.logical_plan, plan.logical_plan);
             read.logical_plan(
