@@ -2787,6 +2787,8 @@ If `true`, the [SQL API][ref-sql-api] can [push queries
 down][ref-sql-api-pushdown] to the data source. It's also the default of
 [`CUBESQL_REWRITE_CACHE`](#cubesql_rewrite_cache) and
 [`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`](#cubejs_allow_ungrouped_without_primary_key).
+If `true`, Cube also converts a `time` dimension that a query lists in
+`dimensions` to the query's [time zone][ref-query-timezone].
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -4567,6 +4569,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-snowflake-semantic-views]: /docs/integrations/snowflake-semantic-views
 [ref-source-sql-row-limit]: /docs/explore-analyze/workbooks/source-sql-tabs#row-limit
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-query-timezone]: /reference/core-data-apis/queries#time-zone
 [ref-sql-api-aggregate-functions]: /reference/core-data-apis/sql-api/query-format#aggregate-functions
 [ref-sql-api-cloud]: /reference/core-data-apis/sql-api#cube-cloud
 [ref-sql-api-pushdown]: /reference/core-data-apis/sql-api/query-format#query-pushdown

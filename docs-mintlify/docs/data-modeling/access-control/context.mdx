@@ -325,9 +325,7 @@ In YAML, the `safe` filter inserts the value as it is. Without it, a string
 value is inserted in quotes, and the YAML file fails to parse.
 
 A token with `"tenant_id": 42` then queries `tenant_42.orders`. Without
-`context_to_app_id`, every request maps to one app ID. Cube compiles one data
-model with the security context of whichever request comes first, so every
-tenant queries the same tenant's tables.
+`context_to_app_id`, reading `COMPILE_CONTEXT` fails with an error.
 
 To hide a cube or view from some tenants, compute its `public` parameter
 ([cubes][ref-cube-public], [views][ref-view-public]) from `COMPILE_CONTEXT` the
