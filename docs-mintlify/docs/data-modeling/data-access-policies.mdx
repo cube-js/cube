@@ -303,7 +303,8 @@ the join and the query reads no member of that cube directly. A view makes a
 join when:
 
 - the join is on the `join_path` that leads to a view member in the query;
-- the SQL of that view member references a member of a directly joined cube;
+- the SQL of that view member references a member of another cube: every join
+  on the path to that cube counts;
 - the query reads members of both joined cubes through views.
 
 For example, a view includes `orders.number` and, through
@@ -648,13 +649,13 @@ cube's primary key, and a measure with `sql: "{amount}"` reads the `amount`
 dimension. When one of them isn't granted, the query returns an empty result,
 so a `count` shows `0`.
 
-Add those members to the policy's `member_level`, or query the cube's members
-through a view: on a view, its own `member_level` decides.
+Add those members to the policy's `member_level`. To keep them hidden instead:
 
-A view doesn't cover the members that a join condition references in a join it
-doesn't make. Grant those join keys in the `member_level` of their cube, or
-read the cubes on both sides of the join through a view, for example by adding
-the joined cube to the view with a `join_path`.
+- For a member the query filters by, or one that its members reference, query
+  the cube's members through a view: on a view, its own `member_level` decides.
+- For a member that a join condition references, a view helps only when it
+  makes that join. Read the cubes on both sides of the join through a view, for
+  example by adding the joined cube to the view with a `join_path`.
 
 A query to a view also returns no data when a cube behind the view has access
 policies and the user matches none of them. The view stays listed for the user
