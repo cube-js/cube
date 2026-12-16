@@ -148,11 +148,11 @@ and [Update a deployment][ref-api-update] in the API reference.
 On some accounts, Cube manages the version of a deployment. Each build or
 settings change moves such a deployment to the newest version in its update
 channel, even if Auto-upgrade was off before. It also suspends after 10
-minutes without requests, unless **Enable instance keep-alive** is on; see
-[resource consumption][ref-resource-consumption].
+minutes without [activity][ref-activity], unless **Enable instance keep-alive**
+is on; see [resource consumption][ref-resource-consumption].
 
-If **Version** or **Auto-upgrade** is disabled in **Settings → General**, the
-controls that are disabled tell you why:
+If **Version** or **Auto-upgrade** is disabled in **Settings → General**, you
+can tell why from which controls are disabled:
 
 - **Version** and **Auto-upgrade** are disabled on a Shared deployment, and
   **Update channel** isn't: Cube manages the version of the account's Shared
@@ -194,6 +194,7 @@ these notices.
 [ref-general]: /admin/deployment/settings#general
 [ref-activity-log]: /admin/deployment#activity-log
 [ref-resource-consumption]: /admin/deployment#resource-consumption
+[ref-activity]: /admin/deployment/auto-suspension#what-counts-as-activity
 [ref-deployment-types-dedicated]: /admin/deployment/deployment-types#dedicated
 [ref-deployment-types-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
 [ref-environments]: /admin/deployment/environments

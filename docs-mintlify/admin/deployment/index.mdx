@@ -527,8 +527,9 @@ A deployment whose [version Cube manages][ref-cube-version-managed] has no
 **Suspend deployment** row in **Settings → General**. On some accounts, neither
 does a Shared deployment that runs the newest version in its update channel.
 You don't need to suspend such a deployment yourself: it suspends after 10
-minutes without requests, unless **Enable instance keep-alive** is on. To let
-it suspend, turn that flag off in [configuration flags][ref-settings-flags].
+minutes without [activity][ref-activity], unless **Enable instance
+keep-alive** is on. To let it suspend, turn that flag off in [configuration
+flags][ref-settings-flags].
 
 ## Limitations
 
@@ -551,6 +552,7 @@ it suspend, turn that flag off in [configuration flags][ref-settings-flags].
 [ref-cube-version-minimum]: /admin/deployment/cube-version#minimum-supported-version
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-auto-sus]: /admin/deployment/auto-suspension
+[ref-activity]: /admin/deployment/auto-suspension#what-counts-as-activity
 [ref-auto-sus-check]: /admin/deployment/auto-suspension#checking-whether-a-deployment-is-suspended
 [ref-auto-sus-effects]: /admin/deployment/auto-suspension#effects-on-experience
 [ref-warmup]: /admin/deployment/warm-up#pre-aggregation-warm-up
