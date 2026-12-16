@@ -10,11 +10,8 @@
 //   node scripts/extract-core-data.js
 //   SRC_SPEC=/path/to/openspec.yml node scripts/extract-core-data.js
 //
-// Scope (minimal): the upstream spec currently documents POST /v1/load and
-// GET /v1/meta. The remaining REST endpoints (sql, convert-query, cubesql,
-// running-query, pre-aggregations/jobs, metadata, health) stay as prose in
-// reference/core-data-apis/rest-api/reference.mdx until the upstream spec covers
-// them — add them to PATHS below as the spec grows.
+// The upstream spec has POST /v1/load and GET /v1/meta. Everything else, and the
+// prose for those two, is hand-authored in scripts/core-data-extra.yaml (see its header).
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
@@ -42,158 +39,37 @@ const SQL_API_ONLY_PROPERTIES = {
   V1LoadRequestQuery: ['subqueryJoins'],
 };
 
-// Cleaner page titles than the upstream summaries (keyed by "METHOD path").
-const SUMMARY_OVERRIDES = {
-  'POST /v1/load': 'JSON query',
-};
+const EXTRA = yaml.load(
+  fs.readFileSync(path.join(__dirname, 'core-data-extra.yaml'), 'utf8')
+);
 
-// Final output order of paths (extracted + hand-authored).
-const PATH_ORDER = ['/v1/load', '/v1/cubesql', '/v1/meta'];
+// Deep-merge `overlay` into `target`. Objects merge key by key; `parameters` arrays are
+// appended to; any other value replaces the target's.
+function merge(target, overlay) {
+  for (const [k, v] of Object.entries(overlay)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
+      throw new Error(`Refusing to merge the key ${k}`);
+    }
+    if (k === 'parameters' && Array.isArray(v) && Array.isArray(target[k])) {
+      target[k] = [...target[k], ...v];
+    } else if (v && typeof v === 'object' && !Array.isArray(v) &&
+      target[k] && typeof target[k] === 'object' && !Array.isArray(target[k])) {
+      merge(target[k], v);
+    } else {
+      target[k] = v;
+    }
+  }
+  return target;
+}
 
-// Endpoints not yet in the upstream openspec.yml, hand-authored here. Keep them
-// in sync with reference/core-data-apis/rest-api/reference.mdx; remove an entry
-// once the upstream spec covers it (then add its path to PATHS instead).
-const EXTRA_PATHS = {
-  '/v1/cubesql': {
-    post: {
-      operationId: 'cubesqlV1',
-      summary: 'SQL query',
-      description:
-        'Run a SQL query against the Cube [SQL API](/reference/core-data-apis/sql-api) ' +
-        'and stream the results. The response is newline-delimited JSON: the first line ' +
-        'carries the `schema` (column names and types), optionally `lastRefreshTime`, and ' +
-        'optionally `usedPreAggregations` naming the pre-aggregations the result was served ' +
-        'from; ' +
-        'each subsequent line carries a `data` chunk with one or more result rows.',
-      requestBody: {
-        required: true,
-        content: {
-          'application/json': {
-            schema: {
-              type: 'object',
-              required: ['query'],
-              properties: {
-                query: { type: 'string', description: 'The SQL query to run.' },
-                timezone: {
-                  type: 'string',
-                  description:
-                    'Time zone for the query in TZ database name format, e.g. America/Los_Angeles.',
-                },
-                params: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    required: ['name', 'value', 'type'],
-                    properties: {
-                      name: { type: 'string' },
-                      value: {
-                        oneOf: [
-                          { type: 'string', nullable: true },
-                          { type: 'number', nullable: true },
-                          { type: 'boolean', nullable: true },
-                        ],
-                      },
-                      type: {
-                        type: 'string',
-                        enum: ['number', 'string', 'time', 'boolean', 'expr'],
-                      },
-                    },
-                  },
-                  description:
-                    'Values of the `:name` parameters in `query`, e.g. ' +
-                    '`[{"name": "status", "value": "shipped", "type": "string"}]`. `number`, ' +
-                    '`string`, `time` (an ISO 8601 timestamp string) and `boolean` values are ' +
-                    'literals of that type; a `time` offset is converted to UTC, and a `time` ' +
-                    'without one is UTC. An `expr` value is a SQL expression, which can\'t ' +
-                    'contain subqueries or parameters. A `null` value is SQL `NULL` of any type. ' +
-                    'Names are case-sensitive: `:Status` takes the `Status` value. Each name may ' +
-                    'appear only once. Every parameter in `query` needs a value; values not used ' +
-                    'in `query` are ignored, but must still match their `type`.',
-                },
-                cache: {
-                  type: 'string',
-                  enum: ['stale-if-slow', 'stale-while-revalidate', 'must-revalidate', 'no-cache'],
-                  default: 'stale-if-slow',
-                  description:
-                    'In-memory cache strategy (see ' +
-                    '[Cache control](/reference/core-data-apis/rest-api#cache-control)):\n\n' +
-                    '- `stale-if-slow` (default): if the cached value is up to date, return it; ' +
-                    'if expired, run the query, but fall back to the stale value when the query ' +
-                    'is slow.\n' +
-                    '- `stale-while-revalidate`: if expired, return the stale value immediately ' +
-                    'and refresh the cache in the background.\n' +
-                    '- `must-revalidate`: if expired, always wait for a fresh value, even if the ' +
-                    'query is slow.\n' +
-                    '- `no-cache`: skip the in-memory cache and always run the query. A query ' +
-                    'that a pre-aggregation serves still reads the pre-aggregation as of its last ' +
-                    'build.',
-                },
-              },
-            },
-          },
-        },
-      },
-      responses: {
-        '200': {
-          description:
-            'Newline-delimited JSON stream. The first line carries `schema` (and optionally ' +
-            '`lastRefreshTime`, `external` and `usedPreAggregations`); subsequent lines carry ' +
-            '`data` chunks.',
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                properties: {
-                  schema: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        name: { type: 'string' },
-                        column_type: { type: 'string' },
-                      },
-                    },
-                  },
-                  lastRefreshTime: { type: 'string', format: 'date-time' },
-                  external: { type: 'boolean' },
-                  usedPreAggregations: {
-                    type: 'object',
-                    additionalProperties: {
-                      type: 'object',
-                      properties: {
-                        preAggregationId: { type: 'string' },
-                        lastUpdatedAt: { type: 'integer' },
-                        type: { type: 'string' },
-                      },
-                    },
-                  },
-                  data: { type: 'array', items: { type: 'array', items: {} } },
-                },
-              },
-              examples: {
-                schemaLine: {
-                  summary: 'First line (schema)',
-                  value: {
-                    schema: [{ name: 'value', column_type: 'Int64' }],
-                    lastRefreshTime: '2025-01-13T12:00:00.000Z',
-                    usedPreAggregations: {
-                      'schema.orders_main20240101': {
-                        preAggregationId: 'Orders.main',
-                        lastUpdatedAt: 1712000000000,
-                        type: 'rollup',
-                      },
-                    },
-                  },
-                },
-                dataLine: { summary: 'Data chunk', value: { data: [['123']] } },
-              },
-            },
-          },
-        },
-      },
-    },
-  },
-};
+// Mintlify renders an operation's `description` as plain text, but `x-mint.content` as
+// MDX, where `{...}` is a JS expression: escape braces outside inline code spans.
+function toMintContent(s) {
+  return s
+    .split(/(`[^`]*`)/)
+    .map((seg, i) => (i % 2 === 1 ? seg : seg.replace(/[{}]/g, (c) => '\\' + c)))
+    .join('');
+}
 
 const src = yaml.load(fs.readFileSync(SRC, 'utf8'));
 
@@ -207,7 +83,10 @@ for (const [schema, props] of Object.entries(SQL_API_ONLY_PROPERTIES)) {
   }
 }
 
-// 1. Collect extracted + hand-authored paths, retag, override auth and summaries.
+merge(src.components, EXTRA.components);
+
+// 1. Collect extracted + hand-authored paths, apply the overlays, retag, set auth,
+// servers and descriptions.
 const collected = {};
 for (const key of PATHS) {
   const val = src.paths[key];
@@ -217,23 +96,71 @@ for (const key of PATHS) {
   }
   collected[key] = val;
 }
-Object.assign(collected, EXTRA_PATHS);
+for (const [key, val] of Object.entries(EXTRA.paths)) {
+  if (collected[key]) {
+    console.error(`Aborting: ${key} is in both the source spec and core-data-extra.yaml`);
+    process.exit(1);
+  }
+  collected[key] = val;
+}
+for (const [op, overlay] of Object.entries(EXTRA.overlays)) {
+  const [m, p] = op.split(' ');
+  const target = collected[p]?.[m.toLowerCase()];
+  if (!target) {
+    console.error(`Aborting: overlay for ${op} matches no operation`);
+    process.exit(1);
+  }
+  merge(target, overlay);
+}
 
-for (const [key, val] of Object.entries(collected)) {
+for (const val of Object.values(collected)) {
   for (const m of METHODS) {
-    if (!val[m]) continue;
-    val[m].tags = [TAG];
-    // Pin to apiToken, not the upstream http-bearer scheme: the gateway also accepts the token without a Bearer prefix.
-    val[m].security = [{ apiToken: [] }];
-    const override = SUMMARY_OVERRIDES[`${m.toUpperCase()} ${key}`];
-    if (override) val[m].summary = override;
+    const op = val[m];
+    if (!op) continue;
+    op.tags = [TAG];
+    // The data API authenticates with a Cube API token in the Authorization header
+    // (a "Bearer" prefix is optional), not the http-bearer scheme the upstream spec
+    // declares. Operations that declare their own security keep it.
+    if (!op.security) op.security = [{ apiToken: [] }];
+    if (typeof op.servers === 'string') {
+      const servers = EXTRA.servers[op.servers];
+      if (!servers) {
+        console.error(`Aborting: unknown server list ${op.servers}`);
+        process.exit(1);
+      }
+      op.servers = servers;
+    }
+    if (typeof op.description === 'string') {
+      if (op.description) op['x-mint'] = { content: toMintContent(op.description) };
+      delete op.description;
+    }
   }
 }
 
-// Assemble in the desired output order.
+// Assemble in the output order. Every operation must be listed exactly once.
 const paths = {};
-for (const key of PATH_ORDER) {
-  if (collected[key]) paths[key] = collected[key];
+const listed = new Set(EXTRA.order);
+if (listed.size !== EXTRA.order.length) {
+  const dupes = EXTRA.order.filter((op, i) => EXTRA.order.indexOf(op) !== i);
+  console.error(`Aborting: listed more than once in order: ${[...new Set(dupes)].join(', ')}`);
+  process.exit(1);
+}
+for (const op of EXTRA.order) {
+  const [m, p] = op.split(' ');
+  if (!collected[p]?.[m.toLowerCase()]) {
+    console.error(`Aborting: ${op} in order matches no operation`);
+    process.exit(1);
+  }
+  paths[p] = paths[p] || {};
+  paths[p][m.toLowerCase()] = collected[p][m.toLowerCase()];
+}
+for (const [p, val] of Object.entries(collected)) {
+  for (const m of METHODS) {
+    if (val[m] && !listed.has(`${m.toUpperCase()} ${p}`)) {
+      console.error(`Aborting: ${m.toUpperCase()} ${p} is missing from order`);
+      process.exit(1);
+    }
+  }
 }
 
 // 2. Referenced parameters, then the transitive $ref schema closure.
@@ -249,6 +176,14 @@ function collectRefs(node, acc, kind = 'schemas') {
   }
 }
 const missing = [];
+const responseNames = new Set();
+collectRefs(paths, responseNames, 'responses');
+const responses = {};
+for (const name of [...responseNames].sort()) {
+  const def = src.components.responses?.[name];
+  if (def) responses[name] = def;
+  else missing.push(`responses/${name}`);
+}
 const parameterNames = new Set();
 collectRefs(paths, parameterNames, 'parameters');
 const parameters = {};
@@ -260,6 +195,7 @@ for (const name of [...parameterNames].sort()) {
 const wanted = new Set();
 collectRefs(paths, wanted);
 collectRefs(parameters, wanted);
+collectRefs(responses, wanted);
 const schemas = {};
 const queue = [...wanted];
 while (queue.length) {
@@ -291,45 +227,17 @@ const out = {
     title: 'Cube Core Data REST (JSON) API',
     version: '1.0.0',
     description:
-      'Deliver data from Cube over HTTP. Run queries with `POST /v1/load` and\n' +
-      'retrieve the data model with `GET /v1/meta`. The `{base_path}` segment\n' +
-      '(`/cubejs-api` by default) is configurable.',
+      'Deliver data from Cube over HTTP: run queries, get their SQL, read the data model,\n' +
+      'build pre-aggregations, and check health. The `/cubejs-api` base path in the server\n' +
+      'URLs is configurable.',
   },
-  servers: [
-    {
-      url: 'https://{deployment}.{region}.cubecloudapp.dev/cubejs-api',
-      description:
-        'Cube Cloud deployment REST (JSON) API. Copy the Endpoint from the REST API ' +
-        'tab of Settings → API credentials and drop its trailing /v1. The ' +
-        '/cubejs-api base path is configurable.',
-      variables: {
-        deployment: { default: 'your-deployment', description: 'Your Cube Cloud deployment slug' },
-        region: {
-          default: 'aws-us-east-1',
-          description: 'Cloud region of your deployment, e.g. aws-us-east-1, aws-eu-central-1, gcp-us-central1',
-        },
-      },
-    },
-    {
-      url: 'http://localhost:4000/cubejs-api',
-      description: 'Self-hosted Cube (default port and base path).',
-    },
-  ],
+  servers: EXTRA.servers.default,
   security: [{ apiToken: [] }],
   tags: [{ name: TAG }],
   paths,
   components: {
-    securitySchemes: {
-      apiToken: {
-        type: 'apiKey',
-        in: 'header',
-        name: 'Authorization',
-        description:
-          'A JWT or a personal Core Data API token in the Authorization header, ' +
-          'alone (`Authorization: <TOKEN>`) or after a `Bearer` prefix ' +
-          '(`Authorization: Bearer <TOKEN>`).',
-      },
-    },
+    securitySchemes: EXTRA.components.securitySchemes,
+    ...(Object.keys(responses).length ? { responses } : {}),
     ...(Object.keys(parameters).length ? { parameters } : {}),
     schemas: sortedSchemas,
   },
@@ -339,14 +247,8 @@ fs.writeFileSync(OUT, yaml.dump(out, { lineWidth: 100, noRefs: true }));
 console.log('Wrote', OUT);
 console.log('paths:', Object.keys(paths).length, '| schemas:', Object.keys(schemas).length);
 
-// 4. Emit nav fragment (pages in allowlist order).
-const pages = [];
-for (const p of Object.keys(paths)) {
-  for (const m of METHODS) {
-    if (!paths[p][m]) continue;
-    pages.push(`${m.toUpperCase()} ${p}`);
-  }
-}
-const group = { group: 'REST (JSON) API', openapi: '/api-reference/core-data.yaml', pages };
+// 4. Emit nav fragment (pages in the order of `order`).
+const pages = [...EXTRA.order];
+const group = { group: 'Core Data Endpoints', openapi: '/api-reference/core-data.yaml', pages };
 console.log('\n=== NAV PAGES ===');
 console.log(JSON.stringify(group, null, 2));

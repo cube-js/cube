@@ -3018,11 +3018,10 @@ paths:
         - Environments
       x-mint:
         content: >-
-          Creates a JWT for the [Metadata
-          API](/reference/core-data-apis/rest-api/reference#metadata-api), for integrations such as
-          data catalogs and lineage tools that read the data model but don't query data. The token
-          always carries the `meta` scope, which reads metadata but can't query data through the
-          [REST (JSON) API](/reference/core-data-apis/rest-api).
+          Creates a JWT for the [Metadata API](/reference/core-data-apis/rest-api#metadata-api), for
+          integrations such as data catalogs and lineage tools that read the data model but don't
+          query data. The token always carries the `meta` scope, which reads metadata but can't
+          query data through the [REST (JSON) API](/reference/core-data-apis/rest-api).
 
 
           The `security_context` selects the compiled data model under your multi-tenancy
@@ -3032,12 +3031,12 @@ paths:
 
 
           To also read [private cubes, views, and
-          members](/reference/core-data-apis/rest-api/reference#private-cubes-and-members) and call
-          [model export](/reference/core-data-apis/rest-api/reference#model-export), pass `"scopes":
-          ["meta-private"]`. The scope is granted to admins and, on an account that enforces [roles
-          and permissions](/admin/users-and-permissions/roles-and-permissions), to users with the
-          **View data model** permission on the deployment. For anyone else it is left out rather
-          than refused, so check `scopes` in the response. Any other scope you request is ignored.
+          members](/reference/core-data-apis/rest-api#private-cubes-and-members) and call [model
+          export](/api-reference/data/export-the-data-model), pass `"scopes": ["meta-private"]`. The
+          scope is granted to admins and, on an account that enforces [roles and
+          permissions](/admin/users-and-permissions/roles-and-permissions), to users with the **View
+          data model** permission on the deployment. For anyone else it is left out rather than
+          refused, so check `scopes` in the response. Any other scope you request is ignored.
 
 
           With an [API key](/admin/account-billing/api-keys), the token is issued for the key's
