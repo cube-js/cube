@@ -1,0 +1,27 @@
+# Members a filter tree is built from: one per kind of leaf.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+      - name: other_col
+        type: string
+        sql: other_col
+      - name: col_time
+        type: time
+        sql: col_time
+    measures:
+      - name: count
+        type: count
+    segments:
+      - name: segment
+        sql: "{CUBE}.col IS NOT NULL"
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col
