@@ -2656,12 +2656,14 @@ impl Config {
 
     fn validate_config(&self) {
         if let Some(readiness) = self.config_obj.compaction_readiness_chunks_threshold {
-            let compaction = self.config_obj.compaction_chunks_count_threshold;
+            // Compaction starts above the count threshold times the multiplier.
+            let compaction = self.config_obj.compaction_chunks_count_threshold();
             if readiness < compaction {
                 panic!(
                     "CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD ({}) must not be lower than \
-                     CUBESTORE_CHUNKS_COUNT_THRESHOLD ({}), otherwise compaction will never \
-                     reduce chunks below the readiness threshold",
+                     CUBESTORE_CHUNKS_COUNT_THRESHOLD multiplied by \
+                     CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER ({}), otherwise compaction \
+                     will never reduce chunks below the readiness threshold",
                     readiness, compaction,
                 );
             }
@@ -2976,27 +2978,16 @@ impl Config {
                     async move |i| {
                         let config = i.get_service_typed::<dyn ConfigObj>().await;
                         let cachestore_fs = i.get_service("cachestore_fs").await;
-                        let cache_store = if let Some(dump_dir) = config.clone().dump_dir() {
-                            LazyRocksCacheStore::load_from_dump(
-                                &Path::new(&path),
-                                dump_dir,
-                                cachestore_fs,
-                                config,
-                                vec![cachestore_event_sender],
-                            )
-                            .await
-                            .unwrap()
-                        } else {
-                            LazyRocksCacheStore::load_from_remote(
-                                &path,
-                                cachestore_fs,
-                                config,
-                                vec![cachestore_event_sender],
-                            )
-                            .await
-                            .unwrap()
-                        };
-                        cache_store
+                        // CUBESTORE_DUMP_DIR holds a metastore backup only, so the cache store
+                        // loads as usual even when the metastore comes from a dump.
+                        LazyRocksCacheStore::load_from_remote(
+                            &path,
+                            cachestore_fs,
+                            config,
+                            vec![cachestore_event_sender],
+                        )
+                        .await
+                        .unwrap()
                     },
                 )
                 .await;
@@ -3535,5 +3526,73 @@ mod tests {
     #[should_panic(expected = "strictly increasing")]
     fn check_size_classes_not_increasing() {
         check_size_classes("CUBESTORE_CACHE_EVICTION_SIZE_CLASSES", &[256, 1]);
+    }
+
+    fn with_readiness_threshold(readiness: u64) -> Config {
+        Config::test("readiness_threshold").update_config(|mut c| {
+            c.compaction_chunks_count_threshold = 4;
+            c.compaction_chunks_threshold_multiplier = 2.0;
+            c.compaction_readiness_chunks_threshold = Some(readiness);
+            c
+        })
+    }
+
+    // Compaction starts above the multiplied count (8 here), so a readiness threshold between the
+    // raw and the multiplied count would keep tables not ready until the max lifetime threshold.
+    #[test]
+    #[should_panic(expected = "COMPACTION_READINESS_CHUNKS_THRESHOLD (7) must not be lower")]
+    fn readiness_threshold_below_multiplied_count_threshold() {
+        with_readiness_threshold(7);
+    }
+
+    #[test]
+    fn readiness_threshold_at_multiplied_count_threshold() {
+        with_readiness_threshold(8);
+    }
+
+    #[tokio::test]
+    async fn dump_dir_restores_only_metastore() {
+        use crate::metastore::{RowKey, TableId};
+
+        let name = "dump_dir_restores_only_metastore";
+        let backup_dir =
+            env::temp_dir().join(format!("cubestore-test-{}-{}", name, std::process::id()));
+        let _ = fs::remove_dir_all(&backup_dir);
+
+        let backup_path = backup_dir.to_str().unwrap().to_string();
+        Config::test(&format!("{}_source", name))
+            .start_test(async move |services| {
+                services
+                    .meta_store
+                    .create_schema("foo".to_string(), false)
+                    .await?;
+                services.meta_store.debug_dump(backup_path).await
+            })
+            .await;
+
+        let backup_dir_to_move = backup_dir.clone();
+        let config = Config::test(name).update_config(|mut c| {
+            c.dump_dir = Some(backup_dir_to_move);
+            c
+        });
+        let cache_store_path = config.cache_store_path();
+        config
+            .start_test(async move |services| {
+                let schema = services.meta_store.get_schema("foo".to_string()).await?;
+
+                // The cache store opens lazily, on first use.
+                services.sql_service.exec_query("CACHE GET 'foo'").await?;
+                let db = DB::open_for_read_only(&Options::default(), &cache_store_path, false)?;
+                let key = RowKey::Table(TableId::Schemas, schema.get_id());
+                assert!(
+                    db.get(key.to_bytes())?.is_none(),
+                    "cache store holds metastore row {:?}",
+                    key
+                );
+                Ok(())
+            })
+            .await;
+
+        let _ = fs::remove_dir_all(&backup_dir);
     }
 }

@@ -3367,7 +3367,8 @@ the working directory. In the Cube Store Docker image, the default is
 A directory with a metastore backup, such as the `metastore-backup` directory
 that [`DUMP`](/reference/cubestore/sql-commands#dump) writes. If a node has no
 local metastore, Cube Store restores it from this backup on start instead of
-from persistent storage. Use it to inspect a dump offline.
+from persistent storage. The cache store loads as usual. Use it to inspect a
+dump offline.
 
 | Possible values          | Default |
 | ------------------------ | ------- |
@@ -3853,22 +3854,15 @@ to compact sooner.
 | ---------------------------------- | ------- |
 | A non-negative number, e.g., `1.5` | `1.0`   |
 
-Cube Store checks
-[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
-against the count threshold without this factor. With a factor above `1`, set
-it to at least the multiplied count. Otherwise a table can stay not ready until
-its chunks reach
-[`CUBESTORE_CHUNKS_MAX_LIFETIME_THRESHOLD`](#cubestore_chunks_max_lifetime_threshold).
-
 ### `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`
 
 If set, Cube Store marks a table that it loads from files as ready only when
 each of its partitions has at most this many chunks, so that queries don't
 read a table before compaction. It can't be lower than
-[`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold): Cube
-Store then doesn't start. With
-[`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
-above `1`, set it to at least the multiplied count.
+[`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold)
+multiplied by
+[`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier):
+Cube Store then doesn't start.
 
 | Possible values        | Default |
 | ---------------------- | ------- |

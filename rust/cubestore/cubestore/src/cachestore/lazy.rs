@@ -61,33 +61,6 @@ pub struct LazyRocksCacheStore {
 }
 
 impl LazyRocksCacheStore {
-    pub async fn load_from_dump(
-        path: &Path,
-        dump_path: &Path,
-        metastore_fs: Arc<dyn MetaStoreFs>,
-        config: Arc<dyn ConfigObj>,
-        listeners: Vec<tokio::sync::broadcast::Sender<MetaStoreEvent>>,
-    ) -> Result<Arc<Self>, CubeError> {
-        let store =
-            RocksCacheStore::load_from_dump(path, dump_path, metastore_fs.clone(), config.clone())
-                .await?;
-
-        for listener in &listeners {
-            store.add_listener(listener.clone()).await;
-        }
-
-        Ok(Arc::new(Self {
-            init_signal: None,
-            state: tokio::sync::RwLock::new(LazyRocksCacheStoreState::Initialized { store }),
-            path: path.to_string_lossy().to_string(),
-            metastore_fs,
-            config,
-            listeners,
-            running_loops: Mutex::new(vec![]),
-            shutdown_token: CancellationToken::new(),
-        }))
-    }
-
     pub async fn load_from_remote(
         path: &str,
         metastore_fs: Arc<dyn MetaStoreFs>,
