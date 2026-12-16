@@ -2349,7 +2349,7 @@ pub mod tests {
     use itertools::Itertools;
     use pretty_assertions::assert_eq;
 
-    use crate::config::Config;
+    use crate::config::{slim_select_plans, Config};
     use crate::metastore::multi_index::MultiPartition;
     use crate::metastore::table::{Table, TablePath};
     use crate::metastore::{Chunk, Column, ColumnType, IdRow, Index, Partition, Schema};
@@ -2544,7 +2544,8 @@ pub mod tests {
 
         assert!(!meta.indices.is_empty());
         for snapshot in &meta.indices {
-            assert_eq!(snapshot.table_path.table.get_row().locations(), None);
+            let locations = snapshot.table_path.table.get_row().locations();
+            assert_eq!(locations.is_none(), slim_select_plans());
         }
     }
 

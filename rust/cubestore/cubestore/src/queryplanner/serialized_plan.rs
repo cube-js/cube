@@ -1922,15 +1922,24 @@ mod tests {
         };
         let plan_bytes = plan.logical_plan.len();
 
-        let encoded = to_flexbuffers(&plan);
-        let encoded_before = to_flexbuffers(&before);
+        let mut blob = flexbuffers::FlexbufferSerializer::new();
+        write_plan_bytes(plan.logical_plan.as_slice(), true, &mut blob).unwrap();
+        let blob = blob.take_buffer();
         assert!(
-            encoded.len() < plan_bytes + 1024,
+            blob.len() < plan_bytes + 64,
             "{} plan bytes encoded into {}",
             plan_bytes,
-            encoded.len()
+            blob.len()
         );
+
+        let encoded = to_flexbuffers(&plan);
+        let encoded_before = to_flexbuffers(&before);
         assert!(encoded_before.len() > 2 * plan_bytes);
+        if slim_select_plans() {
+            assert!(encoded.len() < plan_bytes + 1024);
+        } else {
+            assert_eq!(encoded, encoded_before);
+        }
 
         for buf in [&encoded, &encoded_before] {
             let read = from_flexbuffers(buf);
