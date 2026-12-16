@@ -1590,8 +1590,8 @@ before your data fall back.
 
 End `build_range_end` after the end of the longest current period your queries
 use, as the example does for `this month`. A relative date range such as `this
-month` ends at the end of its period. So a range that ends tomorrow would fall
-back on every day but the last of the month.
+month` ends at the end of its period. So with a `build_range_end` of tomorrow, a
+`this month` query falls back on every day but the last of the month.
 
 Cube reads the timestamps that the build range queries return as UTC, and compares
 them with the query's date range in its time zone. Outside UTC, leave a day of
