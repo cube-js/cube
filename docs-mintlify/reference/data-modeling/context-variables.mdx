@@ -285,7 +285,9 @@ cube(`events`, {
 </CodeGroup>
 
 Each filter value reaches the function as a query parameter that holds a string,
-so convert it to the type you compare with, as `TIMESTAMP()` does here.
+so convert it to the type you compare with, as `TIMESTAMP()` does here. A partition
+bound of a [`local_time`][ref-local-time] dimension arrives as a timestamp already in
+the query's time zone.
 
 A date range passes two values: the lower and the upper bound. A filter with more
 values, such as `equals` with a list, passes each value as its own argument. In
@@ -889,13 +891,11 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Don't use it in a `time` dimension. Cube already converts a `time` dimension to
-the query's time zone, so its value would be converted twice. Cube converts a
-`time` dimension in `timeDimensions`, and also in `dimensions` unless
-[`CUBESQL_SQL_PUSH_DOWN`][ref-env-sql-push-down] is set to `false`.
-
-To read a column that already holds local time as stored, set
-[`local_time`][ref-local-time] on its dimension.
+In a `time` dimension, use it only with [`local_time: true`][ref-local-time]. Cube
+converts any other `time` dimension itself, in `timeDimensions`, and also in
+`dimensions` unless [`CUBESQL_SQL_PUSH_DOWN`][ref-env-sql-push-down] is set to
+`false`, so its value would be converted twice. For a column that already holds
+local time, set `local_time` and leave out `convertTz`.
 
 ## `QUERY_CONTEXT`
 

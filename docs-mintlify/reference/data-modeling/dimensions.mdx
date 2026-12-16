@@ -1589,10 +1589,15 @@ granularity.
 
 Whether a [`time` dimension](#type) holds wall-clock local time rather than an
 instant in UTC. Defaults to `false`: Cube reads the column as UTC and converts it
-to the query's [time zone][ref-query-timezone]. With `local_time: true`, Cube
-reads the value as is for every query time zone. It groups by the stored value,
-and compares filter bounds such as `2025-01-02` with it directly instead of
-moving them to UTC.
+to the query's time zone, as [Time zone](/reference/core-data-apis/queries#time-zone)
+describes. With `local_time: true`, Cube groups by the stored value and compares
+filter bounds, such as `2025-01-02`, with it directly instead of moving them to
+UTC. Relative date ranges, such as `today`, still resolve in the query's time
+zone.
+
+Cube still builds a rollup pre-aggregation for each time zone in
+[`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones),
+so list every time zone your queries use.
 
 Use it for business dates stored as `DATE`, or for a local time that the
 dimension's `sql` already computes, for example from a per-row offset:
@@ -1839,4 +1844,3 @@ cube(`fiscal_calendar`, {
 [ref-primary-keys-guide]: /docs/data-modeling/dimensions#primary-keys
 [ref-table-links]: /docs/explore-analyze/charts/chart-types/table/columns#inline-links
 [ref-table-images]: /docs/explore-analyze/charts/chart-types/table/columns#images
-[ref-query-timezone]: /reference/core-data-apis/rest-api/query-format#query-properties

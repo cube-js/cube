@@ -63,8 +63,13 @@ the same time zone for time dimension values in result sets. To change it, set
 [`CUBEJS_DEFAULT_TIMEZONE`](/reference/configuration/environment-variables#cubejs_default_timezone)
 environment variable in Cube Core.
 
-You can also use the `timezone` option with [REST (JSON) API][ref-rest-api-query-format-options]
-or [GraphQL API][ref-ref-graphql-api-args] to specify the time zone for a query.
+To run a query in another time zone, pass the `timezone` option with the
+[REST (JSON) API][ref-rest-api-query-format-options] or
+[GraphQL API][ref-ref-graphql-api-args], or use
+[`SET TIME ZONE`](/reference/core-data-apis/sql-api/reference#set) in the SQL API,
+or the `timezone` parameter of
+[`/v1/cubesql`](/reference/core-data-apis/rest-api/reference#base_path/v1/cubesql)
+over HTTP.
 Cube converts `time` dimensions to the query's time zone. It also converts them
 when a query lists them in `dimensions` instead of `timeDimensions`, unless
 [`CUBESQL_SQL_PUSH_DOWN`](/reference/configuration/environment-variables#cubesql_sql_push_down)
