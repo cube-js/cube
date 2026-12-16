@@ -257,8 +257,24 @@ function mergePreAggregationDescriptions(
     if (!known) {
       merged.push({ ...description });
     } else if (JSON.stringify(known) !== JSON.stringify(description)) {
-      // Every usage of either description reads every partition
-      delete known.matchedTimeDimensionDateRange;
+      if (known.fallbackToSourceOutsideBuildRange || description.fallbackToSourceOutsideBuildRange) {
+        // The build range is checked against the range both read, as the schema compiler merges it:
+        // a usage without a resolved range may read outside it
+        const [knownRange, range] = [known.matchedTimeDimensionDateRange, description.matchedTimeDimensionDateRange];
+        known.fallbackToSourceOutsideBuildRange = true;
+        if (knownRange && range && !known.dateRangeUnresolved && !description.dateRangeUnresolved) {
+          known.matchedTimeDimensionDateRange = [
+            knownRange[0] < range[0] ? knownRange[0] : range[0],
+            knownRange[1] > range[1] ? knownRange[1] : range[1],
+          ];
+        } else {
+          delete known.matchedTimeDimensionDateRange;
+          known.dateRangeUnresolved = true;
+        }
+      } else {
+        // Every usage of either description reads every partition
+        delete known.matchedTimeDimensionDateRange;
+      }
       const usages = Object.entries<any>({ ...known.usageMapping, ...description.usageMapping });
       if (usages.length > 0) {
         known.usageMapping = Object.fromEntries(usages.map(([suffix, usage]) => [suffix, { ...usage, dateRange: undefined }]));

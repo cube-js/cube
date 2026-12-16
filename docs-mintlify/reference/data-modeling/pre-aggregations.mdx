@@ -2050,8 +2050,9 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
   [`fallback_to_source_outside_build_range`][self-fallback]: it plans the query
   another way, which may run on the data source even inside the build range. SQL
   pushed down to a rollup with [`external: false`](#external) that sets the
-  option can't fall back: it fails with an error when it reads outside the
-  rollup's build range.
+  option can't fall back. It fails with an error wherever such a query would
+  fall back, such as when it reads outside the build range or when a partition
+  of its date range isn't built yet.
 - Queries served through a `rollup_lambda` don't read from refresh groups, even
   when the rollups it references belong to one.
 - When a cube's SQL reads [`WATERMARKS`][ref-watermarks], queries to a
