@@ -1910,9 +1910,10 @@ mod tests {
 
     #[test]
     fn plan_bytes_are_a_blob_and_read_both_encodings() {
-        let plan = pre_serialized(chained_stage_plan(60))
-            .to_serialized_plan()
-            .unwrap();
+        // Wide and shallow: plan size without recursion depth, which debug builds overflow on.
+        let rows = (0..2_000i64).map(|i| vec![lit(i)]).collect::<Vec<_>>();
+        let values = LogicalPlanBuilder::values(rows).unwrap().build().unwrap();
+        let plan = pre_serialized(values).to_serialized_plan().unwrap();
         let before = SerializedPlanBefore {
             logical_plan: plan.logical_plan.clone(),
             schema_snapshot: plan.schema_snapshot.clone(),
