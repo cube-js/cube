@@ -888,9 +888,10 @@ view(`orders_overview`, {
 
 #### `shared`
 
-A dimension with `shared: true` has no `sql` of its own. It stands for a
-different dimension in each `cubes` entry of the view, which the entry sets in
-its [`dimension_remap`](#dimension_remap). Use it when one fact plays several roles
+A dimension with `shared: true` has no `sql` of its own. In each `cubes` entry
+of the view, it stands for the dimension the entry sets in its
+[`dimension_remap`](#dimension_remap): a different dimension, or the same
+dimension along the entry's own joins. Use it when one fact plays several roles
 in a view, such as tickets opened and tickets resolved per day, or when facts
 with their own date or branch columns are put side by side. See [one fact in
 several roles][ref-multi-fact-roles] and [facts without a common dimension

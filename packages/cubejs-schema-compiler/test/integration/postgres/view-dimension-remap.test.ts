@@ -439,10 +439,8 @@ views:
   ], compilers));
 });
 
-// Facts that each join the calendar directly, without a join alias. Carts join
-// checkouts too; returns join nothing else. 2026: carts 3, checkouts 3 (1, 2,
-// 4), returns 2. 2025: checkouts 1, returns 1. A 2026 cart points to the 2025
-// checkout 3, and no cart points to checkouts 2 and 4.
+// Facts that each join the calendar directly, without a join alias; carts also
+// join checkouts, returns join nothing else.
 (tesseract ? describe : describe.skip)('View shared dimensions of facts joining one cube directly', () => {
   jest.setTimeout(200000);
 
@@ -539,6 +537,7 @@ views:
 
   const year2026 = { member: 'shop.dt_year', operator: 'equals', values: ['2026'] };
 
+  // Counted through carts by the carts' year, checkouts would be 2.
   it('counts each fact by its own join of a cube the facts join each other through', async () => dbRunner.runQueryTest({
     measures: ['shop.carts_count', 'shop.checkouts_count'],
     filters: [year2026],

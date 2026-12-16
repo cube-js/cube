@@ -564,8 +564,8 @@ were opened, too.
 
 To count the tickets opened and the tickets resolved per day in one query,
 declare a _shared view dimension_ on the view: a dimension with [`shared:
-true`][ref-view-shared] that stands for a different dimension in each `cubes`
-entry. Then add one `cubes` entry for the fact per role. Each entry maps the
+true`][ref-view-shared] that stands for the dimension each `cubes` entry maps
+it to. Then add one `cubes` entry for the fact per role. Each entry maps the
 shared view dimension to the date of its role with
 [`dimension_remap`][ref-view-dimension-remap]:
 
@@ -985,11 +985,12 @@ to the same cube member, and the query groups by exactly the join key.
   user's rows on a cube that a remap reaches through a join or join alias,
   such as `dates` through `opened_on`. A row filter on the entry's own cube
   works.
-- A query with a shared view dimension and no measure fails, unless its other
-  dimensions come from the view's includes and all of them have the same
-  `dimension_remap` value for the shared view dimension. Remaps to
-  `orders.dates.date` and `returns.dates.date` reach one dimension along two
-  joins, so such a query fails.
+- A query with a shared view dimension and no measure fails unless all its
+  other dimensions come from `cubes` entries with the same `dimension_remap`
+  value for the shared view dimension. For example, one dimension from an entry
+  that remaps it to `orders.dates.date` and another from an entry that remaps
+  it to `returns.dates.date` make the query fail, because the two remaps reach
+  one dimension along two joins.
 - In the SQL API, the join type of merged views doesn't limit the keys to
   those of one view. `INNER`, `LEFT` and `RIGHT` joins return the rows of a
   `FULL JOIN`, except the rows whose join key is `NULL`, which they drop from
