@@ -193,7 +193,9 @@ update window. To find the time range to split into partitions, it also runs `MI
 and `MAX` over the time dimension on your data source, which can scan the whole
 column of a large table. To avoid that scan, set [`build_range_start` and
 `build_range_end`][ref-build-range] to queries that don't read the table, such as
-`SELECT CURRENT_DATE - INTERVAL '3 year'` and `SELECT CURRENT_DATE + INTERVAL '1 day'`.
+`SELECT CURRENT_DATE - INTERVAL '2 year'` and `SELECT CURRENT_DATE + INTERVAL '1 day'`.
+With daily partitions, keep the range under about 2.5 years: a pre-aggregation
+needs fewer than 1,000 partitions.
 
 Cube doesn't build partitions outside that range, and a query reads no data
 there. Outside rollup-only mode, you can run such queries on your data source
