@@ -1507,7 +1507,7 @@ Whether a query that would read this `rollup` runs on the data source instead
 when its date range starts before the first partition or ends after
 `build_range_end` (see [build range][self-buildrange]). Use it when a
 correct answer for any date range matters more than latency, for example when a
-dashboard compares this quarter with the same quarter two years ago, before the
+dashboard compares this month with the same month two years ago, before the
 build range starts. Defaults to `false`.
 
 Cube then runs the whole query on the data source: only the
