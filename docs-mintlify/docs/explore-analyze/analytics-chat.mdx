@@ -120,7 +120,10 @@ file, such as `certify-quarterly-revenue`. You can edit the file's name and
 content before you save it. The file has no `space` property, so it
 [belongs to the `auto` space](/admin/ai/certified-queries#attaching-a-certified-query-to-a-space),
 which only Auto uses in a multi-agent setup. For another agent to use the
-query, add `space` with that agent's space.
+query, add `space` with the name of that agent's `spaces` entry. An agent whose
+space isn't linked to the configuration can't use the file: an admin
+[adds the query to its space](/admin/ai/certified-queries#adding-certified-queries-in-the-ui)
+instead.
 
 {/* TODO: screenshot — the Certify dialog in chat with the file name and the file content, before saving */}
 
