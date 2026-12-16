@@ -30,16 +30,17 @@ The time zone a query runs in decides:
   including the date the agent works from when you ask about "today".
 - **Date range filters:** the boundaries you enter are read in that zone.
 
+A time zone doesn't move the time buckets or date range filters of a time dimension
+with [`local_time: true`](/reference/data-modeling/dimensions#local_time): Cube
+groups and filters by the value its `sql` returns, without converting it. Relative
+dates, such as `today`, still follow the zone.
+
 This covers charts, drill-downs, subtotals and totals, sparklines and period
 comparison in Explore, workbooks and dashboards. It also covers
 [Analytics Chat](/docs/explore-analyze/analytics-chat), the
 [dashboard agent](/docs/explore-analyze/dashboards/dashboard-agent) and
 [embedded](/embedding/iframe/time-zones) content. A dashboard's charts and its agent use
 the same zone, so their answers about "today" match.
-
-Cube reads a time dimension with [`local_time: true`](/reference/data-modeling/dimensions#local_time)
-as stored: it doesn't convert its values or shift the date range filters on it.
-Relative dates, such as `today`, still follow the zone.
 
 A time zone changes how dates are read, never which rows a user can see. Access still
 comes from roles and the security context.
