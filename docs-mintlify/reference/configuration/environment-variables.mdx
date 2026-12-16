@@ -1295,6 +1295,9 @@ data from a `gcs` [export bucket](#cubejs_db_export_bucket_type), with
 Snowflake, Databricks, Presto or Trino. BigQuery, whose bucket type is `gcp`,
 doesn't read it.
 
+Snowflake requires it. Without it, Databricks, Presto and Trino use Google
+Cloud's application default credentials, which must be able to sign blobs.
+
 | Possible values                                          | Default |
 | -------------------------------------------------------- | ------- |
 | A [Base64 encoded JSON key file][gcp-docs-creds-json]    | None    |
@@ -3372,9 +3375,10 @@ from persistent storage. Use it to inspect a dump offline.
 
 A [Google Cloud service account JSON key][gcp-docs-creds-json], encoded as
 Base64, that Cube Store uses for the GCS bucket. Set it or
-[`CUBESTORE_GCP_KEY_FILE`](#cubestore_gcp_key_file): Cube Store needs one of
-them, because it can't get credentials from the metadata server, so workload
-identity doesn't work. When both are set, the key file takes precedence.
+[`CUBESTORE_GCP_KEY_FILE`](#cubestore_gcp_key_file). Cube Store needs one of
+them: it doesn't get credentials from the Google Cloud metadata server, so GKE
+Workload Identity and a Compute Engine service account don't work. When both
+are set, the key file takes precedence.
 
 | Possible values                                  | Default |
 | ------------------------------------------------ | ------- |
@@ -3825,9 +3829,9 @@ Store compacts the partition's chunks.
 
 ### `CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`
 
-Cube Store compacts a partition's chunks once they hold more than this many
-rows, counting in-memory chunks too. It also caps the rows one compaction takes
-in.
+Cube Store compacts a partition's persisted chunks once all of its chunks,
+in-memory ones included, hold more than this many rows. It also caps the rows
+one compaction takes in.
 [`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
 scales this value.
 
