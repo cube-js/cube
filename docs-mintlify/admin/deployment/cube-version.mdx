@@ -49,8 +49,9 @@ curl -X PUT \
 ```
 
 Replace `YOUR_CUBE_HOST` with the host you open Cube at, e.g.,
-`TENANT.cubecloud.dev`. See [Update a deployment][ref-api-update] in the API
-reference.
+`TENANT.cubecloud.dev`, and `DEPLOYMENT_ID` with the **Deployment ID** from
+[Settings → General][ref-general]. The API takes an [API key][ref-api-keys].
+See [Update a deployment][ref-api-update] in the API reference.
 
 </Tab>
 </Tabs>
@@ -92,7 +93,7 @@ new version are ready.
 To change the version from a script, list the versions the deployment can run,
 then pass one of them. A version that isn't the newest in its channel also
 turns Auto-upgrade off. Picking the newest version later doesn't turn it back
-on; pass `{"releaseChannelVersionHold": false}` to do that:
+on; set `releaseChannelVersionHold` to `false` to do that:
 
 <Tabs>
 <Tab title="CLI">
@@ -100,6 +101,7 @@ on; pass `{"releaseChannelVersionHold": false}` to do that:
 ```bash
 cube deployments versions DEPLOYMENT_ID
 cube deployments update DEPLOYMENT_ID --release-channel-version 1.7.20
+cube deployments update DEPLOYMENT_ID -d '{"releaseChannelVersionHold": false}'
 ```
 
 See [Change the Cube version][ref-cli-version] in the CLI reference.
@@ -187,4 +189,5 @@ these notices.
 [ref-cli-version]: /reference/cli/deployments#change-the-cube-version
 [ref-api-update]: /api-reference/deployments/update-a-deployment
 [ref-api-versions]: /api-reference/deployments/list-available-cube-versions
+[ref-api-keys]: /admin/account-billing/api-keys
 [link-semver]: https://semver.org
