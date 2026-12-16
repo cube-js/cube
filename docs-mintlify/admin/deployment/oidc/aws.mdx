@@ -35,8 +35,8 @@ job: [Athena](#athena), [Redshift](#redshift), an
 </Frame>
 
 Replace every placeholder on this page, such as `<tenant-name>`,
-`<aws-account-id>` or `DEPLOYMENT_ID`, with your value. `<deployment-id>` is the number after
-`/d/` in the deployment's URL. AWS accepts a placeholder as a literal string, so
+`<aws-account-id>` or `DEPLOYMENT_ID`, with your value. `DEPLOYMENT_ID` and
+`<deployment-id>` are the number after `/d/` in the deployment's URL. AWS accepts a placeholder as a literal string, so
 a missed one shows up only when Cube fails to assume the role.
 
 ## Step 1: Register Cube as an OIDC provider in AWS
@@ -306,9 +306,11 @@ credentials.
 
     If the cluster is in another AWS account, also set
     [`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`][ref-redshift-assume-role] to a role in
-    that account, and put the Redshift permissions on that role. Give the
-    deployment's role `sts:AssumeRole` on it, and make its trust policy trust
-    the deployment's role.
+    that account, and put the Redshift permissions on that role. Redshift then
+    signs Cube in as `IAMR:` followed by that role's name, so grant that user
+    the access from the previous step. Give the deployment's role
+    `sts:AssumeRole` on it, and make its trust policy trust the deployment's
+    role.
   </Step>
 </Steps>
 
@@ -520,17 +522,18 @@ of `*`.
 
 With [Bring Your Own Model][ref-byom], the agent calls models on Bedrock in your
 AWS account. One role serves your whole Cube account: the agent in every deployment
-assumes it. The agent's token names the agent, not a deployment, so its `sub`
-depends on your [subject claim format][ref-sub-editor]. The trust policy below
+assumes it. The agent runs for the whole account, so its `sub` has `global` in
+place of a deployment ID, and its shape depends on the format your `AWS` config
+stores (see [Subject claim format][ref-sub-editor]). The trust policy below
 matches each `sub` the agent can get:
 
 - `cube:deployment:global:component:ai_engineer`, with the format from
-  [Step 2](#step-3-build-the-trust-policy). The trailing `*` also matches a
-  region added to it.
-- `cube:component:ai_engineer:deployment_id:global`, if you keep the default
-  format.
+  [Step 2](#step-3-build-the-trust-policy). The policy's trailing `*` also
+  matches a region added to it.
+- `cube:component:ai_engineer:deployment_id:global`, if the config stores no
+  format. That's the case when you keep the default template in the dialog.
 - `cube:deployment:global`, if the config stores
-  `cube:deployment:{deployment_id}`.
+  `cube:deployment:{deployment_id}`, for example one set through the CLI or API.
 
 <Steps>
   <Step title="Create the Bedrock IAM role">

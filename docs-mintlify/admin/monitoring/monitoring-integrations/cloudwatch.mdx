@@ -26,6 +26,30 @@ Grant the user the CloudWatch actions listed in the AWS OIDC guide under
 [Monitoring integrations (CloudWatch, S3)][ref-oidc-aws-cloudwatch], plus
 `logs:CreateLogGroup`, because the example sets `create_missing_group = true`.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+To set them from a script:
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube variables set DEPLOYMENT_ID \
+      CUBE_CLOUD_MONITORING_AWS_ACCESS_KEY_ID=<access-key-id> \
+      CUBE_CLOUD_MONITORING_AWS_SECRET_ACCESS_KEY=<secret-access-key>
+    ```
+
+    `DEPLOYMENT_ID` is the number after `/d/` in the deployment's URL. See
+    [`variables set`][ref-cli-variables-set].
+  </Tab>
+  <Tab title="API">
+    Set both variables with
+    [Set environment variables][ref-api-set-env-vars].
+  </Tab>
+</Tabs>
+
 Then add an [`aws_cloudwatch_logs`](https://vector.dev/docs/reference/configuration/sinks/aws_cloudwatch_logs/)
 sink to your [`vector.toml` file][ref-monitoring-integrations-conf]:
 
@@ -88,6 +112,27 @@ such as `s3:PutObject` on the bucket.
     CUBE_CLOUD_MONITORING_AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/<role-name>
     ```
 
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+    </Frame>
+
+    To set it from a script:
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        cube variables set DEPLOYMENT_ID CUBE_CLOUD_MONITORING_AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/<role-name>
+        ```
+
+        See [`variables set`][ref-cli-variables-set].
+      </Tab>
+      <Tab title="API">
+        Set `CUBE_CLOUD_MONITORING_AWS_ROLE_ARN` with
+        [Set environment variables][ref-api-set-env-vars].
+      </Tab>
+    </Tabs>
+
     Setting the role ARN turns keyless authentication on. With a CloudWatch
     sink, it's the only variable you need: Cube takes the region for the
     credential exchange from the `region` of your first `aws_cloudwatch_logs`
@@ -141,3 +186,5 @@ such as `s3:PutObject` on the bucket.
 [ref-s3]: /admin/monitoring/monitoring-integrations/s3
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
 [ref-preagg-warmup]: /admin/deployment/warm-up
+[ref-cli-variables-set]: /reference/cli/deployments#variables-set
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
