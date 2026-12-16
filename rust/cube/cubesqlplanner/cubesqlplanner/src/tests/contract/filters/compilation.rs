@@ -8,7 +8,7 @@ use crate::planner::filter::base_filter::FilterType;
 use crate::planner::filter::compiler::FilterCompiler;
 use crate::planner::filter::FilterItem;
 use crate::planner::time_dimension::QueryDateTimeHelper;
-use crate::planner::{CubeId, GranularityHelper, MemberSymbol, TimeDimensionSymbol};
+use crate::planner::CubeId;
 use crate::tests::contract::table::check_table;
 
 /// The trees in each bucket of `extract_result`, in order.
@@ -333,29 +333,6 @@ const TIME_DIMENSION_ITEMS: &[(&str, TimeDimensionItem)] = &[
     ),
 ];
 
-fn time_dimension(
-    model: &Filters,
-    path: &str,
-    granularity: Option<&str>,
-    date_range: Option<(&str, &str)>,
-) -> std::rc::Rc<MemberSymbol> {
-    let base = model.member(path);
-    let granularity = granularity.map(str::to_string);
-    let granularity_obj = GranularityHelper::make_granularity_obj(
-        model.query_tools().cube_evaluator().clone(),
-        &mut model.compiler(),
-        &base,
-        granularity.clone(),
-    )
-    .unwrap();
-    MemberSymbol::new_time_dimension(TimeDimensionSymbol::new(
-        base,
-        granularity,
-        granularity_obj,
-        date_range.map(|(from, to)| (from.to_string(), to.to_string())),
-    ))
-}
-
 #[test]
 fn test_time_dimension_items() {
     let model = Filters::new("compilation");
@@ -363,12 +340,8 @@ fn test_time_dimension_items() {
         "time dimension items",
         TIME_DIMENSION_ITEMS,
         |_, expected, cells| {
-            let symbol = time_dimension(
-                &model,
-                "base.col_time",
-                expected.granularity,
-                expected.date_range,
-            );
+            let symbol =
+                model.time_dimension("base.col_time", expected.granularity, expected.date_range);
             let query_tools = model.query_tools();
             let mut compiler = model.compiler();
             let mut filter_compiler = FilterCompiler::new(&mut compiler, query_tools);
@@ -398,18 +371,30 @@ fn test_time_dimension_item_of_a_plain_dimension_is_ignored() {
 }
 
 /// What happens to the date values of a date filter on each path. Relative
-/// dates depend on the current date, so a resolved row checks how many
-/// absolute dates came out.
+/// dates depend on the current date, so a resolved row checks which bound of
+/// the day-aligned range each absolute date is.
 #[derive(Clone, Debug, PartialEq)]
 enum Dates {
     /// The values reach the filter as given.
     Kept,
-    /// The values became this many absolute dates.
-    Resolved(usize),
+    /// The values became these bounds of the resolved range.
+    Resolved(Vec<Bound>),
     /// The filter is rejected with this message.
     Rejected(String),
     /// Anything else: the compiled filters as trees.
     Other(Vec<String>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Bound {
+    /// The first instant of a day: `T00:00:00.000`.
+    Start,
+    /// The last instant of a day: `T23:59:59.999`.
+    End,
+}
+
+fn resolved(bounds: &[Bound]) -> Dates {
+    Dates::Resolved(bounds.to_vec())
 }
 
 struct DatePaths {
@@ -436,13 +421,21 @@ fn date_outcome(model: &Filters, path: Path, input: &str) -> Dates {
     if *got == given {
         return Dates::Kept;
     }
-    let absolute = got.iter().all(|value| {
-        matches!(value, FilterValue::Str(s) if QueryDateTimeHelper::parse_native_date_time(s).is_ok())
-    });
-    if absolute {
-        Dates::Resolved(got.len())
+    let bounds = got.iter().map(bound).collect::<Option<Vec<_>>>();
+    bounds.map_or_else(other, Dates::Resolved)
+}
+
+fn bound(value: &FilterValue) -> Option<Bound> {
+    let FilterValue::Str(s) = value else {
+        return None;
+    };
+    QueryDateTimeHelper::parse_native_date_time(s).ok()?;
+    if s.ends_with("T00:00:00.000") {
+        Some(Bound::Start)
+    } else if s.ends_with("T23:59:59.999") {
+        Some(Bound::End)
     } else {
-        other()
+        None
     }
 }
 
@@ -469,42 +462,42 @@ fn date_paths() -> Vec<(&'static str, DatePaths)> {
             r#"{"member": "base.col_time", "operator": "inDateRange", "values": ["last 7 days"]}"#,
             DatePaths {
                 request: rejected(RANGE_EXPECTED),
-                include: Dates::Resolved(2),
+                include: resolved(&[Bound::Start, Bound::End]),
             },
         ),
         (
             r#"{"member": "base.col_time", "operator": "notInDateRange", "values": ["this month"]}"#,
             DatePaths {
                 request: rejected(RANGE_EXPECTED),
-                include: Dates::Resolved(2),
+                include: resolved(&[Bound::Start, Bound::End]),
             },
         ),
         (
             r#"{"member": "base.col_time", "operator": "beforeDate", "values": ["this month"]}"#,
             DatePaths {
                 request: Dates::Kept,
-                include: Dates::Resolved(1),
+                include: resolved(&[Bound::Start]),
             },
         ),
         (
             r#"{"member": "base.col_time", "operator": "afterOrOnDate", "values": ["today"]}"#,
             DatePaths {
                 request: Dates::Kept,
-                include: Dates::Resolved(1),
+                include: resolved(&[Bound::Start]),
             },
         ),
         (
             r#"{"member": "base.col_time", "operator": "beforeOrOnDate", "values": ["yesterday"]}"#,
             DatePaths {
                 request: Dates::Kept,
-                include: Dates::Resolved(1),
+                include: resolved(&[Bound::End]),
             },
         ),
         (
             r#"{"member": "base.col_time", "operator": "afterDate", "values": ["last month"]}"#,
             DatePaths {
                 request: Dates::Kept,
-                include: Dates::Resolved(1),
+                include: resolved(&[Bound::End]),
             },
         ),
         (
@@ -562,12 +555,8 @@ fn test_dates() {
 #[test]
 fn test_iter_all_items() {
     let model = Filters::new("compilation");
-    let time_dimension = time_dimension(
-        &model,
-        "base.col_time",
-        None,
-        Some(("2024-01-01", "2024-01-31")),
-    );
+    let time_dimension =
+        model.time_dimension("base.col_time", None, Some(("2024-01-01", "2024-01-31")));
     let query_tools = model.query_tools();
     let mut compiler = model.compiler();
     let mut filter_compiler = FilterCompiler::new(&mut compiler, query_tools);

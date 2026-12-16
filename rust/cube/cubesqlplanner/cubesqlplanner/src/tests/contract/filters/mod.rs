@@ -92,6 +92,21 @@ impl Filters {
             .unwrap_or_else(|e| panic!("{path} does not compile: {}", e.message))
     }
 
+    pub fn time_dimension(
+        &self,
+        path: &str,
+        granularity: Option<&str>,
+        date_range: Option<(&str, &str)>,
+    ) -> Rc<MemberSymbol> {
+        let time_dimension = self
+            .ctx
+            .create_time_dimension(path, granularity)
+            .and_then(|symbol| symbol.as_time_dimension())
+            .unwrap_or_else(|e| panic!("{path} does not compile: {}", e.message));
+        let date_range = date_range.map(|(from, to)| (from.to_string(), to.to_string()));
+        MemberSymbol::new_time_dimension(time_dimension.with_date_range(date_range))
+    }
+
     /// The query compiled the way the planner compiles a request.
     pub fn query(&self, yaml: &str) -> QueryProperties {
         self.query_with_segments(yaml, vec![])
