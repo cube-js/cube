@@ -149,8 +149,8 @@ the pull request where it can (see [Prerequisites](#prerequisites)); elsewhere,
 open it from the pushed branch in your Git host.
 
 When the push finishes or fails, you get a **dbt push finished** or **dbt push
-failed** notification in your [inbox](/docs/inbox). To see only these, pick
-**Model syncs** in **Filter by kind**.
+failed** notification in your [inbox](/docs/inbox). To find it, pick **Model
+syncs** in **Filter by kind**.
 
 </Step>
 
@@ -158,19 +158,21 @@ failed** notification in your [inbox](/docs/inbox). To see only these, pick
 
 ## Ask the agent to push
 
-In [Analytics Chat](/docs/explore-analyze/analytics-chat), ask the agent to
-"push the `orders` cube to dbt as `orders`". Nothing reaches your repository
-until you confirm.
+Ask the agent to push when you want the model to follow your dbt project's
+layout and naming, or to change a model that's already in your repository. In
+[Analytics Chat](/docs/explore-analyze/analytics-chat), ask it to "push the
+`orders` cube to dbt as `orders`".
 
-The agent drafts the model from the cube, following the layout and naming of the
-models next to it, then validates it with dbt and fixes what dbt reports. Once
-the model passes, it shows you the files and the result, and asks you to
-confirm. Then it pushes a branch or commits, as set in **How changes land**,
-and replies with the branch, and with the pull request where Cube can open one
-(see [Prerequisites](#prerequisites)).
+The agent drafts the model with the same conversion as the push dialog, so the
+cube must meet [What you can push](#what-you-can-push). It then adapts the draft
+to the layout and naming of the models next to it, validates it with dbt and
+fixes what dbt reports. Once the model passes, it shows you the files and the
+result, and asks you to confirm. Then it pushes a branch or commits, as set in
+**How changes land**, and replies with the branch, and with the pull request
+where Cube can open one (see [Prerequisites](#prerequisites)).
 
-Unlike the push dialog, the agent can also change a model that's already in your
-dbt repository: ask it to "add a `status` column to the `orders` dbt model".
+To change a model that's already in your dbt repository, ask the agent, for
+example, to "add a `status` column to the `orders` dbt model".
 
 The agent needs push [turned on](#turn-on-push), and validates at the same
 **Validation level** as the push dialog. Without the **Access SQL Runner**
@@ -181,9 +183,13 @@ permission, it runs **Parse only**, which doesn't connect to your warehouse.
 ## Switch to the dbt model after the merge
 
 Once dbt has built the model in your warehouse and a dbt pull has brought in
-`dbt_<model>`, point your original cube at it: replace its `sql:` and dimensions
-with `extends: dbt_<model>`. Keep its name and measures, so the queries, views
-and dashboards that use it keep working.
+`dbt_<model>`, point your original cube at it: replace its `sql:` with `extends:
+dbt_<model>`. Then delete each dimension that only exposes a column and that
+`dbt_<model>` has under the same name and type. Keep everything else, including
+its name, measures, joins, segments and pre-aggregations, and any dimension that
+sets more than its column, such as a title, a format, custom granularities or
+`public: false`, so the queries, views and dashboards that use it keep working.
+A dimension you keep overrides the generated one with the same name.
 
 `dbt_` is the pull's default **Name prefix**. The pull brings in the model only
 if its **Model selector** and **Only pull marts** options include it.
@@ -215,7 +221,7 @@ A cube can be pushed when:
 
 ## What gets pushed
 
-Each push adds two files to the models path:
+Each push from the push dialog adds two files to the models path:
 
 - **`<model>.sql`:** the cube's `sql:`. If dimensions rename or compute columns,
   the SQL becomes `WITH base AS (<cube sql>) SELECT base.*, <dimensions> FROM
@@ -227,6 +233,10 @@ Each push adds two files to the models path:
   under `meta.cube.measures` for reference. A dbt pull doesn't turn
   `meta.cube.measures` into measures (see [Switch to the dbt model after the
   merge](#switch-to-the-dbt-model-after-the-merge)).
+
+When the agent pushes a cube, it starts from the same draft, then adapts it to
+your project's conventions, so its file names and where it puts the model's
+properties can differ.
 
 ## Limitations
 
