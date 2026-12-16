@@ -1,0 +1,254 @@
+# Members of the multi-stage and time shift contract tables: one multi-stage
+# member per way its grain, filter or time shift is declared, and a calendar
+# cube whose dimensions declare time shifts of their own.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: col
+        type: string
+        sql: col
+      - name: other_col
+        type: string
+        sql: other_col
+      - name: col_time
+        type: time
+        sql: col_time
+      - name: other_time
+        type: time
+        sql: other_time
+      - name: proxy_col
+        type: string
+        sql: "{col}"
+      - name: proxy_time
+        type: time
+        sql: "{col_time}"
+      - name: multi_stage_dim
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+      - name: multi_stage_dim_add_group_by
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        add_group_by:
+          - base.col
+      - name: multi_stage_dim_filtered
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        filter:
+          keep_only:
+            - base.col
+    measures:
+      - name: sum
+        type: sum
+        sql: val
+
+      - name: multi_stage
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+      - name: reduce_by
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        reduce_by:
+          - col
+      - name: reduce_by_time
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        reduce_by:
+          - col_time
+      - name: group_by
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        group_by:
+          - col
+      - name: add_group_by
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        add_group_by:
+          - other_col
+      - name: grain_exclude
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        grain:
+          exclude:
+            - col
+      - name: grain_keep_only
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        grain:
+          keep_only:
+            - col
+            - col_time
+      - name: grain_include
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        grain:
+          include:
+            - other_time
+      - name: grain_over_legacy_keys
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        reduce_by:
+          - other_col
+        grain:
+          exclude:
+            - col
+      - name: legacy_keys_not_multi_stage
+        type: sum
+        sql: val
+        reduce_by:
+          - col
+      - name: filter_relative
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        filter:
+          exclude:
+            - col
+      - name: filter_fixed
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        filter:
+          mode: fixed
+          keep_only:
+            - col
+
+      - name: shift_prior
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+      - name: shift_next
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - interval: 1 year
+            type: next
+      - name: shift_no_type
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - interval: 1 year
+      - name: shift_named
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - name: prior_year
+      - name: shift_per_dimension
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - interval: 1 month
+            type: prior
+            timeDimension: base.col_time
+          - interval: 1 week
+            type: next
+            timeDimension: base.other_time
+      - name: shift_named_per_dimension
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - name: prior_year
+            timeDimension: base.col_time
+      - name: shift_through_proxy
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - interval: 1 month
+            type: prior
+            timeDimension: base.proxy_time
+      - name: shift_repeated
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+          - interval: 1 year
+            type: prior
+      - name: shift_not_multi_stage
+        type: number
+        sql: "{sum}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+
+  - name: calendar
+    calendar: true
+    sql_table: calendar
+    dimensions:
+      - name: date_val
+        type: time
+        sql: date_val
+        primary_key: true
+        time_shift:
+          - interval: 1 year
+            type: prior
+            sql: "{CUBE}.prev_year_date"
+          - name: prior_year
+            sql: "{CUBE}.prev_year_date"
+      - name: retail_date
+        type: time
+        sql: retail_date
+        time_shift:
+          - interval: 1 year
+            type: prior
+            sql: "{CUBE}.prev_year_date"
+          - interval: 1 year
+            type: next
+            sql: "{CUBE}.next_year_date"
+          - name: prior_year
+            sql: "{CUBE}.prev_year_date"
+          - interval: 1 month
+            type: prior
+      - name: retail_year
+        type: string
+        sql: retail_year
+
+  - name: calendar_no_pk
+    calendar: true
+    sql_table: calendar_no_pk
+    dimensions:
+      - name: retail_date
+        type: time
+        sql: retail_date
+        time_shift:
+          - interval: 1 year
+            type: prior
+            sql: "{CUBE}.prev_year_date"
+          - name: prior_year
+            sql: "{CUBE}.prev_year_date"
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col
+          - multi_stage
+          - sum
+          - multi_stage_dim

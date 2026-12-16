@@ -1,13 +1,9 @@
 //! How a member is bound to a cube: the cube instance and join path, the names
 //! it is selected under, and whether reading it needs its cube in the join.
 
-use super::Model;
+use super::{strings, Model};
 use crate::planner::CubeRef;
 use crate::tests::contract::table::check_table;
-
-fn strings(values: &[&str]) -> Vec<String> {
-    values.iter().map(|v| v.to_string()).collect()
-}
 
 /// The cube instance a member belongs to.
 struct Instance {
