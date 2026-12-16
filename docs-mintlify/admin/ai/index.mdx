@@ -19,9 +19,7 @@ several agents in one deployment, see [Multi-agent](/admin/ai/multi-agent).
 Agent configuration lives in the `agents/` directory of your data model
 repository, next to your cubes and views. It's on for every deployment on Cube
 1.6.38 or later. On Cube 1.6.5 to 1.6.37, turn it on by setting the
-`CUBE_CLOUD_AGENTS_CONFIG_ENABLED` environment variable to `true`. Also set it
-to `true` explicitly if users certify queries from chat (see
-[Limitations](#limitations)).
+`CUBE_CLOUD_AGENTS_CONFIG_ENABLED` environment variable to `true`.
 
 To turn it off, set the variable to `false`: the agent then ignores the
 `agents/` directory. To read the configuration from a directory other than
@@ -248,12 +246,6 @@ suggestions:
 
 ## Limitations
 
-- In chat, **Certify** saves a query to `agents/certified_queries/` only when
-  the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true` explicitly.
-  Without the variable, a chat with Auto shows no **Certify**. In a multi-agent
-  setup, admins see it on agents other than Auto, and it saves the query to the
-  agent's space in Cube. An agent whose space is linked to the configuration
-  doesn't use queries certified this way.
 - Auto's `auto` space has no space page in **Admin → Spaces**, so you can't
   delete Auto's memories in Cube. Every deployment of your account shares that
   space. To keep Auto in a deployment from using them, set
