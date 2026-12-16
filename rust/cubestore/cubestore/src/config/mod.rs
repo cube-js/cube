@@ -1639,7 +1639,16 @@ fn env_flag(name: &str, default: bool) -> bool {
 /// import locations. Off sends the encoding that Cube Store versions without this flag read.
 pub fn slim_select_plans() -> bool {
     static SLIM_SELECT_PLANS: std::sync::LazyLock<bool> =
-        std::sync::LazyLock::new(|| env_parse("CUBESTORE_SLIM_SELECT_PLANS", true));
+        std::sync::LazyLock::new(|| match env::var("CUBESTORE_SLIM_SELECT_PLANS") {
+            Err(_) => true,
+            // Falling back to on would send old nodes plans they can't read.
+            Ok(v) => parse_flag(&v).unwrap_or_else(|| {
+                panic!(
+                    "expected a boolean for 'CUBESTORE_SLIM_SELECT_PLANS', found '{}'",
+                    v
+                )
+            }),
+        });
     *SLIM_SELECT_PLANS
 }
 
