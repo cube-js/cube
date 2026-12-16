@@ -29,6 +29,11 @@ def file_repository(path):
 class ConfigurationException(Exception):
     pass
 
+class UserError(Exception):
+    """Raise it from a configuration function, such as query_rewrite or check_sql_auth,
+    for an error message written for the person who ran the query."""
+    pass
+
 class RequestContext:
     url: str
     method: str

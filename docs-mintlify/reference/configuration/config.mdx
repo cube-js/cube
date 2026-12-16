@@ -1197,17 +1197,19 @@ module.exports = {
 </CodeGroup>
 
 To reject a query, raise an exception. The API returns its message as the
-error:
+error. In Python, raise [`UserError`](/reference/data-modeling/cube-package#usererror-class)
+for a message written for the person who sent the query, such as a step they
+can take:
 
 <CodeGroup>
 
 ```python title="Python"
-from cube import config
+from cube import config, UserError
 
 @config('query_rewrite')
 def query_rewrite(query: dict, ctx: dict) -> dict:
   if 'region' not in ctx['securityContext']:
-    raise Exception('A region is required')
+    raise UserError('A region is required')
 
   return query
 ```
