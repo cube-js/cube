@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.43](https://github.com/cube-js/cube/compare/v1.8.42...v1.8.43) (2026-12-16)
+
+### Bug Fixes
+
+- **schema-compiler:** Start custom granularity buckets at or before their rows ([#13920](https://github.com/cube-js/cube/issues/13920)) ([e31b1a6](https://github.com/cube-js/cube/commit/e31b1a6cd54ba76ed2e126482b2a9d4c6784aad2))
+
+### Performance Improvements
+
+- **cubestore:** Bound import index build memory ([#12819](https://github.com/cube-js/cube/issues/12819)) ([08967ea](https://github.com/cube-js/cube/commit/08967ea8a258936ddaad3d6697e8052b3c3bf5e0))
+
 ## [1.8.42](https://github.com/cube-js/cube/compare/v1.8.41...v1.8.42) (2026-12-14)
 
 **Note:** Version bump only for package @cubejs-backend/cubestore

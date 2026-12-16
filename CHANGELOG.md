@@ -3,6 +3,35 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.43](https://github.com/cube-js/cube/compare/v1.8.42...v1.8.43) (2026-12-16)
+
+### Bug Fixes
+
+- **cube-cli:** Make `cube logs` read production logs by default ([#13794](https://github.com/cube-js/cube/issues/13794)) ([9c905ff](https://github.com/cube-js/cube/commit/9c905ffa5998c4d27a8b1755e8791d453555225c))
+- **cube-cli:** Require --user or --general-access in policies set-user ([#13810](https://github.com/cube-js/cube/issues/13810)) ([6545afe](https://github.com/cube-js/cube/commit/6545afe89c61bfcc757110ed5f9dade78a885ab4))
+- **playground:** Apply Use WebSockets and Use Subscription in the downloaded Chart Prototyping app ([#13906](https://github.com/cube-js/cube/issues/13906)) ([b06a3e4](https://github.com/cube-js/cube/commit/b06a3e4805f6aa5a0f94b39b7a084099fe985bf2))
+- **playground:** Frontend Integrations snippets query the current data model ([#13889](https://github.com/cube-js/cube/issues/13889)) ([936de06](https://github.com/cube-js/cube/commit/936de066208421214b20604926341a46c4cbc900))
+- **playground:** Open the Rollup Designer with the query on screen ([#13890](https://github.com/cube-js/cube/issues/13890)) ([2e4cc58](https://github.com/cube-js/cube/commit/2e4cc58231490c001fb52b7d1730d8374fad5109))
+- **playground:** Start the Rollup Designer on the format of the cube's file ([#13888](https://github.com/cube-js/cube/issues/13888)) ([89aeb88](https://github.com/cube-js/cube/commit/89aeb88436c36163c8e62df860b0354027df7cc0))
+- **query-orchestrator:** Forward stream errors on pre-aggregation import ([#12865](https://github.com/cube-js/cube/issues/12865)) ([1285b2f](https://github.com/cube-js/cube/commit/1285b2f60e73af438d4c1cc028ec70e186d5711b)), closes [#10877](https://github.com/cube-js/cube/issues/10877)
+- **schema-compiler:** Keep the HLL sketch in a rolling window's leaf over Snowflake, BigQuery and Presto rollups ([#12935](https://github.com/cube-js/cube/issues/12935)) ([b83c855](https://github.com/cube-js/cube/commit/b83c85599ca1d9fda1d053db3be80657db424ab1))
+- **schema-compiler:** Start custom granularity buckets at or before their rows ([#13920](https://github.com/cube-js/cube/issues/13920)) ([e31b1a6](https://github.com/cube-js/cube/commit/e31b1a6cd54ba76ed2e126482b2a9d4c6784aad2))
+- **server-core:** Answer Query Compatibility in the Rollup Designer instead of returning 500 ([#13887](https://github.com/cube-js/cube/issues/13887)) ([b920239](https://github.com/cube-js/cube/commit/b9202390a38fb9097d4ad7fbc6485112bacd7dc3))
+- **tesseract:** Apply calendar time shifts in joins that reference the calendar date at a granularity ([#13919](https://github.com/cube-js/cube/issues/13919)) ([3c91bad](https://github.com/cube-js/cube/commit/3c91bad11e9977b6982bdfdfc2e6a0d75e4e9b71)), closes [#13875](https://github.com/cube-js/cube/issues/13875)
+- **tesseract:** Evaluate calculated measures over their components in the multiplied measure subquery ([#13437](https://github.com/cube-js/cube/issues/13437)) ([4968d7c](https://github.com/cube-js/cube/commit/4968d7c4a7554aa3a6ec7522573ac6e68d9e8dea)), closes [#7738](https://github.com/cube-js/cube/issues/7738)
+- **tesseract:** Keep filter.exclude and keep_only from narrowing OR filter groups ([#12902](https://github.com/cube-js/cube/issues/12902)) ([2c196aa](https://github.com/cube-js/cube/commit/2c196aab3322819f131b2967036b665ffd8af70e))
+- **tesseract:** Return no rows for a reversed date range on Pinot ([#13895](https://github.com/cube-js/cube/issues/13895)) ([0dc93a3](https://github.com/cube-js/cube/commit/0dc93a38a732a3c8522eca2166117c901e4e50f6))
+- **vue3:** Keep timezone in QueryBuilder query ([#14008](https://github.com/cube-js/cube/issues/14008)) ([5ecf045](https://github.com/cube-js/cube/commit/5ecf045c462c0f0d4bae429eada723ad2516bccd)), closes [#10027](https://github.com/cube-js/cube/issues/10027)
+
+### Features
+
+- **cubesql:** Expose the client database name in SQL API request meta ([#10935](https://github.com/cube-js/cube/issues/10935)) ([d582b3d](https://github.com/cube-js/cube/commit/d582b3d1b24caf751d077bf9d364fbe98b267af4)), closes [#10934](https://github.com/cube-js/cube/issues/10934)
+- **server-core:** Apply access policies inside sub-query dimensions ([#13916](https://github.com/cube-js/cube/issues/13916)) ([037301a](https://github.com/cube-js/cube/commit/037301ad4221552c258d7f5ab11010aaa44a7faa))
+
+### Performance Improvements
+
+- **cubestore:** Bound import index build memory ([#12819](https://github.com/cube-js/cube/issues/12819)) ([08967ea](https://github.com/cube-js/cube/commit/08967ea8a258936ddaad3d6697e8052b3c3bf5e0))
+
 ## [1.8.42](https://github.com/cube-js/cube/compare/v1.8.41...v1.8.42) (2026-12-14)
 
 ### Bug Fixes

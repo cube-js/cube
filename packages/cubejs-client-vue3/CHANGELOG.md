@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.43](https://github.com/cube-js/cube/compare/v1.8.42...v1.8.43) (2026-12-16)
+
+### Bug Fixes
+
+- **vue3:** Keep timezone in QueryBuilder query ([#14008](https://github.com/cube-js/cube/issues/14008)) ([5ecf045](https://github.com/cube-js/cube/commit/5ecf045c462c0f0d4bae429eada723ad2516bccd)), closes [#10027](https://github.com/cube-js/cube/issues/10027)
+
 ## [1.8.42](https://github.com/cube-js/cube/compare/v1.8.41...v1.8.42) (2026-12-14)
 
 **Note:** Version bump only for package @cubejs-client/vue3
