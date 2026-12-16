@@ -428,10 +428,9 @@ You can also delete a folder through [Analytics Chat](/docs/explore-analyze/anal
 the Excel or Google Sheets chat pane, an MCP client, the Cube CLI, or the
 Platform API. These delete only the folder itself, and its workbooks,
 dashboards, and explorations move to the workspace root. There, they lose the
-access that came from this folder and the folders above it. The same role rule
-applies: when the folder holds workbooks and your role can't create and edit
-workbooks, as with Viewer, the request fails and names those workbooks. A folder
-with subfolders can't be deleted this way.
+access that came from this folder and the folders above it. The role rule above
+applies here too: when it blocks the delete, the request fails and names the
+workbooks in the way. A folder with subfolders can't be deleted this way.
 
 <Tabs>
   <Tab title="CLI">
@@ -458,7 +457,7 @@ at one of three levels:
 | --- | --- |
 | **Can view** | View the folder and its contents |
 | **Can edit** | Rename the folder, create workbooks and subfolders in it, and save or move content into it |
-| **Full access** | Everything above, plus moving and deleting the folder and changing who it's shared with |
+| **Full access** | Everything above, plus moving the folder, changing who it's shared with, and deleting it. Deleting a folder that holds workbooks also needs a role that can create and edit workbooks: see [Deleting folders](#deleting-folders) |
 
 To save into a folder from Explore, the [Microsoft Excel][ref-excel] add-in, or
 the [Google Sheets][ref-google-sheets] add-on, you need **Can edit** or **Full
