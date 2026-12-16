@@ -166,13 +166,14 @@ Pass `search` to [List workspace items][ref-api-list].
 
 ## Filtering the Workspace
 
-Use the filters in the Workspace page toolbar to narrow a folder to your own
-work or to content your company trusts:
+Use the filters in the **Workspace** page toolbar to narrow a folder to your
+own work or to content your company trusts:
 
 - **Created by me** lists only the folders, workbooks, dashboards, and
-  explorations you own. It's the same filter as **Owner** set to **Owned by
-  me**: turning on either one turns on the other, and turning off **Created by
-  me** or setting **Owner** back to **All owners** turns off both.
+  explorations you own directly in the open folder. It hides folders you don't
+  own, so turn it off to reach your items inside them. It's the same filter as
+  **Owner** set to **Owned by me**, so the two always change together. Setting
+  **Owner** back to **All owners** turns it off.
 - **Certified** lists only the [certified][ref-certification] workbooks
   directly in the open folder, not those in its subfolders. It hides folders
   and explorations, so turn it off to open a subfolder.
@@ -184,8 +185,8 @@ apply to every folder you open, and they're kept in the page URL, so you can
 bookmark or share the filtered view. When nothing in a folder matches, click
 **Clear filters** to turn both off.
 
-To find your old workbooks, turn on **Created by me** and
-[sort](#sorting-the-list) by **Last viewed by you**, then clean them up with
+To find your old workbooks in a folder, open it, turn on **Created by me**, and
+[sort](#sorting-the-list) by **Last viewed by you**. Then clean them up with
 the [bulk actions](#working-with-several-items).
 
 To list only your own items through the Platform API, pass your user id as
