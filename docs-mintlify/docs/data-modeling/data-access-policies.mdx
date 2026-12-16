@@ -651,6 +651,11 @@ so a `count` shows `0`.
 Add those members to the policy's `member_level`, or query the cube's members
 through a view: on a view, its own `member_level` decides.
 
+A view doesn't cover the members that a join condition references in a join it
+doesn't make. Grant those join keys in the `member_level` of their cube, or
+read the cubes on both sides of the join through a view, for example by adding
+the joined cube to the view with a `join_path`.
+
 A query to a view also returns no data when a cube behind the view has access
 policies and the user matches none of them. The view stays listed for the user
 in the [`/v1/meta` endpoint][ref-meta]. Add a policy for the user's group to
