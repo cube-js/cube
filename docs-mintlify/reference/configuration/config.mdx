@@ -1198,11 +1198,7 @@ module.exports = {
 
 To reject a query, raise an exception. The REST (JSON) API fails the query with
 HTTP status 500, and the response's `error` field contains the exception's
-message. In Python, raise
-[`UserError`](/reference/data-modeling/cube-package#usererror-class) for a
-message written for the person who sent the query, such as a step they can
-take. Apps can recognise a `UserError`, and Analytics Chat shows its message to
-every user:
+message:
 
 <CodeGroup>
 
@@ -1221,7 +1217,7 @@ def query_rewrite(query: dict, ctx: dict) -> dict:
 module.exports = {
   queryRewrite: (query, { securityContext }) => {
     if (!securityContext.region) {
-      throw new Error('A region is required')
+      throw new Error('Your account has no region. Ask your workspace owner to assign one.')
     }
 
     return query
@@ -1230,6 +1226,12 @@ module.exports = {
 ```
 
 </CodeGroup>
+
+In `cube.py`, raise
+[`UserError`](/reference/data-modeling/cube-package#usererror-class) instead of
+`Exception` when the message is written for the person who sent the query, such
+as a step they can take. Apps can recognise it, and Analytics Chat shows its
+message to every user.
 
 ### `sql_cache`
 
