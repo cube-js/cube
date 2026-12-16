@@ -430,9 +430,10 @@ query results, with no error.
 
 Cube serves each date range from the rollups in the order of `rollups`:
 
-- A rollup serves a partition only if the partition, as last built, ended inside
-  the rollup's build range. The last rollup also serves partitions that ended
-  past its own build range, such as the current day.
+- A rollup serves a partition only if the partition's own end was inside the
+  rollup's build range when the partition was last built. The last rollup also
+  serves a partition whose end was past its build range, such as the current
+  day.
 - Each next rollup serves only the partitions that start after the last
   partition the previous rollup served. So rows in the overlap are not counted
   twice.
