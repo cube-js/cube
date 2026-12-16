@@ -33,6 +33,7 @@ use std::any::Any;
 use std::fmt::Formatter;
 
 use crate::cluster::{Cluster, PlanningFlags};
+use crate::config::slim_select_plans;
 use crate::metastore::multi_index::MultiPartition;
 use crate::metastore::table::{Table, TablePath};
 use crate::metastore::{
@@ -1575,7 +1576,11 @@ fn pick_index(
     }
 
     let schema = Arc::new(schema);
-    let table = IdRow::new(table.get_id(), table.get_row().without_import_locations());
+    let table = if slim_select_plans() {
+        IdRow::new(table.get_id(), table.get_row().without_import_locations())
+    } else {
+        table
+    };
     let create_snapshot = |index: &IdRow<Index>| {
         // An empty join `on` (a cross/range join, as rolling-window queries produce) yields an
         // empty `sort_on`. Normalize it to `None` here so every consumer of `IndexSnapshot::sort_on`
@@ -2505,6 +2510,42 @@ pub mod tests {
             \n      SubqueryAlias\
             \n        Scan s.Orders, source: CubeTableLogical, fields: [order_customer, order_amount]"
         );
+    }
+
+    #[tokio::test]
+    pub async fn test_index_snapshots_omit_import_locations() {
+        let mut indices = TestIndices::new();
+        indices.add_table(Table::new(
+            "Imported".to_string(),
+            0,
+            int_columns(&["id", "amount"]),
+            Some(vec![
+                "https://bucket.example/export/part-0.csv.gz".to_string(),
+                "https://bucket.example/export/part-1.csv.gz".to_string(),
+            ]),
+            None,
+            true,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+            None,
+            None,
+        ));
+        let plan = initial_plan(
+            "SELECT id, sum(amount) FROM s.Imported GROUP BY 1",
+            &indices,
+        );
+        let (_, meta) = choose_index(plan, &indices).await.unwrap();
+
+        assert!(!meta.indices.is_empty());
+        for snapshot in &meta.indices {
+            assert_eq!(snapshot.table_path.table.get_row().locations(), None);
+        }
     }
 
     #[tokio::test]
