@@ -136,9 +136,10 @@ the previous day, and no rows are missing.
 **Rows before the first partition are not served.** Cube matches a query to a
 pre-aggregation without checking the build range, and the source query reads
 only rows after the end of the rollup. So with `build_range_start` set, a query
-that starts earlier, or has no date range, returns data from the start of the
-first partition: the start of the `partition_granularity` period that holds
-`build_range_start`. Nothing in the response says that data is missing.
+that starts before the first partition, or has no date range, returns data only
+from the start of the first partition: the start of the `partition_granularity`
+period that holds `build_range_start`. Nothing in the response says that data is
+missing.
 To serve the full history, leave `build_range_start` unset: the build range then
 starts at the earliest value of the time dimension.
 
@@ -266,9 +267,9 @@ So a model that breaks them compiles, and then queries to the cube fail
 with an error that names the rollups involved.
 
 The first rollup's `build_range_start` limits the lambda pre-aggregation too: a
-query that starts earlier returns data from the start of the first partition,
-the start of the `partition_granularity` period that holds `build_range_start`,
-with no error (see [Add fresh data from the data source](#batch-and-source-data)).
+query that starts before that rollup's first partition returns data only from
+the start of that partition, with no error (see
+[Add fresh data from the data source](#batch-and-source-data)).
 Leave it unset on the first rollup if queries need older data.
 
 ## Combine batch and streaming data {#batch-and-streaming-data}
