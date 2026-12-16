@@ -2,7 +2,7 @@
 //! treated, and what a multi-stage `include` and a mask filter compile to, as
 //! the query compiler, `State` and multi-stage symbols read them.
 
-use super::{item, tree, Model};
+use super::{item, tree, Filters};
 use crate::cube_bridge::base_query_options::FilterValue;
 use crate::planner::filter::base_filter::FilterType;
 use crate::planner::filter::compiler::FilterCompiler;
@@ -81,11 +81,11 @@ impl Buckets {
 
 /// Compiles `items` the way the query compiler (`Request`) or a multi-stage
 /// symbol (`Include`) does.
-fn compile(model: &Model, path: Path, items: &[&str]) -> Result<Buckets, String> {
+fn compile(model: &Filters, path: Path, items: &[&str]) -> Result<Buckets, String> {
     compile_items(model, path, items).map(|compiled| Buckets::of(&compiled))
 }
 
-fn compile_items(model: &Model, path: Path, items: &[&str]) -> Result<Compiled, String> {
+fn compile_items(model: &Filters, path: Path, items: &[&str]) -> Result<Compiled, String> {
     let query_tools = model.query_tools();
     let mut compiler = model.compiler();
     let mut filter_compiler = FilterCompiler::new(&mut compiler, query_tools);
@@ -226,7 +226,7 @@ const BUCKETS: &[(&str, Expected)] = &[
 
 #[test]
 fn test_buckets() {
-    let model = Model::new("compilation");
+    let model = Filters::new("compilation");
     check_table("buckets", BUCKETS, |input, expected, cells| {
         let compiled = compile_items(&model, Path::Request, &[input]);
         cells.eq(
@@ -287,7 +287,7 @@ const REJECTED: &[(&str, &str)] = &[
 
 #[test]
 fn test_rejected() {
-    let model = Model::new("compilation");
+    let model = Filters::new("compilation");
     check_table("rejected", REJECTED, |input, expected, cells| {
         let error = compile(&model, Path::Request, &[input]).err();
         cells.eq("error", error.as_deref(), Some(*expected));
@@ -334,7 +334,7 @@ const TIME_DIMENSION_ITEMS: &[(&str, TimeDimensionItem)] = &[
 ];
 
 fn time_dimension(
-    model: &Model,
+    model: &Filters,
     path: &str,
     granularity: Option<&str>,
     date_range: Option<(&str, &str)>,
@@ -358,7 +358,7 @@ fn time_dimension(
 
 #[test]
 fn test_time_dimension_items() {
-    let model = Model::new("compilation");
+    let model = Filters::new("compilation");
     check_table(
         "time dimension items",
         TIME_DIMENSION_ITEMS,
@@ -388,7 +388,7 @@ fn test_time_dimension_items() {
 
 #[test]
 fn test_time_dimension_item_of_a_plain_dimension_is_ignored() {
-    let model = Model::new("compilation");
+    let model = Filters::new("compilation");
     let symbol = model.member("base.col_time");
     let query_tools = model.query_tools();
     let mut compiler = model.compiler();
@@ -421,7 +421,7 @@ fn rejected(message: &str) -> Dates {
     Dates::Rejected(message.to_string())
 }
 
-fn date_outcome(model: &Model, path: Path, input: &str) -> Dates {
+fn date_outcome(model: &Filters, path: Path, input: &str) -> Dates {
     let given = item(input).values.unwrap_or_default();
     let compiled = match compile_items(model, path, &[input]) {
         Ok(compiled) => compiled,
@@ -541,7 +541,7 @@ fn date_paths() -> Vec<(&'static str, DatePaths)> {
 
 #[test]
 fn test_dates() {
-    let model = Model::new("compilation");
+    let model = Filters::new("compilation");
     let rows = date_paths();
     check_table("dates", &rows, |input, expected, cells| {
         cells.eq(
@@ -561,7 +561,7 @@ fn test_dates() {
 /// the measure bucket, whatever order the items were added in.
 #[test]
 fn test_iter_all_items() {
-    let model = Model::new("compilation");
+    let model = Filters::new("compilation");
     let time_dimension = time_dimension(
         &model,
         "base.col_time",
@@ -636,7 +636,7 @@ fn test_mask_filters() {
         .iter()
         .map(|(member, (filter, _))| (*member, *filter))
         .collect::<Vec<_>>();
-    let model = Model::with_masks("compilation", &masks);
+    let model = Filters::with_masks("compilation", &masks);
     check_table("mask filters", MASK_FILTERS, |member, expected, cells| {
         cells.eq(
             "tree",
@@ -764,7 +764,7 @@ const INCLUDE: &[(&str, Expected)] = &[
 
 #[test]
 fn test_include() {
-    let model = Model::new("compilation");
+    let model = Filters::new("compilation");
     check_table("include", INCLUDE, |input, expected, cells| {
         let buckets = compile(&model, Path::Include(Some(CubeId::cube("base"))), &[input]);
         cells.eq("buckets", buckets, Ok(expected.buckets()));
@@ -800,7 +800,7 @@ const INCLUDE_OWNERS: &[(&str, (&str, Result<&str, &str>))] = &[
 
 #[test]
 fn test_include_owners() {
-    let model = Model::new("compilation");
+    let model = Filters::new("compilation");
     check_table(
         "include owners",
         INCLUDE_OWNERS,
@@ -821,6 +821,6 @@ fn test_include_owners() {
 }
 
 /// The cube instance named by a dotted join path, taken from its `col`.
-fn owner_cube(model: &Model, path: &str) -> CubeId {
+fn owner_cube(model: &Filters, path: &str) -> CubeId {
     model.member(&format!("{path}.col")).cube_id()
 }

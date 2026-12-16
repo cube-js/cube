@@ -2,13 +2,13 @@
 //! operation; rollup matching, case pruning and the rolling-window planner
 //! read the operator, the values and the value restrictions.
 
-use super::{item, value, values, Model};
+use super::{filter_type, item, value, values, Filters};
 use crate::cube_bridge::base_query_options::FilterValue;
 use crate::planner::filter::base_filter::FilterType;
 use crate::planner::filter::compiler::FilterCompiler;
 use crate::planner::filter::typed_filter::TypedFilter;
 use crate::planner::filter::{BaseFilter, FilterItem, FilterOp, FilterOperator};
-use crate::planner::{MemberSymbol, SeriesSpan};
+use crate::planner::SeriesSpan;
 use crate::tests::contract::table::{check_table, Cells};
 use std::rc::Rc;
 use std::str::FromStr;
@@ -100,17 +100,9 @@ fn op(op: &FilterOp) -> String {
     }
 }
 
-fn filter_type_of(member: &MemberSymbol) -> FilterType {
-    if member.as_measure().is_ok() {
-        FilterType::Measure
-    } else {
-        FilterType::Dimension
-    }
-}
-
 /// Builds a filter in code, the way planners and rollup matching do.
 fn build(
-    model: &Model,
+    model: &Filters,
     member: &str,
     operator: FilterOperator,
     values: Vec<FilterValue>,
@@ -119,7 +111,7 @@ fn build(
     let symbol = model.member(member);
     TypedFilter::builder()
         .query_tools(model.query_tools())
-        .filter_type(filter_type_of(&symbol))
+        .filter_type(filter_type(&symbol))
         .member_evaluator(symbol)
         .operator(operator)
         .values(Some(values))
@@ -129,7 +121,7 @@ fn build(
 }
 
 /// Compiles one request filter item to its single leaf.
-fn compile(model: &Model, json: &str) -> Result<Rc<BaseFilter>, String> {
+fn compile(model: &Filters, json: &str) -> Result<Rc<BaseFilter>, String> {
     let query_tools = model.query_tools();
     let mut compiler = model.compiler();
     let mut filter_compiler = FilterCompiler::new(&mut compiler, query_tools);
@@ -167,7 +159,11 @@ impl Request {
 /// Checks a request row both ways callers build filters: compiled from the
 /// request and built in code. Both must decode alike, and the filter keeps the
 /// operator and values it was given.
-fn check_both_ways(model: &Model, request: &Request, cells: &mut Cells) -> Result<String, String> {
+fn check_both_ways(
+    model: &Filters,
+    request: &Request,
+    cells: &mut Cells,
+) -> Result<String, String> {
     let operator = FilterOperator::from_str(request.operator).map_err(|e| e.message)?;
     let given = filter_values(request.values);
     let built = build(
@@ -197,7 +193,7 @@ fn check_both_ways(model: &Model, request: &Request, cells: &mut Cells) -> Resul
 }
 
 fn run(table: &str, rows: &[(&str, (Request, Result<&str, &str>))]) {
-    let model = Model::new("operators");
+    let model = Filters::new("operators");
     check_table(table, rows, |_, (request, expected), cells| {
         let operation = check_both_ways(&model, request, cells);
         cells.eq(
@@ -1015,7 +1011,7 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
 
 #[test]
 fn test_rolling_operations() {
-    let model = Model::new("operators");
+    let model = Filters::new("operators");
     check_table(
         "rolling operations",
         ROLLING_OPERATIONS,
@@ -1040,7 +1036,7 @@ fn test_rolling_operations() {
 /// it needs a compiler; every other operator builds without one.
 #[test]
 fn test_to_date_needs_a_compiler() {
-    let model = Model::new("operators");
+    let model = Filters::new("operators");
     let build_without_compiler = |operator: FilterOperator, values: &[V]| {
         TypedFilter::builder()
             .query_tools(model.query_tools())
@@ -1274,7 +1270,7 @@ const NUMBER_VALUES: &[(&str, NumberValues)] = &[
 
 #[test]
 fn test_number_values() {
-    let model = Model::new("operators");
+    let model = Filters::new("operators");
     check_table("number values", NUMBER_VALUES, |member, expected, cells| {
         let built = build(
             &model,
@@ -1325,7 +1321,7 @@ const CAST_TYPES: &[(&str, Option<&str>)] = &[
 
 #[test]
 fn test_cast_types() {
-    let model = Model::new("operators");
+    let model = Filters::new("operators");
     check_table("cast types", CAST_TYPES, |member, expected, cells| {
         let built = build(
             &model,
@@ -1426,7 +1422,7 @@ const RESTRICTIONS: &[(&str, Restrictions)] = &[
 
 #[test]
 fn test_restrictions() {
-    let model = Model::new("operators");
+    let model = Filters::new("operators");
     check_table("restrictions", RESTRICTIONS, |input, expected, cells| {
         let filter = compile(&model, input);
         let filter = match filter {
@@ -1525,7 +1521,7 @@ const CHANGE_OPERATOR: &[(&str, ChangeOperator)] = &[
 
 #[test]
 fn test_change_operator() {
-    let model = Model::new("operators");
+    let model = Filters::new("operators");
     check_table("change operator", CHANGE_OPERATOR, |_, change, cells| {
         let original = match compile(&model, change.from) {
             Ok(original) => original,
@@ -1577,7 +1573,7 @@ fn test_change_operator() {
 /// new member.
 #[test]
 fn test_member_swap_carries_the_operation() {
-    let model = Model::new("operators");
+    let model = Filters::new("operators");
     let original = BaseFilter::try_new(
         model.query_tools(),
         model.member("base.col"),

@@ -53,10 +53,36 @@ pub struct Filters {
 impl Filters {
     /// Compiles `contract/filters/<fixture>.yaml`.
     pub fn new(fixture: &str) -> Self {
-        let schema = MockSchema::from_yaml_file(&format!("contract/filters/{fixture}.yaml"));
         Self {
-            ctx: TestContext::new(schema).unwrap(),
+            ctx: TestContext::new(schema(fixture)).unwrap(),
         }
+    }
+
+    /// The fixture compiled for a query that masks `members`, each with an
+    /// optional request-shaped mask filter.
+    pub fn with_masks(fixture: &str, members: &[(&str, Option<&str>)]) -> Self {
+        let items = members
+            .iter()
+            .map(|(member, filter)| MaskedMemberItem {
+                member: member.to_string(),
+                filter: filter.map(item),
+            })
+            .collect();
+        Self {
+            ctx: TestContext::new_with_masked_member_items(schema(fixture), items).unwrap(),
+        }
+    }
+
+    pub fn query_tools(&self) -> Rc<QueryTools> {
+        self.ctx.query_tools().query_tools().clone()
+    }
+
+    pub fn compiler(&self) -> RefMut<'_, Compiler> {
+        self.ctx.query_tools().compiler().borrow_mut()
+    }
+
+    pub fn mask_filter(&self, member: &str) -> Option<FilterItem> {
+        self.ctx.query_tools().member_mask_filter(member)
     }
 
     /// A dimension (with an optional granularity suffix), measure or segment.
@@ -114,11 +140,7 @@ impl Filters {
         operator: FilterOperator,
         values: &[&str],
     ) -> Rc<BaseFilter> {
-        let filter_type = if member.as_measure().is_ok() {
-            FilterType::Measure
-        } else {
-            FilterType::Dimension
-        };
+        let filter_type = filter_type(&member);
         let values = values
             .iter()
             .map(|value| match *value {
@@ -192,51 +214,11 @@ pub fn item_shape(item: &FilterItem) -> String {
     }
 }
 
-/// A compiled fixture model with the query tools filters are built against.
-pub struct Model {
-    ctx: TestContext,
-}
-
-impl Model {
-    /// Compiles `contract/filters/<fixture>.yaml`.
-    pub fn new(fixture: &str) -> Self {
-        Self {
-            ctx: TestContext::new(schema(fixture)).unwrap(),
-        }
-    }
-
-    /// The fixture compiled for a query that masks `members`, each with an
-    /// optional request-shaped mask filter.
-    pub fn with_masks(fixture: &str, members: &[(&str, Option<&str>)]) -> Self {
-        let items = members
-            .iter()
-            .map(|(member, filter)| MaskedMemberItem {
-                member: member.to_string(),
-                filter: filter.map(item),
-            })
-            .collect();
-        Self {
-            ctx: TestContext::new_with_masked_member_items(schema(fixture), items).unwrap(),
-        }
-    }
-
-    pub fn query_tools(&self) -> Rc<QueryTools> {
-        self.ctx.query_tools().query_tools().clone()
-    }
-
-    pub fn compiler(&self) -> RefMut<'_, Compiler> {
-        self.ctx.query_tools().compiler().borrow_mut()
-    }
-
-    /// A dimension (with an optional granularity suffix), measure or segment.
-    pub fn member(&self, path: &str) -> Rc<MemberSymbol> {
-        self.compiler()
-            .add_auto_resolved_member_evaluator(path.to_string())
-            .unwrap_or_else(|e| panic!("{path} does not compile: {}", e.message))
-    }
-
-    pub fn mask_filter(&self, member: &str) -> Option<FilterItem> {
-        self.ctx.query_tools().member_mask_filter(member)
+pub fn filter_type(member: &MemberSymbol) -> FilterType {
+    if member.as_measure().is_ok() {
+        FilterType::Measure
+    } else {
+        FilterType::Dimension
     }
 }
 
