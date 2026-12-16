@@ -194,7 +194,7 @@ admins set a date range, so their queries don't scan all of history:
 <CodeGroup>
 
 ```python title="Python"
-from cube import config
+from cube import config, UserError
 
 @config('query_rewrite')
 def query_rewrite(query: dict, ctx: dict) -> dict:
@@ -202,7 +202,7 @@ def query_rewrite(query: dict, ctx: dict) -> dict:
   has_date_range = any('dateRange' in td for td in time_dimensions)
 
   if not ctx['securityContext'].get('is_admin') and not has_date_range:
-    raise Exception('Add a date range to the query')
+    raise UserError('Add a date range to the query')
 
   return query
 ```

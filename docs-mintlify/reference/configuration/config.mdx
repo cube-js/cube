@@ -1201,7 +1201,8 @@ HTTP status 500, and the response's `error` field contains the exception's
 message. In Python, raise
 [`UserError`](/reference/data-modeling/cube-package#usererror-class) for a
 message written for the person who sent the query, such as a step they can
-take:
+take. Apps can recognise a `UserError`, and Analytics Chat shows its message to
+every user:
 
 <CodeGroup>
 
@@ -1211,7 +1212,7 @@ from cube import config, UserError
 @config('query_rewrite')
 def query_rewrite(query: dict, ctx: dict) -> dict:
   if 'region' not in ctx['securityContext']:
-    raise UserError('A region is required')
+    raise UserError('Your account has no region. Ask your workspace owner to assign one.')
 
   return query
 ```
