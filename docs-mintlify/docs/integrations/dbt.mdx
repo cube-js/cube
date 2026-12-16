@@ -126,9 +126,13 @@ connection, so the target name doesn't have to exist in your repository.
 
 For [Trino](/admin/connect-to-data/data-sources/trino), set **Catalog** on the
 data source to the catalog that holds your production models. In **dbt target
-schema**, enter the schema within that catalog. Password and token
-authentication require the Trino coordinator's HTTPS port. The dbt adapter
-verifies the coordinator's certificate by default.
+schema**, enter the schema within that catalog.
+
+If you connect to Trino with a password or token, select **SSL** on the data
+source and set **Port** to the coordinator's HTTPS port. Use a publicly trusted
+certificate that matches the coordinator's hostname. By default, dbt verifies
+the certificate even if Cube skips verification. dbt doesn't use Cube's
+`CUBEJS_DB_SSL_CA` setting.
 
 </Step>
 

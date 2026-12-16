@@ -113,10 +113,10 @@ from the data source's connection, so the database part comes from there:
 - On **Databricks**, it's the catalog in the deployment's
   `CUBEJS_DB_DATABRICKS_CATALOG` environment variable, or `hive_metastore` when
   it's not set.
-- On **Trino**, it's the **Catalog** from the connection form
-  (`CUBEJS_DB_CATALOG`). If you set `CUBEJS_DB_PRESTO_CATALOG`, it takes
-  precedence. For example, the `orders` table in the `analytics` schema of the
-  `iceberg` catalog gives you `sql_table: iceberg.analytics.orders`.
+- On **Trino**, it's the **Catalog** from the connection form unless you
+  override it with `CUBEJS_DB_PRESTO_CATALOG`. For example, the `orders`
+  table in the `analytics` schema of the `iceberg` catalog gives you
+  `sql_table: iceberg.analytics.orders`.
 
 ### Models in several schemas
 
