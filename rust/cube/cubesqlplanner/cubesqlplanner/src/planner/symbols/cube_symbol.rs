@@ -46,32 +46,6 @@ impl CubeNameSymbol {
     }
 }
 
-pub struct CubeNameSymbolFactory {
-    cube_id: CubeId,
-    path: Vec<CubeId>,
-}
-
-impl CubeNameSymbolFactory {
-    pub fn try_new(
-        cube_id: &CubeId,
-        _cube_evaluator: Rc<dyn CubeEvaluator>,
-        path: Vec<CubeId>,
-    ) -> Result<Self, CubeError> {
-        //TODO check that cube exists
-        Ok(Self {
-            cube_id: cube_id.clone(),
-            path,
-        })
-    }
-}
-
-impl CubeNameSymbolFactory {
-    pub fn build(self, _compiler: &mut Compiler) -> Result<Rc<CubeNameSymbol>, CubeError> {
-        let Self { cube_id, path } = self;
-        Ok(CubeNameSymbol::new(cube_id, path))
-    }
-}
-
 /// Symbol for a cube referenced as a table expression
 /// (`{CUBE.sql()}`); renders by evaluating the cube's `sql:`
 /// function or its raw `sql_table:` value.
