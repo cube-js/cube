@@ -1,9 +1,8 @@
 import { CompilerApi } from '../../src/core/CompilerApi';
 
-// Fails like a query only rollups can serve, such as one a rollup_join takes across data sources
 class NoSourceQueryCompilerApi extends CompilerApi {
   protected buildSourceFallbackQuery(): never {
-    throw new Error('Can\'t join cubes from different data sources');
+    throw new Error('The query failed to plan without rollups');
   }
 }
 
@@ -98,7 +97,7 @@ describe('CompilerApi.getSql sourceFallbackQuery', () => {
 
     expect(sql.sql[0]).toContain('orders_monthly');
     expect(sql.sourceFallbackQuery).toBeUndefined();
-    expect(sql.sourceFallbackError).toBe('Can\'t join cubes from different data sources');
+    expect(sql.sourceFallbackError).toBe('The query failed to plan without rollups');
   });
 
   test('a rollup that doesn\'t set the option comes alone', async () => {
