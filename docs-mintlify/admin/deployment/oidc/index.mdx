@@ -267,8 +267,8 @@ To admit only part of a deployment, such as Cube Store, choose one of the
 - `cube:deployment:{deployment_id}:component:{component}`
 - `cube:deployment:{deployment_id}:component:{component}:region:{region}`
 
-Any other template that the config stores applies to the agent too,
-including `cube:deployment:{deployment_id}` set through the CLI or API. With
+Once the config stores a template, the agent uses it too. This includes
+`cube:deployment:{deployment_id}` when you set it through the CLI or API. With
 `cube:deployment:{deployment_id}:component:{component}`, the agent's `sub` is
 `cube:deployment:global:component:ai_engineer`.
 
@@ -463,12 +463,9 @@ exclude the one deployment instead:
   one deployment, list them all, such as
   `assertion['cube:deployment_id'] != '12' && assertion['cube:deployment_id'] != '34'`.
 
-On Azure, delete the deployment's federated credentials, one per component. On Snowflake, disable
-the user whose `LOGIN_NAME` is its `sub`, with
-`ALTER USER <user> SET DISABLED = TRUE`.
-
-Tokens already issued, and cloud credentials exchanged for them, stay valid
-until they expire, usually within an hour.
+On Azure, delete each federated credential whose `subject` names the
+deployment. On Snowflake, disable the user whose `LOGIN_NAME` is its `sub`,
+with `ALTER USER <user> SET DISABLED = TRUE`.
 
 To stop all tokens for an audience, disable or delete the token config:
 
@@ -516,6 +513,9 @@ Turning the switch back on sets the token variables in every deployment again.
 Before you turn it back on, move any credential that a deployment set in one of
 those variables to its data source's own variables (see the warning in
 [Add token configs](#enabling-oidc-for-your-tenant)).
+
+Whichever way you cut off access, cloud credentials already exchanged for a
+token stay valid until they expire, usually within an hour.
 
 ## Audit trail
 
