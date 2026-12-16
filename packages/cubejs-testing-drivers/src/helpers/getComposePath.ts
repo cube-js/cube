@@ -22,8 +22,6 @@ export function getComposePath(type: string, fixture: Fixture, isLocal: boolean)
     depends_on.concat(fixture.cube.links);
   }
 
-  // DRIVERS_TESTS_CUBESTORE_VERSION pins the CubeStore image tag (e.g. `v1.8.42`),
-  // so the tests run against the release they were written for instead of `latest`.
   const cubestoreVersion = process.env.DRIVERS_TESTS_CUBESTORE_VERSION
     || (process.arch === 'arm64' ? 'arm64v8' : 'latest');
 
