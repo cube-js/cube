@@ -198,14 +198,12 @@ there. To run such queries on your data source instead, set
 [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range).
 With the option on, a query for `this month` reaches past `CURRENT_DATE +
 INTERVAL '1 day'` on every day except the last of the month, so it runs on your
-data source. End the range after the end of the longest current period your
-queries use, such as `SELECT DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 day') +
-INTERVAL '1 month 1 day'` for `this month`. Taking the month of the next UTC day
-covers time zones east of UTC, and the extra day after the month covers those west
-of it. Cube builds a partition for each period up to that end
-and rebuilds the future ones at every refresh. With `partition_granularity: day`
-and the daily refresh above, each refresh rebuilds the rest of the month's
-partitions: up to about 30 extra queries to your data source a day.
+data source. To avoid that, end the range after the end of the longest current
+period your queries use, as the
+[option's entry](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+shows. Cube then builds a partition for each period up to that end and rebuilds
+the future ones at every refresh. With `partition_granularity: day` and the daily
+refresh above, that is up to about 30 extra queries to your data source a day.
 
 In Cube, you can see each partition, when it was built, and its size on the
 [Pre-Aggregations][ref-pre-aggs-page] page:
