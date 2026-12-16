@@ -114,9 +114,9 @@ from the data source's connection, so the database part comes from there:
   `CUBEJS_DB_DATABRICKS_CATALOG` environment variable, or `hive_metastore` when
   it's not set.
 - On **Trino**, it's the **Catalog** from the connection form unless you
-  override it with `CUBEJS_DB_PRESTO_CATALOG`. For example, the `orders`
-  table in the `analytics` schema of the `iceberg` catalog gives you
-  `sql_table: iceberg.analytics.orders`.
+  override it with `CUBEJS_DB_PRESTO_CATALOG`. For example, with **Catalog**
+  set to `iceberg` and `CUBEJS_DB_PRESTO_CATALOG` set to `hive`, the `orders`
+  model in the `analytics` schema gets `sql_table: hive.analytics.orders`.
 
 ### Models in several schemas
 

@@ -75,6 +75,12 @@ data model compiles instead, in Cube or Cube Core, see
 - The deployment's default data source is **Snowflake**, **Amazon Redshift**,
   **PostgreSQL**, **Google BigQuery**, **Databricks**, **Amazon Athena**,
   **ClickHouse** or **Trino**.
+- With a password or token, dbt connects to **Trino** only over HTTPS. On the
+  data source, select **SSL** and set **Port** to the coordinator's HTTPS port,
+  or [configure HTTPS with environment variables](/admin/connect-to-data/data-sources/trino#ssl).
+  Use a publicly trusted certificate that matches the coordinator's hostname.
+  Without this connection, dbt can't [read column types from the catalog](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog)
+  or [build models in a validation schema](/docs/integrations/dbt/push#turn-on-push).
 - The dbt models are built in your warehouse by your production dbt job.
 - To pull or push in the IDE: the **Manage deployments (account-wide)**
   permission, which the Admin and Developer roles have.
@@ -124,19 +130,10 @@ expand **dbt project (optional)**.
 Cube generates its own `profiles.yml` for each pull from the data source's
 connection, so the target name doesn't have to exist in your repository.
 
-For [Trino](/admin/connect-to-data/data-sources/trino), choose the catalog
-that holds your production models. Cube uses `CUBEJS_DB_PRESTO_CATALOG` if
-you set it. Otherwise, it uses **Catalog** from the connection form. In
-**dbt target schema**, enter the schema within that catalog.
-
-If you connect to Trino with a password or token, select **SSL** and set
-**Port** to the coordinator's HTTPS port, or
-[configure HTTPS with environment variables](/admin/connect-to-data/data-sources/trino#ssl).
-
-Use a publicly trusted certificate that matches the Trino coordinator's hostname.
-When `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is unset, dbt verifies the certificate
-even though Cube doesn't. Setting `CUBEJS_DB_SSL_CA` in Cube doesn't make dbt
-trust a private certificate authority.
+For [Trino](/admin/connect-to-data/data-sources/trino), set the data source's
+catalog to the one that holds your production models. Use **Catalog** in the
+connection form or `CUBEJS_DB_PRESTO_CATALOG`, which overrides the form.
+In **dbt target schema**, enter the schema within that catalog.
 
 </Step>
 
@@ -400,6 +397,11 @@ wrong, see
 
 ## Limitations
 
+- On **Trino**, setting `CUBEJS_DB_SSL_CA` in Cube doesn't make dbt trust a
+  private certificate authority. Use a publicly trusted certificate on the
+  coordinator. When `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is unset, dbt checks
+  the certificate and Cube doesn't. Setting it to `true` enables verification
+  for both. Explicitly setting it to `false` disables verification for both.
 - A deployment has one dbt project connection. The Git source, webhooks and
   manual pulls use that project; bring other projects in as manifest uploads
   (see [Multiple dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)).

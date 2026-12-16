@@ -68,12 +68,12 @@ CUBEJS_DB_NAME=my_trino_schema
 | [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query. Overrides **Catalog** in the connection form. | A valid catalog name | ✅ |
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. Default: `default`. | A valid schema name | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS. Default: `false`. | `true`, `false` | ❌ |
-| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](/reference/configuration/environment-variables#cubejs_db_ssl_reject_unauthorized) | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA certificate to verify the coordinator's certificate with. Takes effect only when `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM certificate or a path to one | ❌ |
 | [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate to present to the coordinator. Takes effect only when `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM certificate or a path to one | ❌ |
 | [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate. Takes effect only when `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM key or a path to one | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for a query. When the time runs out, Cube cancels the query on the coordinator and returns an error. In Cube, set it with [**Query timeout**][ref-query-timeout]. Default: `10m`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
-| `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` | If `true`, Cube checks the connection with a `SELECT 1` query instead of a request to the coordinator's `/v1/info` endpoint. Use it when Cube can't reach that endpoint. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_USE_SELECT_TEST_CONNECTION`](/reference/configuration/environment-variables#cubejs_db_use_select_test_connection) | If `true`, Cube checks the connection with a `SELECT 1` query instead of a request to the coordinator's `/v1/info` endpoint. Use it when Cube can't reach that endpoint. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The type of the [export bucket](#export-bucket) | `s3`, `gcs` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The name of the [export bucket](#export-bucket) | A valid bucket name | ❌ |
@@ -273,15 +273,15 @@ through its connection to Trino. For large pre-aggregations, use an export bucke
 With an export bucket, the pre-aggregation data doesn't pass through Cube:
 Trino writes it to cloud storage as CSV files, and Cube Store loads them from
 there. Cube runs `CREATE TABLE ... WITH (external_location = ..., format =
-'CSV')` in the pre-aggregation schema of the catalog from
-`CUBEJS_DB_PRESTO_CATALOG`, then drops the table. Trino writes the
-files with the catalog's own storage credentials; Cube's credentials below
-need to list and read them and, on GCS, to sign URLs for them.
+'CSV')` in the pre-aggregation schema of the data source's catalog, then drops
+the table. Cube uses **Catalog** from the connection form unless you override
+it with `CUBEJS_DB_PRESTO_CATALOG`. Trino writes the files with the catalog's
+own storage credentials. Cube's credentials below need to list and read the
+files and, on GCS, to sign URLs for them.
 
 Before the first build, make sure that:
 
-- the catalog from `CUBEJS_DB_PRESTO_CATALOG` supports external tables, as the
-  Hive connector does;
+- the data source's catalog supports external tables, as the Hive connector does;
 - the Trino user can create and drop tables in it;
 - the pre-aggregation schema exists in that catalog: `prod_pre_aggregations` by
   default, `dev_pre_aggregations` in development mode. Cube doesn't create it.
