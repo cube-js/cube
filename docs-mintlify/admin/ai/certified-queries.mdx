@@ -126,33 +126,40 @@ answer.
 ## Certifying a query from chat
 
 To keep a query the agent ran, click **Certify** on its result card in chat.
+
+{/* TODO: screenshot — a query result card in chat with the Certify button, next to a card with the Certified mark */}
+
 When [agent configuration](/admin/ai#agent-configuration) is on, anyone who
 can edit the data model sees **Certify**. Cube shows the file it will add on a
 development branch, and you can edit its name and content before you save it.
 The file has no `space` property, so it
 [belongs to the `auto` space](#attaching-a-certified-query-to-a-space). For an
 agent other than Auto to use the query, add `space` with that agent's space
-before you save.
-Agents outside that branch use the query once you
-[check it](#checking-a-change-before-you-merge) and merge the branch. When
-agent configuration is off, only admins see **Certify**, and only on agents
-other than Auto. There, **Certify** adds the query to the agent's space in
-Cube. See
+before you save. See
 [Reading a query result](/docs/explore-analyze/analytics-chat#reading-a-query-result)
 for which branch the file goes to.
 
-{/* TODO: screenshot — a query result card in chat with the Certify button, next to a card with the Certified mark */}
+{/* TODO: screenshot — the Certify dialog in chat with the file name and the file content, before saving */}
+
+Until you merge the branch, only chats in development mode on that branch use
+the query, so you can [check it](#checking-a-change-before-you-merge) there
+first.
+
+When agent configuration is off, only admins see **Certify**, and only on
+agents other than Auto. There, **Certify** adds the query to the agent's space
+in Cube. An agent whose space is linked to the configuration doesn't use that
+query, and the query shows as **Not used**.
 
 ## Adding a certified query in the UI {#adding-certified-queries-in-the-ui}
 
 Admins can add certified queries to a space in the UI, without changing the
 data model repository. Agents use them only in a space that isn't linked to an
-entry in the agent configuration, such as the space of an agent created before
-its deployment had an `agents` entry. A linked space
-reads its certified queries from the data model alone, so queries added to it
-in the UI, such as before it was linked, are **Not used**. To see whether a space is linked, open
-it in **Admin → Spaces**: for a linked space, **Space config** names its entry.
-See [Reconciliation](/admin/ai/multi-agent#reconciliation) for how spaces are
+entry in the agent configuration, such as the space of an agent set up before
+the configuration existed, and not linked since. A linked space reads its
+certified queries from the data model alone, so queries added to it in the UI,
+such as before it was linked, are **Not used**. To see whether a space is
+linked, open it in **Admin → Spaces**: for a linked space, **Space config**
+names its entry. See [Reconciliation](/admin/ai/multi-agent#reconciliation) for how spaces are
 linked.
 
 In a linked space, **Certified queries** opens the

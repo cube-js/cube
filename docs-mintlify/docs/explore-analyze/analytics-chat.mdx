@@ -106,20 +106,27 @@ Who can certify depends on the deployment's
 [agent configuration](/admin/ai#agent-configuration):
 
 - When agent configuration is on, anyone who can edit the data model can.
-  **Certify** shows the file it will add under `agents/certified_queries/` on a
-  development branch: the one you're on in
-  [development mode](/docs/data-modeling/dev-mode), or a new one named after
-  the file, such as `certify-quarterly-revenue`. You can edit the file's name
-  and content before you save it. The file has no `space` property, so it
-  [belongs to the `auto` space](/admin/ai/certified-queries#attaching-a-certified-query-to-a-space),
-  which only Auto uses in a multi-agent setup. For another agent to use the
-  query, add `space` with that agent's space. The confirmation names the
-  branch, and **Open in IDE** opens the file there. Agents outside that branch
-  use the query once you merge the branch.
+  **Certify** puts the query in a file under `agents/certified_queries/` on a
+  development branch.
 - When it's off, admins can, on agents other than Auto. **Certify** adds the
-  query to the agent's [space](/admin/ai/multi-agent#spaces) in Cube.
+  query to the agent's [space](/admin/ai/multi-agent#spaces) in Cube. An agent
+  whose space is linked to the configuration doesn't use queries certified this
+  way.
+
+When agent configuration is on, **Certify** first shows the file it will add.
+The file goes to a development branch: the one you're on in
+[development mode](/docs/data-modeling/dev-mode), or a new one named after the
+file, such as `certify-quarterly-revenue`. You can edit the file's name and
+content before you save it. The file has no `space` property, so it
+[belongs to the `auto` space](/admin/ai/certified-queries#attaching-a-certified-query-to-a-space),
+which only Auto uses in a multi-agent setup. For another agent to use the
+query, add `space` with that agent's space.
 
 {/* TODO: screenshot — the Certify dialog in chat with the file name and the file content, before saving */}
+
+The confirmation names the branch, and **Open in IDE** opens the file there.
+Until you merge the branch, only chats in development mode on that branch use
+the query.
 
 {/* TODO: screenshot — the Certify confirmation in chat, naming the development branch, with Open in IDE */}
 
