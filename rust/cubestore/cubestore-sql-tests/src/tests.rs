@@ -183,6 +183,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("offset", offset),
         t("having", having),
         t("rolling_window_join", rolling_window_join),
+        t(
+            "rolling_window_join_offset_start",
+            rolling_window_join_offset_start,
+        ),
         t("rolling_window_query", rolling_window_query),
         t("rolling_window_exprs", rolling_window_exprs),
         t(
@@ -5073,6 +5077,68 @@ async fn rolling_window_join(service: Box<dyn SqlClient>) -> Result<(), CubeErro
             ])
         );
     }
+    Ok(())
+}
+
+// https://github.com/cube-js/cube/issues/8580
+//
+// A rolling window measure with `offset: start` is planned by Cube as a join
+// with a strict upper bound on the period start (`day < date_from`), so the
+// current period is excluded from its own window. The rolling window optimizer
+// rewrites the join into `RollingWindowAggregate`, which treats `<` like `<=`
+// (and `>` like `>=`), so each period also counts its own rows. Results served
+// from a Cube Store rollup then differ from the source database.
+async fn rolling_window_join_offset_start(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.Data(day timestamp, n int)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.Data(day, n) VALUES ('2020-01-01T01:00:00.000', 1), \
+                                                ('2020-01-02T01:00:00.000', 10), \
+                                                ('2020-01-03T01:00:00.000', 100), \
+                                                ('2020-01-04T01:00:00.000', 1000)",
+        )
+        .await?;
+
+    // trailing: 2 day, offset: start => window is [date_from - 2 day, date_from)
+    let query = "SELECT `Series`.date_from as `series__date_from`, sum(`Table`.n) as n FROM (\
+               SELECT to_timestamp('2020-01-01T00:00:00.000') date_from, \
+                      to_timestamp('2020-01-01T23:59:59.999') date_to \
+               UNION ALL \
+               SELECT to_timestamp('2020-01-02T00:00:00.000') date_from, \
+                      to_timestamp('2020-01-02T23:59:59.999') date_to \
+               UNION ALL \
+               SELECT to_timestamp('2020-01-03T00:00:00.000') date_from, \
+                      to_timestamp('2020-01-03T23:59:59.999') date_to \
+               UNION ALL \
+               SELECT to_timestamp('2020-01-04T00:00:00.000') date_from, \
+                      to_timestamp('2020-01-04T23:59:59.999') date_to\
+            ) AS `Series` \
+            LEFT JOIN (\
+               SELECT date_trunc('day', day) `day`, sum(n) `n` \
+               FROM s.Data \
+               GROUP BY 1 \
+            ) AS `Table` ON `Table`.day >= `Series`.date_from - interval '2 day' \
+                        AND `Table`.day < `Series`.date_from \
+            GROUP BY 1 \
+            ORDER BY 1";
+
+    let jan = (1..=4)
+        .map(|d| timestamp_from_string(&format!("2020-01-{:02}T00:00:00.000", d)).unwrap())
+        .collect_vec();
+
+    let r = service.exec_query(query).await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[
+            (jan[0], None),
+            (jan[1], Some(1)),
+            (jan[2], Some(11)),
+            (jan[3], Some(110)),
+        ])
+    );
     Ok(())
 }
 
