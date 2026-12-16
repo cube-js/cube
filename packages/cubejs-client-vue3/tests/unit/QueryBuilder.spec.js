@@ -1,4 +1,4 @@
-import { shallowMount, flushPromises } from '@vue/test-utils';
+import { mount, shallowMount, flushPromises } from '@vue/test-utils';
 // import { h } from 'vue';
 
 import fetchMock, { meta, load } from './__mocks__/responses';
@@ -1097,6 +1097,91 @@ describe('QueryBuilder.vue', () => {
 
         expect(wrapper.vm.timezone).toBe(null);
         expect(wrapper.vm.validatedQuery.timezone).toBeUndefined();
+      });
+
+      it('sets and clears timezone with setTimezone from the builder slot', async () => {
+        const cube = createCubeApi();
+        jest
+          .spyOn(cube, 'request')
+          .mockImplementation(fetchMock(load))
+          .mockImplementationOnce(fetchMock(meta));
+        const dryRun = jest
+          .spyOn(cube, 'dryRun')
+          .mockImplementation(async (q) => ({ queryType: 'regularQuery', normalizedQueries: [q], pivotQuery: q, queryOrder: [] }));
+
+        let builderProps;
+        const wrapper = mount(QueryBuilder, {
+          props: {
+            cubeApi: cube,
+            query: {
+              measures: ['Orders.count'],
+            },
+          },
+          slots: {
+            builder: (props) => {
+              builderProps = props;
+              return null;
+            },
+          },
+        });
+        await flushPromises();
+
+        expect(builderProps.timezone).toBe(null);
+
+        builderProps.setTimezone('Europe/Berlin');
+        await flushPromises();
+
+        expect(builderProps.timezone).toBe('Europe/Berlin');
+        expect(wrapper.vm.validatedQuery.timezone).toBe('Europe/Berlin');
+        const lastDryRunQuery = dryRun.mock.calls[dryRun.mock.calls.length - 1][0];
+        expect(lastDryRunQuery.timezone).toBe('Europe/Berlin');
+
+        builderProps.setTimezone(null);
+        await flushPromises();
+
+        expect(builderProps.timezone).toBe(null);
+        expect(wrapper.vm.validatedQuery.timezone).toBeUndefined();
+      });
+
+      it('keeps a timezone set in the builder when the parent passes an equal query again', async () => {
+        const cube = createCubeApi();
+        jest
+          .spyOn(cube, 'request')
+          .mockImplementation(fetchMock(load))
+          .mockImplementationOnce(fetchMock(meta));
+        jest
+          .spyOn(cube, 'dryRun')
+          .mockImplementation(async (q) => ({ queryType: 'regularQuery', normalizedQueries: [q], pivotQuery: q, queryOrder: [] }));
+
+        const wrapper = shallowMount(QueryBuilder, {
+          props: {
+            cubeApi: cube,
+            query: {
+              measures: ['Orders.count'],
+            },
+          },
+        });
+        await flushPromises();
+
+        wrapper.vm.setTimezone('America/Los_Angeles');
+        await wrapper.setProps({
+          query: {
+            measures: ['Orders.count'],
+          },
+        });
+        await flushPromises();
+
+        expect(wrapper.vm.validatedQuery.timezone).toBe('America/Los_Angeles');
+
+        await wrapper.setProps({
+          query: {
+            measures: ['Orders.count'],
+            dimensions: ['Orders.status'],
+          },
+        });
+        await flushPromises();
+
+        expect(wrapper.vm.timezone).toBe(null);
       });
     });
     describe('orderMembers', () => {

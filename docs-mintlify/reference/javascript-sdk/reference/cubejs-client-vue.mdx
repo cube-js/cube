@@ -149,7 +149,7 @@ The `builder` slot renders once the metadata has loaded, and gets:
 | `limit`, `setLimit`, `removeLimit` | The row limit, and functions to change it. Default: `10000`. |
 | `offset`, `setOffset`, `removeOffset` | The number of rows to skip, for pagination, and functions to change it. |
 | `order`, `orderMembers`, `setOrder`, `updateOrder` | The order, the members you can sort by, a function that sets the whole order, and an object with `set(memberName, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. |
-| `timezone`, `setTimezone` | The time zone of the query, taken from `query`, and its setter. Without a time zone, Cube uses UTC. |
+| `timezone`, `setTimezone` | The time zone of the query, taken from the query you start with (`query` or `initialVizState`), and its setter. A changed `query` replaces it. Without a time zone, Cube uses UTC. |
 | `chartType`, `updateChartType` | The chart type, and its setter. |
 | `pivotConfig`, `updatePivotConfig` | The pivot configuration, and an object with `moveItem({ sourceIndex, destinationIndex, sourceAxis, destinationAxis })` and `update({ x, y })`. |
 

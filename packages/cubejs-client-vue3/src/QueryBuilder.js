@@ -667,7 +667,12 @@ export default {
     },
     query: {
       deep: true,
-      handler(query) {
+      handler(query, prevQuery) {
+        // A parent that passes an inline literal sends a new, equal object on each re-render.
+        // Copying it would drop what the builder has changed since: members, order, timezone.
+        if (query !== prevQuery && equals(query, prevQuery)) {
+          return;
+        }
         if (!this.meta) {
           // this is ok as if meta has not been loaded by the time query prop has changed,
           // then the promise for loading meta (found in mounted()) will call
