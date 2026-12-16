@@ -999,7 +999,10 @@ Database Name][link-wiki-tz] format, e.g., `America/Los_Angeles`. The default is
 
 Outside development mode, API instances don't build pre-aggregations by default.
 So a query that a pre-aggregation would serve fails with *No pre-aggregation
-partitions were built yet* when its time zone isn't listed. See
+partitions were built yet* when its time zone isn't listed. A query with a date
+range to a rollup that sets
+[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+runs on the data source instead. See
 [Matching time
 dimensions][ref-matching-preaggs-time-dimensions].
 
