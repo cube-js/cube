@@ -10,61 +10,46 @@ use crate::planner::{Compiler, CubeId};
 use cubenativeutils::CubeError;
 use std::rc::Rc;
 
-pub struct CaseFactory<'a> {
-    cube_id: &'a CubeId,
+pub fn compile_case(
+    cube_id: &CubeId,
     definition: CaseVariant,
-}
+    compiler: &mut Compiler,
+) -> Result<Case, CubeError> {
+    let res = match definition {
+        CaseVariant::Case(case_definition) => {
+            let items = case_definition
+                .when()?
+                .iter()
+                .map(|item| -> Result<_, CubeError> {
+                    let sql = compiler.compile_sql_call(&cube_id, item.sql()?)?;
+                    let label = match item.label()? {
+                        StringOrSql::String(s) => CaseLabel::String(s.clone()),
+                        StringOrSql::MemberSql(sql_struct) => {
+                            let sql = compiler.compile_sql_call(&cube_id, sql_struct.sql()?)?;
+                            CaseLabel::Sql(sql)
+                        }
+                    };
+                    Ok(CaseWhenItem { sql, label })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
 
-impl<'a> CaseFactory<'a> {
-    pub fn new(cube_id: &'a CubeId, definition: CaseVariant) -> Self {
-        Self {
-            cube_id,
-            definition,
+            let else_label = match case_definition.else_label()?.label()? {
+                StringOrSql::String(s) => CaseLabel::String(s.clone()),
+                StringOrSql::MemberSql(sql_struct) => {
+                    let sql = compiler.compile_sql_call(&cube_id, sql_struct.sql()?)?;
+                    CaseLabel::Sql(sql)
+                }
+            };
+            Case::Case(CaseDefinition { items, else_label })
         }
-    }
-
-    pub fn build(self, compiler: &mut Compiler) -> Result<Case, CubeError> {
-        let cube_id = self.cube_id;
-        let res = match self.definition {
-            CaseVariant::Case(case_definition) => {
-                let items = case_definition
-                    .when()?
-                    .iter()
-                    .map(|item| -> Result<_, CubeError> {
-                        let sql = compiler.compile_sql_call(&cube_id, item.sql()?)?;
-                        let label = match item.label()? {
-                            StringOrSql::String(s) => CaseLabel::String(s.clone()),
-                            StringOrSql::MemberSql(sql_struct) => {
-                                let sql = compiler.compile_sql_call(&cube_id, sql_struct.sql()?)?;
-                                CaseLabel::Sql(sql)
-                            }
-                        };
-                        Ok(CaseWhenItem { sql, label })
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-
-                let else_label = match case_definition.else_label()?.label()? {
-                    StringOrSql::String(s) => CaseLabel::String(s.clone()),
-                    StringOrSql::MemberSql(sql_struct) => {
-                        let sql = compiler.compile_sql_call(&cube_id, sql_struct.sql()?)?;
-                        CaseLabel::Sql(sql)
-                    }
-                };
-                Case::Case(CaseDefinition { items, else_label })
-            }
-            CaseVariant::CaseSwitch(case_definition) => Case::CaseSwitch(build_case_switch(
-                cube_id,
-                case_definition.clone(),
-                compiler,
-            )?),
-            CaseVariant::CaseContext(case_definition) => Case::CaseContext(build_case_context(
-                cube_id,
-                case_definition.clone(),
-                compiler,
-            )?),
-        };
-        Ok(res)
-    }
+        CaseVariant::CaseSwitch(case_definition) => {
+            Case::CaseSwitch(build_case_switch(cube_id, case_definition, compiler)?)
+        }
+        CaseVariant::CaseContext(case_definition) => {
+            Case::CaseContext(build_case_context(cube_id, case_definition, compiler)?)
+        }
+    };
+    Ok(res)
 }
 
 fn build_case_switch(

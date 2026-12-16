@@ -7,7 +7,6 @@ mod multi_stage_factory;
 mod symbol_factory;
 mod symbol_path;
 
-pub use case_factory::CaseFactory;
 pub use cube_name_symbol_factory::CubeNameSymbolFactory;
 pub use cube_table_symbol_factory::CubeTableSymbolFactory;
 pub use dimension_symbol_factory::DimensionSymbolFactory;

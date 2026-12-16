@@ -1,6 +1,7 @@
+use super::case_factory::compile_case;
 use super::measure_symbol_factory::compile_dimension_remap;
 use super::multi_stage_factory::compile_dimension_multi_stage;
-use super::{CaseFactory, SymbolFactory};
+use super::SymbolFactory;
 use crate::cube_bridge::case_variant::CaseVariant;
 use crate::cube_bridge::dimension_definition::DimensionDefinition;
 use crate::cube_bridge::evaluator::CubeEvaluator;
@@ -141,7 +142,7 @@ impl SymbolFactory for DimensionSymbolFactory {
                     path.full_name()
                 )));
             }
-            Some(CaseFactory::new(path.cube_id(), native_case).build(compiler)?)
+            Some(compile_case(path.cube_id(), native_case, compiler)?)
         } else {
             None
         };

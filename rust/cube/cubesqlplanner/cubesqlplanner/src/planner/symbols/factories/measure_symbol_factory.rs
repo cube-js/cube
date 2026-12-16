@@ -1,5 +1,6 @@
+use super::case_factory::compile_case;
 use super::multi_stage_factory::compile_measure_multi_stage;
-use super::{CaseFactory, SymbolFactory};
+use super::SymbolFactory;
 use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::measure_definition::MeasureDefinition;
 use crate::cube_bridge::member_sql::MemberSql;
@@ -262,7 +263,7 @@ impl SymbolFactory for MeasureSymbolFactory {
         };
 
         let case = if let Some(native_case) = definition.case()? {
-            Some(CaseFactory::new(path.cube_id(), native_case).build(compiler)?)
+            Some(compile_case(path.cube_id(), native_case, compiler)?)
         } else {
             None
         };
