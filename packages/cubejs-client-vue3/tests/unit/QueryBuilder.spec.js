@@ -1023,6 +1023,81 @@ describe('QueryBuilder.vue', () => {
 
         expect(wrapper.vm.skipHeuristics).toBeFalsy();
       });
+      it('keeps timezone from the query passed at mount', async () => {
+        const cube = createCubeApi();
+        jest
+          .spyOn(cube, 'request')
+          .mockImplementation(fetchMock(load))
+          .mockImplementationOnce(fetchMock(meta));
+        jest
+          .spyOn(cube, 'dryRun')
+          .mockImplementation(async (q) => ({ queryType: 'regularQuery', normalizedQueries: [q], pivotQuery: q, queryOrder: [] }));
+
+        const wrapper = shallowMount(QueryBuilder, {
+          props: {
+            cubeApi: cube,
+            query: {
+              measures: ['Orders.count'],
+              timeDimensions: [{
+                dimension: 'Orders.createdAt',
+                granularity: 'day',
+                dateRange: ['2024-01-01', '2024-01-02'],
+              }],
+              timezone: 'America/Los_Angeles',
+            },
+          },
+        });
+        await flushPromises();
+
+        expect(wrapper.vm.timezone).toBe('America/Los_Angeles');
+        expect(wrapper.vm.validatedQuery.timezone).toBe('America/Los_Angeles');
+      });
+
+      it('keeps timezone when the query prop changes after mount, and clears it when removed', async () => {
+        const cube = createCubeApi();
+        jest
+          .spyOn(cube, 'request')
+          .mockImplementation(fetchMock(load))
+          .mockImplementationOnce(fetchMock(meta));
+        const dryRun = jest
+          .spyOn(cube, 'dryRun')
+          .mockImplementation(async (q) => ({ queryType: 'regularQuery', normalizedQueries: [q], pivotQuery: q, queryOrder: [] }));
+
+        const wrapper = shallowMount(QueryBuilder, {
+          props: {
+            cubeApi: cube,
+            query: {},
+          },
+        });
+        await flushPromises();
+
+        await wrapper.setProps({
+          query: {
+            measures: ['Orders.count'],
+            timeDimensions: [{
+              dimension: 'Orders.createdAt',
+              granularity: 'day',
+              dateRange: ['2024-01-01', '2024-01-02'],
+            }],
+            timezone: 'America/Los_Angeles',
+          },
+        });
+        await flushPromises();
+
+        expect(wrapper.vm.validatedQuery.timezone).toBe('America/Los_Angeles');
+        const lastDryRunQuery = dryRun.mock.calls[dryRun.mock.calls.length - 1][0];
+        expect(lastDryRunQuery.timezone).toBe('America/Los_Angeles');
+
+        await wrapper.setProps({
+          query: {
+            measures: ['Orders.count'],
+          },
+        });
+        await flushPromises();
+
+        expect(wrapper.vm.timezone).toBe(null);
+        expect(wrapper.vm.validatedQuery.timezone).toBeUndefined();
+      });
     });
     describe('orderMembers', () => {
       it('does not contain time dimension if granularity is set to none', async () => {
