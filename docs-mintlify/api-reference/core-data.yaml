@@ -483,7 +483,11 @@ paths:
 
           [API scopes](/reference/core-data-apis/rest-api#api-scopes), because planning reads the
 
-          data model.
+          data model. A query with
+
+          [pushdown](/reference/core-data-apis/queries#query-with-pushdown) also needs the `sql`
+
+          scope, because Cube generates the SQL it pushes down.
 
 
           Unlike in [`/v1/load`](/api-reference/data/json-query), rows are arrays in both
