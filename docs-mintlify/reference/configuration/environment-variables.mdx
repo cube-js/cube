@@ -1290,7 +1290,9 @@ and secret aren't required.
 
 ### `CUBEJS_DB_EXPORT_GCS_CREDENTIALS`
 
-A Base64 encoded JSON key file for connecting to Google Cloud.
+A Base64 encoded JSON key file for connecting to Google Cloud. Without it, Cube
+reads a Google Cloud Storage export bucket with Google Cloud's application
+default credentials.
 
 | Possible values                                          | Default |
 | -------------------------------------------------------- | ------- |

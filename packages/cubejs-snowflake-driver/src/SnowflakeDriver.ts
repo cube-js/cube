@@ -79,7 +79,7 @@ export interface SnowflakeDriverExportGCS {
   bucketType: 'gcs',
   integrationName: string,
   bucketName: string,
-  credentials: any,
+  credentials?: any,
 }
 
 export interface SnowflakeDriverExportAzure {
@@ -314,12 +314,16 @@ export class SnowflakeDriver extends BaseDriver implements DriverInterface {
     }
 
     if (bucketType === 'gcs') {
+      // credentials are optional: without them, Cube reads the files with the
+      // Application Default Credentials (e.g. workload identity federation)
+      const credentials = getEnv('dbExportGCSCredentials', { dataSource, preAggregations });
+
       // integrationName is required for gcs as the only possible way in snowflake
       return {
         bucketType,
         bucketName: getEnv('dbExportBucket', { dataSource, preAggregations }),
         integrationName: getEnv('dbExportIntegration', { dataSource, preAggregations }),
-        credentials: getEnv('dbExportGCSCredentials', { dataSource, preAggregations }),
+        ...(credentials !== undefined && { credentials }),
       };
     }
 
