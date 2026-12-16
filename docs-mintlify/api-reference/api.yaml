@@ -5406,8 +5406,10 @@ paths:
       x-mint:
         content: >-
           Queues a push of selected Cube views to Snowflake and returns a syncJobId for polling.
-          Requires SQL DDL access; an OAuth token needs the deployment.write scope. This is
-          currently in preview — reach out to the Cube support team to activate it for your account.
+          Requires the **Edit data model** and **Query data sources with SQL** permissions and the
+          **Enable DDL operations in SQL** configuration flag; an OAuth token needs the
+          deployment.write scope. This is currently in preview — reach out to the Cube support team
+          to activate it for your account.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}:
     delete:
       operationId: cancelSnowflakeSemanticViewPush
