@@ -1,6 +1,6 @@
 ---
 title: Vertica
-description: Connect Cube to OpenText Analytics Database (Vertica) with a host name, database and user credentials, as the deployment's default data source.
+description: Connect Cube to OpenText Analytics Database (Vertica) with a host name, database and user credentials, and encrypt the connection with SSL.
 ---
 
 Connect Cube to [OpenText Analytics Database][opentext-adb] (Vertica) to query
@@ -40,41 +40,34 @@ CUBEJS_DB_PASS=**********
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The database to connect to | A valid database name | ✅ |
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The user name Cube logs in with | A valid user name | ✅ |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password Cube logs in with | A valid password | ✅ |
+| [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, encrypts the connection with SSL. Default: `false`. | `true`, `false` | ❌ |
+| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube connects only if the server certificate is signed by a trusted CA and matches `CUBEJS_DB_HOST`. Setting it to `true` also turns SSL on. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA bundle to verify the server certificate with, in PEM format. Used only when `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | The contents of a PEM file or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate, in PEM format | The contents of a PEM file or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate, in PEM format | The contents of a PEM file or a path to one | ❌ |
 | [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of connections to the server that Cube keeps in its pool. Default: twice the sum of the query and pre-aggregation queue concurrency. | A valid number | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `5`. | A valid number | ❌ |
 
 ## SSL
 
-The driver doesn't use `CUBEJS_DB_SSL` or the certificate variables, such as
-`CUBEJS_DB_SSL_CA`. Leave them unset: while `CUBEJS_DB_SSL` or
-`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, some values in them still fail
-the connection (see [Using SSL connections][ref-recipe-ssl]). To encrypt the
-connection, set `V_TLS_MODE`, which the [Vertica client for
-Node.js][vertica-nodejs] reads:
+To encrypt the connection between Cube and Vertica, set `CUBEJS_DB_SSL` to
+`true`. The Vertica server must have TLS enabled, or the connection fails with
+`The server does not support TLS connections`.
 
-| `V_TLS_MODE` | What Cube does |
-| --- | --- |
-| `disable` | Connects without encryption. This is the default. |
-| `require` | Encrypts the connection, but doesn't verify the server's certificate |
-| `verify-ca` | Also verifies that a trusted certificate authority signed the certificate |
-| `verify-full` | Also verifies that the certificate matches `CUBEJS_DB_HOST` |
+`CUBEJS_DB_SSL` alone accepts any certificate the server presents. To verify
+it, set `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. Cube then checks that a
+trusted CA signed the certificate and that it matches `CUBEJS_DB_HOST`. If your
+own CA signed it, also set `CUBEJS_DB_SSL_CA`. To authenticate with a client
+certificate, set `CUBEJS_DB_SSL_CERT` and `CUBEJS_DB_SSL_KEY`. See [Using SSL
+connections to a data source][ref-recipe-ssl] for how to set these variables.
 
-`verify-ca` and `verify-full` trust the certificate authorities that Node.js
-trusts. To trust your own instead, set `V_TLS_TRUSTED_CERTS` to the path of its
-certificate file in PEM format, not to the file's contents.
-
-## Limitations
-
-- The driver reads only the unprefixed variables above. It ignores the
-  `CUBEJS_DS_<NAME>_` prefix of a named data source and the
-  `CUBEJS_PRE_AGGREGATIONS_` prefix of separate pre-aggregation credentials.
-  So with [multiple data sources][ref-multiple-data-sources], use Vertica only
-  as the default data source.
+If `V_TLS_MODE`, a variable of the [Vertica client for Node.js][vertica-nodejs], is set to a value other than
+`disable`, the client uses it, and Cube ignores `CUBEJS_DB_SSL` and the
+certificate variables. Unset `V_TLS_MODE` to use them.
 
 [opentext-adb]: https://www.opentext.com/products/analytics-database?o=vert
 [vertica]: https://www.vertica.com/documentation/vertica/all/
 [vertica-nodejs]: https://github.com/vertica/vertica-nodejs
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-env-vars-page]: /admin/deployment#environment-variables
-[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
-[ref-recipe-ssl]: /recipes/configuration/using-ssl-connections-to-data-source#limitations
+[ref-recipe-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
