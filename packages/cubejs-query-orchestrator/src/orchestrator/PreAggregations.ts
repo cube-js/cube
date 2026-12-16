@@ -1510,8 +1510,8 @@ export class PreAggregations {
           let loadResult: LoadPreAggregationResult;
           if (snapshotResult) {
             const { partitionStarts, ...snapshotLoadResult } = snapshotResult;
-            // A snapshot taken before the build range moved may lack a partition of the query's date range
-            if (await loader.snapshotMissesPartitions(partitionStarts)) {
+            // A snapshot taken before the build range moved may lack a partition, or rows, of the query's date range
+            if (await loader.snapshotMissesPartitions(partitionStarts, snapshotLoadResult.buildRangeEnd)) {
               return [p.tableName, SOURCE_FALLBACK_RESULT] as PreAggregationTableToTempTable;
             }
             loadResult = snapshotLoadResult;

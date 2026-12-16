@@ -2838,6 +2838,20 @@ describe('PreAggregations', () => {
         expect(sourceFallback).toBe(true);
         expect(load).not.toHaveBeenCalled();
       });
+
+      test('falls back for a date range past the end its last partition was built to', async () => {
+        // March was last built while the build range ended on the 10th
+        loadFromSnapshot.mockResolvedValue({
+          targetTableName: 'snapshot',
+          refreshKeyValues: [],
+          lastUpdatedAt: 1,
+          buildRangeEnd: '2024-03-10T23:59:59.999Z',
+          partitionStarts: months.map(m => `${m}-01T00:00:00.000`),
+        });
+        expect((await query(['2024-03-01T00:00:00.000', '2024-03-10T23:59:59.999'])).sourceFallback).toBeFalsy();
+        expect((await query(['2024-03-01T00:00:00.000', '2024-03-15T23:59:59.999'])).sourceFallback).toBe(true);
+        expect(load).not.toHaveBeenCalled();
+      });
     });
 
     test('loads a rollup a query reaches through a rollup_lambda as usual', async () => {
