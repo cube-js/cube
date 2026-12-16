@@ -713,13 +713,17 @@ export class CompilerApi {
     }
 
     // One generator serves both lists: building a second one would plan the query again
-    const { memberAccesses, subQueryAccesses } = await this.getQueryMembers(
+    const { memberAccesses, subQueryAccesses, readCubeNames } = await this.getQueryMembers(
       evaluatedQuery,
       context?.requestId,
       'memberAccesses',
       sqlGenerator => {
         const accesses = sqlGenerator.collectAllMemberAccesses();
-        return { memberAccesses: accesses, subQueryAccesses: sqlGenerator.collectSubQueryMemberAccesses(accesses) };
+        return {
+          memberAccesses: accesses,
+          subQueryAccesses: sqlGenerator.collectSubQueryMemberAccesses(accesses),
+          readCubeNames: sqlGenerator.collectReadCubeNames(),
+        };
       }
     );
     if (cubeEvaluator.hasSharedDimensions()) {
@@ -737,7 +741,7 @@ export class CompilerApi {
       return { query, denied: true };
     };
 
-    const evaluated = await this.evaluateMemberAccesses(memberAccesses, context, compilers);
+    const evaluated = await this.evaluateMemberAccesses(memberAccesses, context, compilers, readCubeNames);
     if ('deniedCube' in evaluated) {
       return denyAccess(evaluated.deniedCube);
     }
@@ -918,6 +922,7 @@ export class CompilerApi {
     memberAccesses: { name: string; viaView: boolean }[],
     context: Context,
     compilers: Compilers,
+    readCubeNames: string[] = [],
   ): Promise<{
     rlsConstraints: any[];
     maskedMembersSet: Set<string>;
@@ -944,6 +949,18 @@ export class CompilerApi {
         instances.set(instancePath, { cubeName, members: [] });
       }
       instances.get(instancePath)!.members.push({ name: memberName, policyName, viaView });
+    }
+
+    // A cube read without naming any of its members still has its rows read.
+    // A cube that has an instance is skipped: the planner joins the instance,
+    // and a filter on the cube itself would join the cube next to it.
+    const cubesWithMembers = new Set(Array.from(instances.values()).map(({ cubeName }) => cubeName));
+
+    for (const cubeName of readCubeNames) {
+      if (!cubesWithMembers.has(cubeName)) {
+        cubesWithMembers.add(cubeName);
+        instances.set(cubeName, { cubeName, members: [] });
+      }
     }
 
     // Per-cube row-level constraints, AND-ed together to form the final RLS
@@ -1173,6 +1190,17 @@ export class CompilerApi {
               seenRowConstraints.add(constraintKey);
               memberRowConstraints.push(constraint);
             }
+          }
+        }
+
+        // No member to resolve the policies by: every matching policy grants
+        // the rows it allows, and without a matching policy there are none
+        if (instanceMembers.length === 0) {
+          if (userPolicies.length === 0) {
+            cubeAccessDenied = true;
+          } else if (userPolicies.every(policyHasRowFilter)) {
+            const orClauses = userPolicies.map(policyRowFilter);
+            memberRowConstraints.push(orClauses.length === 1 ? orClauses[0] : { or: orClauses });
           }
         }
 

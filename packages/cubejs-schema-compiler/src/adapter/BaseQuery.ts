@@ -4269,6 +4269,31 @@ export class BaseQuery {
   }
 
   /**
+   * The cubes and views whose rows the query reads, whether or not it names a
+   * member of them: a member expression like `COUNT(*)` names none, and a join
+   * hint brings in a cube no member belongs to.
+   */
+  public collectReadCubeNames(): string[] {
+    const owners: any[] = R.flatten(this.allMembersConcat(false).map(m => m.getMembers()))
+      .map((member: any) => member.cube?.())
+      .filter(R.identity);
+    // A view is read from the cubes its join paths start at, whatever it is asked for
+    const viewRoots = owners.flatMap((cube) => {
+      const joinMap: string[][] = (cube.isView && cube.joinMap) || [];
+      const reached = new Set(joinMap.flatMap(path => path.slice(1)));
+      return joinMap.map(path => path[0]).filter(head => !reached.has(head));
+    });
+    const joined = this.join ?
+      [this.join.root].concat(this.join.joins.flatMap(j => [j.originalFrom, j.originalTo])) :
+      [];
+    return R.uniq(
+      owners.map(cube => cube.name)
+        .concat(viewRoots, R.flatten(this.queryLevelJoinHints) as string[], joined)
+        .filter(R.identity)
+    );
+  }
+
+  /**
    * Keep direct and view-mediated reads separate, even when they reach the same
    * member. Only the latter may bypass the underlying cube's member restrictions.
    */
