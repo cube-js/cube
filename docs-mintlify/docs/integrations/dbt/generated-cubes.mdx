@@ -33,9 +33,11 @@ dbt packages, it writes one `.yml` file with one cube:
 The pull skips models named `metricflow_time_spine`, ephemeral models, and all
 sources, seeds and snapshots. dbt inlines an
 [ephemeral](https://docs.getdbt.com/docs/build/materializations#ephemeral) model
-into the models that use it, so there's no table for a cube to read. Each file starts with a header that says it's
-generated, because the next pull overwrites it (see [Build on top of the
-generated cubes](#build-on-top-of-the-generated-cubes)).
+into the models that use it, so there's no table for a cube to read.
+
+Each file starts with a header that says it's generated, because the next pull
+overwrites it (see [Build on top of the generated
+cubes](#build-on-top-of-the-generated-cubes)).
 
 ### Versioned models
 
@@ -46,7 +48,9 @@ resolves to. Every other version, older or a prerelease above
 `latest_version`, gets no cube.
 
 When you make a newer version the latest in dbt, the next pull points the same
-cube at it. Cubes and views built on the cube keep working, as long as the new
+cube at it, unless your [Model
+selector](/docs/integrations/dbt/pull-settings#change-pull-options) names the older
+version. Cubes and views built on the cube keep working, as long as the new
 version has the columns they use. An imported dbt metric whose semantic model
 still uses the older version loses its measure (see [Import dbt semantic
 metrics](/docs/integrations/dbt/pull-settings#import-dbt-semantic-metrics)).
@@ -169,8 +173,8 @@ Each pull makes the output folder match your current dbt project:
 - It overwrites the files of the models it pulls.
 - It deletes every other file directly in the output folder, including files you
   added there yourself. The exception is a model that a **Model selector** or
-  **Only pull marts** leaves out: its file stays while the model is in dbt,
-  unless you made the model ephemeral.
+  **Only pull marts** leaves out: its file stays as long as the model is in dbt.
+  A model you made ephemeral loses its file even when the pull leaves it out.
 - It never touches subfolders of the output folder or files elsewhere, which
   lets [several dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)
   pull into folders of their own.
