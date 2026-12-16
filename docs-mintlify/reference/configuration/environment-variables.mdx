@@ -3102,9 +3102,9 @@ workers ignore it.
 Whether query plans that nodes send each other leave out the locations each
 table was imported from. Queries never read them, and with many long import URLs
 they can make up most of a plan for a query over many tables. Nodes of any
-version read plans either way. Set it on the router; workers ignore it. A value
-not listed below, including an empty one,
-stops Cube Store at startup.
+version read plans either way. Only the router uses it, but every node checks its
+value: a value not listed below, including an empty one, stops the node at
+startup.
 
 | Possible values                                        | Default |
 | ------------------------------------------------------ | ------- |
