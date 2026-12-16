@@ -597,6 +597,8 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`: on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come back empty while matching threads sit on later pages. A thread carries all of its replies, so keep `first` modest where threads run long."],
   ];
   const PROP_DESCRIBE = [
+    ['TenantSettings', 'allowedAgentModels', 'Models agents can run on, as set under [Restricting models](/admin/ai#restricting-models). Empty when every model is allowed. Each entry is `auto`, the name of a model Cube hosts, such as `claude_5_5_sonnet` or `claude-haiku-5-5`, or `byom:<id>` for one of your own models.'],
+    ['TenantSettingsInput', 'allowedAgentModels', 'Replaces the list of models agents can run on, with entries as in `TenantSettings`. `[]` allows every model. An entry that names no model returns `400`.'],
     ['CreateDeploymentEnvironmentTokenInput', 'security_context', '[Security context](/docs/data-modeling/access-control/context) to sign into the token.'],
     ['CreateDeploymentEnvironmentTokenInput', 'expires_in', 'Token lifetime in seconds, at most `3600`. Defaults to `3600`.'],
     ['SetBranchStagingEnvironmentRequest', 'enabled', "`true` enables the branch's staging environment, `false` disables it."],
