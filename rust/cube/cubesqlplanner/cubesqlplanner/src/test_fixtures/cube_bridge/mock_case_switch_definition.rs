@@ -15,7 +15,8 @@ use typed_builder::TypedBuilder;
 pub struct MockCaseSwitchDefinition {
     switch: String,
     when: Vec<Rc<MockCaseSwitchItem>>,
-    else_sql: Rc<MockCaseSwitchElseItem>,
+    #[builder(default)]
+    else_sql: Option<Rc<MockCaseSwitchElseItem>>,
 }
 
 impl MockCaseSwitchDefinition {
@@ -39,8 +40,15 @@ impl CaseSwitchDefinition for MockCaseSwitchDefinition {
             .collect())
     }
 
-    fn else_sql(&self) -> Result<Rc<dyn CaseSwitchElseItem>, CubeError> {
-        Ok(self.else_sql.clone() as Rc<dyn CaseSwitchElseItem>)
+    fn else_sql(&self) -> Result<Option<Rc<dyn CaseSwitchElseItem>>, CubeError> {
+        Ok(self
+            .else_sql
+            .clone()
+            .map(|item| item as Rc<dyn CaseSwitchElseItem>))
+    }
+
+    fn has_else_sql(&self) -> Result<bool, CubeError> {
+        Ok(self.else_sql.is_some())
     }
 
     fn as_any(self: Rc<Self>) -> Rc<dyn Any> {
@@ -73,7 +81,7 @@ mod tests {
         let when_result = case_switch.when().unwrap();
         assert_eq!(when_result.len(), 2);
 
-        let else_result = case_switch.else_sql().unwrap();
+        let else_result = case_switch.else_sql().unwrap().unwrap();
         assert!(else_result.sql().is_ok());
     }
 
@@ -103,7 +111,7 @@ mod tests {
         let case_switch = MockCaseSwitchDefinition::builder()
             .switch("{CUBE.status_code}".to_string())
             .when(when_items)
-            .else_sql(else_item)
+            .else_sql(Some(else_item))
             .build();
 
         assert!(case_switch.switch().is_ok());
@@ -111,7 +119,7 @@ mod tests {
         let when_result = case_switch.when().unwrap();
         assert_eq!(when_result.len(), 2);
 
-        let else_result = case_switch.else_sql().unwrap();
+        let else_result = case_switch.else_sql().unwrap().unwrap();
         assert!(else_result.sql().is_ok());
     }
 }

@@ -14,6 +14,6 @@ use std::rc::Rc;
 pub trait CaseDefinition {
     #[nbridge(field, vec)]
     fn when(&self) -> Result<Vec<Rc<dyn CaseItem>>, CubeError>;
-    #[nbridge(field, rename = "else")]
-    fn else_label(&self) -> Result<Rc<dyn CaseElseItem>, CubeError>;
+    #[nbridge(field, optional, rename = "else")]
+    fn else_label(&self) -> Result<Option<Rc<dyn CaseElseItem>>, CubeError>;
 }

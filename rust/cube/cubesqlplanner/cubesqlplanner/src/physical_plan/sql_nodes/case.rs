@@ -2,7 +2,9 @@ use super::SqlNode;
 use crate::physical_plan::SqlEvaluatorVisitor;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::PlanSqlTemplates;
-use crate::planner::symbols::{Case, CaseDefinition, CaseLabel, CaseSwitchDefinition};
+use crate::planner::symbols::{
+    Case, CaseDefinition, CaseLabel, CaseSwitchDefinition, CaseSwitchElse,
+};
 use crate::planner::{CaseSwitchItem, MemberSymbol};
 use crate::utils::sql_expression_scanner::is_top_level_compound;
 use cubenativeutils::CubeError;
@@ -37,8 +39,10 @@ impl CaseSqlNode {
         // `CASE ELSE x END` is invalid SQL, so a branchless case is just its else value.
         if case.items.is_empty() {
             let sql = match &case.else_label {
-                CaseLabel::String(s) => templates.quote_string(&s)?,
-                CaseLabel::Sql(sql) => sql.eval(visitor, node_processor, query_tools, templates)?,
+                Some(label) => {
+                    label_to_sql(label, visitor, node_processor, query_tools, templates)?
+                }
+                None => "NULL".to_string(),
             };
             return Ok(unwrapped_case_value(visitor, sql));
         }
@@ -52,27 +56,29 @@ impl CaseSqlNode {
                 query_tools.clone(),
                 templates,
             )?;
-            let then = match &itm.label {
-                CaseLabel::String(s) => templates.quote_string(&s)?,
-                CaseLabel::Sql(sql) => sql.eval(
-                    &inner_visitor,
-                    node_processor.clone(),
-                    query_tools.clone(),
-                    templates,
-                )?,
-            };
-            when_then.push((when, then));
-        }
-        let else_label = match &case.else_label {
-            CaseLabel::String(s) => templates.quote_string(&s)?,
-            CaseLabel::Sql(sql) => sql.eval(
+            let then = label_to_sql(
+                &itm.label,
                 &inner_visitor,
                 node_processor.clone(),
                 query_tools.clone(),
                 templates,
-            )?,
-        };
-        templates.case(None, when_then, Some(else_label))
+            )?;
+            when_then.push((when, then));
+        }
+        let else_label = case
+            .else_label
+            .as_ref()
+            .map(|label| {
+                label_to_sql(
+                    label,
+                    &inner_visitor,
+                    node_processor.clone(),
+                    query_tools.clone(),
+                    templates,
+                )
+            })
+            .transpose()?;
+        templates.case(None, when_then, else_label)
     }
     pub fn case_switch_to_sql(
         &self,
@@ -83,7 +89,7 @@ impl CaseSqlNode {
         templates: &PlanSqlTemplates,
     ) -> Result<String, CubeError> {
         // Degenerate shortcuts return the inner SQL without a `CASE` wrap.
-        if case.items.len() == 1 && case.else_sql.is_none() {
+        if case.items.len() == 1 && case.else_branch.is_none() {
             let sql = case.items[0].sql.eval(
                 visitor,
                 node_processor.clone(),
@@ -93,14 +99,18 @@ impl CaseSqlNode {
             return Ok(unwrapped_case_value(visitor, sql));
         }
         if case.items.is_empty() {
-            if let Some(else_sql) = &case.else_sql {
-                let sql = else_sql.eval(
-                    visitor,
-                    node_processor.clone(),
-                    query_tools.clone(),
-                    templates,
-                )?;
-                return Ok(unwrapped_case_value(visitor, sql));
+            match &case.else_branch {
+                Some(CaseSwitchElse::Sql(else_sql)) => {
+                    let sql = else_sql.eval(
+                        visitor,
+                        node_processor.clone(),
+                        query_tools.clone(),
+                        templates,
+                    )?;
+                    return Ok(unwrapped_case_value(visitor, sql));
+                }
+                Some(CaseSwitchElse::Null) => return Ok("NULL".to_string()),
+                None => {}
             }
         }
         let inner_visitor = visitor.with_arg_needs_paren_safe(false);
@@ -126,17 +136,31 @@ impl CaseSqlNode {
             )?;
             when_then.push((when, then));
         }
-        let else_label = if let Some(else_sql) = &case.else_sql {
-            Some(else_sql.eval(
-                &inner_visitor,
-                node_processor.clone(),
-                query_tools.clone(),
-                templates,
-            )?)
-        } else {
-            None
-        };
+        let else_label = case
+            .else_sql()
+            .map(|else_sql| {
+                else_sql.eval(
+                    &inner_visitor,
+                    node_processor.clone(),
+                    query_tools.clone(),
+                    templates,
+                )
+            })
+            .transpose()?;
         templates.case(Some(expr), when_then, else_label)
+    }
+}
+
+fn label_to_sql(
+    label: &CaseLabel,
+    visitor: &SqlEvaluatorVisitor,
+    node_processor: Rc<dyn SqlNode>,
+    query_tools: Rc<QueryTools>,
+    templates: &PlanSqlTemplates,
+) -> Result<String, CubeError> {
+    match label {
+        CaseLabel::String(s) => templates.quote_string(s),
+        CaseLabel::Sql(sql) => sql.eval(visitor, node_processor, query_tools, templates),
     }
 }
 

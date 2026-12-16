@@ -10,8 +10,8 @@ use std::rc::Rc;
 #[derive(Debug, Deserialize)]
 pub struct YamlCaseDefinition {
     when: Vec<YamlCaseItem>,
-    #[serde(rename = "else")]
-    else_label: YamlCaseElseItem,
+    #[serde(rename = "else", default)]
+    else_label: Option<YamlCaseElseItem>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -47,8 +47,8 @@ impl YamlCaseLabel {
 pub struct YamlCaseSwitchDefinition {
     switch: String,
     when: Vec<YamlCaseSwitchItem>,
-    #[serde(rename = "else")]
-    else_sql: YamlCaseSwitchElseItem,
+    #[serde(rename = "else", default)]
+    else_sql: Option<YamlCaseSwitchElseItem>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -98,11 +98,13 @@ impl YamlCaseDefinition {
             })
             .collect();
 
-        let else_item = Rc::new(
-            MockCaseElseItem::builder()
-                .label(self.else_label.label.build())
-                .build(),
-        );
+        let else_item = self.else_label.map(|item| {
+            Rc::new(
+                MockCaseElseItem::builder()
+                    .label(item.label.build())
+                    .build(),
+            )
+        });
 
         Rc::new(
             MockCaseDefinition::builder()
@@ -128,11 +130,9 @@ impl YamlCaseSwitchDefinition {
             })
             .collect();
 
-        let else_item = Rc::new(
-            MockCaseSwitchElseItem::builder()
-                .sql(self.else_sql.sql)
-                .build(),
-        );
+        let else_item = self
+            .else_sql
+            .map(|item| Rc::new(MockCaseSwitchElseItem::builder().sql(item.sql).build()));
 
         Rc::new(
             MockCaseSwitchDefinition::builder()
