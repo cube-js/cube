@@ -3906,16 +3906,17 @@ every worker.
 
 If `true` and
 [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
-is set, Cube Store doesn't compact the partitions of a new table loaded from
-files while its imports run. It only merges small chunks once
-[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
-of them pile up. After the last import, Cube Store splits each partition once,
-with no 16-partition cap, into as many partitions as the rows and file size it
-reads need. That compaction reads up to
+is set, Cube Store splits each partition of a new table loaded from files once,
+after its last import, so rows of large imported tables aren't rewritten at each
+level of repeated splits. While imports run, it only merges chunks (see
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)).
+After the last import, it splits each partition with no 16-partition cap, into
+as many partitions as the rows and file size it reads need. That compaction
+reads up to
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
 chunks and
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-rows; those entries say what happens to the chunks past these caps. This cuts the rewrites of large imported tables. Set
+rows; those entries say what happens to the chunks past these caps. Set
 it on the router and on every worker. See [partition
 splits][ref-cubestore-partition-splits].
 
