@@ -102,6 +102,11 @@ on; set `releaseChannelVersionHold` to `false` to do that. Replace
 ```bash
 cube deployments versions DEPLOYMENT_ID
 cube deployments update DEPLOYMENT_ID --release-channel-version 1.7.20
+```
+
+To turn Auto-upgrade back on later:
+
+```bash
 cube deployments update DEPLOYMENT_ID -d '{"releaseChannelVersionHold": false}'
 ```
 
@@ -119,6 +124,16 @@ curl -X PUT \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"releaseChannelVersion": "1.7.20"}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID"
+```
+
+To turn Auto-upgrade back on later:
+
+```bash
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"releaseChannelVersionHold": false}' \
   "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID"
 ```
 
