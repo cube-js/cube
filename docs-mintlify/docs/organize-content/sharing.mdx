@@ -207,21 +207,24 @@ access that comes from a folder, see [How inheritance works](#how-inheritance-wo
 If some items can't be shared, Cube tells you, and they stay selected, so you
 can click **Share** again to retry just those.
 
-Each person you share with, including each member of a group, gets one
-[inbox][ref-inbox] notification for the whole share and at most one email. The
-email follows the same **Shared with you** switch and 5-minute hold as
-[sharing one item](#sharing-with-users-and-groups).
+Each person you share with, including each member of a group, gets at most
+one [inbox][ref-inbox] notification and one email for the whole share. The
+email follows the same **Shared with you** switch as sharing one item. With
+[Skip email if already read][ref-preferences-skip-email] on, Cube holds it for
+5 minutes and doesn't send it if the person reads the notification by then.
 
-Both list the items that are new to the person, up to 10, and say how many
-more there are. For someone you share with directly, an item is new if they
-couldn't open it before. For a group member, an item is new if the group
-couldn't open it before. Explorations are never listed. If only one item is
-new, the person gets the same notification as for sharing one item. If none
-is, for example when the share only raises their access, they get nothing.
+The notification and the email list the items that are new to the person, up
+to 10, and say how many more there are. For someone you share with directly,
+an item is new if they couldn't open it before. For a group member, an item is
+new if the group couldn't open it before. If only one item is new, the person
+gets the same notification as for sharing one item. If none is, for example
+when the share only raises their access, they get nothing. Explorations don't
+count as new items: they're never listed, and a share whose only new items are
+explorations sends nothing.
 
 The notification's **Go to folder** button opens the folder that holds all the
-items. When the items are in different folders or at the top level of the
-**Workspace** page, the button is **Go to Workspace**.
+items. When the items are in different folders or at the workspace root, the
+button is **Go to Workspace**.
 
 ## Permission inheritance
 
@@ -473,4 +476,5 @@ Requests aren't available to embedded users.
 [ref-comments-delete]: /docs/explore-analyze/dashboards/comments#editing-and-deleting
 [ref-inbox]: /docs/inbox
 [ref-preferences-notifications]: /docs/preferences#notifications
+[ref-preferences-skip-email]: /docs/preferences#skip-email-if-already-read
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
