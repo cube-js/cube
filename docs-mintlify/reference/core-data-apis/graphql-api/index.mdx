@@ -37,7 +37,7 @@ following limitations:
 GraphQL API is enabled by default and secured using [API scopes][ref-api-scopes]
 and [CORS][ref-cors]. To disallow access to GraphQL API, disable the `graphql`
 scope, e.g., by setting the [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) environment variable to
-`meta,data`.
+`meta,data,sql`.
 
 The GraphQL schema is built for each caller from the members that
 [access policies][ref-mls] make visible to them. Hidden members are absent from

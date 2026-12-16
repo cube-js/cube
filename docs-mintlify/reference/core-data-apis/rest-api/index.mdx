@@ -182,14 +182,14 @@ some users call an endpoint, or nobody.
 | API scope | REST (JSON) API endpoints | Accessible by default? |
 | --- | --- | --- |
 | `meta`    | [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata], `/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` (internal), [`/v1/cubesql`][ref-ref-cubesql] and [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `data`), [`/v1/sql`][ref-ref-sql] with `format=sql`, [`/v1/convert-query`][ref-ref-convert-query] and [`/v1/sql-filters`][ref-ref-sql-filters] (all with `sql`) | ✅ Yes |
-| `data`    | [`/v1/load`][ref-ref-load], [`/v1/subscribe`][ref-ref-load], [`/v1/dry-run`][ref-ref-dry-run], [`/v1/cubesql`][ref-ref-cubesql] and [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `meta`) | ✅ Yes |
-| `graphql` | `/graphql` | ✅ Yes |
+| `data`    | [`/v1/load`][ref-ref-load], [`/v1/subscribe`][ref-ref-load], [`/v1/dry-run`][ref-ref-dry-run], [`/v1/cubesql`][ref-ref-cubesql] and [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `meta`), `/graphql` queries (with `graphql`) | ✅ Yes |
+| `graphql` | `/graphql` (with `data` for queries; introspection needs only `graphql`) | ✅ Yes |
 | `sql`     | [`/v1/sql`][ref-ref-sql] (with `meta` for `format=sql`), [`/v1/convert-query`][ref-ref-convert-query] and [`/v1/sql-filters`][ref-ref-sql-filters] (with `meta`) | ✅ Yes |
 | `jobs`    | [`/v1/pre-aggregations/jobs`][ref-ref-paj] | ❌ No |
 | No scope  | [`/v1/running-query/{requestId}`][ref-ref-cancel], [`/livez`][ref-ref-livez], [`/readyz`][ref-ref-readyz] | ✅ Yes |
 
-An endpoint listed with another scope needs both, because planning a SQL query
-reads the data model.
+An endpoint listed with another scope needs both: planning a SQL query reads
+the data model, and a GraphQL query runs as a `/v1/load` query.
 
 You can set accessible API scopes _for all requests_ using the
 [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) environment variable. For example, to disallow
@@ -283,8 +283,8 @@ interaction, and `requestSequenceId` makes each request's ID unique.
 
 `spanId` must be unique and unpredictable, e.g., a random UUID. This is
 important for security: don't use sequential or otherwise guessable values. If
-you don't need your own identifier, don't set `x-request-id`: Cube then
-generates a random one.
+you don't need your own identifier, don't set `x-request-id`: Cube then uses
+the `traceparent` header, or generates a random ID.
 
 </Warning>
 
@@ -403,7 +403,9 @@ curl \
 
 This calls the [Platform API][ref-platform-api]'s
 [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
-endpoint. Take the deployment's `id` from
+endpoint. Use an [API key](/admin/account-billing/api-keys) for `YOUR_API_KEY`,
+and your account host, as in the Platform API's
+[base URL](/api-reference/introduction#platform-api). Take the deployment's `id` from
 [Get deployments][ref-cpa-deployments] and the environment's `id` from
 [Get deployment environments][ref-cpa-environments].
 
