@@ -124,15 +124,19 @@ expand **dbt project (optional)**.
 Cube generates its own `profiles.yml` for each pull from the data source's
 connection, so the target name doesn't have to exist in your repository.
 
-For [Trino](/admin/connect-to-data/data-sources/trino), set **Catalog** on the
-data source to the catalog that holds your production models. In **dbt target
-schema**, enter the schema within that catalog.
+For [Trino](/admin/connect-to-data/data-sources/trino), choose the catalog
+that holds your production models. Cube uses `CUBEJS_DB_PRESTO_CATALOG` if
+you set it. Otherwise, it uses **Catalog** from the connection form. In
+**dbt target schema**, enter the schema within that catalog.
 
-If you connect to Trino with a password or token, select **SSL** on the data
-source and set **Port** to the coordinator's HTTPS port. Use a publicly trusted
-certificate that matches the coordinator's hostname. By default, dbt verifies
-the certificate even if Cube skips verification. dbt doesn't use Cube's
-`CUBEJS_DB_SSL_CA` setting.
+If you connect to Trino with a password or token, select **SSL** and set
+**Port** to the coordinator's HTTPS port, or
+[configure HTTPS with environment variables](/admin/connect-to-data/data-sources/trino#ssl).
+
+Use a publicly trusted certificate that matches the Trino coordinator's hostname.
+When `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is unset, dbt verifies the certificate
+even though Cube doesn't. Setting `CUBEJS_DB_SSL_CA` in Cube doesn't make dbt
+trust a private certificate authority.
 
 </Step>
 

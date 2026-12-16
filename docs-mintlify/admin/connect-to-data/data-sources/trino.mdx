@@ -25,7 +25,8 @@ database connection** step and in **Settings → Data sources**. Pick **Trino**,
 fields:
 
 - **Hostname:** the host name or IP address of the Trino coordinator.
-- **Port:** the coordinator's HTTP port. The form fills in `8080`.
+- **Port:** enter the coordinator's HTTPS port if you select **SSL**. Otherwise,
+  enter its HTTP port. The form fills in `8080`.
 - **Username** and **Password:** the Trino user and its password. To connect
   with a token instead, see [Token authentication](#token-authentication).
 - **Catalog:** the Trino catalog to query.
@@ -40,12 +41,15 @@ IPs**.
 
 ### Cube Core
 
-Add the following to a `.env` file in your Cube project:
+Add the connection settings to a `.env` file in your Cube project. This example
+uses HTTPS on port `8443`. Replace it with your coordinator's HTTPS port.
 
 ```dotenv
 CUBEJS_DB_TYPE=trino
 CUBEJS_DB_HOST=my.trino.host
-CUBEJS_DB_PORT=8080
+CUBEJS_DB_PORT=8443
+CUBEJS_DB_SSL=true
+CUBEJS_DB_SSL_REJECT_UNAUTHORIZED=true
 CUBEJS_DB_USER=trino_user
 CUBEJS_DB_PASS=**********
 CUBEJS_DB_PRESTO_CATALOG=my_trino_catalog
@@ -57,11 +61,11 @@ CUBEJS_DB_NAME=my_trino_schema
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
 | [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name or IP address of the Trino coordinator | A valid host name or IP address | ✅ |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The coordinator's HTTP port, such as `8080`. Set it unless `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` is `true` (see [Limitations](#limitations)). | A valid port number | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The coordinator's HTTPS port when [SSL](#ssl) is enabled, or its HTTP port otherwise. Set it unless `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` is `true` (see [Limitations](#limitations)). | A valid port number | ✅ |
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The Trino user that runs the queries | A valid user name | ✅ |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The user's password. Don't set it together with `CUBEJS_DB_PRESTO_AUTH_TOKEN`. | A valid password | ❌ |
 | [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_presto_auth_token) | A token to authenticate with instead of the password (see [Token authentication](#token-authentication)) | A valid token | ❌ |
-| [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query | A valid catalog name | ✅ |
+| [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query. Overrides **Catalog** in the connection form. | A valid catalog name | ✅ |
 | [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. Default: `default`. | A valid schema name | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS. Default: `false`. | `true`, `false` | ❌ |
 | `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
@@ -324,11 +328,14 @@ fails with `Cannot sign data without client_email`.
 
 ## SSL
 
-To encrypt the connection between Cube and Trino, select **SSL** in the
-connection form or set `CUBEJS_DB_SSL` to `true`. Cube then connects over HTTPS
-but accepts any certificate. To verify the coordinator's certificate, also set
-`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`; in Cube, on the deployment's
-[**Environment variables**][ref-env-vars-page] page. To use your own CA or a client
+To connect over HTTPS, select **SSL** in the connection form and set **Port**
+to the coordinator's HTTPS port. With environment variables, set
+`CUBEJS_DB_SSL` to `true` and `CUBEJS_DB_PORT` to that port.
+
+Cube accepts any certificate by default. To verify the coordinator's
+certificate, set `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true` on the
+deployment's [**Environment variables**][ref-env-vars-page] page or in your
+Cube Core `.env` file. To use your own certificate authority or a client
 certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl].
 
 ## Limitations
