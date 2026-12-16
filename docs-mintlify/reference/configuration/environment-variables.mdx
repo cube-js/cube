@@ -3127,6 +3127,19 @@ Cube Store logs a warning when a worker's name isn't in that list.
 | ----------------------------- | ----------- |
 | A host name, or `host:port`   | `localhost` |
 
+### `CUBESTORE_SLIM_SELECT_PLANS`
+
+Whether nodes send query plans to each other in the compact encoding, which
+keeps down the memory a node needs to send a query over many tables or
+partitions to every worker. Cube Store versions that don't have this variable
+can't read the compact encoding. To upgrade a cluster from such a version node
+by node, set `false` on each node as you upgrade it. Remove the variable once
+no node runs such a version.
+
+| Possible values   | Default |
+| ----------------- | ------- |
+| `true`, `false`   | `true`  |
+
 ### `CUBESTORE_STARTUP_WARMUP`
 
 If `true`, a worker downloads the files of all partitions it owns when it
