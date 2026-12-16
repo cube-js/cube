@@ -311,7 +311,10 @@ export class PreAggregationPartitionRangeLoader {
       if (
         this.fallsBackToSource() &&
         this.preAggregation.matchedTimeDimensionDateRange &&
-        loadResultAndLoaders.loadResults.length < partitionRanges.partitionRanges.length
+        (
+          loadResultAndLoaders.loadResults.length < partitionRanges.partitionRanges.length ||
+          loadResultAndLoaders.loadResults.some(r => this.builtShortOf(r.buildRangeEnd, r.partitionRange?.[1]))
+        )
       ) {
         return SOURCE_FALLBACK_RESULT;
       }
@@ -483,12 +486,30 @@ export class PreAggregationPartitionRangeLoader {
   }
 
   /**
+   * Whether a partition, as last built, ends before the part of the query's date range it holds:
+   * the last partition loads only up to the build range end of its build, which may since have
+   * moved past the query's end. `buildRangeEnd` comes back from the DB and may carry a `Z` suffix.
+   */
+  protected builtShortOf(buildRangeEnd?: string, partitionEnd?: string): boolean {
+    const queryEnd = this.preAggregation.matchedTimeDimensionDateRange?.[1];
+    if (!buildRangeEnd || !queryEnd) {
+      return false;
+    }
+    const end = partitionEnd && reformatInIsoLocal(partitionEnd) < reformatInIsoLocal(queryEnd) ? partitionEnd : queryEnd;
+    return reformatInIsoLocal(buildRangeEnd) < reformatInIsoLocal(end);
+  }
+
+  /**
    * Whether a refresh group snapshot that holds the partitions starting at `servedPartitionStarts`
    * lacks one of the query's date range, which then falls back to the data source like an unbuilt one.
    */
-  public async snapshotMissesPartitions(servedPartitionStarts: string[] = []): Promise<boolean> {
+  public async snapshotMissesPartitions(servedPartitionStarts: string[] = [], servedBuildRangeEnd?: string): Promise<boolean> {
     if (!this.fallsBackToSource() || !this.preAggregation.matchedTimeDimensionDateRange) {
       return false;
+    }
+    // The last partition it holds ends where its build did: before the query's end, the snapshot lacks rows
+    if (this.builtShortOf(servedBuildRangeEnd)) {
+      return true;
     }
     const served = new Set(servedPartitionStarts);
     const { partitionRanges } = await this.partitionRanges();

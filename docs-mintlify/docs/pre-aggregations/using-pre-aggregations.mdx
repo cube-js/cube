@@ -49,7 +49,8 @@ set to `true`.
 A query to a rollup with
 [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
 still runs on the data source when it reads outside the build range, needs a
-partition of its date range that the refresh worker hasn't built yet, or limits the time dimension in a
+partition of its date range that the refresh worker hasn't built yet or hasn't rebuilt
+since the build range moved past the query's end, or limits the time dimension in a
 way Cube can't compare with the build range. Leave the option off if you suspend
 the warehouse.
 

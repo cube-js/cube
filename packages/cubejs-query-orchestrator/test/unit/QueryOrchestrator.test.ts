@@ -201,8 +201,8 @@ class MockDriver {
     return null;
   }
 
-  public loadPreAggregationIntoTable(preAggregationTableName: string, loadSql: string, _params?: unknown[], _options?: unknown) {
-    this.tablesObj.push({ tableName: preAggregationTableName.substring(0, 100) });
+  public loadPreAggregationIntoTable(preAggregationTableName: string, loadSql: string, _params?: unknown[], options?: { buildRangeEnd?: string; streamOffset?: string }) {
+    this.tablesObj.push({ tableName: preAggregationTableName.substring(0, 100), buildRangeEnd: options?.buildRangeEnd });
     const promise = this.query(loadSql);
     const resPromise: CancelableQuery<number> = promise.then(() => this.tablesReady.push(preAggregationTableName.substring(0, 100)));
     resPromise.cancel = promise.cancel;
@@ -1598,11 +1598,13 @@ describe('QueryOrchestrator', () => {
 
   describe('fallback to source outside build range', () => {
     // The build range is [2021-05-01, 2021-06-01], see MockDriver
-    const query = ({ fallback = true, matchedTimeDimensionDateRange, dateRangeUnresolved, requestId }: {
+    const query = ({ fallback = true, matchedTimeDimensionDateRange, dateRangeUnresolved, requestId, monthlyUntil }: {
       fallback?: boolean,
       matchedTimeDimensionDateRange?: QueryDateRange,
       dateRangeUnresolved?: boolean,
       requestId: string,
+      // Monthly partitions, with the build range ending on this date
+      monthlyUntil?: string,
     }): TestQueryBody => ({
       query: 'SELECT * FROM stb_pre_aggregations.orders_fallback',
       values: [],
@@ -1621,11 +1623,11 @@ describe('QueryOrchestrator', () => {
         indexesSql: [],
         preAggregationStartEndQueries: [
           ['SELECT MIN(timestamp) FROM orders', []],
-          ['SELECT MAX(timestamp) FROM orders', []],
+          [monthlyUntil ? `SELECT '${monthlyUntil}'` : 'SELECT MAX(timestamp) FROM orders', []],
         ],
         matchedTimeDimensionDateRange,
         dateRangeUnresolved,
-        partitionGranularity: 'day',
+        partitionGranularity: monthlyUntil ? 'month' : 'day',
         timestampPrecision: 3,
         timezone: 'UTC',
         fallbackToSourceOutsideBuildRange: fallback,
@@ -1781,6 +1783,30 @@ describe('QueryOrchestrator', () => {
       const result = await queryOrchestratorExternalRefresh.fetchQuery(query({
         matchedTimeDimensionDateRange: ['2021-05-10T00:00:00.000', '2021-05-11T23:59:59.999'],
         requestId: 'a partition not built',
+      }));
+      expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+    });
+
+    test('with an external refresh, a partition built before the build range moved past the query\'s end runs the query on the data source', async () => {
+      // Builds the May partition up to May 15th
+      await queryOrchestrator.fetchQuery(query({
+        monthlyUntil: '2021-05-15',
+        matchedTimeDimensionDateRange: ['2021-05-01T00:00:00.000', '2021-05-14T23:59:59.999'],
+        requestId: 'build May up to the 15th',
+      }));
+
+      // The build range now ends on May 20th, but the refresh worker hasn't rebuilt May yet
+      const within = await queryOrchestratorExternalRefresh.fetchQuery(query({
+        monthlyUntil: '2021-05-20',
+        matchedTimeDimensionDateRange: ['2021-05-01T00:00:00.000', '2021-05-14T23:59:59.999'],
+        requestId: 'within what May holds',
+      }));
+      expect(within.data[0]).toMatch(/orders_fallback202105/);
+
+      const result = await queryOrchestratorExternalRefresh.fetchQuery(query({
+        monthlyUntil: '2021-05-20',
+        matchedTimeDimensionDateRange: ['2021-05-01T00:00:00.000', '2021-05-17T23:59:59.999'],
+        requestId: 'past what May holds',
       }));
       expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
     });
