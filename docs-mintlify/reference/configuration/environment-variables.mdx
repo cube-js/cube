@@ -3102,7 +3102,8 @@ workers ignore it.
 Whether query plans that nodes send each other leave out the locations each
 table was imported from. Queries never read them, and with many long import URLs
 they can make up most of a plan for a query over many tables. Nodes of any
-version read plans either way. A value not listed below, including an empty one,
+version read plans either way. Set it on the router; workers ignore it. A value
+not listed below, including an empty one,
 stops Cube Store at startup.
 
 | Possible values                                        | Default |
@@ -3144,8 +3145,9 @@ Cube Store logs a warning when a worker's name isn't in that list.
 Whether nodes send each other query plans in a smaller form, which keeps down
 the memory a node needs to send a query over many tables or partitions to every
 worker. Cube Store versions without this variable can't read plans in that form,
-and queries fail when a node sends one to them. Set `true` once every node of
-the cluster runs a version with this variable. Before you roll a cluster back to
+and queries fail when a node sends one to them. Once every node of the cluster
+runs a version with this variable, set `true` on the router and on every worker.
+Before you roll a cluster back to
 a version without it, set `false` on every node. A value not listed below,
 including an empty one, stops Cube Store at startup.
 
