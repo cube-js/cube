@@ -404,7 +404,7 @@ cube reports update DEPLOYMENT_ID REPORT_ID --name "Monthly orders" \
 | Option | Description |
 | --- | --- |
 | `--name NAME` | The new name. |
-| `--folder FOLDER_ID` | Move the exploration into this folder. To move it to the workspace root, use [`workspace move`](#workspace-move). |
+| `--folder FOLDER_ID` | Move the exploration into this folder. Pass `0` to move it to the workspace root. |
 | `--sql-query SQL` | The new query in [Semantic SQL][ref-sql-query-format]. |
 | `--json-query JSON` | The new query in the [REST (JSON) API query format][ref-json-query-format], converted to Semantic SQL. `--sql-query` wins when you pass both. |
 | [`-d`, `--data`](/reference/cli#request-bodies) | The request body of [Update a report](/api-reference/reports/update-a-report). With `expectedVersion`, Cube refuses the update with `409` if the report changed since that version. The options above win over the same fields in it. |
