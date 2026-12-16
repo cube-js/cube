@@ -113,8 +113,9 @@ can set the name, **Title**, **SQL**, **Type** and **Format**. **SQL** suggests 
 table's columns for a dimension, and the cube's dimensions for a measure.
 
 - Turn on **PK** to make a dimension the cube's [primary key][ref-primary-key].
-- Turn off **Public** so that nobody can query a dimension or measure through the
-  API ([`public`][ref-dimension-public]). To hide it from some groups only, use
+- Turn off **Public** so that nobody can query a dimension or measure directly
+  through the API ([`public`][ref-dimension-public]). A view that includes it
+  still exposes it. To hide it from some groups only, use
   [access policies](#set-access-policies).
 - Click **Dimension** or **Measure** under the list to add a row, and the trash icon
   to delete one.
@@ -216,8 +217,8 @@ dialog:
    **OR branch** (see [row-level access][ref-dap-row-level]).
 5. Click **Save**.
 
-To remove a policy, click **Delete policy** in its dialog. How the policies of
-several groups combine is described in [Policy evaluation][ref-dap-evaluation].
+To remove a policy, click **Delete policy** in its dialog. For how the policies
+of several groups combine, see [How policies combine][ref-dap-evaluation].
 
 {/* TODO: screenshot — Edit access control policy dialog with the group picker, Conditions, Member-level access set to Allow some with members picked, and Row-level access with a filter */}
 
@@ -277,8 +278,8 @@ unavailable until you set the name and fix any errors in the form. To drop your 
 [ref-dimension-public]: /reference/data-modeling/dimensions#public
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-dap-evaluation]: /docs/data-modeling/data-access-policies#policy-evaluation
-[ref-dap-member-level]: /docs/data-modeling/data-access-policies#member-level-access
-[ref-dap-row-level]: /docs/data-modeling/data-access-policies#row-level-access
+[ref-dap-member-level]: /docs/data-modeling/access-control/member-level-security
+[ref-dap-row-level]: /docs/data-modeling/access-control/row-level-security
 [ref-dap-conditions]: /reference/data-modeling/data-access-policies#conditions
 [ref-dap-member-masking]: /reference/data-modeling/data-access-policies#member_masking
 [ref-ap-viewer]: /docs/data-modeling/access-policies-viewer

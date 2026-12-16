@@ -1025,9 +1025,7 @@ view that includes the dimension gets its link dimensions too (see
 
 The value that people get instead of the dimension's value when a
 [data masking][ref-data-masking] access policy masks it. Without `mask`, a
-masked dimension returns `NULL`, unless the `CUBEJS_ACCESS_POLICY_MASK_STRING`,
-`_NUMBER`, `_BOOLEAN` or `_TIME` environment variable [changes the
-default][ref-data-masking] for its type.
+masked dimension returns `NULL`.
 
 The mask is a number, a boolean, a string, or an object with `sql`, a SQL
 expression that can keep part of the value. In YAML, a string mask is read as

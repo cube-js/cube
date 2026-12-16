@@ -166,6 +166,7 @@ cubes:
           includes:
             - status
             - count
+            - id
 
       - group: manager
         conditions:
@@ -188,7 +189,8 @@ cube(`orders`, {
       member_level: {
         includes: [
           `status`,
-          `count`
+          `count`,
+          `id`
         ]
       }
     },
@@ -306,7 +308,7 @@ In the following example, member-level access is configured this way:
 | --- | --- |
 | `manager` | All members except for `count` |
 | `observer` | All members except for `count` and `count_7d` |
-| `guest` | Only the `count_30d` measure |
+| `guest` | Only the `count_30d` measure and the `id` primary key it counts |
 | All other groups | No access to this cube at all |
 
 <CodeGroup>
@@ -331,10 +333,11 @@ cubes:
             - count_7d
       
       - group: guest
-        # Includes only `count_30d`, excludes all other members
+        # Includes only `count_30d` and the primary key it counts
         member_level:
           includes:
             - count_30d
+            - id
 ```
 
 ```javascript title="JavaScript"
@@ -363,10 +366,11 @@ cube(`orders`, {
     },
     {
       group: `guest`,
-      // Includes only `count_30d`, excludes all other members
+      // Includes only `count_30d` and the primary key it counts
       member_level: {
         includes: [
-          `count_30d`
+          `count_30d`,
+          `id`
         ]
       }
     }
@@ -376,9 +380,12 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Note that access policies also respect [member-level security][ref-mls] restrictions
-configured via `public` parameters. See [member-level access][ref-dap-mls] to
-learn more about policy evaluation.
+A `count` measure reads the cube's primary key, so a policy that grants it must
+grant the primary key too, or the measure returns `0`.
+
+On a cube, `public` applies together with access policies: a user can query a
+member directly only when both allow it. A view includes members whatever their
+`public` setting. See [how policies combine][ref-dap-evaluation].
 
 ### `member_masking`
 
@@ -434,6 +441,47 @@ cube(`orders`, {
 
 </CodeGroup>
 
+#### Query filters and conditional masks {#query-filters-and-conditional-masks}
+
+When a [conditional mask][ref-dap-masking-multi] applies and the query's own
+filters already limit rows to the mask's row filter, every returned row would
+show the real value, so Cube unmasks the member. This requires a query filter
+on the same member that is equal to or narrower than the mask's: for example,
+the query filters `country = 'US'` and the mask's filter is `country = 'US'`.
+A conditionally masked measure then shows its real value even when the query
+doesn't group by the filter's member.
+
+Every conditional mask in the query stays when the query reads, directly or
+through another member, a member that reads rows outside the query's filters:
+
+- a measure with a [`time_shift`][ref-time-shift], which shifts the query's
+  time filters;
+- a multi-stage measure or dimension whose [`filter`][ref-measure-filter]
+  has `exclude` or `keep_only`, which drops query filters from its inner stage,
+  whatever members it lists. A `filter` with only `include` adds filters, so the
+  mask can still lift.
+
+So in a prior-period comparison or an all-time total, the conditional mask
+applies as usual, even when the query's filters match the mask's row filter.
+
+A range filter (`gt`, `gte`, `lt`, `lte`) with the same operator and bound as
+the mask's lifts the mask, whatever the type of the filtered member. Any other
+range filter in the same direction lifts the mask only on a dimension with
+`type: number`, when both bounds are plain decimals and the query's bound is
+equal or narrower. An inclusive query bound (`gte`, `lte`) never lifts a mask
+with an exclusive bound (`gt`, `lt`).
+
+<Warning>
+
+Cube compares range bounds as numbers because the dimension has `type: number`;
+it doesn't see the type of the underlying column. If a `number` dimension is
+defined over a text column, the database orders its values as text (`'1000'`
+sorts below `'20'`), and a narrower query filter can unmask rows that the policy
+hides. Give such a dimension `type: string`, or cast the column to a number in
+its `sql`.
+
+</Warning>
+
 ### `row_level`
 
 The optional `row_level` parameter, when present, configures [row-level
@@ -445,7 +493,7 @@ as leaving `row_level` out. `row_level` must set exactly one of `filters` or
 
 In the following example, users in the `manager` group are allowed to access only
 rows whose `state` dimension matches their `state` [user attribute][ref-user-attributes].
-All other users are disallowed from accessing any rows at all.
+Users in other groups can't query `orders` at all: their queries fail.
 
 <CodeGroup>
 
@@ -544,13 +592,12 @@ member, including one that comes from `userAttributes` or `securityContext`,
 must be a [decimal number][ref-rest-number-values]. For example, `"007"` is
 rejected.
 
-Note that access policies also respect [row-level security][ref-rls] restrictions
-configured via the `query_rewrite` configuration option. See [row-level access][ref-dap-rls] to
-learn more about policy evaluation.
+Cube applies these filters together with the filters that
+[`query_rewrite`][ref-query-rewrite] adds. See [how policies combine][ref-dap-evaluation].
 
 ## Using securityContext
 
-The [`userAttributes`][ref-user-attributes] object reads `cubeCloud.userAttributes` in the security context. Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
+The [`userAttributes`][ref-user-attributes] object reads `cubeCloud.userAttributes` in the security context. With the [authentication integration][ref-auth-integration] on, Cube fills it for Cube users. A request to the [Core Data APIs][ref-core-data-apis] signed with your own JWT has it only when the token carries it (see [this recipe][ref-recipe-cubecloud-claims]). When the security context has no `cubeCloud.userAttributes`, reference user attributes through `securityContext` directly in access policies (e.g., in `row_level` filters or `conditions`). For example, use `securityContext.userId` instead of `userAttributes.userId`.
 
 <CodeGroup>
 
@@ -595,17 +642,21 @@ cube(`orders`, {
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-ref-views]: /reference/data-modeling/view
 [ref-dap]: /docs/data-modeling/data-access-policies
-[ref-dap-mls]: /docs/data-modeling/data-access-policies#member-level-access
-[ref-dap-rls]: /docs/data-modeling/data-access-policies#row-level-access
+[ref-dap-mls]: /docs/data-modeling/access-control/member-level-security
+[ref-dap-rls]: /docs/data-modeling/access-control/row-level-security
+[ref-dap-evaluation]: /docs/data-modeling/data-access-policies#policy-evaluation
+[ref-query-rewrite]: /docs/data-modeling/access-control/context#using-query_rewrite
 [ref-dap-custom-mapping]: /docs/data-modeling/data-access-policies#custom-mapping
-[ref-mls]: /docs/data-modeling/access-control/member-level-security
-[ref-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
 [ref-core-data-apis]: /reference/core-data-apis
 [ref-recipe-cubecloud-claims]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-dap-masking]: /docs/data-modeling/data-access-policies#data-masking
 [ref-mask-dim]: /reference/data-modeling/dimensions#mask
+[ref-dap-masking-multi]: /docs/data-modeling/data-access-policies#masking-across-multiple-policies
+[ref-time-shift]: /reference/data-modeling/measures#time_shift
+[ref-measure-filter]: /reference/data-modeling/measures#filter
 [ref-rest-query-filters]: /reference/core-data-apis/rest-api/query-format#filters-format
 [ref-rest-query-ops]: /reference/core-data-apis/rest-api/query-format#filters-operators
 [ref-rest-number-values]: /reference/core-data-apis/rest-api/query-format#number-values

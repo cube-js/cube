@@ -398,8 +398,7 @@ cube(`orders`, {
 
 The value that people get instead of the measure's value when a
 [data masking][ref-data-masking] access policy masks it. Without `mask`, a
-masked measure returns `NULL`, unless an environment variable
-[changes the default][ref-data-masking].
+masked measure returns `NULL`.
 
 The mask is a number, a boolean, a string, or an object with `sql`. The SQL
 replaces the whole measure, aggregation included, so write it as an aggregate
