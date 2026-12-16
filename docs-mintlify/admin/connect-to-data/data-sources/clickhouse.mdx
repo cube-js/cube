@@ -127,9 +127,13 @@ header.
 To set custom headers, return a `headers` object from the
 [`driver_factory`](/reference/configuration/config#driver_factory)
 configuration option. There's no environment variable for them. The driver
-takes the other connection settings from the environment variables. Returning
-`headers` changes how Cube sizes the connection pool: see [Connection
-pooling][ref-connection-pooling].
+takes the other connection settings from the environment variables.
+
+Returning `headers` makes Cube size the connection pool from
+`CUBEJS_DB_MAX_POOL` (default `10`) instead of from the concurrency. That can
+be fewer connections than the query and pre-aggregation queues run at once.
+Return `maxPoolSize` too, or set `CUBEJS_DB_MAX_POOL`, to at least the sum of
+their concurrency. See [Connection pooling][ref-connection-pooling].
 
 <CodeGroup>
 
@@ -177,8 +181,8 @@ refreshes working:
 - [`context_to_app_id`][ref-app-id]: return the tenant. Cube resolves the
   pre-aggregation schema once per app ID.
 - [`scheduled_refresh_contexts`][ref-refresh-ctx]: return every tenant's
-  security context, so that scheduled refreshes keep working. The refresh
-  worker builds pre-aggregations only for the contexts it returns.
+  security context. The refresh worker builds pre-aggregations only for the
+  contexts it returns.
 
 If you set `cube_store_pre_aggregations_schema`, make it a function of the
 security context too. The example reads the tenant from `tenant_id` in the
@@ -253,18 +257,16 @@ sending a token after the token expires.
 
 To tag requests with a stable value per user instead, such as the user's email,
 follow [Send headers per tenant](#send-headers-per-tenant) with the user in
-place of the tenant: return the user from `context_to_orchestrator_id`,
-`context_to_app_id` and `pre_aggregations_schema`, and every user's security
-context from `scheduled_refresh_contexts`. Each user then gets a compiled data
-model and a copy of every pre-aggregation, so memory use and refresh load grow
-with the number of users. See [Run many tenants in
+place of the tenant. Each user then gets a compiled data model and a copy of
+every pre-aggregation, so memory use and refresh load grow with the number of
+users. See [Run many tenants in
 production][ref-multitenancy-scale].
 
 ## Query attribution
 
 You can trace each statement that ClickHouse runs back to the Cube query that
-caused it. To also tag statements with their tenant, see [Send headers per
-tenant](#send-headers-per-tenant).
+caused it. To tag each request with its tenant for a proxy or gateway in
+front of ClickHouse, see [Send headers per tenant](#send-headers-per-tenant).
 
 Cube identifies itself to ClickHouse as the client application
 `CubeDev_Cube/<version>`, such as `CubeDev_Cube/1.7.37`. It's the start of the
@@ -290,9 +292,9 @@ WHERE query_id LIKE '<cube-query-id>%'
 ### Indexes
 
 Add at least one [index][ref-preaggs-indexes] to every
-[pre-aggregation][ref-preaggs] on ClickHouse, including one stored in Cube
-Store. Without one, the query fails with `ClickHouse doesn't support
-pre-aggregations without indexes`.
+[pre-aggregation][ref-preaggs] built from ClickHouse, whether it's stored in
+Cube Store or in ClickHouse. Without one, the query fails with `ClickHouse
+doesn't support pre-aggregations without indexes`.
 
 ### `count_distinct_approx`
 
