@@ -1196,9 +1196,8 @@ module.exports = {
 
 </CodeGroup>
 
-To reject a query, raise an exception. The REST (JSON) API fails the query with
-HTTP status 500, and the response's `error` field contains the exception's
-message:
+To reject a query, raise an exception. In the REST (JSON) API, the response's
+`error` field contains the exception's message:
 
 <CodeGroup>
 
@@ -1230,8 +1229,9 @@ module.exports = {
 In `cube.py`, raise
 [`UserError`](/reference/data-modeling/cube-package#usererror-class) instead of
 `Exception` when the message is written for the person who sent the query, such
-as a step they can take. Apps can recognise it, and Analytics Chat shows its
-message to every user.
+as a step they can take. Apps can recognise a `UserError` by the
+`Python error: UserError: ` prefix of the `error` field, and Analytics Chat
+shows its message to every user.
 
 ### `sql_cache`
 
@@ -2169,6 +2169,8 @@ environment variable. The option takes precedence.
   in [#4118](https://github.com/cube-js/cube/issues/4118).
 - When `check_auth` raises an exception, the response has HTTP status 500 in Cube
   Core and 403 on the Cube cloud platform ([#8136](https://github.com/cube-js/cube/issues/8136)).
+- When `query_rewrite` raises an exception, the REST (JSON) API responds with
+  HTTP status 500, not a 4xx status.
 
 [gh-jsonwebtoken-algs]:
   https://github.com/auth0/node-jsonwebtoken#algorithms-supported
