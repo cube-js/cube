@@ -158,10 +158,10 @@ which reads column types from the warehouse:
 
 - **It connects to your warehouse,** unlike the rest of the pull, so the models
   must be built.
-- **It works on Snowflake, Amazon Redshift, PostgreSQL and ClickHouse.** On other
-  warehouses, the pull skips it.
+- **It works on Snowflake, Amazon Redshift, PostgreSQL, ClickHouse and Trino.**
+  On other warehouses, the pull skips it.
 - **It never fails the pull.** If the catalog can't be generated or read, the
-  pull continues with declared and name-based types.
+  pull continues with the other sources listed above.
 
 A manifest upload runs no dbt, so it can't read the catalog. Declare
 `data_type` in dbt for those pulls.
