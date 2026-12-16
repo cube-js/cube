@@ -129,6 +129,10 @@ To set custom headers, return a `headers` object from the
 configuration option. There's no environment variable for them. The driver
 takes the other connection settings from the environment variables.
 
+Cube builds one driver, with its headers, for each orchestrator ID and reuses
+it. So don't put a token or any other value that expires in the headers: Cube
+keeps sending it after it expires.
+
 Returning `headers` makes Cube size the connection pool from
 `CUBEJS_DB_MAX_POOL` (default `10`) instead of from the concurrency. That can
 be fewer connections than the query and pre-aggregation queues run at once.
@@ -251,13 +255,10 @@ module.exports = {
 
 ### Send headers per user
 
-Don't put a user's token, or any other value that expires, in the headers.
-Cube reuses the driver it built for each orchestrator ID, so it can keep
-sending a token after the token expires.
-
-To tag requests with a stable value per user instead, such as the user's email,
-follow [Send headers per tenant](#send-headers-per-tenant) with the user in
-place of the tenant. Each user then gets a compiled data model and a copy of
+Don't put a user's token in the headers, since it expires (see [Custom
+headers](#custom-headers)). To tag requests per user, such as with the user's
+email, follow [Send headers per tenant](#send-headers-per-tenant) with the user
+in place of the tenant. Each user then gets a compiled data model and a copy of
 every pre-aggregation, so memory use and refresh load grow with the number of
 users. See [Run many tenants in
 production][ref-multitenancy-scale].
@@ -413,10 +414,9 @@ deployment. See
   named data source. Set the variable for each named data source in **Settings
   → Environment variables**. See [Query
   timeout](/docs/data-modeling/configuration#limitations).
-- A pre-aggregation built from ClickHouse and stored in Cube Store also needs
-  at least one [index][ref-preaggs-indexes]. Without one, the query fails with
-  `ClickHouse doesn't support pre-aggregations without indexes`. Add an index
-  to it.
+- Unlike with other data sources, a pre-aggregation built from ClickHouse and
+  stored in Cube Store also needs at least one [index][ref-preaggs-indexes], or
+  the query fails with the error under [Indexes](#indexes).
 
 [clickhouse-docs-users]: https://clickhouse.com/docs/en/operations/access-rights
 [clickhouse-readonly]: https://clickhouse.com/docs/en/operations/settings/permissions-for-queries#readonly
