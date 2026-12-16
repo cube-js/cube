@@ -1,9 +1,8 @@
-use super::common::{Case, CompiledMemberPath, MultiStageProperties};
+use super::common::{Case, CompiledMemberPath, MultiStageProperties, RollingWindow};
 use super::deps::{self, symbol_deps};
 use super::measure_kinds::MeasureKind;
 use super::AggregationType;
 use super::MemberSymbol;
-use crate::cube_bridge::measure_definition::RollingWindow;
 use crate::planner::SqlInterval;
 use crate::planner::{CubeId, SqlCall};
 use cubenativeutils::CubeError;

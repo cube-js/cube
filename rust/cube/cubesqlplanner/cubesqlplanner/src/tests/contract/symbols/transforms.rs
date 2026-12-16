@@ -3,12 +3,12 @@
 //! again to its own result to tell whether it is idempotent.
 
 use super::{case_form, kind, modifier_name, opt_syms, strings, sym, syms, QueryModel};
-use crate::cube_bridge::measure_definition::RollingWindow;
 use crate::planner::symbols::transforms::{
     mark_tz_converted_at_source, measure_over_reference, measures_as_state,
     measures_render_modifier, patch_measure, strip_rolling_window, substitute_by_name,
     unroll_rolling, Specializer,
 };
+use crate::planner::symbols::RollingWindow;
 use crate::planner::symbols::{MeasureRenderModifier, MultiStageProperties};
 use crate::planner::{Case, MemberSymbol};
 use crate::tests::contract::table::check_table;

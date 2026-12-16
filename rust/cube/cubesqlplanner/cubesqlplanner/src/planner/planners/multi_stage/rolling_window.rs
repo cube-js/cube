@@ -2,13 +2,13 @@ use super::leaf::LeafStagePlanner;
 use super::time_series::TimeSeriesStagePlanner;
 use super::{MultiStageQueryPlanner, PlanningScope, StageRef, StageRegistry};
 use crate::cube_bridge::base_query_options::FilterValue;
-use crate::cube_bridge::measure_definition::RollingWindow;
 use crate::logical_plan::*;
 use crate::planner::collectors::member_childs;
 use crate::planner::filter::FilterItem;
 use crate::planner::filter::FilterOperator;
 use crate::planner::state::State;
 use crate::planner::symbols::transforms;
+use crate::planner::symbols::RollingWindow;
 use crate::planner::symbols::TimeDimensionSymbol;
 use crate::planner::GranularityHelper;
 use crate::planner::InputId;
@@ -132,13 +132,7 @@ impl<'a> RollingWindowStagePlanner<'a> {
                 let rolling_window = if let Some(rolling_window) = measure.rolling_window() {
                     rolling_window.clone()
                 } else {
-                    RollingWindow {
-                        trailing: None,
-                        leading: None,
-                        offset: None,
-                        rolling_type: None,
-                        granularity: None,
-                    }
+                    RollingWindow::default()
                 };
 
                 if !measure.is_multi_stage() {

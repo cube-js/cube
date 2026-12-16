@@ -8,7 +8,7 @@ use crate::planner::symbols::measure_kinds::MeasureKind;
 use crate::planner::symbols::measure_symbol::MeasureOrderBy;
 use crate::planner::symbols::{
     Case, CompiledMemberPath, DimensionRemapping, DimensionTimeShift, MeasureSymbol,
-    MeasureTimeShifts, MemberSymbol, MultiStageProperties, RefSymbol, SymbolPath,
+    MeasureTimeShifts, MemberSymbol, MultiStageProperties, RefSymbol, RollingWindow, SymbolPath,
 };
 use crate::planner::SqlInterval;
 use crate::planner::{Compiler, CubeId, MemberId};
@@ -274,7 +274,17 @@ impl SymbolFactory for MeasureSymbolFactory {
         )?;
 
         let measure_type_str = &definition.static_data().measure_type;
-        let rolling_window = definition.static_data().rolling_window.clone();
+        let rolling_window = definition
+            .static_data()
+            .rolling_window
+            .clone()
+            .map(|window| RollingWindow {
+                trailing: window.trailing,
+                leading: window.leading,
+                offset: window.offset,
+                rolling_type: window.rolling_type,
+                granularity: window.granularity,
+            });
         let is_multi_stage = multi_stage.is_some();
 
         let kind = MeasureKind::from_type_str(measure_type_str, sql, pk_sqls)?;
