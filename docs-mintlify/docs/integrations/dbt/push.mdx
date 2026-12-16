@@ -22,7 +22,8 @@ a pull request. Use it to prototype a model quickly in Cube on inline SQL, then
 hand it to dbt, where your analytics engineers materialize, test and own it.
 Cube runs dbt on the model before anything reaches your repository, so a model
 that fails validation never lands. How far validation goes depends on the
-[**Validation level**](#turn-on-push) and your warehouse.
+[**Validation level**](#turn-on-push), your warehouse and, when you [ask the
+agent](#ask-the-agent-to-push), your permissions.
 
 <iframe
   width="100%"
@@ -44,9 +45,9 @@ it](#switch-to-the-dbt-model-after-the-merge).
   which the Admin and Developer roles have. Without it, you see that you can't
   push to dbt here (see
   [Troubleshooting](/docs/integrations/dbt#the-dialog-says-you-cant-pull-from-dbt-or-push-to-dbt-here)).
-- To [ask the agent to push](#ask-the-agent-to-push), permission to
-  [edit the data model](/admin/users-and-permissions/custom-roles), including
-  on dev branches only.
+- To [ask the agent to push](#ask-the-agent-to-push), the **Edit data model**
+  or **Edit data model on dev branches**
+  [permission](/admin/users-and-permissions/custom-roles).
 - A [connected dbt repository](/docs/integrations/dbt#connect-your-dbt-repository)
   whose credential can write to it. Pulls need only read access, so you may have
   to update it:
@@ -148,7 +149,8 @@ the pull request where it can (see [Prerequisites](#prerequisites)); elsewhere,
 open it from the pushed branch in your Git host.
 
 When the push finishes or fails, you get a **dbt push finished** or **dbt push
-failed** notification in your [inbox](/docs/inbox), under **Model syncs**.
+failed** notification in your [inbox](/docs/inbox). To see only these, pick
+**Model syncs** in **Filter by kind**.
 
 </Step>
 
@@ -163,23 +165,28 @@ until you confirm.
 The agent drafts the model from the cube, following the layout and naming of the
 models next to it, then validates it with dbt and fixes what dbt reports. Once
 the model passes, it shows you the files and the result, and asks you to
-confirm. Then it opens a pull request or commits, as set in **How changes
-land**, and replies with the branch and the link to the pull request.
+confirm. Then it pushes a branch or commits, as set in **How changes land**,
+and replies with the branch, and with the pull request where Cube can open one
+(see [Prerequisites](#prerequisites)).
 
 Unlike the push dialog, the agent can also change a model that's already in your
 dbt repository: ask it to "add a `status` column to the `orders` dbt model".
 
-The agent needs push [turned on](#turn-on-push). Without the **Access SQL
-Runner** permission, it validates with `dbt parse`, which doesn't connect to
-your warehouse.
+The agent needs push [turned on](#turn-on-push), and validates at the same
+**Validation level** as the push dialog. Without the **Access SQL Runner**
+permission, it runs **Parse only**, which doesn't connect to your warehouse.
 
 {/* TODO: screenshot — Analytics Chat after "push the orders cube to dbt as orders", with the generated files, the dbt validation result and the agent asking to confirm */}
 
 ## Switch to the dbt model after the merge
 
-After the merge, point your original cube at the generated one: replace its
-`sql:` and dimensions with `extends: dbt_<model>`. Keep its name and measures, so
-the queries, views and dashboards that use it keep working.
+Once dbt has built the model in your warehouse and a dbt pull has brought in
+`dbt_<model>`, point your original cube at it: replace its `sql:` and dimensions
+with `extends: dbt_<model>`. Keep its name and measures, so the queries, views
+and dashboards that use it keep working.
+
+`dbt_` is the pull's default **Name prefix**. The pull brings in the model only
+if its **Model selector** and **Only pull marts** options include it.
 
 ```yaml
 cubes:
@@ -192,9 +199,9 @@ cubes:
         type: sum
 ```
 
-`dbt_` is the pull's default **Name prefix**. The next pull brings in the model
-only if the pull's **Model selector** and **Only pull marts** options include
-it. See [Build on top of the generated
+If the generated cube is
+[private](/docs/integrations/dbt/pull-settings#cube-visibility), your cube
+inherits that, so set `public: true` on it. See [Build on top of the generated
 cubes](/docs/integrations/dbt/generated-cubes#build-on-top-of-the-generated-cubes).
 
 ## What you can push
