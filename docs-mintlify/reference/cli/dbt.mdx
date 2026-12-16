@@ -43,7 +43,7 @@ pass `--branch`. The branch stays until you delete it with
 [`cube data-model delete-branch`](/reference/cli/data-model#data-model-delete-branch).
 With `--wait`, the command reports each stage, prints the generated files, and exits
 non-zero if the sync fails. Without `--wait`, it prints the sync job id, which you pass
-to `status`, `result` and `cancel`.
+to `status`, `result`, `logs` and `cancel`.
 
 To sync the dbt branch under review rather than the one saved on the dbt project connection, pass
 `--ref`:
