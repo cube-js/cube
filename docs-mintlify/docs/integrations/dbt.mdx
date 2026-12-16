@@ -75,7 +75,10 @@ data model compiles instead, in Cube or Cube Core, see
 - The deployment's default data source is **Snowflake**, **Amazon Redshift**,
   **PostgreSQL**, **Google BigQuery**, **Databricks**, **Amazon Athena**,
   **ClickHouse** or **Trino**.
-- With a password or token, dbt connects to **Trino** only over HTTPS.
+- On **Trino**, dbt needs a warehouse connection only for
+  [**Infer column types from dbt catalog**](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog)
+  and for pushes validated with [**Compile** or **Build in a validation schema**](/docs/integrations/dbt/push#turn-on-push).
+  Password and token authentication require HTTPS for these operations.
   [Enable SSL and set the HTTPS port](/admin/connect-to-data/data-sources/trino#ssl),
   then check the [certificate requirements](#limitations).
 - The dbt models are built in your warehouse by your production dbt job.
@@ -127,10 +130,14 @@ expand **dbt project (optional)**.
 Cube generates its own `profiles.yml` for each pull from the data source's
 connection, so the target name doesn't have to exist in your repository.
 
-For [Trino](/admin/connect-to-data/data-sources/trino), set the data source's
-catalog to the one that holds your production models. Use **Catalog** in the
-connection form or `CUBEJS_DB_PRESTO_CATALOG`, which overrides the form.
+For [Trino](/admin/connect-to-data/data-sources/trino), the dbt profile uses
+the data source's catalog. Check that it holds your production models.
+`CUBEJS_DB_PRESTO_CATALOG` overrides **Catalog** in the connection form.
 In **dbt target schema**, enter the schema within that catalog.
+
+Cube also uses this catalog by default for queries and for temporary
+[export tables](/admin/connect-to-data/data-sources/trino#export-bucket).
+[Check existing cubes before changing it](/docs/integrations/dbt/generated-cubes#a-git-pull-uses-the-wrong-trino-catalog).
 
 </Step>
 
@@ -352,18 +359,14 @@ The error names the cause:
 
 ### dbt can't connect to Trino over TLS
 
-A pull from the Git source connects to Trino only when you turn on
-[**Infer column types from dbt catalog**](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog)
-in the pull settings. If the TLS handshake fails, the pull continues without
-the catalog. Cube infers dimension types from declared types, dbt semantic
-models and column names.
-
-A TLS error stops a push at
-[**Compile** or **Build in a validation schema**](/docs/integrations/dbt/push#turn-on-push).
-
 Check that **SSL** is selected and **Port** is the Trino coordinator's HTTPS
 port. Check that the certificate matches **Hostname**. If Cube can connect
 but dbt reports a certificate error, check the [certificate authority](#limitations).
+
+If the TLS handshake fails during
+[catalog generation](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog),
+the pull continues without the catalog. The same error stops a push at
+**Compile** or **Build in a validation schema**.
 
 ### A pull fails
 

@@ -219,8 +219,16 @@ See [Primary keys](/docs/integrations/dbt/pull-settings#primary-key-detection).
 ### A Git pull uses the wrong Trino catalog
 
 Check `CUBEJS_DB_PRESTO_CATALOG` first. If it's unset, check **Catalog** in
-the data source's connection form. Set the catalog to the one that holds your
-production models and pull again.
+the data source's connection form.
+
+Table names without a catalog prefix, such as `sales.orders`, resolve in
+the new catalog. To keep a cube on its original catalog, include the catalog
+in `sql_table`, for example `sql_table: iceberg.sales.orders`. If you use an
+[export bucket](/admin/connect-to-data/data-sources/trino#export-bucket),
+check that the pre-aggregation schema exists in the new catalog.
+
+Then set the catalog to the one that holds your production models and pull
+again.
 
 ### A query can't join two cubes in one direction
 
