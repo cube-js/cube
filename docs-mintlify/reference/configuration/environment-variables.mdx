@@ -3097,6 +3097,18 @@ workers ignore it.
 | --------------- | ------- |
 | A port number   | `3306`  |
 
+### `CUBESTORE_SELECT_PLANS_WITHOUT_IMPORT_LOCATIONS`
+
+Whether query plans that nodes send each other leave out the locations each
+table was imported from. Queries never read them, and with many long import URLs
+they can make up most of a plan for a query over many tables. Nodes of any
+version read plans either way. A value not listed below, including an empty one,
+stops Cube Store at startup.
+
+| Possible values                                        | Default |
+| ------------------------------------------------------ | ------- |
+| `true`, `false` (also `1`/`0`, `yes`/`no`, `on`/`off`) | `true`  |
+
 ### `CUBESTORE_SELECT_WORKER_STACK_SIZE`
 
 The stack size, in bytes, of each thread of a select worker. This stack holds
@@ -3132,15 +3144,14 @@ Cube Store logs a warning when a worker's name isn't in that list.
 Whether nodes send each other query plans in a smaller form, which keeps down
 the memory a node needs to send a query over many tables or partitions to every
 worker. Cube Store versions without this variable can't read plans in that form,
-and queries fail when a node sends one to them. To upgrade a cluster from such a
-version node by node, set `false` on each node as you upgrade it. Once no node
-runs such a version, remove the variable. Before you roll a cluster back to such
-a version node by node, set `false` on every node. Any other value stops Cube
-Store at startup.
+and queries fail when a node sends one to them. Set `true` once every node of
+the cluster runs a version with this variable. Before you roll a cluster back to
+a version without it, set `false` on every node. A value not listed below,
+including an empty one, stops Cube Store at startup.
 
-| Possible values                                    | Default |
-| -------------------------------------------------- | ------- |
-| `true`, `false` (also `1`/`0`, `yes`/`no`, `on`/`off`) | `true`  |
+| Possible values                                        | Default |
+| ------------------------------------------------------ | ------- |
+| `true`, `false` (also `1`/`0`, `yes`/`no`, `on`/`off`) | `false` |
 
 ### `CUBESTORE_STARTUP_WARMUP`
 

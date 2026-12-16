@@ -33,7 +33,7 @@ use std::any::Any;
 use std::fmt::Formatter;
 
 use crate::cluster::{Cluster, PlanningFlags};
-use crate::config::slim_select_plans;
+use crate::config::select_plans_without_import_locations;
 use crate::metastore::multi_index::MultiPartition;
 use crate::metastore::table::{Table, TablePath};
 use crate::metastore::{
@@ -1576,7 +1576,7 @@ fn pick_index(
     }
 
     let schema = Arc::new(schema);
-    let table = if slim_select_plans() {
+    let table = if select_plans_without_import_locations() {
         IdRow::new(table.get_id(), table.get_row().without_import_locations())
     } else {
         table
@@ -2349,7 +2349,7 @@ pub mod tests {
     use itertools::Itertools;
     use pretty_assertions::assert_eq;
 
-    use crate::config::{slim_select_plans, Config};
+    use crate::config::{select_plans_without_import_locations, Config};
     use crate::metastore::multi_index::MultiPartition;
     use crate::metastore::table::{Table, TablePath};
     use crate::metastore::{Chunk, Column, ColumnType, IdRow, Index, Partition, Schema};
@@ -2545,7 +2545,7 @@ pub mod tests {
         assert!(!meta.indices.is_empty());
         for snapshot in &meta.indices {
             let locations = snapshot.table_path.table.get_row().locations();
-            assert_eq!(locations.is_none(), slim_select_plans());
+            assert_eq!(locations.is_none(), select_plans_without_import_locations());
         }
     }
 
