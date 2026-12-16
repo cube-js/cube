@@ -11,7 +11,9 @@ import {
 } from '@cubejs-backend/base-driver';
 import type { QueryDef } from '@cubejs-backend/base-driver';
 
-import { QueryCache, Query, QueryBody, TempTable, QueryWithParams, CacheKey, QueryCacheOptions } from './QueryCache';
+import {
+  QueryCache, Query, QueryBody, TempTable, QueryWithParams, CacheKey, QueryCacheOptions, SourceFallbackQuery,
+} from './QueryCache';
 import {
   PreAggregations,
   PreAggregationDescription,
@@ -223,14 +225,16 @@ export class QueryOrchestrator {
    *
    * @throw Error
    */
-  public async streamQuery(query: QueryBody): Promise<stream.Transform> {
+  public async streamQuery(streamedQuery: QueryBody): Promise<stream.Transform> {
     const {
       preAggregationsTablesToTempTables,
       values,
-    } = await this.preAggregations.loadAllPreAggregationsIfNeeded(query);
+      queryBody: query,
+      sourceFallback,
+    } = await this.loadPreAggregationsOrFallBack(streamedQuery);
     // A streamed query reads no Cube Store pre-aggregation, so without a rollup in the
     // data source it would query the source itself
-    if (this.rollupOnlyMode && preAggregationsTablesToTempTables.length === 0) {
+    if (this.rollupOnlyMode && !sourceFallback && preAggregationsTablesToTempTables.length === 0) {
       throw new Error(
         'No pre-aggregation stored in the data source serves this streamed query, a streamed ' +
         'query can\'t read Cube Store pre-aggregations, and rollup only mode doesn\'t allow ' +
@@ -254,11 +258,10 @@ export class QueryOrchestrator {
    *
    * @throw ContinueWaitError
    */
-  public async fetchQuery(queryBody: QueryBody): Promise<any> {
-    const {
-      preAggregationsTablesToTempTables,
-      values,
-    } = await this.preAggregations.loadAllPreAggregationsIfNeeded(queryBody);
+  public async fetchQuery(requestedQueryBody: QueryBody): Promise<any> {
+    const loaded = await this.loadPreAggregationsOrFallBack(requestedQueryBody);
+    const { preAggregationsTablesToTempTables, values, sourceFallback } = loaded;
+    let { queryBody } = loaded;
 
     // The body as the caller built it, with the WATERMARKS params this run replaces
     const placeholderBody = values && hasWatermarkParams(queryBody.values) ? { ...queryBody } : null;
@@ -278,7 +281,8 @@ export class QueryOrchestrator {
       R.fromPairs(preAggregationsTablesToTempTables),
     );
 
-    if (this.rollupOnlyMode && Object.keys(usedPreAggregations).length === 0) {
+    // The rollup the query would read opts in to the data source outside its build range
+    if (this.rollupOnlyMode && !sourceFallback && Object.keys(usedPreAggregations).length === 0) {
       throw new Error(
         'No pre-aggregation table has been built for this query yet. ' +
         'Please check your refresh worker configuration if it persists.'
@@ -336,6 +340,56 @@ export class QueryOrchestrator {
     };
   }
 
+  /**
+   * Loads the query's pre-aggregations or, when it reads outside the build range of a rollup that
+   * sets `fallback_to_source_outside_build_range`, those of its version without rollups, which
+   * then runs instead.
+   */
+  protected async loadPreAggregationsOrFallBack(queryBody: QueryBody) {
+    const loaded = await this.preAggregations.loadAllPreAggregationsIfNeeded(queryBody);
+    if (loaded.sourceFallback && !queryBody.sourceFallbackQuery && queryBody.sourceFallbackError) {
+      throw new Error(
+        'The query reads outside the build range of a pre-aggregation that falls back to the data ' +
+        `source, and it can't run on the data source: ${queryBody.sourceFallbackError}`
+      );
+    }
+    if (!loaded.sourceFallback || !queryBody.sourceFallbackQuery) {
+      return { ...loaded, queryBody, sourceFallback: false };
+    }
+
+    const sourceQueryBody = QueryOrchestrator.sourceFallbackBody(queryBody, queryBody.sourceFallbackQuery);
+    this.logger('Pre-aggregation falls back to source', {
+      requestId: queryBody.requestId,
+      preAggregationIds: (queryBody.preAggregations || [])
+        .filter(p => p.fallbackToSourceOutsideBuildRange)
+        .map(p => p.preAggregationId),
+    });
+    return {
+      ...await this.preAggregations.loadAllPreAggregationsIfNeeded(sourceQueryBody),
+      queryBody: sourceQueryBody,
+      sourceFallback: true,
+    };
+  }
+
+  /**
+   * The query as it runs on the data source in place of the rollup that it reads outside its build range
+   */
+  protected static sourceFallbackBody(queryBody: QueryBody, fallback: SourceFallbackQuery): QueryBody {
+    const { sql: [query, values], ...sourceFallbackQuery } = fallback;
+    return {
+      ...queryBody,
+      query,
+      values,
+      external: sourceFallbackQuery.external,
+      preAggregations: sourceFallbackQuery.preAggregations,
+      cacheKeyQueries: sourceFallbackQuery.cacheKeyQueries,
+      watermarks: sourceFallbackQuery.watermarks,
+      watermarkScope: sourceFallbackQuery.watermarkScope,
+      lambdaQueries: undefined,
+      sourceFallbackQuery: undefined,
+    };
+  }
+
   public async loadRefreshKeys(query: QueryBody) {
     return this.queryCache.loadRefreshKeysFromQuery(query);
   }
@@ -388,8 +442,15 @@ export class QueryOrchestrator {
     }
   }
 
-  public resultFromCacheIfExists(queryBody: QueryBody) {
-    return this.queryCache.resultFromCacheIfExists(queryBody);
+  public async resultFromCacheIfExists(queryBody: QueryBody) {
+    const result = await this.queryCache.resultFromCacheIfExists(queryBody);
+    if (result || !queryBody.sourceFallbackQuery) {
+      return result;
+    }
+    // The last run may have fallen back to the data source, which caches under the source query
+    return this.queryCache.resultFromCacheIfExists(
+      QueryOrchestrator.sourceFallbackBody(queryBody, queryBody.sourceFallbackQuery)
+    );
   }
 
   public async testConnections(): Promise<void> {

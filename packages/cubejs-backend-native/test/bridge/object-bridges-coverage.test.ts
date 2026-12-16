@@ -44,6 +44,7 @@ const BRIDGES: BridgeSpec[] = [
       'data_source',
       'dimensions',
       'disable_external_pre_aggregations',
+      'disable_rollup_pre_aggregations',
       'export_annotated_sql',
       'filters',
       'join_graph',

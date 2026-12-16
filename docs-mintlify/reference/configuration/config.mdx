@@ -722,7 +722,7 @@ Takes an object, or a function that returns one for a request context.
 | Option | Description | Default |
 | --- | --- | --- |
 | `continueWaitTimeout` | Seconds a request waits for a query's result before the API answers `Continue wait` and the client asks again. From `1` to `90`: `0` counts as `10`. | `10` |
-| `rollupOnlyMode` | If `true`, a query that no pre-aggregation can serve fails instead of querying the data source. Can't be `true` on an API instance with `CUBEJS_PRE_AGGREGATIONS_BUILDER=true`: Cube rejects the combination, and every query fails with an error. | `CUBEJS_ROLLUP_ONLY`, `false` |
+| `rollupOnlyMode` | If `true`, a query that no pre-aggregation can serve fails instead of querying the data source. A query to a rollup with [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range) can still run on the data source; see [rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode). Can't be `true` on an API instance with `CUBEJS_PRE_AGGREGATIONS_BUILDER=true`: Cube rejects the combination, and every query fails with an error. | `CUBEJS_ROLLUP_ONLY`, `false` |
 | `testConnectionTimeout` | Milliseconds Cube waits for a connection test of a data source, as on the [`/readyz`](/reference/core-data-apis/rest-api/reference#readyz) probe. Values below `45000` count as `45000`. Cube passes it only to the drivers it creates from environment variables or from a `driver_factory` result that has only a `type`. | The driver's own timeout, at least `45000` |
 | `queryCacheOptions.refreshKeyRenewalThreshold` | Seconds Cube reuses the result of a [`refresh_key`][ref-schema-cube-ref-refresh-key] query before it runs it again. | With `sql` and `every`: the `every` interval. With `every` only: a tenth of it, at most `300`. Otherwise `10`, or `120` for Athena, BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino |
 | `queryCacheOptions.backgroundRenew` | If `true`, every query uses the `stale-while-revalidate` [cache mode][ref-cache-control]: Cube returns the cached result and refreshes it in the background. | `false` |
@@ -999,7 +999,10 @@ Database Name][link-wiki-tz] format, e.g., `America/Los_Angeles`. The default is
 
 Outside development mode, API instances don't build pre-aggregations by default.
 So a query that a pre-aggregation would serve fails with *No pre-aggregation
-partitions were built yet* when its time zone isn't listed. See
+partitions were built yet* when its time zone isn't listed. A query with a date
+range to a rollup that sets
+[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+runs on the data source instead. See
 [Matching time
 dimensions][ref-matching-preaggs-time-dimensions].
 

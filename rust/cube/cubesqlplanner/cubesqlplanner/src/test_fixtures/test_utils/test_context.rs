@@ -589,6 +589,7 @@ impl TestContext {
                         .disable_external_pre_aggregations
                         .unwrap_or(false),
                 )
+                .disable_rollup_pre_aggregations(yaml_options.disable_rollup_pre_aggregations)
                 .pre_aggregation_id(yaml_options.pre_aggregation_id)
                 .convert_tz_for_raw_time_dimension(yaml_options.convert_tz_for_raw_time_dimension)
                 .member_to_alias(yaml_options.member_to_alias)

@@ -30,6 +30,7 @@ import { disposedProxy, getEnv, memoizeByObject } from '@cubejs-backend/shared';
 import type { SchemaFileRepository, WatermarkScope } from '@cubejs-backend/shared';
 import { NormalizedQuery, MemberExpression } from '@cubejs-backend/api-gateway';
 import { DriverCapabilities } from '@cubejs-backend/base-driver';
+import type { SourceFallbackQuery } from '@cubejs-backend/query-orchestrator';
 import { DbTypeInternalFn, DialectClassFn, LoggerFn } from './types';
 import { getSharedCompilerCaches, SHARED_COMPILER_CACHES_MAX } from './SharedCompilerCaches';
 
@@ -85,6 +86,9 @@ export interface SqlResult {
   external: any;
   sql: any;
   lambdaQueries: any;
+  sourceFallbackQuery?: SourceFallbackQuery;
+  /** Why the query can't run without rollups, when a rollup it reads falls back to the data source */
+  sourceFallbackError?: string;
   timeDimensionAlias?: string;
   timeDimensionField?: string;
   order?: any;
@@ -443,7 +447,23 @@ export class CompilerApi {
     // The query is planned only on a cache miss: planning is most of the cost of a hit otherwise
     const getSqlFn = async () => {
       const sqlGenerator = await this.createSqlGenerator(compilers, query);
-      return this.buildSql(compilers, sqlGenerator, options);
+      const sql = this.buildSql(compilers, sqlGenerator, options);
+      if (!sql.sql || !sql.preAggregations.some((p: { fallbackToSourceOutsideBuildRange?: boolean }) => p.fallbackToSourceOutsideBuildRange)) {
+        return sql;
+      }
+      const sourceQuery: NormalizedQuery & { disableRollupPreAggregations: boolean } = {
+        ...query,
+        disableRollupPreAggregations: true,
+      };
+
+      // A query that fails to plan without rollups still reads them inside their build ranges:
+      // it fails, with the reason, only when it would fall back
+      try {
+        const sourceSqlGenerator = await this.createSqlGenerator(compilers, sourceQuery);
+        return { ...sql, sourceFallbackQuery: this.buildSourceFallbackQuery(compilers, sourceSqlGenerator, options) };
+      } catch (e) {
+        return { ...sql, sourceFallbackError: (e as Error).message };
+      }
     };
 
     if (this.sqlCache) {
@@ -501,6 +521,17 @@ export class CompilerApi {
         memberNames: sqlGenerator.collectAllMemberNames(),
       };
     });
+  }
+
+  protected buildSourceFallbackQuery(compilers: Compilers, sqlGenerator: any, options: GetSqlOptions): SourceFallbackQuery {
+    // The fields the orchestrator swaps in for the rollup query's, built the same way.
+    // `preAggregations` holds the cubes' `original_sql` pre-aggregations, read as by any query without a rollup
+    const { sql, external, preAggregations, cacheKeyQueries, watermarks, watermarkScope } = this.buildSql(
+      compilers,
+      sqlGenerator,
+      { exportAnnotatedSql: options.exportAnnotatedSql }
+    );
+    return { sql, external, preAggregations, cacheKeyQueries, watermarks, watermarkScope };
   }
 
   /**

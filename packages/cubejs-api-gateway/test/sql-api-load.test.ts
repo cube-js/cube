@@ -328,7 +328,7 @@ describe('sqlApiLoad over source database pre-aggregations', () => {
     external: false,
   };
 
-  function compilerApiWithOuterRollup() {
+  function compilerApiWithOuterRollup(outerPreAggregation: Record<string, any> = OUTER_PRE_AGGREGATION) {
     return jest.fn().mockImplementation(async (...args: any[]) => {
       const api = await (compilerApi as any)(...args);
       return {
@@ -336,20 +336,24 @@ describe('sqlApiLoad over source database pre-aggregations', () => {
         async getSql(...sqlArgs: any[]) {
           return {
             ...(await api.getSql(...sqlArgs)),
-            preAggregations: [OUTER_PRE_AGGREGATION],
+            preAggregations: [outerPreAggregation],
           };
         },
       };
     });
   }
 
-  async function sqlApiLoadWithOuterRollup(adapterApi: any, request: Record<string, any>) {
+  async function sqlApiLoadWithOuterRollup(
+    adapterApi: any,
+    request: Record<string, any>,
+    outerPreAggregation: Record<string, any> = OUTER_PRE_AGGREGATION,
+  ) {
     await sqlApiLoad(
       adapterApi,
       ['SELECT * FROM dev_pre_aggregations.orders_main JOIN dev_pre_aggregations.logs_main', []],
       false,
       request,
-      compilerApiWithOuterRollup(),
+      compilerApiWithOuterRollup(outerPreAggregation),
     );
     return adapterApi.executedQueries[0];
   }
@@ -372,6 +376,82 @@ describe('sqlApiLoad over source database pre-aggregations', () => {
 
     expect(executed.external).toBeFalsy();
     expect(executed.preAggregations).toEqual([OUTER_PRE_AGGREGATION]);
+    expect(executed.sourceFallbackError).toBeUndefined();
+  });
+
+  // The orchestrator can't run SQL built over cube queries on the data source: outside the build
+  // range of a rollup that falls back it fails the query with this reason, rather than miss rows
+  test('sqlQuery over a rollup that falls back to the source can\'t run on the source', async () => {
+    const executed = await sqlApiLoadWithOuterRollup(
+      new FreshnessAdapterApiMock(),
+      { preAggregations: [{ ...SUB_QUERY_PRE_AGGREGATION, fallbackToSourceOutsideBuildRange: true }] },
+    );
+
+    expect(executed.sourceFallbackQuery).toBeUndefined();
+    expect(executed.sourceFallbackError).toBe('the SQL API can\'t run pushed-down SQL on the data source');
+  });
+
+  // Scans of a rollup are merged as the schema compiler merges usages: checked against the build
+  // range as one read when every scan may fall back, and read whatever is built otherwise
+  const FALLBACK_ROLLUP = { ...OUTER_PRE_AGGREGATION, fallbackToSourceOutsideBuildRange: true };
+
+  async function mergedRollup(outer: Record<string, any>, ...scans: Record<string, any>[]) {
+    const executed = await sqlApiLoadWithOuterRollup(new FreshnessAdapterApiMock(), { preAggregations: scans }, outer);
+    expect(executed.preAggregations).toHaveLength(1);
+    return executed.preAggregations[0];
+  }
+
+  test('sqlQuery over two dated scans of a rollup that falls back keeps the range both read', async () => {
+    const merged = await mergedRollup(
+      FALLBACK_ROLLUP,
+      { ...FALLBACK_ROLLUP, matchedTimeDimensionDateRange: ['2023-06-01T00:00:00.000', '2023-06-30T23:59:59.999'] },
+    );
+
+    expect(merged).toEqual({
+      ...FALLBACK_ROLLUP,
+      matchedTimeDimensionDateRange: ['2023-06-01T00:00:00.000', '2024-01-31T23:59:59.999'],
+    });
+  });
+
+  test('sqlQuery over a dated and an undated scan of a rollup that falls back may read outside it', async () => {
+    const merged = await mergedRollup(FALLBACK_ROLLUP, { ...FALLBACK_ROLLUP, matchedTimeDimensionDateRange: undefined });
+
+    expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+    expect(merged.dateRangeUnresolved).toBe(true);
+    expect(merged.fallbackToSourceOutsideBuildRange).toBe(true);
+  });
+
+  test('sqlQuery over a scan without a resolved range of a rollup that falls back may read outside it', async () => {
+    const merged = await mergedRollup(
+      FALLBACK_ROLLUP,
+      { ...FALLBACK_ROLLUP, matchedTimeDimensionDateRange: undefined, dateRangeUnresolved: true },
+    );
+
+    expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+    expect(merged.dateRangeUnresolved).toBe(true);
+  });
+
+  test('sqlQuery over two undated scans of a rollup that falls back reads what is built', async () => {
+    const undated = { ...FALLBACK_ROLLUP, matchedTimeDimensionDateRange: undefined };
+    const merged = await mergedRollup(undated, { ...undated, usageMapping: { other: {} } });
+
+    expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+    expect(merged.dateRangeUnresolved).toBeUndefined();
+    expect(merged.fallbackToSourceOutsideBuildRange).toBe(true);
+  });
+
+  // A rollup join or lambda leg reads the rollup without the flag, in either order
+  test('sqlQuery over a scan of a rollup that falls back and one that may not doesn\'t fall back', async () => {
+    for (const [outer, scan] of [[FALLBACK_ROLLUP, OUTER_PRE_AGGREGATION], [OUTER_PRE_AGGREGATION, FALLBACK_ROLLUP]]) {
+      const merged = await mergedRollup(
+        outer,
+        { ...scan, matchedTimeDimensionDateRange: ['2023-06-01T00:00:00.000', '2023-06-30T23:59:59.999'] },
+      );
+
+      expect(merged.fallbackToSourceOutsideBuildRange).toBeUndefined();
+      expect(merged.dateRangeUnresolved).toBeUndefined();
+      expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+    }
   });
 });
 
@@ -507,5 +587,26 @@ describe('preAggregationMatch', () => {
       expect(query.disableExternalPreAggregations).toBe(false);
       expect(options).toEqual({ preAggregationsOnly: true });
     }
+  });
+
+  // The pushed-down SQL can't swap in the query without rollups outside the build range
+  test('a rollup that falls back to the source outside its build range serves no pushed-down SQL', async () => {
+    const getSql = jest.fn(async (query: any) => ({
+      external: true,
+      sql: null,
+      preAggregations: [{
+        tableName: 'foo_rollup',
+        fallbackToSourceOutsideBuildRange: query.measures.includes('Foo.bar'),
+      }],
+      dataSource: 'default',
+      order: [],
+    }));
+
+    const response = await preAggregationMatch(getSql, [
+      { measures: ['Foo.bar'] },
+      { measures: ['Foo.baz'] },
+    ]);
+
+    expect(response).toEqual({ matches: [false, true] });
   });
 });

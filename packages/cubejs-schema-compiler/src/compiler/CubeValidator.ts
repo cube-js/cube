@@ -22,6 +22,7 @@ export const nonStringFields = new Set([
   'primaryKey',
   'scheduledRefresh',
   'unionWithSourceData',
+  'fallbackToSourceOutsideBuildRange',
   'rewriteQueries',
   'shown',
   'public',
@@ -602,6 +603,7 @@ const PreAggregationRefreshKeySchema = condition(
 
 const partitionGranularityDescription = 'Time period each partition of the pre-aggregation covers, by its time dimension';
 const uniqueKeyColumnsDescription = 'Columns that uniquely identify a row of the Cube Store table';
+const fallbackToSourceOutsideBuildRangeDescription = "Whether a query whose date range isn't fully within the pre-aggregation's build range is run against the data source instead, as a whole. Takes effect only with partition_granularity";
 const allowNonStrictDateRangeMatchDescription = "Whether a query whose date range doesn't align with the granularity can use this pre-aggregation; defaults to true unless CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH is false";
 const preAggregationTypeDescription = 'Type of pre-aggregation: rollup (the default), original_sql, rollup_join or rollup_lambda';
 const rollupJoinScheduledRefreshDescription = 'Only false: a rollup_join is ephemeral, so set freshness on the rollups it references';
@@ -788,6 +790,7 @@ const RollUpSchema = condition(
       dimensionReferences: Joi.func().meta({ hidden: true }),
       segmentReferences: Joi.func().meta({ hidden: true }),
       uniqueKeyColumns: Joi.array().items(Joi.string()).description(uniqueKeyColumnsDescription),
+      fallbackToSourceOutsideBuildRange: Joi.boolean().strict().description(fallbackToSourceOutsideBuildRangeDescription),
     }),
     condition(
       (s) => defined(s.timeDimension),
@@ -801,6 +804,7 @@ const RollUpSchema = condition(
         dimensions: Joi.func().description('Dimensions to include in the pre-aggregation'),
         segments: Joi.func().description('Segments to include in the pre-aggregation'),
         uniqueKeyColumns: Joi.array().items(Joi.string()).description(uniqueKeyColumnsDescription),
+        fallbackToSourceOutsideBuildRange: Joi.boolean().strict().description(fallbackToSourceOutsideBuildRangeDescription),
       }),
       // Rollup with multiple time dimensions
       inherit(BasePreAggregation, {
@@ -814,6 +818,7 @@ const RollUpSchema = condition(
         dimensions: Joi.func().description('Dimensions to include in the pre-aggregation'),
         segments: Joi.func().description('Segments to include in the pre-aggregation'),
         uniqueKeyColumns: Joi.array().items(Joi.string()).description(uniqueKeyColumnsDescription),
+        fallbackToSourceOutsideBuildRange: Joi.boolean().strict().description(fallbackToSourceOutsideBuildRangeDescription),
       })
     )
   ),
@@ -824,6 +829,7 @@ const RollUpSchema = condition(
       dimensionReferences: Joi.func().meta({ hidden: true }),
       segmentReferences: Joi.func().meta({ hidden: true }),
       uniqueKeyColumns: Joi.array().items(Joi.string()).description(uniqueKeyColumnsDescription),
+      fallbackToSourceOutsideBuildRange: Joi.boolean().strict().description(fallbackToSourceOutsideBuildRangeDescription),
     }),
     // Rollup without References postfix
     inherit(BasePreAggregation, {
@@ -832,6 +838,7 @@ const RollUpSchema = condition(
       dimensions: Joi.func().description('Dimensions to include in the pre-aggregation'),
       segments: Joi.func().description('Segments to include in the pre-aggregation'),
       uniqueKeyColumns: Joi.array().items(Joi.string()).description(uniqueKeyColumnsDescription),
+      fallbackToSourceOutsideBuildRange: Joi.boolean().strict().description(fallbackToSourceOutsideBuildRangeDescription),
     })
   )
 );
