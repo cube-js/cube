@@ -1888,7 +1888,7 @@ mod tests {
         );
     }
 
-    /// `SerializedPlan` as encoded before its plan bytes were sent as one byte string.
+    /// `SerializedPlan` with the legacy element-by-element encoding of its plan bytes.
     #[derive(Serialize)]
     struct SerializedPlanBefore {
         logical_plan: Arc<Vec<u8>>,

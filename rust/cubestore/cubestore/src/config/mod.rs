@@ -1636,7 +1636,7 @@ fn env_flag(name: &str, default: bool) -> bool {
 }
 
 /// Whether select plans go to workers slim: plan bytes as one byte string, tables without their
-/// import locations. Off restores the encoding nodes before this change can read.
+/// import locations. Off sends the encoding that Cube Store versions without this flag read.
 pub fn slim_select_plans() -> bool {
     static SLIM_SELECT_PLANS: std::sync::LazyLock<bool> =
         std::sync::LazyLock::new(|| env_parse("CUBESTORE_SLIM_SELECT_PLANS", true));
