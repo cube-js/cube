@@ -73,10 +73,9 @@ to.
 
 ### `UserError` class
 
-An exception for a configuration function, such as
-[`query_rewrite`][ref-query-rewrite] or [`check_sql_auth`][ref-check-sql-auth],
-to reject a request with a message written for the person who sent it, such as
-a step they can take themselves:
+An exception for [`query_rewrite`][ref-query-rewrite] to reject a query with a
+message written for the person who sent it, such as a step they can take
+themselves:
 
 ```python title="cube.py"
 from cube import config, UserError
@@ -88,9 +87,12 @@ def query_rewrite(query: dict, ctx: dict) -> dict:
   return query
 ```
 
-In Cube Cloud, chat shows a `UserError`'s message as is to everyone, while the
-message of any other exception that a configuration function raises is shown
-only to users who can view the data model.
+The query fails with an error that contains
+`Python error: UserError: <message>`, followed by the Python traceback, so your
+app can find the message and show it. In [Analytics Chat][ref-analytics-chat], everyone sees a
+`UserError`'s message. The message of any other exception that `query_rewrite`
+raises is shown only to users whose role can [edit the data
+model][ref-roles-and-permissions].
 
 ### `TemplateContext` class
 
@@ -266,7 +268,8 @@ def table_name(name: str) -> SafeString:
 [ref-config]: /reference/configuration/config
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-query-rewrite]: /reference/configuration/config#query_rewrite
-[ref-check-sql-auth]: /reference/configuration/config#check_sql_auth
+[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
+[ref-roles-and-permissions]: /admin/users-and-permissions/roles-and-permissions
 [self-safe-string]: #safestring-class
 [ref-repository-factory]: /reference/configuration/config#repository_factory
 [ref-recipe-folder-per-tenant]: /recipes/configuration/custom-data-model-per-tenant#load-data-models-from-a-folder-per-tenant
