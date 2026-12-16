@@ -1,5 +1,5 @@
 use super::measure_symbol_factory::compile_dimension_remap;
-use super::SymbolFactory;
+use super::{CaseFactory, SymbolFactory};
 use crate::cube_bridge::case_variant::CaseVariant;
 use crate::cube_bridge::dimension_definition::DimensionDefinition;
 use crate::cube_bridge::evaluator::CubeEvaluator;
@@ -9,8 +9,8 @@ use crate::planner::symbols::dimension_kinds::{
     CaseDimension, DimensionKind, GeoDimension, RegularDimension, SharedDimension, SwitchDimension,
 };
 use crate::planner::symbols::{
-    CalendarDimensionTimeShift, Case, CompiledMemberPath, DimensionSymbol, DimensionType,
-    MemberSymbol, MultiStageProperties, RefSymbol, SymbolPath,
+    CalendarDimensionTimeShift, CompiledMemberPath, DimensionSymbol, DimensionType, MemberSymbol,
+    MultiStageProperties, RefSymbol, SymbolPath,
 };
 use crate::planner::GranularityHelper;
 use crate::planner::SqlInterval;
@@ -140,7 +140,7 @@ impl SymbolFactory for DimensionSymbolFactory {
                     path.full_name()
                 )));
             }
-            Some(Case::try_new(path.cube_id(), native_case, compiler)?)
+            Some(CaseFactory::new(path.cube_id(), native_case).build(compiler)?)
         } else {
             None
         };

@@ -1,4 +1,4 @@
-use super::SymbolFactory;
+use super::{CaseFactory, SymbolFactory};
 use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::measure_definition::MeasureDefinition;
 use crate::cube_bridge::member_sql::MemberSql;
@@ -7,8 +7,8 @@ use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::symbols::measure_kinds::MeasureKind;
 use crate::planner::symbols::measure_symbol::MeasureOrderBy;
 use crate::planner::symbols::{
-    Case, CompiledMemberPath, DimensionRemapping, DimensionTimeShift, MeasureSymbol,
-    MeasureTimeShifts, MemberSymbol, MultiStageProperties, RefSymbol, RollingWindow, SymbolPath,
+    CompiledMemberPath, DimensionRemapping, DimensionTimeShift, MeasureSymbol, MeasureTimeShifts,
+    MemberSymbol, MultiStageProperties, RefSymbol, RollingWindow, SymbolPath,
 };
 use crate::planner::SqlInterval;
 use crate::planner::{Compiler, CubeId, MemberId};
@@ -261,7 +261,7 @@ impl SymbolFactory for MeasureSymbolFactory {
         };
 
         let case = if let Some(native_case) = definition.case()? {
-            Some(Case::try_new(path.cube_id(), native_case, compiler)?)
+            Some(CaseFactory::new(path.cube_id(), native_case).build(compiler)?)
         } else {
             None
         };
