@@ -9,7 +9,7 @@ use crate::cube_bridge::query_context::{QueryContextData, QueryContextTimeDimens
 use crate::cube_bridge::security_context::SecurityContext;
 use crate::cube_bridge::sql_templates_render::SqlTemplatesRender;
 use crate::cube_bridge::sql_utils::SqlUtils;
-use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::naming;
 use crate::test_fixtures::cube_bridge::{
     mock_compiled, MockDriverTools, MockJoinGraph, MockMemberSql, MockSqlUtils,
 };
@@ -112,7 +112,7 @@ impl BaseTools for MockBaseTools {
         name: String,
     ) -> Result<String, CubeError> {
         let key = format!("{}.{}", cube_name, name);
-        Ok(PlanSqlTemplates::alias_name(&key))
+        Ok(naming::alias_name(&key))
     }
 
     fn join_tree_for_hints(

@@ -5,7 +5,6 @@ use crate::physical_plan::join::JoinType;
 use crate::planner::params_allocator::protect_identifier;
 use crate::planner::sql_templates::structs::TemplateCalcGroup;
 use crate::utils::sql_expression_scanner::is_top_level_compound;
-use convert_case::{Boundary, Case, Casing};
 use cubenativeutils::CubeError;
 use minijinja::context;
 use std::rc::Rc;
@@ -16,34 +15,6 @@ pub struct PlanSqlTemplates {
     driver_tools: Rc<dyn DriverTools>,
     external: bool,
 }
-pub const UNDERSCORE_UPPER_BOUND: Boundary = Boundary {
-    name: "UnderscoreUpper",
-    condition: |s, _| {
-        s.first() == Some(&"_")
-            && s.get(1)
-                .map(|c| c.to_uppercase() != c.to_lowercase() && *c == c.to_uppercase())
-                == Some(true)
-    },
-    arg: None,
-    start: 0,
-    len: 0,
-};
-
-fn grapheme_is_uppercase(c: &&str) -> bool {
-    c.to_uppercase() != c.to_lowercase() && *c == c.to_uppercase()
-}
-
-pub const UPPER_UPPER_BOUND: Boundary = Boundary {
-    name: "UpperUpper",
-    condition: |s, _| {
-        s.first().map(grapheme_is_uppercase) == Some(true)
-            && s.get(1).map(grapheme_is_uppercase) == Some(true)
-    },
-    arg: None,
-    start: 1,
-    len: 0,
-};
-
 impl PlanSqlTemplates {
     pub fn new(
         render: Rc<dyn SqlTemplatesRender>,
@@ -156,48 +127,8 @@ impl PlanSqlTemplates {
         self.driver_tools.count_distinct_approx(sql)
     }
 
-    pub fn alias_name(name: &str) -> String {
-        let res = name
-            .with_boundaries(&[
-                UNDERSCORE_UPPER_BOUND,
-                UPPER_UPPER_BOUND,
-                Boundary::LOWER_UPPER,
-                Boundary::DIGIT_UPPER,
-                Boundary::ACRONYM,
-            ])
-            .to_case(Case::Snake)
-            .replace(".", "__");
-        res
-    }
-
     pub fn driver_tools(&self) -> &Rc<dyn DriverTools> {
         &self.driver_tools
-    }
-
-    pub fn member_alias_name(cube_name: &str, name: &str, suffix: &Option<String>) -> String {
-        let suffix = if let Some(suffix) = suffix {
-            format!("_{}", suffix)
-        } else {
-            format!("")
-        };
-
-        // For strange reasons, the javascript snake caser used in cube
-        // changes first UPPERCASE letter to "_lowercase", prepending "_"
-        // This is weird, but to be compatible we have to add it too.
-        let mut member_alias = Self::alias_name(name);
-
-        if let Some(fl) = name.chars().next() {
-            if fl.is_uppercase() {
-                member_alias = format!("_{}", member_alias);
-            }
-        }
-
-        format!(
-            "{}__{}{}",
-            Self::alias_name(cube_name),
-            member_alias,
-            suffix
-        )
     }
 
     pub fn quote_string(&self, string: &str) -> Result<String, CubeError> {

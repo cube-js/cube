@@ -11,6 +11,7 @@ use crate::physical_plan::sql_nodes::SqlNodesFactory;
 use crate::physical_plan::{SqlEvaluatorVisitor, VisitorContext};
 use crate::planner::filter::base_segment::BaseSegment;
 use crate::planner::filter::Filter;
+use crate::planner::naming;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::state::State;
 use crate::planner::top_level_planner::TopLevelPlanner;
@@ -884,10 +885,8 @@ impl TestContext {
                             .alias
                             .clone()
                             .unwrap_or_else(|| item.table.name.clone());
-                        let table_name = PlanSqlTemplates::alias_name(&format!(
-                            "{}.{}",
-                            item.table.cube_name, name
-                        ));
+                        let table_name =
+                            naming::alias_name(&format!("{}.{}", item.table.cube_name, name));
                         Self::create_pg_pre_agg_table(client, &table_name, &inlined_sql).await;
                     }
                 }
@@ -903,7 +902,7 @@ impl TestContext {
                         let inlined_sql = self.build_pre_agg_table_sql(&yaml);
                         let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
                         let table_name =
-                            PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                            naming::alias_name(&format!("{}.{}", table.cube_name, name));
                         Self::create_pg_pre_agg_table(client, &table_name, &inlined_sql).await;
                     }
                 }
@@ -951,7 +950,7 @@ impl TestContext {
                     for table in &tables {
                         let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
                         let table_name =
-                            PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                            naming::alias_name(&format!("{}.{}", table.cube_name, name));
                         Self::create_pg_pre_agg_table(client, &table_name, &inlined_sql).await;
                     }
                 }
@@ -1035,8 +1034,7 @@ impl TestContext {
         for usage in usages {
             for table in Self::collect_pre_agg_source_tables(usage.pre_aggregation.source()) {
                 let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
-                let table_name =
-                    PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                let table_name = naming::alias_name(&format!("{}.{}", table.cube_name, name));
                 let bare_reference = regex::Regex::new(&format!(
                     r#"(FROM|JOIN)\s+"?{}"?([\s,)]|$)"#,
                     regex::escape(&table_name)
@@ -1446,8 +1444,7 @@ impl TestContext {
             let tables = Self::collect_pre_agg_source_tables(pre_agg.source());
             for table in &tables {
                 let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
-                let table_name =
-                    PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                let table_name = naming::alias_name(&format!("{}.{}", table.cube_name, name));
                 if !seen.insert(table_name.clone()) {
                     continue;
                 }
@@ -1571,7 +1568,7 @@ impl TestContext {
             } else {
                 format!("{}.{}", cube_name, member_ref)
             };
-            let alias = PlanSqlTemplates::alias_name(&full);
+            let alias = naming::alias_name(&full);
             columns
                 .iter()
                 .find(|(n, _)| *n == alias)
