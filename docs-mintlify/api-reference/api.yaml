@@ -191,7 +191,7 @@ paths:
         - in: query
           name: eventName
           required: false
-          description: Only events with this name.
+          description: Only events with this name, as the Audit log page shows it (for example `Logged in`).
           schema:
             type: string
         - in: query
