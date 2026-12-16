@@ -391,11 +391,11 @@ cost or other details. `readAutomationRun` can't read them either, just as Cube 
 [run details private][ref-inspect-a-run].
 
 A run uses its owner's access, unless someone started it with **Run now** or the Platform
-API: then it uses theirs ([access to automations][ref-automation-access]). On a run that
-used someone else's access, even a run of your own automation, `readAutomationRun` with
-`view: "result"` returns the answer only if you have **Access chat history** on the
-deployment. **View all automations** and **Manage all automations**, which show that answer
-in Cube, don't count here.
+API: then it uses theirs ([access to automations][ref-automation-access]).
+`readAutomationRun` with `view: "result"` returns the answer of a run that used someone
+else's access only if you have **Access chat history** on the deployment. That includes a
+run of your own automation that someone else started. **View all automations** and **Manage
+all automations** don't count here, even where they show the answer in Cube.
 
 ## Data model editing
 
