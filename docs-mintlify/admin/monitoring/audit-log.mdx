@@ -170,7 +170,7 @@ endpoint. Filter them with `eventName`, `userEmail`, or `search`.
 Set `eventName` to a name from [Event types](#event-types), URL-encoded. The
 name must match the one the audit log shows exactly. For example, this request
 exports the `Logged in` events of the first two weeks of December. SAML sign-ins
-are a separate event, `Logged in via SAML`, so it leaves them out:
+are a separate event, `Logged in via SAML`, so this request doesn't export them:
 
 ```bash
 curl "https://your-tenant.cubecloud.dev/api/v1/audit-logs/export?start=2026-12-01&end=2026-12-14&eventName=Logged%20in" \
@@ -178,8 +178,10 @@ curl "https://your-tenant.cubecloud.dev/api/v1/audit-logs/export?start=2026-12-0
   -o sign-ins.csv
 ```
 
-Replace `<api-key>` with an admin's [API key][ref-api-keys] and
-`your-tenant.cubecloud.dev` with your account's host.
+Replace `<api-key>` with an admin's [API key][ref-api-keys] that works with
+**All deployments**, and `your-tenant.cubecloud.dev` with your account's host.
+A key limited to specific deployments gets `403 Forbidden`. For a SIEM tool,
+[limit the key][ref-api-keys-endpoint-scope] to this endpoint only.
 
 ## Event types
 
@@ -235,6 +237,7 @@ belongs to.
 [ref-api-export]: /api-reference/audit-log/export-the-audit-log
 [ref-support]: /admin/account-billing/support
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-api-keys-endpoint-scope]: /admin/account-billing/api-keys#endpoint-scope
 [ref-tiers]: /admin/account-billing/pricing#audit-log-tiers
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-platform-api]: /api-reference/introduction#platform-api
