@@ -188,15 +188,15 @@ tenant's data model, and marks the hidden ones with a lock icon. Here's what
 `Alice` sees:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/member-access-alice-light.png" alt="Playground with the tenant_id Alice security context: cube_b and count_b are marked with a lock" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/member-access-alice-dark.png" alt="Playground with the tenant_id Alice security context: cube_b and count_b are marked with a lock" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/eb93aeb3-e5e1-4dd4-9b94-7bc5ceceda8e/-/format/auto/-/quality/smart/member-access-alice-light.png" alt="Playground with the tenant_id Alice security context: cube_b and count_b are marked with a lock" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/987f3042-c308-47ee-a413-524e5d04f91f/-/format/auto/-/quality/smart/member-access-alice-dark.png" alt="Playground with the tenant_id Alice security context: cube_b and count_b are marked with a lock" />
 </Frame>
 
 And here's what `Bob` sees:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/member-access-bob-light.png" alt="Playground with the tenant_id Bob security context: cube_a and count_a are marked with a lock" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/member-access-bob-dark.png" alt="Playground with the tenant_id Bob security context: cube_a and count_a are marked with a lock" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e960f0a3-8927-4e2b-ad31-c2c6eef4e881/-/format/auto/-/quality/smart/member-access-bob-light.png" alt="Playground with the tenant_id Bob security context: cube_a and count_a are marked with a lock" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/380a2078-522b-4ef4-9c07-3c4d3140513c/-/format/auto/-/quality/smart/member-access-bob-dark.png" alt="Playground with the tenant_id Bob security context: cube_a and count_a are marked with a lock" />
 </Frame>
 
 ### Point tenants to their own tables
@@ -245,15 +245,15 @@ cube(`cube_x`, {
 Here's the generated SQL for `Alice`:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/sql-table-alice-light.png" alt="Generated SQL tab in Playground for Alice, reading from Alice.table_x" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/sql-table-alice-dark.png" alt="Generated SQL tab in Playground for Alice, reading from Alice.table_x" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/52493880-cae7-4484-9ba6-ad626c39786b/-/format/auto/-/quality/smart/sql-table-alice-light.png" alt="Generated SQL tab in Playground for Alice, reading from Alice.table_x" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4f2a8a62-3583-4cef-852f-43c936524621/-/format/auto/-/quality/smart/sql-table-alice-dark.png" alt="Generated SQL tab in Playground for Alice, reading from Alice.table_x" />
 </Frame>
 
 And here's the generated SQL for `Bob`:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/sql-table-bob-light.png" alt="Generated SQL tab in Playground for Bob, reading from Bob.table_x" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/sql-table-bob-dark.png" alt="Generated SQL tab in Playground for Bob, reading from Bob.table_x" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/10acd6bb-0ecd-4ef3-9d49-5ee26ea24afd/-/format/auto/-/quality/smart/sql-table-bob-light.png" alt="Generated SQL tab in Playground for Bob, reading from Bob.table_x" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6ff74067-065a-45cd-a390-de7d08231d1f/-/format/auto/-/quality/smart/sql-table-bob-dark.png" alt="Generated SQL tab in Playground for Bob, reading from Bob.table_x" />
 </Frame>
 
 ### Add members for some tenants
@@ -329,15 +329,15 @@ cube(`cube_x`, {
 Here's the data model and the generated SQL for `Alice`:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/dynamic-model-alice-light.png" alt="Playground for Alice with the count and count_a measures of cube_x and their generated SQL" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/dynamic-model-alice-dark.png" alt="Playground for Alice with the count and count_a measures of cube_x and their generated SQL" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9bf585cb-f979-4cf8-a236-d7315e323b8b/-/format/auto/-/quality/smart/dynamic-model-alice-light.png" alt="Playground for Alice with the count and count_a measures of cube_x and their generated SQL" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2ceb7bfe-7f93-49a8-86a4-72c27a29d1b3/-/format/auto/-/quality/smart/dynamic-model-alice-dark.png" alt="Playground for Alice with the count and count_a measures of cube_x and their generated SQL" />
 </Frame>
 
 And here's the data model and the generated SQL for `Bob`:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/dynamic-model-bob-light.png" alt="Playground for Bob with the count and count_b measures of cube_x and their generated SQL" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/configuration/custom-data-model-per-tenant/dynamic-model-bob-dark.png" alt="Playground for Bob with the count and count_b measures of cube_x and their generated SQL" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a68e15ff-9677-4cad-826b-6fdcc67715da/-/format/auto/-/quality/smart/dynamic-model-bob-light.png" alt="Playground for Bob with the count and count_b measures of cube_x and their generated SQL" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c0697181-4cb3-442e-bbc1-9908b6840b96/-/format/auto/-/quality/smart/dynamic-model-bob-dark.png" alt="Playground for Bob with the count and count_b measures of cube_x and their generated SQL" />
 </Frame>
 
 ### Load data models from a folder per tenant
