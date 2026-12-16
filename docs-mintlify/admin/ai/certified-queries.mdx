@@ -128,7 +128,11 @@ answer.
 To keep a query the agent ran, click **Certify** on its result card in chat.
 When [agent configuration](/admin/ai#agent-configuration) is on, anyone who
 can edit the data model sees **Certify**, and Cube saves the query as a file on
-a development branch. Agents outside that branch use the query once you
+a development branch. The file has no `space` property, so it
+[belongs to the `auto` space](#attaching-a-certified-query-to-a-space). For an
+agent other than Auto to use the query, add `space` with that agent's space
+before you save the file.
+Agents outside that branch use the query once you
 [check it](#checking-a-change-before-you-merge) and merge the branch. When
 agent configuration is off, only admins see **Certify**, and only on agents
 other than Auto. There, **Certify** adds the query to the agent's space in
@@ -142,7 +146,8 @@ for which branch the file goes to.
 
 Admins can add certified queries to a space in the UI, without changing the
 data model repository. Agents use them only in a space that isn't linked to an
-entry in the agent configuration, such as one created by hand. A linked space
+entry in the agent configuration, such as a space created by hand and never
+linked. A linked space
 reads its certified queries from the data model alone, so queries added to it
 in the UI, such as before it was linked, are **Not used**. To see whether a space is linked, open
 it in **Admin → Spaces**: for a linked space, **Space config** names its entry.

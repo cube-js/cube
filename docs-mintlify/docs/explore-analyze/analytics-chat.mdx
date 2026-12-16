@@ -109,7 +109,11 @@ Who can certify depends on the deployment's
   **Certify** saves the query to a file under `agents/certified_queries/` on a
   development branch: the one you're on in
   [development mode](/docs/data-modeling/dev-mode), or a new one named after
-  the file, such as `certify-quarterly-revenue`. The confirmation names the
+  the file, such as `certify-quarterly-revenue`. You can edit the file's name
+  and content before you save it. The file has no `space` property, so it
+  [belongs to the `auto` space](/admin/ai/certified-queries#attaching-a-certified-query-to-a-space),
+  which only Auto uses in a multi-agent setup. For another agent to use the
+  query, add `space` with that agent's space. The confirmation names the
   branch, and **Open in IDE** opens the file there. Agents outside that branch
   use the query once you merge the branch.
 - When it's off, admins can, on agents other than Auto. **Certify** adds the
