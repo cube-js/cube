@@ -278,7 +278,7 @@ adds later, or check the actions you need:
 | AI          | View all automations                | See every automation in the deployment and the list of its runs. To open another owner's runs, download their files or see their change requests, use **Manage all automations**. |
 | AI          | Manage all automations              | See every automation in the deployment, and run, pause, resume, delete and take over any of them and manage its webhook. Only the owner can edit an automation. Runs started by a schedule, an event in Cube or a webhook use the owner's data access. A run started with **Run now** or the Platform API uses the access of the person who started it. |
 | Monitoring  | Access query history                | View the deployment's query history, performance and traces.                                                                                                             |
-| Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. |
+| Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. Also shows what the agent answered in a run of your own [automation][ref-automation-runs] that someone else started with **Run now** or the Platform API. In Cube, **View all automations** and **Manage all automations** show that answer too. On the [MCP server][ref-mcp-server-automation-runs], `readAutomationRun` returns the answer of a run that used someone else's access only with **Access chat history**. **View all automations** and **Manage all automations** don't count there. |
 | Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat and published dashboards; PNG or PDF files of dashboards, their charts and workbook reports; and the files that [automation runs][ref-automation-runs] produce. Another owner's run files also need **Manage all automations**. See [Data download controls][ref-data-download-controls]. |
 | Pre-aggregations | View pre-aggregations          | Open the [Pre-Aggregations][ref-pre-aggregations-page] page to view partitions, build history and build errors, without starting or cancelling builds.                    |
 | Pre-aggregations | Build pre-aggregations         | Open the Pre-Aggregations page, start builds (**Build all**, **Build N selected**) and cancel queued or running builds, and build with `buildPreAggregation` on the [MCP server][ref-mcp-server-pre-aggregations]. **Edit deployment** and **Manage deployments (account-wide)** also allow this. |
@@ -304,6 +304,7 @@ these actions (see [Base role](#base-role)).
 [ref-automation-runs]: /docs/explore-analyze/automations/monitor-runs#inspect-a-run
 [ref-report-deliveries-manage]: /docs/explore-analyze/report-deliveries#manage-deliveries
 [ref-pre-aggregations-page]: /admin/monitoring/pre-aggregations
+[ref-mcp-server-automation-runs]: /docs/integrations/mcp-server/tools#automation-runs
 [ref-mcp-server-pre-aggregations]: /docs/integrations/mcp-server/tools#pre-aggregations
 [ref-mcp-server]: /docs/integrations/mcp-server
 [ref-mcp-connectors]: /admin/ai/mcp-connectors
