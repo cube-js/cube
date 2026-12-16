@@ -78,10 +78,12 @@ values under **Admin → Users**. With the [authentication
 integration][ref-auth-integration] on, Cube fills `cubeCloud.userAttributes` for
 them. In Cube Core, put `cubeCloud.userAttributes` in the security context, as a
 claim of the JWT or in the `securityContext` that `check_sql_auth` returns.
-Otherwise, the queries of the users the policy applies to
-[fail][ref-dap-limitations]. If you sign your own JWTs for Cube, see [Groups and
-user attributes in Core Data API requests][ref-recipe-cubecloud-claims]. To filter
-by another claim of the token, read it from `securityContext`: write
+When the security context has no `cubeCloud.userAttributes`, the queries of the
+users the policy applies to [fail][ref-dap-limitations]. If you sign your own
+JWTs for Cube, see [Groups and user attributes in Core Data API
+requests][ref-recipe-cubecloud-claims].
+
+To filter by another claim of the token, read it from `securityContext`: write
 `{ securityContext.user_id }` for a `user_id` claim. See [Security
 context][ref-sec-ctx] for how to pass claims in a JWT.
 

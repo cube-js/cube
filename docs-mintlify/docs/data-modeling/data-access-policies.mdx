@@ -546,9 +546,7 @@ The second policy masks every member except `status`, so the measures the
 first policy grants, such as `count`, are conditionally masked too. Like a
 measure listed in both lists of one policy, they show real values only when the
 query groups by `status` or filters to completed orders. The second policy
-gives full access to `status`, so it shows real values on every row. Grouping a
-measure by a row filter member that is masked itself fails on some databases
-(see [Limitations](#limitations)).
+gives full access to `status`, so it shows real values on every row.
 
 When the first policy grants only some members, through `member_level` or
 `member_masking`, list each of them in the second policy's `member_masking`
