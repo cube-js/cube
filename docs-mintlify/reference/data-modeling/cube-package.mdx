@@ -95,6 +95,9 @@ Show your user the text between `Python error: UserError: ` and the first
 raises is shown only to users whose role can [edit the data
 model][ref-roles-and-permissions].
 
+Apps recognise it by its class name, so raise `UserError` itself: defining a
+subclass of it raises a `TypeError`.
+
 ### `TemplateContext` class
 
 Registers the variables, functions and filters that the Jinja templates of a

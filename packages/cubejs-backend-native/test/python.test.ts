@@ -303,4 +303,16 @@ async def check_auth(req, authorization):
 
     await expect(config.checkAuth({}, 'token')).rejects.toThrow(`Python error: UserError: ${message}`);
   });
+
+  test('a subclass is refused, as its class name would hide it from apps', async () => {
+    await expect(native.pythonLoadConfig(
+      `
+from cube import UserError
+
+class RegionMissing(UserError):
+    pass
+`,
+      { fileName: path.join(process.cwd(), 'test', 'user_error_subclass.py') }
+    )).rejects.toThrow('Python error: TypeError: UserError cannot be subclassed');
+  });
 });
