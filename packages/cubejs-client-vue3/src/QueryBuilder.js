@@ -9,7 +9,7 @@ import {
   movePivotItem,
   areQueriesEqual,
 } from '@cubejs-client/core';
-import { h } from 'vue';
+import { h, toRaw } from 'vue';
 import { clone, equals } from 'ramda';
 
 import QueryRenderer from './QueryRenderer';
@@ -50,10 +50,21 @@ const validateFilters = (filters) => filters.reduce((acc, raw) => {
   return acc;
 }, []);
 
+const toMemberName = (member) => (typeof member === 'string' ? member : member?.name);
+
 const getDimensionOrMeasure = (meta, m) => {
-  const memberName = m.member || m.dimension;
+  const memberName = toMemberName(m.member) || m.dimension;
   return memberName && meta.resolveMember(memberName, ['dimensions', 'measures']);
 };
+
+// A filter in the query's shape, from an item of `filters` or a query filter.
+const toQueryFilter = (filter) => ({
+  member: toMemberName(filter.member) || filter.dimension,
+  operator: filter.operator,
+  values: filter.values,
+  and: filter.and?.map(toQueryFilter),
+  or: filter.or?.map(toQueryFilter),
+});
 
 const resolveMembers = (meta, arr) => arr && arr.map((e, index) => ({
   ...e,
@@ -499,31 +510,63 @@ export default {
         this[element].push(mem);
       }
     },
-    removeMember(element, member) {
-      const name = element.charAt(0).toUpperCase() + element.slice(1);
-      let mem;
+    // Finds `member` in the query: an item of the matching list, or a name.
+    // Heuristics rebuild the lists on every query change, so an item from an
+    // earlier render is matched by its contents when it's no longer there.
+    findMemberIndex(element, member) {
+      const list = this[element];
+      const raw = toRaw(member);
+      const index = list.findIndex((x) => toRaw(x) === raw);
 
-      if (element === 'timeDimensions') {
-        mem = this[`available${name}`].find((x) => x.name === member);
-      } else if (element === 'filters') {
-        mem = member;
-      } else {
-        mem = this[`available${name}`].find((m) => m.name === member);
+      if (index !== -1 || !member) {
+        return index;
       }
 
-      if (mem) {
-        const index = this[element].findIndex((x) => x.name === mem);
+      if (element === 'filters') {
+        if (typeof member === 'string') {
+          return list.findIndex((x) => toQueryFilter(x).member === member);
+        }
+
+        const filter = toQueryFilter(member);
+        return list.findIndex((x) => equals(toQueryFilter(x), filter));
+      }
+
+      if (element === 'timeDimensions') {
+        const dimension = typeof member === 'string' ? member : toMemberName(member.dimension);
+        if (dimension === undefined) {
+          return -1;
+        }
+
+        const sameDimension = (x) => x.dimension?.name === dimension;
+        // The same dimension can repeat with another granularity or date range.
+        const exact = list.findIndex((x) => sameDimension(x) &&
+          x.granularity === member.granularity &&
+          equals(x.dateRange, member.dateRange));
+        return exact !== -1 ? exact : list.findIndex(sameDimension);
+      }
+
+      const name = toMemberName(member);
+      return name === undefined ? -1 : list.findIndex((x) => x.name === name);
+    },
+    removeMember(element, member) {
+      const index = this.findMemberIndex(element, member);
+
+      if (index !== -1) {
         this[element].splice(index, 1);
       }
     },
     updateMember(element, old, member) {
       const name = element.charAt(0).toUpperCase() + element.slice(1);
+      const index = this.findMemberIndex(element, old);
+
+      if (index === -1) {
+        return;
+      }
+
       let mem;
-      let index;
 
       if (element === 'timeDimensions') {
-        index = this[element].findIndex((x) => x.dimension.name === old.dimension);
-        mem = this[`available${name}`].find((m) => m.name === member.dimension);
+        mem = this[`available${name}`].find((m) => m.name === toMemberName(member.dimension));
         if (mem) {
           const dimension = {
             ...this.meta.resolveMember(mem.name, 'dimensions'),
@@ -539,7 +582,6 @@ export default {
           };
         }
       } else if (element === 'filters') {
-        index = this[element].findIndex((x) => x.dimension === old);
         mem = {
           ...member,
           and: resolveMembers(this.meta, member.and),
@@ -547,8 +589,7 @@ export default {
           member: getDimensionOrMeasure(this.meta, member),
         };
       } else {
-        index = this[element].findIndex((x) => x.name === old);
-        mem = this[`available${name}`].find((m) => m.name === member);
+        mem = this[`available${name}`].find((m) => m.name === toMemberName(member));
       }
 
       if (mem) {

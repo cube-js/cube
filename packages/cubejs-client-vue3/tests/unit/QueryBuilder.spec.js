@@ -1,5 +1,5 @@
-import { shallowMount, flushPromises } from '@vue/test-utils';
-// import { h } from 'vue';
+import { mount, shallowMount, flushPromises } from '@vue/test-utils';
+import { h } from 'vue';
 
 import fetchMock, { meta, load } from './__mocks__/responses';
 import QueryBuilder from '../../src/QueryBuilder';
@@ -1138,6 +1138,325 @@ describe('QueryBuilder.vue', () => {
         expect(copyQueryFromProps).toHaveBeenCalledTimes(2);
         copyQueryFromProps.mockRestore();
       });
+    });
+  });
+
+  describe('removes and updates the member passed', () => {
+    const mountBuilder = async (query, options = {}) => {
+      const cube = createCubeApi();
+      jest
+        .spyOn(cube, 'request')
+        .mockImplementation(fetchMock(load))
+        .mockImplementationOnce(fetchMock(meta));
+
+      const wrapper = (options.mount || shallowMount)(QueryBuilder, {
+        props: { cubeApi: cube, query },
+        ...options.mountOptions,
+      });
+
+      await flushPromises();
+
+      return wrapper;
+    };
+
+    const names = (members) => members.map((m) => m.name);
+    const timeDimensionNames = (members) => members.map((m) => m.dimension.name);
+    const granularities = (members) => members.map((m) => [m.dimension.name, m.granularity]);
+    const filterValues = (filters) => filters.map((f) => [f.member && f.member.name, f.values]);
+
+    const statusFilter = { member: 'Orders.status', operator: 'equals', values: ['completed'] };
+    const cityFilter = { member: 'Users.city', operator: 'equals', values: ['Paris'] };
+    const genderFilter = { member: 'Users.gender', operator: 'equals', values: ['female'] };
+
+    it('removes the measure or dimension passed', async () => {
+      const wrapper = await mountBuilder({
+        measures: ['Orders.count', 'Orders.number', 'Users.count'],
+        dimensions: ['Orders.status', 'Users.city', 'Users.gender'],
+      });
+
+      wrapper.vm.removeMember('measures', 'Orders.count');
+      expect(names(wrapper.vm.measures)).toEqual(['Orders.number', 'Users.count']);
+      wrapper.vm.removeMember('measures', 'Users.count');
+      expect(names(wrapper.vm.measures)).toEqual(['Orders.number']);
+
+      wrapper.vm.removeMember('dimensions', 'Users.city');
+      expect(names(wrapper.vm.dimensions)).toEqual(['Orders.status', 'Users.gender']);
+      wrapper.vm.removeMember('dimensions', wrapper.vm.dimensions[0]);
+      expect(names(wrapper.vm.dimensions)).toEqual(['Users.gender']);
+    });
+
+    it('removes the time dimension passed', async () => {
+      const wrapper = await mountBuilder({
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'month' },
+          { dimension: 'Users.createdAt', granularity: 'day' },
+        ],
+      });
+
+      wrapper.vm.addMember('timeDimensions', { dimension: 'Orders.completedAt', granularity: 'week' });
+      expect(timeDimensionNames(wrapper.vm.timeDimensions)).toEqual([
+        'Orders.createdAt',
+        'Users.createdAt',
+        'Orders.completedAt',
+      ]);
+
+      wrapper.vm.removeMember('timeDimensions', 'Orders.createdAt');
+      expect(timeDimensionNames(wrapper.vm.timeDimensions)).toEqual(['Users.createdAt', 'Orders.completedAt']);
+      wrapper.vm.removeMember('timeDimensions', { dimension: 'Orders.completedAt' });
+      expect(timeDimensionNames(wrapper.vm.timeDimensions)).toEqual(['Users.createdAt']);
+    });
+
+    it('removes the filter passed', async () => {
+      const wrapper = await mountBuilder({
+        measures: ['Orders.count'],
+        filters: [statusFilter, cityFilter, { or: [genderFilter] }],
+      });
+
+      wrapper.vm.addMember('filters', { member: 'Orders.number', operator: 'gt', values: ['1'] });
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Orders.status', ['completed']],
+        ['Users.city', ['Paris']],
+        [undefined, undefined],
+        ['Orders.number', ['1']],
+      ]);
+
+      wrapper.vm.removeMember('filters', wrapper.vm.filters[0]);
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Users.city', ['Paris']],
+        [undefined, undefined],
+        ['Orders.number', ['1']],
+      ]);
+
+      wrapper.vm.removeMember('filters', wrapper.vm.filters[1]);
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Users.city', ['Paris']],
+        ['Orders.number', ['1']],
+      ]);
+
+      wrapper.vm.removeMember('filters', 'Users.city');
+      expect(filterValues(wrapper.vm.filters)).toEqual([['Orders.number', ['1']]]);
+    });
+
+    it('updates the member passed in place', async () => {
+      const wrapper = await mountBuilder({
+        measures: ['Orders.count', 'Orders.number', 'Users.count'],
+        dimensions: ['Orders.status', 'Users.city', 'Users.gender'],
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'month' },
+          { dimension: 'Users.createdAt', granularity: 'day' },
+        ],
+      });
+
+      wrapper.vm.updateMember('measures', 'Orders.number', 'LineItems.count');
+      expect(names(wrapper.vm.measures)).toEqual(['Orders.count', 'LineItems.count', 'Users.count']);
+
+      wrapper.vm.updateMember('dimensions', 'Orders.status', 'Users.company');
+      expect(names(wrapper.vm.dimensions)).toEqual(['Users.company', 'Users.city', 'Users.gender']);
+
+      wrapper.vm.updateMember(
+        'timeDimensions',
+        { dimension: 'Orders.createdAt' },
+        { dimension: 'Orders.completedAt', granularity: 'week' }
+      );
+      expect(granularities(wrapper.vm.timeDimensions)).toEqual([
+        ['Orders.completedAt', 'week'],
+        ['Users.createdAt', 'day'],
+      ]);
+    });
+
+    it('updates the filter passed in place', async () => {
+      const wrapper = await mountBuilder({
+        measures: ['Orders.count'],
+        filters: [statusFilter, cityFilter, genderFilter],
+      });
+
+      wrapper.vm.updateMember('filters', wrapper.vm.filters[0], { ...statusFilter, values: ['shipped'] });
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Orders.status', ['shipped']],
+        ['Users.city', ['Paris']],
+        ['Users.gender', ['female']],
+      ]);
+
+      wrapper.vm.updateMember('filters', 'Users.city', { ...cityFilter, values: ['Berlin'] });
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Orders.status', ['shipped']],
+        ['Users.city', ['Berlin']],
+        ['Users.gender', ['female']],
+      ]);
+    });
+
+    it('changes nothing for a member that is not in the query', async () => {
+      const wrapper = await mountBuilder({
+        measures: ['Orders.count', 'Orders.number'],
+        dimensions: ['Orders.status', 'Users.city'],
+        timeDimensions: [{ dimension: 'Orders.createdAt', granularity: 'month' }],
+        filters: [statusFilter, cityFilter],
+      });
+
+      wrapper.vm.removeMember('measures', 'Users.count');
+      wrapper.vm.updateMember('measures', 'Users.count', 'LineItems.count');
+      wrapper.vm.removeMember('dimensions', 'Users.company');
+      wrapper.vm.updateMember('dimensions', 'Users.company', 'Users.gender');
+      wrapper.vm.removeMember('timeDimensions', 'Users.createdAt');
+      wrapper.vm.updateMember(
+        'timeDimensions',
+        { dimension: 'Users.createdAt' },
+        { dimension: 'Orders.completedAt', granularity: 'week' }
+      );
+      wrapper.vm.removeMember('filters', 'Users.gender');
+      wrapper.vm.removeMember('filters', { ...statusFilter, values: ['shipped'] });
+      wrapper.vm.updateMember('filters', 'Users.gender', genderFilter);
+
+      expect(names(wrapper.vm.measures)).toEqual(['Orders.count', 'Orders.number']);
+      expect(names(wrapper.vm.dimensions)).toEqual(['Orders.status', 'Users.city']);
+      expect(timeDimensionNames(wrapper.vm.timeDimensions)).toEqual(['Orders.createdAt']);
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Orders.status', ['completed']],
+        ['Users.city', ['Paris']],
+      ]);
+    });
+
+    it('finds an item from an earlier render, and a filter in the query shape', async () => {
+      const wrapper = await mountBuilder({
+        measures: ['Orders.count'],
+        filters: [statusFilter, cityFilter, genderFilter],
+      });
+      const staleCityFilter = wrapper.vm.filters[1];
+
+      wrapper.vm.copyQueryFromProps(wrapper.vm.validatedQuery);
+      expect(wrapper.vm.filters[1]).not.toBe(staleCityFilter);
+
+      wrapper.vm.removeMember('filters', staleCityFilter);
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Orders.status', ['completed']],
+        ['Users.gender', ['female']],
+      ]);
+
+      wrapper.vm.updateMember('filters', genderFilter, { ...genderFilter, values: ['male'] });
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Orders.status', ['completed']],
+        ['Users.gender', ['male']],
+      ]);
+    });
+
+    it('updates a time dimension with an item as the new value', async () => {
+      const wrapper = await mountBuilder({
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'month' },
+          { dimension: 'Users.createdAt', granularity: 'day' },
+        ],
+      });
+      const [first] = wrapper.vm.timeDimensions;
+
+      wrapper.vm.updateMember('timeDimensions', first, { ...first, granularity: 'week' });
+      expect(granularities(wrapper.vm.timeDimensions)).toEqual([
+        ['Orders.createdAt', 'week'],
+        ['Users.createdAt', 'day'],
+      ]);
+    });
+
+    it('removes the time dimension item passed when a dimension repeats', async () => {
+      const wrapper = await mountBuilder({
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'month' },
+          { dimension: 'Orders.createdAt', granularity: 'day' },
+        ],
+      });
+
+      wrapper.vm.removeMember('timeDimensions', wrapper.vm.timeDimensions[1]);
+      expect(granularities(wrapper.vm.timeDimensions)).toEqual([['Orders.createdAt', 'month']]);
+    });
+
+    it('matches a repeated time dimension by granularity when the item is not in the list', async () => {
+      const query = {
+        timeDimensions: [
+          { dimension: 'Orders.createdAt', granularity: 'month' },
+          { dimension: 'Orders.createdAt', granularity: 'day' },
+          { dimension: 'Orders.createdAt', granularity: 'week' },
+        ],
+      };
+      const wrapper = await mountBuilder(query);
+      const staleDay = wrapper.vm.timeDimensions[1];
+
+      wrapper.vm.copyQueryFromProps(query);
+      expect(wrapper.vm.timeDimensions[1]).not.toBe(staleDay);
+
+      wrapper.vm.removeMember('timeDimensions', staleDay);
+      expect(granularities(wrapper.vm.timeDimensions)).toEqual([
+        ['Orders.createdAt', 'month'],
+        ['Orders.createdAt', 'week'],
+      ]);
+
+      wrapper.vm.removeMember('timeDimensions', { dimension: 'Orders.createdAt', granularity: 'week' });
+      expect(granularities(wrapper.vm.timeDimensions)).toEqual([['Orders.createdAt', 'month']]);
+    });
+
+    it('updates with an item as the new value', async () => {
+      const wrapper = await mountBuilder({
+        measures: ['Orders.count', 'Orders.number'],
+        filters: [statusFilter, cityFilter],
+      });
+
+      const lineItemsCount = wrapper.vm.availableMeasures.find((m) => m.name === 'LineItems.count');
+      wrapper.vm.updateMember('measures', wrapper.vm.measures[0], lineItemsCount);
+      expect(names(wrapper.vm.measures)).toEqual(['LineItems.count', 'Orders.number']);
+
+      const [status] = wrapper.vm.filters;
+      wrapper.vm.updateMember('filters', status, { ...status, values: ['shipped'] });
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Orders.status', ['shipped']],
+        ['Users.city', ['Paris']],
+      ]);
+    });
+
+    it('does not match a member without a name to one that did not resolve', async () => {
+      const wrapper = await mountBuilder({
+        measures: ['Orders.count', 'Orders.missing'],
+        timeDimensions: [{ dimension: 'Orders.missingAt', granularity: 'month' }],
+      });
+      expect(wrapper.vm.measures[1].name).toBeUndefined();
+
+      wrapper.vm.removeMember('measures', {});
+      wrapper.vm.removeMember('timeDimensions', {});
+      expect(wrapper.vm.measures.length).toBe(2);
+      expect(wrapper.vm.timeDimensions.length).toBe(1);
+    });
+
+    it('removes and updates the members the builder slot passes', async () => {
+      let builder;
+      const wrapper = await mountBuilder(
+        {
+          measures: ['Orders.count', 'Orders.number', 'Users.count'],
+          filters: [statusFilter, cityFilter, genderFilter],
+        },
+        {
+          mount,
+          mountOptions: {
+            slots: {
+              builder: (props) => {
+                builder = props;
+                return h('div');
+              },
+            },
+          },
+        }
+      );
+
+      builder.removeMeasures(builder.measures[0].name);
+      builder.removeFilters(builder.filters[1]);
+      await flushPromises();
+      expect(names(wrapper.vm.measures)).toEqual(['Orders.number', 'Users.count']);
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Orders.status', ['completed']],
+        ['Users.gender', ['female']],
+      ]);
+
+      builder.updateFilters(builder.filters[0], { ...statusFilter, values: ['shipped'] });
+      await flushPromises();
+      expect(filterValues(wrapper.vm.filters)).toEqual([
+        ['Orders.status', ['shipped']],
+        ['Users.gender', ['female']],
+      ]);
     });
   });
 });
