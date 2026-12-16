@@ -264,3 +264,17 @@ template.add_variable('not_a_sequence', UserDict(a=1))
 `)).rejects.toThrow('Python error: TypeError: Unable to represent PySequence type as CLR from Python');
   });
 });
+
+suite('Python UserError', () => {
+  // Apps tell a message meant for the user by this class name, so it must stay `UserError`
+  test('a UserError keeps its class name and message', async () => {
+    await expect(nativeInstance.loadPythonContext(
+      path.join(process.cwd(), 'test', 'globals.py'),
+      `
+from cube import UserError
+
+raise UserError('Open Account, then Connected Accounts, and authorize the warehouse')
+`
+    )).rejects.toThrow('Python error: UserError: Open Account, then Connected Accounts, and authorize the warehouse');
+  });
+});

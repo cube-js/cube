@@ -71,6 +71,27 @@ folder per tenant][ref-recipe-folder-per-tenant] for a complete setup, and
 [Limitations](#limitations) for what dropping the folder from file names leads
 to.
 
+### `UserError` class
+
+An exception for a configuration function, such as
+[`query_rewrite`][ref-query-rewrite] or [`check_sql_auth`][ref-check-sql-auth],
+to reject a request with a message written for the person who sent it, such as
+a step they can take themselves:
+
+```python title="cube.py"
+from cube import config, UserError
+
+@config('query_rewrite')
+def query_rewrite(query: dict, ctx: dict) -> dict:
+  if 'region' not in ctx['securityContext']:
+    raise UserError('Your account has no region. Ask your workspace owner to assign one.')
+  return query
+```
+
+In Cube Cloud, chat shows a `UserError`'s message as is to everyone, while the
+message of any other exception that a configuration function raises is shown
+only to users who can view the data model.
+
 ### `TemplateContext` class
 
 Registers the variables, functions and filters that the Jinja templates of a
@@ -244,6 +265,8 @@ def table_name(name: str) -> SafeString:
 [link-jinja-filters]: https://jinja.palletsprojects.com/en/3.1.x/templates/#filters
 [ref-config]: /reference/configuration/config
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
+[ref-query-rewrite]: /reference/configuration/config#query_rewrite
+[ref-check-sql-auth]: /reference/configuration/config#check_sql_auth
 [self-safe-string]: #safestring-class
 [ref-repository-factory]: /reference/configuration/config#repository_factory
 [ref-recipe-folder-per-tenant]: /recipes/configuration/custom-data-model-per-tenant#load-data-models-from-a-folder-per-tenant
