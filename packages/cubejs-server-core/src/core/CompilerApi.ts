@@ -524,19 +524,14 @@ export class CompilerApi {
   }
 
   protected buildSourceFallbackQuery(compilers: Compilers, sqlGenerator: any, options: GetSqlOptions): SourceFallbackQuery {
-    return compilers.compiler.withQuery(sqlGenerator, () => {
-      const sql = sqlGenerator.buildSqlAndParams(options.exportAnnotatedSql);
-      const watermarks = sqlGenerator.watermarkQueries(sql[1]);
-      return {
-        sql,
-        external: sqlGenerator.externalPreAggregationQuery(),
-        // The cubes' `original_sql` pre-aggregations, read as by any query without a rollup
-        preAggregations: sqlGenerator.preAggregations.preAggregationsDescription(),
-        cacheKeyQueries: sqlGenerator.cacheKeyQueries(),
-        watermarks,
-        watermarkScope: watermarks && sqlGenerator.watermarkScope(),
-      };
-    });
+    // The fields the orchestrator swaps in for the rollup query's, built the same way.
+    // `preAggregations` holds the cubes' `original_sql` pre-aggregations, read as by any query without a rollup
+    const { sql, external, preAggregations, cacheKeyQueries, watermarks, watermarkScope } = this.buildSql(
+      compilers,
+      sqlGenerator,
+      { exportAnnotatedSql: options.exportAnnotatedSql }
+    );
+    return { sql, external, preAggregations, cacheKeyQueries, watermarks, watermarkScope };
   }
 
   /**
