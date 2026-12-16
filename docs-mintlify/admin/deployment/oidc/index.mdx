@@ -19,9 +19,8 @@ instead of access keys. You store no keys or service account files in Cube,
 and you have none to rotate. You can use it to authenticate to:
 
 - **Data sources:** Athena, Redshift, BigQuery and Snowflake.
-- **Export buckets:** Cube's download of pre-aggregation data from S3, GCS or
-  Azure Blob Storage. Whether the data source needs its own credentials to
-  write there depends on the data source (see
+- **Export buckets:** S3, GCS or Azure Blob Storage buckets that Cube reads
+  pre-aggregation data from (see
   [Default identity for a deployment](#default-identity-for-a-deployment)).
 - **Cube Store CSPS:** an S3 bucket, GCS bucket or Blob Storage container that
   you own, where Cube Store keeps pre-aggregations.
@@ -32,13 +31,18 @@ and you have none to rotate. You can use it to authenticate to:
   code, such as `driverFactory` or a dynamic data model, and any service that
   accepts OIDC tokens.
 
+## Prerequisites
+
+- An admin role in your Cube account.
+
 ## How it works
 
 Your Cube account has its own OIDC issuer. Its URL, usually
-`https://<tenant-name>.cubecloud.dev`, is the **Issuer URL** in **Admin →
-OIDC**. You register that issuer with your cloud account once, and tell it which tokens to accept. A deployment then gets
-a token from Cube and exchanges it with the cloud's security token service
-(STS) for temporary credentials:
+`https://<tenant-name>.cubecloud.dev`, where `<tenant-name>` is your
+account's subdomain, is the **Issuer URL** in **Admin → OIDC**. You register that
+issuer with your cloud account once, and tell it which tokens to accept. A
+deployment then gets a token from Cube and exchanges it with the cloud's
+security token service (STS) for temporary credentials:
 
 ```mermaid
 sequenceDiagram
@@ -92,8 +96,6 @@ return `404` while OIDC token issuance is off:
 | `/.well-known/jwks.json`            | The public keys that verify token signatures.                           |
 
 ## Enabling OIDC for your account {#enabling-oidc-for-your-tenant}
-
-You need to be an admin.
 
 <Steps>
   <Step title="Turn on the issuer">
@@ -157,10 +159,7 @@ You need to be an admin.
     </Tabs>
   </Step>
   <Step title="Set up trust on the cloud side">
-    Follow the guide for your cloud. On AWS, you register Cube as an OIDC
-    provider and give each IAM role a trust policy. On GCP, you create a
-    Workload Identity Pool and grant access by claim. On Azure, you add a
-    federated credential with an exact subject to an app registration.
+    Register your issuer and grant access in the guide for your cloud:
 
     <CardGroup cols={3}>
       <Card title="Amazon Web Services" img="https://static.cube.dev/icons/aws.svg" href="/admin/deployment/oidc/aws">
@@ -178,20 +177,39 @@ You need to be an admin.
     data source page.
   </Step>
   <Step title="Set the deployment identity">
-    Tell each deployment which identity to use on your cloud, under
-    **Settings → Environment variables**. The Athena, Redshift and BigQuery
+    Tell each deployment which identity to use on your cloud, in its
+    [environment variables][ref-env-vars]. The Athena, Redshift and BigQuery
     data source forms set these for you:
 
-    | Cloud | Environment variables                                              |
-    | ----- | ------------------------------------------------------------------ |
-    | AWS   | `AWS_ROLE_ARN`                                                     |
-    | GCP   | `GCP_POOL_AUDIENCE`, and `GCP_SERVICE_ACCOUNT_EMAIL` to impersonate a service account. Leave `GCP_SERVICE_ACCOUNT_EMAIL` out for [direct federation][ref-gcp-direct], which a GCS export bucket doesn't support. |
-    | Azure | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`                               |
+    | Cloud | Environment variables                                       |
+    | ----- | ----------------------------------------------------------- |
+    | AWS   | `AWS_ROLE_ARN`                                              |
+    | GCP   | `GCP_POOL_AUDIENCE`, and `GCP_SERVICE_ACCOUNT_EMAIL` to impersonate a service account |
+    | Azure | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`                        |
+
+    On GCP, leave out `GCP_SERVICE_ACCOUNT_EMAIL` for
+    [direct federation][ref-gcp-direct].
+
+    In the console, set the variables under **Settings → Environment
+    variables**:
 
     <Frame>
       <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
       <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
     </Frame>
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        cube variables set <deployment-id> AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/<role-name>
+        ```
+
+        See [`variables set`][ref-cli-variables-set].
+      </Tab>
+      <Tab title="API">
+        Use [Set environment variables][ref-api-set-env-vars].
+      </Tab>
+    </Tabs>
 
     This becomes the deployment's
     [default identity](#default-identity-for-a-deployment). Cube Store CSPS
@@ -216,7 +234,7 @@ The token config dialog has these fields:
 
 | Field                    | What it sets                                                                                       |
 | ------------------------ | -------------------------------------------------------------------------------------------------- |
-| **Token subject**        | **Deployment (workload)** for a token per deployment, or **Signed-in user** for a [token per user](#per-user-tokens). You can't change it later. |
+| **Token subject**        | **Deployment (workload)** for a token per deployment, or **Signed-in user** for a [token per user](#per-user-tokens). A **Signed-in user** config always has the `Custom` audience type. You can't change it later. |
 | **Audience type**        | `AWS`, `GCP`, `Azure` or `Custom`. You can't change it later. `AWS` sets the audience to `sts.amazonaws.com`, and `Azure` to `api://AzureADTokenExchange`. |
 | **Name**                 | Identifies the config. For a [per-user](#per-user-tokens) config, it's the key of the token in the security context. It's set to `aws`, `gcp` or `azure` for those types. For `Custom`, enter one in lowercase letters, digits and hyphens. |
 | **WIF provider audience** | `GCP` only: your Workload Identity Federation provider, such as `//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`. |
@@ -229,18 +247,33 @@ The token config dialog has these fields:
 
 AWS trust policies, Azure federated credentials, GCP bindings to a
 `subject/<sub>` member and Snowflake users decide which tokens to accept by
-their `sub` claim. Snowflake maps it to a user's `LOGIN_NAME`. The
-subject claim format sets that claim. For a deployment token config, the dialog
-fills in `cube:deployment:{deployment_id}`, which identifies the deployment
-only. To admit only part of a deployment, such as Cube Store,
-choose one of the **Common templates** that add more:
+their `sub` claim. The subject claim format sets that claim. Snowflake maps it
+to a user's `LOGIN_NAME`.
 
-- `cube:deployment:{deployment_id}` (default for deployments)
+When you keep the default template, `cube:deployment:{deployment_id}`, in the
+dialog, or create a config without `subFormat`, the config stores no format, and each caller uses its own default. Here's the `sub`
+each caller gets, and how to
+[check what your config stores](#agent-sub-stored-format):
+
+| Caller      | `sub` with no stored format                        |
+| ----------- | -------------------------------------------------- |
+| Deployments | `cube:deployment:<deployment-id>`                  |
+| The agent   | `cube:component:ai_engineer:deployment_id:global`  |
+
+To admit only part of a deployment, such as Cube Store, choose one of the
+**Common templates** that add more:
+
+- `cube:deployment:{deployment_id}` (default)
 - `cube:deployment:{deployment_id}:component:{component}`
 - `cube:deployment:{deployment_id}:component:{component}:region:{region}`
 
+Once the config stores a template, the agent uses it too. This includes
+`cube:deployment:{deployment_id}` when you set it through the CLI or API. With
+`cube:deployment:{deployment_id}:component:{component}`, the agent's `sub` is
+`cube:deployment:global:component:ai_engineer`.
+
 **Live preview** shows the `sub` that the **API**, **CSPS** and **AI Engineer**
-(the agent) callers get with your template.
+(the agent) callers get once you save the template.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/oidc/token-config-dialog-light.png" alt="Create OIDC token config dialog with the Subject claim format field, the Common templates and the Live preview" />
@@ -256,48 +289,9 @@ may contain only letters, digits, `:`, `_` and `-`.
 | `{component}`     | `cube_api` for the Cube API, the refresh worker and other deployment workloads; `cube_store` for Cube Store; `ai_engineer` for the agent, including its [Bring Your Own Model][ref-byom] calls. |
 | `{region}`        | The deployment's [region][ref-region]. For the agent, the region it runs in.        |
 
-If you keep the default template, the config stores no format, and each
-caller uses its own default. Deployments get `cube:deployment:{deployment_id}`.
-The agent gets `cube:component:{component}:deployment_id:{deployment_id}`, so
-its `sub` is `cube:component:ai_engineer:deployment_id:global`. A config created
-through the CLI or API without a format works the same way. Any other template
-applies to the agent too: with
-`cube:deployment:{deployment_id}:component:{component}`, its `sub` is
-`cube:deployment:global:component:ai_engineer`.
-
-A config stores `cube:deployment:{deployment_id}` as its `subFormat` if it was
-set through the CLI or API, or if the config was last saved in the token config
-dialog by an earlier version of the console. The agent's `sub` is then
-`cube:deployment:global`. To find out whether yours does, read your `AWS`
-config's `subFormat`. It's `null` when the config stores none.
-
-<Tabs>
-  <Tab title="CLI">
-    ```bash
-    cube oidc list
-    cube oidc get CONFIG_ID
-    ```
-
-    See [`oidc get`][ref-cli-oidc-get].
-  </Tab>
-  <Tab title="API">
-    Read your `AWS` config's `subFormat` in the response of
-    [List OIDC token configs][ref-api-list-configs].
-  </Tab>
-</Tabs>
-
-Clearing the stored format, by saving the dialog with the default template or
-by setting `subFormat` to `null`, switches the agent to
-`cube:component:ai_engineer:deployment_id:global`. Before you clear it, add that
-`sub` to the trust policy of your [Bedrock role][ref-oidc-aws-bedrock], or use
-the policy in the AWS guide, which already matches it. If the stored format is
-`cube:deployment:{deployment_id}`, deployments keep the same `sub`. Clearing any
-other format changes every deployment's `sub` too, as the warning below
-describes. Turning the config's **Enabled** switch off and on doesn't clear a
-stored format.
-
 To change the format from the command line or the API, set `subFormat`. To go
-back to the default, set it to `null`:
+back to the default, set it to `null`, or save the dialog with the default
+template:
 
 <Tabs>
   <Tab title="CLI">
@@ -315,12 +309,13 @@ back to the default, set it to `null`:
 
 <Warning>
 
+Changing the format changes the `sub` of every token, the agent's included.
 Trust policies, federated credentials and GCP bindings to a `subject/<sub>`
-member that match the old `sub` stop accepting tokens when you change the
-format. Before you change it, accept the new `sub` too: add it to each trust
-policy, and add a federated credential or GCP binding for it. Then change the
-format, and keep the old `sub` for an hour: tokens issued before the change
-stay in use until they expire.
+member that match the old `sub` stop accepting tokens. Before you change it,
+accept the new `sub` too: add it to each trust policy, your
+[Bedrock role's][ref-oidc-aws-bedrock] included, and add a federated credential
+or GCP binding for it. Then change the format, and keep the old `sub` for an
+hour: tokens issued before the change stay in use until they expire.
 
 A Snowflake user has only one `LOGIN_NAME`. So for a Snowflake config, create
 a new user for each deployment that uses it, like the one in
@@ -376,7 +371,7 @@ cloud:
   which uses a [custom token config](#custom-token-configs).
 - **Export buckets.** Cube reads the pre-aggregation data with this identity.
   The exceptions are Athena with `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`, which
-  reads with the assumed role, and Snowflake on GCS (see below). The table
+  reads with the assumed role, and Snowflake on GCS (see [Limitations](#limitations)). The table
   below shows what each data source needs to write it.
 - **Your code.** An AWS, GCP or Azure SDK client that you create with no
   credentials, in `driverFactory`, `checkAuth` or a dynamic data model, uses
@@ -385,7 +380,7 @@ cloud:
 | Data source | What it needs to write the export bucket |
 | ----------- | ---------------------------------------- |
 | Athena      | Nothing more: it writes with the role that runs its queries, the deployment's role or the one in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` (see below). |
-| ClickHouse  | Nothing more: Cube passes it short-lived credentials for the deployment's identity. |
+| ClickHouse  | An S3 bucket, the only export bucket type ClickHouse supports. Cube passes it short-lived credentials for the deployment's role. |
 | BigQuery    | Nothing more: it writes with the deployment's identity. |
 | Redshift    | An IAM role on the cluster in [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn]. |
 | Snowflake   | A [storage integration][ref-export-integration]. |
@@ -395,30 +390,23 @@ cloud:
 For other data sources, see the export bucket section of the data source's
 page.
 
-On GCS, Cube Store downloads the export bucket through signed URLs, which
-only a service account can sign. So a GCS export bucket that Cube reads
-without a key needs service account impersonation, with
-**Service Account Token Creator** on the service account itself (see
-[GCS export bucket][ref-gcs-export-bucket]). Snowflake is the exception: Cube
-reads its GCS export bucket only with a service account key, set in
-`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`.
+A GCS export bucket that Cube reads without a key needs service account
+impersonation, not direct federation, because Cube Store downloads it through
+signed URLs (see [GCS export bucket][ref-gcs-export-bucket]).
 
-Athena and Redshift can take one more step: with a role in
-`CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` or `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`,
-the driver assumes that role with the deployment's role. Use it when the data
-source is in another AWS account. If the role's trust policy requires an external ID,
-set it in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_EXTERNAL_ID` or
-`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_EXTERNAL_ID`. See the
-[Athena][ref-athena-env] and [Redshift][ref-redshift-env] pages.
+To reach a data source in another AWS account, Athena and Redshift can assume
+a role in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` or
+`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN` with the deployment's role. See the
+[Athena][ref-athena-env] and [Redshift][ref-redshift-env] pages, which also
+cover the external ID.
 
 ## Cube Store CSPS
 
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing) with the
-[Single-tenant infrastructure][ref-single-tenant] add-on.
-[Contact Cube](https://cube.dev/contact) to make CSPS available in your
-account.
+[Single-tenant infrastructure][ref-single-tenant] add-on. Reach out to the
+[Cube support team][ref-support] to make CSPS available for your account.
 
 </Note>
 
@@ -433,10 +421,7 @@ Azure, first add `{component}` to the
 in `:component:cube_store`. On AWS and GCP, one role or service account can
 serve Cube Store in every deployment, such as an AWS role that matches
 `cube:deployment:*:component:cube_store`. Cube Store keeps each deployment's
-data under its own path. On Azure, if the export bucket and the CSPS container
-use the same app registration, Cube API signs in as it and gets the
-container's role too. In that case, give Cube Store an app registration of its
-own, then add a federated credential to it for each deployment's Cube Store. See the guide for your cloud:
+data under its own path. See the guide for your cloud:
 
 - [AWS](/admin/deployment/oidc/aws#cube-store-csps-bucket)
 - [GCP](/admin/deployment/oidc/gcp#cube-store-csps-bucket)
@@ -452,7 +437,7 @@ management service. It replaces the key every 30 days, and keeps the old key
 published for two hours, so tokens signed with it stay valid until they
 expire.
 
-### Cut off access
+## Cut off access
 
 To stop one deployment or component from reaching a resource, remove its
 entry from the trust policy, IAM binding or federated credential on the cloud
@@ -478,13 +463,11 @@ exclude the one deployment instead:
   one deployment, list them all, such as
   `assertion['cube:deployment_id'] != '12' && assertion['cube:deployment_id'] != '34'`.
 
-Azure federated credentials hold one `sub` each, so there you delete the
-deployment's credential. On Snowflake, disable the user whose `LOGIN_NAME` is
-its `sub`, with `ALTER USER <user> SET DISABLED = TRUE`. To stop
-all tokens for an audience, disable or delete the token config, which cuts off
-every deployment that uses it. Tokens already issued, and cloud credentials
-already exchanged for them, stay valid until they expire, usually within an
-hour.
+On Azure, delete each federated credential whose `subject` names the
+deployment. On Snowflake, disable the user whose `LOGIN_NAME` is its `sub`,
+with `ALTER USER <user> SET DISABLED = TRUE`.
+
+To stop all tokens for an audience, disable or delete the token config:
 
 <Tabs>
   <Tab title="CLI">
@@ -506,13 +489,13 @@ hour.
   </Tab>
 </Tabs>
 
-To stop every token in your account, turn off token issuance with the switch
-at the top of **Admin → OIDC**, not a config's **Enabled** switch. Cube stops
-issuing tokens to deployments and to users, and the
-[endpoints](#endpoints-served-by-cube) return `404`, so your cloud can no
-longer fetch the keys that verify a token.
-Credentials that your cloud already exchanged for a token stay valid until
-they expire, usually within an hour. Your token configs are kept, but
+Tokens that the config already issued stay valid until they expire, within an
+hour, and your cloud can still exchange them for credentials.
+
+To stop every token in your account, for deployments and users, turn off the
+switch at the top of **Admin → OIDC**. The
+[endpoints](#endpoints-served-by-cube) then return `404`, so your cloud can no
+longer fetch the keys that verify a token. Your token configs are kept, but
 **Admin → OIDC** hides them until you turn the switch back on.
 
 <Tabs>
@@ -529,13 +512,15 @@ they expire, usually within an hour. Your token configs are kept, but
   </Tab>
 </Tabs>
 
-When you turn the switch back on, every enabled config whose **Token
-subject** is **Deployment (workload)** again sets its variable in every
-deployment, as the warning in [Add token configs](#enabling-oidc-for-your-tenant)
-describes. If a deployment set one of those variables itself while issuance
-was off, such as `GOOGLE_APPLICATION_CREDENTIALS` pointing to a service account
-file, move that credential to its data source's own credential variables before
-you turn the switch back on.
+When you turn the switch back on, every enabled token config whose **Token
+subject** is **Deployment (workload)** sets its variable in every deployment
+again. Before you turn it back on, move any credential that a deployment set in
+one of those variables, such as `GOOGLE_APPLICATION_CREDENTIALS`, to its data
+source's own variables (see the warning in
+[Add token configs](#enabling-oidc-for-your-tenant)).
+
+Whichever way you cut off access, cloud credentials already exchanged for a
+token stay valid until they expire, usually within an hour.
 
 ## Audit trail
 
@@ -551,6 +536,49 @@ audience and `sub`. Your cloud records the other side:
 - **Microsoft Entra ID:** **Sign-in logs → Service principal sign-ins** for
   the app registration.
 
+{/* TODO: screenshot — the Audit Log with an Issued OIDC token event expanded, showing its deployment, component, audience and sub */}
+
+## Troubleshooting
+
+### The agent's `sub` doesn't match the default {#agent-sub-stored-format}
+
+Setting `subFormat` to `cube:deployment:{deployment_id}` through the CLI or API
+stores that template, unlike keeping the default in the dialog. Deployments then
+get the same `sub` as with no stored format, but the agent's `sub` is
+`cube:deployment:global`, not `cube:component:ai_engineer:deployment_id:global`.
+The dialog shows the default template in both cases, and **Live preview**
+shows the `sub` that saving would give. To see what the config stores, read
+your `AWS` config's `subFormat`. It's `null` when the config stores none:
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube oidc list
+    cube oidc get CONFIG_ID
+    ```
+
+    See [`oidc get`][ref-cli-oidc-get].
+  </Tab>
+  <Tab title="API">
+    Read your `AWS` config's `subFormat` in the response of
+    [List OIDC token configs][ref-api-list-configs], or of
+    [Get OIDC token config][ref-api-get-config] with its `id`.
+  </Tab>
+</Tabs>
+
+Clearing the stored format, by saving the dialog with the default template or
+by setting `subFormat` to `null`, moves the agent to
+`cube:component:ai_engineer:deployment_id:global`. Before you clear it, add
+that `sub` to your Bedrock role's trust policy, or use the
+[policy in the AWS guide][ref-oidc-aws-bedrock], which matches both.
+Turning the config's **Enabled** switch off and on doesn't clear a stored
+format.
+
+## Limitations
+
+- Cube reads a Snowflake export bucket on GCS only with a service account key,
+  set in `CUBEJS_DB_EXPORT_GCS_CREDENTIALS`, not with OIDC.
+
 [ref-support]: /admin/account-billing/support
 [ref-region]: /admin/deployment/infrastructure#what-is-a-cube-cloud-region
 [ref-byom]: /admin/ai/bring-your-own-model
@@ -558,13 +586,17 @@ audience and `sub`. Your cloud records the other side:
 [ref-gcp-direct]: /admin/deployment/oidc/gcp#direct-federation
 [ref-gcp-step-2]: /admin/deployment/oidc/gcp#step-2-create-the-gcp-token-config
 [ref-per-user-tokens]: /admin/deployment/oidc/per-user-tokens
+[ref-env-vars]: /admin/deployment#environment-variables
 [ref-cli-tenant-update]: /reference/cli/administration#tenant-update
 [ref-cli-oidc]: /reference/cli/administration#oidc-token-configs
+[ref-cli-variables-set]: /reference/cli/deployments#variables-set
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
 [ref-api-create-config]: /api-reference/oidc-token-configs/create-oidc-token-config
+[ref-api-get-config]: /api-reference/oidc-token-configs/get-oidc-token-config
 [ref-api-list-configs]: /api-reference/oidc-token-configs/list-oidc-token-configs
 [ref-api-update-config]: /api-reference/oidc-token-configs/update-oidc-token-config
 [ref-api-delete-config]: /api-reference/oidc-token-configs/delete-oidc-token-config
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
 [ref-cli-oidc-update]: /reference/cli/administration#oidc-update
 [ref-cli-oidc-get]: /reference/cli/administration#oidc-get
 [ref-oidc-aws-bedrock]: /admin/deployment/oidc/aws#bedrock-for-bring-your-own-llm
