@@ -47,10 +47,46 @@ pub fn egraph_hash(egraph: &CubeEGraph, params: Option<&HashMap<usize, ScalarVal
         }
     }
     if let Some(params) = params {
-        for (k, v) in params.iter() {
+        // In index order: the map iterates in an order of its own, and the key must not follow it
+        let mut params = params.iter().collect::<Vec<_>>();
+        params.sort_unstable_by_key(|(k, _)| **k);
+        for (k, v) in params {
             k.hash(&mut hasher);
             v.hash(&mut hasher);
         }
     }
     hasher.take_hasher().finalize().into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compile::{
+        rewrite::analysis::LogicalPlanAnalysis,
+        test::{get_test_tenant_ctx, rewrite_engine::create_test_postgresql_cube_context},
+    };
+    use datafusion::physical_plan::planner::DefaultPhysicalPlanner;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn test_egraph_hash_ignores_params_order() {
+        let context = create_test_postgresql_cube_context(get_test_tenant_ctx())
+            .await
+            .unwrap();
+        let egraph = CubeEGraph::new(LogicalPlanAnalysis::new(
+            Arc::new(context),
+            Arc::new(DefaultPhysicalPlanner::default()),
+        ));
+        // Every map has a seed of its own, so equal maps iterate in different orders
+        let params = || {
+            (0..32)
+                .map(|i| (i, ScalarValue::Int64(Some(i as i64))))
+                .collect::<HashMap<_, _>>()
+        };
+
+        let hash = egraph_hash(&egraph, Some(&params()));
+        for _ in 0..8 {
+            assert_eq!(egraph_hash(&egraph, Some(&params())), hash);
+        }
+    }
 }

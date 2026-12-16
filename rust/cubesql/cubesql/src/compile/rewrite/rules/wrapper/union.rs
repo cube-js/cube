@@ -174,7 +174,7 @@ impl WrapperRules {
             subst.insert(
                 alias_to_cube_out_var,
                 egraph.add(LogicalPlanLanguage::WrapperReplacerContextAliasToCube(
-                    WrapperReplacerContextAliasToCube(vec![]),
+                    WrapperReplacerContextAliasToCube(vec![].into()),
                 )),
             );
             subst.insert(

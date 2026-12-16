@@ -907,11 +907,12 @@ where
     CF: TopDownCostFunction<L, S, C>,
 {
     egraph: &'a EGraph<L, A>,
-    // Caches results. `None` for nodes in progress to prevent recursion
-    extract_map: HashMap<IdWithState<L, S>, Option<(usize, C)>>,
+    // Caches results. `None` for nodes in progress to prevent recursion.
+    // The cost is boxed: it is large, and the table would hold it in every empty bucket too
+    extract_map: HashMap<IdWithState<L, S>, Option<(usize, Box<C>)>>,
     has_deep_recursion: bool,
     // Cache for second pass to calculate recursive nodes cost.
-    extract_map_recursive_cache: Option<HashMap<IdWithState<L, S>, Option<(usize, C)>>>,
+    extract_map_recursive_cache: Option<HashMap<IdWithState<L, S>, Option<(usize, Box<C>)>>>,
     cost_fn: Arc<CF>,
     root_state: Arc<S>,
 }
@@ -976,7 +977,7 @@ where
             // If the cost has been computed, return it
             if let Some((_, cached_cost)) = cached_index_and_cost {
                 // TODO: avoid cloning here?
-                return Some(cached_cost.clone());
+                return Some(cached_cost.as_ref().clone());
             }
 
             // If the cost is recursive, fetch from recursive cache if available
@@ -985,7 +986,7 @@ where
                     extract_map_recursive_cache.get(&id_with_state)
                 {
                     // TODO: avoid cloning here?
-                    return Some(cached_cost.clone());
+                    return Some(cached_cost.as_ref().clone());
                 }
             }
 
@@ -1042,7 +1043,7 @@ where
         };
 
         self.extract_map
-            .insert(id_with_state, Some((min_index, min_cost.clone())));
+            .insert(id_with_state, Some((min_index, Box::new(min_cost.clone()))));
         Some(min_cost)
     }
 

@@ -15,6 +15,7 @@ use crate::{
     var, var_iter,
 };
 use egg::Subst;
+use std::sync::Arc;
 
 impl WrapperRules {
     pub fn cube_scan_wrapper_rules(&self, rules: &mut Vec<CubeRewrite>) {
@@ -265,6 +266,7 @@ impl WrapperRules {
                 let member_names = members
                     .list
                     .iter()
+                    .map(Arc::as_ref)
                     .filter_map(|(_, member, _)| member.name());
                 // TODO get all referenced members (from members, filters, order etc.)
                 let every_member_name = member_names;
@@ -277,19 +279,17 @@ impl WrapperRules {
             // A scan reads a pre-aggregation only when some rollup holds every cube member it
             // selects or filters by, so the rewrite plans no such scan otherwise
             let may_match_pre_aggregation = pre_aggregations && {
-                let mut cube_members =
-                    members
-                        .list
-                        .iter()
-                        .filter_map(|(_, member, _)| match member {
-                            Member::Dimension { name, .. }
-                            | Member::Measure { name, .. }
-                            | Member::Segment { name, .. }
-                            | Member::TimeDimension { name, .. } => Some(name.as_str()),
-                            Member::ChangeUser { .. }
-                            | Member::VirtualField { .. }
-                            | Member::LiteralMember { .. } => None,
-                        });
+                let mut cube_members = members.list.iter().map(Arc::as_ref).filter_map(
+                    |(_, member, _)| match member {
+                        Member::Dimension { name, .. }
+                        | Member::Measure { name, .. }
+                        | Member::Segment { name, .. }
+                        | Member::TimeDimension { name, .. } => Some(name.as_str()),
+                        Member::ChangeUser { .. }
+                        | Member::VirtualField { .. }
+                        | Member::LiteralMember { .. } => None,
+                    },
+                );
                 let filter_operators = egraph[subst[filters_var]].data.filter_operators.iter();
                 // A scan reading as another user (`__user`) is matched as the session user,
                 // whose security context may not be what Cube matches for that user
