@@ -3911,13 +3911,7 @@ after its last import, so rows of large imported tables aren't rewritten at each
 level of repeated splits. While imports run, it only merges chunks (see
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)).
 After the last import, it splits each partition with no 16-partition cap, into
-as many partitions as the rows and file size it reads need. That compaction
-reads up to
-[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)
-chunks and
-[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-rows; those entries say what happens to the chunks past these caps. Set
-it on the router and on every worker. See [partition
+as many partitions as the rows and file size it reads need. Set it on the router and on every worker. See [partition
 splits][ref-cubestore-partition-splits].
 
 | Possible values | Default |
@@ -3933,10 +3927,10 @@ maximum number of chunks that a new table's partition reads in its first
 compaction after its imports, and in each merge of its chunks before that. While imports
 run, Cube Store merges a partition's smallest chunks once this many chunks of
 at most [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows
-pile up. After the last import, a partition with more than this many chunks
-first has its smallest ones merged, up to
+pile up. After the last import, Cube Store merges a partition's smallest chunks
+until the partition has at most this many. Each merge takes up to
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-rows per merge, until it has at most this many. If its two smallest chunks
+rows. If its two smallest chunks
 together hold more than `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS` rows, Cube
 Store doesn't merge them, and the first compaction reads only the smallest
 chunk. Larger
