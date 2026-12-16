@@ -223,7 +223,7 @@ struct Derived {
     base_symbol: &'static str,
 }
 
-const Q1: [&str; 2] = ["2024-01-01", "2024-03-31"];
+const WHOLE_MONTHS: [&str; 2] = ["2024-01-01", "2024-03-31"];
 
 const MONTH: Derived = Derived {
     from: "base.col_time.month",
@@ -248,15 +248,18 @@ const DERIVED: &[(&str, Derived)] = &[
     (
         "with a date range",
         Derived {
-            steps: &[Step::WithDateRange(Some(Q1))],
-            date_range: Some(Q1),
+            steps: &[Step::WithDateRange(Some(WHOLE_MONTHS))],
+            date_range: Some(WHOLE_MONTHS),
             ..MONTH
         },
     ),
     (
         "with the date range taken off",
         Derived {
-            steps: &[Step::WithDateRange(Some(Q1)), Step::WithDateRange(None)],
+            steps: &[
+                Step::WithDateRange(Some(WHOLE_MONTHS)),
+                Step::WithDateRange(None),
+            ],
             ..MONTH
         },
     ),
@@ -264,13 +267,13 @@ const DERIVED: &[(&str, Derived)] = &[
         "at another granularity",
         Derived {
             steps: &[
-                Step::WithDateRange(Some(Q1)),
+                Step::WithDateRange(Some(WHOLE_MONTHS)),
                 Step::ChangeGranularity(Some("day")),
             ],
             full_name: "base.col_time_day",
             alias: "base__col_time_day",
             granularity: Some("day"),
-            date_range: Some(Q1),
+            date_range: Some(WHOLE_MONTHS),
             ..MONTH
         },
     ),
@@ -298,10 +301,13 @@ const DERIVED: &[(&str, Derived)] = &[
     (
         "view member with a date range, the member it references",
         Derived {
-            steps: &[Step::WithDateRange(Some(Q1)), Step::ReferenceMember],
+            steps: &[
+                Step::WithDateRange(Some(WHOLE_MONTHS)),
+                Step::ReferenceMember,
+            ],
             full_name: "base.col_time_month",
             alias: "view__col_time_month",
-            date_range: Some(Q1),
+            date_range: Some(WHOLE_MONTHS),
             base_symbol: r#"Dimension("base.col_time")"#,
             ..VIEW_MONTH
         },
@@ -359,7 +365,6 @@ struct Rollup {
     rollup_granularity: Option<&'static str>,
 }
 
-const WHOLE_MONTHS: [&str; 2] = ["2024-01-01", "2024-03-31"];
 const PART_OF_A_MONTH: [&str; 2] = ["2024-01-05", "2024-01-20"];
 const WHOLE_YEAR: [&str; 2] = ["2024-01-01", "2024-12-31"];
 const FIRST_HALF: [&str; 2] = ["2024-01-01", "2024-06-30"];
