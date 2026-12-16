@@ -1,4 +1,6 @@
+use super::case_factory::compile_case;
 use super::measure_symbol_factory::compile_dimension_remap;
+use super::multi_stage_factory::compile_dimension_multi_stage;
 use super::SymbolFactory;
 use crate::cube_bridge::case_variant::CaseVariant;
 use crate::cube_bridge::dimension_definition::DimensionDefinition;
@@ -9,8 +11,8 @@ use crate::planner::symbols::dimension_kinds::{
     CaseDimension, DimensionKind, GeoDimension, RegularDimension, SharedDimension, SwitchDimension,
 };
 use crate::planner::symbols::{
-    CalendarDimensionTimeShift, Case, CompiledMemberPath, DimensionSymbol, DimensionType,
-    MemberSymbol, MultiStageProperties, RefSymbol, SymbolPath,
+    CalendarDimensionTimeShift, CompiledMemberPath, DimensionSymbol, DimensionType, MemberSymbol,
+    RefSymbol, SymbolPath,
 };
 use crate::planner::GranularityHelper;
 use crate::planner::SqlInterval;
@@ -140,7 +142,7 @@ impl SymbolFactory for DimensionSymbolFactory {
                     path.full_name()
                 )));
             }
-            Some(Case::try_new(path.cube_id(), native_case, compiler)?)
+            Some(compile_case(path.cube_id(), native_case, compiler)?)
         } else {
             None
         };
@@ -208,8 +210,7 @@ impl SymbolFactory for DimensionSymbolFactory {
             None
         };
 
-        let multi_stage =
-            MultiStageProperties::from_dimension_definition(path.cube_id(), &definition, compiler)?;
+        let multi_stage = compile_dimension_multi_stage(path.cube_id(), &definition, compiler)?;
 
         let is_sub_query = definition.static_data().sub_query.unwrap_or(false);
         let is_multi_stage = multi_stage.is_some();

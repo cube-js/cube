@@ -256,7 +256,7 @@ impl MultipliedMeasuresQueryPlanner {
             let join_hints = collect_join_hints(&owned_measure)?;
             if cubes.iter().any(|cube| cube != key_cube) {
                 if self.is_multiplied_in_join(&join_hints, key_cube)? {
-                    return Err(CubeError::user(format!("{} references cubes ({}) that lead to row multiplication. Please rewrite it using sub query.", measure.full_name(), cubes.iter().join(", "))));
+                    return Err(CubeError::user(format!("{} references cubes ({}) that lead to row multiplication. Please rewrite it using sub query.", measure.full_name(), cubes.iter().map(|cube| cube.to_string()).sorted().join(", "))));
                 }
                 return Ok(true);
             }

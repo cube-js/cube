@@ -18,7 +18,7 @@ pub use dimension_kinds::DimensionKind;
 pub use dimension_symbol::*;
 pub use factories::{
     CubeNameSymbolFactory, CubeTableSymbolFactory, DimensionSymbolFactory, MeasureSymbolFactory,
-    SymbolFactory,
+    SymbolFactory, SymbolPath, SymbolPathType,
 };
 pub use measure_kinds::{
     AggregateWrap, AggregatedMeasure, CalculatedMeasure, CalculatedMeasureType, CountMeasure,

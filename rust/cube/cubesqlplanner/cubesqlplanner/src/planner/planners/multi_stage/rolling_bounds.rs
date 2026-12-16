@@ -1,5 +1,5 @@
-use crate::cube_bridge::measure_definition::RollingWindow;
 use crate::planner::state::State;
+use crate::planner::symbols::RollingWindow;
 use crate::planner::time_dimension::shift_bound_wall_clock;
 use crate::planner::Granularity;
 use crate::planner::GranularityHelper;
