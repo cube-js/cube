@@ -362,17 +362,19 @@ team.
 **Model selector** or **Only pull marts** excluded every model. The pull fails
 rather than generating nothing and deleting the existing cubes, and its error
 names the filters. Check the selector with `dbt ls --select <selector>` in your
-dbt project. With **Only pull marts**, check that **Marts folder** is a whole
-folder name under your dbt models folder: `marts` matches `marts/`, but `mart`
-matches nothing. Then adjust them in the
-[pull settings](/docs/integrations/dbt/pull-settings).
+dbt project. With **Only pull marts**, check that **Marts folder** is a path
+under your dbt models folder made of whole folder names: `marts` and
+`marts/core` match those folders, but `mart` doesn't match `marts/`. Then adjust
+them in the [pull settings](/docs/integrations/dbt/pull-settings).
 
 The same error appears when **Model selector** or **Only pull marts** matches
 only ephemeral models, or only versions of a [versioned
 model](/docs/integrations/dbt/generated-cubes#versioned-models) that aren't the
-latest. `dbt ls` lists these models, but they get no cube. Set **Model
-selector** to the models built on the ephemeral ones, or to the versioned model
-by its name, such as `dim_customers`.
+latest. `dbt ls` lists these models, but they get no cube. With **Model
+selector**, select the models built on the ephemeral ones, or the versioned
+model by its name, such as `dim_customers`. With **Only pull marts**, turn it
+off, or set **Marts folder** to a folder that also holds non-ephemeral models or
+the versioned model's latest version.
 
 ### The pull succeeded, but queries return no data
 
