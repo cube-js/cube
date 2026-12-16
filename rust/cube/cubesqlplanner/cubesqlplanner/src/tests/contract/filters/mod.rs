@@ -1,8 +1,12 @@
+mod compilation;
 mod members;
+mod operators;
 mod pruning;
 mod tree;
 
-use crate::cube_bridge::base_query_options::FilterValue;
+use crate::cube_bridge::base_query_options::{
+    FilterItem as NativeFilterItem, FilterValue, MaskedMemberItem,
+};
 use crate::cube_bridge::member_expression::MemberExpressionExpressionDef;
 use crate::cube_bridge::member_sql::MemberSql;
 use crate::cube_bridge::options_member::OptionsMember;
@@ -10,12 +14,14 @@ use crate::planner::filter::base_filter::FilterType;
 use crate::planner::filter::{
     BaseFilter, BaseSegment, FilterGroup, FilterGroupOperator, FilterItem, FilterOperator,
 };
-use crate::planner::{MemberSymbol, QueryProperties};
+use crate::planner::query_tools::QueryTools;
+use crate::planner::{Compiler, MemberSymbol, QueryProperties};
 use crate::test_fixtures::cube_bridge::{
     MockMemberExpressionDefinition, MockMemberSql, MockSchema,
 };
 use crate::test_fixtures::test_utils::TestContext;
 use itertools::Itertools;
+use std::cell::RefMut;
 use std::rc::Rc;
 
 /// A filter tree spelled out in a table row.
@@ -47,10 +53,36 @@ pub struct Filters {
 impl Filters {
     /// Compiles `contract/filters/<fixture>.yaml`.
     pub fn new(fixture: &str) -> Self {
-        let schema = MockSchema::from_yaml_file(&format!("contract/filters/{fixture}.yaml"));
         Self {
-            ctx: TestContext::new(schema).unwrap(),
+            ctx: TestContext::new(schema(fixture)).unwrap(),
         }
+    }
+
+    /// The fixture compiled for a query that masks `members`, each with an
+    /// optional request-shaped mask filter.
+    pub fn with_masks(fixture: &str, members: &[(&str, Option<&str>)]) -> Self {
+        let items = members
+            .iter()
+            .map(|(member, filter)| MaskedMemberItem {
+                member: member.to_string(),
+                filter: filter.map(item),
+            })
+            .collect();
+        Self {
+            ctx: TestContext::new_with_masked_member_items(schema(fixture), items).unwrap(),
+        }
+    }
+
+    pub fn query_tools(&self) -> Rc<QueryTools> {
+        self.ctx.query_tools().query_tools().clone()
+    }
+
+    pub fn compiler(&self) -> RefMut<'_, Compiler> {
+        self.ctx.query_tools().compiler().borrow_mut()
+    }
+
+    pub fn mask_filter(&self, member: &str) -> Option<FilterItem> {
+        self.ctx.query_tools().member_mask_filter(member)
     }
 
     /// A dimension (with an optional granularity suffix), measure or segment.
@@ -58,6 +90,21 @@ impl Filters {
         self.ctx
             .create_symbol(path)
             .unwrap_or_else(|e| panic!("{path} does not compile: {}", e.message))
+    }
+
+    pub fn time_dimension(
+        &self,
+        path: &str,
+        granularity: Option<&str>,
+        date_range: Option<(&str, &str)>,
+    ) -> Rc<MemberSymbol> {
+        let time_dimension = self
+            .ctx
+            .create_time_dimension(path, granularity)
+            .and_then(|symbol| symbol.as_time_dimension())
+            .unwrap_or_else(|e| panic!("{path} does not compile: {}", e.message));
+        let date_range = date_range.map(|(from, to)| (from.to_string(), to.to_string()));
+        MemberSymbol::new_time_dimension(time_dimension.with_date_range(date_range))
     }
 
     /// The query compiled the way the planner compiles a request.
@@ -108,11 +155,7 @@ impl Filters {
         operator: FilterOperator,
         values: &[&str],
     ) -> Rc<BaseFilter> {
-        let filter_type = if member.as_measure().is_ok() {
-            FilterType::Measure
-        } else {
-            FilterType::Dimension
-        };
+        let filter_type = filter_type(&member);
         let values = values
             .iter()
             .map(|value| match *value {
@@ -183,5 +226,78 @@ pub fn item_shape(item: &FilterItem) -> String {
                 group.items.iter().map(item_shape).join(", ")
             )
         }
+    }
+}
+
+pub fn filter_type(member: &MemberSymbol) -> FilterType {
+    if member.as_measure().is_ok() {
+        FilterType::Measure
+    } else {
+        FilterType::Dimension
+    }
+}
+
+fn schema(fixture: &str) -> MockSchema {
+    MockSchema::from_yaml_file(&format!("contract/filters/{fixture}.yaml"))
+}
+
+/// A request filter item from its JSON form, as the API delivers it.
+pub fn item(json: &str) -> NativeFilterItem {
+    serde_json::from_str(json).unwrap_or_else(|e| panic!("bad filter item {json}: {e}"))
+}
+
+pub fn value(value: &FilterValue) -> String {
+    match value {
+        FilterValue::Str(s) => format!("{s:?}"),
+        FilterValue::Num(n) => n.to_string(),
+        FilterValue::Bool(b) => b.to_string(),
+        FilterValue::Null => "null".to_string(),
+    }
+}
+
+pub fn values(values: &[FilterValue]) -> String {
+    format!(
+        "[{}]",
+        values.iter().map(value).collect::<Vec<_>>().join(", ")
+    )
+}
+
+/// A leaf as `Variant("member") Operator [values]`, the member as given. A time
+/// dimension adds `[granularity]` and `{from..to}`: its name reads `_day` either way.
+pub fn leaf(filter: &BaseFilter) -> String {
+    let member = filter.raw_member_evaluator();
+    let time_dimension = match member.as_time_dimension() {
+        Ok(td) => {
+            let granularity = match td.granularity() {
+                Some(granularity) => format!("[{granularity}]"),
+                None => "[no granularity]".to_string(),
+            };
+            let date_range = match td.date_range_vec() {
+                Some(range) => format!("{{{}}}", range.join("..")),
+                None => String::new(),
+            };
+            format!("{granularity}{date_range}")
+        }
+        Err(_) => String::new(),
+    };
+    format!(
+        "{member:?}{time_dimension} {:?} {}",
+        filter.filter_operator(),
+        values(filter.values())
+    )
+}
+
+/// A filter tree as `AND(..; ..)` / `OR(..; ..)` over leaves and segments.
+pub fn tree(item: &FilterItem) -> String {
+    match item {
+        FilterItem::Item(filter) => leaf(filter),
+        FilterItem::Segment(segment) => {
+            format!("Segment({:?})", segment.member_evaluator().full_name())
+        }
+        FilterItem::Group(group) => format!(
+            "{}({})",
+            group.operator,
+            group.items.iter().map(tree).collect::<Vec<_>>().join("; ")
+        ),
     }
 }
