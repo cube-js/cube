@@ -181,7 +181,7 @@ some users call an endpoint, or nobody.
 
 | API scope | REST (JSON) API endpoints | Accessible by default? |
 | --- | --- | --- |
-| `meta`    | [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata], `/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` (internal), [`/v1/cubesql`][ref-ref-cubesql] and [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `data`), [`/v1/sql`][ref-ref-sql] with `format=sql`, [`/v1/convert-query`][ref-ref-convert-query] and [`/v1/sql-filters`][ref-ref-sql-filters] (with `sql`) | ✅ Yes |
+| `meta`    | [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata], `/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` (internal), [`/v1/cubesql`][ref-ref-cubesql] and [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `data`), [`/v1/sql`][ref-ref-sql] with `format=sql`, [`/v1/convert-query`][ref-ref-convert-query] and [`/v1/sql-filters`][ref-ref-sql-filters] (all with `sql`) | ✅ Yes |
 | `data`    | [`/v1/load`][ref-ref-load], [`/v1/subscribe`][ref-ref-load], [`/v1/dry-run`][ref-ref-dry-run], [`/v1/cubesql`][ref-ref-cubesql] and [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `meta`) | ✅ Yes |
 | `graphql` | `/graphql` | ✅ Yes |
 | `sql`     | [`/v1/sql`][ref-ref-sql] (with `meta` for `format=sql`), [`/v1/convert-query`][ref-ref-convert-query] and [`/v1/sql-filters`][ref-ref-sql-filters] (with `meta`) | ✅ Yes |
@@ -392,14 +392,40 @@ Take `DEPLOYMENT_ID` from
 </Tab>
 <Tab title="API">
 
-Call the [Platform API][ref-platform-api]'s
+```bash
+curl \
+  -X POST \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"security_context": {"tenant_id": "acme"}}' \
+  "https://your-account.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/environments/ENVIRONMENT_ID/tokens-for-meta-sync"
+```
+
+This calls the [Platform API][ref-platform-api]'s
 [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
-endpoint with a `security_context`. Take the deployment's `id` from
+endpoint. Take the deployment's `id` from
 [Get deployments][ref-cpa-deployments] and the environment's `id` from
 [Get deployment environments][ref-cpa-environments].
 
 </Tab>
 </Tabs>
+
+Both return the same response. The token is in `data.token`, and `data.scopes`
+lists the scopes it carries:
+
+```json
+{
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "security_context": { "tenant_id": "acme" },
+    "created_at": "2026-12-16T10:00:00.000Z",
+    "expires_at": "2026-12-16T11:00:00.000Z",
+    "scopes": ["meta"]
+  }
+}
+```
+
+Without `--json`, the CLI prints only the token.
 
 ### Private cubes and members
 
@@ -431,7 +457,7 @@ request. The token always carries `meta` too.
 Cube grants `meta-private` only to admins and to users whose
 [custom role][ref-custom-roles] has the **View data model** permission on the
 deployment. For anyone else, it leaves the scope out of the token without an
-error, so check `scopes` in the API response or in the CLI's `--json` output.
+error, so check `data.scopes` in the response.
 Tokens from the general-purpose [token endpoint][ref-cpa-create-token] never
 carry `meta-private`.
 
