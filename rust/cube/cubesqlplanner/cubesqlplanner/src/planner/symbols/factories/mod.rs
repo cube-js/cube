@@ -3,6 +3,7 @@ mod cube_name_symbol_factory;
 mod cube_table_symbol_factory;
 mod dimension_symbol_factory;
 mod measure_symbol_factory;
+mod multi_stage_factory;
 mod symbol_factory;
 
 pub use case_factory::CaseFactory;

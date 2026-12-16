@@ -1,3 +1,4 @@
+use super::multi_stage_factory::compile_measure_multi_stage;
 use super::{CaseFactory, SymbolFactory};
 use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::measure_definition::MeasureDefinition;
@@ -8,7 +9,7 @@ use crate::planner::symbols::measure_kinds::MeasureKind;
 use crate::planner::symbols::measure_symbol::MeasureOrderBy;
 use crate::planner::symbols::{
     CompiledMemberPath, DimensionRemapping, DimensionTimeShift, MeasureSymbol, MeasureTimeShifts,
-    MemberSymbol, MultiStageProperties, RefSymbol, RollingWindow, SymbolPath,
+    MemberSymbol, RefSymbol, RollingWindow, SymbolPath,
 };
 use crate::planner::SqlInterval;
 use crate::planner::{Compiler, CubeId, MemberId};
@@ -266,12 +267,8 @@ impl SymbolFactory for MeasureSymbolFactory {
             None
         };
 
-        let multi_stage = MultiStageProperties::from_measure_definition(
-            path.cube_id(),
-            &definition,
-            time_shifts,
-            compiler,
-        )?;
+        let multi_stage =
+            compile_measure_multi_stage(path.cube_id(), &definition, time_shifts, compiler)?;
 
         let measure_type_str = &definition.static_data().measure_type;
         let rolling_window = definition
