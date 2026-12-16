@@ -178,9 +178,10 @@ curl "https://your-tenant.cubecloud.dev/api/v1/audit-logs/export?start=2026-12-0
   -o sign-ins.csv
 ```
 
-Replace `<api-key>` with an admin's [API key][ref-api-keys] that works with
-**All deployments**, and `your-tenant.cubecloud.dev` with your account's host.
-A key limited to specific deployments gets `403 Forbidden`. For a SIEM tool,
+Replace `<api-key>` with an [API key][ref-api-keys] that works with **All
+deployments**, and `your-tenant.cubecloud.dev` with your account's host. The
+key's owner must be an admin or have the **Manage audit log** permission. A key
+limited to specific deployments gets `403 Forbidden`. For a SIEM tool,
 [limit the key][ref-api-keys-endpoint-scope] to this endpoint only.
 
 ## Event types
