@@ -143,9 +143,9 @@ and each one shows its folder location.
   allowFullScreen
 />
 
-Search always looks through the whole workspace, whatever the **Owner** filter
-is set to. A folder hidden from you shows as **…** in a result's location,
-for example **Finance / … / Board pack**.
+Search always looks through the whole workspace, whatever the
+[filters](#filtering-the-workspace) are set to. A folder hidden from you shows
+as **…** in a result's location, for example **Finance / … / Board pack**.
 
 To search from the Cube CLI or the Platform API:
 
@@ -164,25 +164,38 @@ Pass `search` to [List workspace items][ref-api-list].
   </Tab>
 </Tabs>
 
-## Showing only your items
+## Filtering the Workspace
 
-To list only the folders, workbooks, dashboards, and explorations you own, set
-the **Owner** filter in the Workspace page toolbar to **Owned by me**. The
-filter applies to every folder you open, and it's kept in the page URL, so you
-can bookmark or share the filtered view. To see everyone's items again, set it
-back to **All owners**, or click **Show all owners** when nothing you own is in
-the folder.
+Use the filters in the **Workspace** page toolbar to narrow a folder to your
+own work or to content your company trusts:
 
-In the Platform API, pass your user id as `ownerIds` to [List workspace
-items][ref-api-list]. To see your id, run this in the [Cube CLI][ref-cli-users]:
+- **Created by me** lists only the folders, workbooks, dashboards, and
+  explorations you own directly in the open folder. It hides folders you don't
+  own, so turn it off to reach your items inside them. It's the same filter as
+  **Owner** set to **Owned by me**, so the two always change together. Setting
+  **Owner** back to **All owners** turns it off.
+- **Certified** lists only the [certified][ref-certification] workbooks
+  directly in the open folder, not those in its subfolders. It hides folders
+  and explorations, so turn it off to open a subfolder.
+
+{/* TODO: screenshot — Workspace page toolbar with the Owner filter, Created by me and Certified */}
+
+Click **Created by me** or **Certified** again to turn it off. The filters
+apply to every folder you open, and they're kept in the page URL, so you can
+bookmark or share the filtered view. When nothing in a folder matches, click
+**Clear filters** to turn both off.
+
+To find your old workbooks in a folder, open it, turn on **Created by me**, and
+[sort](#sorting-the-list) by **Last viewed by you**. Then clean them up with
+the [bulk actions](#working-with-several-items).
+
+To list only your own items through the Platform API, pass your user id as
+`ownerIds` to [List workspace items][ref-api-list]. To see your id, run this in
+the [Cube CLI][ref-cli-users]:
 
 ```bash
 cube whoami
 ```
-
-To find your old workbooks, also [sort](#sorting-the-list) by **Last viewed
-by you**, then clean them up with the
-[bulk actions](#working-with-several-items).
 
 ## Checking who owns and can open an item
 
