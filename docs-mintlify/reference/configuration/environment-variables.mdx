@@ -3851,13 +3851,9 @@ Store compacts the partition's chunks.
 
 Cube Store compacts a partition's persisted chunks once all of its chunks,
 in-memory ones included, hold more than this many rows. It also caps the rows
-one compaction takes in. With
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) on and
-[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
-set,
+one compaction takes in.
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
-caps a new table's first compaction after its imports, and the chunk merges before
-it, instead.
+caps a [deferred build](#cubestore_deferred_table_build) and the chunk merges before it instead.
 [`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
 scales this value.
 
@@ -3907,7 +3903,7 @@ every worker.
 If `true` and
 [`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
 is set, Cube Store splits each partition of a new table loaded from files once,
-after its last import, so rows of large imported tables aren't rewritten at each
+in a compaction after its last import (a deferred build), so rows of large imported tables aren't rewritten at each
 level of repeated splits. While imports run, it only merges chunks (see
 [`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)).
 After the last import, it splits each partition with no 16-partition cap, into
@@ -3920,11 +3916,8 @@ splits][ref-cubestore-partition-splits].
 
 ### `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`
 
-With [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) on and
-[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
-set, the
-maximum number of chunks that a new table's partition reads in its first
-compaction after its imports, and in each merge of its chunks before that. While imports
+The maximum number of chunks that a partition reads in a
+[deferred build](#cubestore_deferred_table_build), and in each merge of its chunks before it. While imports
 run, Cube Store merges a partition's smallest chunks once this many chunks of
 at most [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows
 pile up. After the last import, Cube Store merges a partition's smallest chunks
@@ -3940,19 +3933,16 @@ it on every worker. See [compaction][ref-cubestore-compaction].
 
 ### `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
 
-With [`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) on and
-[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
-set, the
-maximum number of rows that a new table's partition rewrites in its first
-compaction after its imports, and in each merge of its chunks before that. These
-compactions have no limit on bytes. Chunks that the first compaction leaves out
+The maximum number of rows that a partition rewrites in a
+[deferred build](#cubestore_deferred_table_build), and in each merge of its chunks before it. These
+compactions have no limit on bytes. Chunks that the deferred build leaves out
 because of this cap are moved into the new partitions afterwards and compacted the
 regular way, which can split those partitions again. Lower it if these compactions
 time out: each one is cancelled after
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout). Keep it at least
 twice [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold). Below
 that, two full imported chunks are over the cap, so Cube Store can't merge them, and
-the first compaction reads one chunk and leaves the rest to regular compaction.
+the deferred build reads one chunk and leaves the rest to regular compaction.
 Set it on every worker. See [partition splits][ref-cubestore-partition-splits].
 
 | Possible values                                                         | Default     |
@@ -4020,12 +4010,8 @@ and this value.
 ### `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`
 
 The size of a partition's main file past which Cube Store splits the
-partition at its next compaction. On the first compaction of a new table's
-partition, with
-[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) on and
-[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
-set, Cube Store
-also divides the size of the merged chunk files by this value to decide how many
+partition at its next compaction. In a
+[deferred build](#cubestore_deferred_table_build), Cube Store also divides the size of the merged chunk files by this value to decide how many
 partitions to create.
 
 | Possible values           | Default  |
