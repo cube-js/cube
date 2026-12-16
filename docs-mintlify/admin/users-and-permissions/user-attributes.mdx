@@ -84,18 +84,21 @@ Send `name` and `type` to [Create user attribute][ref-api-create].
   />
 </Frame>
 
-To read a user's values from a script, use the CLI or the API. To set them,
-use the API:
+To read or set a user's values from a script:
 
 <Tabs>
   <Tab title="CLI">
 
 ```bash
 cube attributes values get USER_ID
+cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID --value "Los Angeles"
 ```
 
-See [`attributes values get`][ref-cli-values-get], and [Users][ref-cli-users]
-for where to find `USER_ID`.
+`USER_ID` is the user's ID: see [Users][ref-cli-users]. `ATTRIBUTE_ID` is the
+ID that `cube attributes list` shows for the attribute. For an array, separate
+the items with commas: `--value "Los Angeles,San Diego"`. See [`attributes
+values get`][ref-cli-values-get] and [`attributes values
+set`][ref-cli-values-set] for the options.
 
   </Tab>
   <Tab title="API">
@@ -228,6 +231,7 @@ Angeles orders. See [Row-level security][ref-rls] for more examples.
 [ref-oidc]: /admin/deployment/oidc#per-user-tokens
 [ref-cli-create]: /reference/cli/users-and-access#attributes-create
 [ref-cli-values-get]: /reference/cli/users-and-access#attributes-values-get
+[ref-cli-values-set]: /reference/cli/users-and-access#attributes-values-set
 [ref-cli-update]: /reference/cli/users-and-access#attributes-update
 [ref-cli-users]: /reference/cli/users-and-access#users
 [ref-api-create]: /api-reference/user-attributes/create-user-attribute

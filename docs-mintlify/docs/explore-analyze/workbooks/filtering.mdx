@@ -80,8 +80,9 @@ and `≤`. **top** and **bottom** are offered on dimensions only; see
 
 - **contains**, **starts with**, **ends with** and their negations match a
   substring, prefix or suffix, ignoring case.
-- **between** includes both bounds. A range from `start of …` or `now` to the
-  start of a period, such as **Last month**, stops just before that period; see
+- **between** includes both bounds. A relative range from `now`, `this …` or
+  `start of …` to a `this …` or `start of …` value, such as **Last month**, stops
+  just before the period its end names; see
   [`default_ui_filters`][ref-default-ui-filters] for the exact rule. A range
   that excludes its end, such as one carried from a dashboard, is named by the
   days it includes, such as **Jan 1 – Jan 2**. If an end falls inside a day, the
@@ -105,8 +106,8 @@ and `≤`. **top** and **bottom** are offered on dimensions only; see
 
   {/* TODO: screenshot — date value popover with the search field and the Presets, Relative and Fixed tabs */}
 
-- With a range set, the chip reads like *Created at* **is** *last month*, with
-  the dates in a tooltip. A single date reads like *Created at* **before**
+- With a range set, the chip reads like *Created at* **between** *last month*,
+  with the dates in a tooltip. A single date reads like *Created at* **before**
   *start of last month*.
 
 Instead of a fixed value, a filter can take a workbook [SQL

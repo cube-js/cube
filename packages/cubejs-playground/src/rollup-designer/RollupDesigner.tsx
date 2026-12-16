@@ -28,6 +28,7 @@ import { Members } from './components/Members';
 import { RollupSettings, Settings } from './components/Settings';
 import { TimeDimension } from './components/TimeDimension';
 import { useRollupDesignerContext } from './Context';
+import { useCubeSchemaFormat } from './schema-format';
 import {
   areReferencesEmpty,
   buildSettings,
@@ -130,10 +131,6 @@ export function RollupDesigner({
   const [preAggName, setPreAggName] = useState<string>('main');
   const [nonAdditiveMeasure, setNonAdditiveMeasure] = useState<string | null>(
     null
-  );
-
-  const [schemaFormat, setSchemaFormat] = useState<SchemaFormat>(
-    defaultSchemaFormat
   );
 
   const { order, limit, filters, ...matchedQuery } = query || {};
@@ -247,6 +244,11 @@ export function RollupDesigner({
 
     return null;
   }, [transformedQuery, references]);
+
+  const [schemaFormat, setSchemaFormat] = useCubeSchemaFormat(cubeName, {
+    defaultSchemaFormat,
+    detect: !isCloud,
+  });
 
   const [
     showDecomposedMeasureAlert,

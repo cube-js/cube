@@ -7,12 +7,12 @@ This reference covers three HTTP APIs:
 
 | API | What it's for | Authentication |
 | --- | --- | --- |
-| **REST (JSON) API** | Query your data model over HTTP — run queries (`/v1/load`, `/v1/cubesql`) and read metadata (`/v1/meta`). It's one of the [Core Data APIs](/reference/core-data-apis). | A JWT or a [personal Core Data API token](/reference/core-data-apis#personal-core-data-api-token) in the `Authorization` header, alone or with a `Bearer` prefix |
+| **REST (JSON) API** | Query your data model over HTTP — run queries (`/v1/load`, `/v1/cubesql`) and read metadata (`/v1/meta`). It's one of the [Core Data APIs](/reference/core-data-apis). | A JWT or a [personal Core Data API token](/reference/core-data-apis#personal-core-data-api-token) in the `Authorization` header, alone or with a `Bearer` prefix. The Metadata API takes a token from the Platform API's [Create deployment environment token for meta sync](/api-reference/environments/create-deployment-environment-token-for-meta-sync) endpoint, with the `Bearer` prefix |
 | **Chat API** | Stream conversations with agents (`/chat/stream-chat-state`) | Cube API key with the `Api-Key` prefix in `Authorization`, or a [Cube token](/reference/embed-apis/chat-api#cube-token-authentication) (a JWT with the `chat` scope) in `X-Cube-Auth-Token` |
 | **Platform API** | Manage Cube — deployments, data models, reports, workbooks, users, policies, and more | API key or OAuth access token with the `Bearer` prefix in `Authorization`; SCIM 2.0 endpoints take an API key the same way |
 
 The [Authentication](/api-reference/authentication) page covers the Platform API, SCIM included. The REST
-(JSON) API and the Chat API document their headers on their own reference pages:
+(JSON) API and the Chat API document their headers on their own pages:
 [REST (JSON) API authentication](/reference/core-data-apis/rest-api#authentication) and
 [Chat API authentication](/reference/embed-apis/chat-api#authentication).
 
@@ -42,7 +42,27 @@ https://{deployment}.{region}.cubecloudapp.dev/cubejs-api
 | --- | --- |
 | [JSON query](/api-reference/data/json-query) | `POST /v1/load` |
 | [SQL query](/api-reference/data/sql-query) | `POST /v1/cubesql` |
-| [Metadata](/api-reference/data/load-metadata) | `GET /v1/meta` |
+| [SQL query parameters](/api-reference/data/sql-query-parameters) | `POST /v1/cubesql/params` |
+| [Load metadata](/api-reference/data/load-metadata) | `GET /v1/meta` |
+| [Generate SQL](/api-reference/data/generate-sql) | `POST /v1/sql` |
+| [Dry run](/api-reference/data/dry-run) | `POST /v1/dry-run` |
+| [Convert query](/api-reference/data/convert-query) | `POST /v1/convert-query` |
+| [Read SQL filters](/api-reference/data/read-sql-filters) | `GET /v1/sql-filters` |
+| [Edit SQL filters](/api-reference/data/edit-sql-filters) | `POST /v1/sql-filters` |
+| [Cancel a query](/api-reference/data/cancel-a-query) | `DELETE /v1/running-query/{requestId}` |
+| [Pre-aggregation jobs](/api-reference/data/pre-aggregation-jobs) | `POST /v1/pre-aggregations/jobs` |
+| [List data sources](/api-reference/data/list-data-sources) | `GET /v1/data-sources` |
+| [List entities](/api-reference/data/list-entities) | `GET /v1/entities` |
+| [Get an entity](/api-reference/data/get-an-entity) | `GET /v1/entities/{name}` |
+| [Get entities](/api-reference/data/get-entities) | `POST /v1/entities/all` |
+| [Export the data model](/api-reference/data/export-the-data-model) | `POST /v1/model-export` |
+| [Readiness check](/api-reference/data/readiness-check) | `GET /readyz` |
+| [Liveness check](/api-reference/data/liveness-check) | `GET /livez` |
+
+The health checks, `/readyz` and `/livez`, have no base path. The endpoints from
+`/v1/data-sources` to `/v1/model-export` make up the
+[Metadata API](/reference/core-data-apis/rest-api#metadata-api), available in Cube, not in
+Cube Core.
 
 ### Chat API
 
@@ -53,7 +73,7 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 </Note>
 
 Use the Chat API to put Cube's agents in your own app. The
-[Chat API reference](/reference/embed-apis/chat-api) explains how to use it.
+[Chat API guide](/reference/embed-apis/chat-api) explains how to use it.
 
 Base URL — your agent's Chat API URL (copy it from **Admin → Agents → Chat API URL**)
 without the trailing `/chat/stream-chat-state`:
@@ -101,7 +121,8 @@ Base URL — your account host:
 https://{accountName}.cubecloud.dev
 ```
 
-Endpoints live under three path prefixes on that host:
+Endpoints live under three path prefixes on that host. Most take the same token;
+[Authentication](/api-reference/authentication) lists the exceptions.
 
 | Prefix | What it covers |
 | --- | --- |
@@ -140,7 +161,7 @@ Resources by entity:
 | [Regions](/api-reference/regions/list-regions) | `/api/v1/regions` | v1 |
 | [Data Model](/api-reference/data-model/list-a-deployments-branches) | `/build/api/v1/deployments/{deploymentId}/*` | v1 |
 | [Data Model Uploads](/api-reference/data-model-uploads/content-hashes-of-the-current-data-model-files-for-upload-diffing) | `/build/api/v1/deployments/{deploymentId}/data-model/*` | v1 |
-| [GitHub](/api-reference/github/list-repositories-accessible-to-a-github-app-installation) | `/api/v1/github/*` | v1 |
+| [GitHub](/api-reference/github/list-the-users-github-app-installations-orgsaccounts) | `/api/v1/github/*` | v1 |
 | [GitHub Connection](/api-reference/github-connection/connect-a-deployment-to-a-github-repository-and-trigger-a-build) | `/build/api/v1/deployments/{deploymentId}/github/connect` | v1 |
 | [dbt Sync](/api-reference/dbt-sync/list-dbt-syncs-for-a-deployment) | `/api/v1/deployments/{deploymentId}/dbt-sync` | v1 |
 | [Databricks Metric View Publication](/api-reference/databricks-metric-view-publication/start-a-databricks-metric-view-publication-preview) | `/api/v1/deployments/{deploymentId}/databricks-metric-view-previews` | v1 |
@@ -188,6 +209,48 @@ Resources by entity:
 | [Groups (SCIM)](/api-reference/scim-groups/list-groups) | `/api/scim/v2/Groups` | SCIM 2.0 |
 
 {/* AUTOGEN:platform-endpoints END */}
+
+## Pagination
+
+Platform API list endpoints that take `first` and `after` return one page at a
+time: the page's `items` and a `pageInfo` object. To get the next page, pass the
+previous page's `endCursor` as `after`, and keep going while `hasNextPage` is
+`true`:
+
+```bash
+curl \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  "https://your-account.cubecloud.dev/api/v1/api-keys?first=50&after=END_CURSOR"
+```
+
+```json
+{
+  "items": [...],
+  "pageInfo": {
+    "hasNextPage": true,
+    "hasPreviousPage": false,
+    "startCursor": "START_CURSOR",
+    "endCursor": "END_CURSOR"
+  }
+}
+```
+
+`first` sets the page size. It defaults to 100, and a value over 200 returns 200
+items. Some lists, such as a deployment's environments or the Cube versions it
+can run, return every item as one page when you omit `first`, and their
+`pageInfo` can be `null`: treat a missing `pageInfo` as the last page. On an
+empty page, both cursors are `null` or absent.
+
+A list whose reference entry has no `first` parameter, such as [List OIDC token
+configs](/api-reference/oidc-token-configs/list-oidc-token-configs), returns
+every item at once, often as a plain JSON array.
+
+The SCIM API pages with `startIndex` and `count` instead.
+
+## Errors
+
+[Errors](/api-reference/authentication#errors) shows the body of a failed
+Platform API request and the common error statuses.
 
 ## Client libraries
 

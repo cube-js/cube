@@ -49,8 +49,8 @@ branch compiles.
 The list has one row per group that an access policy names:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/access-policies-viewer/list-view-light.png" alt="Access Policies list view with the Group, Policies and Default policy columns, one row per user group" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/access-policies-viewer/list-view-dark.png" alt="Access Policies list view with the Group, Policies and Default policy columns, one row per user group" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9051d54b-3924-4eb5-86e7-cd844fd9667c/-/format/auto/-/quality/smart/access-policies-list-view-light.png" alt="Access Policies list view with the Group, Policies and Default policy columns, one row per user group" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/750d4787-d2c0-4628-8b86-6e5d8b648119/-/format/auto/-/quality/smart/access-policies-list-view-dark.png" alt="Access Policies list view with the Group, Policies and Default policy columns, one row per user group" />
 </Frame>
 
 | Column | What it shows |
@@ -64,14 +64,16 @@ policy** on the **All groups** row. If there's no **All groups** row, any row's
 **Default policy** lists just those.
 
 Every user can query a cube with no access policy in full. Once a cube or view
-has a policy for some group, groups with no matching policy can't query it, even
-through a view. A view with no access policy exposes all its members, but the
-row filters and masking of the cubes behind it still apply.
+has a policy for some group, groups with no matching policy can't query it.
+Through a view, such a cube returns no rows. A view with no access policy
+exposes all its members, but the row filters and masking of the cubes behind
+it still apply.
 
-A group that no policy names has no row. Its members get the **All groups**
-policies and the cubes and views with no access policy. Through a view, the row
-filters and masking of the cubes' **All groups** policies still apply, and a
-cube that has policies but no **All groups** policy denies the query.
+A group that no policy names has no row. Users in that group get the **All
+groups** policies and the cubes and views with no access policy. Through a view,
+the row filters and masking of the cubes' **All groups** policies still apply,
+and a cube that has policies but no **All groups** policy makes the query return
+no rows.
 
 If no cube or view in the data model has an access policy, the list is empty.
 
@@ -99,8 +101,7 @@ Members show by their short name: `orders.user.email` shows as `email`.
 
 A user also gets every **All groups** policy, and the policies of each of their
 other groups, on top of this group's. So a single group's page doesn't show
-everything that user can see. See [Policy evaluation][ref-policy-evaluation]
-for how policies combine.
+everything that user can see. See [How policies combine][ref-policy-evaluation].
 
 ## Testing a policy
 

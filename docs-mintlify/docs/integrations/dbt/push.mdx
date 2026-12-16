@@ -44,6 +44,10 @@ the generated one, and delete the original.
 
 ## Prerequisites
 
+- The **Manage deployments (account-wide)** permission, which the Admin and
+  Developer roles have. Without it, the push dialog says you can't push to dbt
+  here (see
+  [Troubleshooting](/docs/integrations/dbt#the-dialog-says-you-cant-pull-from-dbt-or-push-to-dbt-here)).
 - A [connected dbt repository](/docs/integrations/dbt#connect-your-dbt-repository)
   whose credential can write to it. Pulls need only read access, so you may have
   to update it:

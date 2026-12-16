@@ -444,10 +444,10 @@ rolls forward day over day.
 Both bounds are inclusive, so `["7 days ago", "today"]` covers 8 calendar days.
 A range that ends `now` includes today so far.
 
-A whole-period range is the exception: it starts with `start of …` or `now` and
-ends with `this …` or `start of …`. Its end is exclusive
-(`>= start AND < end`). So `["start of 1 month ago", "this month"]` covers last
-month and stops before the 1st of this month. For the current month, use
+A whole-period range is the exception: it starts with `now`, `this …` or
+`start of …` and ends with another `this …` or `start of …` value. Its end is
+exclusive (`>= start AND < end`). So `["start of 1 month ago", "this month"]`
+covers last month and stops before the 1st of this month. For the current month, use
 `is this month`.
 
 Common ranges:
@@ -1426,10 +1426,6 @@ roles and groups can see which members and rows of the view.
   `multi_stage` for `time_shift`, `group_by`, `reduce_by` or `rank` and reads
   the measures of one `cubes` entry, define it on that entry's cube and add it
   to the entry's `includes`.
-- In [`default_ui_filters`](#default_ui_filters), a range that starts with
-  `this …` keeps its end inclusive, so
-  `["this month", "start of 1 month from now"]` also matches the 1st of next
-  month. Start the range with `start of 0 months ago` instead.
 
 [ref-ai-context]: /docs/data-modeling/ai-context
 [ref-views-concept]: /docs/data-modeling/views
@@ -1465,8 +1461,8 @@ roles and groups can see which members and rows of the view.
 [ref-dim-format]: /reference/data-modeling/dimensions#format
 [ref-dim-meta]: /reference/data-modeling/dimensions#meta
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
-[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
-[ref-sql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
+[ref-meta]: /api-reference/data/load-metadata
+[ref-sql-endpoint]: /api-reference/data/generate-sql
 [ref-multi-fact-roles]: /docs/data-modeling/multi-fact-views#one-fact-in-several-roles
 [ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner

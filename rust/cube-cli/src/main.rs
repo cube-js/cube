@@ -67,7 +67,7 @@ impl Ctx {
         let ctx = self.config.context(self.context.as_deref());
         if let Some(name) = &self.context {
             if ctx.is_none() {
-                bail!("context `{name}` not found in config (run `cube login --context {name}`)");
+                bail!("context `{name}` not found in config (run `cube login --name {name}`)");
             }
         }
         Ok(ctx)
@@ -143,7 +143,7 @@ enum Command {
     Deploy(commands::deploy::Args),
     /// Compile a deployment's data model and report compilation errors
     Validate(commands::validate::Args),
-    /// Tail a deployment's pod logs
+    /// Print a deployment's recent logs from its production pods or dev-mode worker
     Logs(commands::logs::Args),
     /// GitHub integration: link status, installations, repos, and connect
     #[command(alias = "gh")]
@@ -404,5 +404,23 @@ async fn run(global: GlobalArgs, command: Command) -> Result<()> {
         Api(args) => commands::api::command(args, &ctx).await,
         Update(args) => commands::update::command(args, &ctx).await,
         Completion(args) => commands::completion::command(args),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_context_suggests_login_with_name() {
+        let ctx = Ctx {
+            json: false,
+            config: config::Config::default(),
+            api_url: None,
+            token: None,
+            context: Some("nope".to_string()),
+        };
+        let err = ctx.selected_context().unwrap_err().to_string();
+        assert!(err.contains("`cube login --name nope`"), "{err}");
     }
 }

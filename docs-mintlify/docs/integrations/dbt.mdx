@@ -11,7 +11,7 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 If your team already models data in [dbt](https://www.getdbt.com/), you can turn
 those models into cubes instead of defining them again in Cube. **dbt pull**
-converts each dbt model into a cube with its dimensions, measures, descriptions
+converts your dbt models into cubes with their dimensions, measures, descriptions
 and joins, and commits the generated files to a branch, where you review them
 before they reach production. **dbt push**, in preview, goes the other way: it turns a cube
 you built in Cube into a dbt model and opens a pull request in your dbt project.
@@ -63,8 +63,8 @@ Where the generated files go depends on how the pull starts:
 | Started from | Writes the cubes to |
 | --- | --- |
 | The IDE | Your development branch |
-| `cube dbt sync`, the API, a repository webhook or Analytics Chat | A new review branch, named `dbt-sync/…` by default |
-| `cube dbt generate`, or the API with `"output": "files"` | Your own working copy, with no branch in Cube |
+| `cube dbt sync`, [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment), a repository webhook or Analytics Chat | A new review branch, named `dbt-sync/…` by default |
+| `cube dbt generate`, or [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment) with `"output": "files"` | Your own working copy, with no branch in Cube |
 
 dbt pull writes static cube files. To render cubes from a manifest each time the
 data model compiles instead, in Cube or Cube Core, see
@@ -76,6 +76,8 @@ data model compiles instead, in Cube or Cube Core, see
   **PostgreSQL**, **Google BigQuery**, **Databricks**, **Amazon Athena** or
   **ClickHouse**.
 - The dbt models are built in your warehouse by your production dbt job.
+- To pull or push in the IDE: the **Manage deployments (account-wide)**
+  permission, which the Admin and Developer roles have.
 - For the Git source: a Git repository with your dbt project that Cube can reach
   over HTTPS, with an access token, or over SSH, with a deploy key. Read access
   is enough for pulls.
@@ -196,6 +198,8 @@ files in that folder (see
 Click **Start pull**. When the pull finishes, the cube files appear in the file
 tree under the output folder.
 
+{/* TODO: screenshot — IDE file tree with the generated dbt cubes under the output folder */}
+
 </Step>
 
 </Steps>
@@ -203,11 +207,13 @@ tree under the output folder.
 Review the generated cubes in the **Changes** view, then merge your branch as
 usual.
 
+{/* TODO: screenshot — Changes view listing the generated cube files */}
+
 ## Review sync history
 
-Every sync appears in the sync history, however it started. Use it to
-see whether a scheduled or webhook sync ran, which branch it wrote, and why it
-failed.
+Every sync appears in the sync history, however it started. Use it to see
+whether a webhook, API or Analytics Chat sync ran, which branch it wrote and why
+it failed, and to get a sync's ID for the CLI or Cube support.
 
 To open it, edit the default data source in **Settings → Data sources** and
 expand **dbt project (optional) → Sync history**. It lists the last 20 syncs,
@@ -217,17 +223,27 @@ duration. A sync that wrote no branch, such as a webhook sync that found no
 changes, has none. **Unknown** status means Cube couldn't determine the outcome;
 it doesn't mean the sync failed.
 
-Click a row for its details: the **dbt ref** of a sync pinned to a ref, the
-**Pushed branch** and **Commit** of a webhook sync, the **Failed step** and error
-of a failed sync, and how long each step took.
+Click a row for its details: the **Sync ID** of every sync, the **dbt ref** of a
+sync pinned to a ref, the **Pushed branch** and **Commit** of a webhook sync, the
+**Failed step** and error of a failed sync, and how long each step took.
+
+When a sync fails with an error that doesn't explain why, runs much longer than
+your syncs usually take, or ends as **Unknown**, copy its **Sync ID** with the
+button next to it and send it to the
+[Cube support team](/admin/account-billing/support), so they can find the sync's
+logs. For failures with a known cause, see [A pull fails](#a-pull-fails).
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/sync-history-light.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/sync-history-dark.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its commit, failed step, error text and step durations" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1ab7a2ae-6104-4285-bd34-35760a8b6e1f/-/format/auto/-/quality/smart/dbt-sync-history-light.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its sync ID with a copy button, commit, failed step, error text and step durations" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f84798a6-a50f-4095-8ac0-88ec10127ac5/-/format/auto/-/quality/smart/dbt-sync-history-dark.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its sync ID with a copy button, commit, failed step, error text and step durations" />
 </Frame>
 
-From a terminal, `cube dbt history` lists the same syncs, and `cube dbt logs`
-shows one sync's steps:
+<Tabs>
+
+<Tab title="CLI">
+
+`cube dbt history` lists the same syncs with their IDs, and `cube dbt logs`
+shows one sync's steps. Pass the sync ID as `SYNC_JOB_ID`:
 
 ```bash
 cube dbt history DEPLOYMENT_ID
@@ -236,6 +252,19 @@ cube dbt logs DEPLOYMENT_ID SYNC_JOB_ID
 
 See [Review sync history and logs](/reference/cli/dbt#sync-history-and-logs) in
 the CLI reference for filters and output.
+
+</Tab>
+
+<Tab title="API">
+
+[List dbt syncs](/api-reference/dbt-sync/list-dbt-syncs-for-a-deployment)
+returns the same syncs with their `syncJobId`, and
+[Get the log of a dbt sync](/api-reference/dbt-sync/get-the-log-of-a-dbt-sync)
+returns one sync's steps.
+
+</Tab>
+
+</Tabs>
 
 ## Configure pull settings
 
@@ -274,6 +303,13 @@ To turn a cube into a dbt model and open a pull request with it, see
 You're not in development mode. Enter it in the IDE, then open
 **Integrations → dbt** again.
 
+### The dialog says you can't pull from dbt or push to dbt here {#the-dialog-says-you-cant-pull-from-dbt-or-push-to-dbt-here}
+
+Pulling and pushing in the IDE need the **Manage deployments (account-wide)**
+permission. Ask an admin to give you the Admin or Developer role or, on the
+Enterprise plan, a custom role with this permission (see
+[Global permissions](/admin/users-and-permissions/custom-roles#global-permissions)).
+
 ### The pull dialog says the database type is unsupported
 
 The deployment's default data source isn't one of the
@@ -281,10 +317,11 @@ The deployment's default data source isn't one of the
 
 ### The pull dialog says dbt isn't configured
 
-The default data source has no dbt repository or target schema. Someone who can
-manage the deployment adds them in the dbt project card (see
+The default data source has no dbt repository or target schema. Add them in the
+dbt project card (see
 [Connect your dbt repository](#connect-your-dbt-repository)); **Configure in data
-sources** in the dialog takes them there.
+sources** in the dialog takes you there. Only users with the **Manage
+deployments (account-wide)** permission see this message.
 
 ### Test connection fails
 
@@ -316,15 +353,28 @@ causes:
   locally. If `dbt deps` needs a token for a private package, pass it as an
   [environment variable](/docs/integrations/dbt/pull-settings#pass-environment-variables-to-dbt).
 
-Cube retries transient failures on its own.
+Cube retries transient failures on its own. If the error doesn't explain the
+failure, send the sync's [Sync ID](#review-sync-history) to the Cube support
+team.
 
 ### The pull reports that no dbt models matched
 
 **Model selector** or **Only pull marts** excluded every model. The pull fails
 rather than generating nothing and deleting the existing cubes, and its error
 names the filters. Check the selector with `dbt ls --select <selector>` in your
-dbt project, then adjust it in the
-[pull settings](/docs/integrations/dbt/pull-settings).
+dbt project. With **Only pull marts**, check that **Marts folder** is a path
+under your dbt models folder made of whole folder names: `marts` and
+`marts/core` match those folders, but `mart` doesn't match `marts/`. Then adjust
+them in the [pull settings](/docs/integrations/dbt/pull-settings).
+
+The same error appears when **Model selector** or **Only pull marts** matches
+only ephemeral models, or only versions of a [versioned
+model](/docs/integrations/dbt/generated-cubes#versioned-models) that aren't the
+latest. `dbt ls` lists these models, but they get no cube. With **Model
+selector**, select the models built on the ephemeral ones, or the versioned
+model by its name, such as `dim_customers`. With **Only pull marts**, turn it
+off, or set **Marts folder** to a folder that also holds non-ephemeral models or
+the versioned model's latest version.
 
 ### The pull succeeded, but queries return no data
 

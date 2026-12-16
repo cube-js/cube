@@ -37,7 +37,7 @@ following limitations:
 GraphQL API is enabled by default and secured using [API scopes][ref-api-scopes]
 and [CORS][ref-cors]. To disallow access to GraphQL API, disable the `graphql`
 scope, e.g., by setting the [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) environment variable to
-`meta,data`.
+`meta,data,sql`.
 
 The GraphQL schema is built for each caller from the members that
 [access policies][ref-mls] make visible to them. Hidden members are absent from
@@ -235,8 +235,8 @@ to our query as follows:
 
 [ref-schema-ref-preagg-granularity]: /reference/data-modeling/pre-aggregations#granularity
 [ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-api-scopes]: /reference/core-data-apis/rest-api#configuration-api-scopes
-[ref-cors]: /reference/core-data-apis/rest-api#configuration-cors
+[ref-api-scopes]: /reference/core-data-apis/rest-api#api-scopes
+[ref-cors]: /reference/core-data-apis/rest-api#cors
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-no-queries-available]: /reference/core-data-apis/graphql-api/reference#no_queries_available
 [graphql]: https://graphql.org
@@ -245,6 +245,6 @@ to our query as follows:
 [ref-websockets]: /recipes/core-data-api/real-time-data-fetch#web-sockets
 [ref-subscriptions]: /recipes/core-data-api/real-time-data-fetch#client-subscriptions
 [ref-compare-date-range]: /reference/core-data-apis/queries#compare-date-range-query
-[ref-metadata]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-metadata]: /api-reference/data/load-metadata
 [ref-pivot-config]: /reference/javascript-sdk/reference/cubejs-client-core#pivotconfig
 [ref-segments]: /reference/data-modeling/segments

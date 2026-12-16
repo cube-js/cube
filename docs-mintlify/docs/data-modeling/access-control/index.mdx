@@ -1,44 +1,78 @@
 ---
-title: Access Control
+title: Access control
 sidebarTitle: Overview
-description: Learn how Cube separates authentication and authorization to control who can access your data and platform features.
+description: Decide who can use Cube and which data each user gets, from whole views down to single rows and masked values.
 ---
 
- Access control
+Access control decides who can use Cube and which data each user gets. Use it
+to show a sales team only its own region, hide revenue from contractors, or
+give each customer of an embedded app only their own data.
 
-Access control in Cube involves _authentication_ and _authorization_.
+It has two parts. **Authentication** checks who is behind a request.
+**Authorization** decides what data that user can query.
 
 ## Authentication
 
-Authentication determines if a user can access Cube.
+Cube users sign in with an email and password, a Google or GitHub account, or
+[single sign-on][ref-sso]. Their [roles and permissions][ref-roles-perms] decide which
+features of Cube they can use, such as editing the data model or creating
+dashboards.
 
-* **Cube** cloud platform provides built-in authentication mechanisms. Users are assigned
-[roles and permissions][ref-roles-perms] that determine available features of the Cube
-platform.
-* **Cube Core** provides several [authentication methods][ref-auth-methods] for its API
-endpoints.
+Applications that call the REST (JSON) or GraphQL API of the [Core Data
+APIs][ref-core-data-apis] usually send a JSON Web Token (JWT) with each request.
+Cube verifies it and keeps its claims as the [security context][ref-sec-ctx], which
+authorization then reads. To set up how Cube verifies tokens, see [JWT
+authentication][ref-jwt]. Tools that connect to the other Core Data APIs, such
+as BI tools on the SQL API, sign in with a user name and password or [another
+method][ref-auth-methods]. In Cube, tools on the SQL API, the REST (JSON) API
+or the MDX API can also sign in as a Cube user with a [personal Core Data API
+token][ref-personal-token], which applies that user's groups and attributes. In
+Cube Core, [`check_sql_auth`][ref-sql-auth] verifies SQL API credentials and
+returns the security context.
 
 ## Authorization
 
-Authorization determines what data a user can access though Cube.
+[Access policies][ref-dap] in the data model decide which data each user gets.
+Each policy applies to a group of users, and you define it next to the cubes
+and views it protects. Pick the tool for your task:
 
-Authorization is managed declaratively via [access policies][ref-dap], a built-in
-capability of Cube's data modeling layer. There are also programmatic controls for
-advanced use cases, such as the [`query_rewrite`][ref-query-rewrite] configuration
-parameter.
+| To do this | Use |
+| --- | --- |
+| Show each user or customer only the rows they may see | [Row-level security][ref-rls] |
+| Hide cubes, views or members from some users | [Member-level security][ref-mls] |
+| Show masked values, such as `***`, instead of hiding a member | [Data masking][ref-masking] |
+| Check or change every query in your configuration | [`query_rewrite`][ref-query-rewrite] |
+| Compile a separate data model for each tenant in your configuration, such as when each has its own schema | [`COMPILE_CONTEXT`][ref-compile-context] |
 
-* **Cube** cloud platform applies access policies to users based on their
-[groups][ref-user-groups] and [attributes][ref-user-attributes].
-* **Cube Core** applies access policies to users based on their groups derived from the
-[security context][ref-sec-ctx]. See the [`context_to_groups`][ref-ctx-to-groups]
-configuration parameter for details.
+Access policies match users by their groups and read their attributes:
 
+* **In Cube,** you put users in [groups][ref-user-groups] and give them [user
+  attributes][ref-user-attributes], such as their country, under **Admin**.
+  Policies use them when the [authentication integration][ref-auth-integration]
+  is on.
+* **In Cube Core,** you put groups and attributes in `cubeCloud.groups` and
+  `cubeCloud.userAttributes` of the security context: as claims of the JWT, or in
+  the `securityContext` that `check_sql_auth` returns. Then map the security context to groups with [`context_to_groups`][ref-ctx-to-groups].
 
+To review which cubes and views each group can query, open the [Access Policies
+viewer][ref-viewer].
+
+[ref-sso]: /admin/sso
 [ref-roles-perms]: /admin/users-and-permissions/roles-and-permissions
-[ref-auth-methods]: /embedding/authentication/jwt
-[ref-user-groups]: /admin/users-and-permissions/user-groups
-[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-core-data-apis]: /reference/core-data-apis
+[ref-jwt]: /embedding/authentication/jwt
+[ref-sql-auth]: /reference/configuration/config#check_sql_auth
+[ref-auth-methods]: /reference/core-data-apis#authentication-methods
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-dap]: /docs/data-modeling/data-access-policies
-[ref-query-rewrite]: /reference/configuration/config#query_rewrite
+[ref-rls]: /docs/data-modeling/access-control/row-level-security
+[ref-mls]: /docs/data-modeling/access-control/member-level-security
+[ref-masking]: /docs/data-modeling/data-access-policies#data-masking
+[ref-query-rewrite]: /docs/data-modeling/access-control/context#using-query_rewrite
+[ref-compile-context]: /docs/data-modeling/access-control/context#using-compile_context
+[ref-user-groups]: /admin/users-and-permissions/user-groups
+[ref-auth-integration]: /docs/data-modeling/access-control/context#authentication-integration
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-ctx-to-groups]: /reference/configuration/config#context_to_groups
+[ref-viewer]: /docs/data-modeling/access-policies-viewer

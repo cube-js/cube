@@ -20,7 +20,7 @@ dashboard. For a quick query that you don't need to keep, use
 
 ## Prerequisites
 
-You need the **Access SQL Runner** [permission][ref-custom-roles-actions] on
+You need the **Query data sources with SQL** [permission][ref-custom-roles-actions] on
 the deployment. The built-in Admin and Developer roles have it. Without it, the
 ways to open a Source SQL tab are hidden, and a Source SQL tab that someone
 else made shows **No access to source SQL** instead of its query and results.
@@ -156,9 +156,9 @@ the deployment's **Settings → Configuration**.
 
 <Warning>
 
-With **Enable DDL operations in SQL** on, everyone with **Access SQL Runner**,
-and the agent working for them, can change and drop tables in your data
-sources, as far as the data source credentials allow. In Cube Store, they can
+With **Enable DDL operations in SQL** on, everyone with the **Query data
+sources with SQL** permission, and the agent working for them, can change and
+drop tables in your data sources, as far as the data source credentials allow. In Cube Store, they can
 drop the tables of built pre-aggregations and run the
 [cache and queue][ref-cubestore-cache-queue] and
 [store maintenance and recovery][ref-cubestore-maintenance] commands, such as
@@ -229,9 +229,9 @@ workbook is promoted. A CSV download has the rows that the limit returns.
 ## Using a Source SQL tab on a dashboard
 
 You can add the chart of a Source SQL tab to a dashboard like any other chart.
-Dashboard filters don't apply to it. Only people with **Access SQL Runner** see
-its data: others, including the built-in Explorer and Viewer roles, see **No
-access to source SQL** in its place. To share a chart with them, build it on a
+Dashboard filters don't apply to it. Only people with the **Query data sources
+with SQL** permission see its data: others, including the built-in Explorer and
+Viewer roles, see **No access to source SQL** in its place. To share a chart with them, build it on a
 [semantic query][ref-querying-data] instead.
 
 ## Limitations

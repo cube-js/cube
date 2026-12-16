@@ -333,4 +333,48 @@ granularity: day
       expect(e.toString()).toMatch(/Pre-aggregation 'existing_pre_agg' is already defined/);
     }
   });
+
+  describe('getCubeSchemaFormat', () => {
+    it.each([
+      ['single_cube', 'js'],
+      ['js_orders', 'js'],
+      ['yml_orders', 'yaml'],
+      ['orders', 'yaml'],
+    ])('returns the format of the file that defines %s', async (cubeName, expected) => {
+      const schemaConverter = new CubeSchemaConverter(repo, []);
+      expect(await schemaConverter.getCubeSchemaFormat(cubeName)).toBe(expected);
+    });
+
+    it.each(['missing_cube', 'constructor', 'toString', '__proto__'])('returns undefined for %s, which no file defines', async (cubeName) => {
+      const schemaConverter = new CubeSchemaConverter(repo, []);
+      expect(await schemaConverter.getCubeSchemaFormat(cubeName)).toBeUndefined();
+    });
+
+    it('skips files that fail to parse', async () => {
+      const lRepo = {
+        localPath: () => __dirname,
+        dataSchemaFiles: () => Promise.resolve([
+          { fileName: 'dynamic.js', content: 'const names = [\'a\'];\nnames.forEach((n) => cube(n, { sql_table: n }));\n' },
+          { fileName: 'syntax_error.js', content: 'cube(`broken`, {' },
+          { fileName: 'nameless.yml', content: 'cubes:\n  - sql_table: nameless\n' },
+          { fileName: 'single_cube.yaml', content: createCubeSchemaYaml({ name: 'yml_orders', sqlTable: 'yml_orders' }) },
+          { fileName: 'single_cube.js', content: createCubeSchema({ name: 'js_cube' }) },
+        ])
+      };
+
+      expect(await new CubeSchemaConverter(lRepo, []).getCubeSchemaFormat('yml_orders')).toBe('yaml');
+      expect(await new CubeSchemaConverter(lRepo, []).getCubeSchemaFormat('js_cube')).toBe('js');
+    });
+
+    it('returns undefined for a cube from a templated YAML file', async () => {
+      const lRepo = {
+        localPath: () => __dirname,
+        dataSchemaFiles: () => Promise.resolve([
+          { fileName: 'templated.yml', content: '{% set t = "orders" %}\ncubes:\n  - name: templated_orders\n    sql_table: {{ t }}\n' },
+        ])
+      };
+      const schemaConverter = new CubeSchemaConverter(lRepo, []);
+      expect(await schemaConverter.getCubeSchemaFormat('templated_orders')).toBeUndefined();
+    });
+  });
 });

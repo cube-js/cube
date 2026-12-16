@@ -598,7 +598,7 @@ of the PostgreSQL documentation.
 `week`, `day`, `hour`, `minute`, `second`. [Custom
 granularities][ref-granularities] can't be addressed by name via the SQL API,
 even though they are exposed in the [metadata][ref-meta-api] and can be queried
-via the [REST API][ref-rest-api]. (The [GraphQL API][ref-graphql-api] can't
+via the [REST (JSON) API][ref-rest-api]. (The [GraphQL API][ref-graphql-api] can't
 address them by name either — its schema only exposes fields for the default
 granularities.) Using a custom granularity name results in an error:
 
@@ -833,7 +833,7 @@ See the [XIRR function reference](/reference/core-data-apis/xirr) and the
 [ref-granularities]: /reference/data-modeling/dimensions#granularities
 [ref-default-granularities]: /docs/data-modeling/dimensions#time-dimensions
 [ref-proxy-granularity]: /docs/data-modeling/dimensions#time-dimension-granularity-references
-[ref-meta-api]: /reference/core-data-apis/rest-api/reference#metadata-api
+[ref-meta-api]: /api-reference/data/load-metadata
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [link-postgres-funcs]: https://www.postgresql.org/docs/current/functions.html

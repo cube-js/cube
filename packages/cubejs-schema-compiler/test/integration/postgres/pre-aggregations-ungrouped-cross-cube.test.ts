@@ -1,3 +1,4 @@
+import { getEnv } from '@cubejs-backend/shared';
 import { PostgresQuery } from '../../../src/adapter/PostgresQuery';
 import { prepareYamlCompiler } from '../../unit/PrepareCompiler';
 
@@ -106,10 +107,7 @@ const BASE_QUERY = {
   preAggregationsSchema: '',
 };
 
-const PLANNERS: [string, boolean][] = [
-  ['legacy planner', false],
-  ['native planner', true],
-];
+const itNative = getEnv('nativeSqlPlanner') ? it : it.skip;
 
 describe('PreAggregations ungrouped cross-cube query', () => {
   jest.setTimeout(200000);
@@ -119,14 +117,13 @@ describe('PreAggregations ungrouped cross-cube query', () => {
       CUBES + COLLAPSED_ROLLUP + VIEW
     );
 
-    it.each(PLANNERS)('is not matched, keeping the join (%s)', async (_label, useNativeSqlPlanner) => {
+    it('is not matched, keeping the join', async () => {
       await compilers.compile();
 
       const query = compilers.createQuery(PostgresQuery, {
         ...BASE_QUERY,
         dimensions: ['visitor_checkins.visitor_id', 'visitors.source'],
         filters: [{ member: 'visitors.source', operator: 'equals', values: ['google'] }],
-        useNativeSqlPlanner,
       } as any);
 
       const preAggregationsDescription: any = query.preAggregations?.preAggregationsDescription();
@@ -137,14 +134,13 @@ describe('PreAggregations ungrouped cross-cube query', () => {
       expect(sql.toLowerCase()).toContain('join');
     });
 
-    it.each(PLANNERS)('is not matched through a view either (%s)', async (_label, useNativeSqlPlanner) => {
+    it('is not matched through a view either', async () => {
       await compilers.compile();
 
       const query = compilers.createQuery(PostgresQuery, {
         ...BASE_QUERY,
         dimensions: ['visitors_view.visitor_checkins_visitor_id', 'visitors_view.visitors_source'],
         filters: [{ member: 'visitors_view.visitors_source', operator: 'equals', values: ['google'] }],
-        useNativeSqlPlanner,
       } as any);
 
       const preAggregationsDescription: any = query.preAggregations?.preAggregationsDescription();
@@ -163,13 +159,12 @@ describe('PreAggregations ungrouped cross-cube query', () => {
       CUBES + COLLAPSED_ROLLUP_NO_TIME_DIMENSION + VIEW
     );
 
-    it('is not matched, keeping the join (native planner)', async () => {
+    itNative('is not matched, keeping the join', async () => {
       await compilers.compile();
 
       const query = compilers.createQuery(PostgresQuery, {
         ...BASE_QUERY,
         dimensions: ['visitor_checkins.visitor_id', 'visitors.source'],
-        useNativeSqlPlanner: true,
       } as any);
 
       const preAggregationsDescription: any = query.preAggregations?.preAggregationsDescription();
@@ -186,7 +181,7 @@ describe('PreAggregations ungrouped cross-cube query', () => {
       CUBES + KEYED_ROLLUP + VIEW
     );
 
-    it.each(PLANNERS)('is matched when the query carries the primary keys (%s)', async (_label, useNativeSqlPlanner) => {
+    it('is matched when the query carries the primary keys', async () => {
       await compilers.compile();
 
       const query = compilers.createQuery(PostgresQuery, {
@@ -197,7 +192,6 @@ describe('PreAggregations ungrouped cross-cube query', () => {
           'visitors.source',
           'visitor_checkins.visitor_id',
         ],
-        useNativeSqlPlanner,
       } as any);
 
       const preAggregationsDescription: any = query.preAggregations?.preAggregationsDescription();
@@ -212,13 +206,12 @@ describe('PreAggregations ungrouped cross-cube query', () => {
     // Native planner only: legacy rejects this rollup even though one stored row
     // is one raw joined row. Going through the view also pins that the view is
     // not mistaken for a third cube.
-    it('is matched through a view (native planner)', async () => {
+    itNative('is matched through a view', async () => {
       await compilers.compile();
 
       const query = compilers.createQuery(PostgresQuery, {
         ...BASE_QUERY,
         dimensions: ['visitors_view.visitors_source', 'visitors_view.visitor_checkins_visitor_id'],
-        useNativeSqlPlanner: true,
       } as any);
 
       const preAggregationsDescription: any = query.preAggregations?.preAggregationsDescription();

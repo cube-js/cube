@@ -221,8 +221,8 @@ cube embed tenant delete acme-corp
 
 ### `embed tenant groups`
 
-List an embed tenant's own groups, with their IDs and member counts. These are
-the groups that Creator Mode sessions define and reference.
+List an embed tenant's own groups, with their IDs and member counts. Admins
+only. These are the groups that Creator Mode sessions define and reference.
 
 ```bash
 cube embed tenant groups acme-corp --first 50
@@ -234,10 +234,15 @@ cube embed tenant groups acme-corp --first 50
 
 ### `embed tenant delete-group`
 
-Delete one of an embed tenant's groups. A group that still has members can't
-be deleted.
+Delete one of an embed tenant's groups. Admins only. A group that still has
+members can't be deleted. Find its members with [List embed group
+members](/api-reference/embed-tenants/list-embed-group-members), then remove
+them with [Remove embed group
+members](/api-reference/embed-tenants/remove-embed-group-members):
 
 ```bash
+cube api GET /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users
+cube api DELETE /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users --data '{"members": [{"externalId": "alice"}, {"externalId": "bob"}]}'
 cube embed tenant delete-group acme-corp GROUP_ID
 ```
 
@@ -252,9 +257,3 @@ Settings**, and which features are on.
 ```bash
 cube app config
 ```
-
-## Limitations
-
-- `embed tenant groups` and `embed tenant delete-group` create an empty embed
-  tenant when no tenant has the name you pass, so a typo leaves a stray
-  tenant behind. Remove it with `embed tenant delete`.

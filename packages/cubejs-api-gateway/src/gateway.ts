@@ -1945,7 +1945,7 @@ class ApiGateway {
   /**
    * Rewrites the filters of a SQL API query with exactly one of `add`, `set`,
    * `delete` or `replace`. The semantics live in cubesql's `sql_filters` and are
-   * documented at `reference/core-data-apis/rest-api/reference.mdx`.
+   * documented in `docs-mintlify/scripts/core-data-extra.yaml`.
    */
   protected async modifySqlFilters({
     query,

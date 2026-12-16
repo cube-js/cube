@@ -227,8 +227,10 @@ gate.
 </Warning>
 
 Give the job its own API key: dev mode is per credential, so concurrent runs that share
-a key can switch each other's dev-mode session. The key needs `SchemaUpdate`,
-`SchemaRead`, `SchemaUpdateDevBranches`, and `DeploymentRead` on the deployment.
+a key can switch each other's dev-mode session. The key needs **Edit data model**
+(`SchemaUpdate`), **View data model** (`SchemaRead`), **Edit data model on dev branches**
+(`SchemaUpdateDevBranches`), and **Access deployment** (`DeploymentRead`) on the
+deployment.
 
 To compile and query the generated cubes before merging, see [Test dbt changes in
 CI before they merge](/reference/cli/dbt#dbt-sync-as-a-ci-test-gate).

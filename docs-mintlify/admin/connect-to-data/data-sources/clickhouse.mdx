@@ -164,20 +164,35 @@ Returning `headers` also makes Cube size the connection pool from
 Return `maxPoolSize` too if you need more connections. See
 [Limitations](#limitations).
 
-Cube calls `driver_factory` once per data source for each [orchestrator
-ID](/reference/configuration/config#context_to_orchestrator_id) and reuses the
-driver it returns, so Cube builds the headers once for each orchestrator ID,
-not for each request. To send different headers per tenant in a multitenant
-deployment, return a distinct orchestrator ID per tenant and build the headers
-from the tenant's [security context](/docs/data-modeling/access-control/context).
-Give each tenant its own
-[`pre_aggregations_schema`](/reference/configuration/config#pre_aggregations_schema)
-too, so that tenants don't build the same pre-aggregation tables:
+To send different headers per tenant, build them from the [security
+context](/docs/data-modeling/access-control/context), for example to tag each
+request with its tenant. That makes it a multitenant setup, so also set these
+options:
+
+- [`context_to_orchestrator_id`][ref-orchestrator-id]: return the tenant. Cube
+  calls `driver_factory` once per data source for each orchestrator ID, and all
+  tenants share one ID by default.
+- [`pre_aggregations_schema`][ref-preaggs-schema]: return a schema per tenant,
+  or the tenants' pre-aggregation tables clash.
+- [`context_to_app_id`][ref-app-id]: return the tenant. Cube resolves the
+  pre-aggregation schema once per app ID.
+- [`scheduled_refresh_contexts`][ref-refresh-ctx]: return every tenant's
+  security context. The refresh worker builds pre-aggregations only for the
+  contexts it returns.
+
+Every request's security context must carry a `tenant_id`. If you set
+`cube_store_pre_aggregations_schema`, make it a function of the security
+context too. [Multitenancy][ref-multitenancy] covers the full setup. Here,
+`list_tenant_ids` and `listTenantIds` are your own functions:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
 
 @config('context_to_orchestrator_id')
 def context_to_orchestrator_id(ctx: dict) -> str:
@@ -186,6 +201,13 @@ def context_to_orchestrator_id(ctx: dict) -> str:
 @config('pre_aggregations_schema')
 def pre_aggregations_schema(ctx: dict) -> str:
   return f"pre_aggregations_{ctx['securityContext']['tenant_id']}"
+
+@config('scheduled_refresh_contexts')
+def scheduled_refresh_contexts() -> list[dict]:
+  return [
+    {'securityContext': {'tenant_id': tenant_id}}
+    for tenant_id in list_tenant_ids()
+  ]
 
 @config('driver_factory')
 def driver_factory(ctx: dict) -> dict:
@@ -199,11 +221,19 @@ def driver_factory(ctx: dict) -> dict:
 
 ```javascript title="JavaScript"
 module.exports = {
+  contextToAppId: ({ securityContext }) =>
+    `CUBE_APP_${securityContext.tenant_id}`,
+
   contextToOrchestratorId: ({ securityContext }) =>
     `CUBE_APP_${securityContext.tenant_id}`,
 
   preAggregationsSchema: ({ securityContext }) =>
     `pre_aggregations_${securityContext.tenant_id}`,
+
+  scheduledRefreshContexts: async () =>
+    (await listTenantIds()).map((tenant_id) => ({
+      securityContext: { tenant_id }
+    })),
 
   driverFactory: ({ securityContext }) => ({
     type: "clickhouse",
@@ -216,10 +246,15 @@ module.exports = {
 
 </CodeGroup>
 
-Don't put a per-user value, such as the token of the API request, in the
-headers. If you use scheduled refreshes, return every tenant's security
-context, with its `tenant_id`, from
-[`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts).
+To tag requests per user instead, such as with the user's email, return the
+user instead of the tenant from `context_to_orchestrator_id`,
+`context_to_app_id` and `pre_aggregations_schema`. Return every user's security
+context from `scheduled_refresh_contexts`. Each user then gets a compiled data
+model and a copy of every pre-aggregation, so memory use and refresh load grow
+with the number of users (see [Run many tenants in
+production][ref-multitenancy-scale]). Cube keeps the driver it built for each
+orchestrator ID, so don't put values that expire, such as a user's token, in
+the headers.
 
 ## Query attribution
 
@@ -378,6 +413,12 @@ deployment. See
 
 [clickhouse-docs-users]: https://clickhouse.com/docs/en/operations/access-rights
 [clickhouse-readonly]: https://clickhouse.com/docs/en/operations/settings/permissions-for-queries#readonly
+[ref-app-id]: /reference/configuration/config#context_to_app_id
+[ref-multitenancy]: /embedding/multitenancy
+[ref-multitenancy-scale]: /embedding/multitenancy#run-many-tenants-in-production
+[ref-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
+[ref-preaggs-schema]: /reference/configuration/config#pre_aggregations_schema
+[ref-refresh-ctx]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-caching-large-preaggs]: /docs/pre-aggregations/using-pre-aggregations#export-bucket

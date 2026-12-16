@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/calculated_multi_fact.rs
+expression: result
+---
+payment_meta__value | payments__gold_share
+--------------------+---------------------
+A                   | 100.0000000000000000
+B                   | NULL

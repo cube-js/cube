@@ -154,18 +154,20 @@ dashboard or in your application:
 
 - **Inspect the query.** Click **SQL** in the toolbar to see the query as semantic SQL
   and as a REST (JSON) or GraphQL API query. With the
-  [**Access SQL Runner**][ref-custom-roles] permission, the panel also has a
+  [**Query data sources with SQL**][ref-custom-roles] permission, the panel also has a
   **Generated SQL** tab with the SQL that Cube generates for your data source; see
   [Inspecting queries][ref-inspecting-queries].
 - **See if a pre-aggregation served it.** If you can open
   [Query History][ref-query-history], hover over the leaf icon next to the result. Its
   tooltip reads **Served from a pre-aggregation** when one did; see
   [Result freshness and provenance][ref-freshness].
-- **See which pre-aggregation.** With **Access SQL Runner**, the **Generated SQL** tab
-  names the pre-aggregation that serves each part of the query; see
+- **See which pre-aggregation.** With the **Query data sources with SQL**
+  permission, the **Generated SQL** tab names the pre-aggregation that serves
+  each part of the query; see
   [Where each part runs][ref-where-each-part-runs].
-- **Query under a security context.** With the Developer or Admin role, click the
-  padlock icon at the right of the header to
+- **Query under a security context.** With the **Edit deployment** or **Manage
+  deployments (account-wide)** [permission][ref-custom-roles], which the Developer
+  and Admin roles have, click the padlock icon at the right of the header to
   [apply a security context][ref-security-context]. Explore then shows the data that
   users with that context, or the agent acting for them, would see.
 
@@ -176,7 +178,7 @@ dashboard or in your application:
 You can also query your data sources directly with SQL, bypassing the
 semantic layer. Pick **Source SQL query** in the query type picker at the top
 of the data pane, or click **Query source data** in an exploration with no query yet.
-Querying source data requires the [**Access SQL Runner**][ref-custom-roles] permission.
+Querying source data requires the [**Query data sources with SQL**][ref-custom-roles] permission.
 
 <Frame>
   <img
@@ -215,6 +217,8 @@ filed in a [folder][ref-folders] of your workspace instead. When you ask the age
 Analytics Chat to save a result without naming a workbook, it saves an exploration. So
 does the [MCP server][ref-mcp-server]'s `createReport` tool when you leave out
 `workbookId`.
+
+{/* TODO: video — choosing a folder when saving an exploration (GTM-374) */}
 
 To save a new exploration, click **Save**. In the **Save exploration** dialog, Cube
 suggests a name based on the query; keep it or type your own. Under **Folder**, pick

@@ -1,0 +1,269 @@
+# One cube per primary-key shape over the same table. `single_pk` carries
+# every measure kind; the other two carry the count, whose rendering
+# depends on the primary key.
+cubes:
+    - name: no_pk
+      sql: "SELECT * FROM measure_kinds_facts"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+          - name: customer_id
+            type: number
+            sql: customer_id
+          - name: status
+            type: string
+            sql: status
+          - name: category
+            type: string
+            sql: category
+          - name: amount
+            type: number
+            sql: amount
+          - name: created_at
+            type: time
+            sql: created_at
+      measures:
+          - name: count
+            type: count
+          - name: rolling_count
+            type: count
+            rolling_window:
+                trailing: 7 day
+          - name: window_count
+            type: sum
+            sql: "{CUBE.count}"
+            multi_stage: true
+            reduce_by:
+                - no_pk.category
+          - name: multi_stage_count
+            type: count
+            multi_stage: true
+
+    - name: single_pk
+      sql: "SELECT * FROM measure_kinds_facts"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: customer_id
+            type: number
+            sql: customer_id
+          - name: status
+            type: string
+            sql: status
+          - name: category
+            type: string
+            sql: category
+          - name: amount
+            type: number
+            sql: amount
+          - name: created_at
+            type: time
+            sql: created_at
+      measures:
+          - name: count
+            type: count
+          - name: sum
+            type: sum
+            sql: "amount"
+          - name: avg
+            type: avg
+            sql: "amount"
+          - name: min
+            type: min
+            sql: "amount"
+          - name: max
+            type: max
+            sql: "amount"
+          - name: count_distinct
+            type: count_distinct
+            sql: "customer_id"
+          - name: count_distinct_approx
+            type: count_distinct_approx
+            sql: "customer_id"
+          - name: number_agg
+            type: number_agg
+            sql: "sum({CUBE}.amount) - min({CUBE}.amount)"
+          - name: calculated
+            type: number
+            sql: "{CUBE.sum} / NULLIF({CUBE.count}, 0)"
+          - name: rolling_count
+            type: count
+            rolling_window:
+                trailing: 7 day
+          - name: rolling_sum
+            type: sum
+            sql: "amount"
+            rolling_window:
+                trailing: 7 day
+          - name: rolling_avg
+            type: avg
+            sql: "amount"
+            rolling_window:
+                trailing: 7 day
+          - name: rolling_min
+            type: min
+            sql: "amount"
+            rolling_window:
+                trailing: 7 day
+          - name: rolling_max
+            type: max
+            sql: "amount"
+            rolling_window:
+                trailing: 7 day
+          - name: rolling_count_distinct
+            type: count_distinct
+            sql: "customer_id"
+            rolling_window:
+                trailing: 7 day
+          - name: rolling_count_distinct_approx
+            type: count_distinct_approx
+            sql: "customer_id"
+            rolling_window:
+                trailing: 7 day
+          - name: rolling_number_agg
+            type: number_agg
+            sql: "sum({CUBE}.amount) - min({CUBE}.amount)"
+            rolling_window:
+                trailing: 7 day
+          - name: rolling_calculated
+            type: number
+            sql: "{CUBE.sum} / NULLIF({CUBE.count}, 0)"
+            multi_stage: true
+            rolling_window:
+                trailing: 7 day
+          - name: window_count
+            type: sum
+            sql: "{CUBE.count}"
+            multi_stage: true
+            reduce_by:
+                - single_pk.category
+          - name: window_sum
+            type: sum
+            sql: "{CUBE.sum}"
+            multi_stage: true
+            reduce_by:
+                - single_pk.category
+          - name: window_avg
+            type: sum
+            sql: "{CUBE.avg}"
+            multi_stage: true
+            reduce_by:
+                - single_pk.category
+          - name: window_min
+            type: sum
+            sql: "{CUBE.min}"
+            multi_stage: true
+            reduce_by:
+                - single_pk.category
+          - name: window_max
+            type: sum
+            sql: "{CUBE.max}"
+            multi_stage: true
+            reduce_by:
+                - single_pk.category
+          - name: window_count_distinct
+            type: sum
+            sql: "{CUBE.count_distinct}"
+            multi_stage: true
+            reduce_by:
+                - single_pk.category
+          - name: window_count_distinct_approx
+            type: sum
+            sql: "{CUBE.count_distinct_approx}"
+            multi_stage: true
+            reduce_by:
+                - single_pk.category
+          - name: window_number_agg
+            type: sum
+            sql: "{CUBE.number_agg}"
+            multi_stage: true
+            reduce_by:
+                - single_pk.category
+          - name: window_calculated
+            type: sum
+            sql: "{CUBE.calculated}"
+            multi_stage: true
+            reduce_by:
+                - single_pk.category
+          - name: multi_stage_count
+            type: count
+            multi_stage: true
+          - name: grain_count
+            type: count
+            sql: "CASE WHEN {CUBE.status} = 'completed' THEN {CUBE.sum} END"
+            multi_stage: true
+          - name: grain_sum
+            type: sum
+            sql: "CASE WHEN {CUBE.status} = 'completed' THEN {CUBE.sum} END"
+            multi_stage: true
+          - name: grain_avg
+            type: avg
+            sql: "CASE WHEN {CUBE.status} = 'completed' THEN {CUBE.sum} END"
+            multi_stage: true
+          - name: grain_min
+            type: min
+            sql: "CASE WHEN {CUBE.status} = 'completed' THEN {CUBE.sum} END"
+            multi_stage: true
+          - name: grain_max
+            type: max
+            sql: "CASE WHEN {CUBE.status} = 'completed' THEN {CUBE.sum} END"
+            multi_stage: true
+          - name: grain_count_distinct
+            type: count_distinct
+            sql: "CASE WHEN {CUBE.status} = 'completed' THEN {CUBE.sum} END"
+            multi_stage: true
+          - name: grain_count_distinct_approx
+            type: count_distinct_approx
+            sql: "CASE WHEN {CUBE.status} = 'completed' THEN {CUBE.sum} END"
+            multi_stage: true
+          - name: grain_number_agg
+            type: number_agg
+            sql: "sum(CASE WHEN {CUBE.status} = 'completed' THEN {CUBE.sum} END)"
+            multi_stage: true
+          - name: grain_calculated
+            type: number
+            sql: "CASE WHEN {CUBE.status} = 'completed' THEN {CUBE.sum} END"
+            multi_stage: true
+
+    - name: composite_pk
+      sql: "SELECT * FROM measure_kinds_facts"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: customer_id
+            type: number
+            sql: customer_id
+            primary_key: true
+          - name: status
+            type: string
+            sql: status
+          - name: category
+            type: string
+            sql: category
+          - name: amount
+            type: number
+            sql: amount
+          - name: created_at
+            type: time
+            sql: created_at
+      measures:
+          - name: count
+            type: count
+          - name: rolling_count
+            type: count
+            rolling_window:
+                trailing: 7 day
+          - name: window_count
+            type: sum
+            sql: "{CUBE.count}"
+            multi_stage: true
+            reduce_by:
+                - composite_pk.category
+          - name: multi_stage_count
+            type: count
+            multi_stage: true

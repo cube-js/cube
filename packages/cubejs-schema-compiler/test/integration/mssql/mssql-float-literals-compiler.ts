@@ -4,7 +4,6 @@ import { prepareJsCompiler } from '../../unit/PrepareCompiler';
 
 export type SourceQuery = [string, (string | null)[]];
 export type CompilationRequest = {
-  useNativeSqlPlanner: boolean;
   candidateQueries: string[];
 };
 export type CompilationResponse = { candidateQueries: SourceQuery[] } | { error: string };
@@ -18,7 +17,7 @@ const compileQueries = async (request: CompilationRequest): Promise<CompilationR
     })
   `, { adapter: 'mssql' });
   await compilers.compile();
-  const options = { measures: [], timeDimensions: [], filters: [], useNativeSqlPlanner: request.useNativeSqlPlanner };
+  const options = { measures: [], timeDimensions: [], filters: [] };
   const memberExpression = (member: string) => {
     if (!member.startsWith('{')) {
       return member;

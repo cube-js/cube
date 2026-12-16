@@ -743,7 +743,7 @@ Three things make the `rollup_lambda` work across data sources:
 Run `EXPLAIN` on a query to see how the SQL API runs it. In a workbook, click
 **SQL** in the toolbar and open **Generated SQL** to see [where each part of the
 query runs][ref-where-each-part-runs]: in which data source, in Cube Store, or in
-post-processing. The tab needs the [**Access SQL Runner**][ref-access-sql-runner]
+post-processing. The tab needs the [**Query data sources with SQL**][ref-query-data-sources-with-sql]
 permission.
 
 <Frame>
@@ -813,7 +813,7 @@ Cube Store runs it, `external` is `true` and `dataSource` is `null`.
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-load]: /api-reference/data/json-query
 [ref-qpp]: /reference/core-data-apis/sql-api/query-format#query-post-processing
 [ref-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
 [ref-rollup-lambda]: /reference/data-modeling/pre-aggregations#rollup_lambda
@@ -827,4 +827,4 @@ Cube Store runs it, `external` is `true` and `dataSource` is `null`.
 [ref-sql-row-limit]: /reference/configuration/environment-variables#cubesql_non_streaming_query_max_row_limit
 [ref-stream-mode]: /reference/configuration/environment-variables#cubesql_stream_mode
 [ref-where-each-part-runs]: /docs/explore-analyze/workbooks/semantic-sql#where-each-part-runs
-[ref-access-sql-runner]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-query-data-sources-with-sql]: /admin/users-and-permissions/custom-roles#deployment-permissions

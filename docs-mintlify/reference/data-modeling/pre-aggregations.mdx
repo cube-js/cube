@@ -1267,7 +1267,7 @@ other ways:
   [Orchestration API](/reference/orchestration-api).
 
 When you use the Orchestration API, [trigger a build
-job](/reference/core-data-apis/rest-api/reference#triggering-jobs) with
+job](/api-reference/data/pre-aggregation-jobs) with
 `"force": false` in the `selector` for the pre-aggregation at least once per
 [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
 Such a job touches the table without rebuilding it when the table is current.
@@ -1321,9 +1321,7 @@ cube(`orders`, {
 <Warning>
 
 Refresh groups are currently in preview, and their data model parameters and
-behavior may still change. Reach out to the [Cube support
-team](/admin/account-billing/support) to activate this feature for your
-account.
+behavior may still change.
 
 </Warning>
 
@@ -1340,35 +1338,35 @@ new tables once every partition of the group is current for the same
 pre-aggregation's latest tables instead, see [When queries read the latest
 tables][ref-refresh-groups-latest].
 
-In this example, a rollup of the `returns` cube joins a group of the `orders`
-cube:
+In this example, a rollup of the `customers` cube reads `orders.count` through a
+join to the `orders` cube, whose SQL reads the watermark of its `nightly_load`
+group. The rollup joins that group:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: returns
+  - name: customers
     # ...
 
     pre_aggregations:
-      - name: returns_by_day
+      - name: orders_by_country
         measures:
-          - CUBE.count
-        time_dimension: CUBE.created_at
-        granularity: day
+          - orders.count
+        dimensions:
+          - CUBE.country
         # nightly_load is defined in the refresh_groups of the orders cube
         refresh_group: orders.nightly_load
 ```
 
 ```javascript title="JavaScript"
-cube(`returns`, {
+cube(`customers`, {
   // ...
 
   pre_aggregations: {
-    returns_by_day: {
-      measures: [CUBE.count],
-      time_dimension: CUBE.created_at,
-      granularity: `day`,
+    orders_by_country: {
+      measures: [orders.count],
+      dimensions: [CUBE.country],
       // nightly_load is defined in the refresh_groups of the orders cube
       refresh_group: `orders.nightly_load`
     }
