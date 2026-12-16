@@ -1517,9 +1517,9 @@ also queries the data source when:
 
 - a [refresh worker][ref-refresh-worker] builds the pre-aggregation and a
   partition of the query's date range isn't built yet;
-- a refresh worker builds the pre-aggregation in Cube Store, and the partition
-  that holds the end of the query's date range was last built while the build
-  range ended earlier, so it lacks rows the query reads;
+- a refresh worker builds the pre-aggregation in Cube Store, and the last
+  partition of the query's date range was built when `build_range_end` was
+  before the query's end, so that partition lacks rows the query reads;
 - the query filters the time dimension in a way Cube can't compare with the
   build range: with a date range combined with a rolling window or other
   cumulative measure, or with a filter other than a top-level `inDateRange`, such
