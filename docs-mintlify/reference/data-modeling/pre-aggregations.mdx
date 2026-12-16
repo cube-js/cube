@@ -1595,6 +1595,11 @@ use, as the example does for `this month`. A relative date range such as `this
 month` ends at the end of its period. So with a `build_range_end` of tomorrow, a
 `this month` query falls back on every day but the last of the month.
 
+With a refresh worker, Cube builds partitions only for the time zones in
+[`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones).
+A query in any other time zone finds no built partition, so it always runs on the
+data source: list your queries' time zones there.
+
 Cube reads the timestamps that the build range queries return as UTC, and compares
 them with the query's date range in its time zone. Outside UTC, leave a day of
 margin at each end. The example starts 91 days back to keep 90 days, and ends a
