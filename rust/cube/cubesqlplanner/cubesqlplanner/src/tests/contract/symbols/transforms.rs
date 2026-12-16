@@ -135,15 +135,25 @@ fn facts(symbol: &Rc<MemberSymbol>) -> Vec<(&'static str, String)> {
 }
 
 fn changes(before: &Rc<MemberSymbol>, after: &Rc<MemberSymbol>) -> Vec<String> {
-    let before = facts(before).into_iter().collect::<HashMap<_, _>>();
-    facts(after)
+    let after = facts(after);
+    let before = facts(before);
+    let before_by_name = before.iter().cloned().collect::<HashMap<_, _>>();
+    let after_names = after.iter().map(|(name, _)| *name).collect::<HashSet<_>>();
+    let mut changes = after
         .into_iter()
-        .filter_map(|(name, value)| match before.get(name) {
+        .filter_map(|(name, value)| match before_by_name.get(name) {
             Some(old) if *old == value => None,
             Some(old) => Some(format!("{name}: {old} → {value}")),
             None => Some(format!("{name}: → {value}")),
         })
-        .collect()
+        .collect::<Vec<_>>();
+    changes.extend(
+        before
+            .into_iter()
+            .filter(|(name, _)| !after_names.contains(name))
+            .map(|(name, old)| format!("{name}: {old} →")),
+    );
+    changes
 }
 
 enum Modifier {

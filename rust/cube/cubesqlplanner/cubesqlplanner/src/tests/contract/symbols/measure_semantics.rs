@@ -179,7 +179,7 @@ fn test_kinds() {
         cells.eq(
             "measure_type",
             measure.measure_type(),
-            measure_kind.measure_type_str(),
+            label.split(" · ").next().unwrap(),
         );
         cells.eq(
             "is_additive",
@@ -339,7 +339,7 @@ fn test_measures() {
         cells.eq(
             "is_cumulative",
             measure.is_cumulative(),
-            measure.is_rolling_window(),
+            expected.is_rolling_window,
         );
         cells.eq(
             "time_shift_proxy_target",
