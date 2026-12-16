@@ -489,6 +489,9 @@ To stop all tokens for an audience, disable or delete the token config:
   </Tab>
 </Tabs>
 
+Tokens that the config already issued stay valid until they expire, within an
+hour, and your cloud can still exchange them for credentials.
+
 To stop every token in your account, for deployments and users, turn off the
 switch at the top of **Admin → OIDC**. The
 [endpoints](#endpoints-served-by-cube) then return `404`, so your cloud can no
@@ -509,9 +512,11 @@ longer fetch the keys that verify a token. Your token configs are kept, but
   </Tab>
 </Tabs>
 
-Turning the switch back on sets the token variables in every deployment again.
-Before you turn it back on, move any credential that a deployment set in one of
-those variables to its data source's own variables (see the warning in
+When you turn the switch back on, every enabled token config whose **Token
+subject** is **Deployment (workload)** sets its variable in every deployment
+again. Before you turn it back on, move any credential that a deployment set in
+one of those variables, such as `GOOGLE_APPLICATION_CREDENTIALS`, to its data
+source's own variables (see the warning in
 [Add token configs](#enabling-oidc-for-your-tenant)).
 
 Whichever way you cut off access, cloud credentials already exchanged for a
@@ -561,10 +566,11 @@ your `AWS` config's `subFormat`. It's `null` when the config stores none:
   </Tab>
 </Tabs>
 
-Clearing the stored format, by saving the dialog or by setting `subFormat` to
-`null`, moves the agent to `cube:component:ai_engineer:deployment_id:global`.
-Before you clear it, add that `sub` to your Bedrock role's trust policy, or use
-the [policy in the AWS guide][ref-oidc-aws-bedrock], which matches both.
+Clearing the stored format, by saving the dialog with the default template or
+by setting `subFormat` to `null`, moves the agent to
+`cube:component:ai_engineer:deployment_id:global`. Before you clear it, add
+that `sub` to your Bedrock role's trust policy, or use the
+[policy in the AWS guide][ref-oidc-aws-bedrock], which matches both.
 Turning the config's **Enabled** switch off and on doesn't clear a stored
 format.
 
