@@ -4587,7 +4587,8 @@ paths:
           Deletes the report permanently, which stays the default. Pass `trash=true` to move an
           exploration (a report outside a workbook) to the Trash instead, where it can be restored;
           a workbook tab is refused with `400`. Embedded sessions ignore `trash` and always delete
-          permanently. Requires full access to an exploration, or edit access to a workbook tab.
+          permanently. Requires full access to an exploration, or edit access plus the report-manage
+          permission for a workbook tab.
     get:
       operationId: getReport
       parameters:
