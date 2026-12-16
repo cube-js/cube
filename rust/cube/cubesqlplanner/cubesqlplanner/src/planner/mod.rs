@@ -1,3 +1,4 @@
+pub mod access_policy;
 pub mod base_cube;
 pub mod base_join_condition;
 pub mod base_query;

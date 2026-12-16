@@ -1,5 +1,5 @@
 use crate::test_fixtures::cube_bridge::yaml::{
-    YamlDimensionDefinition, YamlMeasureDefinition, YamlPreAggregationDefinition,
+    YamlAccessPolicy, YamlDimensionDefinition, YamlMeasureDefinition, YamlPreAggregationDefinition,
     YamlSegmentDefinition,
 };
 use crate::test_fixtures::cube_bridge::{
@@ -39,6 +39,8 @@ struct YamlCube {
     segments: Vec<YamlSegmentEntry>,
     #[serde(default)]
     pre_aggregations: Vec<YamlPreAggregationEntry>,
+    #[serde(default)]
+    access_policy: Vec<YamlAccessPolicy>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -90,6 +92,8 @@ struct YamlView {
     dimensions: Vec<YamlDimensionEntry>,
     #[serde(default)]
     measures: Vec<YamlMeasureEntry>,
+    #[serde(default)]
+    access_policy: Vec<YamlAccessPolicy>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -132,8 +136,10 @@ struct YamlViewCube {
 impl YamlSchema {
     pub fn build(self) -> Result<MockSchema, CubeError> {
         let mut builder = MockSchemaBuilder::new();
+        let mut access_policies = Vec::new();
 
         for cube in self.cubes {
+            access_policies.push((cube.name.clone(), cube.access_policy));
             let joins = cube
                 .joins
                 .into_iter()
@@ -199,6 +205,7 @@ impl YamlSchema {
 
         for view in self.views {
             let view_name = view.name.clone();
+            access_policies.push((view_name.clone(), view.access_policy));
             let mut view_builder = builder.add_view(view.name);
 
             for dim_entry in view.dimensions {
@@ -269,7 +276,14 @@ impl YamlSchema {
             builder = view_builder.finish_view();
         }
 
-        Ok(builder.build())
+        let mut schema = builder.build();
+        for (cube_name, policies) in access_policies {
+            let members = schema.member_names(&cube_name);
+            for policy in policies {
+                schema.add_access_policy(policy.build(&cube_name, &members));
+            }
+        }
+        Ok(schema)
     }
 }
 

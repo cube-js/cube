@@ -34,8 +34,26 @@ type BridgeSpec = {
 
 const BRIDGES: BridgeSpec[] = [
   {
+    name: 'accessPolicyDefinition',
+    expected: [
+      'conditions',
+      'cube_name',
+      'group',
+      'groups',
+      'member_level',
+      'member_masking',
+      'row_level',
+    ],
+  },
+  {
+    name: 'accessPolicyFilter',
+    expected: ['and', 'member_reference', 'operator', 'or', 'values'],
+  },
+  { name: 'accessPolicyRowLevel', expected: ['allow_all', 'filters'] },
+  {
     name: 'baseQueryOptions',
     expected: [
+      'access_policy_security_context',
       'base_tools',
       'convert_tz_for_raw_time_dimension',
       'cube_evaluator',
@@ -72,6 +90,7 @@ const BRIDGES: BridgeSpec[] = [
       'ungrouped',
       'union_full_key_aggregate',
       'use_original_sql_pre_aggregations_in_pre_aggregation',
+      'user_groups',
     ],
   },
   {
@@ -116,6 +135,7 @@ const BRIDGES: BridgeSpec[] = [
   {
     name: 'cubeEvaluator',
     expected: [
+      'access_policies_for_cube',
       'cube_exists',
       'cube_from_path',
       'dimension_by_path',

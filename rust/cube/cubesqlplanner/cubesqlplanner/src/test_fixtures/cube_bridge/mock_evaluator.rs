@@ -1,3 +1,4 @@
+use crate::cube_bridge::access_policy_definition::AccessPolicyDefinition;
 use crate::cube_bridge::cube_definition::CubeDefinition;
 use crate::cube_bridge::dimension_definition::DimensionDefinition;
 use crate::cube_bridge::evaluator::{CubeEvaluator, CubeEvaluatorStatic};
@@ -255,6 +256,13 @@ impl CubeEvaluator for MockCubeEvaluator {
                 granularity
             )))
         }
+    }
+
+    fn access_policies_for_cube(
+        &self,
+        cube_name: String,
+    ) -> Result<Vec<Rc<dyn AccessPolicyDefinition>>, CubeError> {
+        Ok(self.schema.access_policies_for_cube(&cube_name))
     }
 
     fn pre_aggregations_for_cube_as_array(

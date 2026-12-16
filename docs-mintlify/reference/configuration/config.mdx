@@ -1157,7 +1157,9 @@ A function that receives each query before Cube runs it and returns the query to
 run. Use it to add filters for row-level security, or to reject a query. The
 function gets the query and the request context.
 
-Cube calls it for each query, from every API.
+Cube calls it for each query, from every API. The query it receives has no
+row filters of [access policies][ref-dap]: Cube applies them where it reads
+each cube, together with the filters the function adds.
 
 <CodeGroup>
 

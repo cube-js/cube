@@ -1,0 +1,9 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+assertion_line: 441
+expression: result
+---
+orders__item_count | customers__count
+-------------------+-----------------
+2                  | 1               
+NULL               | 1

@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+assertion_line: 243
+expression: result
+---
+order_lines__total_qty
+----------------------
+10

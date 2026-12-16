@@ -1,0 +1,12 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+assertion_line: 223
+expression: result
+---
+line_items__qty | orders__total_amount
+----------------+---------------------
+2               | 30.00               
+3               | 100.00              
+4               | 100.00              
+5               | 70.00               
+NULL            | 20.00

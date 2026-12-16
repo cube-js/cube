@@ -165,6 +165,10 @@ interface NormalizedQuery extends Query {
   rowLimit?: null | number;
   order?: { id: string; desc: boolean }[];
   maskedMembers?: { member: string; filter?: any }[];
+  /** The groups of the user the query runs for, set where access policies apply to it. */
+  userGroups?: string[];
+  /** The row filter of access policies, applied by the legacy planner only. */
+  rowLevelFilter?: any;
 }
 
 export type {

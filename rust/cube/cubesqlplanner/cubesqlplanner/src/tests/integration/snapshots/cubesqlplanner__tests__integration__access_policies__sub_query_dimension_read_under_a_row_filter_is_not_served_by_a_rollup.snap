@@ -1,0 +1,10 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+assertion_line: 373
+expression: result
+---
+orders__item_count | orders__count
+-------------------+--------------
+1                  | 2            
+2                  | 1            
+NULL               | 2

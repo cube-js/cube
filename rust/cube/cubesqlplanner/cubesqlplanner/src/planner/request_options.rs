@@ -2,6 +2,7 @@ use crate::cube_bridge::base_query_options::BaseQueryOptionsStatic;
 use crate::planner::planners::multi_stage::{
     DEFAULT_MAX_MULTI_STAGE_DEPTH, DEFAULT_MAX_MULTI_STAGE_STAGES,
 };
+use std::collections::HashSet;
 
 /// Options fixed for a whole planner run: they shape how the request is planned
 /// and rendered, not what any single (sub)query selects.
@@ -28,6 +29,8 @@ pub struct RequestOptions {
     disable_external_pre_aggregations: bool,
     pre_aggregation_id: Option<String>,
     cubestore_support_multistage: bool,
+    // `None` when access policies don't apply to the query.
+    user_groups: Option<HashSet<String>>,
 }
 
 impl Default for RequestOptions {
@@ -45,6 +48,7 @@ impl Default for RequestOptions {
             disable_external_pre_aggregations: false,
             pre_aggregation_id: None,
             cubestore_support_multistage: false,
+            user_groups: None,
         }
     }
 }
@@ -83,6 +87,10 @@ impl RequestOptions {
             cubestore_support_multistage: static_data
                 .cubestore_support_multistage
                 .unwrap_or(default.cubestore_support_multistage),
+            user_groups: static_data
+                .user_groups
+                .as_ref()
+                .map(|groups| groups.iter().cloned().collect()),
         }
     }
 
@@ -138,5 +146,10 @@ impl RequestOptions {
 
     pub fn cubestore_support_multistage(&self) -> bool {
         self.cubestore_support_multistage
+    }
+
+    /// The groups of the query's user; `None` when access policies don't apply.
+    pub fn user_groups(&self) -> Option<&HashSet<String>> {
+        self.user_groups.as_ref()
     }
 }

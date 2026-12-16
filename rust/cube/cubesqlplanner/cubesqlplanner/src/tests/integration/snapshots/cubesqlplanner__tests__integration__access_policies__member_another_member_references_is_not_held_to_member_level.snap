@@ -1,0 +1,8 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/access_policies.rs
+expression: result
+---
+order_lines__order_region | order_lines__total_qty
+--------------------------+-----------------------
+eu                        | 9                     
+us                        | 5

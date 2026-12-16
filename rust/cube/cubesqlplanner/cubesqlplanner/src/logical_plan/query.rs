@@ -39,6 +39,8 @@ pub struct Query {
     /// the sources resolve against them.
     #[builder(default)]
     filter_params_filters: Option<Rc<LogicalFilter>>,
+    #[builder(default)]
+    read_filter: ReadFilter,
 }
 
 #[derive(Clone, Debug)]
@@ -154,6 +156,15 @@ impl Query {
         })
         .with_resolved_calc_groups()
     }
+    pub fn read_filter(&self) -> &ReadFilter {
+        &self.read_filter
+    }
+    pub fn with_read_filter(self: &Rc<Self>, read_filter: ReadFilter) -> Rc<Self> {
+        Rc::new(Self {
+            read_filter,
+            ..(**self).clone()
+        })
+    }
     pub fn filter_params_filters(&self) -> &Option<Rc<LogicalFilter>> {
         &self.filter_params_filters
     }
@@ -265,6 +276,7 @@ impl PrettyPrint for Query {
                 result.println(&format!("unrenderable filter: {}", reason), &state);
             }
         }
+        self.read_filter.pretty_print(result, &state);
         if let Some(filter_params_filters) = &self.filter_params_filters {
             result.println("filter_params_filters:", &state);
             filter_params_filters.pretty_print(result, &details_state);

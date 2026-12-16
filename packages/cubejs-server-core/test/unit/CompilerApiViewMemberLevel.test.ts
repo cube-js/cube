@@ -1,5 +1,6 @@
 import { SchemaFileRepository } from '@cubejs-backend/shared';
 import { CompilerApi } from '../../src/core/CompilerApi';
+import { rowLevelFilterOf } from './row-level-filter';
 import { DbTypeInternalFn } from '../../src/core/types';
 
 const model = `
@@ -109,7 +110,7 @@ describe('CompilerApi member level access to the cubes of a view', () => {
       dimensions: ['employees_public.department', 'employees_public.city'],
     });
     expect(denied).toBe(false);
-    expect(JSON.stringify(query.filters)).toContain('"member":"employees.department","operator":"equals","values":["Sales"]');
+    expect(JSON.stringify(rowLevelFilterOf(query))).toContain('"member":"employees.department","operator":"equals","values":["Sales"]');
   });
 
   test('grants a view member that reads a hidden cube member', async () => {
@@ -179,7 +180,7 @@ describe('CompilerApi member level access to the cubes of a view', () => {
       dimensions: [viewExpression((employees_public: any) => `UPPER(${employees_public.department})`)],
     });
     expect(denied).toBe(false);
-    expect(JSON.stringify(query.filters)).toContain('"member":"employees.department","operator":"equals","values":["Sales"]');
+    expect(JSON.stringify(rowLevelFilterOf(query))).toContain('"member":"employees.department","operator":"equals","values":["Sales"]');
   });
 
   test('denies a hidden cube member in a nested filter next to a view member', async () => {
@@ -375,7 +376,7 @@ describe('CompilerApi member level access to a cube excluded member next to its 
       dimensions: ['orders_view.tenant_id'],
     });
     expect(denied).toBe(false);
-    expect(JSON.stringify(query.filters)).toContain('"member":"orders.tenant_id","operator":"equals","values":["A"]');
+    expect(JSON.stringify(rowLevelFilterOf(query))).toContain('"member":"orders.tenant_id","operator":"equals","values":["A"]');
   });
 
   test('keeps the row filter of the cube for granted members read directly next to the view', async () => {
@@ -384,7 +385,7 @@ describe('CompilerApi member level access to a cube excluded member next to its 
       dimensions: ['orders_view.tenant_id', 'orders.amount'],
     });
     expect(denied).toBe(false);
-    expect(JSON.stringify(query.filters)).toContain('"member":"orders.tenant_id","operator":"equals","values":["A"]');
+    expect(JSON.stringify(rowLevelFilterOf(query))).toContain('"member":"orders.tenant_id","operator":"equals","values":["A"]');
   });
 
   test('denies a filter on a member the cube does not include next to a view with its own policy', async () => {

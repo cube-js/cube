@@ -49,6 +49,16 @@ impl SqlNodesFactory {
         Self::default()
     }
 
+    /// The same nodes reading every member at the rows it is stored on.
+    pub fn without_time_shifts(&self) -> Self {
+        Self {
+            time_shifts: TimeShiftState::default(),
+            calendar_time_shifts: HashMap::new(),
+            calendar_interval_shifts: TimeShiftState::default(),
+            ..self.clone()
+        }
+    }
+
     pub fn set_time_shifts(&mut self, time_shifts: TimeShiftState) {
         self.time_shifts = time_shifts;
     }

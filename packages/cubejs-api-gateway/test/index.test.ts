@@ -601,6 +601,22 @@ describe('API Gateway', () => {
     expect(res.body.error).toEqual('queryRewrite must return the query, but it returned undefined');
   });
 
+  test.each([
+    ['rowLevelFilter', { member: 'Foo.id', operator: 'set' }, 'rowLevelFilter cannot be provided in the query'],
+    ['userGroups', ['admin'], 'userGroups cannot be provided in the query'],
+    ['accessPolicySecurityContext', { tenant: 'a' }, expect.stringContaining('"accessPolicySecurityContext" is not allowed')],
+  ])('%s in the request is a user error', async (field, value, error) => {
+    const { app } = await createApiGateway();
+
+    const query = { measures: ['Foo.bar'], [field]: value };
+    const res = await request(app)
+      .get(`/cubejs-api/v1/load?query=${encodeURIComponent(JSON.stringify(query))}`)
+      .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+      .expect(400);
+
+    expect(res.body.error).toEqual(error);
+  });
+
   test('normalize queryRewrite limit', async () => {
     const { app } = await createApiGateway(
       new AdapterApiMock(),

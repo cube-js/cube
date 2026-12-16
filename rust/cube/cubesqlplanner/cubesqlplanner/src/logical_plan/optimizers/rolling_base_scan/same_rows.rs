@@ -60,6 +60,7 @@ pub fn selects_same_rows(a: &Query, b: &Query) -> bool {
         && b.filter_params_filters().is_none()
         && same_grain(a.schema(), b.schema())
         && same_filter(a.filter(), b.filter())
+        && same_read_filter(a.read_filter(), b.read_filter())
         && a.applies_whole_filter()
         && b.applies_whole_filter()
         && same_join(a.join(), b.join())
@@ -91,6 +92,30 @@ fn same_filter(a: &LogicalFilter, b: &LogicalFilter) -> bool {
         && same_filter_items(time_dimensions_filters, &b.time_dimensions_filters)
         && same_filter_items(measures_filter, &b.measures_filter)
         && same_filter_items(segments, &b.segments)
+}
+
+pub fn same_read_filter(a: &ReadFilter, b: &ReadFilter) -> bool {
+    match (a, b) {
+        (ReadFilter::Unrestricted, ReadFilter::Unrestricted)
+        | (ReadFilter::Denied, ReadFilter::Denied) => true,
+        (
+            ReadFilter::Rows {
+                items: a_items,
+                semi_joins: a_semi_joins,
+            },
+            ReadFilter::Rows {
+                items: b_items,
+                semi_joins: b_semi_joins,
+            },
+        ) => {
+            same_filter_items(a_items, b_items)
+                && a_semi_joins.len() == b_semi_joins.len()
+                && a_semi_joins.iter().zip(b_semi_joins.iter()).all(|(a, b)| {
+                    same_members(&a.keys, &b.keys) && tree_ops::eq_with_member(&a.filter, &b.filter)
+                })
+        }
+        _ => false,
+    }
 }
 
 pub fn same_filter_items(a: &[FilterItem], b: &[FilterItem]) -> bool {

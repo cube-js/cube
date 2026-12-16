@@ -92,6 +92,8 @@ pub struct MockBaseQueryOptions {
     #[builder(default)]
     masked_members: Option<Vec<MaskedMemberItem>>,
     #[builder(default)]
+    user_groups: Option<Vec<String>>,
+    #[builder(default)]
     member_to_alias: Option<HashMap<String, String>>,
     #[builder(default)]
     data_source: Option<String>,
@@ -125,6 +127,7 @@ impl_static_data!(
     pre_aggregation_id,
     convert_tz_for_raw_time_dimension,
     masked_members,
+    user_groups,
     member_to_alias,
     data_source
 );
@@ -222,6 +225,14 @@ impl BaseQueryOptions for MockBaseQueryOptions {
 
     fn security_context(&self) -> Result<Rc<dyn SecurityContext>, CubeError> {
         Ok(self.security_context.clone())
+    }
+
+    fn has_access_policy_security_context(&self) -> Result<bool, CubeError> {
+        Ok(false)
+    }
+
+    fn access_policy_security_context(&self) -> Result<Option<Rc<dyn SecurityContext>>, CubeError> {
+        Ok(None)
     }
 
     fn has_join_hints(&self) -> Result<bool, CubeError> {

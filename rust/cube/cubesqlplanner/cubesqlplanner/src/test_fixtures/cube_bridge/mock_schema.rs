@@ -1,8 +1,11 @@
+use crate::cube_bridge::access_policy_definition::AccessPolicyDefinition;
+use crate::planner::access_policy::ModelAccessPolicies;
 use crate::test_fixtures::cube_bridge::yaml::YamlSchema;
 use crate::test_fixtures::cube_bridge::{
-    MockBaseTools, MockCubeDefinition, MockCubeEvaluator, MockDimensionDefinition, MockDriverTools,
-    MockGranularityDefinition, MockJoinGraph, MockJoinItemDefinition, MockMeasureDefinition,
-    MockPreAggregationDescription, MockSegmentDefinition, MockViewFilterDefinition,
+    MockAccessPolicyDefinition, MockBaseTools, MockCubeDefinition, MockCubeEvaluator,
+    MockDimensionDefinition, MockDriverTools, MockGranularityDefinition, MockJoinGraph,
+    MockJoinItemDefinition, MockMeasureDefinition, MockPreAggregationDescription,
+    MockSegmentDefinition, MockViewFilterDefinition,
 };
 use cubenativeutils::CubeError;
 use std::collections::HashMap;
@@ -11,6 +14,7 @@ use std::rc::Rc;
 #[derive(Clone)]
 pub struct MockSchema {
     cubes: HashMap<String, MockCube>,
+    access_policies: Vec<MockAccessPolicyDefinition>,
 }
 
 #[derive(Clone)]
@@ -73,7 +77,49 @@ impl MockSchema {
                 (cube_name.clone(), filtered)
             })
             .collect();
-        Self { cubes }
+        Self {
+            cubes,
+            access_policies: self.access_policies.clone(),
+        }
+    }
+
+    pub fn add_access_policy(&mut self, policy: MockAccessPolicyDefinition) {
+        self.access_policies.push(policy);
+    }
+
+    pub fn access_policies_for_cube(&self, cube_name: &str) -> Vec<Rc<dyn AccessPolicyDefinition>> {
+        self.access_policies
+            .iter()
+            .filter(|policy| policy.static_data().cube_name == cube_name)
+            .map(|policy| Rc::new(policy.clone()) as Rc<dyn AccessPolicyDefinition>)
+            .collect()
+    }
+
+    pub fn create_access_policies(&self) -> Result<ModelAccessPolicies, CubeError> {
+        let definitions = self
+            .access_policies
+            .iter()
+            .map(|policy| Rc::new(policy.clone()) as Rc<dyn AccessPolicyDefinition>)
+            .collect::<Vec<_>>();
+        ModelAccessPolicies::try_new(&definitions)
+    }
+
+    /// Every dimension, measure and segment of a cube or view, by its own name.
+    pub fn member_names(&self, cube_name: &str) -> Vec<String> {
+        self.cubes
+            .get(cube_name)
+            .map(|cube| {
+                let mut names = cube
+                    .dimensions
+                    .keys()
+                    .chain(cube.measures.keys())
+                    .chain(cube.segments.keys())
+                    .cloned()
+                    .collect::<Vec<_>>();
+                names.sort();
+                names
+            })
+            .unwrap_or_default()
     }
 
     pub fn get_cube(&self, name: &str) -> Option<&MockCube> {
@@ -347,7 +393,10 @@ impl MockSchemaBuilder {
     }
 
     pub fn build(self) -> MockSchema {
-        MockSchema { cubes: self.cubes }
+        MockSchema {
+            cubes: self.cubes,
+            access_policies: Vec::new(),
+        }
     }
 }
 

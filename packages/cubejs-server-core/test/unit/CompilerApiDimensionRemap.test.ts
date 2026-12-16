@@ -1,5 +1,6 @@
 import { SchemaFileRepository } from '@cubejs-backend/shared';
 import { CompilerApi } from '../../src/core/CompilerApi';
+import { rowLevelFilterOf } from './row-level-filter';
 import { DbTypeInternalFn } from '../../src/core/types';
 
 const airportsPolicy = `    access_policy:
@@ -151,7 +152,7 @@ describe('CompilerApi row level security with view shared dimensions', () => {
       measures: ['airport_traffic.arrivals_count'],
     });
     expect(denied).toBe(false);
-    expect(query.filters).toEqual([]);
+    expect(rowLevelFilterOf(query)).toBeUndefined();
   });
 
   test('allows a remap within a cube without access policies', async () => {
@@ -169,7 +170,7 @@ describe('CompilerApi row level security with view shared dimensions', () => {
       dimensions: ['route_ends.airport'],
     });
     expect(denied).toBe(false);
-    expect(JSON.stringify(query.filters)).toContain('"member":"flights.origin","operator":"equals","values":["SFO"]');
+    expect(JSON.stringify(rowLevelFilterOf(query))).toContain('"member":"flights.origin","operator":"equals","values":["SFO"]');
   });
 
   test.each([

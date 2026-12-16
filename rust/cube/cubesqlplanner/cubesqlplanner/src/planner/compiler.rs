@@ -74,6 +74,10 @@ impl Compiler {
         }
     }
 
+    pub fn security_context(&self) -> &Rc<dyn SecurityContext> {
+        &self.security_context
+    }
+
     /// Runs `resolve` for `path` one level deeper, refusing first if that level is past the
     /// budget: the check has to come before the next call into JS, which is what overflows.
     fn resolve_nested<T>(

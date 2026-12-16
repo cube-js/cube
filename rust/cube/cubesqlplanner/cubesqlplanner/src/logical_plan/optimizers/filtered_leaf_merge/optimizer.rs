@@ -1,4 +1,4 @@
-use super::super::rolling_base_scan::{same_filter_items, same_members};
+use super::super::rolling_base_scan::{same_filter_items, same_members, same_read_filter};
 use crate::logical_plan::*;
 use crate::planner::filter::{FilterGroup, FilterGroupOperator, FilterItem};
 use crate::planner::planners::multi_stage::EvaluationContext;
@@ -192,6 +192,7 @@ impl<'a> FilteredLeafMergeOptimizer<'a> {
             // its select applies all of its filters.
             .placement(None)
             .conditional_measures(scan.conditional_measures().clone())
+            .read_filter(scan.read_filter().clone())
             .build()?;
         let remaining = root
             .subqueries()
@@ -382,6 +383,7 @@ impl<'a> FilteredLeafMergeOptimizer<'a> {
                 &qb.filter().dimensions_filters,
             )
             && same_filter_items(&qa.filter().segments, &qb.filter().segments)
+            && same_read_filter(qa.read_filter(), qb.read_filter())
     }
 
     fn usage_range(&self, candidate: &Candidate) -> Option<&(String, String)> {
@@ -490,6 +492,7 @@ impl<'a> FilteredLeafMergeOptimizer<'a> {
             }))
             .from(LogicalFrom::pre_aggregation(pre_aggregation.clone())?)
             .conditional_measures(conditional_measures)
+            .read_filter(first_query.read_filter().clone())
             .build()?;
 
         let merged = Rc::new(Subquery::new(

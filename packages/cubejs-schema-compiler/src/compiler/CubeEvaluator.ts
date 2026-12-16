@@ -1,5 +1,6 @@
 /* eslint-disable no-restricted-syntax */
 import R from 'ramda';
+import type { NativeAccessPolicy, NativeAccessPolicyFilter } from '@cubejs-backend/native';
 
 import {
   AccessPolicyDefinition,
@@ -374,6 +375,12 @@ export class CubeEvaluator extends CubeSymbols {
    */
   public relativeDateFilterCubes: Set<string> = new Set();
 
+  /**
+   * The groups of the access policies that filter rows by a date, `*` for a policy of every
+   * group. Filter values are evaluated per request, so whether they are relative isn't known here.
+   */
+  public dateRowFilterGroups: Set<string> = new Set();
+
   public constructor(
     protected readonly cubeValidator: CubeValidator,
     protected readonly options: { internStrings?: boolean } = {},
@@ -383,6 +390,8 @@ export class CubeEvaluator extends CubeSymbols {
 
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
+    this.dateRowFilterGroups = new Set();
+    this.nativeAccessPoliciesCache = new Map();
     this.cubeRefreshGroups = {};
     this.refreshGroupMembersByPath = null;
     super.compile(cubes, errorReporter);
@@ -582,8 +591,12 @@ export class CubeEvaluator extends CubeSymbols {
       return this.pathFromArray([cube.name, member]);
     };
 
+    let filtersByDate = false;
     const filterEvaluator = (filter: any) => {
       if (filter.member) {
+        if (DATE_OPERATORS.includes(filter.operator)) {
+          filtersByDate = true;
+        }
         filter.memberReference = this.evaluateReferences(cube.name, filter.member);
         filter.memberReference = memberMapper('a filter member reference')(filter.memberReference);
       } else {
@@ -597,8 +610,14 @@ export class CubeEvaluator extends CubeSymbols {
     };
 
     for (const policy of cube.accessPolicy) {
+      filtersByDate = false;
+
       for (const filter of policy?.rowLevel?.filters || []) {
         filterEvaluator(filter);
+      }
+      if (filtersByDate) {
+        const groups = policy.groups ?? (policy.group !== undefined ? [policy.group].flat() : ['*']);
+        groups.forEach((group: string) => this.dateRowFilterGroups.add(group));
       }
 
       if (policy.memberLevel) {
@@ -1808,6 +1827,55 @@ export class CubeEvaluator extends CubeSymbols {
       }
     }
     return null;
+  }
+
+  protected nativeAccessPoliciesCache: Map<string, NativeAccessPolicy[]> = new Map();
+
+  /**
+   * The access policies of a cube or view, shaped for the native planner. Read per query:
+   * the planner must not keep them, since their functions close over the compiler.
+   */
+  public accessPoliciesForCube(cubeName: string): NativeAccessPolicy[] {
+    let policies = this.nativeAccessPoliciesCache.get(cubeName);
+    if (!policies) {
+      const cube = this.cubeFromPath(cubeName);
+      policies = (cube.accessPolicy || []).map((policy) => this.nativeAccessPolicy(cube, policy));
+      this.nativeAccessPoliciesCache.set(cubeName, policies);
+    }
+    return policies;
+  }
+
+  protected nativeAccessPolicy(cube: any, policy: AccessPolicyDefinition): NativeAccessPolicy {
+    const withSecurityContext = (fn: Function) => (
+      (securityContext: unknown) => this.evaluateContextFunction(cube, fn, { securityContext })
+    );
+    const nativeFilter = (filter: any): NativeAccessPolicyFilter => ({
+      memberReference: filter.memberReference,
+      operator: filter.operator,
+      values: filter.values && withSecurityContext(filter.values),
+      and: filter.and?.map(nativeFilter),
+      or: filter.or?.map(nativeFilter),
+    });
+    const members = (spec: AccessPolicyDefinition['memberLevel']) => spec && {
+      includesMembers: spec.includesMembers || [],
+      excludesMembers: spec.excludesMembers || [],
+    };
+    return {
+      cubeName: cube.name,
+      group: policy.group,
+      groups: policy.groups,
+      // The first condition is read as truthy; the others must return a boolean
+      conditions: policy.conditions?.map((condition, index) => {
+        const evaluate = withSecurityContext(condition.if);
+        return index === 0 ? (securityContext: unknown) => !!evaluate(securityContext) : evaluate;
+      }),
+      memberLevel: members(policy.memberLevel),
+      memberMasking: members(policy.memberMasking),
+      rowLevel: policy.rowLevel && {
+        allowAll: (policy.rowLevel as any).allowAll,
+        filters: policy.rowLevel.filters?.map(nativeFilter),
+      },
+    };
   }
 
   public isRbacEnabledForCube(cube: any): boolean {

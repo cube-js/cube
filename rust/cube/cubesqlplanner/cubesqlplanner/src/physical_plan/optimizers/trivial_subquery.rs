@@ -148,6 +148,8 @@ fn try_collapse(
 fn is_trivial_passthrough(select: &Select) -> bool {
     select.projection_columns.is_empty()
         && select.filter.is_none()
+        && select.read_filter.is_none()
+        && !select.reads_no_rows
         && select.group_by.is_empty()
         && select.having.is_none()
         && select.order_by.is_empty()

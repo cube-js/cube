@@ -457,11 +457,14 @@ export class CompilerApi {
       // Relative date ranges in the data model resolve to the current time, so
       // SQL reaching a cube with one is reused within the minute only.
       const { cubeEvaluator } = compilers;
-      const { relativeDateFilterCubes } = cubeEvaluator;
-      const isRelative = relativeDateFilterCubes.size > 0 &&
+      const { relativeDateFilterCubes, dateRowFilterGroups } = cubeEvaluator;
+      // A row filter by date reaches cubes the query only joins through, so it isn't narrowed by cube
+      const underDateRowFilter = !!query.userGroups && (dateRowFilterGroups.has('*') ||
+        query.userGroups.some(group => dateRowFilterGroups.has(group)));
+      const isRelative = underDateRowFilter || (relativeDateFilterCubes.size > 0 &&
         sql.memberNames?.some((member: string) => relativeDateFilterCubes.has(
           cubeEvaluator.resolveMemberPath(member)?.targetCube ?? member.split('.')[0]
-        ));
+        )));
       if (!isRelative) {
         return sql;
       }
@@ -718,6 +721,9 @@ export class CompilerApi {
       const queryMemberNames = new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId));
       await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
     }
+
+    // Set after the member caches above are keyed by the query, which stays the same for every user
+    query.userGroups = Array.from(await this.getGroupsFromContext(context));
 
     // A member reached through a join alias belongs to a cube instance: the
     // policies of the cube it instantiates apply to it, and they constrain that
@@ -1041,7 +1047,11 @@ export class CompilerApi {
     const rlsFilter = rlsConstraints.length > 0
       ? this.removeEmptyFilters({ and: rlsConstraints })
       : null;
-    if (rlsFilter) {
+    if (rlsFilter && getEnv('nativeSqlPlanner')) {
+      // Tesseract applies the policies itself where it reads each cube; a query it
+      // hands to the legacy planner adds this filter
+      query.rowLevelFilter = rlsFilter;
+    } else if (rlsFilter) {
       query.filters = query.filters || [];
       query.filters.push(rlsFilter);
     }

@@ -1,5 +1,6 @@
 import { SchemaFileRepository } from '@cubejs-backend/shared';
 import { CompilerApi } from '../../src/core/CompilerApi';
+import { rowLevelFilterOf } from './row-level-filter';
 import { DbTypeInternalFn } from '../../src/core/types';
 
 const model = `
@@ -118,7 +119,7 @@ describe('CompilerApi member level access through views', () => {
       dimensions: ['orders_view.status', 'orders_view.customers_email'],
     });
     expect(denied).toBe(false);
-    expect(JSON.stringify(query.filters)).toContain(customersRowFilter);
+    expect(JSON.stringify(rowLevelFilterOf(query))).toContain(customersRowFilter);
   });
 
   test('denies a hidden member read directly', async () => {
@@ -183,7 +184,7 @@ describe('CompilerApi member level access through views', () => {
       dimensions: ['orders_view.customers_email'],
     });
     expect(denied).toBe(false);
-    expect(JSON.stringify(query.filters)).toContain(customersRowFilter);
+    expect(JSON.stringify(rowLevelFilterOf(query))).toContain(customersRowFilter);
   });
 
   test('a cached view-only query does not expose members to a later mixed query', async () => {
