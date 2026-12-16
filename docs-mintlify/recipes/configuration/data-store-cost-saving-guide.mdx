@@ -50,8 +50,8 @@ pre-aggregations in the background. In Cube Core, [run one][ref-prod-refresh-wrk
 builds pre-aggregations in production, and every query fails.
 
 Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggregation
-stored in the data source serves them: a streamed query can't read pre-aggregations
-in Cube Store.
+stored in the data source serves them or they fall back to the data source as
+below: a streamed query can't read pre-aggregations in Cube Store.
 
 Leave [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
 off: a query to a rollup with that option can still run on the data source, such as
@@ -203,8 +203,8 @@ data source. End the range after the end of the longest current period your
 queries use, such as `SELECT DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month
 1 day'` for `this month`. Cube builds a partition for each period up to that end
 and rebuilds the future ones at every refresh. With `partition_granularity: day`,
-that's up to a month of extra partition builds a day, each of them a query to
-your data source.
+each refresh rebuilds up to a month of future partitions, about 30 extra queries
+to your data source; with the daily refresh above, that's about 30 a day.
 
 In Cube, you can see each partition, when it was built, and its size on the
 [Pre-Aggregations][ref-pre-aggs-page] page:

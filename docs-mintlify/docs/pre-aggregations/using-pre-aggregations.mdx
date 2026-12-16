@@ -57,7 +57,7 @@ the warehouse.
 
 Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations
 in Cube Store. In rollup-only mode, they fail unless a pre-aggregation stored in
-the data source serves them. See [`CUBESQL_STREAM_MODE`][ref-cubesql-stream-mode]
+the data source serves them, or they fall back to the data source as above. See [`CUBESQL_STREAM_MODE`][ref-cubesql-stream-mode]
 for which queries are streamed.
 
 ## Refresh strategy
