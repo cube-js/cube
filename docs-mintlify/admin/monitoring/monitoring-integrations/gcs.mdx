@@ -29,6 +29,11 @@ variables:
 CUBE_CLOUD_MONITORING_GCS_CREDENTIALS=eyJ0eXBlIjogInNlcnZpY2VfYWNjb3VudCIsIC4uLn0=
 ```
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
 Then add a [`gcp_cloud_storage`](https://vector.dev/docs/reference/configuration/sinks/gcp_cloud_storage/)
 sink to your [`vector.toml` file][ref-monitoring-integrations-conf]:
 
@@ -76,6 +81,11 @@ To bring [Query History export][ref-query-history-export] data to the same
 bucket, add the `query-history` input to the sink. Query History export also
 needs the **Monitoring Integrations Tier** set to **Medium (Up to 50 GB/mo)**; on
 a lower tier, no Query History records reach the bucket, and no error is logged.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-light.png" alt="Configuration card with the Enable Vector toggle, the Monitoring Integrations Tier picker, and the Redact filter values in Query History Export toggle" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-dark.png" alt="Configuration card with the Enable Vector toggle, the Monitoring Integrations Tier picker, and the Redact filter values in Query History Export toggle" />
+</Frame>
 
 ## Troubleshooting
 
