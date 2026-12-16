@@ -6,9 +6,9 @@ description: Get back workbooks, dashboards and explorations you deleted by mist
 When you delete a workbook or a saved exploration, or unpublish (take down) a
 dashboard, it goes to the **Trash**, so you can get it back if you change your
 mind. Restoring it brings back its versions, sharing, comments, reviews,
-schedules, and alerts, a workbook's tabs, and the report deliveries and
-automations that use an exploration. Items stay in the Trash until someone restores them
-or deletes them permanently.
+schedules, and alerts, and a workbook's tabs. The report deliveries and
+automations that use it run again. Items stay in the Trash until someone
+restores them or deletes them permanently.
 
 Moving an item to the Trash, restoring it, and deleting it permanently need
 **Full access** to its workbook or exploration. For a workbook or a dashboard,
@@ -205,8 +205,9 @@ several items][ref-folders-several].
 </Tabs>
 
 A report in a workbook can't go to the Trash on its own. [Delete
-report][ref-api-delete-report] answers `400` to `trash=true` for one, and the
-bulk delete deletes it permanently.
+report][ref-api-delete-report] answers `400` when you pass `trash=true` for a
+report in a workbook, and [Delete workspace items in bulk][ref-bulk-delete]
+deletes such a report permanently, even with `"trash": true`.
 
 To delete a workbook or an exploration permanently, including one that's
 already in the Trash:
