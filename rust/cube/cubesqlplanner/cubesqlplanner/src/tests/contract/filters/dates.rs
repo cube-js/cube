@@ -2,13 +2,10 @@
 //! by, the band a rolling window's base scan reads, and the rewrites the
 //! rolling-window planner applies to a query's date ranges.
 
-use crate::cube_bridge::base_query_options::FilterValue;
+use super::{schema, values};
 use crate::planner::filter::operators::date_range::DateRangeKind;
-use crate::planner::filter::{
-    BaseFilter, FilterGroupOperator, FilterItem, FilterOp, RollingScanBand,
-};
+use crate::planner::filter::{BaseFilter, FilterItem, FilterOp, RollingScanBand};
 use crate::planner::{QueryProperties, SeriesSpan};
-use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::TestContext;
 use crate::tests::contract::table::check_table;
 use chrono_tz::Tz;
@@ -16,8 +13,7 @@ use indoc::indoc;
 use std::rc::Rc;
 
 fn context(tz: Tz) -> TestContext {
-    let schema = MockSchema::from_yaml_file("contract/filters/dates.yaml");
-    TestContext::new_with_timezone(schema, tz).unwrap()
+    TestContext::new_with_timezone(schema("dates"), tz).unwrap()
 }
 
 /// A date range on a time dimension of the query.
@@ -249,30 +245,16 @@ fn describe(items: &[FilterItem]) -> Vec<String> {
         .iter()
         .map(|item| match item {
             FilterItem::Item(filter) => {
-                let values = filter
-                    .values()
-                    .iter()
-                    .map(|value| match value {
-                        FilterValue::Str(s) => s.clone(),
-                        FilterValue::Bool(b) => b.to_string(),
-                        FilterValue::Num(n) => n.to_string(),
-                        FilterValue::Null => "null".to_string(),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
                 let raw = if filter.use_raw_values() { " raw" } else { "" };
                 format!(
-                    "{:?} {:?} [{values}]{raw}",
+                    "{:?} {:?} {}{raw}",
                     filter.filter_operator(),
-                    filter.raw_member_evaluator_ref()
+                    filter.raw_member_evaluator_ref(),
+                    values(filter.values())
                 )
             }
             FilterItem::Group(group) => {
-                let operator = match group.operator {
-                    FilterGroupOperator::And => "And",
-                    FilterGroupOperator::Or => "Or",
-                };
-                format!("{operator}({})", describe(&group.items).join("; "))
+                format!("{}({})", group.operator, describe(&group.items).join("; "))
             }
             FilterItem::Segment(_) => "Segment".to_string(),
         })
@@ -1169,7 +1151,7 @@ const WITHOUT_GRANULARITY: &[(&str, Rewritten)] = &[
             query: DATE_RANGE,
             rewrite: OFFSET_TRAILING_WEEK,
             time_filters: &[
-                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, 7 day, null, end]"#,
+                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "7 day", null, "end"]"#,
             ],
         },
     ),
@@ -1183,7 +1165,7 @@ const WITHOUT_GRANULARITY: &[(&str, Rewritten)] = &[
                 offset: "start",
             },
             time_filters: &[
-                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, null, 7 day, start]"#,
+                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", null, "7 day", "start"]"#,
             ],
         },
     ),
@@ -1197,7 +1179,7 @@ const WITHOUT_GRANULARITY: &[(&str, Rewritten)] = &[
                 offset: "end",
             },
             time_filters: &[
-                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, unbounded, 1 day, end]"#,
+                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "unbounded", "1 day", "end"]"#,
             ],
         },
     ),
@@ -1207,7 +1189,7 @@ const WITHOUT_GRANULARITY: &[(&str, Rewritten)] = &[
             query: DATE_RANGE,
             rewrite: NO_FRAME,
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31]"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31"]"#,
             ],
         },
     ),
@@ -1233,7 +1215,7 @@ const WITHOUT_GRANULARITY: &[(&str, Rewritten)] = &[
             query: OTHER_FILTER,
             rewrite: OFFSET_TRAILING_WEEK,
             time_filters: &[
-                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, 7 day, null, end]"#,
+                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "7 day", null, "end"]"#,
             ],
         },
     ),
@@ -1251,8 +1233,8 @@ const WITHOUT_GRANULARITY: &[(&str, Rewritten)] = &[
             query: SECOND_DATE_RANGE,
             rewrite: OFFSET_TRAILING_WEEK,
             time_filters: &[
-                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, 7 day, null, end]"#,
-                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_month") [2024-01-10, 2024-02-10, 7 day, null, end]"#,
+                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "7 day", null, "end"]"#,
+                r#"RollingWindowOffsetDateRange TimeDimension("base.col_time_month") ["2024-01-10", "2024-02-10", "7 day", null, "end"]"#,
             ],
         },
     ),
@@ -1270,7 +1252,7 @@ const WITHOUT_GRANULARITY: &[(&str, Rewritten)] = &[
             query: VIEW_DATE_RANGE,
             rewrite: OFFSET_TRAILING_WEEK,
             time_filters: &[
-                r#"RollingWindowOffsetDateRange TimeDimension("view.col_time_day") [2024-01-01, 2024-01-31, 7 day, null, end]"#,
+                r#"RollingWindowOffsetDateRange TimeDimension("view.col_time_day") ["2024-01-01", "2024-01-31", "7 day", null, "end"]"#,
             ],
         },
     ),
@@ -1288,7 +1270,7 @@ const REGULAR: &[(&str, Rewritten)] = &[
             query: DATE_RANGE,
             rewrite: TRAILING_WEEK,
             time_filters: &[
-                r#"RegularRollingWindowDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, 7 day, null, 2023-12-25T00:00:00.000, 2024-01-31T23:59:59.999, 2024-02-01T23:59:59.999, true]"#,
+                r#"RegularRollingWindowDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "7 day", null, "2023-12-25T00:00:00.000", "2024-01-31T23:59:59.999", "2024-02-01T23:59:59.999", true]"#,
             ],
         },
     ),
@@ -1302,7 +1284,7 @@ const REGULAR: &[(&str, Rewritten)] = &[
                 span: None,
             },
             time_filters: &[
-                r#"RegularRollingWindowDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, 7 day, null]"#,
+                r#"RegularRollingWindowDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "7 day", null]"#,
             ],
         },
     ),
@@ -1320,7 +1302,7 @@ const REGULAR: &[(&str, Rewritten)] = &[
             query: OTHER_FILTER,
             rewrite: TRAILING_WEEK,
             time_filters: &[
-                r#"RegularRollingWindowDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, 7 day, null, 2023-12-25T00:00:00.000, 2024-01-31T23:59:59.999, 2024-02-01T23:59:59.999, true]"#,
+                r#"RegularRollingWindowDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "7 day", null, "2023-12-25T00:00:00.000", "2024-01-31T23:59:59.999", "2024-02-01T23:59:59.999", true]"#,
             ],
         },
     ),
@@ -1330,8 +1312,8 @@ const REGULAR: &[(&str, Rewritten)] = &[
             query: SECOND_DATE_RANGE,
             rewrite: TRAILING_WEEK,
             time_filters: &[
-                r#"RegularRollingWindowDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, 7 day, null, 2023-12-25T00:00:00.000, 2024-01-31T23:59:59.999, 2024-02-01T23:59:59.999, true]"#,
-                r#"RegularRollingWindowDateRange TimeDimension("base.col_time_month") [2024-01-10, 2024-02-10, 7 day, null, 2023-12-25T00:00:00.000, 2024-01-31T23:59:59.999, 2024-02-01T23:59:59.999, true]"#,
+                r#"RegularRollingWindowDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "7 day", null, "2023-12-25T00:00:00.000", "2024-01-31T23:59:59.999", "2024-02-01T23:59:59.999", true]"#,
+                r#"RegularRollingWindowDateRange TimeDimension("base.col_time_month") ["2024-01-10", "2024-02-10", "7 day", null, "2023-12-25T00:00:00.000", "2024-01-31T23:59:59.999", "2024-02-01T23:59:59.999", true]"#,
             ],
         },
     ),
@@ -1341,7 +1323,7 @@ const REGULAR: &[(&str, Rewritten)] = &[
             query: VIEW_DATE_RANGE,
             rewrite: TRAILING_WEEK,
             time_filters: &[
-                r#"RegularRollingWindowDateRange TimeDimension("view.col_time_day") [2024-01-01, 2024-01-31, 7 day, null, 2023-12-25T00:00:00.000, 2024-01-31T23:59:59.999, 2024-02-01T23:59:59.999, true]"#,
+                r#"RegularRollingWindowDateRange TimeDimension("view.col_time_day") ["2024-01-01", "2024-01-31", "7 day", null, "2023-12-25T00:00:00.000", "2024-01-31T23:59:59.999", "2024-02-01T23:59:59.999", true]"#,
             ],
         },
     ),
@@ -1359,7 +1341,7 @@ const TO_DATE: &[(&str, Rewritten)] = &[
             query: DATE_RANGE,
             rewrite: MONTH_TO_DATE,
             time_filters: &[
-                r#"ToDateRollingWindowDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, month, 2023-12-25T00:00:00.000, 2024-01-31T23:59:59.999, 2024-02-01T23:59:59.999, true]"#,
+                r#"ToDateRollingWindowDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "month", "2023-12-25T00:00:00.000", "2024-01-31T23:59:59.999", "2024-02-01T23:59:59.999", true]"#,
             ],
         },
     ),
@@ -1372,7 +1354,7 @@ const TO_DATE: &[(&str, Rewritten)] = &[
                 span: None,
             },
             time_filters: &[
-                r#"ToDateRollingWindowDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, month]"#,
+                r#"ToDateRollingWindowDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "month"]"#,
             ],
         },
     ),
@@ -1390,7 +1372,7 @@ const TO_DATE: &[(&str, Rewritten)] = &[
             query: OTHER_FILTER,
             rewrite: MONTH_TO_DATE,
             time_filters: &[
-                r#"ToDateRollingWindowDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, month, 2023-12-25T00:00:00.000, 2024-01-31T23:59:59.999, 2024-02-01T23:59:59.999, true]"#,
+                r#"ToDateRollingWindowDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "month", "2023-12-25T00:00:00.000", "2024-01-31T23:59:59.999", "2024-02-01T23:59:59.999", true]"#,
             ],
         },
     ),
@@ -1400,8 +1382,8 @@ const TO_DATE: &[(&str, Rewritten)] = &[
             query: SECOND_DATE_RANGE,
             rewrite: MONTH_TO_DATE,
             time_filters: &[
-                r#"ToDateRollingWindowDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31, month, 2023-12-25T00:00:00.000, 2024-01-31T23:59:59.999, 2024-02-01T23:59:59.999, true]"#,
-                r#"ToDateRollingWindowDateRange TimeDimension("base.col_time_month") [2024-01-10, 2024-02-10, month, 2023-12-25T00:00:00.000, 2024-01-31T23:59:59.999, 2024-02-01T23:59:59.999, true]"#,
+                r#"ToDateRollingWindowDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31", "month", "2023-12-25T00:00:00.000", "2024-01-31T23:59:59.999", "2024-02-01T23:59:59.999", true]"#,
+                r#"ToDateRollingWindowDateRange TimeDimension("base.col_time_month") ["2024-01-10", "2024-02-10", "month", "2023-12-25T00:00:00.000", "2024-01-31T23:59:59.999", "2024-02-01T23:59:59.999", true]"#,
             ],
         },
     ),
@@ -1411,7 +1393,7 @@ const TO_DATE: &[(&str, Rewritten)] = &[
             query: VIEW_DATE_RANGE,
             rewrite: MONTH_TO_DATE,
             time_filters: &[
-                r#"ToDateRollingWindowDateRange TimeDimension("view.col_time_day") [2024-01-01, 2024-01-31, month, 2023-12-25T00:00:00.000, 2024-01-31T23:59:59.999, 2024-02-01T23:59:59.999, true]"#,
+                r#"ToDateRollingWindowDateRange TimeDimension("view.col_time_day") ["2024-01-01", "2024-01-31", "month", "2023-12-25T00:00:00.000", "2024-01-31T23:59:59.999", "2024-02-01T23:59:59.999", true]"#,
             ],
         },
     ),
@@ -1429,7 +1411,7 @@ const RANGE: &[(&str, Rewritten)] = &[
             query: DATE_RANGE,
             rewrite: NEW_RANGE,
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [(SELECT min_date), (SELECT max_date)]"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["(SELECT min_date)", "(SELECT max_date)"]"#,
             ],
         },
     ),
@@ -1447,7 +1429,7 @@ const RANGE: &[(&str, Rewritten)] = &[
             query: OTHER_FILTER,
             rewrite: NEW_RANGE,
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [(SELECT min_date), (SELECT max_date)]"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["(SELECT min_date)", "(SELECT max_date)"]"#,
             ],
         },
     ),
@@ -1457,8 +1439,8 @@ const RANGE: &[(&str, Rewritten)] = &[
             query: SECOND_DATE_RANGE,
             rewrite: NEW_RANGE,
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [(SELECT min_date), (SELECT max_date)]"#,
-                r#"InDateRange TimeDimension("base.col_time_month") [(SELECT min_date), (SELECT max_date)]"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["(SELECT min_date)", "(SELECT max_date)"]"#,
+                r#"InDateRange TimeDimension("base.col_time_month") ["(SELECT min_date)", "(SELECT max_date)"]"#,
             ],
         },
     ),
@@ -1468,7 +1450,7 @@ const RANGE: &[(&str, Rewritten)] = &[
             query: VIEW_DATE_RANGE,
             rewrite: NEW_RANGE,
             time_filters: &[
-                r#"InDateRange TimeDimension("view.col_time_day") [(SELECT min_date), (SELECT max_date)]"#,
+                r#"InDateRange TimeDimension("view.col_time_day") ["(SELECT min_date)", "(SELECT max_date)"]"#,
             ],
         },
     ),
@@ -1486,7 +1468,7 @@ const BOUNDS: &[(&str, Rewritten)] = &[
             query: DATE_RANGE,
             rewrite: NEW_BOUNDS,
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [2023-12-01, 2024-01-31]"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["2023-12-01", "2024-01-31"]"#,
             ],
         },
     ),
@@ -1496,7 +1478,7 @@ const BOUNDS: &[(&str, Rewritten)] = &[
             query: OTHER_FILTER,
             rewrite: NEW_BOUNDS,
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [2023-12-01, 2024-01-31]"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["2023-12-01", "2024-01-31"]"#,
             ],
         },
     ),
@@ -1510,7 +1492,7 @@ const BOUNDS: &[(&str, Rewritten)] = &[
                 to: "2024-01-31",
             },
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [2024-01-01, 2024-01-31]"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["2024-01-01", "2024-01-31"]"#,
             ],
         },
     ),
@@ -1520,8 +1502,8 @@ const BOUNDS: &[(&str, Rewritten)] = &[
             query: SECOND_DATE_RANGE,
             rewrite: NEW_BOUNDS,
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [2023-12-01, 2024-01-31]"#,
-                r#"InDateRange TimeDimension("base.col_time_month") [2024-01-10, 2024-02-10]"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["2023-12-01", "2024-01-31"]"#,
+                r#"InDateRange TimeDimension("base.col_time_month") ["2024-01-10", "2024-02-10"]"#,
             ],
         },
     ),
@@ -1531,7 +1513,7 @@ const BOUNDS: &[(&str, Rewritten)] = &[
             query: VIEW_DATE_RANGE,
             rewrite: NEW_BOUNDS,
             time_filters: &[
-                r#"InDateRange TimeDimension("view.col_time_day") [2023-12-01, 2024-01-31]"#,
+                r#"InDateRange TimeDimension("view.col_time_day") ["2023-12-01", "2024-01-31"]"#,
             ],
         },
     ),
@@ -1549,7 +1531,7 @@ const RANGE_TO_SUBQUERY: &[(&str, Rewritten)] = &[
             query: DATE_RANGE,
             rewrite: NEW_RANGE_TO_SUBQUERY,
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [(SELECT min_date), (SELECT max_date)] raw"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["(SELECT min_date)", "(SELECT max_date)"] raw"#,
             ],
         },
     ),
@@ -1567,7 +1549,7 @@ const RANGE_TO_SUBQUERY: &[(&str, Rewritten)] = &[
             query: OTHER_FILTER,
             rewrite: NEW_RANGE_TO_SUBQUERY,
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [(SELECT min_date), (SELECT max_date)] raw"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["(SELECT min_date)", "(SELECT max_date)"] raw"#,
             ],
         },
     ),
@@ -1577,8 +1559,8 @@ const RANGE_TO_SUBQUERY: &[(&str, Rewritten)] = &[
             query: SECOND_DATE_RANGE,
             rewrite: NEW_RANGE_TO_SUBQUERY,
             time_filters: &[
-                r#"InDateRange TimeDimension("base.col_time_day") [(SELECT min_date), (SELECT max_date)] raw"#,
-                r#"InDateRange TimeDimension("base.col_time_month") [(SELECT min_date), (SELECT max_date)] raw"#,
+                r#"InDateRange TimeDimension("base.col_time_day") ["(SELECT min_date)", "(SELECT max_date)"] raw"#,
+                r#"InDateRange TimeDimension("base.col_time_month") ["(SELECT min_date)", "(SELECT max_date)"] raw"#,
             ],
         },
     ),
@@ -1588,7 +1570,7 @@ const RANGE_TO_SUBQUERY: &[(&str, Rewritten)] = &[
             query: VIEW_DATE_RANGE,
             rewrite: NEW_RANGE_TO_SUBQUERY,
             time_filters: &[
-                r#"InDateRange TimeDimension("view.col_time_day") [(SELECT min_date), (SELECT max_date)] raw"#,
+                r#"InDateRange TimeDimension("view.col_time_day") ["(SELECT min_date)", "(SELECT max_date)"] raw"#,
             ],
         },
     ),
