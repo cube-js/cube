@@ -1,0 +1,7 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/view_dimension_remap_joined_facts.rs
+expression: result
+---
+carts_and_returns__carts_count | carts_and_returns__returns_count
+-------------------------------+---------------------------------
+3                              | 2

@@ -438,3 +438,146 @@ views:
     { finance__date_month: '2026-02-01T00:00:00.000Z', finance__income: '30', finance__expenses: '60' },
   ], compilers));
 });
+
+// Facts that each join the calendar directly, without a join alias. Carts join
+// checkouts too; returns join nothing else. 2026: carts 3, checkouts 3 (1, 2,
+// 4), returns 2. 2025: checkouts 1, returns 1. A 2026 cart points to the 2025
+// checkout 3, and no cart points to checkouts 2 and 4.
+(tesseract ? describe : describe.skip)('View shared dimensions of facts joining one cube directly', () => {
+  jest.setTimeout(200000);
+
+  const model = (withRollups: boolean) => `
+cubes:
+  - name: calendar
+    sql: >
+      SELECT * FROM (VALUES
+        ('2025-12-30'::date, '2025'), ('2026-01-02'::date, '2026'), ('2026-01-05'::date, '2026'),
+        ('2026-01-09'::date, '2026'), ('2026-01-10'::date, '2026'), ('2026-01-11'::date, '2026'),
+        ('2026-01-12'::date, '2026')
+      ) AS t(dt, dt_year)
+    dimensions:
+      - {name: dt, sql: dt, type: time, primary_key: true}
+      - {name: dt_year, sql: dt_year, type: string}
+
+  - name: checkouts
+    sql: >
+      SELECT * FROM (VALUES
+        (1, '2026-01-10'::date), (2, '2026-01-11'::date), (3, '2025-12-30'::date), (4, '2026-01-12'::date)
+      ) AS t(id, checkout_date)
+    joins:
+      - {name: calendar, relationship: many_to_one, sql: "{CUBE}.checkout_date = {calendar.dt}"}
+    dimensions:
+      - {name: id, sql: id, type: number, primary_key: true}
+    measures:
+      - {name: count, type: count}
+${withRollups ? `    pre_aggregations:
+      - name: counts_by_year
+        measures: [count]
+        dimensions: [calendar.dt_year]
+` : ''}
+  - name: carts
+    sql: >
+      SELECT * FROM (VALUES
+        (1, 1, '2026-01-09'::date), (2, 3, '2026-01-02'::date), (3, NULL::int, '2026-01-05'::date)
+      ) AS t(id, checkout_id, cart_date)
+    joins:
+      - {name: checkouts, relationship: many_to_one, sql: "{CUBE}.checkout_id = {checkouts.id}"}
+      - {name: calendar, relationship: many_to_one, sql: "{CUBE}.cart_date = {calendar.dt}"}
+    dimensions:
+      - {name: id, sql: id, type: number, primary_key: true}
+    measures:
+      - {name: count, type: count}
+${withRollups ? `    pre_aggregations:
+      - name: counts_by_year
+        measures: [count]
+        dimensions: [calendar.dt_year]
+      - name: with_checkouts_by_year
+        measures: [count, checkouts.count]
+        dimensions: [calendar.dt_year]
+` : ''}
+  - name: returns
+    sql: >
+      SELECT * FROM (VALUES (1, '2026-01-10'::date), (2, '2025-12-30'::date), (3, '2026-01-12'::date))
+      AS t(id, return_date)
+    joins:
+      - {name: calendar, relationship: many_to_one, sql: "{CUBE}.return_date = {calendar.dt}"}
+    dimensions:
+      - {name: id, sql: id, type: number, primary_key: true}
+    measures:
+      - {name: count, type: count}
+
+views:
+  - name: shop
+    dimensions:
+      - {name: dt_year, shared: true}
+    cubes:
+      - join_path: carts
+        prefix: true
+        includes: [count]
+        dimension_remap: {dt_year: carts.calendar.dt_year}
+      - join_path: checkouts
+        prefix: true
+        includes: [count]
+        dimension_remap: {dt_year: checkouts.calendar.dt_year}
+
+  - name: carts_and_returns
+    dimensions:
+      - {name: dt_year, shared: true}
+    cubes:
+      - join_path: carts
+        prefix: true
+        includes: [count]
+        dimension_remap: {dt_year: carts.calendar.dt_year}
+      - join_path: returns
+        prefix: true
+        includes: [count]
+        dimension_remap: {dt_year: returns.calendar.dt_year}
+`;
+
+  const compilers = prepareYamlCompiler(model(false));
+  const compilersWithRollups = prepareYamlCompiler(model(true));
+
+  const year2026 = { member: 'shop.dt_year', operator: 'equals', values: ['2026'] };
+
+  it('counts each fact by its own join of a cube the facts join each other through', async () => dbRunner.runQueryTest({
+    measures: ['shop.carts_count', 'shop.checkouts_count'],
+    filters: [year2026],
+    timezone: 'UTC',
+  }, [
+    { shop__carts_count: '3', shop__checkouts_count: '3' },
+  ], compilers));
+
+  it('groups each fact by its own join of the shared dimension cube', async () => dbRunner.runQueryTest({
+    measures: ['shop.carts_count', 'shop.checkouts_count'],
+    dimensions: ['shop.dt_year'],
+    order: [{ id: 'shop.dt_year' }],
+    timezone: 'UTC',
+  }, [
+    { shop__dt_year: '2025', shop__carts_count: null, shop__checkouts_count: '1' },
+    { shop__dt_year: '2026', shop__carts_count: '3', shop__checkouts_count: '3' },
+  ], compilers));
+
+  it('counts facts that don\'t join each other by their own joins', async () => dbRunner.runQueryTest({
+    measures: ['carts_and_returns.carts_count', 'carts_and_returns.returns_count'],
+    filters: [{ member: 'carts_and_returns.dt_year', operator: 'equals', values: ['2026'] }],
+    timezone: 'UTC',
+  }, [
+    { carts_and_returns__carts_count: '3', carts_and_returns__returns_count: '2' },
+  ], compilers));
+
+  it('reads each fact from its own rollup', async () => {
+    await compilersWithRollups.compiler.compile();
+    const query = new PostgresQuery(compilersWithRollups, {
+      measures: ['shop.carts_count', 'shop.checkouts_count'],
+      filters: [year2026],
+      timezone: 'UTC',
+      preAggregationsSchema: '',
+    });
+
+    const used = query.preAggregations?.preAggregationsDescription().map((d: any) => d.tableName).sort();
+    expect(used).toEqual(['carts_counts_by_year', 'checkouts_counts_by_year']);
+    expect(await dbRunner.evaluateQueryWithPreAggregations(query)).toEqual([
+      { shop__carts_count: '3', shop__checkouts_count: '3' },
+    ]);
+  });
+});
