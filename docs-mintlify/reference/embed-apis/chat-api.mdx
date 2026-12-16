@@ -176,7 +176,10 @@ With an API key, the request body must include `sessionSettings` with one of:
   no leading or trailing whitespace.
 - `internalId`: the username of an existing Cube user, the one they sign in to
   Cube with. For most users, it's their email address. The agent queries with
-  that user's own permissions.
+  that user's own permissions, so `internalId` needs a key with **All
+  endpoints**. A key [limited to specific endpoints][ref-api-keys-endpoint-scope]
+  gets an [authentication error](#handle-errors) that reports an invalid token,
+  even though the key is valid.
 
 `sessionSettings` can also carry the user's access and time zone (see
 [Set access and time zone for the user](#set-access-and-time-zone-for-the-user)).
@@ -1083,6 +1086,7 @@ message, a `__state__` frame and the `__usage__` frame can follow it. Look for
   the limit, contact the [Cube support team](/admin/account-billing/support).
 
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-api-keys-endpoint-scope]: /admin/account-billing/api-keys#endpoint-scope
 [ref-jwt-auth]: /embedding/authentication/jwt
 [ref-config-check-auth]: /reference/configuration/config#check_auth
 [ref-headless-embedding]: /embedding#headless-embedding

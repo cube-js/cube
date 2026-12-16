@@ -589,7 +589,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       '- `400`: `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`; a name is passed twice in `userAttributes` or `tenantGroupDefinitions`; a group definition\'s name starts with `system:`; or `embedTenantName` doesn\'t match its pattern.',
       '- `400`: a switch in `settings` is neither `true`, `false` nor `null`.',
       '- `401`: the API key is missing or invalid.',
-      '- `403`: embedding isn\'t enabled for your account; the API key doesn\'t belong to an admin, is scoped to deployments that don\'t include `deploymentId`, or is limited to endpoints that don\'t include this one; or `creatorMode` is `true` and Creator Mode isn\'t activated for your account.',
+      '- `403`: embedding isn\'t enabled for your account; the API key doesn\'t belong to an admin, is scoped to deployments that don\'t include `deploymentId`, or is limited to endpoints that don\'t include this one; `internalId` is passed with a key limited to specific endpoints; or `creatorMode` is `true` and Creator Mode isn\'t activated for your account.',
       '- `404`: `branchName` isn\'t a branch of the deployment, no Cube user has the `internalId` username, or `publicDashboardId` names no dashboard.',
       '- `429`: the embed tenant reached its limit of 50,000 external users.',
     ].join('\n')],

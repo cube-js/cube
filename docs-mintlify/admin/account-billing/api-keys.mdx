@@ -171,10 +171,16 @@ group, including endpoints added to it later. Checking no endpoints works like
 
 A request to an endpoint outside the key's scope is rejected with `403
 Forbidden`. The endpoint scope and the [deployment scope](#deployment-scope)
-apply together, so a request must pass both. Endpoints that return another
-credential, such as [getting an MCP server
-token](/docs/integrations/mcp-server/api-keys), reject
-every key limited to specific endpoints.
+apply together, so a request must pass both.
+
+A key limited to specific endpoints is refused for these requests, even when the
+endpoint is in its scope, because they return another credential or act as a
+Cube user with all of their permissions:
+
+- [getting an MCP server token](/docs/integrations/mcp-server/api-keys)
+- passing `internalId` to [Generate
+  Session](/reference/embed-apis/generate-session#authentication) or the [Chat
+  API](/reference/embed-apis/chat-api#api-key-authentication)
 
 The **Endpoints** column of the table shortens group names, such as **AuditLog
 (all)** for the whole **AuditLogPublicController** group.
@@ -273,8 +279,9 @@ admin. Turning the switch off doesn't delete personal keys, so they work again
 once you turn it on.
 
 Endpoints that act on behalf of someone else still require an admin's key:
-[generating an embed session](/reference/embed-apis/generate-session), and
-getting an [MCP server token that acts as another
+[generating an embed session](/reference/embed-apis/generate-session), calling
+the [Chat API](/reference/embed-apis/chat-api#api-key-authentication) with an
+API key, and getting an [MCP server token that acts as another
 user](/docs/integrations/mcp-server/api-keys#act-as-another-user).
 
 ## Limitations
