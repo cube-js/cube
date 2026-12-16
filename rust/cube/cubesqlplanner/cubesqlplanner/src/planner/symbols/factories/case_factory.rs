@@ -10,7 +10,6 @@ use crate::planner::{Compiler, CubeId};
 use cubenativeutils::CubeError;
 use std::rc::Rc;
 
-/// Builds a `Case` from the `case` field of a member definition.
 pub struct CaseFactory<'a> {
     cube_id: &'a CubeId,
     definition: CaseVariant,
