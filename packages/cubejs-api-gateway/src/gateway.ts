@@ -2936,6 +2936,12 @@ class ApiGateway {
         })) {
           throw new UserError('The SQL query holds a watermark param no cube query renders');
         }
+        // The SQL can be built over several cube queries, and `sqlQueries[0]` describes
+        // one of them: the rollups the others read come along with the request
+        const preAggregations = mergePreAggregationDescriptions(
+          sqlQueries[0].preAggregations,
+          request.preAggregations,
+        );
         const finalQuery: QueryBody = {
           query: request.sqlQuery[0],
           values: request.sqlQuery[1],
@@ -2943,18 +2949,16 @@ class ApiGateway {
           requestId: context.requestId,
           context,
           ...sqlQueries[0],
-          // The version of one cube query without rollups, not of the SQL built over it
+          // The version of one cube query without rollups, not of the SQL built over it: a
+          // rollup that falls back fails the SQL outside its build range rather than miss rows
           sourceFallbackQuery: undefined,
-          sourceFallbackError: undefined,
+          sourceFallbackError: preAggregations.some(p => p.fallbackToSourceOutsideBuildRange)
+            ? 'the SQL API can\'t run pushed-down SQL on the data source'
+            : undefined,
           // TODO Can we just pass through data? Ensure hidden members can't be queried
           aliasNameToMember: null,
           ...(external ? { external: true } : {}),
-          // The SQL can be built over several cube queries, and `sqlQueries[0]` describes
-          // one of them: the rollups the others read come along with the request
-          preAggregations: mergePreAggregationDescriptions(
-            sqlQueries[0].preAggregations,
-            request.preAggregations,
-          ),
+          preAggregations,
           // ...and so do the watermarks of the refresh groups the others read
           watermarks,
           // One request's cube queries, its subqueries' included, share its time zone and schema
