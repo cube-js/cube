@@ -215,7 +215,10 @@ cube attributes update ATTRIBUTE_ID --display-name "Sales region" --default-valu
 
 ### `attributes delete`
 
-Delete an attribute definition.
+Delete an attribute. It no longer shows for any user. Before you delete it,
+update the access policies, dashboard controls, agent rules and OIDC token
+configs that use it: see [Edit or delete an
+attribute](/admin/users-and-permissions/user-attributes#edit-or-delete-an-attribute).
 
 ```bash
 cube attributes delete ATTRIBUTE_ID
