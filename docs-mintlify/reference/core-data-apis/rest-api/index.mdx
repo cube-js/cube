@@ -419,7 +419,9 @@ default, these are left out.
 `meta`. Without it, the request fails with `403`.
 
 To get such a token, add `--scope meta-private` to the CLI command above, or
-`"scopes": ["meta-private"]` to the request. The token always carries `meta` too.
+`"scopes": ["meta-private"]` to the body of the
+[Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
+request. The token always carries `meta` too.
 
 Cube grants `meta-private` only to admins and to users whose
 [custom role][ref-custom-roles] has the **View data model** permission on the

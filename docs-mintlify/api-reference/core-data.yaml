@@ -821,7 +821,9 @@ paths:
             `cumulativeTotal`, and the drill-down members as `drillMembers` and
             `drillMembersGrouped`. A measure also has `formatDescription`, unless its `type` is
             `string`, `boolean` or `time`, or its format is
-            [dynamic](/reference/data-modeling/measures#dynamic-format).
+            [dynamic](/reference/data-modeling/measures#dynamic-format). A measure with a dynamic
+            format comes with a `<measure>___format` measure of type `string` that evaluates the
+            format, marked `synthetic: true`.
           - A measure with [drill queries](/reference/data-modeling/measures#drill_queries) lists
             them in `drillQueries`. Each has a `name`, a `title`, which defaults to the humanized
             name, and `members` with the qualified names of the members to show, also split into
@@ -837,6 +839,10 @@ paths:
             has `synthetic: true`. A
             [`switch` dimension](/reference/data-modeling/dimensions#type) has `type: string` and
             lists its declared values in order, under `values`.
+
+          A query UI should leave out members with `synthetic: true`. Cube adds them for its own
+
+          use, such as formatting values and building links.
   /v1/sql:
     post:
       operationId: sqlV1
