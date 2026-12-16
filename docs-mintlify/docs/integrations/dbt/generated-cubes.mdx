@@ -169,13 +169,14 @@ Each pull makes the output folder match your current dbt project:
 - It deletes every other file directly in the output folder, including files you
   added there yourself. The exception is a model that a **Model selector** or
   **Only pull marts** leaves out: its file stays while the model is in dbt and
-  isn't ephemeral. So the cube of a model you made ephemeral goes either way.
+  isn't ephemeral. So the pull deletes the cube of a model you made ephemeral,
+  even when **Model selector** or **Only pull marts** leaves the model out.
 - It never touches subfolders of the output folder or files elsewhere, which
   lets [several dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)
   pull into folders of their own.
 
-`cube dbt generate` writes files but deletes none, so remove the cubes of deleted
-and ephemeral models yourself. Changing **Path** leaves the files in the old folder; delete
+`cube dbt generate` writes files but deletes none, so remove the cubes of models
+you deleted or made ephemeral yourself. Changing **Path** leaves the files in the old folder; delete
 them yourself too.
 Changing **Name prefix** renames every cube and its file, so the next pull
 deletes the old files and writes new ones. Update the cubes and views that

@@ -209,8 +209,9 @@ their measures from the generated files, then pull again.
 The exception is a metric whose semantic model's dbt model no longer gets a
 cube, because you made it ephemeral or made a newer version the latest. The pull
 drops that metric's measure and goes on, so check the views and dashboards that
-use it. To keep the measure, materialize the model as a table or view, or point
-the semantic model at the latest version.
+use it. To keep the measure, materialize the model as a table or view, or
+reference the model without a version, `ref('dim_customers')`, so the semantic
+model follows the latest version.
 
 ## Cube visibility
 

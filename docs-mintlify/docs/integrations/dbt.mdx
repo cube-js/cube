@@ -361,6 +361,10 @@ names the filters. Check the selector with `dbt ls --select <selector>` in your
 dbt project, then adjust it in the
 [pull settings](/docs/integrations/dbt/pull-settings).
 
+A selector that matches only ephemeral models, or only older versions of a
+[versioned model](/docs/integrations/dbt/generated-cubes#versioned-models), also
+pulls nothing: `dbt ls` lists these models, but they get no cube.
+
 ### The pull succeeded, but queries return no data
 
 The generated cubes point at the tables your production dbt job builds; the pull

@@ -343,5 +343,5 @@ cube dbt cancel DEPLOYMENT_ID SYNC_JOB_ID
 
 - An uploaded manifest can be at most 50 MiB. For a larger dbt project, sync from the
   [Git source](/docs/integrations/dbt#how-it-works) instead.
-- `dbt generate` doesn't remove a cube whose dbt model was deleted, and `--check`
-  doesn't report it. Delete such files yourself.
+- `dbt generate` doesn't remove a cube whose dbt model was deleted or made
+  ephemeral, and `--check` doesn't report it. Delete such files yourself.
