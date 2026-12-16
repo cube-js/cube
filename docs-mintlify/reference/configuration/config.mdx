@@ -1196,8 +1196,9 @@ module.exports = {
 
 </CodeGroup>
 
-To reject a query, raise an exception. The API fails the query with status 500,
-and its `error` holds the exception's message. In Python, raise
+To reject a query, raise an exception. The REST (JSON) API fails the query with
+HTTP status 500, and the response's `error` field contains the exception's
+message. In Python, raise
 [`UserError`](/reference/data-modeling/cube-package#usererror-class) for a
 message written for the person who sent the query, such as a step they can
 take:
