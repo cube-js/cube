@@ -940,20 +940,22 @@ keys of the cubes it references instead:
 - a cube it references sets `refresh_key.sql`.
 
 In these cases, a referenced cube without `refresh_key` adds the default cube
-refresh key, so the rollup is rebuilt every 10 seconds. On Athena, BigQuery,
-Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino, it is rebuilt
-every 2 minutes.
+refresh key, which changes every 10 seconds, or every 2 minutes on Athena,
+BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino. So the
+refresh worker rebuilds the rollup on each of its runs, every 30 seconds by
+default, and at most every 2 minutes on those data sources.
 
 An `original_sql` pre-aggregation without `refresh_key` uses the `refresh_key`
-of its cube. If the cube has none either, it is rebuilt every 10 seconds, or
-every 2 minutes on the data sources above.
+of its cube. If the cube has none either, it uses the default cube refresh key,
+and is rebuilt as often as such a rollup.
 
 #### `sql`
 
 A query whose result Cube checks: when the result changes, Cube rebuilds the
-pre-aggregation. Without [`every`][self-refreshkey-every], Cube runs the query
-every 10 seconds, or every 2 minutes on the data sources listed under
-[`refresh_key`][self-refreshkey].
+pre-aggregation. Without [`every`][self-refreshkey-every], Cube reuses the
+query's result for 10 seconds, or 2 minutes on the data sources listed under
+[`refresh_key`][self-refreshkey]. Once that time has passed, the refresh worker
+runs the query on each of its runs, every 30 seconds by default.
 
 <CodeGroup>
 
