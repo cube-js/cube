@@ -4,7 +4,6 @@ mod find_owned_by_cube;
 mod has_cumulative_members;
 mod has_expression_or_calculated_members;
 mod has_multi_stage_members;
-mod has_query_context_cases;
 mod join_hints_collector;
 mod member_childs_collector;
 mod multiplied_measures_collector;
@@ -21,7 +20,6 @@ pub use has_expression_or_calculated_members::has_expression_or_calculated_membe
 pub use has_multi_stage_members::{
     collect_boundaries, crosses_multi_stage, has_multi_stage_members, Boundary, BoundaryKind,
 };
-pub use has_query_context_cases::has_query_context_cases;
 pub use join_hints_collector::{
     collect_join_hints, collect_join_hints_for_measures, JoinHintsCollector,
 };

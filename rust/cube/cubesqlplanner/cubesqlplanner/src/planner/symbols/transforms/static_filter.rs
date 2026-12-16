@@ -46,8 +46,7 @@ pub struct Specializer {
     case_filters: Vec<FilterItem>,
     activity_filters: FilterItem,
     reach: Reach,
-    // Left out when no symbol of the node is a QUERY_CONTEXT case.
-    node_context: Option<QueryNodeContext>,
+    node_context: QueryNodeContext,
 }
 
 enum Reach {
@@ -63,7 +62,7 @@ impl Specializer {
     pub fn for_query(
         case_filters: Vec<FilterItem>,
         filters: Vec<FilterItem>,
-        node_context: Option<QueryNodeContext>,
+        node_context: QueryNodeContext,
         plans_multi_stage: bool,
     ) -> Self {
         Self::new(
@@ -77,7 +76,7 @@ impl Specializer {
     pub fn for_stage_member(
         case_filters: Vec<FilterItem>,
         filters: Vec<FilterItem>,
-        node_context: Option<QueryNodeContext>,
+        node_context: QueryNodeContext,
     ) -> Self {
         Self::new(case_filters, filters, node_context, Reach::OwnNode)
     }
@@ -87,7 +86,7 @@ impl Specializer {
     fn new(
         case_filters: Vec<FilterItem>,
         filters: Vec<FilterItem>,
-        node_context: Option<QueryNodeContext>,
+        node_context: QueryNodeContext,
         reach: Reach,
     ) -> Self {
         Self {
@@ -127,13 +126,7 @@ impl Specializer {
             MemberSymbol::Measure(meas) => match meas.case() {
                 // The stage computing a multi-stage measure resolves it at its own grain.
                 Some(Case::CaseContext(case)) if !self.computed_elsewhere(symbol) => {
-                    let node_context = self.node_context.as_ref().ok_or_else(|| {
-                        CubeError::internal(format!(
-                            "No query context to resolve QUERY_CONTEXT case of {}",
-                            symbol.full_name()
-                        ))
-                    })?;
-                    let sql = case.resolve(node_context)?;
+                    let sql = case.resolve(&self.node_context)?;
                     return Ok(MemberSymbol::new_measure(resolve_measure_case(meas, sql)));
                 }
                 Some(case) => {

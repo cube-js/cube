@@ -241,7 +241,7 @@ fn apply(
             Specializer::for_query(
                 query.dimensions_filters().clone(),
                 query.all_filter_items(),
-                Some(QueryNodeContext::from_node(&query, &query)),
+                QueryNodeContext::from_node(&query, &query),
                 *plans_multi_stage,
             )
             .specialize(symbol)

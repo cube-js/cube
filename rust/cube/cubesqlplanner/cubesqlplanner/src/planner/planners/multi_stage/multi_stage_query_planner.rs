@@ -4,7 +4,7 @@ use super::rolling_bounds::RollingWindowBounds;
 use super::rolling_window::RollingWindowStagePlanner;
 use super::{check_multi_stage_stages, PlanningScope, StageRef, StageRegistry};
 use crate::logical_plan::*;
-use crate::planner::collectors::{has_multi_stage_members, has_query_context_cases};
+use crate::planner::collectors::has_multi_stage_members;
 use crate::planner::state::State;
 use crate::planner::symbols::transforms::Specializer;
 use crate::planner::{MemberSymbol, QueryNodeContext};
@@ -161,17 +161,12 @@ impl MultiStageQueryPlanner {
         scope: &mut PlanningScope,
     ) -> Result<StageRef, CubeError> {
         let member = member.resolve_reference_chain();
-        let node_context = if has_query_context_cases(&member)? {
-            Some(QueryNodeContext::from_node(&state, &self.query_properties))
-        } else {
-            None
-        };
         // `filter: include` lets a stage filter a member the query around it does
         // not, so the member is specialized against this stage's own set.
         let member = Specializer::for_stage_member(
             state.dimensions_filters().clone(),
             state.all_filter_items(),
-            node_context,
+            QueryNodeContext::from_node(&state, &self.query_properties),
         )
         .specialize(&member)?;
         let state = if member.is_dimension() {
