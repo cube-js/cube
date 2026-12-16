@@ -1,0 +1,144 @@
+---
+title: Labels
+description: Label workbooks and dashboards by topic, team, or process, and list everything with a label in one view, whatever folder it's in.
+---
+
+Labels mark workbooks and dashboards with a topic, a team, or a process, such
+as **Month-end close** or **Executive**. An item sits in one folder, but it can
+have several labels, and the items with a label can be in any folder. You can
+use labels to find related content across folders: the **Labels** filter on the
+**Workspace** page lists everything with a label in one view.
+
+Your account has one list of labels, the same in every deployment. Anyone who
+can edit a workbook can label it, with an existing label or a new one. Admins
+rename, merge and delete labels. Anyone who can open the workbook sees its
+labels.
+
+A dashboard is the published version of a [workbook][ref-workbooks], so
+labeling a workbook labels its dashboard too. Folders and explorations can't
+have labels. Labels show only on the **Workspace** page.
+
+## Labeling a workbook or dashboard
+
+To change a workbook's labels, you need **Can edit** on it (see
+[access levels][ref-access-levels]).
+
+1. On the **Workspace** page, open the row's action menu, or right-click the
+   row.
+2. Hover **Edit labels**. The item's labels are highlighted at the top of the
+   list.
+3. Click a label to add it, or click a highlighted label to remove it. Each
+   click saves at once, and the menu stays open for the next one.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/080647a1-6311-49ee-87a3-a10c565ce31a/-/format/auto/-/quality/smart/labels-edit-submenu-light.png" alt="Workspace page with a workbook row's action menu open and the Edit labels submenu listing the labels, with Executive and Retention highlighted" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0d78aee3-1385-4e06-8340-eb01c7328044/-/format/auto/-/quality/smart/labels-edit-submenu-dark.png" alt="Workspace page with a workbook row's action menu open and the Edit labels submenu listing the labels, with Executive and Retention highlighted" />
+</Frame>
+
+To find a label, type part of its name in **Search labels**. If no label has
+the name you typed, click **Create label "…"** to create one and add it to the
+item. For the rules on names, see [Creating and editing
+labels](#creating-and-editing-labels).
+
+The **Workspace** page shows an item's labels after its name. When an item has
+three or more, one chip such as **3 labels** stands for them: hover it to see
+their names.
+
+A duplicate of a workbook keeps its labels. So does the copy that **Copy to
+another deployment** creates the first time. Copying the workbook again
+updates that copy but leaves its labels as they are.
+
+## Finding content by label
+
+Pick one or more labels in the **Labels** filter in the **Workspace** page
+toolbar. The page lists the workbooks and dashboards that have any of them,
+from every folder you can open, and hides folders and explorations. The
+**Location** column shows the folder each item is in, or **Workspace** for the
+workspace root.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/18c59d70-a416-43b8-ba7c-846f8c5f040b/-/format/auto/-/quality/smart/labels-filter-light.png" alt="Workspace page with the Labels filter set to Executive, listing four workbooks from different folders with their label chips, one showing 3 labels, and the Location column" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e78caa49-dc66-4141-bc01-1ea4dc5cac01/-/format/auto/-/quality/smart/labels-filter-dark.png" alt="Workspace page with the Labels filter set to Executive, listing four workbooks from different folders with their label chips, one showing 3 labels, and the Location column" />
+</Frame>
+
+The filter covers the whole workspace, so picking labels inside a folder takes
+you to the workspace root. It works together with the other
+[filters][ref-filtering], which then narrow the labeled items from every
+folder: with **Created by me** on, for example, the page lists only your items
+with the picked labels, wherever they are. The filter is kept in the page
+URL, so you can bookmark or share the filtered view.
+
+You can also start from the search box in the toolbar. When what you type is
+part of a label's name, the results start with a **Labels** section. Pick a
+label there to set the **Labels** filter to it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d324bb3a-4d32-4226-9a55-1b7fb1b20a70/-/format/auto/-/quality/smart/labels-search-light.png" alt="Workspace search box with re typed, and the results listing the Retention label under Labels and a workbook under Workbooks" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/de481671-1e8e-44df-ac9d-c51dd980ecdd/-/format/auto/-/quality/smart/labels-search-dark.png" alt="Workspace search box with re typed, and the results listing the Retention label under Labels and a workbook under Workbooks" />
+</Frame>
+
+While the **Labels** filter is on, search lists only the workbooks and
+dashboards that have one of the picked labels. Folders and explorations are
+listed as usual.
+
+## Managing labels
+
+Admins keep the list of labels short and consistent: they rename labels, give
+them colors, merge duplicates, and delete labels nobody needs. Go to **Admin →
+Labels** to see every label and, under **Items**, how many workbooks and
+dashboards outside the [Trash][ref-trash] have it. Only users with the Admin
+[role][ref-roles] can open this page.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/73ba95e5-10e4-4381-b0e2-2b570dceaa3f/-/format/auto/-/quality/smart/labels-admin-page-light.png" alt="Admin Labels page with Create label, the Name and Items columns, and a label row's menu open, listing Edit, Merge into and Delete" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/faf2ba8d-1df4-4fdf-b383-1eb9f19e7eff/-/format/auto/-/quality/smart/labels-admin-page-dark.png" alt="Admin Labels page with Create label, the Name and Items columns, and a label row's menu open, listing Edit, Merge into and Delete" />
+</Frame>
+
+### Creating and editing labels
+
+1. Click **Create label**, or click a label's row to edit it.
+2. Enter a name, 1 to 30 characters long. No two labels can have the same
+   name, ignoring case. When you create a label, pick another name or use the
+   existing label. When you rename one, you can
+   [merge the two labels](#merging-labels) instead.
+3. To change the colors, click the **Aa** chip under **Color**, and pick the
+   text and background colors from a palette or as custom colors. With **Link
+   colors** on, picking one color picks its match on the other side.
+   **Reset** makes the label a neutral gray.
+4. Click **Create** or **Save**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f0c49525-784c-4cca-b7b3-2537323b7d41/-/format/auto/-/quality/smart/labels-edit-dialog-light.png" alt="Edit label dialog with the Name field and the color picker open, showing the Default palette, the Text and Background colors, Reset, Swap colors and Link colors" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a7b64c31-2aa4-436b-a14b-c22a8743f044/-/format/auto/-/quality/smart/labels-edit-dialog-dark.png" alt="Edit label dialog with the Name field and the color picker open, showing the Default palette, the Text and Background colors, Reset, Swap colors and Link colors" />
+</Frame>
+
+A new label starts with the next color of the default palette. In the dark
+theme, Cube adjusts the colors so that labels stay readable.
+
+### Merging labels
+
+When two labels mean the same thing, such as **Finance** and **finance-team**,
+merge one into the other: every item with the first label gets the second one,
+and the first label is deleted. An item that had both keeps the second one.
+You can't undo a merge.
+
+1. Open the first label's ⋯ menu and select **Merge into**.
+2. Pick the label to keep.
+3. Click **Merge label**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a091af98-7d58-4f4d-abcc-029b7a91a098/-/format/auto/-/quality/smart/labels-merge-dialog-light.png" alt="Merge label dialog with Retention picked under Merge into and the summary of what the merge does, with the Cancel and Merge label buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4ea0b7a1-294e-42fe-98e6-b3d4b6dfb6e6/-/format/auto/-/quality/smart/labels-merge-dialog-dark.png" alt="Merge label dialog with Retention picked under Merge into and the summary of what the merge does, with the Cancel and Merge label buttons" />
+</Frame>
+
+### Deleting labels
+
+Deleting a label takes it off every item. Open the label's ⋯ menu, select
+**Delete**, and confirm. Before you confirm, Cube says how many items lose the
+label. You can't undo the deletion.
+
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-access-levels]: /docs/organize-content/sharing#access-levels
+[ref-filtering]: /docs/organize-content/folders#filtering-the-workspace
+[ref-trash]: /docs/organize-content/trash
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
