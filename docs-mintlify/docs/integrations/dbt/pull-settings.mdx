@@ -291,6 +291,11 @@ Without the variable, `dbt deps` fails in the pull.
 In **Settings → Environment variables**, add the variable, such as
 `DBT_PACKAGES_TOKEN`, if it isn't there yet.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
 </Step>
 
 <Step title="Select it in the dbt settings">
@@ -320,8 +325,8 @@ This section applies only to the Git source. For a manifest upload,
 your pipeline's dbt version produces the manifest.
 
 A pull runs dbt Core 1.12.3 with the adapter for your warehouse. To run the
-version your dbt project is built with, set `DBT_SANDBOX_VERSION` in **Settings →
-Environment variables**:
+version your dbt project is built with, set `DBT_SANDBOX_VERSION` in [**Settings →
+Environment variables**](#pass-environment-variables-to-dbt):
 
 ```text
 DBT_SANDBOX_VERSION=1.9.2
