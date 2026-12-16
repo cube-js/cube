@@ -975,8 +975,9 @@ to the same cube member, and the query groups by exactly the join key.
   one role, define it on the cube and add it to the `includes` of that role's
   `cubes` entry.
 - An [ungrouped query][ref-ungrouped-query] that uses a shared view dimension
-  fails when its measures come from `cubes` entries that remap it to different
-  dimensions.
+  fails when its measures come from `cubes` entries with different
+  `dimension_remap` values for it, such as `orders.dates.date` and
+  `returns.dates.date`.
 - A query that uses a shared view dimension fails when a remap reaches a
   cube with [access policies][ref-access-policies] and none of them applies to
   the user, or one of them masks members for the user.
@@ -985,8 +986,10 @@ to the same cube member, and the query groups by exactly the join key.
   such as `dates` through `opened_on`. A row filter on the entry's own cube
   works.
 - A query with a shared view dimension and no measure fails, unless its other
-  dimensions come from the view's includes and all of them remap the shared
-  view dimension to the same member.
+  dimensions come from the view's includes and all of them have the same
+  `dimension_remap` value for the shared view dimension. Remaps to
+  `orders.dates.date` and `returns.dates.date` reach one dimension along two
+  joins, so such a query fails.
 - In the SQL API, the join type of merged views doesn't limit the keys to
   those of one view. `INNER`, `LEFT` and `RIGHT` joins return the rows of a
   `FULL JOIN`, except the rows whose join key is `NULL`, which they drop from

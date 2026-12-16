@@ -908,7 +908,7 @@ type; nothing is cast. Display parameters, such as `title`, `description` and
 `shared: true` on a cube's dimension doesn't compile; only a view can declare
 it. A query that uses a shared view dimension needs
 something that picks the remap: a measure, or other dimensions from the view's
-includes that all remap it to the same member. A view measure can't reference a shared view
+includes that all have the same `dimension_remap` value for it. A view measure can't reference a shared view
 dimension, directly or through a view dimension or segment built on one: only
 included members have a remap for it.
 
