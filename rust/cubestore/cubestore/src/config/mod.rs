@@ -3555,11 +3555,9 @@ mod tests {
         use crate::metastore::{RowKey, TableId};
 
         let name = "dump_dir_restores_only_metastore";
-        let backup_dir =
-            env::temp_dir().join(format!("cubestore-test-{}-{}", name, std::process::id()));
-        let _ = fs::remove_dir_all(&backup_dir);
+        let backup_dir = tempfile::tempdir().unwrap();
 
-        let backup_path = backup_dir.to_str().unwrap().to_string();
+        let backup_path = backup_dir.path().to_str().unwrap().to_string();
         Config::test(&format!("{}_source", name))
             .start_test(async move |services| {
                 services
@@ -3570,9 +3568,8 @@ mod tests {
             })
             .await;
 
-        let backup_dir_to_move = backup_dir.clone();
         let config = Config::test(name).update_config(|mut c| {
-            c.dump_dir = Some(backup_dir_to_move);
+            c.dump_dir = Some(backup_dir.path().to_path_buf());
             c
         });
         let cache_store_path = config.cache_store_path();
@@ -3592,7 +3589,5 @@ mod tests {
                 Ok(())
             })
             .await;
-
-        let _ = fs::remove_dir_all(&backup_dir);
     }
 }

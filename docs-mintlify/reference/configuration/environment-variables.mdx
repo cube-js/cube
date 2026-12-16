@@ -3368,7 +3368,8 @@ A directory with a metastore backup, such as the `metastore-backup` directory
 that [`DUMP`](/reference/cubestore/sql-commands#dump) writes. If a node has no
 local metastore, Cube Store restores it from this backup on start instead of
 from persistent storage. The cache store loads as usual. Use it to inspect a
-dump offline.
+dump offline. The node still uploads to persistent storage, so point it at
+separate storage.
 
 | Possible values          | Default |
 | ------------------------ | ------- |
@@ -3848,7 +3849,9 @@ A factor that Cube Store multiplies
 [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold) and
 [`CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`](#cubestore_chunks_total_size_threshold)
 by, rounding down. Raise it to compact less often, in larger batches. Lower it
-to compact sooner.
+to compact sooner. If
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
+is set, the multiplied count can't exceed it: Cube Store then doesn't start.
 
 | Possible values                    | Default |
 | ---------------------------------- | ------- |
