@@ -919,9 +919,11 @@ included members have a remap for it.
 
 Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default
 SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
-`false`, a query that uses a shared view dimension fails. Default filters
-aren't applied with it set to `false`, so a query that uses a shared view
-dimension only through a default filter runs unfiltered.
+`false`, a query that groups, filters or orders by a shared view dimension
+fails. Default filters aren't applied then, so a query that uses a shared view
+dimension only through a default filter runs unfiltered. It still fails when a
+remap of that dimension reaches a cube whose access policies would reject the
+query.
 
 ### `segments`
 
