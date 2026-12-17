@@ -1326,11 +1326,11 @@ A list of values for the filter operator. Required for all operators except
 
 #### `unless`
 
-Members that release the default filter: when the query filters on one of
-them, including through a date range or a row filter that an [access
-policy](#access_policy) applies to the user, it gets that filter instead of
-the default one.
-Grouping by a listed member doesn't release the filter.
+Members that release the default filter: a query that filters on one of them
+gets its own filter instead of the default one. A date range on a listed member
+counts as a filter on it, and so does a row filter that an [access
+policy](#access_policy) of the view applies to the user. Grouping by a listed
+member doesn't release the filter.
 
 <CodeGroup>
 
