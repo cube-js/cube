@@ -3177,7 +3177,7 @@ paths:
 
 
           Content directly inside the folder (workbooks, dashboards, reports) is **not** deleted. It
-          is detached and returned to the workspace root.
+          is detached, unpinned and returned to the workspace root.
 
 
           Requires **manage** access to the folder, and the right to delete everything inside it:
@@ -19929,6 +19929,14 @@ components:
         name:
           maxLength: 255
           type: string
+        pinnedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+            - type: 'null'
         pivotItems:
           oneOf:
             - $ref: '#/components/schemas/PivotItems'
@@ -23531,6 +23539,14 @@ components:
             - items:
                 $ref: '#/components/schemas/WorkbookParameter'
               type: array
+            - type: 'null'
+        pinnedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
             - type: 'null'
         promotion:
           oneOf:
