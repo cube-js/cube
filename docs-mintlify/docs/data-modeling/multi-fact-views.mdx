@@ -984,10 +984,10 @@ to the same cube member, and the query groups by exactly the join key.
   such as `dates` through `opened_on`. A row filter on the entry's own cube
   works.
 - A query with a shared view dimension and no measure fails unless at least
-  one of its other dimensions comes from a `cubes` entry, and every such
-  dimension comes from an entry with the same `dimension_remap` value for the
-  shared view dimension. For example, a query
-  with one dimension from an entry that remaps it to `orders.dates.date` and
+  one of the other members it groups, filters or orders by, or one of its
+  segments, comes from a `cubes` entry, and every such member comes from an
+  entry with the same `dimension_remap` value for the shared view dimension.
+  For example, a query with one dimension from an entry that remaps it to `orders.dates.date` and
   another from an entry that remaps it to `returns.dates.date` fails, even
   though both remaps reach `dates.date`.
 - In the SQL API, the join type of merged views doesn't limit the keys to
