@@ -1094,9 +1094,11 @@ can't change, such as the tenant ID in your user database. Check, for example, a
 claim your app copies from a field users can edit, or a value that
 `extend_context` reads from a request header. Check such a value in
 [`extend_context`](/reference/configuration/config#extend_context), which Cube
-calls on every API request after it authenticates the request. Throw an error
-when the value isn't one of your tenants or doesn't match a strict pattern, such
-as `^[a-zA-Z0-9_]+$`.
+calls on every API request after it authenticates the request. The refresh
+worker doesn't call `extend_context`, so check the values that
+[`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts)
+returns the same way. Throw an error when the value isn't one of your tenants or
+doesn't match a strict pattern, such as `^[a-zA-Z0-9_]+$`.
 
 </Warning>
 

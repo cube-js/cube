@@ -145,8 +145,10 @@ value is inserted in quotes, and the YAML file fails to parse.
 
 Cube reads `COMPILE_CONTEXT` when it compiles the data model, so this value
 becomes part of the SQL as it is, not a query parameter like a `FILTER_PARAMS`
-value. Check it first unless your backend takes it from a source users can't
-change (see [Tenant isolation](#tenant-isolation)).
+value. Check it in [`extend_context`][ref-config-extend-ctx] and in what
+[`scheduled_refresh_contexts`][ref-config-refresh-ctx] returns, unless your
+backend takes it from a source users can't change (see [Tenant
+isolation](#tenant-isolation)).
 
 To give tenants different data model files, return a repository for each tenant from
 [`repository_factory`][ref-config-repofactory]. Here, each tenant's files are in a
@@ -312,8 +314,11 @@ You are responsible for everything that goes into a data model:
   user database.
 - Check each of these security context values in
   [`extend_context`][ref-config-extend-ctx], which Cube calls on every API request
-  after it authenticates the request. Throw an error when the value isn't one of your
-  tenants or doesn't match a strict pattern, such as `^[a-zA-Z0-9_]+$`. In YAML,
+  after it authenticates the request. The refresh worker doesn't call
+  `extend_context`, so check the values that
+  [`scheduled_refresh_contexts`][ref-config-refresh-ctx] returns the same way. Throw an
+  error when the value isn't one of your tenants or doesn't match a strict pattern,
+  such as `^[a-zA-Z0-9_]+$`. In YAML,
   leaving out `safe` doesn't make a value safe for SQL: without it, a string is only
   wrapped in JSON quotes.
 
