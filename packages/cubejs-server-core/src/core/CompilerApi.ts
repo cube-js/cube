@@ -713,7 +713,7 @@ export class CompilerApi {
     }
 
     // One generator serves both lists: building a second one would plan the query again
-    const { memberAccesses, subQueryAccesses, readCubeNames } = await this.getQueryMembers(
+    const { memberAccesses, subQueryAccesses, cubeNames } = await this.getQueryMembers(
       evaluatedQuery,
       context?.requestId,
       'memberAccesses',
@@ -722,7 +722,7 @@ export class CompilerApi {
         return {
           memberAccesses: accesses,
           subQueryAccesses: sqlGenerator.collectSubQueryMemberAccesses(accesses),
-          readCubeNames: sqlGenerator.collectReadCubeNames(),
+          cubeNames: sqlGenerator.collectReadCubeNames(),
         };
       }
     );
@@ -741,7 +741,7 @@ export class CompilerApi {
       return { query, denied: true };
     };
 
-    const evaluated = await this.evaluateMemberAccesses(memberAccesses, context, compilers, readCubeNames);
+    const evaluated = await this.evaluateMemberAccesses(memberAccesses, context, compilers, cubeNames);
     if ('deniedCube' in evaluated) {
       return denyAccess(evaluated.deniedCube);
     }
@@ -922,7 +922,7 @@ export class CompilerApi {
     memberAccesses: { name: string; viaView: boolean }[],
     context: Context,
     compilers: Compilers,
-    readCubeNames: string[] = [],
+    cubeNames: string[] = [],
   ): Promise<{
     rlsConstraints: any[];
     maskedMembersSet: Set<string>;
@@ -956,7 +956,7 @@ export class CompilerApi {
     // and a filter on the cube itself would join the cube next to it.
     const cubesWithMembers = new Set(Array.from(instances.values()).map(({ cubeName }) => cubeName));
 
-    for (const cubeName of readCubeNames) {
+    for (const cubeName of cubeNames) {
       if (!cubesWithMembers.has(cubeName)) {
         cubesWithMembers.add(cubeName);
         instances.set(cubeName, { cubeName, members: [] });
