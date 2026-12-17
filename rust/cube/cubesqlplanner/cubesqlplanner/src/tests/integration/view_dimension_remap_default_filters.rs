@@ -125,3 +125,187 @@ async fn test_default_filter_on_facts_joining_each_other() {
         insta::assert_snapshot!(result);
     }
 }
+
+// The rows of a result, without its header, which names the view.
+fn rows(result: &str) -> Vec<Vec<String>> {
+    result
+        .lines()
+        .skip(2)
+        .map(|line| {
+            line.split('|')
+                .map(|cell| cell.trim().to_string())
+                .collect()
+        })
+        .collect()
+}
+
+// A default filter on a shared time dimension reads like the same filter in
+// the query: runs `default_query` on the view with the default filter and
+// `explicit_query` on `biz`, which has none, and compares their rows.
+async fn assert_same_as_explicit_filter(name: &str, default_query: &str, explicit_query: &str) {
+    let ctx = roles_context();
+    ctx.build_sql(default_query).unwrap();
+    ctx.build_sql(explicit_query).unwrap();
+
+    if let (Some(with_default), Some(with_explicit)) = (
+        ctx.try_execute_pg(default_query, ROLES_SEED).await,
+        ctx.try_execute_pg(explicit_query, ROLES_SEED).await,
+    ) {
+        assert_eq!(rows(&with_default), rows(&with_explicit));
+        insta::assert_snapshot!(name, with_default);
+    }
+}
+
+// From 2026 on: 2 purchases (3, 4), 2 cancellations (1, 3), 2 carts.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_default_date_filter_on_each_measure_role() {
+    assert_same_as_explicit_filter(
+        "default_date_filter_on_each_measure_role",
+        indoc! {r#"
+            measures:
+              - biz_from_2026.purchases_count
+              - biz_from_2026.cancellations_cancellations
+              - biz_from_2026.carts_count
+        "#},
+        indoc! {r#"
+            measures:
+              - biz.purchases_count
+              - biz.cancellations_cancellations
+              - biz.carts_count
+            filters:
+              - member: biz.dt_ts
+                operator: afterOrOnDate
+                values: ["2026-01-01"]
+        "#},
+    )
+    .await;
+}
+
+// 2026-01: 1 purchase. 2026-02: 1 purchase, 2 cancellations, 2 carts.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_default_date_filter_by_granularity() {
+    assert_same_as_explicit_filter(
+        "default_date_filter_by_granularity",
+        indoc! {r#"
+            measures:
+              - biz_from_2026.purchases_count
+              - biz_from_2026.cancellations_cancellations
+              - biz_from_2026.carts_count
+            time_dimensions:
+              - dimension: biz_from_2026.dt_ts
+                granularity: month
+            order:
+              - id: biz_from_2026.dt_ts
+        "#},
+        indoc! {r#"
+            measures:
+              - biz.purchases_count
+              - biz.cancellations_cancellations
+              - biz.carts_count
+            time_dimensions:
+              - dimension: biz.dt_ts
+                granularity: month
+            filters:
+              - member: biz.dt_ts
+                operator: afterOrOnDate
+                values: ["2026-01-01"]
+            order:
+              - id: biz.dt_ts
+        "#},
+    )
+    .await;
+}
+
+// A rolling measure of one role next to a measure of another.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_default_date_filter_with_rolling_measure() {
+    assert_same_as_explicit_filter(
+        "default_date_filter_with_rolling_measure",
+        indoc! {r#"
+            measures:
+              - biz_from_2026.purchases_count
+              - biz_from_2026.cancellations_cancellations_cumulative
+            time_dimensions:
+              - dimension: biz_from_2026.dt_ts
+                granularity: month
+                dateRange:
+                  - "2026-01-01"
+                  - "2026-03-31"
+            order:
+              - id: biz_from_2026.dt_ts
+        "#},
+        indoc! {r#"
+            measures:
+              - biz.purchases_count
+              - biz.cancellations_cancellations_cumulative
+            time_dimensions:
+              - dimension: biz.dt_ts
+                granularity: month
+                dateRange:
+                  - "2026-01-01"
+                  - "2026-03-31"
+            filters:
+              - member: biz.dt_ts
+                operator: afterOrOnDate
+                values: ["2026-01-01"]
+            order:
+              - id: biz.dt_ts
+        "#},
+    )
+    .await;
+}
+
+// A time-shifted measure of one role next to a measure of another.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_default_date_filter_with_time_shift() {
+    assert_same_as_explicit_filter(
+        "default_date_filter_with_time_shift",
+        indoc! {r#"
+            measures:
+              - biz_from_2026.carts_count
+              - biz_from_2026.cancellations_cancellations_prev_year
+            time_dimensions:
+              - dimension: biz_from_2026.dt_ts
+                granularity: year
+                dateRange:
+                  - "2026-01-01"
+                  - "2026-12-31"
+        "#},
+        indoc! {r#"
+            measures:
+              - biz.carts_count
+              - biz.cancellations_cancellations_prev_year
+            time_dimensions:
+              - dimension: biz.dt_ts
+                granularity: year
+                dateRange:
+                  - "2026-01-01"
+                  - "2026-12-31"
+            filters:
+              - member: biz.dt_ts
+                operator: afterOrOnDate
+                values: ["2026-01-01"]
+        "#},
+    )
+    .await;
+}
+
+// The default filter puts the shared dimension in every query, so a view
+// measure without a remap fails even when the query doesn't name it.
+#[test]
+fn test_default_filter_rejects_view_measure_without_remap() {
+    let ctx = roles_context();
+    let query = indoc! {r#"
+        measures:
+          - biz_from_2026.carts_count_direct
+    "#};
+
+    let error = ctx.build_sql(query).unwrap_err();
+    assert!(
+        error.message.contains(
+            "Measure biz_from_2026.carts_count_direct has no remap of shared dimension biz_from_2026.dt_ts"
+        ),
+        "{}",
+        error.message
+    );
+}

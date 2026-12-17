@@ -2196,3 +2196,84 @@ describe('Cube RBAC Engine [Python config][dev mode]', () => {
     expect(result.rawData()).toMatchSnapshot('products_no_policy_python');
   });
 });
+
+describe('Cube RBAC Engine [shared view dimensions]', () => {
+  jest.setTimeout(60 * 5 * 1000);
+  let db: StartedTestContainer;
+  let birdbox: BirdBox;
+  let client: CubeApi;
+
+  beforeAll(async () => {
+    db = await PostgresDBRunner.startContainer({});
+    birdbox = await getBirdbox(
+      'postgres',
+      {
+        ...DEFAULT_CONFIG,
+        CUBEJS_DEV_MODE: 'false',
+        NODE_ENV: 'production',
+        //
+        CUBEJS_DB_TYPE: 'postgres',
+        CUBEJS_DB_HOST: db.getHost(),
+        CUBEJS_DB_PORT: `${db.getMappedPort(5432)}`,
+        CUBEJS_DB_NAME: 'test',
+        CUBEJS_DB_USER: 'test',
+        CUBEJS_DB_PASS: 'test',
+        //
+        CUBEJS_PG_SQL_PORT: `${PG_PORT}`,
+      },
+      {
+        schemaDir: 'rbac-shared-dimensions/model',
+        cubejsConfig: 'rbac/cube.js',
+      }
+    );
+    client = cubejs(async () => DEFAULT_API_TOKEN, {
+      apiUrl: birdbox.configuration.apiUrl,
+    });
+  }, JEST_BEFORE_ALL_DEFAULT_TIMEOUT);
+
+  afterAll(async () => {
+    await stopIfStarted('birdbox', birdbox);
+    await stopIfStarted('db', db);
+  }, JEST_AFTER_ALL_DEFAULT_TIMEOUT);
+
+  const load = async (query: Query) => (await client.load(query)).rawData()
+    .map(row => Object.fromEntries(Object.entries(row).map(([member, value]) => [member, value === null ? null : String(value)])));
+
+  test('a row filter of the view counts two roles of one fact each on its own date', async () => {
+    expect(await load({
+      measures: ['subscriptions_2026.purchases_count', 'subscriptions_2026.cancellations_cancellations'],
+    })).toEqual([
+      { 'subscriptions_2026.purchases_count': '2', 'subscriptions_2026.cancellations_cancellations': '2' },
+    ]);
+  });
+
+  test('a row filter of the view keeps each role grouped by its own date', async () => {
+    expect(await load({
+      measures: ['subscriptions_2026.purchases_count', 'subscriptions_2026.cancellations_cancellations'],
+      dimensions: ['subscriptions_2026.dt_year'],
+    })).toEqual([
+      {
+        'subscriptions_2026.dt_year': '2026',
+        'subscriptions_2026.purchases_count': '2',
+        'subscriptions_2026.cancellations_cancellations': '2',
+      },
+    ]);
+  });
+
+  // Counted through carts, by the carts' year, checkouts would be 2.
+  test('a row filter of the view counts facts that join each other on their own joins', async () => {
+    expect(await load({
+      measures: ['shop_2026.carts_count', 'shop_2026.checkouts_count'],
+    })).toEqual([
+      { 'shop_2026.carts_count': '3', 'shop_2026.checkouts_count': '3' },
+    ]);
+  });
+
+  test('a default filter of the view counts facts that join each other on their own joins', async () => {
+    expect(await load({
+      measures: ['shop_default_2026.carts_count', 'shop_default_2026.checkouts_count'],
+    })).toEqual([
+      { 'shop_default_2026.carts_count': '3', 'shop_default_2026.checkouts_count': '3' },
+    ]);
+  });
+});
