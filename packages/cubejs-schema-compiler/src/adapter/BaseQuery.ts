@@ -4288,15 +4288,36 @@ export class BaseQuery {
     const viewRoots = views
       .filter(view => leaves.every(member => member.cube() !== view || namesNoMember(member)))
       .flatMap(view => this.viewRootCubeNames(view));
-    const joined = this.join ?
-      [this.join.root].concat(this.join.joins.flatMap(j => [j.originalFrom, j.originalTo])) :
-      [];
 
     return R.uniq(
       leaves.map(member => member.cube().name)
-        .concat(viewRoots, R.flatten(this.queryLevelJoinHints) as string[], joined)
+        .concat(viewRoots, R.flatten(this.queryLevelJoinHints) as string[], this.joinedCubeNames())
         .filter(R.identity)
     );
+  }
+
+  /**
+   * The cubes the query joins. Without a single join for the whole query, the
+   * native planner joins each measure to the rest of the query on its own.
+   */
+  protected joinedCubeNames(): string[] {
+    const cubeNames = (join: FinishedJoinTree) => [join.root]
+      .concat(join.joins.flatMap(j => [j.originalFrom, j.originalTo]));
+    if (this.join) {
+      return cubeNames(this.join);
+    }
+    const measures: any[] = this.measures;
+    const rest = this.allMembersConcat(false).filter(member => !measures.includes(member));
+    const joinMaps = this.queryJoinMap();
+
+    return measures.flatMap((measure) => {
+      const hints = R.uniq(this.enrichHintsWithJoinMap([
+        ...this.queryLevelJoinHints,
+        ...this.collectJoinHintsFromMembers([measure, ...rest]),
+      ], joinMaps));
+      // No hints give no join
+      return this.tryJoinTreeForHints(hints).filter(R.identity).flatMap(cubeNames);
+    });
   }
 
   /**

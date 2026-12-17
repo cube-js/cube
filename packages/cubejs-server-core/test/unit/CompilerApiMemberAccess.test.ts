@@ -273,6 +273,24 @@ cubes:
         sql: "{vessels.count}"
         type: number
         sub_query: true
+    measures:
+      - name: count
+        type: count
+
+  - name: fleets
+    sql_table: fleets
+    joins:
+      - name: vessels
+        relationship: many_to_one
+        sql: "{CUBE}.vessel_id = {vessels.id}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
 
 views:
   - name: docs_view
@@ -426,6 +444,15 @@ describe('CompilerApi row level access to cubes read without naming their member
       dimension: 'crews.vessel_count',
       filter: { member: 'docs.vessel_id', operator: 'equals', values: ['1'] },
     }]);
+  });
+
+  test('applies the row filter to a cube one fact of a multi-fact query joins through', async () => {
+    const multiFact = { measures: ['crews.count', 'fleets.count'], dimensions: ['vessels.name'] };
+    expect((await applyRls(multiFact, [])).denied).toBe(true);
+
+    const { query, denied } = await applyRls(multiFact);
+    expect(denied).toBe(false);
+    expect(JSON.stringify(query.filters)).toContain(docsFilter('1'));
   });
 
   test('renders the row filter of a cube only a join hint brings in', async () => {
