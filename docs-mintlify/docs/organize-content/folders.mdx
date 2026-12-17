@@ -201,18 +201,20 @@ folder takes you to the workspace root. The filters work together: to list
 your certified workbooks from every folder, for example, pick **Me** in
 **Owner** and turn on **Certified**.
 
-**Owner** and **Labels** show how many values you picked. Click a filter's
-**×** to turn it off, or **Clear filters** to turn them all off. The filters
-are kept in the page URL, so you can bookmark or share the filtered view. In a
-shared view, **Me** stands for whoever opens it.
+To turn off **Owner** or **Labels**, click its **×**. To turn off
+**Certified**, click it again. **Clear filters** turns them all off. The
+filters are kept in the page URL, so you can bookmark or share the filtered
+view. In a shared view, **Me** stands for whoever opens it.
 
 To find your old workbooks, pick **Me** in **Owner** and
 [sort](#sorting-the-list) by **Last viewed by you**. Then clean them up with
 the [bulk actions](#working-with-several-items).
 
 To filter by owner through the Platform API, pass up to 100 user ids as
-`ownerIds` to [List workspace items][ref-api-list]. To see your own id, run
-this in the [Cube CLI][ref-cli-users]:
+`ownerIds` to [List workspace items][ref-api-list]. Unlike the **Owner**
+filter, it lists one folder, the root or `folderId`, and includes the folders
+those people created. To see your own id, run this in the [Cube
+CLI][ref-cli-users]:
 
 ```bash
 cube whoami
