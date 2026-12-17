@@ -346,13 +346,38 @@ ${filter}`);
     );
   });
 
-  test('checks no default filter on a shared dimension that the query releases with unless', async () => {
-    content = model.replace(`        alias: departures
+  test.each([
+    ['a filter of the query', '', {
+      filters: [{ member: 'airport_traffic.departures_flown_at', operator: 'set' }],
+    }],
+    ['a date range of the query', '', {
+      timeDimensions: [{ dimension: 'airport_traffic.departures_flown_at', dateRange: ['2026-01-01', '2026-01-31'] }],
+    }],
+    ['a row filter of the view', `    access_policy:
+      - group: "*"
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: departures_flown_at
+              operator: set
+`, {}],
+  ])('checks no default filter on a shared dimension that %s releases with unless', async (_name, policy, query) => {
+    content = model.replace(`      - name: destination
+        sql: destination
+        type: string
+`, `      - name: destination
+        sql: destination
+        type: string
+      - name: flown_at
+        sql: flown_at
+        type: time
+`).replace(`        alias: departures
         prefix: true
         includes: [count]
 `, `        alias: departures
         prefix: true
-        includes: [count, id]
+        includes: [count, flown_at]
 `).replace(`        dimension_remap:
           code: flights.destination_airport.code
 `, `        dimension_remap:
@@ -361,11 +386,11 @@ ${filter}`);
       - member: code
         operator: equals
         values: ["SFO"]
-        unless: [departures_id]
-`);
+        unless: [departures_flown_at]
+${policy}`);
     const { denied } = await applyRls({
       measures: ['airport_traffic.arrivals_count'],
-      filters: [{ member: 'airport_traffic.departures_id', operator: 'set' }],
+      ...query,
     });
     expect(denied).toBe(false);
   });

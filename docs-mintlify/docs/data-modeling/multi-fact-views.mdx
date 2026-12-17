@@ -725,8 +725,8 @@ A filter on `date` applies to each role through its own remap, so `date` equal
 to `2025-01-02` counts the tickets opened that day and the tickets resolved
 that day. A [default filter][ref-default-filters] of the view on `date`, such
 as the year 2025, applies to each role the same way. Every query then counts
-the tickets opened and the tickets resolved in that year, unless it releases
-the filter with `unless`.
+the tickets opened and the tickets resolved in that year, unless the query
+filters on a member that the default filter lists in `unless`.
 
 A [view measure][ref-view-measures] can combine the roles, such as
 `{CUBE.resolved_count} / NULLIF({CUBE.opened_count}, 0)`. Each role can be
@@ -972,10 +972,14 @@ to the same cube member, and the query groups by exactly the join key.
 
 ## Limitations
 
-In these limitations, a query also uses a shared view dimension when a default
-filter of the view, which the query doesn't release with `unless`, or a row
-filter of the view's policy is on that dimension or on a view dimension built
-on it.
+In these limitations, a query also uses a shared view dimension when one of
+these is on that dimension, or on a view dimension built on it:
+
+- a default filter of the view that the query doesn't
+  [release](/reference/data-modeling/view#unless);
+- a row filter of an access policy of the view.
+
+Multi-fact queries have these limitations:
 
 - A `multi_stage` view measure fails in any query that uses a shared view
   dimension. If the measure doesn't need `multi_stage`, remove it. If it needs
