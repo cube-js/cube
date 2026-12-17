@@ -231,7 +231,7 @@ configure one, and with the simple strategy otherwise.
 
 Turn on read-only mode in [`driver_factory`][ref-driver-factory] in your
 configuration file. Cube still reads the connection settings from the
-`CUBEJS_DB_*` environment variables:
+environment variables of each data source:
 
 <CodeGroup>
 
@@ -259,8 +259,8 @@ module.exports = {
 
 `driver_factory` serves every data source. With [multiple data
 sources][ref-multiple-data-sources], check `dataSource` in the context: return
-`readOnly` for the BigQuery ones, and only the type, such as
-`{ type: 'postgres' }`, for the others. With a `driver_factory`, Cube also
+`{ type: 'bigquery', readOnly: true }` for the BigQuery ones, and only the
+type, such as `{ type: 'postgres' }`, for the others. With a `driver_factory`, Cube also
 ignores the variables of a [separate pre-aggregation
 connection][ref-pre-aggregations-credentials], such as
 `CUBEJS_PRE_AGGREGATIONS_DB_*`, and builds pre-aggregations over the same
