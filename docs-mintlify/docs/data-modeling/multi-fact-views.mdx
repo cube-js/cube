@@ -564,10 +564,9 @@ were opened, too.
 
 To count the tickets opened and the tickets resolved per day in one query,
 declare a _shared view dimension_ on the view: a dimension with [`shared:
-true`][ref-view-shared] that stands for the dimension each `cubes` entry maps
-it to. Then add one `cubes` entry for the fact per role. Each entry maps the
-shared view dimension to the date of its role with
-[`dimension_remap`][ref-view-dimension-remap]:
+true`][ref-view-shared] and no `sql` of its own. Then add one `cubes` entry for
+the fact per role, and map the shared view dimension to the date of that role
+with [`dimension_remap`][ref-view-dimension-remap]:
 
 <CodeGroup>
 
