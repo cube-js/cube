@@ -2,7 +2,7 @@
 //! walks its own time series, under a name no other include takes.
 
 use crate::test_fixtures::cube_bridge::MockSchema;
-use crate::test_fixtures::test_utils::TestContext;
+use crate::test_fixtures::test_utils::{assert_no_duplicate_cte_names, TestContext};
 use indoc::indoc;
 
 fn schema() -> MockSchema {
@@ -14,22 +14,6 @@ fn create_context() -> TestContext {
 }
 
 const SEED: &str = "view_dimension_remap_cumulatives_tables.sql";
-
-fn assert_unique_cte_names(sql: &str) {
-    let names = sql
-        .split(" AS (")
-        .map(|part| {
-            part.rsplit(|c: char| c.is_whitespace() || c == ',')
-                .next()
-                .unwrap_or("")
-        })
-        .filter(|name| name.starts_with("time_series"))
-        .collect::<Vec<_>>();
-    let mut unique = names.clone();
-    unique.sort();
-    unique.dedup();
-    assert_eq!(names.len(), unique.len(), "{sql}");
-}
 
 // Two roles of one cube. Jan 1-7: paid 0, 1, 2, 2, 3, 3, 3; fulfilled 0, 0, 0,
 // 1, 1, 2, 2.
@@ -51,7 +35,7 @@ async fn test_two_roles_of_one_cube() {
     "#};
 
     let sql = ctx.build_sql(query).unwrap();
-    assert_unique_cte_names(&sql);
+    assert_no_duplicate_cte_names(&sql);
 
     if let Some(result) = ctx.try_execute_pg(query, SEED).await {
         insta::assert_snapshot!(result);
@@ -77,7 +61,7 @@ async fn test_two_cubes() {
     "#};
 
     let sql = ctx.build_sql(query).unwrap();
-    assert_unique_cte_names(&sql);
+    assert_no_duplicate_cte_names(&sql);
 
     if let Some(result) = ctx.try_execute_pg(query, SEED).await {
         insta::assert_snapshot!(result);
@@ -101,7 +85,7 @@ async fn test_two_roles_without_date_range() {
     "#};
 
     let sql = ctx.build_sql(query).unwrap();
-    assert_unique_cte_names(&sql);
+    assert_no_duplicate_cte_names(&sql);
 
     if let Some(result) = ctx.try_execute_pg(query, SEED).await {
         insta::assert_snapshot!(result);
