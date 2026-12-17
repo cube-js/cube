@@ -317,6 +317,20 @@ that are the same for every request with that app ID, such as the tenant ID.
 Branching on a user's role, for example, gives every user of the tenant the model
 rendered for whoever called first.
 
+<Warning>
+
+Cube doesn't escape a `COMPILE_CONTEXT` value for SQL: in JavaScript, and in
+YAML with the `safe` filter, the value goes into the SQL as it is. Never put
+untrusted input there, such as a claim your app copies from a field users can
+edit, or a value that `extend_context` reads from a request header: it can lead
+to SQL injection. If such a value has to reach the SQL,
+sanitize it first. For example, in
+[`check_auth`](/reference/configuration/config#check_auth), reject a security
+context whose `tenant_id` isn't one of your tenants or doesn't match a strict
+pattern such as `^[a-zA-Z0-9_]+$`.
+
+</Warning>
+
 ## Call Python from templates {#python}
 
 You can declare Python functions and variables and use them in every template:
