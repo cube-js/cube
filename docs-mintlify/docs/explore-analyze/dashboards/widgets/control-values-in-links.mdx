@@ -156,6 +156,10 @@ A filter that fills a range sets one parameter for each end:
 parameter that a filter on the dashboard fills, so a `p_` for any other
 parameter, such as a **SQL expression** parameter, changes nothing.
 
+An empty value, such as `p_min_orders=`, opens the filter on the parameter's
+default instead of the value saved on the filter. Resetting the filter, or
+emptying its value, writes this empty value when the filter has a saved value.
+
 ## Time granularity switchers
 
 `tg_<semantic_view>.<dimension>` sets a [time granularity
