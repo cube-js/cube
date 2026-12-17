@@ -972,12 +972,12 @@ to the same cube member, and the query groups by exactly the join key.
 
 ## Limitations
 
-In these limitations, a query also uses a shared view dimension when one of
-these is on that dimension, or on a view dimension built on it:
+A query also counts as using a shared view dimension when the dimension, or a
+view dimension built on it, has either of these filters:
 
 - a default filter of the view that the query doesn't
-  [release](/reference/data-modeling/view#unless);
-- a row filter of an access policy of the view.
+  [release](/reference/data-modeling/view#unless); or
+- a row filter that an access policy of the view applies to the user.
 
 Multi-fact queries have these limitations:
 

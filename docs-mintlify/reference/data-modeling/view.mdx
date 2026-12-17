@@ -1327,8 +1327,9 @@ A list of values for the filter operator. Required for all operators except
 #### `unless`
 
 Members that release the default filter: when the query filters on one of
-them, including through a date range or a row filter of an [access
-policy](#access_policy), it gets that filter instead of the default one.
+them, including through a date range or a row filter that an [access
+policy](#access_policy) applies to the user, it gets that filter instead of
+the default one.
 Grouping by a listed member doesn't release the filter.
 
 <CodeGroup>
