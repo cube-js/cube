@@ -143,6 +143,37 @@ async fn test_calendar_period_window_next_to_another_role() {
     );
 }
 
+// A window over calendar periods reads its bounds off a series with a
+// sub-select; each leg's base scan reads its own leg's series.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_calendar_series_bounds_of_each_role() {
+    let ctx = create_context();
+    let query = indoc! {r#"
+        measures:
+          - rc_flow.paid_cum
+          - rc_flow.fulfilled_cum
+        time_dimensions:
+          - dimension: rc_flow.dt
+            granularity: period
+            dateRange:
+              - "2026-01-01"
+              - "2026-01-07"
+        order:
+          - id: rc_flow.dt
+    "#};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert_no_duplicate_cte_names(&sql);
+    for series in ["time_series", "time_series_1"] {
+        let bound = format!("FROM {series})");
+        assert_eq!(sql.matches(&bound).count(), 1, "{bound}:\n{sql}");
+    }
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 // One role alone. Jan 1-7: NULL, NULL, NULL, 1, 1, 2, 2.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_one_role() {

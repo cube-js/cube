@@ -14,6 +14,9 @@ cubes:
           # Calendar rows, so no interval math reproduces it
           - name: month
             sql: "{CUBE}.period_start"
+          - name: period
+            interval: 1 week
+            sql: "{CUBE}.period_start"
 
   - name: rc_orders
     sql_table: rc_orders
@@ -52,6 +55,9 @@ cubes:
       - name: returned_date
         type: time
         sql: returned_date
+        granularities:
+          - name: period
+            interval: 1 week
     measures:
       - name: cum_count
         type: count

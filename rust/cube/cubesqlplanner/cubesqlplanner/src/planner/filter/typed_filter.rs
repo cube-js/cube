@@ -380,8 +380,6 @@ impl TypedFilterBuilder {
             .unwrap_or_default())
     }
 
-    /// Scan span a rolling-window filter carries from `at` onwards, as written
-    /// by the planner. Absent where the span was not derivable while planning.
     fn time_series_name(values: &[FilterValue], at: usize) -> Result<String, CubeError> {
         values
             .get(at)
@@ -391,6 +389,8 @@ impl TypedFilterBuilder {
             })
     }
 
+    /// Scan span a rolling-window filter carries from `at` onwards, as written
+    /// by the planner. Absent where the span was not derivable while planning.
     fn series_span(values: &[FilterValue], at: usize) -> Option<SeriesSpan> {
         let string_at = |index: usize| values.get(index).and_then(|v| v.to_param_string());
         Some(SeriesSpan {
