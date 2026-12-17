@@ -347,8 +347,9 @@ To share or move several items through the Platform API, see [Share
 workspace items in bulk][ref-api-bulk-share] and [Move workspace items in
 bulk][ref-api-bulk-move]. [Delete workspace items in
 bulk][ref-api-bulk-delete] deletes folders, workbooks, and explorations
-permanently unless you pass `"trash": true`, which moves them to the Trash, a
-folder with everything inside it. Without it, a folder is deleted as described
+permanently. Pass `"trash": true` to move workbooks and explorations to the
+Trash, and add `"trashFolders": true` to move folders there too, each with
+everything inside it. Without `trashFolders`, a folder is deleted as described
 for the Platform API under [Deleting folders](#deleting-folders).
 
 ## Moving content into folders

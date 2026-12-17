@@ -262,11 +262,11 @@ cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/reports/REPORT_ID -q trash=tru
 
 Pass `trash=true` to [Delete a folder][ref-api-delete-folder], [Delete a
 workbook][ref-api-delete-workbook] or [Delete report][ref-api-delete-report].
-To move several folders, workbooks and explorations at once, pass `"trash":
-true` in the body of [Delete workspace items in bulk][ref-bulk-delete]. Each
-folder goes with everything inside it, and an item inside a folder of the same
-request goes with that folder. See [Working with several
-items][ref-folders-several].
+To move several workbooks and explorations at once, pass `"trash": true` in
+the body of [Delete workspace items in bulk][ref-bulk-delete]. To move folders
+too, also pass `"trashFolders": true`. Each folder goes with everything inside
+it, and an item inside a folder of the same request goes with that folder. See
+[Working with several items][ref-folders-several].
 
   </Tab>
 </Tabs>
