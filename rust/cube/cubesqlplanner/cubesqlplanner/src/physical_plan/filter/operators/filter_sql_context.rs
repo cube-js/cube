@@ -238,16 +238,23 @@ impl<'a> FilterSqlContext<'a> {
         span.end(self.plan_templates)
     }
 
-    pub fn date_range_from_time_series(&self) -> Result<(String, String), CubeError> {
+    pub fn date_range_from_time_series(
+        &self,
+        time_series: &str,
+    ) -> Result<(String, String), CubeError> {
         Ok((
-            self.time_series_bound("min", "date_from")?,
-            self.time_series_bound("max", "date_to")?,
+            self.time_series_bound(time_series, "min", "date_from")?,
+            self.time_series_bound(time_series, "max", "date_to")?,
         ))
     }
 
-    /// Scalar sub-select of `aggregate(column)` over the time series driving
-    /// this rolling window.
-    pub fn time_series_bound(&self, aggregate: &str, column: &str) -> Result<String, CubeError> {
+    /// Scalar sub-select of `aggregate(column)` over `time_series`.
+    pub fn time_series_bound(
+        &self,
+        time_series: &str,
+        aggregate: &str,
+        column: &str,
+    ) -> Result<String, CubeError> {
         let expr = format!(
             "{}({})",
             aggregate,
@@ -264,7 +271,7 @@ impl<'a> FilterSqlContext<'a> {
 
         let select = self.plan_templates.select(
             vec![],
-            "time_series",
+            time_series,
             vec![projection],
             None,
             vec![],

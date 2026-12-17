@@ -10,6 +10,10 @@ cubes:
         type: time
         sql: dt
         primary_key: true
+        granularities:
+          # Calendar rows, so no interval math reproduces it
+          - name: month
+            sql: "{CUBE}.period_start"
 
   - name: rc_orders
     sql_table: rc_orders
@@ -32,6 +36,11 @@ cubes:
         type: count
         rolling_window:
           trailing: unbounded
+      - name: month_to_date_count
+        type: count
+        rolling_window:
+          type: to_date
+          granularity: month
 
   - name: rc_returns
     sql_table: rc_returns
@@ -67,6 +76,8 @@ views:
         includes:
           - name: cum_count
             alias: fulfilled_cum
+          - name: month_to_date_count
+            alias: fulfilled_month_to_date
         dimension_remap:
           dt: rc_orders.fulfilled_on.dt
       - join_path: rc_returns

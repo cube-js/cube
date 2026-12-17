@@ -2,7 +2,7 @@
 //! walks its own time series, under a name no other include takes.
 
 use crate::test_fixtures::cube_bridge::MockSchema;
-use crate::test_fixtures::test_utils::{assert_no_duplicate_cte_names, TestContext};
+use crate::test_fixtures::test_utils::{assert_no_duplicate_cte_names, table_rows, TestContext};
 use indoc::indoc;
 
 fn schema() -> MockSchema {
@@ -89,6 +89,58 @@ async fn test_two_roles_without_date_range() {
     assert_no_duplicate_cte_names(&sql);
 
     ctx.try_execute_pg(query, SEED).await;
+}
+
+// A calendar-month window reads its month starts off its own leg's series, not
+// off another leg's, so it returns what it returns alone: Jan 4: 1, Jan 6: 2.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_calendar_period_window_next_to_another_role() {
+    let ctx = create_context();
+    let query = indoc! {r#"
+        measures:
+          - rc_flow.paid_cum
+          - rc_flow.fulfilled_month_to_date
+        time_dimensions:
+          - dimension: rc_flow.dt
+            granularity: day
+            dateRange:
+              - "2026-01-01"
+              - "2026-01-07"
+        order:
+          - id: rc_flow.dt
+    "#};
+    let alone = indoc! {r#"
+        measures:
+          - rc_flow.fulfilled_month_to_date
+        time_dimensions:
+          - dimension: rc_flow.dt
+            granularity: day
+            dateRange:
+              - "2026-01-01"
+              - "2026-01-07"
+        order:
+          - id: rc_flow.dt
+    "#};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert_no_duplicate_cte_names(&sql);
+
+    let (Some(result), Some(expected)) = (
+        ctx.try_execute_pg(query, SEED).await,
+        ctx.try_execute_pg(alone, SEED).await,
+    ) else {
+        return;
+    };
+    let month_to_date = table_rows(&result)
+        .into_iter()
+        .map(|row| vec![row[0].clone(), row[2].clone()])
+        .filter(|row| row[1] != "NULL")
+        .collect::<Vec<_>>();
+    assert_eq!(
+        month_to_date,
+        table_rows(&expected),
+        "\n{result}\n{expected}"
+    );
 }
 
 // One role alone. Jan 1-7: NULL, NULL, NULL, 1, 1, 2, 2.
