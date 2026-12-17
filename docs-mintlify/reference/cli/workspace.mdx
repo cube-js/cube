@@ -233,9 +233,10 @@ cube workbooks list DEPLOYMENT_ID --folder FOLDER_ID
 
 ### `workbooks get`
 
-Shows a workbook as JSON: the dashboard draft in `dashboardDraft` and the published
-dashboard in `dashboardPublished`. The `id` and `publicId` of `publishedDashboard`
-identify the published dashboard in [`notifications`](#dashboard-schedules) commands.
+Shows a workbook as JSON. `dashboardDraft` holds the widgets and layout of the dashboard
+draft, and `dashboardPublished` those of the published dashboard. `publishedDashboard` is
+the published dashboard itself: its `id` and `publicId` identify it in
+[`notifications`](#dashboard-schedules) commands.
 
 ```bash
 cube workbooks get DEPLOYMENT_ID WORKBOOK_ID
@@ -340,8 +341,7 @@ changes only this widget, and leaves other unpublished draft changes out. If the
 draft has an Analysis widget with the same `id`, Cube points that widget at the
 thread too.
 
-Each run of an Analysis widget creates an AI thread. Use a thread that an Analysis
-widget of this workbook created. The widget shows no analysis for any other thread,
+Use a thread that an Analysis widget of this workbook created. The widget shows no analysis for any other thread,
 such as one from [Analytics Chat][ref-analytics-chat].
 
 ```bash
@@ -351,7 +351,7 @@ cube workbooks ai-thread DEPLOYMENT_ID WORKBOOK_ID --widget-id WIDGET_ID --threa
 | Option | Description |
 | --- | --- |
 | `--widget-id WIDGET_ID` | Required. The `id` of an Analysis widget in the published dashboard. In the output of [`workbooks get`](#workbooks-get), Analysis widgets are the widgets with `"type": "AI"` under `dashboardPublished`. Cube answers `400` if the widget isn't an Analysis widget. |
-| `--thread-id THREAD_ID` | Required. The ID of the AI thread, a UUID. Cube answers `400` otherwise. In the output of [`workbooks get`](#workbooks-get), each Analysis widget has one in `config.threadId`: under `dashboardDraft` for the draft, and under `dashboardPublished` for the published dashboard. |
+| `--thread-id THREAD_ID` | Required. The ID of the AI thread, a UUID. Cube answers `400` otherwise. In the output of [`workbooks get`](#workbooks-get), an Analysis widget with a saved run holds that run's thread ID in `config.threadId`: under `dashboardDraft` for a run in the draft, and under `dashboardPublished` for the published dashboard. |
 
 ## Reports
 
