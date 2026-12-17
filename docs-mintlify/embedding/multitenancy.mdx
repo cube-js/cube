@@ -143,8 +143,10 @@ cube(`orders`, {
 In YAML, the `safe` filter inserts the value as it is. Without it, a string
 value is inserted in quotes, and the YAML file fails to parse.
 
-Cube doesn't escape this value for SQL, so check it first if end users can
-influence it (see [Tenant isolation](#tenant-isolation)).
+Cube reads `COMPILE_CONTEXT` when it compiles the data model, so this value
+becomes part of the SQL as it is, not a query parameter like a `FILTER_PARAMS`
+value. Check it first if end users can influence it (see [Tenant
+isolation](#tenant-isolation)).
 
 To give tenants different data model files, return a repository for each tenant from
 [`repository_factory`][ref-config-repofactory]. Here, each tenant's files are in a
