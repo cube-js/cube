@@ -214,6 +214,9 @@ cubes:
       - name: name
         sql: name
         type: string
+    measures:
+      - name: count
+        type: count
 
   - name: docs
     sql_table: docs
@@ -266,6 +269,10 @@ cubes:
       - name: name
         sql: name
         type: string
+      - name: vessel_count
+        sql: "{vessels.count}"
+        type: number
+        sub_query: true
 
 views:
   - name: docs_view
@@ -406,6 +413,19 @@ describe('CompilerApi row level access to cubes read without naming their member
     const { query, denied } = await applyRls(count, ['no_members', 'restricted']);
     expect(denied).toBe(false);
     expect(query.filters).toEqual([{ member: 'docs.vessel_id', operator: 'equals', values: ['1'] }]);
+  });
+
+  test('applies the row filter inside a sub-query that joins through the cube', async () => {
+    const subQuery = { dimensions: ['crews.vessel_count'] };
+    expect((await applyRls(subQuery, [])).denied).toBe(true);
+
+    const { query, denied } = await applyRls(subQuery);
+    expect(denied).toBe(false);
+    expect(query.filters).toEqual([]);
+    expect((query as any).subQueryFilters).toEqual([{
+      dimension: 'crews.vessel_count',
+      filter: { member: 'docs.vessel_id', operator: 'equals', values: ['1'] },
+    }]);
   });
 
   test('renders the row filter of a cube only a join hint brings in', async () => {

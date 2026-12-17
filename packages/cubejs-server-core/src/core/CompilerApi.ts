@@ -856,8 +856,8 @@ export class CompilerApi {
 
     // The list grows while a filter of a sub-query reads further sub-query dimensions
     for (let i = 0; i < policySubQueryAccesses.length; i++) {
-      const { dimension, accesses } = policySubQueryAccesses[i];
-      const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers);
+      const { dimension, accesses, cubeNames } = policySubQueryAccesses[i];
+      const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers, cubeNames);
       if ('deniedCube' in subQuery) {
         return { deniedCube: dimension.split('.')[0] };
       }

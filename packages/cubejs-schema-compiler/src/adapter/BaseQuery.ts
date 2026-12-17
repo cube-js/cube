@@ -131,6 +131,8 @@ export type SubQueryMemberAccesses = {
   accesses: { name: string; viaView: boolean }[];
   // Sub-query dimensions computed inside this one's sub-query: a restriction on any of them affects it too
   nested: string[];
+  // The cubes the sub-query reads beyond the cube that declares the dimension
+  cubeNames: string[];
 };
 
 export type BaseQueryOptions = {
@@ -4375,6 +4377,8 @@ export class BaseQuery {
             .filter(access => !joinKeys.has(access.name))
             .map(access => ({ name: access.name, viaView: access.viaView || viaView })),
           nested: R.uniq(nested.map(n => n.dimension)),
+          // The query reads the declaring cube itself and joins the sub-query back to it
+          cubeNames: subQuery.collectReadCubeNames().filter(name => name !== cubeName),
         });
         result.push(...nested);
       }
