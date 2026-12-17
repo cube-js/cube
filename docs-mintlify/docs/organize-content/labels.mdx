@@ -25,14 +25,13 @@ To change a workbook's labels, you need **Can edit** on it (see
 
 1. On the **Workspace** page, open the row's action menu, or right-click the
    row.
-2. Hover **Edit labels**. The item's labels are highlighted at the top of the
-   list.
-3. Click a label to add it, or click a highlighted label to remove it. Each
-   click saves at once, and the menu stays open for the next one.
+2. Hover **Label**. The item's labels are ticked, at the top of the list.
+3. Click a label to add it, or click a ticked label to remove it. Each click
+   saves at once, and the menu stays open for the next one.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/080647a1-6311-49ee-87a3-a10c565ce31a/-/format/auto/-/quality/smart/labels-edit-submenu-light.png" alt="Workspace page with a workbook row's action menu open and the Edit labels submenu listing the labels, with Executive and Retention highlighted" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0d78aee3-1385-4e06-8340-eb01c7328044/-/format/auto/-/quality/smart/labels-edit-submenu-dark.png" alt="Workspace page with a workbook row's action menu open and the Edit labels submenu listing the labels, with Executive and Retention highlighted" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/080647a1-6311-49ee-87a3-a10c565ce31a/-/format/auto/-/quality/smart/labels-edit-submenu-light.png" alt="Workspace page with a workbook row's action menu open and the Label submenu listing the labels, with Executive and Retention ticked" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0d78aee3-1385-4e06-8340-eb01c7328044/-/format/auto/-/quality/smart/labels-edit-submenu-dark.png" alt="Workspace page with a workbook row's action menu open and the Label submenu listing the labels, with Executive and Retention ticked" />
 </Frame>
 
 To find a label, type part of its name in **Search labels**. If no label has
@@ -47,6 +46,27 @@ their names.
 A duplicate of a workbook keeps its labels. So does the copy that **Copy to
 another deployment** creates the first time. Copying the workbook again
 updates that copy but leaves its labels as they are.
+
+### Labeling several items at once
+
+To add a label to many workbooks and dashboards, or take it off all of them,
+[select the items][ref-several-items] on the **Workspace** page and click
+**Label** in the bar at the bottom of the page. The menu shows which labels
+the selected items have:
+
+- A ticked label is on every selected item. Click it to remove it from all of
+  them.
+- A label with a dash is on some of the items. Click it to add it to the rest.
+- Click any other label, or create one, to add it to every selected item.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/eb9f5fa3-a3e7-4ea4-83a1-e46232abf120/-/format/auto/-/quality/smart/bulk-label-menu-light.png" alt="Bar with 5 selected and the Label menu above it, with Board pack ticked and Draft and Finance marked with a dash" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/27d0126f-55d7-4e7b-b830-55ce4121da08/-/format/auto/-/quality/smart/bulk-label-menu-dark.png" alt="Bar with 5 selected and the Label menu above it, with Board pack ticked and Draft and Finance marked with a dash" />
+</Frame>
+
+Folders and explorations in the selection are skipped, as they can't have
+labels. If you can't edit some of the items, the others change, and a message
+names the items that kept their labels.
 
 ## Finding content by label
 
@@ -139,6 +159,7 @@ label. You can't undo the deletion.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-access-levels]: /docs/organize-content/sharing#access-levels
+[ref-several-items]: /docs/organize-content/folders#working-with-several-items
 [ref-filtering]: /docs/organize-content/folders#filtering-the-workspace
 [ref-trash]: /docs/organize-content/trash
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
