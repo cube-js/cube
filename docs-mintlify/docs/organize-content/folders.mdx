@@ -281,8 +281,9 @@ workspace root, which everyone sees, only admins can. An item you can't open
 stays hidden from you, even when it's pinned.
 
 Moving a pinned item to another folder or to the workspace root unpins it, and
-so does deleting its folder. An item you move to the [Trash][ref-trash] keeps
-its pin, so restoring it puts it back at the top.
+so does deleting its folder with the CLI or the API without `trash`, which moves
+the item to the root. An item that goes to the [Trash][ref-trash], on its own or with its
+folder, keeps its pin, so restoring it puts it back at the top.
 [Search](#searching-your-workspace) ignores pins.
 
 ## Keeping favorite workbooks at hand {#favorites}
@@ -307,8 +308,9 @@ Folders and explorations can't be favorites.
 the current deployment, the most recently created workbook first. Click a favorite to
 open its published dashboard, or the workbook when it has none. When you have
 more than five, click **Show all** to see the rest, and **Show less** to fold
-them again. To hide the list, click the **Favorites** heading. A workbook you
-move to the [Trash][ref-trash] or can no longer open leaves the list.
+them again. To hide the list, click the **Favorites** heading. A workbook leaves
+the list when it goes to the [Trash][ref-trash], on its own or with its folder,
+or when you can no longer open it.
 
 ## Working with several items
 
@@ -317,19 +319,19 @@ you have **Full access** to, and the checkbox in the table header selects all of
 them. A bar at the bottom of the page shows how many items are selected and the
 actions you can apply to all of them at once:
 
-{/* TODO: video — the Owner filter and sharing several items at once (GTM-378) */}
+{/* TODO: video — the Owner filter and sharing several items at once */}
 
 - **Share** grants access to every selected item. See
   [Sharing several items at once][ref-sharing-several].
 - **Move** moves every selected item into one folder, or to the workspace root.
 - **Label** adds a label to every selected workbook and dashboard, or removes
   it. See [Labeling several items at once][ref-labels-several].
-- **Delete** moves selected workbooks, with their dashboards, and selected
-  explorations to the [Trash][ref-trash], and a notification offers **Undo**. A
-  selected folder is deleted as when you [delete a folder](#deleting-folders):
-  the workbooks and explorations in it and in its subfolders go to the Trash,
-  and the folder and its subfolders are deleted permanently. Cube asks you to
-  confirm only when the selection includes a folder.
+- **Move to Trash** moves every selected item to the [Trash][ref-trash]: a
+  workbook with its dashboard, and a folder with everything inside it, as when
+  you [delete a folder](#deleting-folders). When a selected folder isn't empty,
+  or someone other than you can open it, Cube first asks you to confirm and
+  counts what goes with the folders. Afterwards, a notification offers
+  **Undo**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b7c7f81e-959f-4bb0-85e1-9be8abb0b26b/-/format/auto/-/quality/smart/workspace-bulk-selection-light.png" alt="Marketing folder on the Workspace page with three rows selected and the bar at the bottom showing 3 selected, Share, Move, Delete and the close button" />
@@ -337,16 +339,17 @@ actions you can apply to all of them at once:
 </Frame>
 
 Click **✕** in the bar to clear the selection. If an action fails on some of
-the items, a message names them, and the rest are still shared, moved, labeled,
-or deleted.
+the items, a message names them, and the action still applies to the rest.
+When a selected folder holds items you can't delete, nothing in the selection
+moves to the Trash, and a message lists those items.
 
 To share or move several items through the Platform API, see [Share
 workspace items in bulk][ref-api-bulk-share] and [Move workspace items in
 bulk][ref-api-bulk-move]. [Delete workspace items in
-bulk][ref-api-bulk-delete] deletes workbooks and explorations permanently
-unless you pass `"trash": true`. It deletes a folder as described for the
-Platform API under [Deleting folders](#deleting-folders): its contents move to
-the workspace root.
+bulk][ref-api-bulk-delete] deletes folders, workbooks, and explorations
+permanently unless you pass `"trash": true`, which moves them to the Trash, a
+folder with everything inside it. Without it, a folder is deleted as described
+for the Platform API under [Deleting folders](#deleting-folders).
 
 ## Moving content into folders
 
@@ -472,44 +475,64 @@ cube workspace move <deployment-id> --type FOLDER --id <folder-id> --folder <par
 
 ## Deleting folders
 
-Deleting a folder on the **Workspace** page moves the workbooks and
-explorations in it and in its subfolders to the [Trash][ref-trash], each
-workbook with its dashboard. You can restore them from there, and they come back at the
-workspace root.
+Deleting a folder moves it to the [Trash][ref-trash] with everything inside it:
+its subfolders, workbooks with their dashboards, and explorations. They leave
+the workspace, search, and Favorites, and the people the folder is shared with
+lose access until you restore it: they can open it only read-only, from the
+Trash. So you can clear away a finished project's folder and still get it back
+whole, in its place, with its contents, nesting, and sharing.
 
-<Warning>
-
-The folder and its subfolders are deleted permanently. This can't be undone.
-
-</Warning>
-
-To delete a folder, you need **Full access** to it, which gives you **Full
-access** to everything inside it. When the folder or its subfolders hold
+To move a folder to the Trash, you need **Full access** to it, which gives you
+**Full access** to everything inside it. When the folder or its subfolders hold
 workbooks, your [role][ref-roles] must also be able to create and edit
-workbooks. The Viewer role can't, so a Viewer can delete only a folder with no
+workbooks. The Viewer role can't, so a Viewer can move only a folder with no
 workbooks in it or in its subfolders.
 
 1. Open the folder's action menu.
-2. Select **Delete**.
-3. Confirm the deletion.
+2. Select **Move to Trash**.
+3. Check what goes with the folder and who loses access, then click **Move to
+   Trash**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1b2fb334-c3e5-4baa-bb3a-f8dea9d11406/-/format/auto/-/quality/smart/delete-folder-v2-light.png" alt="Delete folder dialog saying that the folder's workbook moves to the Trash and its subfolder is deleted for good, with the Cancel and Delete buttons" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d44842c1-704e-4e98-a47c-ec6f347420d3/-/format/auto/-/quality/smart/delete-folder-v2-dark.png" alt="Delete folder dialog saying that the folder's workbook moves to the Trash and its subfolder is deleted for good, with the Cancel and Delete buttons" />
 </Frame>
 
-You can also delete a folder through [Analytics Chat](/docs/explore-analyze/analytics-chat),
-the Excel or Google Sheets chat pane, an MCP client, the Cube CLI, or the
-Platform API. These delete only the folder itself, and its workbooks,
-dashboards, and explorations move to the workspace root. There, they lose the
-access that came from this folder and the folders above it. The role rule above
-applies here too: when it blocks the delete, the request fails and names the
-workbooks in the way. A folder with subfolders can't be deleted this way.
+The dialog counts the workbooks, folders, and explorations inside, and the
+people who lose access: everyone other than you and admins who can open the
+folder or anything inside it. When the folder or something inside it is shared
+with your whole organization, the dialog says that everyone in it loses access.
+An empty folder that only you can open moves without asking. Either way, a
+notification offers **Undo**.
+
+When the folder holds items you can't delete, such as workbooks your role
+doesn't let you edit, nothing moves, and a message lists those items.
+
+To get the folder back later, or to delete it for good, use the [Trash
+page][ref-trash-page]. To restore one item from the folder, restore the whole
+folder, then move or delete what you don't need.
+
+You can also delete a folder through [Analytics
+Chat](/docs/explore-analyze/analytics-chat), the Excel or Google Sheets chat
+pane, or an MCP client. These move it to the Trash too, with everything inside
+it, so you can restore it.
+
+The Cube CLI and the Platform API delete a folder permanently unless you pass
+`trash=true`, which moves it to the Trash as above. Without `trash`, only the
+folder itself is deleted, and its workbooks, dashboards, and explorations move
+to the workspace root. There, they lose the access that came from this folder
+and the folders above it. A folder with subfolders, including subfolders in the
+Trash, can't be deleted this way. The role rule above applies with or without
+`trash`: when it blocks the delete, the request fails and names the workbooks in
+the way.
 
 <Tabs>
   <Tab title="CLI">
 
 ```bash
+# Move the folder to the Trash, with everything inside it
+cube api DELETE /api/v1/deployments/<deployment-id>/folders/<folder-id> -q trash=true
+# Delete the folder; its contents move to the workspace root
 cube folders delete <deployment-id> <folder-id>
 ```
 
@@ -517,10 +540,14 @@ cube folders delete <deployment-id> <folder-id>
   <Tab title="API">
 
 Send `DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}` ([Delete a
-folder][ref-api-delete]).
+folder][ref-api-delete]). Add `?trash=true` to move the folder to the Trash.
 
   </Tab>
 </Tabs>
+
+For a folder that's already in the Trash, the same request without `trash`
+deletes it permanently with everything inside it. See [Deleting with the CLI or
+the API][ref-trash-cli].
 
 ## Folder permissions
 
@@ -531,7 +558,7 @@ at one of three levels:
 | --- | --- |
 | **Can view** | View the folder and its contents |
 | **Can edit** | Rename the folder, create workbooks and subfolders in it, and save or move content into it |
-| **Full access** | Everything above, plus moving the folder, changing who it's shared with, [pinning items](#pinning-items-to-the-top) to its top, and deleting it. Deleting a folder that holds workbooks also needs a role that can create and edit workbooks: see [Deleting folders](#deleting-folders) |
+| **Full access** | Everything above, plus moving the folder, changing who it's shared with, [pinning items](#pinning-items-to-the-top) to its top, moving it to the Trash, restoring it, and deleting it permanently. Moving a folder that holds workbooks to the Trash, or deleting it permanently, also needs a role that can create and edit workbooks: see [Deleting folders](#deleting-folders) |
 
 To save into a folder from Explore, the [Microsoft Excel][ref-excel] add-in, or
 the [Google Sheets][ref-google-sheets] add-on, you need **Can edit** or **Full
@@ -555,6 +582,8 @@ contents inherit access, see [Share content][ref-sharing].
 [ref-google-sheets]: /docs/integrations/google-sheets
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-trash]: /docs/organize-content/trash
+[ref-trash-page]: /docs/organize-content/trash#the-trash-page
+[ref-trash-cli]: /docs/organize-content/trash#deleting-with-the-cli-or-the-api
 [ref-sharing-several]: /docs/organize-content/sharing#sharing-several-items-at-once
 [ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode#presentation
 [ref-certification]: /docs/organize-content/certification

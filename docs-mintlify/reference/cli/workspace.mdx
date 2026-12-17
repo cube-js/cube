@@ -145,7 +145,8 @@ To keep dashboard definitions in Git and apply them to several deployments, see
 
 Lists the folders at the workspace root, or the folders directly inside a folder.
 It lists one level of the tree; use [`folders ancestors`](#folders-ancestors) to
-go up. Newest folders come first.
+go up. Newest folders come first. Folders in the [Trash][ref-trash] aren't
+listed.
 
 ```bash
 cube folders list DEPLOYMENT_ID --parent FOLDER_ID
@@ -186,18 +187,28 @@ cube folders update DEPLOYMENT_ID FOLDER_ID --name "2027 planning"
 
 ### `folders delete`
 
-Deletes a folder. The workbooks and explorations in it move to the workspace root,
-and lose the access that came from the folder. A folder that still holds folders
-can't be deleted: delete or move them first. Neither can a folder that holds
-workbooks when your role can't create and edit them: the error names those
-workbooks.
+Deletes a folder permanently. The workbooks and explorations in it move to the
+workspace root, and lose the access that came from the folder and the folders
+above it. A folder that holds workbooks can't be deleted when your role can't
+create and edit them: the error names those workbooks. Neither can a folder that
+still holds folders: move or delete them first, and restore or permanently
+delete a subfolder that's in the Trash.
 
 ```bash
 cube folders delete DEPLOYMENT_ID FOLDER_ID
 ```
 
-Deleting a folder on the **Workspace** page moves its workbooks and explorations to
-the Trash instead: see [Deleting folders][ref-deleting-folders].
+For a folder that's already in the [Trash][ref-trash], the command deletes the
+folder permanently with everything inside it.
+
+<Warning>
+
+`folders delete` doesn't move the folder to the Trash, and you can't restore
+it. To move a folder to the Trash with everything inside it, as the
+**Workspace** page does, see [Deleting with the CLI or the
+API][ref-trash-cli].
+
+</Warning>
 
 ### `folders ancestors`
 
@@ -611,7 +622,6 @@ cube notifications recipients remove DEPLOYMENT_ID NOTIFICATION_ID \
 
 [ref-folders]: /docs/organize-content/folders
 [ref-folder-permissions]: /docs/organize-content/folders#folder-permissions
-[ref-deleting-folders]: /docs/organize-content/folders#deleting-folders
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-workbook-names]: /docs/explore-analyze/workbooks#workbook-names
 [ref-duplicating]: /docs/explore-analyze/workbooks#duplicating-workbooks
