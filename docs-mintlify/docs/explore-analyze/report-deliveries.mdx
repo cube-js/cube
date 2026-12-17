@@ -23,11 +23,11 @@ schedules or picked columns stay here.
 
 </Note>
 
-A report delivery writes the results of a saved exploration to a tab of a
-Google Sheets spreadsheet, on its schedule or whenever you start it. Nothing
-has to be open: Cube runs the query and writes the results itself. Use this
-page to find the deliveries that already exist, run, pause, or delete them,
-and find out why a run failed.
+A report delivery writes the results of a saved exploration, or of a report in
+a workbook, to a tab of a Google Sheets spreadsheet, on its schedule or
+whenever you start it. Nothing has to be open: Cube runs the query and writes
+the results itself. Use this page to find the deliveries that already exist,
+run, pause, or delete them, and find out why a run failed.
 
 ## Manage deliveries
 
@@ -92,8 +92,9 @@ finish time, duration, rows and cells written, and error.
   />
 </Frame>
 
-While a workbook is in the [Trash][ref-trash], the deliveries of its reports
-don't run. Scheduled runs pick up again when you restore the workbook.
+While the exploration or the workbook a delivery uses is in the
+[Trash][ref-trash], the delivery doesn't run, and **Run now** doesn't run it
+either. Scheduled runs pick up again when you restore it.
 
 ### Statuses
 

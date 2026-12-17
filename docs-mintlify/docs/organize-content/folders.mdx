@@ -268,13 +268,12 @@ actions you can apply to all of them at once:
 - **Share** grants access to every selected item. See
   [Sharing several items at once][ref-sharing-several].
 - **Move** moves every selected item into one folder, or to the workspace root.
-- **Delete** moves selected workbooks to the [Trash][ref-trash], with their
-  dashboards. A selected folder is deleted as
-  when you [delete a folder](#deleting-folders): the workbooks in it and in its
-  subfolders go to the Trash, and the folder, its subfolders, and their
-  explorations are deleted permanently. Selected explorations are deleted
-  permanently too. Cube asks you to confirm only when the selection includes a
-  folder or an exploration.
+- **Delete** moves selected workbooks, with their dashboards, and selected
+  explorations to the [Trash][ref-trash], and a notification offers **Undo**. A
+  selected folder is deleted as when you [delete a folder](#deleting-folders):
+  the workbooks and explorations in it and in its subfolders go to the Trash,
+  and the folder and its subfolders are deleted permanently. Cube asks you to
+  confirm only when the selection includes a folder.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b7c7f81e-959f-4bb0-85e1-9be8abb0b26b/-/format/auto/-/quality/smart/workspace-bulk-selection-light.png" alt="Marketing folder on the Workspace page with three rows selected and the bar at the bottom showing 3 selected, Share, Move, Delete and the close button" />
@@ -288,10 +287,10 @@ deleted.
 To share or move several items through the Platform API, see [Share
 workspace items in bulk][ref-api-bulk-share] and [Move workspace items in
 bulk][ref-api-bulk-move]. [Delete workspace items in
-bulk][ref-api-bulk-delete] deletes workbooks permanently unless you pass
-`"trash": true`. It always deletes explorations permanently. It deletes a
-folder as described for the Platform API under
-[Deleting folders](#deleting-folders): its contents move to the workspace root.
+bulk][ref-api-bulk-delete] deletes workbooks and explorations permanently
+unless you pass `"trash": true`. It deletes a folder as described for the
+Platform API under [Deleting folders](#deleting-folders): its contents move to
+the workspace root.
 
 ## Moving content into folders
 
@@ -413,14 +412,14 @@ cube workspace move <deployment-id> --type FOLDER --id <folder-id> --folder <par
 
 ## Deleting folders
 
-Deleting a folder on the **Workspace** page moves the workbooks in it and in
-its subfolders to the [Trash][ref-trash] with their dashboards. You can restore
-them from there.
+Deleting a folder on the **Workspace** page moves the workbooks and
+explorations in it and in its subfolders to the [Trash][ref-trash], each
+workbook with its dashboard. You can restore them from there, and they come back at the
+workspace root.
 
 <Warning>
 
-The folder, its subfolders, and the explorations in any of them are deleted
-permanently. This can't be undone.
+The folder and its subfolders are deleted permanently. This can't be undone.
 
 </Warning>
 

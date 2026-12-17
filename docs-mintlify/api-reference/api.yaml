@@ -4567,14 +4567,28 @@ paths:
           required: true
           schema:
             type: number
+        - in: query
+          name: trash
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
             application/json: {}
           description: Successful response
+        '400':
+          description: '`trash=true` names a workbook tab, which only goes with its workbook.'
       summary: Delete report
       tags:
         - Reports
+      x-mint:
+        content: >-
+          Deletes the report permanently, which stays the default. Pass `trash=true` to move an
+          exploration (a report outside a workbook) to the Trash instead, where it can be restored;
+          a workbook tab is refused with `400`. Embedded sessions ignore `trash` and always delete
+          permanently. Requires **manage** access to an exploration, or **edit** access to its
+          workbook for a workbook tab.
     get:
       operationId: getReport
       parameters:
@@ -6756,9 +6770,9 @@ paths:
           `REPORT`, `FOLDER`. Repeated references to the same item are collapsed, so the response
           holds exactly one entry per distinct item requested.
 
-          - `trash` — optional. When `true`, workbooks move to the Trash, where they can be
-          restored, instead of being deleted permanently. Reports and folders are always deleted.
-          Embedded sessions always delete permanently.
+          - `trash` — optional. When `true`, workbooks and explorations (reports outside a workbook)
+          move to the Trash, where they can be restored, instead of being deleted permanently.
+          Workbook tabs and folders are always deleted. Embedded sessions always delete permanently.
 
 
           **This endpoint is partially successful.** It returns `200` whenever the request itself is
@@ -6780,8 +6794,11 @@ paths:
 
 
           Access is checked per item with the same rules as the per-type delete endpoints:
-          **manage** access for a workbook or folder, and **edit** access plus the report-manage
-          permission for a report.
+          **manage** access for a workbook or an exploration; **edit** access to its workbook for a
+          workbook tab; and for a folder, **manage** access plus the right to delete each item
+          directly inside it. A folder that holds an item the caller can't delete, such as a
+          workbook their role can't edit, lands in `failed` with `403` naming those items, and stays
+          with its contents in place.
   /api/v1/deployments/{deploymentId}/workspace/bulk-move:
     post:
       operationId: bulkMoveWorkspaceObjects
@@ -6888,6 +6905,12 @@ paths:
           - `organizationLevel` — optional. Grants everyone in the organization this level. Omit it,
           or pass `null`, to leave organization-wide access unchanged.
 
+          - `shareId` — optional UUID. Each user the request shares an item with gets one inbox
+          notification listing the items they couldn't open before. Send the same `shareId` with
+          every request of a share you split, so they get one notification for all of it, and a new
+          one for each new share: requests with a `shareId` you already used add to that
+          notification.
+
 
           The request is rejected with `400`, before any item is shared, when:
 
@@ -6903,6 +6926,8 @@ paths:
 
           **Sharing only ever adds access.** A grantee who already holds a higher level on an item
           keeps it, and nobody's access is removed. Sharing a folder covers everything inside it.
+          Only items new to a user count toward their notification, so a share that only raises
+          their access sends them none.
 
 
           **This endpoint is partially successful.** It returns `200` whenever the request itself is
@@ -7089,7 +7114,9 @@ paths:
 
           Lists the embed tenant's own groups (`embed_user_groups`), cursor-paginated, newest first,
           each with its member count. These are the groups an embed session references through
-          `tenantGroups`; the implicit `system:tenant:*` sharing group is not included.
+          `tenantGroups`; the implicit `system:tenant:*` sharing group is not included. An embed
+          tenant that does not exist lists as empty, and nothing is created: only the provisioning
+          endpoints create an embed tenant on demand.
     post:
       operationId: createGroup
       parameters:
@@ -7126,7 +7153,8 @@ paths:
           not start with `system:` (that prefix is reserved for platform-managed groups). The group
           is immediately usable as a `tenantGroups` entry when generating a creator-mode embed
           session, and reaches the data model as `system:tenant:{embedTenantName}:{name}`. Returns
-          `400` if the name is taken or reserved.
+          `400` if the name is taken or reserved. The embed tenant itself is created on demand, so
+          it need not exist yet.
   /api/v1/embed-tenants/{embedTenantName}/groups/{id}:
     delete:
       operationId: deleteGroup
@@ -7160,7 +7188,9 @@ paths:
 
 
           Deletes one of the embed tenant’s groups. Returns `400` while the group still has members
-          — remove them first — and `404` if the group does not exist in this tenant.
+          — remove them first — and `404` if the group does not exist in this tenant. Returns `404`
+          if no embed tenant has this name, and creates nothing: only the provisioning endpoints
+          create an embed tenant on demand.
     get:
       operationId: getGroup
       parameters:
@@ -7193,7 +7223,8 @@ paths:
 
 
           Returns one of the embed tenant’s groups with its member count, or `404` if no such group
-          exists in this tenant.
+          exists in this tenant. Returns `404` if no embed tenant has this name, and creates
+          nothing: only the provisioning endpoints create an embed tenant on demand.
     patch:
       operationId: updateGroup
       parameters:
@@ -7235,7 +7266,9 @@ paths:
           Updates a group’s description. The name is deliberately immutable: it is part of the
           security context an embed session carries (`system:tenant:{embedTenantName}:{name}`), so
           renaming would silently detach the data-model access policies written against it — create
-          a new group instead. Pass an empty `description` to clear it.
+          a new group instead. Pass an empty `description` to clear it. Returns `404` if no embed
+          tenant has this name, and creates nothing: only the provisioning endpoints create an embed
+          tenant on demand.
   /api/v1/embed-tenants/{embedTenantName}/groups/{id}/users:
     delete:
       operationId: removeGroupMembers
@@ -7280,7 +7313,8 @@ paths:
           membership is dropped; the users themselves and their other groups are left alone, and
           unlike adding, an unknown `externalId` is never provisioned. Idempotent: removing a user
           who is not a member is a no-op. Returns `204 No Content`, or `404` if the group does not
-          exist in this tenant.
+          exist in this tenant. Returns `404` if no embed tenant has this name, and creates nothing:
+          only the provisioning endpoints create an embed tenant on demand.
     get:
       operationId: getGroupMembers
       parameters:
@@ -7327,7 +7361,8 @@ paths:
 
           Lists the embed users that belong to a group, cursor-paginated, most recently added first.
           Each member carries both its numeric `id` and its `externalId`. Returns `404` if the group
-          does not exist in this tenant.
+          does not exist in this tenant. Returns `404` if no embed tenant has this name, and creates
+          nothing: only the provisioning endpoints create an embed tenant on demand.
     post:
       operationId: addGroupMembers
       parameters:
@@ -7373,7 +7408,8 @@ paths:
           `embedUserId` is a `404` instead. Memberships are added, never replaced: the user’s other
           groups — including the account-wide `groups` that drive data-model access — are left
           untouched. Idempotent: the response buckets every requested member into `addedMembers` or
-          `unchangedMembers`.
+          `unchangedMembers`. Returns `404` if no embed tenant has this name, and creates nothing:
+          only the provisioning endpoints create an embed tenant on demand.
   /api/v1/embed-tenants/{embedTenantName}/user:
     post:
       operationId: provisionEmbedUser
@@ -7472,7 +7508,9 @@ paths:
           the account — users provisioned before it was recorded come back without an `externalId`,
           though they stay addressable by it everywhere it is accepted as input. Use `search` to
           match a substring of the email or external id, or a complete external id, which resolves a
-          user even when the response cannot echo it back.
+          user even when the response cannot echo it back. An embed tenant that does not exist lists
+          as empty, and nothing is created: only the provisioning endpoints create an embed tenant
+          on demand.
     post:
       operationId: provisionEmbedUsers
       parameters:
@@ -8108,6 +8146,31 @@ paths:
           This endpoint is unauthenticated — it is called from the embedding client and the session
           id itself is the credential. Returns `401` if the session id is unknown or has already
           been redeemed.
+  /api/v1/external-documents/{externalWorkbookId}/legacy-key:
+    post:
+      operationId: issueLegacyDocumentKey
+      parameters:
+        - in: path
+          name: externalWorkbookId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyDocumentKeyResponse'
+          description: ''
+      summary: Get the document key of a legacy Excel workbook
+      tags:
+        - External Documents
+      x-mint:
+        content: >-
+          An Excel workbook set up before document keys has an id with no key, so it cannot be
+          proven for placement. This returns a key for it, which the add-in stores in the workbook
+          and sends to `placement-proof` as `documentKey`. Only a caller who already placed an
+          exploration in that workbook gets one; anyone else gets `403`.
   /api/v1/external-documents/{externalWorkbookId}/placement-proof:
     post:
       operationId: issuePlacementProof
@@ -12057,6 +12120,11 @@ components:
         organizationLevel:
           oneOf:
             - $ref: '#/components/schemas/BulkShareWorkspaceObjectsInputOrganizationLevel'
+            - type: 'null'
+        shareId:
+          oneOf:
+            - format: uuid
+              type: string
             - type: 'null'
       required:
         - items
@@ -18222,6 +18290,13 @@ components:
         - content
         - hash
       type: object
+    LegacyDocumentKeyResponse:
+      properties:
+        documentKey:
+          type: string
+      required:
+        - documentKey
+      type: object
     ListDatabricksMetricViewSyncsQueryStatus:
       enum:
         - QUEUED
@@ -19305,9 +19380,10 @@ components:
     PullRequest:
       properties:
         branchName:
-          type: string
-      required:
-        - branchName
+          description: The branch to pull. Defaults to the deployment’s deploy branch when omitted.
+          oneOf:
+            - type: string
+            - type: 'null'
       type: object
     PullResponse:
       properties:
@@ -19889,6 +19965,20 @@ components:
         title:
           oneOf:
             - type: string
+            - type: 'null'
+        trashedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+              type: string
+              format: date-time
+            - type: 'null'
+        trashedById:
+          oneOf:
+            - type: integer
             - type: 'null'
         type:
           $ref: '#/components/schemas/ReportType'
@@ -21929,6 +22019,10 @@ components:
           type: boolean
         aiTokensAutoPurchaseThreshold:
           type: integer
+        allowedAgentModels:
+          items:
+            type: string
+          type: array
         auditLogEnabled:
           type: boolean
         auditLogEnabledCurrent:
@@ -21960,6 +22054,7 @@ components:
         - aiTokensAutoPurchaseEnabled
         - aiTokensAutoPurchaseThreshold
         - aiTokensAutoPurchaseAmount
+        - allowedAgentModels
       type: object
     TenantSettingsInput:
       properties:
@@ -21970,6 +22065,13 @@ components:
         aiTokensAutoPurchaseEnabled:
           oneOf:
             - type: boolean
+            - type: 'null'
+        allowedAgentModels:
+          oneOf:
+            - items:
+                type: string
+              type: array
+              maxItems: 200
             - type: 'null'
         auditLogEnabled:
           oneOf:

@@ -256,7 +256,7 @@ needs the Explorer role or higher, and a call your role doesn't allow fails.
 | `createReport` | Saves a query and its visualization. Pass `workbookId` to create a report in a workbook and get the `reportId` a chart widget references. Omit `workbookId` to save a standalone [exploration](/docs/explore-analyze/explore#saving-explorations) instead, and pass `folderId` to file it in a [workspace folder][ref-folders]. | Write |
 | `readReport` | Reads one workbook report or standalone exploration by ID: its title, SQL, chart configuration, placement and a link to share. | Read-only |
 | `updateReport` | Edits a workbook report or exploration in place, keeping its `reportId`. Send only the fields to change: the title, SQL or visualization; `workbookId` to move the report to another workbook, or `null` to make it a standalone exploration; or `folderId` to move a standalone exploration into a [workspace folder][ref-folders]. | Destructive — prompts |
-| `deleteReport` | Deletes a workbook report or exploration. | Destructive — prompts |
+| `deleteReport` | Moves a standalone exploration to the [Trash][ref-trash], where you can restore it, or deletes a workbook report permanently. | Destructive — prompts |
 | `listWorkspaceItems` | Lists the [workspace folders][ref-folders], workbooks and standalone explorations, each with its `type`, `id`, `name` and the `folderId` it's filed in. Lists one folder level, or pass `search` to match names across every folder. Pass `url` with a dashboard or workbook link to get that one workbook and its `workbookId`. | Read-only |
 | `moveWorkspaceItem` | Moves a folder, workbook or standalone exploration into another folder or to the workspace root. A folder moves with everything in it. | Destructive — prompts |
 | `createFolder` | Creates an empty workspace folder, at the root or inside another folder. | Write |
@@ -573,6 +573,7 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-reviewing-changes]: /docs/data-modeling/data-model-ide#reviewing-changes
 [ref-folders]: /docs/organize-content/folders
 [ref-folders-deleting]: /docs/organize-content/folders#deleting-folders
+[ref-trash]: /docs/organize-content/trash
 [ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-automations]: /docs/explore-analyze/automations
