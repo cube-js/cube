@@ -149,8 +149,8 @@ label][ref-labels-finding]).
 />
 
 Search looks through the whole workspace, whatever folder is open. The
-**Owner**, **Created by me**, and **Certified** [filters](#filtering-the-workspace)
-don't narrow it. The **Labels** filter does: while it's on, search lists only
+**Owner** and **Certified** [filters](#filtering-the-workspace) don't narrow
+it. The **Labels** filter does: while it's on, search lists only
 the workbooks and dashboards that have one of the picked labels, and lists
 folders and explorations as usual. A folder
 hidden from you shows as **…** in a result's location, for example **Finance /
@@ -176,39 +176,45 @@ Pass `search` to [List workspace items][ref-api-list].
 ## Filtering the Workspace
 
 Use the filters in the **Workspace** page toolbar to narrow the list to your
-own work, to content your company trusts, or to a topic:
+own work, to a teammate's, to content your company trusts, or to a topic:
 
-- **Created by me** lists only the folders, workbooks, dashboards, and
-  explorations you own directly in the open folder. It hides folders you don't
-  own, so turn it off to reach your items inside them. With **Labels** on, it
-  lists your labeled items from every folder instead. It's the same filter as
-  **Owner** set to **Owned by me**, so the two always change together. Setting
-  **Owner** back to **All owners** turns it off.
-- **Certified** lists only the [certified][ref-certification] workbooks
-  directly in the open folder, not those in its subfolders. It hides folders
-  and explorations, so turn it off to open a subfolder. With **Labels** on, it
-  lists the certified labeled workbooks from every folder instead.
+- **Owner** lists the workbooks, dashboards, and explorations owned by any of
+  the people you pick, from every folder you can open. **Me** comes first, then
+  everyone else who owns something you can see. Search the list by name or
+  email. Folders are hidden, and the **Location** column shows where each item
+  is.
 - **Labels** lists the workbooks and dashboards that have any of the
   [labels][ref-labels] you pick, from every folder you can open. See [Finding
   content by label][ref-labels-finding].
+- **Certified** lists only the [certified][ref-certification] workbooks. On its
+  own, it lists those directly in the open folder and hides folders and
+  explorations, so turn it off to open a subfolder. With **Owner** or
+  **Labels** on, it lists them from every folder.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0d62e9a0-2983-4428-b0c7-c6e11b1bd277/-/format/auto/-/quality/smart/workspace-filters-light.png" alt="Workspace page toolbar with the search box and the Owner, Labels, Created by me and Certified filters above the list" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9f3ec89a-4c64-4491-8b2d-6d74434b793e/-/format/auto/-/quality/smart/workspace-filters-dark.png" alt="Workspace page toolbar with the search box and the Owner, Labels, Created by me and Certified filters above the list" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/38b6085f-745f-4f78-a4e1-380fe21429c5/-/format/auto/-/quality/smart/workspace-owner-filter-light.png" alt="Workspace page with the Owner filter set to two people, the Labels and Certified filters, Clear filters, and their items from different folders with the Location column" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1b86cbb7-4f17-423f-b0a0-577556d496b8/-/format/auto/-/quality/smart/workspace-owner-filter-dark.png" alt="Workspace page with the Owner filter set to two people, the Labels and Certified filters, Clear filters, and their items from different folders with the Location column" />
 </Frame>
 
-Click **Created by me** or **Certified** again to turn it off. These two
-filters apply to every folder you open. All the filters are kept in the page
-URL, so you can bookmark or share the filtered view. When nothing matches,
-click **Clear filters** to turn them all off.
+**Owner** and **Labels** cover the whole workspace, so picking either inside a
+folder takes you to the workspace root. The filters work together: to list
+your certified workbooks from every folder, for example, pick **Me** in
+**Owner** and turn on **Certified**.
 
-To find your old workbooks in a folder, open it, turn on **Created by me**, and
+To turn off **Owner** or **Labels**, click its **×**. To turn off
+**Certified**, click it again. **Clear filters** turns them all off. The
+filters are kept in the page URL, so you can bookmark or share the filtered
+view. In a shared view, **Me** stands for whoever opens it.
+
+To find your old workbooks, pick **Me** in **Owner** and
 [sort](#sorting-the-list) by **Last viewed by you**. Then clean them up with
 the [bulk actions](#working-with-several-items).
 
-To list only your own items through the Platform API, pass your user id as
-`ownerIds` to [List workspace items][ref-api-list]. To see your id, run this in
-the [Cube CLI][ref-cli-users]:
+To filter by owner through the Platform API, pass up to 100 user ids as
+`ownerIds` to [List workspace items][ref-api-list]. Unlike the **Owner**
+filter, it lists one folder, the root or `folderId`, and includes the folders
+those people created. To see your own id, run this in the [Cube
+CLI][ref-cli-users]:
 
 ```bash
 cube whoami
