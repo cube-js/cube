@@ -231,7 +231,7 @@ configure one, and with the simple strategy otherwise. A pre-aggregation with
 [`external: false`][ref-external], which is the default for `original_sql`, is
 stored in BigQuery, so building it still needs **BigQuery Data Editor**. Turn it on in
 [`driver_factory`][ref-driver-factory] in your configuration file. Cube still
-reads the other settings from the environment variables:
+reads the connection settings from the `CUBEJS_DB_*` environment variables:
 
 <CodeGroup>
 
@@ -258,8 +258,11 @@ module.exports = {
 </CodeGroup>
 
 `driver_factory` serves every data source. With [multiple data
-sources][ref-multiple-data-sources], return `readOnly` only for the BigQuery
-ones, based on the `dataSource` in the context, and `{ type }` for the others.
+sources][ref-multiple-data-sources], check `dataSource` in the context: return
+`readOnly` for the BigQuery ones, and only the type, such as
+`{ type: 'postgres' }`, for the others. With a `driver_factory`, Cube also
+ignores the `CUBEJS_PRE_AGGREGATIONS_*` environment variables and builds
+pre-aggregations over the same connection as queries.
 
 The simple strategy loads each pre-aggregation's whole result into the Cube
 instance's memory, so configure an [export bucket](#export-bucket) for large
