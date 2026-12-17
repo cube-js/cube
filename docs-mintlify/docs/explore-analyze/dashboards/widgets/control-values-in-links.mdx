@@ -9,8 +9,7 @@ You can use it to share what you're looking at, to bookmark a view, or to write
 a link that opens a dashboard in a set state, such as on last month's orders.
 
 On a published dashboard, the address bar always holds the values you picked.
-To share them, copy the address, or click **Copy link** in the dashboard header
-([with one exception](#limitations)).
+To share them, copy the address, or click **Copy link** in the dashboard header.
 
 {/* TODO: screenshot — a published dashboard header with Copy link, after a pick in a filter */}
 
@@ -145,6 +144,12 @@ A filter that fills a range sets one parameter for each end:
 `p_start_date=2026-01-01&p_end_date=2026-01-31`. A **SQL expression**
 parameter always uses its default, so a `p_` for it changes nothing.
 
+An empty value, such as `p_min_orders=`, opens the filter on the parameter's
+default instead of the filter's published value. A filter that fills a SQL
+parameter has no **Clear**. Resetting it puts it on the parameter's default, and
+so does deleting the value in a text or number field. When the filter has a
+published value, either one writes this empty value to the link.
+
 ## Time granularity switchers
 
 `tg_<semantic_view>.<dimension>` sets a [time granularity
@@ -230,9 +235,7 @@ everyone:
 - **Defaults stay out.** A static default, a [default
   granularity][ref-default-granularity] or a default [resolved from the
   data][ref-defaults-from-data] isn't in the link. Everyone gets these from the
-  dashboard, and the link stays right after the defaults change. Filters that
-  fill a SQL parameter are the exception, as [Limitations](#limitations)
-  describes.
+  dashboard, and the link stays right after the defaults change.
 - **User attribute values stay out.** A value from a [user
   attribute][ref-user-attribute-default] is never in the link, whether it set a
   filter or a switcher directly or through a [parent
@@ -242,7 +245,9 @@ everyone:
   including the values a parent control's preset sets.
 - **Clearing goes in, resetting doesn't.** [Clearing][ref-clearing] a control
   writes the [empty form](#clearing-a-control) to the link. Resetting it
-  removes its parameter, so the control opens as if nobody had changed it.
+  removes its parameter, so the control opens as if nobody had changed it. A
+  filter that fills a SQL parameter is the exception: resetting it can write an
+  empty `p_`, as [SQL parameters](#sql-parameters) describes.
 
 A parent control has no parameter of its own. When a viewer picks a preset, the
 link carries what the preset does to its [children][ref-parent-children]:
@@ -403,15 +408,6 @@ The link carries the values of the tabs on screen:
 - **Switchers work the same way.** Time granularity switchers and field
   switchers in different tabs keep their own values, and a `tg_` or `ms_` lands
   on the switchers in the open tabs.
-
-## Limitations
-
-- **Copy link** in the dashboard header leaves out `p_` parameters, so the
-  recipient sees the filters that fill a SQL parameter on their defaults. To share those values, copy the address from the address bar
-  instead.
-- After you pick a value in a filter that fills a SQL parameter, the link
-  carries a `p_` for every such filter on the dashboard, defaults included. A
-  link copied then keeps those values after the dashboard's defaults change.
 
 [ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
 [ref-adding-dynamic-control]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
