@@ -722,8 +722,10 @@ export class CompilerApi {
         return { memberAccesses: accesses, subQueryAccesses: sqlGenerator.collectSubQueryMemberAccesses(accesses) };
       }
     );
-    if (cubeEvaluator.hasSharedDimensions()) {
-      const queryMemberNames = new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId));
+    const queryMemberNames = cubeEvaluator.hasSharedDimensions() ?
+      new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId)) :
+      null;
+    if (queryMemberNames) {
       await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
     }
 
@@ -796,6 +798,14 @@ export class CompilerApi {
     const rlsFilter = rlsConstraints.length > 0
       ? this.removeEmptyFilters({ and: rlsConstraints })
       : null;
+
+    if (queryMemberNames) {
+      const plannedMembers = this.withPlannerAddedFilterMembers(queryMemberNames, query, rlsFilter, cubeEvaluator);
+      if (plannedMembers.size > queryMemberNames.size) {
+        await this.rejectSharedDimensionsUnderPolicies(plannedMembers, cubeEvaluator, context, compilers);
+      }
+    }
+
     if (rlsFilter) {
       query.filters = query.filters || [];
       query.filters.push(rlsFilter);
@@ -1193,6 +1203,44 @@ export class CompilerApi {
     }
 
     return { rlsConstraints, maskedMembersSet, memberMaskFiltersMap };
+  }
+
+  // The planner filters by members the query doesn't name: the row filters of policies,
+  // and the default filters of its views that no filter of the query releases with `unless`.
+  // Each counts with the shared dimensions it is built on.
+  protected withPlannerAddedFilterMembers(
+    queryMemberNames: Set<string>,
+    query: NormalizedQuery,
+    rlsFilter: any,
+    cubeEvaluator: any,
+  ): Set<string> {
+    const filterMembers = new Set(this.filterMemberNames([...(query.filters || []), rlsFilter].filter(Boolean)));
+
+    for (const timeDimension of query.timeDimensions || []) {
+      if (timeDimension.dateRange) {
+        filterMembers.add(timeDimension.dimension);
+      }
+    }
+
+    const added = new Set(filterMembers);
+    const cubeNames = new Set([...queryMemberNames].map(memberName => memberName.split('.')[0]));
+
+    for (const cubeName of cubeNames) {
+      const view = cubeEvaluator.cubeFromPath(cubeName);
+
+      for (const filter of (view?.isView && view.defaultFilters) || []) {
+        const released = (filter.unlessReferences || []).some((member: string) => filterMembers.has(member));
+        if (filter.memberReference && !released) {
+          added.add(filter.memberReference);
+        }
+      }
+    }
+
+    return new Set([
+      ...queryMemberNames,
+      ...added,
+      ...[...added].flatMap(member => cubeEvaluator.sharedDimensionsReadBy(member)),
+    ]);
   }
 
   /**

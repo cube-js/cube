@@ -845,9 +845,9 @@ This also holds for cubes that don't join to each other at all; see
 
 ### `dimensions`
 
-The `dimensions` parameter defines dimensions on the view itself, under the same
-rule as [`measures`](#measures): the `sql` may only combine members the view
-already includes.
+The `dimensions` parameter defines dimensions on the view itself. Their `sql`
+may only reference members of the view: members it includes, its [shared view
+dimensions](#shared) and other dimensions it defines.
 
 <CodeGroup>
 
@@ -919,13 +919,16 @@ included members have a remap for it.
 
 Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default
 SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
-`false`, a query that uses a shared view dimension fails.
+`false`, a query that uses a shared view dimension fails. A query that uses
+one only through a [default filter](#default_filters) runs without that filter
+instead, unless an access policy rejects it; see the [multi-fact views
+limitations](/docs/data-modeling/multi-fact-views#limitations).
 
 ### `segments`
 
 The `segments` parameter defines [segments][ref-ref-segments] on the view
-itself, under the same rule as [`measures`](#measures): the `sql` may only
-reference members the view includes. Use it for a filter that data consumers
+itself. Their `sql` may only reference members the view includes, its own
+[shared view dimensions](#shared) and the dimensions it defines. Use it for a filter that data consumers
 apply by name, such as completed orders, when the cube doesn't define it.
 
 <CodeGroup>
@@ -1299,7 +1302,15 @@ Each default filter accepts the following parameters:
 
 #### `member`
 
-The dimension to filter on. The view must include it.
+The dimension to filter on: one the view includes or, in Cube v1.8.45 or later,
+one it declares itself, such as a [shared view dimension](#shared). A default
+filter on a shared view dimension, or on a view dimension built on one, applies
+to each measure through the remap of its `cubes` entry, like the same filter in
+a query. Every query that doesn't
+release the filter with [`unless`](#unless) counts as using the shared view
+dimension, even if it doesn't name it. So the [limitations of shared view
+dimensions](/docs/data-modeling/multi-fact-views#limitations) apply to every
+such query: for example, a `multi_stage` view measure fails in all of them.
 
 #### `operator`
 
@@ -1319,9 +1330,10 @@ A list of values for the filter operator. Required for all operators except
 #### `unless`
 
 Members that release the default filter: a query that filters on one of them
-gets its own filter instead of the default one. Grouping by a listed member
-doesn't release the filter. Without `unless`, the default filter always
-applies.
+gets its own filter instead of the default one. A date range on a listed member
+counts as a filter on it. So does a row filter on a listed member that an
+[access policy](#access_policy) of the view applies to the user. Grouping by a
+listed member doesn't release the filter.
 
 <CodeGroup>
 

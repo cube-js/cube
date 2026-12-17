@@ -476,6 +476,59 @@ views:
     await compiler.compile();
   });
 
+  it.each([
+    ['by its name', 'year', ['year']],
+    ['by its path', 'biz.year', ['biz.year']],
+    ['through a view dimension built on it', 'year_label', ['year']],
+  ])('accepts a default filter on a shared dimension %s', async (_name, member, unless) => {
+    const { compiler, cubeEvaluator } = prepareYamlCompiler(`${cubes + view(cancelCalendar).replace(`      - name: year
+        shared: true
+`, `      - name: year
+        shared: true
+      - name: year_label
+        sql: "'FY' || {CUBE.year}"
+        type: string
+`)}    default_filters:
+      - member: ${member}
+        operator: equals
+        values: ['2026']
+        unless: [${unless.join(', ')}]
+`);
+    await compiler.compile();
+
+    const [filter] = cubeEvaluator.cubeFromPath('biz').defaultFilters as any[];
+    expect(filter.memberReference).toBe(`biz.${member.replace('biz.', '')}`);
+    expect(filter.unlessReferences).toEqual(['biz.year']);
+  });
+
+  it('rejects a default filter on a member the view does not have', async () => {
+    const { compiler } = prepareYamlCompiler(`${cubes + view(cancelCalendar)}    default_filters:
+      - member: decade
+        operator: equals
+        values: ['2020']
+`);
+    await expect(compiler.compile()).rejects.toThrow(
+      /Member 'decade' used as member in default value filter is not included in view 'biz'/
+    );
+  });
+
+  it('plans a default filter on a shared dimension on the date of each measure', async () => {
+    const compilers = prepareYamlCompiler(`${cubes + view(cancelCalendar)}    default_filters:
+      - member: year
+        operator: equals
+        values: ['2026']
+`);
+    await compilers.compiler.compile();
+
+    const [sql, params] = compilers.createQuery(PostgresQuery, {
+      measures: ['biz.purchases_count', 'biz.cancellations_count'],
+      timezone: 'UTC',
+    }).buildSqlAndParams();
+    expect(sql).toMatch(/purchase_cal"\.dt_year = \$\d/);
+    expect(sql).toMatch(/cancel_cal"\.dt_year = \$\d/);
+    expect(params).toEqual(['2026', '2026']);
+  });
+
   it('rejects a shared dimension remapped to a geo dimension', async () => {
     const { compiler } = prepareYamlCompiler(`
 cubes:
@@ -525,5 +578,135 @@ views:
         includes: [count]
 `);
     await expect(compiler.compile()).rejects.toThrow(/Shared dimension 'biz.year' is remapped by no include/);
+  });
+
+  it('leaves a split include, which is a view of its own, out of a default filter on a shared dimension', async () => {
+    const compilers = prepareYamlCompiler(`${cubes}
+views:
+  - name: biz
+    dimensions:
+      - name: year
+        shared: true
+    default_filters:
+      - member: year
+        operator: equals
+        values: ['2026']
+    cubes:
+      - join_path: subscriptions
+        prefix: true
+        includes: [count]
+        dimension_remap:
+          year: subscriptions.purchase_cal.dt_year
+      - join_path: carts
+        split: true
+        includes:
+          - {name: count, alias: carts_count}
+`);
+    await compilers.compiler.compile();
+
+    const [, params] = compilers.createQuery(PostgresQuery, {
+      measures: ['biz_carts.carts_count'],
+      timezone: 'UTC',
+    }).buildSqlAndParams();
+    expect(params).toEqual([]);
+  });
+
+  it('plans a default filter on a view dimension built on included members', async () => {
+    const compilers = prepareYamlCompiler(`${cubes + view(cancelCalendar).replace(`      - name: year
+        shared: true
+`, `      - name: year
+        shared: true
+      - name: month_label
+        sql: "'M' || {CUBE.dt_year_month}"
+        type: string
+`)}    default_filters:
+      - member: month_label
+        operator: equals
+        values: ['M2026-02']
+`);
+    await compilers.compiler.compile();
+
+    const [sql, params] = compilers.createQuery(PostgresQuery, {
+      measures: ['biz.carts_count'],
+      timezone: 'UTC',
+    }).buildSqlAndParams();
+    expect(sql).toMatch(/'M' \|\| "calendar"\.dt_year_month/);
+    expect(params).toEqual(['M2026-02']);
+  });
+
+  it('accepts a default filter on a shared dimension of a JS model', async () => {
+    const { compiler, cubeEvaluator } = prepareJsCompiler(`
+      cube('calendar', {
+        sql_table: 'calendar',
+        dimensions: {
+          dt_ts: { sql: 'dt_ts', type: 'time', primary_key: true },
+          dt_year: { sql: 'dt_year', type: 'string' },
+        },
+      });
+
+      cube('subscriptions', {
+        sql_table: 'subscriptions',
+        joins: {
+          calendar: { alias: 'cancel_cal', relationship: 'many_to_one', sql: \`\${CUBE}.cancel_date = \${cancel_cal.dt_ts}\` },
+        },
+        dimensions: { id: { sql: 'id', type: 'number', primary_key: true } },
+        measures: { count: { type: 'count' } },
+      });
+
+      view('biz', {
+        dimensions: { year: { shared: true } },
+        default_filters: [{ member: year, operator: 'equals', values: ['2026'] }],
+        cubes: [
+          {
+            join_path: subscriptions,
+            includes: ['count'],
+            dimension_remap: { year: 'subscriptions.cancel_cal.dt_year' },
+          },
+        ],
+      });
+    `);
+    await compiler.compile();
+
+    expect((cubeEvaluator.cubeFromPath('biz').defaultFilters as any[])[0].memberReference).toBe('biz.year');
+  });
+
+  it('resolves an inherited default filter on a shared dimension to the extending view', async () => {
+    const { compiler, cubeEvaluator } = prepareYamlCompiler(`${cubes + view(cancelCalendar)}    default_filters:
+      - member: year
+        operator: equals
+        values: ['2026']
+
+  - name: biz_copy
+    extends: biz
+`);
+    await compiler.compile();
+
+    const memberOf = (name: string) => (cubeEvaluator.cubeFromPath(name).defaultFilters as any[])[0].memberReference;
+    expect(memberOf('biz')).toBe('biz.year');
+    expect(memberOf('biz_copy')).toBe('biz_copy.year');
+  });
+
+  it('finds the shared dimensions a view member reads', async () => {
+    const { compiler, cubeEvaluator } = prepareYamlCompiler(`${cubes + view(cancelCalendar).replace(`      - name: year
+        shared: true
+`, `      - name: year
+        shared: true
+      - name: year_label
+        sql: "'FY' || {CUBE.year}"
+        type: string
+      - name: year_label_upper
+        sql: "upper({CUBE.year_label})"
+        type: string
+`)}    segments:
+      - name: this_year
+        sql: "{CUBE.year_label_upper} = 'FY2026'"
+`);
+    await compiler.compile();
+
+    expect(cubeEvaluator.sharedDimensionsReadBy('biz.year')).toEqual(['biz.year']);
+    expect(cubeEvaluator.sharedDimensionsReadBy('biz.year_label_upper')).toEqual(['biz.year']);
+    expect(cubeEvaluator.sharedDimensionsReadBy('biz.this_year')).toEqual(['biz.year']);
+    expect(cubeEvaluator.sharedDimensionsReadBy('biz.dt_year_month')).toEqual([]);
+    expect(cubeEvaluator.sharedDimensionsReadBy('calendar.dt_year')).toEqual([]);
   });
 });
