@@ -983,13 +983,12 @@ to the same cube member, and the query groups by exactly the join key.
   user's rows on a cube that a remap reaches through a join or join alias,
   such as `dates` through `opened_on`. A row filter on the entry's own cube
   works.
-- A query with a shared view dimension and no measure fails unless at least
-  one of the other members it groups, filters or orders by, or one of its
-  segments, comes from a `cubes` entry, and every such member comes from an
-  entry with the same `dimension_remap` value for the shared view dimension.
-  For example, a query with one dimension from an entry that remaps it to `orders.dates.date` and
-  another from an entry that remaps it to `returns.dates.date` fails, even
-  though both remaps reach `dates.date`.
+- A query with a shared view dimension and no measure takes the remap from
+  the members of `cubes` entries that it groups, filters or orders by, or from
+  its segments. It fails when it has no such member. It also fails when two
+  such members come from entries with different `dimension_remap` values for
+  the shared view dimension, such as `orders.dates.date` and
+  `returns.dates.date`, even though both reach `dates.date`.
 - In the SQL API, the join type of merged views doesn't limit the keys to
   those of one view. `INNER`, `LEFT` and `RIGHT` joins return the rows of a
   `FULL JOIN`, except the rows whose join key is `NULL`, which they drop from
