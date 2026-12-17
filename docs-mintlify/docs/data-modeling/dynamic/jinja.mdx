@@ -319,20 +319,12 @@ rendered for whoever called first.
 
 <Warning>
 
-Templates are rendered when Cube compiles the data model, not when it generates
-the SQL of a query. `FILTER_PARAMS` and the security context values in access
-policies go to the database as query parameters. A `COMPILE_CONTEXT` value
-instead becomes part of the SQL as it is, and Cube doesn't escape it for SQL.
-The JSON escaping that templates apply (see [Insert strings without
-quotes](#escaping-unsafe-strings)) doesn't stop SQL injection. So check every
-value that reaches the SQL, unless your backend takes it from a source users
-can't change, such as the tenant ID in your user database. Check, for example, a
-claim your app copies from a field users can edit, or a value that
-`extend_context` reads from a request header. Check such a value in
-[`extend_context`](/reference/configuration/config#extend_context), which Cube
-calls on every API request after it authenticates the request. Throw an error
-when the value isn't one of your tenants or doesn't match a strict pattern, such
-as `^[a-zA-Z0-9_]+$`.
+Cube reads `COMPILE_CONTEXT` when it compiles the data model, so its value
+becomes part of the SQL as it is, not a query parameter, and Cube doesn't escape
+it for SQL. The JSON escaping that templates apply (see [Insert strings without
+quotes](#escaping-unsafe-strings)) doesn't stop SQL injection. Check the value in
+`extend_context` unless your backend takes it from a source users can't change
+(see [`COMPILE_CONTEXT`][ref-compile-context-var]).
 
 </Warning>
 
@@ -511,6 +503,7 @@ always available, so don't list it.
 [ref-cube-with-dbt]: /recipes/data-modeling/dbt
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-compile-context]: /docs/data-modeling/access-control/context#using-compile_context
+[ref-compile-context-var]: /reference/data-modeling/context-variables#compile_context
 [ref-docker-image-extension]: /cube-core/deployment#extend-the-docker-image
 [ref-schema-version]: /reference/configuration/config#schema_version
 [ref-repository-factory]: /reference/configuration/config#repository_factory

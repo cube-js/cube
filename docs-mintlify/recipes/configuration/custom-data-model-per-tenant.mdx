@@ -242,25 +242,6 @@ cube(`cube_x`, {
 
 </CodeGroup>
 
-<Warning>
-
-Cube reads `COMPILE_CONTEXT` when it compiles the data model, not when it
-generates the SQL of a query. `FILTER_PARAMS` and the security context values in
-access policies go to the database as query parameters. A `COMPILE_CONTEXT`
-value instead becomes part of the SQL as it is, and Cube doesn't escape it for
-SQL. In YAML, the `safe` filter skips all escaping, and without it a string is
-only wrapped in JSON quotes, which doesn't stop SQL injection. So check every
-value that reaches the SQL, unless your backend takes it from a source users
-can't change, such as the tenant ID in your user database. Check, for example, a
-claim your app copies from a field users can edit, or a value that
-`extend_context` reads from a request header. Check such a value in
-[`extend_context`](/reference/configuration/config#extend_context), which Cube
-calls on every API request after it authenticates the request. Throw an error
-when the value isn't one of your tenants or doesn't match a strict pattern, such
-as `^[a-zA-Z0-9_]+$`.
-
-</Warning>
-
 Here's the generated SQL for `Alice`:
 
 <Frame>
@@ -274,6 +255,15 @@ And here's the generated SQL for `Bob`:
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/10acd6bb-0ecd-4ef3-9d49-5ee26ea24afd/-/format/auto/-/quality/smart/sql-table-bob-light.png" alt="Generated SQL tab in Playground for Bob, reading from Bob.table_x" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6ff74067-065a-45cd-a390-de7d08231d1f/-/format/auto/-/quality/smart/sql-table-bob-dark.png" alt="Generated SQL tab in Playground for Bob, reading from Bob.table_x" />
 </Frame>
+
+<Warning>
+
+Cube reads `COMPILE_CONTEXT` when it compiles the data model, so its value
+becomes part of the SQL as it is, not a query parameter, and Cube doesn't escape
+it for SQL. Check the value in `extend_context` unless your backend takes it
+from a source users can't change (see [`COMPILE_CONTEXT`][ref-compile-context]).
+
+</Warning>
 
 ### Add members for some tenants
 
