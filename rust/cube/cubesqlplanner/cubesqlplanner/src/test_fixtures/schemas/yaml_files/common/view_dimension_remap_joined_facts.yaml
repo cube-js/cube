@@ -1,0 +1,101 @@
+# Facts that each join the calendar directly, without a join alias: carts
+# also join checkouts, returns join nothing else. Each view include remaps the
+# year to its own fact's calendar join.
+cubes:
+  - name: calendar
+    sql_table: vdj_calendar
+    dimensions:
+      - name: dt
+        type: time
+        sql: dt
+        primary_key: true
+      - name: dt_year
+        type: string
+        sql: dt_year
+
+  - name: checkouts
+    sql_table: vdj_checkouts
+    joins:
+      - name: calendar
+        sql: "{CUBE}.checkout_date = {calendar.dt}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
+  - name: carts
+    sql_table: vdj_carts
+    joins:
+      - name: checkouts
+        sql: "{CUBE}.checkout_id = {checkouts.id}"
+        relationship: many_to_one
+      - name: calendar
+        sql: "{CUBE}.cart_date = {calendar.dt}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
+  - name: returns
+    sql_table: vdj_returns
+    joins:
+      - name: calendar
+        sql: "{CUBE}.return_date = {calendar.dt}"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+    measures:
+      - name: count
+        type: count
+
+views:
+  - name: shop
+    dimensions:
+      - name: dt_year
+        shared: true
+    cubes:
+      - join_path: carts
+        prefix: true
+        includes:
+          - count
+          - id
+        dimension_remap:
+          dt_year: carts.calendar.dt_year
+      - join_path: checkouts
+        prefix: true
+        includes:
+          - count
+          - id
+        dimension_remap:
+          dt_year: checkouts.calendar.dt_year
+
+  - name: carts_and_returns
+    dimensions:
+      - name: dt_year
+        shared: true
+    cubes:
+      - join_path: carts
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          dt_year: carts.calendar.dt_year
+      - join_path: returns
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          dt_year: returns.calendar.dt_year

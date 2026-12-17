@@ -888,9 +888,11 @@ view(`orders_overview`, {
 
 #### `shared`
 
-A dimension with `shared: true` has no `sql` of its own. It stands for a
-different dimension in each `cubes` entry of the view, which the entry sets in
-its [`dimension_remap`](#dimension_remap). Use it when one fact plays several roles
+A dimension with `shared: true` has no `sql` of its own. In each `cubes` entry
+of the view, it stands for the dimension the entry sets in its
+[`dimension_remap`](#dimension_remap). Entries can remap it to different
+dimensions, or to one dimension along their own joins, such as
+`orders.dates.date` and `returns.dates.date`. Use it when one fact plays several roles
 in a view, such as tickets opened and tickets resolved per day, or when facts
 with their own date or branch columns are put side by side. See [one fact in
 several roles][ref-multi-fact-roles] and [facts without a common dimension
@@ -906,9 +908,12 @@ type; nothing is cast. Display parameters, such as `title`, `description` and
 `format`, apply as for any view dimension.
 
 `shared: true` on a cube's dimension doesn't compile; only a view can declare
-it. A query that uses a shared view dimension needs
-something that picks the remap: a measure, or other dimensions from the view's
-includes that all remap it to the same member. A view measure can't reference a shared view
+it. A query that uses a shared view dimension reads it
+through the remap of each measure's `cubes` entry. A query without measures
+takes the remap from the members of `cubes` entries that it groups, filters or
+orders by, directly or through a dimension or segment that the view declares on
+them. A segment included from a `cubes` entry doesn't pick the remap. All of those members must come from entries with the same
+`dimension_remap` value for the shared view dimension. A view measure can't reference a shared view
 dimension, directly or through a view dimension or segment built on one: only
 included members have a remap for it.
 
