@@ -6,7 +6,9 @@ description: Group workbooks, dashboards, and explorations into folders to find 
 Folders group workbooks, dashboards, and explorations on the **Workspace**
 page, by team, project, or any grouping that suits you. You can use them to
 find content faster and to share a whole set of items at once: whatever is
-inside a folder inherits its [sharing][ref-sharing].
+inside a folder inherits its [sharing][ref-sharing]. An item sits in one
+folder. To group workbooks and dashboards across folders, give them
+[labels][ref-labels].
 
 ## Creating folders
 
@@ -131,7 +133,10 @@ Items that aren't in a folder sit at the workspace root.
 To find a workbook, dashboard, or exploration by name, however deeply it's
 nested, use the search box in the **Workspace** page toolbar. Results are
 grouped by content type, with [certified][ref-certification] workbooks first,
-and each one shows its folder location.
+and each one shows its folder location. When what you type is part of a
+label's name, the results start with a **Labels** section: pick a label to
+list everything that has it (see [Finding content by
+label][ref-labels-finding]).
 
 <iframe
   width="100%"
@@ -143,9 +148,13 @@ and each one shows its folder location.
   allowFullScreen
 />
 
-Search always looks through the whole workspace, whatever the
-[filters](#filtering-the-workspace) are set to. A folder hidden from you shows
-as **…** in a result's location, for example **Finance / … / Board pack**.
+Search looks through the whole workspace, whatever folder is open. The
+**Owner**, **Created by me**, and **Certified** [filters](#filtering-the-workspace)
+don't narrow it. The **Labels** filter does: while it's on, search lists only
+the workbooks and dashboards that have one of the picked labels, and lists
+folders and explorations as usual. A folder
+hidden from you shows as **…** in a result's location, for example **Finance /
+… / Board pack**.
 
 To search from the Cube CLI or the Platform API:
 
@@ -166,24 +175,32 @@ Pass `search` to [List workspace items][ref-api-list].
 
 ## Filtering the Workspace
 
-Use the filters in the **Workspace** page toolbar to narrow a folder to your
-own work or to content your company trusts:
+Use the filters in the **Workspace** page toolbar to narrow the list to your
+own work, to content your company trusts, or to a topic:
 
 - **Created by me** lists only the folders, workbooks, dashboards, and
   explorations you own directly in the open folder. It hides folders you don't
-  own, so turn it off to reach your items inside them. It's the same filter as
+  own, so turn it off to reach your items inside them. With **Labels** on, it
+  lists your labeled items from every folder instead. It's the same filter as
   **Owner** set to **Owned by me**, so the two always change together. Setting
   **Owner** back to **All owners** turns it off.
 - **Certified** lists only the [certified][ref-certification] workbooks
   directly in the open folder, not those in its subfolders. It hides folders
-  and explorations, so turn it off to open a subfolder.
+  and explorations, so turn it off to open a subfolder. With **Labels** on, it
+  lists the certified labeled workbooks from every folder instead.
+- **Labels** lists the workbooks and dashboards that have any of the
+  [labels][ref-labels] you pick, from every folder you can open. See [Finding
+  content by label][ref-labels-finding].
 
-{/* TODO: screenshot — Workspace page toolbar with the Owner filter, Created by me and Certified */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0d62e9a0-2983-4428-b0c7-c6e11b1bd277/-/format/auto/-/quality/smart/workspace-filters-light.png" alt="Workspace page toolbar with the search box and the Owner, Labels, Created by me and Certified filters above the list" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9f3ec89a-4c64-4491-8b2d-6d74434b793e/-/format/auto/-/quality/smart/workspace-filters-dark.png" alt="Workspace page toolbar with the search box and the Owner, Labels, Created by me and Certified filters above the list" />
+</Frame>
 
-Click **Created by me** or **Certified** again to turn it off. The filters
-apply to every folder you open, and they're kept in the page URL, so you can
-bookmark or share the filtered view. When nothing in a folder matches, click
-**Clear filters** to turn both off.
+Click **Created by me** or **Certified** again to turn it off. These two
+filters apply to every folder you open. All the filters are kept in the page
+URL, so you can bookmark or share the filtered view. When nothing matches,
+click **Clear filters** to turn them all off.
 
 To find your old workbooks in a folder, open it, turn on **Created by me**, and
 [sort](#sorting-the-list) by **Last viewed by you**. Then clean them up with
@@ -524,6 +541,8 @@ contents inherit access, see [Share content][ref-sharing].
 [ref-sharing-several]: /docs/organize-content/sharing#sharing-several-items-at-once
 [ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode#presentation
 [ref-certification]: /docs/organize-content/certification
+[ref-labels]: /docs/organize-content/labels
+[ref-labels-finding]: /docs/organize-content/labels#finding-content-by-label
 [ref-api-create]: /api-reference/folders/create-a-folder
 [ref-api-update]: /api-reference/folders/update-a-folder
 [ref-api-delete]: /api-reference/folders/delete-a-folder
