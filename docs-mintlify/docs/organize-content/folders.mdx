@@ -8,7 +8,8 @@ page, by team, project, or any grouping that suits you. You can use them to
 find content faster and to share a whole set of items at once: whatever is
 inside a folder inherits its [sharing][ref-sharing]. An item sits in one
 folder. To group workbooks and dashboards across folders, give them
-[labels][ref-labels].
+[labels][ref-labels]. To give a team its own place with its members, admins
+can make a folder a [team space][ref-team-spaces].
 
 ## Creating folders
 
@@ -131,9 +132,12 @@ Items that aren't in a folder sit at the workspace root.
 ## Searching your workspace
 
 To find a workbook, dashboard, or exploration by name, however deeply it's
-nested, use the search box in the **Workspace** page toolbar. Results are
-grouped by content type, with [certified][ref-certification] workbooks first,
-and each one shows its folder location. When what you type is part of a
+nested, use the search box in the **Workspace** page toolbar. From the
+workspace root, results are grouped into **Team spaces**, **Folders**,
+**Workbooks** and **Explorations**, with [certified][ref-certification]
+workbooks first. Inside a folder, they're split into the open folder and
+**Everywhere else**, with [team spaces][ref-team-spaces-finding] first in
+each. Each result shows its folder location. When what you type is part of a
 label's name, the results start with a **Labels** section: pick a label to
 list everything that has it (see [Finding content by
 label][ref-labels-finding]).
@@ -347,7 +351,9 @@ the workspace root.
 To move a workbook, dashboard, or exploration, you need **Full access** to it.
 To move it into a folder, you also need **Can edit** on that folder. Open the
 item's action menu, select **Move**, and pick the folder, or **Workspace** for
-the root.
+the root. When the move changes who can open the item, the dialog says how
+before you click **Move**, and warns when anyone will lose access or keep less
+of it (see [Moving content between team spaces][ref-team-spaces-moving]).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/189e5bdf-a46b-4229-94a8-1cbcb0585ce1/-/format/auto/-/quality/smart/move-dialog-light.png" alt="Move workbook dialog with the folder tree under the Workspace root row, the Sales folder expanded and the Regional folder selected, and the Move button" />
@@ -355,10 +361,12 @@ the root.
 </Frame>
 
 To move items into a folder listed on the same page, drag their rows onto the
-folder's row. To drag several items at once, [select](#working-with-several-items)
-them first. The drop works only when you have **Full access** to every dragged
-item and **Can edit** on the folder. You can't drop onto a folder in the path
-above the list, so to move an item up a level, use **Move**.
+folder's row, or onto a team space's card. To move them up a level, drop them
+onto **Workspace** or a folder in the path above the list. To drag several
+items at once, [select](#working-with-several-items) them first. The drop
+works only when you have **Full access** to every dragged item and **Can
+edit** on the folder. Dragging doesn't say how access changes, so use **Move**
+when you aren't sure who can open the items.
 
 When you save a new exploration in Explore, you can pick its folder in the
 **Save exploration** dialog.
@@ -551,6 +559,9 @@ contents inherit access, see [Share content][ref-sharing].
 [ref-certification]: /docs/organize-content/certification
 [ref-labels]: /docs/organize-content/labels
 [ref-labels-finding]: /docs/organize-content/labels#finding-content-by-label
+[ref-team-spaces]: /docs/organize-content/team-spaces
+[ref-team-spaces-finding]: /docs/organize-content/team-spaces#finding-team-spaces
+[ref-team-spaces-moving]: /docs/organize-content/team-spaces#moving-content-between-team-spaces
 [ref-api-create]: /api-reference/folders/create-a-folder
 [ref-api-update]: /api-reference/folders/update-a-folder
 [ref-api-delete]: /api-reference/folders/delete-a-folder
