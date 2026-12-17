@@ -228,8 +228,33 @@ and to check its sharing without opening it.
 The **Workspace** page lists items by name, from A to Z. To sort by
 **Last viewed by you** instead, click its column header: the first click puts
 the items you opened longest ago first. Click a sorted header again to reverse
-the order, or click **Name** to go back. Folders stay at the top. The sort
-stays as you open other folders, until you close the browser tab.
+the order, or click **Name** to go back. [Pinned items](#pinning-items-to-the-top)
+and then folders stay at the top. The sort stays as you open other folders,
+until you close the browser tab.
+
+## Pinning items to the top
+
+Pin the workbooks, dashboards, and explorations people open most, so they lead
+the folder for everyone who opens it.
+
+To pin an item, open its action menu and select **Pin to top**. Pinned items
+come first, above subfolders, in the order they were pinned, whatever the
+[sort](#sorting-the-list). A pin icon after the name marks each one. To put an
+item back in its sorted place, select **Unpin**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ad86a4bd-ef01-4caa-a0cd-7ed6a4b18bf1/-/format/auto/-/quality/smart/pin-to-top-light.png" alt="Sales reports folder with Orders overview and Revenue by month pinned above the Archive and Drafts subfolders, a pin icon after each name, and the action menu of Users by country open on Pin to top" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/def9f754-6e20-48c5-8c93-dea3570c9ac2/-/format/auto/-/quality/smart/pin-to-top-dark.png" alt="Sales reports folder with Orders overview and Revenue by month pinned above the Archive and Drafts subfolders, a pin icon after each name, and the action menu of Users by country open on Pin to top" />
+</Frame>
+
+You need **Full access** to the folder to pin or unpin its items. At the
+workspace root, which everyone sees, only admins can. An item you can't open
+stays hidden from you, even when it's pinned.
+
+Moving a pinned item to another folder or to the workspace root unpins it, and
+so does deleting its folder. An item you move to the [Trash][ref-trash] keeps
+its pin, so restoring it puts it back at the top.
+[Search](#searching-your-workspace) ignores pins.
 
 ## Keeping favorite workbooks at hand {#favorites}
 
@@ -471,7 +496,7 @@ at one of three levels:
 | --- | --- |
 | **Can view** | View the folder and its contents |
 | **Can edit** | Rename the folder, create workbooks and subfolders in it, and save or move content into it |
-| **Full access** | Everything above, plus moving the folder, changing who it's shared with, and deleting it. Deleting a folder that holds workbooks also needs a role that can create and edit workbooks: see [Deleting folders](#deleting-folders) |
+| **Full access** | Everything above, plus moving the folder, changing who it's shared with, [pinning items](#pinning-items-to-the-top) to its top, and deleting it. Deleting a folder that holds workbooks also needs a role that can create and edit workbooks: see [Deleting folders](#deleting-folders) |
 
 To save into a folder from Explore, the [Microsoft Excel][ref-excel] add-in, or
 the [Google Sheets][ref-google-sheets] add-on, you need **Can edit** or **Full
