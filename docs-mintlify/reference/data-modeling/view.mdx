@@ -921,7 +921,7 @@ Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default
 SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
 `false`, a query that uses a shared view dimension fails. A query that uses
 one only through a [default filter](#default_filters) runs without that filter
-instead; see the [multi-fact views
+instead, unless an access policy rejects it; see the [multi-fact views
 limitations](/docs/data-modeling/multi-fact-views#limitations).
 
 ### `segments`

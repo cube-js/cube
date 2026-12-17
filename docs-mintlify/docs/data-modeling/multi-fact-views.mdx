@@ -1002,8 +1002,9 @@ Multi-fact queries have these limitations:
   works, and it applies to each entry through its remap.
 - With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`,
   default filters aren't applied. A query that uses a shared view dimension
-  only through a default filter runs without that filter. If one of the two
-  access-policy items above applies to the query, it fails instead.
+  only through a default filter runs without that filter. It still fails if a
+  remap reaches a cube whose access policies make it fail, as described in the
+  two items above on remaps to cubes with access policies.
 - A query with a shared view dimension and no measure fails unless it groups,
   filters or orders by a dimension included from a `cubes` entry. A view
   dimension or segment built on such dimensions counts too. A segment included

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, jest, expect, test } from '@jest/globals';
 import { sign } from 'jsonwebtoken';
 import { Client as PgClient } from 'pg';
 import cubejs, { CubeApi, Query } from '@cubejs-client/core';
+import { getEnv } from '@cubejs-backend/shared';
 import { PostgresDBRunner } from '@cubejs-backend/testing-shared';
 import type { StartedTestContainer } from 'testcontainers';
 
@@ -2197,7 +2198,8 @@ describe('Cube RBAC Engine [Python config][dev mode]', () => {
   });
 });
 
-describe('Cube RBAC Engine [shared view dimensions]', () => {
+// Shared view dimensions are planned only by Tesseract.
+(getEnv('nativeSqlPlanner') ? describe : describe.skip)('Cube RBAC Engine [shared view dimensions]', () => {
   jest.setTimeout(60 * 5 * 1000);
   let db: StartedTestContainer;
   let birdbox: BirdBox;
