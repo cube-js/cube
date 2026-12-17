@@ -1222,15 +1222,16 @@ export class CompilerApi {
       }
     }
 
-    const added = [...filterMembers];
+    const added = new Set(filterMembers);
+    const cubeNames = new Set([...queryMemberNames].map(memberName => memberName.split('.')[0]));
 
-    for (const memberName of queryMemberNames) {
-      const view = cubeEvaluator.cubeFromPath(memberName.split('.')[0]);
+    for (const cubeName of cubeNames) {
+      const view = cubeEvaluator.cubeFromPath(cubeName);
 
       for (const filter of (view?.isView && view.defaultFilters) || []) {
         const released = (filter.unlessReferences || []).some((member: string) => filterMembers.has(member));
         if (filter.memberReference && !released) {
-          added.push(filter.memberReference);
+          added.add(filter.memberReference);
         }
       }
     }
@@ -1238,7 +1239,7 @@ export class CompilerApi {
     return new Set([
       ...queryMemberNames,
       ...added,
-      ...added.flatMap(member => cubeEvaluator.sharedDimensionsReadBy(member)),
+      ...[...added].flatMap(member => cubeEvaluator.sharedDimensionsReadBy(member)),
     ]);
   }
 

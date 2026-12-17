@@ -33,10 +33,10 @@ joins the aggregated results on the common dimensions.
 facts without a common dimension cube](#facts-with-dimensions-of-their-own) use
 shared view dimensions. They need Cube v1.8.39 or later and Tesseract, the
 default SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract]
-set to `false`, a query that uses a shared view dimension fails (see
-[Limitations](#limitations) for default filters). A [default
-filter][ref-default-filters] on a shared view dimension needs Cube v1.8.45 or
-later.
+set to `false`, a query that uses a shared view dimension fails. A query that
+uses one only through a [default filter][ref-default-filters] runs without that
+filter instead (see [Limitations](#limitations)). A default filter on a shared
+view dimension needs Cube v1.8.45 or later.
 
 ## Define the cubes {#how-to-model-it}
 
