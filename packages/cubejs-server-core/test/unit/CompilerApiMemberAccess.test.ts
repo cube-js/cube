@@ -242,6 +242,9 @@ cubes:
             - member: vessel_id
               operator: equals
               values: ["1"]
+      - group: no_members
+        member_level:
+          includes: []
       - group: second_vessel
         row_level:
           filters:
@@ -394,6 +397,15 @@ describe('CompilerApi row level access to cubes read without naming their member
     }, []);
     expect(denied).toBe(false);
     expect(query.filters).toEqual([]);
+  });
+
+  test('ignores a policy that grants no member when the query names none', async () => {
+    const count = { measures: [expression('docs', () => 'COUNT(*)')] };
+    expect((await applyRls(count, ['no_members'])).denied).toBe(true);
+
+    const { query, denied } = await applyRls(count, ['no_members', 'restricted']);
+    expect(denied).toBe(false);
+    expect(query.filters).toEqual([{ member: 'docs.vessel_id', operator: 'equals', values: ['1'] }]);
   });
 
   test('renders the row filter of a cube only a join hint brings in', async () => {

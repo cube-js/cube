@@ -1193,13 +1193,19 @@ export class CompilerApi {
           }
         }
 
-        // No member to resolve the policies by: every matching policy grants
-        // the rows it allows, and without a matching policy there are none
+        // No member to resolve the policies by: every matching policy that
+        // grants some member grants the rows it allows, and without one there are none
         if (instanceMembers.length === 0) {
-          if (userPolicies.length === 0) {
+          const grantsSomeMember = (policy: any): boolean => !policy.memberLevel ||
+            [policy.memberLevel, policy.memberMasking].some(level => level?.includesMembers.some(
+              (member: string) => !level.excludesMembers.includes(member)
+            ));
+          const rowPolicies = userPolicies.filter(grantsSomeMember);
+
+          if (rowPolicies.length === 0) {
             cubeAccessDenied = true;
-          } else if (userPolicies.every(policyHasRowFilter)) {
-            const orClauses = userPolicies.map(policyRowFilter);
+          } else if (rowPolicies.every(policyHasRowFilter)) {
+            const orClauses = rowPolicies.map(policyRowFilter);
             memberRowConstraints.push(orClauses.length === 1 ? orClauses[0] : { or: orClauses });
           }
         }
