@@ -15,7 +15,8 @@ pre-aggregations from them.
   Data Viewer** and **BigQuery Job User** roles. To build pre-aggregations,
   give it **BigQuery Data Editor** instead of **BigQuery Data Viewer**: Cube
   creates a dataset and tables for them in BigQuery. In [read-only
-  mode](#read-only-mode), **BigQuery Data Viewer** is enough.
+  mode](#read-only-mode), **BigQuery Data Viewer** is enough for
+  pre-aggregations stored in Cube Store.
 - A way for Cube to authenticate: a [JSON key][google-cloud-docs-keys] for the
   service account; on Cube Core, [Application Default
   Credentials][google-cloud-docs-adc]; or, on the Enterprise plan, [OIDC
@@ -224,9 +225,11 @@ strategies][ref-caching-using-preaggs-build-strats].
 ### Read-only mode
 
 Use read-only mode when the service account can't have **BigQuery Data
-Editor**. Cube then creates no dataset or tables in BigQuery: it builds
-pre-aggregations with the export bucket if you configure one, and with the
-simple strategy otherwise. Turn it on in
+Editor**. For pre-aggregations stored in Cube Store, Cube then creates no
+dataset or tables in BigQuery: it builds them with the export bucket if you
+configure one, and with the simple strategy otherwise. A pre-aggregation with
+[`external: false`][ref-external], which is the default for `original_sql`, is
+stored in BigQuery, so building it still needs **BigQuery Data Editor**. Turn it on in
 [`driver_factory`][ref-driver-factory] in your configuration file. Cube still
 reads the other settings from the environment variables:
 
@@ -337,6 +340,7 @@ connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
 [ref-caching-large-preaggs]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-cloud-conf-vpc]: /admin/deployment/dedicated
+[ref-external]: /reference/data-modeling/pre-aggregations#external
 [ref-driver-factory]: /reference/configuration/config#driver_factory
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
