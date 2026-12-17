@@ -685,4 +685,28 @@ views:
     expect(memberOf('biz')).toBe('biz.year');
     expect(memberOf('biz_copy')).toBe('biz_copy.year');
   });
+
+  it('finds the shared dimensions a view member reads', async () => {
+    const { compiler, cubeEvaluator } = prepareYamlCompiler(`${cubes + view(cancelCalendar).replace(`      - name: year
+        shared: true
+`, `      - name: year
+        shared: true
+      - name: year_label
+        sql: "'FY' || {CUBE.year}"
+        type: string
+      - name: year_label_upper
+        sql: "upper({CUBE.year_label})"
+        type: string
+`)}    segments:
+      - name: this_year
+        sql: "{CUBE.year_label_upper} = 'FY2026'"
+`);
+    await compiler.compile();
+
+    expect(cubeEvaluator.sharedDimensionsReadBy('biz.year')).toEqual(['biz.year']);
+    expect(cubeEvaluator.sharedDimensionsReadBy('biz.year_label_upper')).toEqual(['biz.year']);
+    expect(cubeEvaluator.sharedDimensionsReadBy('biz.this_year')).toEqual(['biz.year']);
+    expect(cubeEvaluator.sharedDimensionsReadBy('biz.dt_year_month')).toEqual([]);
+    expect(cubeEvaluator.sharedDimensionsReadBy('calendar.dt_year')).toEqual([]);
+  });
 });

@@ -336,9 +336,8 @@ the result, and the measures of a fact that has no rows for it are `NULL`:
 | Charlie | 2025-02 | NULL | NULL | 2 | 100.00 |
 | Diana | 2025-03 | 1 | 400.00 | NULL | NULL |
 
-Charlie has returns but no orders, and Diana has orders but no returns. A view can include three or more facts in the same way:
-each gets its own subquery, and all of them are joined on the query's
-dimensions.
+A view can include three or more facts in the same way: each gets its own
+subquery, and all of them are joined on the query's dimensions.
 
 ## Filter a multi-fact query {#filters-and-segments}
 
@@ -724,9 +723,12 @@ This query counts both by day:
 
 A filter on `date` applies to each role through its own remap, so `date` equal
 to `2025-01-02` counts the tickets opened that day and the tickets resolved
-that day. A [default filter][ref-default-filters] of the view on `date` applies
-the same way, so every query counts each role in the same period. A [view
-measure][ref-view-measures] can combine the roles, such as
+that day. A [default filter][ref-default-filters] of the view on `date`, such
+as the year 2025, applies to each role the same way. Every query then counts
+the tickets opened and the tickets resolved in that year, unless it releases
+the filter with `unless`.
+
+A [view measure][ref-view-measures] can combine the roles, such as
 `{CUBE.resolved_count} / NULLIF({CUBE.opened_count}, 0)`. Each role can be
 served by its own [pre-aggregation][ref-pre-aggregations]: a rollup of
 `tickets` by `opened_on.date` serves `opened_count`, and a rollup by

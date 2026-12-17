@@ -1235,6 +1235,53 @@ export class CubeEvaluator extends CubeSymbols {
     }
   }
 
+  /**
+   * The shared dimensions of a view that its member at `path` reads, directly or through
+   * the view's own dimensions and segments built on them.
+   */
+  public sharedDimensionsReadBy(path: string): string[] {
+    const [viewName, memberName, ...rest] = path.split('.');
+    const view = this.evaluatedCubes[viewName];
+    if (rest.length || !view?.isView) {
+      return [];
+    }
+
+    const result = new Set<string>();
+    const seen = new Set<string>();
+    const pending = [memberName];
+    while (pending.length) {
+      const name = pending.pop() as string;
+      const member = (view.dimensions as Record<string, any>)?.[name] ?? (view.segments as Record<string, any>)?.[name];
+      if (!seen.has(name) && member && !member.aliasMember) {
+        seen.add(name);
+
+        if (member.shared) {
+          result.add(`${viewName}.${name}`);
+        } else {
+          pending.push(...this.ownMembersReadBy(viewName, member));
+        }
+      }
+    }
+    return [...result];
+  }
+
+  // The members of `cubeName` that `member` reads in any of its SQL.
+  protected ownMembersReadBy(cubeName: string, member: any): string[] {
+    return [
+      member.sql,
+      member.case?.switch,
+      ...(member.case?.when || []).flatMap((item: any) => [item.sql, item.label?.sql]),
+      member.case?.else?.sql,
+      member.case?.else?.label?.sql,
+      ...(member.filters || []).map((filter: any) => filter.sql),
+      ...(member.orderBy || []).map((order: any) => order.sql),
+    ]
+      .filter(sql => typeof sql === 'function')
+      .flatMap(sql => this.collectUsedCubeReferences(cubeName, sql).pathReferencesUsed)
+      .filter(([name]) => name === cubeName)
+      .map(([, name]) => name);
+  }
+
   // A shared dimension stands for a member of the include of the query's measure, and a
   // view's own measure has no include. Its dimensions and segments built on one stand for it alike.
   protected rejectMeasuresOverSharedDimensions(cube: any, errorReporter: ErrorReporter) {
@@ -1243,20 +1290,7 @@ export class CubeEvaluator extends CubeSymbols {
     if (!cube.isView || !shared.size) {
       return;
     }
-    const sqlsOf = (member: any) => [
-      member.sql,
-      member.case?.switch,
-      ...(member.case?.when || []).flatMap((item: any) => [item.sql, item.label?.sql]),
-      member.case?.else?.sql,
-      member.case?.else?.label?.sql,
-      ...(member.filters || []).map((filter: any) => filter.sql),
-      ...(member.orderBy || []).map((order: any) => order.sql),
-    ].filter(sql => typeof sql === 'function');
-    const sharedIn = (member: any) => sqlsOf(member)
-      .flatMap(sql => this.collectUsedCubeReferences(cube.name, sql).pathReferencesUsed)
-      .filter(([cubeName]) => cubeName === cube.name)
-      .map(([, name]) => name)
-      .find(name => shared.has(name));
+    const sharedIn = (member: any) => this.ownMembersReadBy(cube.name, member).find(name => shared.has(name));
 
     const builtOn = Object.entries<any>({ ...dimensions, ...cube.segments });
     let grown = true;

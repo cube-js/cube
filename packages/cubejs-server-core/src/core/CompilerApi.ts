@@ -1207,14 +1207,14 @@ export class CompilerApi {
 
   // The planner filters by members the query doesn't name: the row filters of policies,
   // and the default filters of its views that no filter of the query releases with `unless`.
+  // Each counts with the shared dimensions it is built on.
   protected withPlannerAddedFilterMembers(
     queryMemberNames: Set<string>,
     query: NormalizedQuery,
     rlsFilter: any,
     cubeEvaluator: any,
   ): Set<string> {
-    const filterMembers = new Set<string>();
-    [...(query.filters || []), rlsFilter].forEach(filter => this.collectFilterMembers(filter, filterMembers));
+    const filterMembers = new Set(this.filterMemberNames([...(query.filters || []), rlsFilter].filter(Boolean)));
 
     for (const timeDimension of query.timeDimensions || []) {
       if (timeDimension.dateRange) {
@@ -1222,7 +1222,7 @@ export class CompilerApi {
       }
     }
 
-    const members = new Set([...queryMemberNames, ...filterMembers]);
+    const added = [...filterMembers];
 
     for (const memberName of queryMemberNames) {
       const view = cubeEvaluator.cubeFromPath(memberName.split('.')[0]);
@@ -1230,18 +1230,16 @@ export class CompilerApi {
       for (const filter of (view?.isView && view.defaultFilters) || []) {
         const released = (filter.unlessReferences || []).some((member: string) => filterMembers.has(member));
         if (filter.memberReference && !released) {
-          members.add(filter.memberReference);
+          added.push(filter.memberReference);
         }
       }
     }
-    return members;
-  }
 
-  protected collectFilterMembers(filter: any, members: Set<string>) {
-    if (filter?.member) {
-      members.add(filter.member);
-    }
-    [...(filter?.and || []), ...(filter?.or || [])].forEach(f => this.collectFilterMembers(f, members));
+    return new Set([
+      ...queryMemberNames,
+      ...added,
+      ...added.flatMap(member => cubeEvaluator.sharedDimensionsReadBy(member)),
+    ]);
   }
 
   /**

@@ -306,6 +306,46 @@ views:
     );
   });
 
+  test.each([
+    ['a default filter', `    default_filters:
+      - member: code_label
+        operator: equals
+        values: ["xSFO"]
+`],
+    ['a row filter of the view', `    access_policy:
+      - group: "*"
+        member_level:
+          includes: "*"
+        row_level:
+          filters:
+            - member: code_label
+              operator: equals
+              values: ["xSFO"]
+`],
+  ])('rejects %s on a view dimension built on a shared dimension remapped to a cube that restricts the user\'s rows', async (_name, filter) => {
+    content = model.replace(`  - name: airport_traffic
+    dimensions:
+      - name: code
+        shared: true
+`, `  - name: airport_traffic
+    dimensions:
+      - name: code
+        shared: true
+      - name: code_label
+        sql: "'x' || {CUBE.code}"
+        type: string
+`).replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+${filter}`);
+    await expect(applyRls({
+      measures: ['airport_traffic.arrivals_count'],
+    })).rejects.toThrow(
+      "'airport_traffic.arrivals_count' remaps 'airport_traffic.code' to a cube that restricts rows or masks members by access policies"
+    );
+  });
+
   test('checks no default filter on a shared dimension that the query releases with unless', async () => {
     content = model.replace(`        alias: departures
         prefix: true
