@@ -2865,14 +2865,18 @@ export class BaseQuery {
     const membersToCollectFrom = (memberFilter ?
       [{ getMembers: () => R.flatten(members.map(m => m.getMembers())).filter(memberFilter) }] :
       members)
-      .concat(includeJoins && this.join ? this.join.joins.map(j => ({
-        getMembers: () => [{
-          path: () => null,
-          cube: () => this.cubeEvaluator.cubeFromPath(j.originalFrom),
-          definition: () => j.join,
-        }]
-      })) : []);
+      .concat(includeJoins && this.join ? this.join.joins.map(j => this.joinConditionMember(j)) : []);
     return this.collectFrom(membersToCollectFrom, fn, methodName);
+  }
+
+  joinConditionMember(j) {
+    return {
+      getMembers: () => [{
+        path: () => null,
+        cube: () => this.cubeEvaluator.cubeFromPath(j.originalFrom),
+        definition: () => j.join,
+      }]
+    };
   }
 
   /**
@@ -3283,6 +3287,30 @@ export class BaseQuery {
     }
   }
 
+  /**
+   * The joins a member read through a view makes, as `from.to`: its join path, starting
+   * at the cube of the member that references it unless a view does.
+   * @param {string} cubeName
+   * @param {string} [referencedBy]
+   * @returns {string[]}
+   */
+  viewMemberJoins(cubeName, referencedBy) {
+    const joinHints = this.cubeEvaluator.joinHints();
+    const path = Array.isArray(joinHints) && joinHints.length ? joinHints : [cubeName];
+    const from = referencedBy?.split('.')[0];
+    const cubes = from && from !== path[0] && !this.cubeEvaluator.cubeFromPath(from).isView ? [from, ...path] : path;
+    const joinsDirectly = (fromCube, toCube) => {
+      const { joins } = this.cubeEvaluator.cubeFromPath(fromCube);
+      return Array.isArray(joins) && joins.some(join => join.name === toCube);
+    };
+    const joins = [];
+
+    for (let i = 1; i < cubes.length && joinsDirectly(cubes[i - 1], cubes[i]); i++) {
+      joins.push(`${cubes[i - 1]}.${cubes[i]}`);
+    }
+    return joins;
+  }
+
   pushMemberNameForCollectionIfNecessary(cubeName, name) {
     const pathFromArray = this.cubeEvaluator.pathFromArray([cubeName, name]);
     const context = this.safeEvaluateSymbolContext();
@@ -3290,6 +3318,7 @@ export class BaseQuery {
       context.memberAccesses.push({
         name: pathFromArray,
         viaView: !!context.memberAccessViaView,
+        viewJoins: context.memberAccessViaView ? this.viewMemberJoins(cubeName, context.currentMember) : [],
       });
     }
     if (!this.cubeEvaluator.getCubeDefinition(cubeName).isView) {
@@ -3794,19 +3823,33 @@ export class BaseQuery {
     const accesses = R.flatten(this.collectFromMembers(false, collect, 'collectAllMemberAccesses', undefined, false));
     const cubeOf = (name) => name.split('.')[0];
     const viewOnlyCubes = new Map();
+    // The joins the view members of the query make: each read through a view carries the
+    // join path it adds to the join tree, so both come from the same reference
+    const viewJoins = new Set();
+    const viewReadCubes = new Set();
 
     for (const access of accesses) {
       const cube = cubeOf(access.name);
       viewOnlyCubes.set(cube, (viewOnlyCubes.has(cube) ? viewOnlyCubes.get(cube) : true) && access.viaView);
+      access.viewJoins.forEach(join => viewJoins.add(join));
+      if (access.viaView) {
+        viewReadCubes.add(cube);
+      }
     }
 
-    // Join keys inherit view access only for cubes read solely through views.
+    // A join key gets view access only in a join a view makes: one a view member adds, or one
+    // between cubes that both have reads through views. Its cube must have no direct reads.
     // Derive this after cache lookup so view-only queries cannot change later mixed queries' grants.
-    const joinAccesses = R.flatten(this.collectFromMembers(false, collect, 'collectAllMemberAccesses', () => false));
-    return R.uniq(accesses.concat(joinAccesses.map(access => ({
-      ...access,
-      viaView: access.viaView || viewOnlyCubes.get(cubeOf(access.name)) === true,
-    }))));
+    const joinAccesses = (this.join ? this.join.joins : []).flatMap((j) => {
+      const viewJoin = viewJoins.has(`${j.originalFrom}.${j.originalTo}`) ||
+        (viewReadCubes.has(j.originalFrom) && viewReadCubes.has(j.originalTo));
+
+      return this.collectFrom([this.joinConditionMember(j)], collect, 'collectAllMemberAccesses').map(access => ({
+        ...access,
+        viaView: access.viaView || (viewJoin && viewOnlyCubes.get(cubeOf(access.name)) !== false),
+      }));
+    });
+    return R.uniq(accesses.concat(joinAccesses).map(({ name, viaView }) => ({ name, viaView })));
   }
 
   collectMultipliedMeasures(context) {
