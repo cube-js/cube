@@ -352,6 +352,8 @@ describe('CompilerApi row level access to cubes read without naming their member
     name: 'expr',
     expressionName: 'expr',
     expression: sql,
+    // Marks a member expression of the SQL API: the legacy planner builds one that names no member
+    definition: JSON.stringify({ cubeName, alias: 'expr', expr: { type: 'SqlFunction', cubeParams: [], sql: '' } }),
   });
 
   const queries: [string, any][] = [
@@ -453,6 +455,30 @@ describe('CompilerApi row level access to cubes read without naming their member
     const { query, denied } = await applyRls(multiFact);
     expect(denied).toBe(false);
     expect(JSON.stringify(query.filters)).toContain(docsFilter('1'));
+  });
+
+  [true, false].forEach((useNativeSqlPlanner) => {
+    const rendered: [string, any, string][] = [
+      ['an expression without members', { measures: [expression('docs', () => 'COUNT(*)')] }, '"docs".vessel_id = $1'],
+      ['an expression without members next to a joined cube', {
+        measures: [expression('docs', () => 'COUNT(*)')],
+        dimensions: ['vessels.name'],
+        joinHints: [['docs', 'vessels']],
+      }, '"docs".vessel_id = $1'],
+      ['an expression without members on a view of a single cube', {
+        measures: [expression('docs_only', () => 'COUNT(*)')],
+      }, '"docs".vessel_id = $1'],
+      ['a sub-query that joins through the cube', { dimensions: ['crews.vessel_count'] }, 'docs".vessel_id = $1'],
+    ];
+
+    rendered.forEach(([kind, query, filter]) => {
+      test(`renders the row filter for ${kind} (useNativeSqlPlanner: ${useNativeSqlPlanner})`, async () => {
+        const { query: result } = await applyRls({ ...query, useNativeSqlPlanner });
+        const { sql } = await compilerApi.getSql(result);
+        expect(sql[0]).toContain(filter);
+        expect(sql[1]).toEqual(['1']);
+      });
+    });
   });
 
   test('renders the row filter of a cube only a join hint brings in', async () => {
