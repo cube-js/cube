@@ -145,8 +145,10 @@ A filter that fills a range sets one parameter for each end:
 parameter always uses its default, so a `p_` for it changes nothing.
 
 An empty value, such as `p_min_orders=`, opens the filter on the parameter's
-default instead of the value saved on the filter. Resetting the filter, or
-emptying its value, writes this empty value when the filter has a saved value.
+default instead of its published value. Such a filter has no **Clear**:
+resetting it, or deleting the text in its field, puts it on the parameter's
+default. When the filter has a published value, either one writes this empty
+value.
 
 ## Time granularity switchers
 
@@ -243,7 +245,9 @@ everyone:
   including the values a parent control's preset sets.
 - **Clearing goes in, resetting doesn't.** [Clearing][ref-clearing] a control
   writes the [empty form](#clearing-a-control) to the link. Resetting it
-  removes its parameter, so the control opens as if nobody had changed it.
+  removes its parameter, so the control opens as if nobody had changed it. A
+  filter that fills a SQL parameter is the exception: resetting it can write an
+  empty `p_`, as [SQL parameters](#sql-parameters) describes.
 
 A parent control has no parameter of its own. When a viewer picks a preset, the
 link carries what the preset does to its [children][ref-parent-children]:
