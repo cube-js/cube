@@ -140,22 +140,11 @@ cube(`orders`, {
 
 </CodeGroup>
 
-In YAML, the `safe` filter inserts the value as it is. Without it, the value is
-inserted in quotes, and the YAML file fails to parse.
+In YAML, the `safe` filter inserts the value as it is. Without it, a string
+value is inserted in quotes, and the YAML file fails to parse.
 
-<Warning>
-
-Cube doesn't escape a `COMPILE_CONTEXT` value for SQL: in JavaScript, and in
-YAML with the `safe` filter, the value goes into the SQL as it is. Never put
-untrusted input there, such as a claim your app copies from a field users can
-edit, or a value that `extend_context` reads from a request header: it can lead
-to SQL injection. If such a value has to reach the SQL,
-sanitize it first. For example, in
-[`check_auth`](/reference/configuration/config#check_auth), reject a security
-context whose `tenant_id` isn't one of your tenants or doesn't match a strict
-pattern such as `^[a-zA-Z0-9_]+$`.
-
-</Warning>
+Cube doesn't escape this value for SQL, so check it first if end users can
+influence it (see [Tenant isolation](#tenant-isolation)).
 
 To give tenants different data model files, return a repository for each tenant from
 [`repository_factory`][ref-config-repofactory]. Here, each tenant's files are in a
@@ -319,6 +308,10 @@ You are responsible for everything that goes into a data model:
   `COMPILE_CONTEXT`), a database name or a file path, such as the one passed to
   `repository_factory`. Values that your own backend puts in a signed token, such as a
   tenant ID from your user database, can be used as the examples on this page show.
+  To check a value, throw an error in [`extend_context`][ref-config-extend-ctx], which
+  runs after Cube verifies the token, when it isn't one of your tenants or doesn't
+  match a strict pattern such as `^[a-zA-Z0-9_]+$`. Without the `safe` filter, YAML
+  only wraps a string in JSON quotes, which doesn't stop SQL injection.
 
 If you need complete isolation between tenants, use a separate Cube deployment for
 each tenant.
@@ -339,6 +332,7 @@ and data source.
 [ref-row-level-security]: /docs/data-modeling/access-control/row-level-security
 [ref-compile-context]: /reference/data-modeling/context-variables#compile_context
 [ref-config-ctx-to-appid]: /reference/configuration/config#context_to_app_id
+[ref-config-extend-ctx]: /reference/configuration/config#extend_context
 [ref-config-ctx-to-orch-id]: /reference/configuration/config#context_to_orchestrator_id
 [ref-config-query-rewrite]: /reference/configuration/config#query_rewrite
 [ref-config-schema-version]: /reference/configuration/config#schema_version

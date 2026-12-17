@@ -244,15 +244,16 @@ cube(`cube_x`, {
 
 <Warning>
 
-Cube doesn't escape a `COMPILE_CONTEXT` value for SQL: in JavaScript, and in
-YAML with the `safe` filter, the value goes into the SQL as it is. Never put
-untrusted input there, such as a claim your app copies from a field users can
-edit, or a value that `extend_context` reads from a request header: it can lead
-to SQL injection. If such a value has to reach the SQL,
-sanitize it first. For example, in
-[`check_auth`](/reference/configuration/config#check_auth), reject a security
-context whose `tenant_id` isn't one of your tenants or doesn't match a strict
-pattern such as `^[a-zA-Z0-9_]+$`.
+Cube doesn't escape a `COMPILE_CONTEXT` value for SQL. In JavaScript, and in
+YAML with the `safe` filter, the value goes into the SQL as it is. Without
+`safe`, YAML only wraps a string in JSON quotes, which doesn't stop SQL
+injection. So check every value that reaches the SQL unless your own backend
+sets it, such as a tenant ID in a token you sign. Check, for example, a claim
+your app copies from a field users can edit, or a value that `extend_context`
+reads from a request header. To check a value, throw an error in
+[`extend_context`](/reference/configuration/config#extend_context), which runs
+after Cube verifies the token, when `tenant_id` isn't one of your tenants or
+doesn't match a strict pattern such as `^[a-zA-Z0-9_]+$`.
 
 </Warning>
 
