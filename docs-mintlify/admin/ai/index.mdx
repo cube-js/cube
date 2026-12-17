@@ -80,7 +80,7 @@ spelling against the table below.
 | `llm` | string or object | `auto` | The [LLM](#llm): `auto`, a predefined model name, or a [BYOM](/admin/ai/bring-your-own-model) reference. |
 | `small_llm` | string or object | `auto` | The [small LLM](/admin/ai/bring-your-own-model#small-llm) for short tasks: `auto`, `claude-haiku-5-5`, `gpt-6-luna`, or a BYOM reference. |
 | `embedding_llm` | string or object | `auto` | The [embedding model](#embedding-models): `auto`, a predefined model name, or a BYOM reference. |
-| `runtime` | string | `plain` | The [runtime](#runtime): `plain` or `reasoning`. |
+| `runtime` | string | `plain` | The [runtime](#runtime): `plain`, `reasoning` or `chassis`. |
 | `accessible_views` | array | _all views_ | Views the agent searches when it answers. Omitted or empty means all views. This guides the agent and isn't a security control: use [access policies](/docs/data-modeling/data-access-policies) to restrict data. |
 | `memory_mode` | string | `space` | How the agent [remembers](#memory) past chats: `space`, `user` or `disabled`. |
 | `query_timeout_seconds` | integer | _none_ (120 seconds in chat) | The [query timeout](#query-timeout) for the agent's SQL queries, from `1` to `600` seconds. |
@@ -157,10 +157,15 @@ The runtime decides how the agent works through a question:
 
 - `plain`, the default, is optimized for speed and cost.
 - `reasoning` spends more time thinking before it answers.
+- `chassis` answers data questions with a smaller set of semantic model tools,
+  folds its tool calls and places query results inline in the answer.
 
 ```yaml agents/config.yml
-runtime: reasoning
+runtime: chassis
 ```
+
+The agent uses this runtime in Analytics Chat, and in chats through the
+[Chat API](/reference/embed-apis/chat-api), MCP and Slack.
 
 ## Memory
 
