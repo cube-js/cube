@@ -273,6 +273,23 @@ views:
       - join_path: docs.vessels
         includes:
           - name
+
+  - name: docs_only
+    cubes:
+      - join_path: docs
+        includes:
+          - vessel_id
+
+  - name: crews_and_docs
+    cubes:
+      - join_path: crews
+        prefix: true
+        includes:
+          - name
+      - join_path: docs.vessels
+        prefix: true
+        includes:
+          - name
 `;
 
 const docsFilter = (value: string) => `"member":"docs.vessel_id","operator":"equals","values":["${value}"]`;
@@ -340,6 +357,9 @@ describe('CompilerApi row level access to cubes read without naming their member
     ['an expression without members on a view', {
       measures: [expression('docs_view', () => 'COUNT(*)')],
     }],
+    ['an expression without members on a view of a single cube', {
+      measures: [expression('docs_only', () => 'COUNT(*)')],
+    }],
   ];
 
   queries.forEach(([kind, query]) => {
@@ -359,6 +379,21 @@ describe('CompilerApi row level access to cubes read without naming their member
       expect(denied).toBe(false);
       expect(result.filters).toEqual([]);
     });
+  });
+
+  test('leaves a view member alone when the cube under policy is on a join path it does not read', async () => {
+    const { query, denied } = await applyRls({ dimensions: ['crews_and_docs.crews_name'] }, []);
+    expect(denied).toBe(false);
+    expect(query.filters).toEqual([]);
+  });
+
+  test('reads an expression without members from the cubes the other view members read', async () => {
+    const { query, denied } = await applyRls({
+      measures: [expression('crews_and_docs', () => 'COUNT(*)')],
+      dimensions: ['crews_and_docs.crews_name'],
+    }, []);
+    expect(denied).toBe(false);
+    expect(query.filters).toEqual([]);
   });
 
   test('renders the row filter of a cube only a join hint brings in', async () => {

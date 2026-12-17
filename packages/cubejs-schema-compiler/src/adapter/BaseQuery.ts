@@ -4274,23 +4274,42 @@ export class BaseQuery {
    * hint brings in a cube no member belongs to.
    */
   public collectReadCubeNames(): string[] {
-    const owners: any[] = R.flatten(this.allMembersConcat(false).map(m => m.getMembers()))
-      .map((member: any) => member.cube?.())
-      .filter(R.identity);
-    // A view is read from the cubes its join paths start at, whatever it is asked for
-    const viewRoots = owners.flatMap((cube) => {
-      const joinMap: string[][] = (cube.isView && cube.joinMap) || [];
-      const reached = new Set(joinMap.flatMap(path => path.slice(1)));
-      return joinMap.map(path => path[0]).filter(head => !reached.has(head));
-    });
+    const leaves: any[] = R.flatten(this.allMembersConcat(false).map(m => m.getMembers()))
+      .filter((member: any) => member.cube?.());
+    const namesNoMember = (member: any) => !!member.expression && R.flatten(
+      this.collectFrom([{ getMembers: () => [member] }], this.collectMemberNamesFor.bind(this), 'collectMemberNamesFor')
+    ).length === 0;
+    // A view asked only for expressions that name no member is read from the
+    // cubes its join paths start at. Any other member of it names the cubes it reads.
+    const views = R.uniq(leaves.map(member => member.cube()).filter(cube => cube.isView));
+    const viewRoots = views
+      .filter(view => leaves.every(member => member.cube() !== view || namesNoMember(member)))
+      .flatMap(view => this.viewRootCubeNames(view));
     const joined = this.join ?
       [this.join.root].concat(this.join.joins.flatMap(j => [j.originalFrom, j.originalTo])) :
       [];
+
     return R.uniq(
-      owners.map(cube => cube.name)
+      leaves.map(member => member.cube().name)
         .concat(viewRoots, R.flatten(this.queryLevelJoinHints) as string[], joined)
         .filter(R.identity)
     );
+  }
+
+  /**
+   * The cubes the join paths of a view start at. The join map keeps only the
+   * paths longer than one cube, so a cube included on its own is taken from
+   * the members it brings.
+   */
+  protected viewRootCubeNames(view: any): string[] {
+    const joinMap: string[][] = view.joinMap || [];
+    const reached = new Set(joinMap.flatMap(path => path.slice(1)));
+    const included = (view.includedMembers || [])
+      // A member behind a join alias belongs to an instance, not to a root
+      .filter((member: any) => !member.path)
+      .map((member: any) => member.memberPath.split('.')[0]);
+
+    return R.uniq(joinMap.map(path => path[0]).concat(included)).filter(name => !reached.has(name));
   }
 
   /**
