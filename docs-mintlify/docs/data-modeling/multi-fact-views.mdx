@@ -972,9 +972,10 @@ to the same cube member, and the query groups by exactly the join key.
 
 ## Limitations
 
-In these limitations, a query also uses a shared view dimension when the view
-has a default filter on it that the query doesn't release with `unless`, or
-when a policy of the view filters the user's rows by it.
+In these limitations, a query also uses a shared view dimension when a default
+filter of the view, which the query doesn't release with `unless`, or a row
+filter of the view's policy is on that dimension or on a view dimension built
+on it.
 
 - A `multi_stage` view measure fails in any query that uses a shared view
   dimension. If the measure doesn't need `multi_stage`, remove it. If it needs

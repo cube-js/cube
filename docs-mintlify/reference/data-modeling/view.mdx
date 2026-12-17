@@ -1301,8 +1301,9 @@ Each default filter accepts the following parameters:
 
 The dimension to filter on: one the view includes or, in Cube v1.8.45 or later,
 one it declares itself, such as a [shared view dimension](#shared). A default
-filter on a shared view dimension applies to each measure through the remap of
-its `cubes` entry, like the same filter in a query. Every query that doesn't
+filter on a shared view dimension, or on a view dimension built on one, applies
+to each measure through the remap of its `cubes` entry, like the same filter in
+a query. Every query that doesn't
 release the filter with [`unless`](#unless) counts as using the shared view
 dimension, even if it doesn't name it. So the [limitations of shared view
 dimensions](/docs/data-modeling/multi-fact-views#limitations) apply to every
