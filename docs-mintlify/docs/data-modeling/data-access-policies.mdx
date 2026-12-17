@@ -306,8 +306,9 @@ unless a view in the query makes the join and the query reads no member of that
 cube directly. A view makes a join when any of these is true:
 
 - the join is on the `join_path` that leads to a view member in the query;
-- the SQL of that view member references a member of another cube: every join
-  on the path to that cube counts;
+- the SQL of a view member in the query references a member of a cube that the
+  member's cube joins directly, or names the join path to it, such as
+  `{countries.continents.name}`: every join on that path counts;
 - the query reads members of both joined cubes through views.
 
 For example, a view includes `orders.number` and, through
