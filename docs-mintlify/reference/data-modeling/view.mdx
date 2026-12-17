@@ -1299,7 +1299,13 @@ Each default filter accepts the following parameters:
 
 #### `member`
 
-The dimension to filter on. The view must include it.
+The dimension to filter on: one the view includes or declares itself. A default
+filter on a [shared view dimension](#shared) needs Cube v1.8.45 or later. It
+applies to each measure through the remap of its `cubes` entry, like the same
+filter in a query. Every query against the view then uses the shared view
+dimension, so a query fails wherever the same query with a filter on that
+dimension would fail; see the [multi-fact views
+limitations](/docs/data-modeling/multi-fact-views#limitations).
 
 #### `operator`
 

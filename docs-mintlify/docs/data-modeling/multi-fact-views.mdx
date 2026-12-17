@@ -33,7 +33,9 @@ joins the aggregated results on the common dimensions.
 facts without a common dimension cube](#facts-with-dimensions-of-their-own) use
 shared view dimensions. They need Cube v1.8.39 or later and Tesseract, the
 default SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract]
-set to `false`, a query that uses a shared view dimension fails.
+set to `false`, a query that uses a shared view dimension fails. A [default
+filter][ref-default-filters] on a shared view dimension needs Cube v1.8.45 or
+later.
 
 ## Define the cubes {#how-to-model-it}
 
@@ -334,8 +336,7 @@ the result, and the measures of a fact that has no rows for it are `NULL`:
 | Charlie | 2025-02 | NULL | NULL | 2 | 100.00 |
 | Diana | 2025-03 | 1 | 400.00 | NULL | NULL |
 
-Charlie has returns but no orders, and Diana has orders but no returns. Both
-are in the result. A view can include three or more facts in the same way:
+Charlie has returns but no orders, and Diana has orders but no returns. A view can include three or more facts in the same way:
 each gets its own subquery, and all of them are joined on the query's
 dimensions.
 
@@ -723,7 +724,9 @@ This query counts both by day:
 
 A filter on `date` applies to each role through its own remap, so `date` equal
 to `2025-01-02` counts the tickets opened that day and the tickets resolved
-that day. A [view measure][ref-view-measures] can combine the roles, such as
+that day. A [default filter][ref-default-filters] of the view on `date` applies
+the same way, so every query counts each role in the same period. A [view
+measure][ref-view-measures] can combine the roles, such as
 `{CUBE.resolved_count} / NULLIF({CUBE.opened_count}, 0)`. Each role can be
 served by its own [pre-aggregation][ref-pre-aggregations]: a rollup of
 `tickets` by `opened_on.date` serves `opened_count`, and a rollup by
@@ -982,7 +985,8 @@ to the same cube member, and the query groups by exactly the join key.
 - A query that uses a shared view dimension fails when a policy filters the
   user's rows on a cube that a remap reaches through a join or join alias,
   such as `dates` through `opened_on`. A row filter on the entry's own cube
-  works.
+  works, and so does a row filter of the view's own policy on a shared view
+  dimension: it applies to each entry through its remap.
 - A query with a shared view dimension and no measure fails unless it groups,
   filters or orders by a dimension included from a `cubes` entry. A view
   dimension or segment built on such dimensions counts too. A segment included
@@ -1016,4 +1020,5 @@ to the same cube member, and the query groups by exactly the join key.
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
 [ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-default-filters]: /reference/data-modeling/view#default_filters
 [ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner

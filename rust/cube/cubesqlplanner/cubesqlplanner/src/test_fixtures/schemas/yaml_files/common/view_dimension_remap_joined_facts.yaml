@@ -99,3 +99,26 @@ views:
           - count
         dimension_remap:
           dt_year: returns.calendar.dt_year
+
+  - name: shop_2026
+    dimensions:
+      - name: dt_year
+        shared: true
+    cubes:
+      - join_path: carts
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          dt_year: carts.calendar.dt_year
+      - join_path: checkouts
+        prefix: true
+        includes:
+          - count
+        dimension_remap:
+          dt_year: checkouts.calendar.dt_year
+    default_filters:
+      - member: shop_2026.dt_year
+        operator: equals
+        values:
+          - "2026"

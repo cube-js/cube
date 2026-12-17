@@ -105,6 +105,34 @@ views:
           dt_ts: carts.calendar.dt_ts
           dt_year: carts.calendar.dt_year
           dt_year_month: carts.calendar.dt_year_month
+
+  - name: biz_2026
+    dimensions:
+      - {name: dt_year, shared: true}
+      - {name: dt_year_month, shared: true}
+    default_filters:
+      - {member: dt_year, operator: equals, values: ['2026'], unless: [dt_year]}
+    cubes:
+      - join_path: subscriptions
+        alias: purchases
+        prefix: true
+        includes: [count]
+        dimension_remap:
+          dt_year: subscriptions.purchase_cal.dt_year
+          dt_year_month: subscriptions.purchase_cal.dt_year_month
+      - join_path: subscriptions
+        alias: cancellations
+        prefix: true
+        includes: [cancellations]
+        dimension_remap:
+          dt_year: subscriptions.cancel_cal.dt_year
+          dt_year_month: subscriptions.cancel_cal.dt_year_month
+      - join_path: carts
+        prefix: true
+        includes: [count]
+        dimension_remap:
+          dt_year: carts.calendar.dt_year
+          dt_year_month: carts.calendar.dt_year_month
 `;
 
   const compilers = prepareYamlCompiler(model(false));
@@ -231,6 +259,41 @@ views:
     { biz__dt_ts_month: '2026-01-01T00:00:00.000Z', biz__purchases_count: '1', biz__cancellations_cancellations_cumulative: '1' },
     { biz__dt_ts_month: '2026-02-01T00:00:00.000Z', biz__purchases_count: '1', biz__cancellations_cancellations_cumulative: '3' },
     { biz__dt_ts_month: '2026-03-01T00:00:00.000Z', biz__purchases_count: null, biz__cancellations_cancellations_cumulative: '3' },
+  ], compilers));
+
+  it('applies a default filter on each measure\'s own date', async () => dbRunner.runQueryTest({
+    measures: ['biz_2026.purchases_count', 'biz_2026.cancellations_cancellations', 'biz_2026.carts_count'],
+    timezone: 'UTC',
+  }, [
+    { biz_2026__purchases_count: '2', biz_2026__cancellations_cancellations: '2', biz_2026__carts_count: '2' },
+  ], compilers));
+
+  it('groups measures under a default filter by their own dates', async () => dbRunner.runQueryTest({
+    measures: ['biz_2026.purchases_count', 'biz_2026.cancellations_cancellations', 'biz_2026.carts_count'],
+    dimensions: ['biz_2026.dt_year_month'],
+    order: [{ id: 'biz_2026.dt_year_month' }],
+    timezone: 'UTC',
+  }, [
+    {
+      biz_2026__dt_year_month: '2026-01',
+      biz_2026__purchases_count: '1',
+      biz_2026__cancellations_cancellations: null,
+      biz_2026__carts_count: null,
+    },
+    {
+      biz_2026__dt_year_month: '2026-02',
+      biz_2026__purchases_count: '1',
+      biz_2026__cancellations_cancellations: '2',
+      biz_2026__carts_count: '2',
+    },
+  ], compilers));
+
+  it('releases a default filter on a shared dimension the query filters by', async () => dbRunner.runQueryTest({
+    measures: ['biz_2026.purchases_count', 'biz_2026.cancellations_cancellations', 'biz_2026.carts_count'],
+    filters: [{ member: 'biz_2026.dt_year', operator: 'equals', values: ['2025'] }],
+    timezone: 'UTC',
+  }, [
+    { biz_2026__purchases_count: '2', biz_2026__cancellations_cancellations: '1', biz_2026__carts_count: '1' },
   ], compilers));
 
   it('shifts a cube measure on its own date', async () => dbRunner.runQueryTest({
@@ -530,6 +593,21 @@ views:
         prefix: true
         includes: [count]
         dimension_remap: {dt_year: returns.calendar.dt_year}
+
+  - name: shop_2026
+    dimensions:
+      - {name: dt_year, shared: true}
+    default_filters:
+      - {member: shop_2026.dt_year, operator: equals, values: ['2026']}
+    cubes:
+      - join_path: carts
+        prefix: true
+        includes: [count]
+        dimension_remap: {dt_year: carts.calendar.dt_year}
+      - join_path: checkouts
+        prefix: true
+        includes: [count]
+        dimension_remap: {dt_year: checkouts.calendar.dt_year}
 `;
 
   const compilers = prepareYamlCompiler(model(false));
@@ -562,6 +640,13 @@ views:
     timezone: 'UTC',
   }, [
     { carts_and_returns__carts_count: '3', carts_and_returns__returns_count: '2' },
+  ], compilers));
+
+  it('applies a default filter on each fact\'s own join', async () => dbRunner.runQueryTest({
+    measures: ['shop_2026.carts_count', 'shop_2026.checkouts_count'],
+    timezone: 'UTC',
+  }, [
+    { shop_2026__carts_count: '3', shop_2026__checkouts_count: '3' },
   ], compilers));
 
   it('reads each fact from its own rollup', async () => {

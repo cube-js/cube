@@ -722,9 +722,23 @@ export class CompilerApi {
         return { memberAccesses: accesses, subQueryAccesses: sqlGenerator.collectSubQueryMemberAccesses(accesses) };
       }
     );
-    if (cubeEvaluator.hasSharedDimensions()) {
-      const queryMemberNames = new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId));
-      await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
+    // The planner adds a view's default filters and the row filters below, so their
+    // members aren't among the query's. `unless` is ignored: it can only make this check stricter.
+    const sharedDimensionMembers = cubeEvaluator.hasSharedDimensions() ?
+      new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId)) :
+      null;
+    if (sharedDimensionMembers) {
+      for (const memberName of [...sharedDimensionMembers]) {
+        const view = cubeEvaluator.cubeFromPath(memberName.split('.')[0]);
+
+        for (const filter of (view?.isView && view.defaultFilters) || []) {
+          if (filter.memberReference) {
+            sharedDimensionMembers.add(filter.memberReference);
+          }
+        }
+      }
+
+      await this.rejectSharedDimensionsUnderPolicies(sharedDimensionMembers, cubeEvaluator, context, compilers);
     }
 
     const denyAccess = (cubeName: string) => {
@@ -796,6 +810,15 @@ export class CompilerApi {
     const rlsFilter = rlsConstraints.length > 0
       ? this.removeEmptyFilters({ and: rlsConstraints })
       : null;
+
+    if (sharedDimensionMembers) {
+      const { size } = sharedDimensionMembers;
+      this.collectFilterMembers(rlsFilter, sharedDimensionMembers);
+      if (sharedDimensionMembers.size > size) {
+        await this.rejectSharedDimensionsUnderPolicies(sharedDimensionMembers, cubeEvaluator, context, compilers);
+      }
+    }
+
     if (rlsFilter) {
       query.filters = query.filters || [];
       query.filters.push(rlsFilter);
@@ -1199,6 +1222,13 @@ export class CompilerApi {
    * Moves a filter on members of `cubeName` onto the cube instance at
    * `instancePath`. Policy filters only name members of their own cube.
    */
+  protected collectFilterMembers(filter: any, members: Set<string>) {
+    if (filter?.member) {
+      members.add(filter.member);
+    }
+    [...(filter?.and || []), ...(filter?.or || [])].forEach(f => this.collectFilterMembers(f, members));
+  }
+
   protected rebaseFilterMembers(filter: any, cubeName: string, instancePath: string): any {
     if (!filter || typeof filter !== 'object') {
       return filter;

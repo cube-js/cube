@@ -476,6 +476,59 @@ views:
     await compiler.compile();
   });
 
+  it.each([
+    ['by its name', 'year', ['year']],
+    ['by its path', 'biz.year', ['biz.year']],
+    ['through a view dimension built on it', 'year_label', ['year']],
+  ])('accepts a default filter on a shared dimension %s', async (_name, member, unless) => {
+    const { compiler, cubeEvaluator } = prepareYamlCompiler(`${cubes + view(cancelCalendar).replace(`      - name: year
+        shared: true
+`, `      - name: year
+        shared: true
+      - name: year_label
+        sql: "'FY' || {CUBE.year}"
+        type: string
+`)}    default_filters:
+      - member: ${member}
+        operator: equals
+        values: ['2026']
+        unless: [${unless.join(', ')}]
+`);
+    await compiler.compile();
+
+    const [filter] = cubeEvaluator.cubeFromPath('biz').defaultFilters as any[];
+    expect(filter.memberReference).toBe(`biz.${member.replace('biz.', '')}`);
+    expect(filter.unlessReferences).toEqual(['biz.year']);
+  });
+
+  it('rejects a default filter on a member the view does not have', async () => {
+    const { compiler } = prepareYamlCompiler(`${cubes + view(cancelCalendar)}    default_filters:
+      - member: decade
+        operator: equals
+        values: ['2020']
+`);
+    await expect(compiler.compile()).rejects.toThrow(
+      /Member 'decade' used as member in default value filter is not included in view 'biz'/
+    );
+  });
+
+  it('plans a default filter on a shared dimension on the date of each measure', async () => {
+    const compilers = prepareYamlCompiler(`${cubes + view(cancelCalendar)}    default_filters:
+      - member: year
+        operator: equals
+        values: ['2026']
+`);
+    await compilers.compiler.compile();
+
+    const [sql, params] = compilers.createQuery(PostgresQuery, {
+      measures: ['biz.purchases_count', 'biz.cancellations_count'],
+      timezone: 'UTC',
+    }).buildSqlAndParams();
+    expect(sql).toMatch(/purchase_cal"\.dt_year = \$\d/);
+    expect(sql).toMatch(/cancel_cal"\.dt_year = \$\d/);
+    expect(params).toEqual(['2026', '2026']);
+  });
+
   it('rejects a shared dimension remapped to a geo dimension', async () => {
     const { compiler } = prepareYamlCompiler(`
 cubes:

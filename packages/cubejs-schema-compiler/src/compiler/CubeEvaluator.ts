@@ -501,6 +501,11 @@ export class CubeEvaluator extends CubeSymbols {
         ? included.find((m) => m.path === lookupPath) ?? included.find((m) => m.memberPath === lookupPath)
         : included.find((m) => m.name === lookupName);
 
+      // A view's own dimension, such as a shared one, is filtered like a query filter on it
+      if (!match && !lookupPath && cube.dimensions?.[lookupName]) {
+        return `${cube.name}.${lookupName}`;
+      }
+
       if (!match) {
         errorReporter.error(
           `Member '${reference}' used as ${memberType} in default value filter is not included in view '${cube.name}'`
