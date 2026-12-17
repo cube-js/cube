@@ -116,7 +116,15 @@ The target dashboard applies each value it arrives with, in this order:
   />
 </Frame>
 
-A value that none of these take is dropped from the URL, and the dashboard shows the message "Unable to filter by" followed by the field's title, once for each such field. So does a value that the placed filters on its field can't apply. When the field has several filters, the value goes to the enabled ones with its condition, as described in [Several filters on one field][ref-several-filters], and the message shows when none of those can apply it: their **Allowed values** keep none of the value, or they can't take the value's condition, such as a [Top N][ref-top-n] value on a filter over a [calculated dimension][ref-calculated-dimensions]. The message shows even when a filter on the field with another condition could take the value. A filter whose [visibility][ref-visibility] is **Disabled** takes no value, so a field whose filters are all Disabled shows the message too. The message names a calculated dimension by its title. To make a dashboard a good target, place a filter, or allow a dynamic filter, on every dimension of the charts that drill through to it: a chart whose target lacks one offers no **Open in** item at all, as described in [When the target can't take the drill-through](#when-the-target-cant-take-the-drill-through).
+When the field has several filters, step 1 applies the value to the filters that [Several filters on one field][ref-several-filters] describes.
+
+The dashboard drops a value from the URL and shows the message "Unable to filter by", followed by the field's title (a calculated dimension's too), once for each field where:
+
+- none of the steps above takes the value;
+- every filter on the field has its [visibility][ref-visibility] set to **Disabled**, so none takes a value;
+- no enabled filter on the field can apply the value: their **Allowed values** keep none of it, or they can't take its condition, such as a [Top N][ref-top-n] value on a filter over a [calculated dimension][ref-calculated-dimensions].
+
+To make a dashboard a good target, place a filter, or allow a dynamic filter, on every dimension of the charts that drill through to it. A chart whose target lacks one offers no **Open in** item at all, as described in [When the target can't take the drill-through](#when-the-target-cant-take-the-drill-through).
 
 The same applies to every link that opens a published dashboard with filter parameters, such as a `dashboard:` [link on a dimension][ref-dimension-links] or a link you write by hand. The target decides once, when it opens. [Downloads][ref-downloads], the print version, [dashboard deliveries][ref-dashboard-deliveries] and [alerts][ref-alerts] render the URL as it is, without these steps: a value that no control on the dashboard takes is left out, without a message. A download of a target you opened through a drill-through keeps the filters the drill-through added.
 
