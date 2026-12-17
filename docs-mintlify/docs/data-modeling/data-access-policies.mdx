@@ -296,14 +296,14 @@ only when both allow it. A view includes a cube's members whatever their
 `public` setting, as a SQL view returns the columns it selects whatever the
 column permissions of its tables are.
 
-The view's `member_level` covers only the members read through the view. A cube
-member that the same query reads directly, as a dimension, measure, segment or
-filter, is checked against the `member_level` of its cube.
+A cube member that the same query reads directly, as a dimension, measure,
+segment or filter, is checked against the `member_level` of its cube.
 
-Join keys, the members that a join's `sql` references, such as
-`{customers.id}`, are checked against the `member_level` of their cube too,
-unless a view in the query makes the join and the query reads no member of that
-cube directly. A view makes a join when any of these is true:
+Join keys are the members that a join's `sql` references, such as
+`{customers.id}`. They are checked against the `member_level` of their cube,
+except in a join that a view in the query makes. That exception doesn't apply to
+a cube that the query also reads directly. A view makes a join when any of these
+is true:
 
 - the join is on the `join_path` that leads to a view member in the query;
 - the SQL of a view member in the query references a member of a cube that the
@@ -313,10 +313,11 @@ cube directly. A view makes a join when any of these is true:
 
 For example, a view includes `orders.number` and, through
 `join_path: orders.customers.regions`, `regions.city`. A query of both view
-members joins through `customers` with no grant on its join keys. A query that
-reads `orders.number` and `regions.city` directly, or one that also reads a
-member of a cube that `customers` joins outside the view, needs `customers` to
-grant its join keys. Otherwise, the query returns no rows.
+members joins through `customers` with no grant on its join keys. Two queries
+need `customers` to grant its join keys, or they return no rows: one that reads
+`orders.number` and `regions.city` only directly, with no view member, and one
+of the two view members that also reads a member of a cube outside the view
+that `customers` joins.
 
 Join keys aren't checked in a join that defines an
 [`alias`](/reference/data-modeling/joins#alias) or in joins reached through
