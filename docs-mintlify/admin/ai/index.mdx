@@ -157,15 +157,18 @@ The runtime decides how the agent works through a question:
 
 - `plain`, the default, is optimized for speed and cost.
 - `reasoning` spends more time thinking before it answers.
-- `chassis` answers data questions with a smaller set of semantic model tools,
-  folds its tool calls and places query results inline in the answer.
+- `chassis` places query results inline in its answer, and shows the steps it
+  took as collapsed tool calls instead of its reasoning.
 
 ```yaml agents/config.yml
 runtime: chassis
 ```
 
-The agent uses this runtime in Analytics Chat, and in chats through the
-[Chat API](/reference/embed-apis/chat-api), MCP and Slack.
+The `runtime` you set applies in
+[Analytics Chat](/docs/explore-analyze/analytics-chat), and in chats through
+the [Chat API](/reference/embed-apis/chat-api), the
+[MCP server](/docs/integrations/mcp-server) and
+[Slack](/docs/integrations/slack).
 
 ## Memory
 
