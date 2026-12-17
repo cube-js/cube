@@ -266,6 +266,11 @@ connection][ref-pre-aggregations-credentials], such as
 `CUBEJS_PRE_AGGREGATIONS_DB_*`, and builds pre-aggregations over the same
 connection as queries.
 
+To build only some pre-aggregations this way, set
+[`read_only: true`][ref-read-only] on each of them instead. This needs no
+`driver_factory`, so your other data sources and the variables of a separate
+pre-aggregation connection keep working.
+
 A pre-aggregation with [`external: false`][ref-external], which is the default
 for `original_sql`, is stored in BigQuery, so building it still needs
 **BigQuery Data Editor**, even in read-only mode.
@@ -349,6 +354,7 @@ connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
 [ref-caching-large-preaggs]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-cloud-conf-vpc]: /admin/deployment/dedicated
+[ref-read-only]: /reference/data-modeling/pre-aggregations#read_only
 [ref-external]: /reference/data-modeling/pre-aggregations#external
 [ref-driver-factory]: /reference/configuration/config#driver_factory
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
