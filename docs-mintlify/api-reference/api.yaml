@@ -4587,8 +4587,8 @@ paths:
           Deletes the report permanently, which stays the default. Pass `trash=true` to move an
           exploration (a report outside a workbook) to the Trash instead, where it can be restored;
           a workbook tab is refused with `400`. Embedded sessions ignore `trash` and always delete
-          permanently. Requires full access to an exploration, or edit access plus the report-manage
-          permission for a workbook tab.
+          permanently. Requires **manage** access to an exploration, or **edit** access to its
+          workbook for a workbook tab.
     get:
       operationId: getReport
       parameters:
@@ -6794,11 +6794,11 @@ paths:
 
 
           Access is checked per item with the same rules as the per-type delete endpoints:
-          **manage** access for a workbook or an exploration; **edit** access plus the report-manage
-          permission for a workbook tab; and for a folder, **manage** access plus the right to
-          delete each item directly inside it. A folder that holds an item the caller can't delete,
-          such as a workbook their role can't edit, lands in `failed` with `403` naming those items,
-          and stays with its contents in place.
+          **manage** access for a workbook or an exploration; **edit** access to its workbook for a
+          workbook tab; and for a folder, **manage** access plus the right to delete each item
+          directly inside it. A folder that holds an item the caller can't delete, such as a
+          workbook their role can't edit, lands in `failed` with `403` naming those items, and stays
+          with its contents in place.
   /api/v1/deployments/{deploymentId}/workspace/bulk-move:
     post:
       operationId: bulkMoveWorkspaceObjects
