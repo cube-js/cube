@@ -71,7 +71,7 @@ By default, an Analysis widget uses the agent configured at the dashboard level.
 
 ## What viewers see
 
-Each run of the widget creates an AI thread, and the widget stores that thread's ID in the `threadId` of its configuration. Viewers loading the published dashboard see that stored analysis without it running again. To point a published widget at another thread from the command line, use [`workbooks ai-thread`][ref-cli-ai-thread].
+Each run of the widget creates an AI thread. When a run is saved, the widget keeps that thread's ID in `threadId` in its configuration. Viewers loading the published dashboard see the analysis of that thread without it running again. To point a published widget at another thread from the command line, use [`workbooks ai-thread`][ref-cli-ai-thread].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-published-light.png" alt="Analysis widget on a published dashboard showing its stored analysis, with the freshness leaf shown on hover" />

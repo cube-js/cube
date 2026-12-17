@@ -233,9 +233,9 @@ cube workbooks list DEPLOYMENT_ID --folder FOLDER_ID
 
 ### `workbooks get`
 
-Shows a workbook as JSON, with its dashboard draft and its published dashboard. The
-published dashboard's `id` and `publicId` identify it in
-[`notifications`](#dashboard-schedules) commands.
+Shows a workbook as JSON: the dashboard draft in `dashboardDraft` and the published
+dashboard in `dashboardPublished`. The `id` and `publicId` of `publishedDashboard`
+identify the published dashboard in [`notifications`](#dashboard-schedules) commands.
 
 ```bash
 cube workbooks get DEPLOYMENT_ID WORKBOOK_ID
@@ -350,7 +350,7 @@ cube workbooks ai-thread DEPLOYMENT_ID WORKBOOK_ID --widget-id WIDGET_ID --threa
 
 | Option | Description |
 | --- | --- |
-| `--widget-id WIDGET_ID` | Required. The `id` of an Analysis widget in the published dashboard. In the output of [`workbooks get`](#workbooks-get), it is a widget with `"type": "AI"` under `dashboardPublished`. Cube answers `400` if the widget isn't an Analysis widget. |
+| `--widget-id WIDGET_ID` | Required. The `id` of an Analysis widget in the published dashboard. In the output of [`workbooks get`](#workbooks-get), Analysis widgets are the widgets with `"type": "AI"` under `dashboardPublished`. Cube answers `400` if the widget isn't an Analysis widget. |
 | `--thread-id THREAD_ID` | Required. The ID of the AI thread, a UUID. Cube answers `400` otherwise. In the output of [`workbooks get`](#workbooks-get), each Analysis widget has one in `config.threadId`: under `dashboardDraft` for the draft, and under `dashboardPublished` for the published dashboard. |
 
 ## Reports
