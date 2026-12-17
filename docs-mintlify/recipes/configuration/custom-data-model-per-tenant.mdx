@@ -256,6 +256,18 @@ And here's the generated SQL for `Bob`:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6ff74067-065a-45cd-a390-de7d08231d1f/-/format/auto/-/quality/smart/sql-table-bob-dark.png" alt="Generated SQL tab in Playground for Bob, reading from Bob.table_x" />
 </Frame>
 
+<Warning>
+
+Cube reads `COMPILE_CONTEXT` when it compiles the data model, so its value
+becomes part of the SQL as it is, not a query parameter, and Cube doesn't escape
+it for SQL. Check the value in
+[`extend_context`](/reference/configuration/config#extend_context) and in what
+[`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts)
+returns, unless your backend takes it from a source users can't change (see
+[`COMPILE_CONTEXT`][ref-compile-context]).
+
+</Warning>
+
 ### Add members for some tenants
 
 To give some tenants extra measures or dimensions in a shared cube, add them

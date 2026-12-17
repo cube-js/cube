@@ -328,6 +328,18 @@ value is inserted in quotes, and the YAML file fails to parse.
 A token with `"tenant_id": 42` then queries `tenant_42.orders`. Without
 `context_to_app_id`, reading `COMPILE_CONTEXT` fails with an error.
 
+<Warning>
+
+Cube reads `COMPILE_CONTEXT` when it compiles the data model, so its value
+becomes part of the SQL as it is, not a query parameter, and Cube doesn't escape
+it for SQL. Check the value in
+[`extend_context`](/reference/configuration/config#extend_context) and in what
+[`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts)
+returns, unless your backend takes it from a source users can't change (see
+[`COMPILE_CONTEXT`][ref-compile-ctx]).
+
+</Warning>
+
 To hide a cube or view from some tenants, compute its `public` parameter
 ([cubes][ref-cube-public], [views][ref-view-public]) from `COMPILE_CONTEXT` the
 same way. The same rule applies: read only claims that make up the app ID, or

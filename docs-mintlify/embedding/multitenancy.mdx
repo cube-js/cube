@@ -140,8 +140,15 @@ cube(`orders`, {
 
 </CodeGroup>
 
-In YAML, the `safe` filter inserts the value as it is. Without it, the value is
-inserted in quotes, and the YAML file fails to parse.
+In YAML, the `safe` filter inserts the value as it is. Without it, a string
+value is inserted in quotes, and the YAML file fails to parse.
+
+Cube reads `COMPILE_CONTEXT` when it compiles the data model, so this value
+becomes part of the SQL as it is, not a query parameter like a `FILTER_PARAMS`
+value. Check it in [`extend_context`][ref-config-extend-ctx] and in what
+[`scheduled_refresh_contexts`][ref-config-refresh-ctx] returns, unless your
+backend takes it from a source users can't change (see [Tenant
+isolation](#tenant-isolation)).
 
 To give tenants different data model files, return a repository for each tenant from
 [`repository_factory`][ref-config-repofactory]. Here, each tenant's files are in a
@@ -300,11 +307,19 @@ You are responsible for everything that goes into a data model:
   that `repository_factory` returns. Code can't be reliably sanitized, so never compile
   a data model that a tenant wrote.
 - Validate the data a data model is built from: input for definitions generated
-  [dynamically][ref-dynamic-data-models], and any security context value that tenants
-  or end users can influence, before it goes into SQL (directly or through
-  `COMPILE_CONTEXT`), a database name or a file path, such as the one passed to
-  `repository_factory`. Values that your own backend puts in a signed token, such as a
-  tenant ID from your user database, can be used as the examples on this page show.
+  [dynamically][ref-dynamic-data-models], and every security context value that goes
+  into SQL (directly or through `COMPILE_CONTEXT`), a database name or a file path,
+  such as the one passed to `repository_factory`. The only exception is a value that
+  your backend takes from a source users can't change, such as the tenant ID in your
+  user database.
+- Check each of these security context values in
+  [`extend_context`][ref-config-extend-ctx], which Cube calls on every API request
+  after it authenticates the request, and throw an error when the value isn't one of
+  your tenants or doesn't match a strict pattern, such as `^[a-zA-Z0-9_]+$`. The
+  refresh worker doesn't call `extend_context`, so leave out of what
+  [`scheduled_refresh_contexts`][ref-config-refresh-ctx] returns every context whose
+  value fails the same check. In YAML, leaving out `safe` doesn't make a value safe for SQL: without it, a string is only
+  wrapped in JSON quotes.
 
 If you need complete isolation between tenants, use a separate Cube deployment for
 each tenant.
@@ -325,6 +340,7 @@ and data source.
 [ref-row-level-security]: /docs/data-modeling/access-control/row-level-security
 [ref-compile-context]: /reference/data-modeling/context-variables#compile_context
 [ref-config-ctx-to-appid]: /reference/configuration/config#context_to_app_id
+[ref-config-extend-ctx]: /reference/configuration/config#extend_context
 [ref-config-ctx-to-orch-id]: /reference/configuration/config#context_to_orchestrator_id
 [ref-config-query-rewrite]: /reference/configuration/config#query_rewrite
 [ref-config-schema-version]: /reference/configuration/config#schema_version
