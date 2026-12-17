@@ -207,10 +207,10 @@ several items][ref-folders-several].
   </Tab>
 </Tabs>
 
-A tab in a workbook, which the API calls a report, can't go to the Trash on
-its own. [Delete report][ref-api-delete-report] answers `400` when you pass
-`trash=true` for a tab, and [Delete workspace items in bulk][ref-bulk-delete]
-deletes a tab permanently, even with `"trash": true`.
+A tab in a workbook can't go to the Trash on its own. In the API, tabs and
+explorations are both reports: [Delete report][ref-api-delete-report] answers
+`400` when you pass `trash=true` for a tab, and [Delete workspace items in
+bulk][ref-bulk-delete] deletes a tab permanently, even with `"trash": true`.
 
 To delete a workbook or an exploration permanently, including one that's
 already in the Trash:
