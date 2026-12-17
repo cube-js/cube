@@ -985,9 +985,9 @@ to the same cube member, and the query groups by exactly the join key.
   user's rows on a cube that a remap reaches through a join or join alias,
   such as `dates` through `opened_on`. A row filter on the entry's own cube
   works.
-- A query with a shared view dimension and no measure fails unless all its
-  other dimensions come from `cubes` entries with the same `dimension_remap`
-  value for the shared view dimension. For example, one dimension from an entry
+- A query with a shared view dimension and no measure fails unless it has
+  other dimensions, and all of them come from `cubes` entries with the same
+  `dimension_remap` value for the shared view dimension. For example, one dimension from an entry
   that remaps it to `orders.dates.date` and another from an entry that remaps
   it to `returns.dates.date` make the query fail, because the two remaps reach
   one dimension along two joins.
