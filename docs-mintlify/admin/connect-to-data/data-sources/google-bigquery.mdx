@@ -226,17 +226,37 @@ strategies][ref-caching-using-preaggs-build-strats].
 Use read-only mode when the service account can't have **BigQuery Data
 Editor**. Cube then creates no dataset or tables in BigQuery: it builds
 pre-aggregations with the export bucket if you configure one, and with the
-simple strategy otherwise. Turn it on in [`driverFactory`][ref-driver-factory]
-in your `cube.js` file:
+simple strategy otherwise. Turn it on in
+[`driver_factory`][ref-driver-factory] in your configuration file. Cube still
+reads the other settings from the environment variables:
 
-```javascript
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('driver_factory')
+def driver_factory(ctx: dict) -> dict:
+  return {
+    'type': 'bigquery',
+    'readOnly': True
+  }
+```
+
+```javascript title="JavaScript"
 module.exports = {
   driverFactory: () => ({
-    type: 'bigquery',
+    type: "bigquery",
     readOnly: true
   })
 }
 ```
+
+</CodeGroup>
+
+`driver_factory` serves every data source. With [multiple data
+sources][ref-multiple-data-sources], return `readOnly` only for the BigQuery
+ones, based on the `dataSource` in the context, and `{ type }` for the others.
 
 The simple strategy loads each pre-aggregation's whole result into the Cube
 instance's memory, so configure an [export bucket](#export-bucket) for large
