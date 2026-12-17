@@ -979,14 +979,17 @@ to the same cube member, and the query groups by exactly the join key.
   fails when its measures come from `cubes` entries with different
   `dimension_remap` values for it, such as `orders.dates.date` and
   `returns.dates.date`.
+- In the two items below, a query also uses a shared view dimension when the
+  view has a default filter on it, or when a policy of the view filters the
+  user's rows by it.
 - A query that uses a shared view dimension fails when a remap reaches a
   cube with [access policies][ref-access-policies] and none of them applies to
   the user, or one of them masks members for the user.
 - A query that uses a shared view dimension fails when a policy filters the
   user's rows on a cube that a remap reaches through a join or join alias,
   such as `dates` through `opened_on`. A row filter on the entry's own cube
-  works, and so does a row filter of the view's own policy on a shared view
-  dimension: it applies to each entry through its remap.
+  works. A row filter of the view's own policy on a shared view dimension also
+  works, and it applies to each entry through its remap.
 - A query with a shared view dimension and no measure fails unless it groups,
   filters or orders by a dimension included from a `cubes` entry. A view
   dimension or segment built on such dimensions counts too. A segment included
