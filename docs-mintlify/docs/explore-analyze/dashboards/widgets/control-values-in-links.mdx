@@ -145,10 +145,10 @@ A filter that fills a range sets one parameter for each end:
 parameter always uses its default, so a `p_` for it changes nothing.
 
 An empty value, such as `p_min_orders=`, opens the filter on the parameter's
-default instead of its published value. Such a filter has no **Clear**:
-resetting it, or deleting the text in its field, puts it on the parameter's
-default. When the filter has a published value, either one writes this empty
-value.
+default instead of the filter's published value. A filter that fills a SQL
+parameter has no **Clear**. Resetting it puts it on the parameter's default, and
+so does deleting the value in a text or number field. When the filter has a
+published value, either one writes this empty value to the link.
 
 ## Time granularity switchers
 
