@@ -987,10 +987,10 @@ to the same cube member, and the query groups by exactly the join key.
   works.
 - A query with a shared view dimension and no measure fails unless it has
   other dimensions, and all of them come from `cubes` entries with the same
-  `dimension_remap` value for the shared view dimension. For example, one dimension from an entry
-  that remaps it to `orders.dates.date` and another from an entry that remaps
-  it to `returns.dates.date` make the query fail, because the two remaps reach
-  one dimension along two joins.
+  `dimension_remap` value for the shared view dimension. For example, a query
+  with one dimension from an entry that remaps it to `orders.dates.date` and
+  another from an entry that remaps it to `returns.dates.date` fails, even
+  though both remaps reach `dates.date`.
 - In the SQL API, the join type of merged views doesn't limit the keys to
   those of one view. `INNER`, `LEFT` and `RIGHT` joins return the rows of a
   `FULL JOIN`, except the rows whose join key is `NULL`, which they drop from
