@@ -847,7 +847,7 @@ This also holds for cubes that don't join to each other at all; see
 
 The `dimensions` parameter defines dimensions on the view itself, under the same
 rule as [`measures`](#measures): the `sql` may only combine members the view
-already includes.
+includes and its own [shared view dimensions](#shared).
 
 <CodeGroup>
 
@@ -919,7 +919,9 @@ included members have a remap for it.
 
 Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default
 SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
-`false`, a query that uses a shared view dimension fails.
+`false`, a query that uses a shared view dimension fails. Default filters
+aren't applied with it set to `false`, so a query that uses a shared view
+dimension only through a default filter runs unfiltered.
 
 ### `segments`
 
