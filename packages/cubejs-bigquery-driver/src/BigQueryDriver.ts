@@ -11,6 +11,7 @@ import {
   pausePromise,
   Required,
 } from '@cubejs-backend/shared';
+import crypto from 'crypto';
 import { pipeline } from 'stream';
 import R from 'ramda';
 import {
@@ -24,6 +25,7 @@ import { Bucket, Storage } from '@google-cloud/storage';
 import {
   BaseDriver,
   DatabaseStructure,
+  DownloadTableCSVData,
   DriverCapabilities,
   DriverInterface,
   QueryColumnsResult,
@@ -33,6 +35,8 @@ import {
   StreamOptions,
   StreamTableData,
   TableCSVData,
+  TableStructure,
+  UnloadOptions,
 } from '@cubejs-backend/base-driver';
 import type { Query } from '@google-cloud/bigquery/build/src/bigquery';
 
@@ -315,7 +319,11 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
   public async tableColumnTypes(table: string) {
     const [schema, name] = table.split('.');
     const [bigQueryTable] = await this.bigquery.dataset(schema).table(name).getMetadata();
-    return bigQueryTable.schema.fields.map((c: any) => {
+    return this.toColumnTypes(bigQueryTable.schema.fields);
+  }
+
+  protected toColumnTypes(fields: { name: string, type: string }[]): TableStructure {
+    return fields.map((c) => {
       // BigQuery NUMERIC is always (38, 9), BIGNUMERIC is (76, 38)
       // https://cloud.google.com/bigquery/docs/reference/standard-sql/data-types#decimal_types
       if (c.type === 'NUMERIC' || c.type === 'DECIMAL') {
@@ -326,6 +334,26 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
       }
       return { name: c.name, type: this.toGenericType(c.type) };
     });
+  }
+
+  /**
+   * Column types of a query's result, from a dry run: BigQuery reads no data and bills nothing for it.
+   */
+  protected async dryRunColumnTypes(sql: string, params: unknown[]): Promise<TableStructure> {
+    const [job] = await this.bigquery.createQueryJob({
+      query: sql,
+      params,
+      parameterMode: 'positional',
+      useLegacySql: false,
+      dryRun: true,
+    });
+
+    const fields = job.metadata?.statistics?.query?.schema?.fields;
+    if (!fields) {
+      throw new Error('BigQuery dry run returned no result schema');
+    }
+
+    return this.toColumnTypes(fields);
   }
 
   public async createSchemaIfNotExists(schemaName: string): Promise<void> {
@@ -379,19 +407,56 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
     // Please use that if you need. Here is a different flow
     // because bigquery requires storage/bucket object for other things,
     // and there is no need to initiate another one (created in extractUnloadedFilesFromS3()).
-    const [files] = await this.bucket.getFiles({ prefix: `${table}-` });
-    const urls = await Promise.all(files.map(async file => {
+    return {
+      exportBucketCsvEscapeSymbol: this.options.exportBucketCsvEscapeSymbol,
+      csvFile: await this.signedUrls(`${table}-`),
+    };
+  }
+
+  /**
+   * Exports a query's result to the export bucket with `EXPORT DATA`, which writes no table:
+   * read-only mode uses it, so building through the bucket needs no write access to BigQuery.
+   */
+  public async unloadFromQuery(sql: string, params: unknown[], options: UnloadOptions): Promise<DownloadTableCSVData> {
+    if (!this.bucket) {
+      throw new Error('Unload is not configured');
+    }
+
+    const types = await this.dryRunColumnTypes(sql, params);
+
+    // A folder of its own per export: a retried build reuses its prefix, and listing it
+    // must not pick up the files an earlier attempt left there
+    const folder = `${options.prefix ?? 'unload'}/${crypto.randomUUID()}`;
+    const uri = `gs://${this.bucket.name}/${folder}/data-*.csv.gz`;
+
+    await this.runQueryJob({
+      query: `EXPORT DATA OPTIONS (
+        uri = '${uri}',
+        format = 'CSV',
+        compression = 'GZIP',
+        header = true
+      ) AS ${sql}`,
+      params,
+      parameterMode: 'positional',
+      useLegacySql: false,
+    }, { requestId: options.requestId }, false);
+
+    return {
+      exportBucketCsvEscapeSymbol: this.options.exportBucketCsvEscapeSymbol,
+      csvFile: await this.signedUrls(`${folder}/`),
+      types,
+    };
+  }
+
+  protected async signedUrls(prefix: string): Promise<string[]> {
+    const [files] = await this.bucket!.getFiles({ prefix });
+    return Promise.all(files.map(async file => {
       const [url] = await file.getSignedUrl({
         action: 'read',
         expires: new Date(new Date().getTime() + 60 * 60 * 1000),
       });
       return url;
     }));
-
-    return {
-      exportBucketCsvEscapeSymbol: this.options.exportBucketCsvEscapeSymbol,
-      csvFile: urls,
-    };
   }
 
   public async loadPreAggregationIntoTable(
