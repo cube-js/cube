@@ -208,8 +208,9 @@ cube(`order_facts`, {
 
 </CodeGroup>
 
-For a query with a date range on `order_facts.date`, Cube puts the range into the
-cube's SQL and applies it to the outer query too:
+For a query with a date range on `order_facts.date`, Cube adds the range to the
+cube's SQL and to the outer query as query parameters. Here they are shown with
+their values:
 
 ```json
 {
@@ -1083,14 +1084,15 @@ cube(`orders`, {
 <Warning>
 
 Cube reads `COMPILE_CONTEXT` when it compiles the data model, not when it
-generates the SQL of a query. `FILTER_PARAMS` and the security context values
-in access policies go to the database as query parameters. A `COMPILE_CONTEXT`
+generates the SQL of a query. `FILTER_PARAMS` and the security context values in
+access policies go to the database as query parameters. A `COMPILE_CONTEXT`
 value instead becomes part of the SQL as it is, and Cube doesn't escape it for
 SQL. In YAML, the `safe` filter skips all escaping, and without it a string is
 only wrapped in JSON quotes, which doesn't stop SQL injection. So check every
-value that reaches the SQL unless your own backend sets it, such as a tenant ID
-in a token you sign. Check, for example, a claim your app copies from a field
-users can edit, or a value that `extend_context` reads from a request header. Check such a value in
+value that reaches the SQL, unless your backend takes it from a source users
+can't change, such as the tenant ID in your user database. Check, for example, a
+claim your app copies from a field users can edit, or a value that
+`extend_context` reads from a request header. Check such a value in
 [`extend_context`](/reference/configuration/config#extend_context), which Cube
 calls on every API request after it authenticates the request. Throw an error
 when the value isn't one of your tenants or doesn't match a strict pattern, such

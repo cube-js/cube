@@ -310,11 +310,12 @@ You are responsible for everything that goes into a data model:
   `COMPILE_CONTEXT`), a database name or a file path, such as the one passed to
   `repository_factory`. Values that your own backend puts in a signed token, such as a
   tenant ID from your user database, can be used as the examples on this page show.
-  Check such a value in [`extend_context`][ref-config-extend-ctx], which Cube calls
-  on every API request after it authenticates the request. Throw an error when the
-  value isn't one of your tenants or doesn't match a strict pattern, such as
-  `^[a-zA-Z0-9_]+$`. Neither YAML form escapes the value for SQL: the `safe` filter
-  inserts it as it is, and without `safe` a string is only wrapped in JSON quotes.
+- Check each value that tenants or end users can influence in
+  [`extend_context`][ref-config-extend-ctx], which Cube calls on every API request
+  after it authenticates the request. Throw an error when the value isn't one of your
+  tenants or doesn't match a strict pattern, such as `^[a-zA-Z0-9_]+$`. In YAML,
+  leaving out `safe` doesn't make a value safe for SQL: without it, a string is only
+  wrapped in JSON quotes.
 
 If you need complete isolation between tenants, use a separate Cube deployment for
 each tenant.
