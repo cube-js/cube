@@ -970,6 +970,10 @@ to the same cube member, and the query groups by exactly the join key.
 
 ## Limitations
 
+In these limitations, a query also uses a shared view dimension when the view
+has a default filter on it that the query doesn't release with `unless`, or
+when a policy of the view filters the user's rows by it.
+
 - A `multi_stage` view measure fails in any query that uses a shared view
   dimension. If the measure doesn't need `multi_stage`, remove it. If it needs
   `multi_stage` for `time_shift`, `group_by`, `reduce_by` or `rank` and reads
@@ -979,9 +983,6 @@ to the same cube member, and the query groups by exactly the join key.
   fails when its measures come from `cubes` entries with different
   `dimension_remap` values for it, such as `orders.dates.date` and
   `returns.dates.date`.
-- In the two items below, a query also uses a shared view dimension when the
-  view has a default filter on it, or when a policy of the view filters the
-  user's rows by it.
 - A query that uses a shared view dimension fails when a remap reaches a
   cube with [access policies][ref-access-policies] and none of them applies to
   the user, or one of them masks members for the user.

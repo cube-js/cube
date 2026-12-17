@@ -722,23 +722,11 @@ export class CompilerApi {
         return { memberAccesses: accesses, subQueryAccesses: sqlGenerator.collectSubQueryMemberAccesses(accesses) };
       }
     );
-    // The planner adds a view's default filters and the row filters below, so their
-    // members aren't among the query's. `unless` is ignored: it can only make this check stricter.
-    const sharedDimensionMembers = cubeEvaluator.hasSharedDimensions() ?
+    const queryMemberNames = cubeEvaluator.hasSharedDimensions() ?
       new Set(await this.getQueryMemberNames(evaluatedQuery, context?.requestId)) :
       null;
-    if (sharedDimensionMembers) {
-      for (const memberName of [...sharedDimensionMembers]) {
-        const view = cubeEvaluator.cubeFromPath(memberName.split('.')[0]);
-
-        for (const filter of (view?.isView && view.defaultFilters) || []) {
-          if (filter.memberReference) {
-            sharedDimensionMembers.add(filter.memberReference);
-          }
-        }
-      }
-
-      await this.rejectSharedDimensionsUnderPolicies(sharedDimensionMembers, cubeEvaluator, context, compilers);
+    if (queryMemberNames) {
+      await this.rejectSharedDimensionsUnderPolicies(queryMemberNames, cubeEvaluator, context, compilers);
     }
 
     const denyAccess = (cubeName: string) => {
@@ -811,11 +799,10 @@ export class CompilerApi {
       ? this.removeEmptyFilters({ and: rlsConstraints })
       : null;
 
-    if (sharedDimensionMembers) {
-      const { size } = sharedDimensionMembers;
-      this.collectFilterMembers(rlsFilter, sharedDimensionMembers);
-      if (sharedDimensionMembers.size > size) {
-        await this.rejectSharedDimensionsUnderPolicies(sharedDimensionMembers, cubeEvaluator, context, compilers);
+    if (queryMemberNames) {
+      const plannedMembers = this.withPlannerAddedFilterMembers(queryMemberNames, query, rlsFilter, cubeEvaluator);
+      if (plannedMembers.size > queryMemberNames.size) {
+        await this.rejectSharedDimensionsUnderPolicies(plannedMembers, cubeEvaluator, context, compilers);
       }
     }
 
@@ -1218,10 +1205,38 @@ export class CompilerApi {
     return { rlsConstraints, maskedMembersSet, memberMaskFiltersMap };
   }
 
-  /**
-   * Moves a filter on members of `cubeName` onto the cube instance at
-   * `instancePath`. Policy filters only name members of their own cube.
-   */
+  // The planner filters by members the query doesn't name: the row filters of policies,
+  // and the default filters of its views that no filter of the query releases with `unless`.
+  protected withPlannerAddedFilterMembers(
+    queryMemberNames: Set<string>,
+    query: NormalizedQuery,
+    rlsFilter: any,
+    cubeEvaluator: any,
+  ): Set<string> {
+    const filterMembers = new Set<string>();
+    [...(query.filters || []), rlsFilter].forEach(filter => this.collectFilterMembers(filter, filterMembers));
+
+    for (const timeDimension of query.timeDimensions || []) {
+      if (timeDimension.dateRange) {
+        filterMembers.add(timeDimension.dimension);
+      }
+    }
+
+    const members = new Set([...queryMemberNames, ...filterMembers]);
+
+    for (const memberName of queryMemberNames) {
+      const view = cubeEvaluator.cubeFromPath(memberName.split('.')[0]);
+
+      for (const filter of (view?.isView && view.defaultFilters) || []) {
+        const released = (filter.unlessReferences || []).some((member: string) => filterMembers.has(member));
+        if (filter.memberReference && !released) {
+          members.add(filter.memberReference);
+        }
+      }
+    }
+    return members;
+  }
+
   protected collectFilterMembers(filter: any, members: Set<string>) {
     if (filter?.member) {
       members.add(filter.member);
@@ -1229,6 +1244,10 @@ export class CompilerApi {
     [...(filter?.and || []), ...(filter?.or || [])].forEach(f => this.collectFilterMembers(f, members));
   }
 
+  /**
+   * Moves a filter on members of `cubeName` onto the cube instance at
+   * `instancePath`. Policy filters only name members of their own cube.
+   */
   protected rebaseFilterMembers(filter: any, cubeName: string, instancePath: string): any {
     if (!filter || typeof filter !== 'object') {
       return filter;

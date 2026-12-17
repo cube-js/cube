@@ -306,6 +306,30 @@ views:
     );
   });
 
+  test('checks no default filter on a shared dimension that the query releases with unless', async () => {
+    content = model.replace(`        alias: departures
+        prefix: true
+        includes: [count]
+`, `        alias: departures
+        prefix: true
+        includes: [count, id]
+`).replace(`        dimension_remap:
+          code: flights.destination_airport.code
+`, `        dimension_remap:
+          code: flights.destination_airport.code
+    default_filters:
+      - member: code
+        operator: equals
+        values: ["SFO"]
+        unless: [departures_id]
+`);
+    const { denied } = await applyRls({
+      measures: ['airport_traffic.arrivals_count'],
+      filters: [{ member: 'airport_traffic.departures_id', operator: 'set' }],
+    });
+    expect(denied).toBe(false);
+  });
+
   test('rejects a row filter of the view on a shared dimension remapped to a cube that restricts the user\'s rows', async () => {
     content = model.replace(`        dimension_remap:
           code: flights.destination_airport.code
