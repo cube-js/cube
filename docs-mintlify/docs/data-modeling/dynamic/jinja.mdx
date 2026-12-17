@@ -327,11 +327,11 @@ SQL. In YAML, the `safe` filter skips all escaping, and without it a string is
 only wrapped in JSON quotes, which doesn't stop SQL injection. So check every
 value that reaches the SQL unless your own backend sets it, such as a tenant ID
 in a token you sign. Check, for example, a claim your app copies from a field
-users can edit, or a value that `extend_context` reads from a request header. To
-check a value, throw an error in
-[`extend_context`](/reference/configuration/config#extend_context), which runs
-after Cube verifies the token, when `tenant_id` isn't one of your tenants or
-doesn't match a strict pattern such as `^[a-zA-Z0-9_]+$`.
+users can edit, or a value that `extend_context` reads from a request header. Check such a value in
+[`extend_context`](/reference/configuration/config#extend_context), which Cube
+calls on every API request after it authenticates the request. Throw an error
+when the value isn't one of your tenants or doesn't match a strict pattern, such
+as `^[a-zA-Z0-9_]+$`.
 
 </Warning>
 
