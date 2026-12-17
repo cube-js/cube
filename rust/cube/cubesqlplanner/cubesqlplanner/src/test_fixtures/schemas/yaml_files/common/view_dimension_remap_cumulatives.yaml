@@ -1,0 +1,77 @@
+# Cumulative measures of several date roles side by side. Orders are paid and
+# fulfilled on a shared calendar; returns have their own date. The view's `dt`
+# is each include's own date role.
+cubes:
+  - name: rc_calendar
+    sql_table: rc_calendar
+    calendar: true
+    dimensions:
+      - name: dt
+        type: time
+        sql: dt
+        primary_key: true
+
+  - name: rc_orders
+    sql_table: rc_orders
+    joins:
+      - name: rc_calendar
+        alias: paid_on
+        relationship: many_to_one
+        sql: "{CUBE}.paid_date = {paid_on}.dt"
+      - name: rc_calendar
+        alias: fulfilled_on
+        relationship: many_to_one
+        sql: "{CUBE}.fulfilled_date = {fulfilled_on}.dt"
+    dimensions:
+      - name: order_id
+        type: number
+        sql: order_id
+        primary_key: true
+    measures:
+      - name: cum_count
+        type: count
+        rolling_window:
+          trailing: unbounded
+
+  - name: rc_returns
+    sql_table: rc_returns
+    dimensions:
+      - name: return_id
+        type: number
+        sql: return_id
+        primary_key: true
+      - name: returned_date
+        type: time
+        sql: returned_date
+    measures:
+      - name: cum_count
+        type: count
+        rolling_window:
+          trailing: unbounded
+
+views:
+  - name: rc_flow
+    dimensions:
+      - name: dt
+        shared: true
+    cubes:
+      - join_path: rc_orders
+        alias: paid_leg
+        includes:
+          - name: cum_count
+            alias: paid_cum
+        dimension_remap:
+          dt: rc_orders.paid_on.dt
+      - join_path: rc_orders
+        alias: fulfilled_leg
+        includes:
+          - name: cum_count
+            alias: fulfilled_cum
+        dimension_remap:
+          dt: rc_orders.fulfilled_on.dt
+      - join_path: rc_returns
+        includes:
+          - name: cum_count
+            alias: returned_cum
+        dimension_remap:
+          dt: rc_returns.returned_date
