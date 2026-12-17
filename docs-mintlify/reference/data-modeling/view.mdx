@@ -912,7 +912,7 @@ it. A query that uses a shared view dimension reads it
 through the remap of each measure's `cubes` entry. A query without measures
 takes the remap from the members of `cubes` entries that it groups, filters or
 orders by, directly or through a dimension or segment that the view declares on
-them. All of those members must come from entries with the same
+them. A segment included from a `cubes` entry doesn't pick the remap. All of those members must come from entries with the same
 `dimension_remap` value for the shared view dimension. A view measure can't reference a shared view
 dimension, directly or through a view dimension or segment built on one: only
 included members have a remap for it.
