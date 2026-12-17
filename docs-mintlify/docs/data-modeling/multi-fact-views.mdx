@@ -974,8 +974,9 @@ to the same cube member, and the query groups by exactly the join key.
 
 ## Limitations
 
-A query also counts as using a shared view dimension when the dimension, or a
-view dimension built on it, has either of these filters:
+A query uses a shared view dimension when it groups, filters or orders by it,
+or by a view dimension or segment built on it. It also uses it when the
+dimension, or a view dimension built on it, has either of these filters:
 
 - a default filter of the view that the query doesn't
   [release](/reference/data-modeling/view#unless); or

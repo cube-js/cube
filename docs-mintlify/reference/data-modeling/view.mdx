@@ -845,9 +845,9 @@ This also holds for cubes that don't join to each other at all; see
 
 ### `dimensions`
 
-The `dimensions` parameter defines dimensions on the view itself, under the same
-rule as [`measures`](#measures): the `sql` may only combine members the view
-includes and its own [shared view dimensions](#shared).
+The `dimensions` parameter defines dimensions on the view itself. Their `sql`
+may only combine members the view includes and its own [shared view
+dimensions](#shared).
 
 <CodeGroup>
 
@@ -926,8 +926,8 @@ dimension only through a default filter runs unfiltered.
 ### `segments`
 
 The `segments` parameter defines [segments][ref-ref-segments] on the view
-itself, under the same rule as [`measures`](#measures): the `sql` may only
-reference members the view includes. Use it for a filter that data consumers
+itself. Their `sql` may only reference members the view includes and its own
+[shared view dimensions](#shared). Use it for a filter that data consumers
 apply by name, such as completed orders, when the cube doesn't define it.
 
 <CodeGroup>
