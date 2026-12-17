@@ -4274,8 +4274,9 @@ export class BaseQuery {
    * hint brings in a cube no member belongs to.
    */
   public collectReadCubeNames(): string[] {
+    // A member behind a join alias reads an instance of its cube, not the cube
     const leaves: any[] = R.flatten(this.allMembersConcat(false).map(m => m.getMembers()))
-      .filter((member: any) => member.cube?.());
+      .filter((member: any) => member.cube?.() && !member.aliasPath);
     const namesNoMember = (member: any) => !!member.expression && R.flatten(
       this.collectFrom([{ getMembers: () => [member] }], this.collectMemberNamesFor.bind(this), 'collectMemberNamesFor')
     ).length === 0;

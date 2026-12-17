@@ -952,13 +952,10 @@ export class CompilerApi {
     }
 
     // A cube read without naming any of its members still has its rows read.
-    // A cube that has an instance is skipped: the planner joins the instance,
-    // and a filter on the cube itself would join the cube next to it.
-    const cubesWithMembers = new Set(Array.from(instances.values()).map(({ cubeName }) => cubeName));
-
+    // An instance of the cube stands apart from it: the join of a query holds
+    // no join alias, so a cube named here is read on its own.
     for (const cubeName of cubeNames) {
-      if (!cubesWithMembers.has(cubeName)) {
-        cubesWithMembers.add(cubeName);
+      if (!instances.has(cubeName)) {
         instances.set(cubeName, { cubeName, members: [] });
       }
     }
