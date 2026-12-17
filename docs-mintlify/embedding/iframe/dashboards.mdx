@@ -135,7 +135,9 @@ adds takes the `f_`, `tg_` or `ms_` for its field.
 
 To open a control cleared, pass an empty value: `f_` with `{"value":[]}`, or an
 empty `tg_` such as `tg_orders_transactions.created_at=`. The control's default
-doesn't fill it back in.
+doesn't fill it back in. A [required
+filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters)
+opens on its default instead.
 
 A dashboard that is an [app](/docs/explore-analyze/apps#apps-in-embedded-analytics)
 has no controls. It ignores `tg_`, `ms_`, `dc_` and `tab_`, and applies each
