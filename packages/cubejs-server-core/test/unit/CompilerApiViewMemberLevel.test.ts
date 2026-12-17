@@ -2,6 +2,35 @@ import { SchemaFileRepository } from '@cubejs-backend/shared';
 import { CompilerApi } from '../../src/core/CompilerApi';
 import { DbTypeInternalFn } from '../../src/core/types';
 
+/**
+ * Registers the hooks that build a `CompilerApi` over `model` for each test of
+ * the calling `describe`, and returns a function that applies RLS to a query.
+ */
+const setupRls = (model: string, securityContext: Record<string, unknown> = {}) => {
+  let compilerApi: CompilerApi;
+
+  const repository: SchemaFileRepository = {
+    localPath: () => '/mock/path',
+    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: model }]),
+  };
+  const dbType: DbTypeInternalFn = async () => 'postgres';
+  const context: any = { securityContext, requestId: 'test' };
+
+  beforeEach(() => {
+    compilerApi = new CompilerApi(repository, dbType, {
+      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
+      contextToGroups: async () => [],
+    });
+  });
+
+  afterEach(() => compilerApi.dispose());
+
+  return async (query: any) => {
+    const normalized = { timezone: 'UTC', filters: [], ...query };
+    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
+  };
+};
+
 const model = `
 cubes:
   - name: employees
@@ -75,28 +104,7 @@ views:
 `;
 
 describe('CompilerApi member level access to the cubes of a view', () => {
-  let compilerApi: CompilerApi;
-
-  const repository: SchemaFileRepository = {
-    localPath: () => '/mock/path',
-    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: model }]),
-  };
-  const dbType: DbTypeInternalFn = async () => 'postgres';
-  const context: any = { securityContext: {}, requestId: 'test' };
-
-  beforeEach(() => {
-    compilerApi = new CompilerApi(repository, dbType, {
-      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
-      contextToGroups: async () => [],
-    });
-  });
-
-  afterEach(() => compilerApi.dispose());
-
-  const applyRls = async (query: any) => {
-    const normalized = { timezone: 'UTC', filters: [], ...query };
-    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
-  };
+  const applyRls = setupRls(model);
 
   test('denies a hidden cube member on its own', async () => {
     const { denied } = await applyRls({ dimensions: ['employees.salary'] });
@@ -316,28 +324,7 @@ views:
 `;
 
 describe('CompilerApi member level access to a cube excluded member next to its view', () => {
-  let compilerApi: CompilerApi;
-
-  const repository: SchemaFileRepository = {
-    localPath: () => '/mock/path',
-    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: tenantModel }]),
-  };
-  const dbType: DbTypeInternalFn = async () => 'postgres';
-  const context: any = { securityContext: { tenant: 'A' }, requestId: 'test' };
-
-  beforeEach(() => {
-    compilerApi = new CompilerApi(repository, dbType, {
-      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
-      contextToGroups: async () => [],
-    });
-  });
-
-  afterEach(() => compilerApi.dispose());
-
-  const applyRls = async (query: any) => {
-    const normalized = { timezone: 'UTC', filters: [], ...query };
-    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
-  };
+  const applyRls = setupRls(tenantModel, { tenant: 'A' });
 
   const secretFilter = (operator: string) => ({ member: 'orders.secret', operator, values: ['AAA-secret-1'] });
 
@@ -597,28 +584,7 @@ views:
 `;
 
 describe('CompilerApi member level access to a cube that is only a middle step of a view join path', () => {
-  let compilerApi: CompilerApi;
-
-  const repository: SchemaFileRepository = {
-    localPath: () => '/mock/path',
-    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: middleStepModel }]),
-  };
-  const dbType: DbTypeInternalFn = async () => 'postgres';
-  const context: any = { securityContext: {}, requestId: 'test' };
-
-  beforeEach(() => {
-    compilerApi = new CompilerApi(repository, dbType, {
-      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
-      contextToGroups: async () => [],
-    });
-  });
-
-  afterEach(() => compilerApi.dispose());
-
-  const applyRls = async (query: any) => {
-    const normalized = { timezone: 'UTC', filters: [], ...query };
-    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
-  };
+  const applyRls = setupRls(middleStepModel);
 
   const viewMembers = ['orders_by_region.number', 'orders_by_region.city'];
   const customersRowFilter = '"member":"customers.status","operator":"equals","values":["active"]';
@@ -865,28 +831,7 @@ views:
 `;
 
 describe('CompilerApi member level access to middle steps of two view join paths to one cube', () => {
-  let compilerApi: CompilerApi;
-
-  const repository: SchemaFileRepository = {
-    localPath: () => '/mock/path',
-    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: twoPathsModel }]),
-  };
-  const dbType: DbTypeInternalFn = async () => 'postgres';
-  const context: any = { securityContext: {}, requestId: 'test' };
-
-  beforeEach(() => {
-    compilerApi = new CompilerApi(repository, dbType, {
-      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
-      contextToGroups: async () => [],
-    });
-  });
-
-  afterEach(() => compilerApi.dispose());
-
-  const applyRls = async (query: any) => {
-    const normalized = { timezone: 'UTC', filters: [], ...query };
-    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
-  };
+  const applyRls = setupRls(twoPathsModel);
 
   test.each(['home_city', 'store_city'])('grants the view member %s through its own join path', async (member) => {
     const { denied } = await applyRls({ dimensions: ['orders_cities.number', `orders_cities.${member}`] });
@@ -994,28 +939,7 @@ views:
 `;
 
 describe('CompilerApi member level access to a view over cubes with hidden join keys behind a join alias', () => {
-  let compilerApi: CompilerApi;
-
-  const repository: SchemaFileRepository = {
-    localPath: () => '/mock/path',
-    dataSchemaFiles: () => Promise.resolve([{ fileName: 'model.yml', content: aliasedMiddleStepModel }]),
-  };
-  const dbType: DbTypeInternalFn = async () => 'postgres';
-  const context: any = { securityContext: {}, requestId: 'test' };
-
-  beforeEach(() => {
-    compilerApi = new CompilerApi(repository, dbType, {
-      logger: () => {}, // eslint-disable-line @typescript-eslint/no-empty-function
-      contextToGroups: async () => [],
-    });
-  });
-
-  afterEach(() => compilerApi.dispose());
-
-  const applyRls = async (query: any) => {
-    const normalized = { timezone: 'UTC', filters: [], ...query };
-    return compilerApi.applyRowLevelSecurity(normalized, normalized, context);
-  };
+  const applyRls = setupRls(aliasedMiddleStepModel);
 
   test('does not check the join keys of an aliased cube', async () => {
     const { denied } = await applyRls({ dimensions: ['staff_view.number', 'staff_view.departments_name'] });

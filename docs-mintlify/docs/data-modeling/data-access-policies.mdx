@@ -248,8 +248,10 @@ they match:
   [Masking across multiple policies](#masking-across-multiple-policies) and, for
   measures, [Conditional masking on measures](#conditional-masking-on-measures).
 - **A query fails** when it selects a member that no policy the user matches
-  grants. When it only filters by such a member, or reads one through another
-  member, it returns an empty result. A query can also return no rows when its
+  grants. When it only filters by such a member, reads one through another
+  member, or joins on one (see
+  [Member access through views](#member-level-access)), it returns an empty
+  result. A query can also return no rows when its
   members' row filters don't overlap, as in the example below.
 
 #### Example: a user in two groups {#diagram-and-behavior}
@@ -298,10 +300,10 @@ The view's `member_level` covers only the members read through the view. A cube
 member that the same query reads directly, as a dimension, measure, segment or
 filter, is checked against the `member_level` of its cube.
 
-Members that a join condition references, such as `{customers.id}`, are checked
-against the `member_level` of their cube too, unless a view in the query makes
-the join and the query reads no member of that cube directly. A view makes a
-join when:
+Join keys, the members that a join's `sql` references, such as
+`{customers.id}`, are checked against the `member_level` of their cube too,
+unless a view in the query makes the join and the query reads no member of that
+cube directly. A view makes a join when any of these is true:
 
 - the join is on the `join_path` that leads to a view member in the query;
 - the SQL of that view member references a member of another cube: every join
