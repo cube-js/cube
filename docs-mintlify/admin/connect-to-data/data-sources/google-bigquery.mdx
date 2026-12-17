@@ -258,11 +258,47 @@ module.exports = {
 </CodeGroup>
 
 `driver_factory` serves every data source. With [multiple data
-sources][ref-multiple-data-sources], check `dataSource` in the context: return
-`{ type: 'bigquery', readOnly: true }` for the BigQuery ones, and only the
-type, such as `{ type: 'postgres' }`, for the others. With a `driver_factory`, Cube also
-ignores the variables of a [separate pre-aggregation
-connection][ref-pre-aggregations-credentials], such as
+sources][ref-multiple-data-sources], check `dataSource` in the context, and
+return `readOnly` only for the BigQuery ones. Here, the `default` data source is
+BigQuery and the others are Postgres:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('driver_factory')
+def driver_factory(ctx: dict) -> dict:
+  if ctx['dataSource'] == 'default':
+    return {
+      'type': 'bigquery',
+      'readOnly': True
+    }
+  return {
+    'type': 'postgres'
+  }
+```
+
+```javascript title="JavaScript"
+module.exports = {
+  driverFactory: ({ dataSource }) => {
+    if (dataSource === "default") {
+      return {
+        type: "bigquery",
+        readOnly: true
+      }
+    }
+    return {
+      type: "postgres"
+    }
+  }
+}
+```
+
+</CodeGroup>
+
+With a `driver_factory`, Cube also ignores the variables of a [separate
+pre-aggregation connection][ref-pre-aggregations-credentials], such as
 `CUBEJS_PRE_AGGREGATIONS_DB_*`, and builds pre-aggregations over the same
 connection as queries.
 
