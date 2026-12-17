@@ -22,6 +22,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 
   - [`POST /api/v1/deployments/{deploymentId}/workspace/bulk-delete`](/api-reference/workspace/delete-workspace-items-in-bulk) with `trash: true` moves explorations to the Trash too, as it does workbooks. Workbook tabs and folders are still deleted permanently.
   - Deleting an exploration, through `DELETE /api/v1/deployments/{deploymentId}/reports/{reportId}` or the bulk delete, needs full access to it. Edit access to its folder no longer lets someone delete it, and such a request answers `403`.
+  - `userId` is required on `PUT /api/v1/resource-policies/user`: send a user id, or `null` for General access, which applies to every user in the organization. A body without `userId` now answers `400` instead of `500`, and nothing is written.
   - [`DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}`](/api-reference/folders/delete-a-folder) answers `403` when the folder holds an item the caller can't delete, such as a workbook their role can't edit, and nothing changes. The message names those items. Before, the folder was deleted and the items moved to the workspace root. In [`POST /api/v1/deployments/{deploymentId}/workspace/bulk-delete`](/api-reference/workspace/delete-workspace-items-in-bulk), such a folder lands in `failed` with the same `403`, and the other items are still deleted.
 
   ### Fixed
