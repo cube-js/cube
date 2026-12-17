@@ -83,9 +83,10 @@ fn op(op: &FilterOp) -> String {
         FilterOp::DateSingle(o) => format!("DateSingle {:?} value={:?}", o.kind, o.value),
         FilterOp::MeasureFilter(_) => "MeasureFilter".to_string(),
         FilterOp::RegularRollingWindow(o) => format!(
-            "RegularRollingWindow trailing={:?} leading={:?} scan_range={}",
+            "RegularRollingWindow trailing={:?} leading={:?} time_series={:?} scan_range={}",
             o.trailing,
             o.leading,
+            o.time_series,
             span(&o.scan_range)
         ),
         FilterOp::RollingWindowOffset(o) => format!(
@@ -93,8 +94,9 @@ fn op(op: &FilterOp) -> String {
             o.from, o.to, o.trailing, o.leading, o.offset
         ),
         FilterOp::ToDateRollingWindow(o) => format!(
-            "ToDateRollingWindow granularity={:?} window_range={}",
+            "ToDateRollingWindow granularity={:?} time_series={:?} window_range={}",
             o.granularity.granularity(),
+            o.time_series,
             span(&o.window_range)
         ),
     }
@@ -828,9 +830,12 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
                     V::S("2024-01-31"),
                     V::S("7 day"),
                     V::Null,
+                    V::S("time_series"),
                 ],
             },
-            Ok(r#"RegularRollingWindow trailing=Some("7 day") leading=None scan_range=none"#),
+            Ok(
+                r#"RegularRollingWindow trailing=Some("7 day") leading=None time_series="time_series" scan_range=none"#,
+            ),
         ),
     ),
     (
@@ -844,6 +849,7 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
                     V::S("2024-01-31"),
                     V::S("unbounded"),
                     V::S("1 day"),
+                    V::S("time_series"),
                     SPAN[0],
                     SPAN[1],
                     SPAN[2],
@@ -851,7 +857,7 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
                 ],
             },
             Ok(
-                r#"RegularRollingWindow trailing=Some("unbounded") leading=Some("1 day") scan_range={from: "2024-01-01T00:00:00.000", to_aligned: "2024-01-31T00:00:00.000", to_stepped: "2024-02-01T00:00:00.000", predefined: true}"#,
+                r#"RegularRollingWindow trailing=Some("unbounded") leading=Some("1 day") time_series="time_series" scan_range={from: "2024-01-01T00:00:00.000", to_aligned: "2024-01-31T00:00:00.000", to_stepped: "2024-02-01T00:00:00.000", predefined: true}"#,
             ),
         ),
     ),
@@ -866,13 +872,14 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
                     V::S("2024-01-31"),
                     V::Null,
                     V::Null,
+                    V::S("time_series"),
                     SPAN[0],
                     SPAN[1],
                     SPAN[2],
                 ],
             },
             Ok(
-                r#"RegularRollingWindow trailing=None leading=None scan_range={from: "2024-01-01T00:00:00.000", to_aligned: "2024-01-31T00:00:00.000", to_stepped: "2024-02-01T00:00:00.000", predefined: false}"#,
+                r#"RegularRollingWindow trailing=None leading=None time_series="time_series" scan_range={from: "2024-01-01T00:00:00.000", to_aligned: "2024-01-31T00:00:00.000", to_stepped: "2024-02-01T00:00:00.000", predefined: false}"#,
             ),
         ),
     ),
@@ -887,11 +894,14 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
                     V::S("2024-01-31"),
                     V::S("7 day"),
                     V::Null,
+                    V::S("time_series"),
                     SPAN[0],
                     SPAN[1],
                 ],
             },
-            Ok(r#"RegularRollingWindow trailing=Some("7 day") leading=None scan_range=none"#),
+            Ok(
+                r#"RegularRollingWindow trailing=Some("7 day") leading=None time_series="time_series" scan_range=none"#,
+            ),
         ),
     ),
     (
@@ -902,7 +912,7 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
                 operator: FilterOperator::RegularRollingWindowDateRange,
                 values: &[],
             },
-            Ok("RegularRollingWindow trailing=None leading=None scan_range=none"),
+            Err("Rolling window filter has no time series"),
         ),
     ),
     (
@@ -948,9 +958,16 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
             Rolling {
                 member: "base.col_time",
                 operator: FilterOperator::ToDateRollingWindowDateRange,
-                values: &[V::S("2024-01-01"), V::S("2024-01-31"), V::S("month")],
+                values: &[
+                    V::S("2024-01-01"),
+                    V::S("2024-01-31"),
+                    V::S("month"),
+                    V::S("time_series"),
+                ],
             },
-            Ok(r#"ToDateRollingWindow granularity="month" window_range=none"#),
+            Ok(
+                r#"ToDateRollingWindow granularity="month" time_series="time_series" window_range=none"#,
+            ),
         ),
     ),
     (
@@ -963,6 +980,7 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
                     V::S("2024-01-01"),
                     V::S("2024-01-31"),
                     V::S("year"),
+                    V::S("time_series"),
                     SPAN[0],
                     SPAN[1],
                     SPAN[2],
@@ -970,7 +988,7 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
                 ],
             },
             Ok(
-                r#"ToDateRollingWindow granularity="year" window_range={from: "2024-01-01T00:00:00.000", to_aligned: "2024-01-31T00:00:00.000", to_stepped: "2024-02-01T00:00:00.000", predefined: false}"#,
+                r#"ToDateRollingWindow granularity="year" time_series="time_series" window_range={from: "2024-01-01T00:00:00.000", to_aligned: "2024-01-31T00:00:00.000", to_stepped: "2024-02-01T00:00:00.000", predefined: false}"#,
             ),
         ),
     ),
@@ -980,9 +998,16 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
             Rolling {
                 member: "base.col_time.day",
                 operator: FilterOperator::ToDateRollingWindowDateRange,
-                values: &[V::S("2024-01-01"), V::S("2024-01-31"), V::S("month")],
+                values: &[
+                    V::S("2024-01-01"),
+                    V::S("2024-01-31"),
+                    V::S("month"),
+                    V::S("time_series"),
+                ],
             },
-            Ok(r#"ToDateRollingWindow granularity="month" window_range=none"#),
+            Ok(
+                r#"ToDateRollingWindow granularity="month" time_series="time_series" window_range=none"#,
+            ),
         ),
     ),
     (
@@ -1062,11 +1087,12 @@ fn test_to_date_needs_a_compiler() {
                 V::S("2024-01-01"),
                 V::S("2024-01-31"),
                 V::S("7 day"),
-                V::Null
+                V::Null,
+                V::S("time_series")
             ],
         ),
         Ok(
-            r#"RegularRollingWindow trailing=Some("7 day") leading=None scan_range=none"#
+            r#"RegularRollingWindow trailing=Some("7 day") leading=None time_series="time_series" scan_range=none"#
                 .to_string()
         )
     );
@@ -1470,9 +1496,17 @@ const CHANGE_OPERATOR: &[(&str, ChangeOperator)] = &[
         ChangeOperator {
             from: r#"{"member": "base.col_time", "operator": "inDateRange", "values": ["2024-01-01", "2024-01-31"]}"#,
             operator: FilterOperator::RegularRollingWindowDateRange,
-            values: &[V::S("2024-01-01"), V::S("2024-01-31"), V::S("7 day"), V::Null],
+            values: &[
+                V::S("2024-01-01"),
+                V::S("2024-01-31"),
+                V::S("7 day"),
+                V::Null,
+                V::S("time_series"),
+            ],
             use_raw_values: false,
-            result: Ok(r#"RegularRollingWindow trailing=Some("7 day") leading=None scan_range=none"#),
+            result: Ok(
+                r#"RegularRollingWindow trailing=Some("7 day") leading=None time_series="time_series" scan_range=none"#,
+            ),
         },
     ),
     (
