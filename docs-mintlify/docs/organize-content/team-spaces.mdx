@@ -7,7 +7,7 @@ A team space is a folder that admins mark as a team's place on the
 **Workspace** page. You can use team spaces to give each team, such as
 Marketing or Finance, one place for its workbooks, dashboards, and
 explorations, and to see at a glance who works there. Team spaces show as
-cards above the other folders and come first in search.
+cards above the other folders and come before them in search.
 
 The members of a team space are the people it's shared with. They get access
 to everything inside it, the same way the contents of any folder inherit its
@@ -55,9 +55,8 @@ access** to it.
 </Frame>
 
 **Members** is how a team space names its **Share** dialog, so it works as
-described in [Sharing with users and groups][ref-sharing-users]. Members get
-their access level on everything in the team space, including content added
-later. The owner and the members of the team spaces above it are members too.
+described in [Sharing with users and groups][ref-sharing-users]. The owner
+and the members of the team spaces above it are members too.
 Access that comes from a team space above shows in the dialog with that team
 space's name, and you change it there.
 
@@ -69,20 +68,19 @@ works][ref-how-inheritance]).
 ## Opening a team space
 
 Click a team space's card to open it. Under the title, the header shows what
-the team space is for and who its members are, with their avatars and count.
-With **Full access**, you can click the members to open **Members**. To add a
-missing description, click **Add one** under the title.
+the team space is for and who its members are. With **Full access**, you can
+click the members to open **Members**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62184108-61fc-41a8-9f96-00c79fb2dcb8/-/format/auto/-/quality/smart/team-space-page-light.png" alt="Marketing team space with Members in the header, its description and 4 members under the title, and the Brand team space card inside it" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fa330a1f-ee76-4bfc-956f-ff3e64f82c03/-/format/auto/-/quality/smart/team-space-page-dark.png" alt="Marketing team space with Members in the header, its description and 4 members under the title, and the Brand team space card inside it" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a347ea51-60ba-435f-9654-ec861ed8da1e/-/format/auto/-/quality/smart/team-space-page-light.png" alt="Marketing team space with the Members button, its description and 2 members under the title, and the Brand team space card inside it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/87f557bb-a308-4bff-97f0-46345aa2bfd1/-/format/auto/-/quality/smart/team-space-page-dark.png" alt="Marketing team space with the Members button, its description and 2 members under the title, and the Brand team space card inside it" />
 </Frame>
 
-A team space's action menu is the **⋯** button on its card and in its header.
-It has:
+To open a team space's action menu, click the arrow next to its name in the
+title, or right-click its card. The menu has:
 
 - **Members** to add and change members.
-- **Edit space** to change the name and description.
+- **Edit space** to change the name and the description.
 - **Convert to folder**, see [Converting folders and team
   spaces](#converting-folders-and-team-spaces).
 - **Move** and **Delete**, which work as for [moving][ref-moving-folders] and
@@ -90,26 +88,29 @@ It has:
 
 You need **Full access** to the team space for each of them.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1a4dbb94-a9b8-49dd-b20e-02a75ec31515/-/format/auto/-/quality/smart/team-space-menu-light.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Members, Edit space, Convert to folder, Move and Delete" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/81d6f028-9423-43e4-8e79-1fcd23ed0c9c/-/format/auto/-/quality/smart/team-space-menu-dark.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Members, Edit space, Convert to folder, Move and Delete" />
+</Frame>
+
 ## Finding team spaces
 
 The **Workspace** page shows the team spaces at the workspace root as cards,
-above the list of folders and other content. Each card shows the team space's
-name, description, and members. Inside a team space, the team spaces it holds
-show as cards too. Cards come in alphabetical order, in up to two rows: click
-**See N more** under them to show the rest.
+above the list of folders and other content. Inside a team space, the team
+spaces it holds show as cards too. Cards come in alphabetical order, in up to
+two rows: click **See N more** under them to show the rest.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/249bdf7f-e8a1-4f72-b315-eea3a244d914/-/format/auto/-/quality/smart/team-space-cards-light.png" alt="Workspace page with the Finance, Marketing and Sales team space cards above the search box and the list with the Archive and Market research folders" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/03bcfbcf-c062-4e16-b992-23315053388a/-/format/auto/-/quality/smart/team-space-cards-dark.png" alt="Workspace page with the Finance, Marketing and Sales team space cards above the search box and the list with the Archive and Market research folders" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5fcc535c-ae11-43e1-a51c-81c239cc11f7/-/format/auto/-/quality/smart/team-space-cards-light.png" alt="Workspace page with the Finance, Marketing and Sales team space cards above the search box and the list with the Archive and Market research folders" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c81ae0d2-d680-4c2f-9743-0141fb60cf64/-/format/auto/-/quality/smart/team-space-cards-dark.png" alt="Workspace page with the Finance, Marketing and Sales team space cards above the search box and the list with the Archive and Market research folders" />
 </Frame>
 
-You see a team space when you can view it or anything inside it, as with any
-folder (see [Folder visibility][ref-folder-visibility]).
+You see a team space by the same rules as any folder (see [Folder
+visibility][ref-folder-visibility]).
 
 When you [search][ref-search] from the workspace root, team spaces get their
-own **Team spaces** section, above **Folders**. Inside a folder, results are
-grouped into the open folder and everywhere else, and team spaces come first
-in each group.
+own **Team spaces** section, above **Folders**. Inside a folder, they come
+first in both the open folder's results and **Everywhere else**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ee03744b-b909-40bb-b4a3-af0c902bfa11/-/format/auto/-/quality/smart/team-spaces-search-light.png" alt="Workspace search for Market with the Marketing team space under Team spaces, above the Folders and Workbooks sections" />
@@ -126,16 +127,16 @@ Only admins can convert, and they also need **Full access** to the folder or
 team space. Being an admin doesn't give you access to folders, so ask the
 folder's owner to give you **Full access** first.
 
-- To convert a folder, open its action menu and select **Convert to team
-  space**.
+- To convert a folder, open its action menu in the list or next to its name
+  in the title, and select **Convert to team space**.
 - To convert a team space, open its action menu and select **Convert to
   folder**.
 
 The change takes effect at once, and the notification offers **Undo**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6b7d6ab8-826f-4557-b54f-36a0d36b3f7a/-/format/auto/-/quality/smart/convert-to-team-space-light.png" alt="Workspace page with the action menu of the Market research folder open, listing Share, Move, Rename, Convert to team space and Delete" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/36ea1f68-5f9c-412c-8388-7d75f723f082/-/format/auto/-/quality/smart/convert-to-team-space-dark.png" alt="Workspace page with the action menu of the Market research folder open, listing Share, Move, Rename, Convert to team space and Delete" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1a88b3fa-33e1-4750-baa0-61b66a0c70da/-/format/auto/-/quality/smart/convert-to-team-space-light.png" alt="Workspace page with the action menu of the Market research folder open, listing Share, Move, Rename, Convert to team space and Delete" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/05341ea2-56b1-4754-aaa4-fdbcdb9363e5/-/format/auto/-/quality/smart/convert-to-team-space-dark.png" alt="Workspace page with the action menu of the Market research folder open, listing Share, Move, Rename, Convert to team space and Delete" />
 </Frame>
 
 When you can't convert an item, its menu item is disabled and says why:
@@ -178,9 +179,8 @@ says how access changes for the folder or team space you picked:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7b879b4e-16f3-417f-8986-6e6ed264f7e7/-/format/auto/-/quality/smart/move-access-notice-dark.png" alt="Move workbook dialog with the Marketing team space picked and a warning that Marketing members will get Can edit and Sales members will lose access" />
 </Frame>
 
-Dragging items onto a folder or a team space moves them without this check, so use **Move**
-when you aren't sure who can open them. See [Moving content into
-folders][ref-moving].
+Dragging items onto a folder or a team space moves them without saying how
+access changes (see [Moving content into folders][ref-moving]).
 
 ## Limitations
 
