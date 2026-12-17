@@ -285,8 +285,9 @@ see only on US rows, next to EU rows.
 
 When a user queries a view, the view's `member_level` decides which of its
 members they can query. The `member_level` of the cubes behind the view doesn't
-apply, but each of those cubes that has access policies still requires the user
-to match one of them. When the user matches none, the query returns no rows.
+apply to those members, but each of those cubes that has access policies still
+requires the user to match one of them. When the user matches none, the query
+returns no rows.
 
 On a cube, `public` and access policies both apply: a user can query a member
 only when both allow it. A view includes a cube's members whatever their
@@ -655,7 +656,9 @@ Add those members to the policy's `member_level`. To keep them hidden instead:
   the cube's members through a view: on a view, its own `member_level` decides.
 - For a member that a join condition references, a view helps only when it
   makes that join. Read the cubes on both sides of the join through a view, for
-  example by adding the joined cube to the view with a `join_path`.
+  example by adding the joined cube to the view with a `join_path`. Then remove
+  from the query every direct read of the cube whose join key is hidden, or the
+  key is still checked against that cube's `member_level`.
 
 A query to a view also returns no data when a cube behind the view has access
 policies and the user matches none of them. The view stays listed for the user

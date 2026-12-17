@@ -181,9 +181,10 @@ whatever their `public` setting. On a cube or
 member, `public` applies together with access policies, so a user can query a
 member directly only when both allow it.
 
-A cube's `member_level` doesn't apply to queries through a view, but a cube with
-access policies still requires the user to match one of them, or the query
-returns no rows. See [Member access through views][ref-dap-views].
+A cube's `member_level` doesn't apply to the members a user queries through a
+view, but a cube with access policies still requires the user to match one of
+them, or the query returns no rows. Join keys can still need a grant: see
+[Member access through views][ref-dap-views].
 
 ## Show masked values instead
 
