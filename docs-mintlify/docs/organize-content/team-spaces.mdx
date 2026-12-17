@@ -1,0 +1,202 @@
+---
+title: Team spaces
+description: Give each team its own place on the Workspace page, where its members get access to everything inside it.
+---
+
+A team space is a folder that admins mark as a team's place on the
+**Workspace** page. You can use team spaces to give each team, such as
+Marketing or Finance, one place for its workbooks, dashboards, and
+explorations, and to see at a glance who works there. Team spaces show as
+cards above the other folders and come first in search.
+
+The members of a team space are the people it's shared with. They get access
+to everything inside it, the same way the contents of any folder inherit its
+[sharing][ref-inheritance]. Team spaces add no permissions of their own.
+
+A team space works like a folder otherwise. It can hold folders, workbooks,
+dashboards, explorations, and other team spaces, and you move, delete, and
+[pin items][ref-pinning] in it as in a [folder][ref-folders]. Team spaces
+aren't the [agent spaces][ref-agent-spaces] that admins set up for the agent.
+
+## Creating a team space
+
+Only admins can create team spaces. You can create one at the workspace root,
+or inside another team space where you have **Can edit** (see [Nesting team
+spaces](#nesting-team-spaces)).
+
+1. Navigate to the **Workspace** page. To create the team space inside
+   another one, open that team space.
+2. Click the arrow next to **Create folder** and select **Create team space**.
+3. Enter a **Name** and, optionally, a **Description** of what the team
+   space is for, up to 1,000 characters.
+4. Click **Create**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d57680f1-4a39-4680-80c0-f9da7dff8c84/-/format/auto/-/quality/smart/create-team-space-light.png" alt="Create team space dialog with the Name and Description fields and the Create button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8670d137-82e5-450f-b8e1-4862decc4229/-/format/auto/-/quality/smart/create-team-space-dark.png" alt="Create team space dialog with the Name and Description fields and the Create button" />
+</Frame>
+
+You become the team space's owner, with **Full access**. It opens with its
+**Members** dialog, so that you can add the team right away.
+
+## Adding members
+
+To add members to a team space or change their access, you need **Full
+access** to it.
+
+1. Open the team space.
+2. Click **Members** in its header.
+3. Type a name, an email, or a group name, and pick the user or group.
+4. Pick their [access level][ref-access-levels] in the dropdown next to them.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7160fdce-d419-49a2-8735-0e93dfae0b7e/-/format/auto/-/quality/smart/team-space-members-light.png" alt="Members of Marketing dialog with General access set to Only people invited, the owner with Full access and the Marketing team group with Can edit" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/26a64226-2dd0-4d93-a078-7ea7313dae0f/-/format/auto/-/quality/smart/team-space-members-dark.png" alt="Members of Marketing dialog with General access set to Only people invited, the owner with Full access and the Marketing team group with Can edit" />
+</Frame>
+
+**Members** is how a team space names its **Share** dialog, so it works as
+described in [Sharing with users and groups][ref-sharing-users]. Members get
+their access level on everything in the team space, including content added
+later. The owner and the members of the team spaces above it are members too.
+Access that comes from a team space above shows in the dialog with that team
+space's name, and you change it there.
+
+Sharing a folder or an item inside a team space only adds access: it can't
+take away what the team space gives. To keep an item from some members, move
+it out of every team space that gives them access (see [How inheritance
+works][ref-how-inheritance]).
+
+## Opening a team space
+
+Click a team space's card to open it. Under the title, the header shows what
+the team space is for and who its members are, with their avatars and count.
+With **Full access**, you can click the members to open **Members**. To add a
+missing description, click **Add one** under the title.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62184108-61fc-41a8-9f96-00c79fb2dcb8/-/format/auto/-/quality/smart/team-space-page-light.png" alt="Marketing team space with Members in the header, its description and 4 members under the title, and the Brand team space card inside it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fa330a1f-ee76-4bfc-956f-ff3e64f82c03/-/format/auto/-/quality/smart/team-space-page-dark.png" alt="Marketing team space with Members in the header, its description and 4 members under the title, and the Brand team space card inside it" />
+</Frame>
+
+A team space's action menu is the **⋯** button on its card and in its header.
+It has:
+
+- **Members** to add and change members.
+- **Edit space** to change the name and description.
+- **Convert to folder**, see [Converting folders and team
+  spaces](#converting-folders-and-team-spaces).
+- **Move** and **Delete**, which work as for [moving][ref-moving-folders] and
+  [deleting][ref-deleting-folders] a folder.
+
+You need **Full access** to the team space for each of them.
+
+## Finding team spaces
+
+The **Workspace** page shows the team spaces at the workspace root as cards,
+above the list of folders and other content. Each card shows the team space's
+name, description, and members. Inside a team space, the team spaces it holds
+show as cards too. Cards come in alphabetical order, in up to two rows: click
+**See N more** under them to show the rest.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/249bdf7f-e8a1-4f72-b315-eea3a244d914/-/format/auto/-/quality/smart/team-space-cards-light.png" alt="Workspace page with the Finance, Marketing and Sales team space cards above the search box and the list with the Archive and Market research folders" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/03bcfbcf-c062-4e16-b992-23315053388a/-/format/auto/-/quality/smart/team-space-cards-dark.png" alt="Workspace page with the Finance, Marketing and Sales team space cards above the search box and the list with the Archive and Market research folders" />
+</Frame>
+
+You see a team space when you can view it or anything inside it, as with any
+folder (see [Folder visibility][ref-folder-visibility]).
+
+When you [search][ref-search] from the workspace root, team spaces get their
+own **Team spaces** section, above **Folders**. Inside a folder, results are
+grouped into the open folder and everywhere else, and team spaces come first
+in each group.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ee03744b-b909-40bb-b4a3-af0c902bfa11/-/format/auto/-/quality/smart/team-spaces-search-light.png" alt="Workspace search for Market with the Marketing team space under Team spaces, above the Folders and Workbooks sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/650ca336-4fab-4f70-a889-28df578f85a2/-/format/auto/-/quality/smart/team-spaces-search-dark.png" alt="Workspace search for Market with the Marketing team space under Team spaces, above the Folders and Workbooks sections" />
+</Frame>
+
+## Converting folders and team spaces
+
+Convert a folder that a team already uses into its team space, and a team
+space you no longer need back into a plain folder. Converting keeps the
+content and the sharing as they are, so nobody gains or loses access.
+
+Only admins can convert, and they also need **Full access** to the folder or
+team space. Being an admin doesn't give you access to folders, so ask the
+folder's owner to give you **Full access** first.
+
+- To convert a folder, open its action menu and select **Convert to team
+  space**.
+- To convert a team space, open its action menu and select **Convert to
+  folder**.
+
+The change takes effect at once, and the notification offers **Undo**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6b7d6ab8-826f-4557-b54f-36a0d36b3f7a/-/format/auto/-/quality/smart/convert-to-team-space-light.png" alt="Workspace page with the action menu of the Market research folder open, listing Share, Move, Rename, Convert to team space and Delete" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/36ea1f68-5f9c-412c-8388-7d75f723f082/-/format/auto/-/quality/smart/convert-to-team-space-dark.png" alt="Workspace page with the action menu of the Market research folder open, listing Share, Move, Rename, Convert to team space and Delete" />
+</Frame>
+
+When you can't convert an item, its menu item is disabled and says why:
+
+- **Only admins can convert folders.** Ask an admin to convert it.
+- **Only people with Full access can convert this folder.** Ask its owner for
+  **Full access**.
+- **Team spaces can only be at the root or in a team space.** Move the folder
+  to the workspace root or into a team space first.
+- **Move or convert the team spaces inside first.** Move the team spaces it
+  holds out of it, or convert them to folders, first.
+
+## Nesting team spaces
+
+A team space sits at the workspace root or directly inside another team
+space, for example a **Brand** team space inside **Marketing**. A plain
+folder can't hold a team space, even inside a team space.
+
+So when you move a team space, the **Move** dialog greys out plain folders,
+and you can pick only the workspace root or another team space.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/af42a29b-5dbf-4784-b495-0e765768e754/-/format/auto/-/quality/smart/move-space-light.png" alt="Move folder dialog for the Finance team space, with the Market research and Archive folders greyed out and the Sales and Marketing team spaces available" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d9951aee-6795-4ab6-aca0-646209ec50be/-/format/auto/-/quality/smart/move-space-dark.png" alt="Move folder dialog for the Finance team space, with the Market research and Archive folders greyed out and the Sales and Marketing team spaces available" />
+</Frame>
+
+## Moving content between team spaces
+
+Content inherits access from the team spaces and folders above it, so moving
+it changes who can open it. Before you click **Move**, the **Move** dialog
+says how access changes for the folder or team space you picked:
+
+- When people only gain access, a note says so, for example **Marketing
+  members will get Can edit.**
+- When anyone loses access or keeps less of it, a warning names them, for
+  example **Sales members will lose access.**
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c55154ea-b76a-439a-a215-b9bf152a65fe/-/format/auto/-/quality/smart/move-access-notice-light.png" alt="Move workbook dialog with the Marketing team space picked and a warning that Marketing members will get Can edit and Sales members will lose access" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7b879b4e-16f3-417f-8986-6e6ed264f7e7/-/format/auto/-/quality/smart/move-access-notice-dark.png" alt="Move workbook dialog with the Marketing team space picked and a warning that Marketing members will get Can edit and Sales members will lose access" />
+</Frame>
+
+Dragging items onto a folder or a team space moves them without this check, so use **Move**
+when you aren't sure who can open them. See [Moving content into
+folders][ref-moving].
+
+## Limitations
+
+- Team spaces aren't available in workspaces embedded with
+  [Creator Mode][ref-creator-mode].
+
+[ref-folders]: /docs/organize-content/folders
+[ref-pinning]: /docs/organize-content/folders#pinning-items-to-the-top
+[ref-search]: /docs/organize-content/folders#searching-your-workspace
+[ref-moving]: /docs/organize-content/folders#moving-content-into-folders
+[ref-moving-folders]: /docs/organize-content/folders#moving-folders
+[ref-deleting-folders]: /docs/organize-content/folders#deleting-folders
+[ref-inheritance]: /docs/organize-content/sharing#permission-inheritance
+[ref-access-levels]: /docs/organize-content/sharing#access-levels
+[ref-how-inheritance]: /docs/organize-content/sharing#how-inheritance-works
+[ref-sharing-users]: /docs/organize-content/sharing#sharing-with-users-and-groups
+[ref-folder-visibility]: /docs/organize-content/sharing#folder-visibility
+[ref-agent-spaces]: /admin/ai/multi-agent#spaces
+[ref-creator-mode]: /embedding/iframe/creator-mode
