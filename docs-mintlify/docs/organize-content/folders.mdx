@@ -347,10 +347,12 @@ the root.
 </Frame>
 
 To move items into a folder listed on the same page, drag their rows onto the
-folder's row. To drag several items at once, [select](#working-with-several-items)
-them first. The drop works only when you have **Full access** to every dragged
-item and **Can edit** on the folder. You can't drop onto a folder in the path
-above the list, so to move an item up a level, use **Move**.
+folder's row. To move them up, drag them onto **Workspace** or a folder above
+the open one in the [path](#nesting-folders) in the title row. To reach a
+folder folded into **…**, hold the rows over **…** until its menu opens, then
+drop them on the folder there. To drag several items at once,
+[select](#working-with-several-items) them first. The drop works only when you
+have **Full access** to every dragged item and **Can edit** on the folder.
 
 When you save a new exploration in Explore, you can pick its folder in the
 **Save exploration** dialog.
@@ -427,8 +429,8 @@ folder.
    go into one of its own subfolders.
 4. Confirm the move.
 
-To move a folder faster, drag its row onto another folder's row, as for
-[other items](#moving-content-into-folders).
+To move a folder faster, drag its row onto another folder's row or onto a
+folder in the path, as for [other items](#moving-content-into-folders).
 
 You can also move a folder from the Cube CLI or the Platform API. Leave out
 `--folder`, or send `"folderId": null`, to move it to the workspace root.
