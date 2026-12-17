@@ -27,7 +27,8 @@ permanent:
 - deleting an exploration in the [Microsoft Excel][ref-excel] add-in or the
   [Google Sheets][ref-google-sheets] add-on;
 - deleting with the [Cube CLI or the Platform
-  API](#deleting-with-the-cli-or-the-api), unless you pass `trash=true`;
+  API](#deleting-with-the-cli-or-the-api), except a workbook or an exploration
+  deleted with `trash=true`;
 - [empty workbooks][ref-empty-workbooks], which Cube deletes a day after anyone
   last opened them.
 
@@ -160,8 +161,7 @@ Publishing the workbook again creates a new dashboard, with a new link.
 
 A link to a workbook, a dashboard, or an exploration in the Trash still opens
 it, read-only, under an **In the Trash** banner that says who moved it there and
-when. You can't change it until it's restored. With **Full access**, click
-**Restore** in the banner to restore it.
+when. With **Full access**, click **Restore** in the banner to restore it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/trash/trashed-dashboard-light.png" alt="Dashboard in the Trash opened by its link, under the banner In the Trash. Moved by Igor on Dec 4, 2026, with the Restore button" />
