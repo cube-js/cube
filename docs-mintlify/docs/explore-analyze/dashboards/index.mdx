@@ -195,11 +195,15 @@ stops [naming the workbook][ref-workbook-names] for you.
 For the workbook's other actions, click **Workbook actions**, the down arrow
 after the title. Users with the Viewer [role][ref-roles] don't have it.
 
+- **View all** opens the workspace page.
+- **Create workbook** creates a new workbook and opens it.
 - **Rename** edits the title, as double-clicking it does.
 - **Duplicate** copies the workbook and opens the copy's published dashboard
   (see [Duplicating workbooks][ref-duplicating-workbooks]).
-- **View all** opens the workspace page.
-- **Create workbook** creates a new workbook and opens it.
+- **Transfer ownership** hands the workbook, its dashboard and the owner's
+  schedules on it to another user (see
+  [Transferring ownership][ref-transfer-ownership]). On a workbook whose owner
+  was deleted, select **Assign owner** instead.
 - **Certify** marks the workbook and its dashboard as trusted content, and
   **Remove certification** takes that back. Only admins have them (see
   [Certifying workbooks and dashboards][ref-certification]).
@@ -210,6 +214,8 @@ after the title. Users with the Viewer [role][ref-roles] don't have it.
   opens its workbook.
 - **Move workbook to Trash** moves the workbook and its dashboard to the
   [Trash][ref-trash] and opens the workspace page.
+
+{/* TODO: screenshot — Workbook actions menu in its current order and sections, with Transfer ownership; replaces the image below on this page and on the certification page */}
 
 <Frame>
   <img
@@ -228,6 +234,7 @@ Each action needs an access level on the workbook (see
 [Sharing][ref-sharing-workbooks]). **Rename** needs **Can edit**, and
 **Unpublish dashboard** and **Move workbook to Trash** need **Full access**.
 **Duplicate**, **View all** and **Create workbook** need only **Can view**.
+**Transfer ownership** shows only to users with **Full access** and to admins.
 
 The same menu opens from the down arrow after the workbook's name on its tabs
 and in the dashboard builder. There, **Unpublish dashboard** keeps you on the
@@ -382,6 +389,7 @@ doesn't change the dashboard's own link.
 [ref-embedded]: /embedding/iframe/dashboards
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-sharing-workbooks]: /docs/organize-content/sharing#workbooks-and-dashboards
+[ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
 [ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode
 [ref-auto-refresh]: /docs/explore-analyze/dashboards/presentation-mode#auto-refresh
 [ref-tv]: /docs/explore-analyze/dashboards/presentation-mode#tv

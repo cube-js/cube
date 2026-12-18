@@ -93,7 +93,8 @@ granularity the chart is drawn with, so a
 period the alert reads.
 
 **The owner's access.** The check runs once per run, with the data access of
-the alert's owner, the person who created it.
+the alert's owner: the person who created it, unless a
+[workbook transfer][ref-transfer-ownership] moved it to someone else.
 
 ## Comparing with previous checks
 
@@ -293,7 +294,7 @@ example:
 ## Pause or replace an alert {#editing-duplicating-and-deleting}
 
 To pause an alert for everyone, turn off its switch. A dashboard alert needs
-**Edit** or **Manage** permission on the workbook. A task's switch is in its
+**Can edit** or **Full access** on the workbook. A task's switch is in its
 row on the **Tasks** tab, and its creator, admins, and users with **Manage all
 scheduled tasks** can turn it off. To stop only your own emails,
 [unsubscribe](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
@@ -319,7 +320,7 @@ don't run. They run again when you restore it.
 ## Find alerts from chat {#managing-alerts-from-chat}
 
 Ask the agent in [Analytics Chat][ref-chat] which alerts are on a dashboard.
-With **Edit** or **Manage** permission on its workbook, you can also ask the
+With **Can edit** or **Full access** on its workbook, you can also ask the
 agent to delete one. See
 [Find schedules from chat](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat)
 for who can ask.
@@ -335,3 +336,4 @@ for who can ask.
 [ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-time-granularity]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
 [ref-trash]: /docs/organize-content/trash
+[ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership

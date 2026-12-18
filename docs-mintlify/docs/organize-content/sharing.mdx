@@ -30,7 +30,9 @@ to content they can't open or edit.
 | **Can edit** | View and modify the content |
 | **Full access** | Full control, including who the content is shared with |
 
-The owner of an item, the person who created it, always has **Full access**.
+The owner of an item always has **Full access**. The owner starts as the
+person who created the item, and a workbook's owner can change (see
+[Transferring ownership](#transferring-ownership)).
 
 An access level on a workbook or an exploration never grants more than the
 user's [role][ref-roles] allows. A Viewer given **Can edit** on a workbook
@@ -40,7 +42,8 @@ still can't edit it or its dashboard.
 
 On a workbook, **Can edit** lets a user rename it, edit its dashboard in the
 dashboard builder, and publish it. **Full access** is needed to delete or move
-the workbook, to change who it's shared with, and to
+the workbook, to change who it's shared with, to
+[transfer its ownership](#transferring-ownership), and to
 [unpublish its dashboard][ref-workbook-menu], whoever published it.
 
 On a dashboard that requires [review][ref-reviews], **Can edit** lets a user
@@ -327,6 +330,67 @@ On a published dashboard where you added controls, the duplicate dialog also
 asks whether the copy keeps them. See
 [Keeping the controls you added][ref-duplicate-added-controls].
 
+## Transferring ownership
+
+Hand a workbook to another user when its owner changes teams or leaves, so
+its dashboard and schedules keep a current owner. Users with **Full access**
+to a workbook and admins can transfer it. The option is not available in
+[signed embedding][ref-signed-embedding] or for a workbook in the
+[Trash][ref-trash].
+
+1. Open the workbook's menu in either of these places:
+   - On the **Workspace** page, the row's action menu.
+   - The **Workbook actions** menu: the down arrow after the workbook's name
+     on its tabs, in the dashboard builder, or on its published dashboard
+     (see [Rename, unpublish or move to the Trash][ref-workbook-menu]).
+2. Select **Transfer ownership**.
+3. In **New owner**, pick a user.
+4. To let the previous owner keep access, leave **Keep my Full access**
+   selected, or **Keep Full access for** and the owner's name when you aren't
+   the owner.
+5. Click **Transfer**.
+
+{/* TODO: screenshot — Transfer ownership dialog with the New owner picker open, a user tagged Can only view, the list of what moves, and Keep my Full access selected */}
+
+The **New owner** picker lists active users. A user who can't own the
+workbook is shown with a tag and can't be picked:
+
+| Tag | Reason |
+| --- | --- |
+| **Current owner** | The user already owns the workbook. |
+| **No deployment access** | The user can't open the workbook's deployment. |
+| **Can only view** | The user's [role][ref-roles] can't edit workbooks, as with a Viewer. |
+
+With the checkbox selected, the previous owner keeps **Full access** to the
+workbook, or **Can view** if their role can't edit workbooks. With it
+cleared, they keep only the access they have in other ways, for example
+through a group, a folder, or the organization.
+
+### What moves to the new owner
+
+The workbook, its published dashboard, and the previous owner's
+[schedules][ref-schedules] on that dashboard move to the new owner. Schedules
+that other users created stay theirs.
+
+A schedule that moves runs with the new owner's data access from then on,
+and still delivers to the recipients the previous owner chose. A schedule
+that was running keeps running, and a paused one stays paused.
+
+[Automations][ref-automations] that use the dashboard and
+[report deliveries][ref-report-deliveries] to Google Sheets don't move with
+the workbook. To become an automation's owner,
+[take it over][ref-take-over].
+
+### Assigning an owner
+
+When a workbook's owner is deleted, the workbook has no owner. The schedules
+they created on its dashboard have no owner either, and stop running. The
+workbook's menu then shows **Assign owner** in place of
+**Transfer ownership**. Pick a user in **New owner** and click **Assign**.
+The workbook, its dashboard, and the schedules on that dashboard that have no
+owner move to that user. Those that weren't paused run again, with that
+user's data access.
+
 ## Requesting access
 
 <Warning>
@@ -481,3 +545,8 @@ Requests aren't available to embedded users.
 [ref-preferences-notifications]: /docs/preferences#notifications
 [ref-preferences-skip-email]: /docs/preferences#skip-email-if-already-read
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
+[ref-trash]: /docs/organize-content/trash
+[ref-schedules]: /docs/explore-analyze/dashboard-deliveries
+[ref-report-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-automations]: /docs/explore-analyze/automations
+[ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
