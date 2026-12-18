@@ -33,7 +33,10 @@ fields:
 - **Schema:** the schema within that catalog.
 - **SSL:** select it to connect over HTTPS (see [SSL](#ssl)).
 
-{/* TODO: screenshot — Trino connection form with Hostname, Port, Username, Password, Catalog, Schema and the SSL checkbox */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/17d81faf-c919-43ec-8ba8-3ee30be31574/-/format/auto/-/quality/smart/trino-connection-form-light.png" alt="Trino connection form with the Hostname, Port, Username, Password, Catalog and Schema fields and the SSL checkbox" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/de9010e5-5226-4144-80c1-31bd9f456a94/-/format/auto/-/quality/smart/trino-connection-form-dark.png" alt="Trino connection form with the Hostname, Port, Username, Password, Catalog and Schema fields and the SSL checkbox" />
+</Frame>
 
 If your coordinator accepts connections only from known addresses, allow the IP
 addresses that Cube lists next to the form, under **Allow queries from these
@@ -101,6 +104,11 @@ In Cube, the connection form has no token field. On the deployment's
 [**Environment variables**][ref-env-vars-page] page, set
 `CUBEJS_DB_PRESTO_AUTH_TOKEN` and every variable marked required under
 [Environment variables](#environment-variables), and delete `CUBEJS_DB_PASS`.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
 
 ## Query attribution
 
