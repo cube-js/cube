@@ -6807,10 +6807,10 @@ paths:
 
           An empty `failed` array means the whole batch applied. Items are deleted one at a time in
           the order given, each in its own transaction, so **deletions are not rolled back** when a
-          later item fails — the response is the record of what was applied. Unless it moves to the
-          Trash, deleting an active folder does not delete the workbooks, dashboards, and reports
-          directly inside it: they are detached and returned to the workspace root, and a folder
-          already in the Trash is deleted permanently with everything inside, matching `DELETE
+          later item fails — the response is the record of what was applied. Without `trashFolders`,
+          deleting a folder outside the Trash does not delete the workbooks, dashboards, and reports
+          directly inside it: they are detached and returned to the workspace root. A folder
+          already in the Trash is deleted permanently with everything inside it. Both match `DELETE
           /folders/:folderId`.
 
 
