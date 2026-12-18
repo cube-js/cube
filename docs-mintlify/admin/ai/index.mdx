@@ -153,12 +153,13 @@ Memories saved with one embedding model aren't found with another, so changing
 
 ## Runtime
 
-Each runtime differs in one way:
+The `runtime` property picks how the agent answers:
 
 - `plain`, the default, is optimized for speed and cost.
 - `reasoning` spends more time thinking before it answers.
-- `chassis`, on Cube 1.8.45 or later, places each result card in the paragraph
-  of the answer that discusses it.
+- `chassis`, on Cube 1.8.45 or later, places each
+  [result card](/docs/explore-analyze/analytics-chat#reading-a-query-result) in
+  the paragraph of the answer that discusses it.
 
 ```yaml agents/config.yml
 runtime: reasoning
