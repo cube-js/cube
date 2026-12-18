@@ -1,30 +1,33 @@
 ---
 title: Labels
-description: Label workbooks and dashboards by topic, team, or process, and list everything with a label in one view, whatever folder it's in.
+description: Label workbooks, dashboards, folders and explorations by topic, team, or process, and list everything with a label in one view, whatever folder it's in.
 ---
 
-Labels mark workbooks and dashboards with a topic, a team, or a process, such
-as **Month-end close** or **Executive**. An item sits in one folder, but it can
-have several labels, and the items with a label can be in any folder. You can
+Labels mark workbooks, dashboards, folders and explorations with a topic, a
+team, or a process, such as **Month-end close** or **Executive**. An item sits
+in one folder, but it can have several labels, and the items with a label can
+be in any folder. You can
 use labels to find related content across folders: the **Labels** filter on the
 **Workspace** page lists everything with a label in one view.
 
 Your account has one list of labels, the same in every deployment. Anyone who
-can edit a workbook can label it, with an existing label or a new one. Admins
-rename, merge and delete labels. Anyone who can open the workbook sees its
-labels.
+can edit an item can label it, with an existing label or a new one. Admins
+rename, merge and delete labels. Anyone who can open the item sees its labels.
 
 A dashboard is the published version of a [workbook][ref-workbooks], so
-labeling a workbook labels its dashboard too. Folders and explorations can't
-have labels. Labels show only on the **Workspace** page.
+labeling a workbook labels its dashboard too. A [team space][ref-team-spaces]
+is a folder, so it takes labels as well. A folder's labels belong to the folder
+alone: the items in it don't get them. Labels show only on the **Workspace**
+page.
 
-## Labeling a workbook or dashboard
+## Labeling an item
 
-To change a workbook's labels, you need **Can edit** on it (see
+To change an item's labels, you need **Can edit** on it (see
 [access levels][ref-access-levels]).
 
 1. On the **Workspace** page, open the row's action menu, or right-click the
-   row.
+   row. For a team space, right-click its card, or open the team space and
+   click the arrow next to its name in the title.
 2. Hover **Label**. The item's labels are ticked, at the top of the list.
 3. Click a label to add it, or click a ticked label to remove it. Each click
    saves at once, and the menu stays open for the next one.
@@ -54,8 +57,8 @@ updates that copy but leaves its labels as they are.
 
 ### Labeling several items at once
 
-To add a label to many workbooks and dashboards, or take it off all of them,
-[select the items][ref-several-items] on the **Workspace** page and click
+To add a label to many items, or take it off all of them, [select the
+items][ref-several-items] on the **Workspace** page and click
 **Label** in the bar at the bottom of the page. The menu shows which labels
 the selected items have:
 
@@ -69,8 +72,7 @@ the selected items have:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/27d0126f-55d7-4e7b-b830-55ce4121da08/-/format/auto/-/quality/smart/bulk-label-menu-dark.png" alt="Bar with 5 selected and the Label menu above it, with Board pack ticked and Draft and Finance marked with a dash" />
 </Frame>
 
-Folders and explorations in the selection are skipped, as they can't have
-labels. You can select only items you have **Full access** to. To label an item
+You can select only items you have **Full access** to. To label an item
 you can only edit, use its row's action menu. If labeling fails on some of the
 items, the others still change, and a message names the items that kept their
 labels.
@@ -78,10 +80,11 @@ labels.
 ## Finding content by label
 
 Pick one or more labels in the **Labels** filter in the **Workspace** page
-toolbar. The page lists the workbooks and dashboards that have any of them,
-from every folder you can open, and hides folders and explorations. The
-**Location** column shows the folder each item is in, or **Workspace** for the
-workspace root.
+toolbar. The page lists the items that have any of them, from every folder you
+can open. Each item matches by its own labels, so a labeled folder's contents
+aren't listed for its labels. Team spaces with the labels come first, as rows.
+The **Location** column shows the folder each item is in, or **Workspace** for
+the workspace root.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/46199c79-1eb9-471d-8f93-a364197d7680/-/format/auto/-/quality/smart/labels-filter-v2-light.png" alt="Workspace page with the Labels filter set to Executive, listing four workbooks from different folders with their label chips and the Location column" />
@@ -104,17 +107,16 @@ label there to set the **Labels** filter to it.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/de481671-1e8e-44df-ac9d-c51dd980ecdd/-/format/auto/-/quality/smart/labels-search-dark.png" alt="Workspace search box with re typed, and the results listing the Retention label under Labels and a workbook under Workbooks" />
 </Frame>
 
-While the **Labels** filter is on, search lists only the workbooks and
-dashboards that have one of the picked labels. Folders and explorations are
-listed as usual.
+While the **Labels** filter is on, search lists only the items that have one
+of the picked labels.
 
 ## Managing labels
 
 Admins keep the list of labels short and consistent: they rename labels, give
 them colors, merge duplicates, and delete labels nobody needs. Go to **Admin →
-Labels** to see every label and, under **Items**, how many workbooks and
-dashboards outside the [Trash][ref-trash] have it. Only users with the Admin
-[role][ref-roles] can open this page.
+Labels** to see every label and, under **Items**, how many items outside the
+[Trash][ref-trash] have it. Only users with the Admin [role][ref-roles] can
+open this page.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/73ba95e5-10e4-4381-b0e2-2b570dceaa3f/-/format/auto/-/quality/smart/labels-admin-page-light.png" alt="Admin Labels page with Create label, the Name and Items columns, and a label row's menu open, listing Edit, Merge into and Delete" />
@@ -165,6 +167,7 @@ Deleting a label takes it off every item. Open the label's ⋯ menu, select
 label. You can't undo the deletion.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-team-spaces]: /docs/organize-content/team-spaces
 [ref-access-levels]: /docs/organize-content/sharing#access-levels
 [ref-several-items]: /docs/organize-content/folders#working-with-several-items
 [ref-filtering]: /docs/organize-content/folders#filtering-the-workspace

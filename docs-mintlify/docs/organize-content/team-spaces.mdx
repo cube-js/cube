@@ -115,20 +115,26 @@ click the members to open **Members**.
 To open a team space's action menu, click the arrow next to its name in the
 title, or right-click its card. The menu has:
 
+- **Set as my start page**, or **Remove as my start page** once it's set, which
+  anyone who can open the team space can use. See [Starting in a team
+  space](#start-page).
 - **Members** to add and change members.
 - **Edit space** to change the name, the description, the [icon and
   color](#choosing-an-icon-and-a-color) and the [featured
-  item](#featuring-a-dashboard).
+  item](#featuring-a-dashboard), and, for admins, the groups that start in the
+  team space.
+- **Label** to add [labels][ref-labels] to the team space, which anyone with
+  **Can edit** on it can use.
 - **Convert to folder**, see [Converting folders and team
   spaces](#converting-folders-and-team-spaces).
 - **Move** and **Move to Trash**, which work as for [moving][ref-moving-folders] and
   [deleting][ref-deleting-folders] a folder.
 
-You need **Full access** to the team space for each of them.
+You need **Full access** to the team space for the rest.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5ffc2fa3-f332-4122-8d44-db963e1116a3/-/format/auto/-/quality/smart/team-space-menu-v2-light.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Members, Edit space, Convert to folder, Move and Move to Trash" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f11ef515-4cef-471e-8a1e-71cfe89b508a/-/format/auto/-/quality/smart/team-space-menu-v2-dark.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Members, Edit space, Convert to folder, Move and Move to Trash" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ba069764-b3e5-4ba6-84d7-8a09d727e342/-/format/auto/-/quality/smart/team-space-menu-v3-light.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Set as my start page, Members, Edit space, Label, Convert to folder, Move and Move to Trash" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c5f5e212-48da-4ee9-842e-4c9cac5974e0/-/format/auto/-/quality/smart/team-space-menu-v3-dark.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Set as my start page, Members, Edit space, Label, Convert to folder, Move and Move to Trash" />
 </Frame>
 
 ## Featuring a dashboard
@@ -198,6 +204,64 @@ first in both the open folder's results and **Everywhere else**.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/650ca336-4fab-4f70-a889-28df578f85a2/-/format/auto/-/quality/smart/team-spaces-search-dark.png" alt="Workspace search for Market with the Marketing team space under Team spaces, above the Folders and Workbooks sections" />
 </Frame>
 
+## Starting in a team space {#start-page}
+
+A start page is the team space that opens when you click **Workspace** in the
+sidebar, so you and your team land where you work. Each deployment has its
+own. The **Workspace** link above a team space's title always opens the root.
+
+To make a team space your start page, open its action menu and select **Set
+as my start page**. A home icon then shows next to its name, on its card and in
+its title. To stop opening it, select **Remove as my start page**: **Workspace**
+then opens where your groups start, or the root. To always open the root, pick
+**Workspace** in [Preferences][ref-preferences-start-page], where you can also
+pick your start page for each deployment.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c56cd1e3-c151-40e9-8fb9-c22e373ca0a2/-/format/auto/-/quality/smart/team-space-start-page-menu-light.png" alt="Workspace team space cards with a home icon next to Sales, and the Marketing action menu open with Set as my start page first" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/32e79339-360d-4fa0-a753-587b239c61b5/-/format/auto/-/quality/smart/team-space-start-page-menu-dark.png" alt="Workspace team space cards with a home icon next to Sales, and the Marketing action menu open with Set as my start page first" />
+</Frame>
+
+### Setting a group's start page
+
+Admins can choose where a group's members start, so a whole team lands in its
+team space. A group starts in at most one team space in each deployment, and
+only in a team space it's a member of. You need **Full access** to the team
+space to open **Edit space**, and being an admin doesn't give it to you.
+
+1. Open the team space's action menu and select **Edit space**.
+2. Under **Start page for groups**, search for a group and pick it. It's added
+   to the list under the search; click × next to a group to remove it. If a
+   group already starts in another team space, the search names it. Picking
+   the group moves its start page here.
+3. Click **Save**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f46221ca-334a-4d04-965f-67fb80133329/-/format/auto/-/quality/smart/edit-space-start-page-groups-light.png" alt="Edit space dialog for Sales with Name, Description, Featured, and Start page for groups listing Sales team" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9ef26575-3f5b-447e-be2d-cb582b2c6cdd/-/format/auto/-/quality/smart/edit-space-start-page-groups-dark.png" alt="Edit space dialog for Sales with Name, Description, Featured, and Start page for groups listing Sales team" />
+</Frame>
+
+You can also set a group's start page for each deployment on the group's page
+in **Admin → Groups** (see [User groups][ref-group-start-pages]).
+Groups from your identity provider can have a start page, and [system
+groups][ref-system-groups] can't.
+
+### Which team space opens
+
+When you click **Workspace**, Cube opens:
+
+1. your own start page, if you picked one, including **Workspace** for the
+   root in [Preferences][ref-preferences-start-page];
+2. otherwise, the team space your groups start in;
+3. otherwise, the workspace root.
+
+Without your own start page, if your groups start in different team spaces,
+**Workspace** opens the root, and [Preferences][ref-preferences-start-page]
+shows a warning so you can choose. A start page
+you can no longer open, such as a team space in the Trash or one you lost
+access to, is skipped. Restore the team space from the Trash, and it's the
+start page again.
+
 ## Converting folders and team spaces
 
 Convert a folder that a team already uses into its team space, and a team
@@ -217,6 +281,8 @@ The change takes effect at once, and the notification offers **Undo**.
 Converting a team space to a folder also clears its [featured
 item](#featuring-a-dashboard), and **Undo** doesn't bring it back: choose it
 again after you undo.
+
+{/* TODO: screenshot — the Market research folder's action menu with Label after Rename; the current one predates folder labels */}
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e099fa65-de66-44f1-8d79-834d366e841f/-/format/auto/-/quality/smart/convert-to-team-space-v2-light.png" alt="Workspace page with the Finance and Sales team space cards and the action menu of the Market research folder open, listing Share, Move, Rename, Convert to team space and Move to Trash" />
@@ -335,6 +401,9 @@ keys][ref-personal-api-keys].
 [ref-how-inheritance]: /docs/organize-content/sharing#how-inheritance-works
 [ref-sharing-users]: /docs/organize-content/sharing#sharing-with-users-and-groups
 [ref-folder-visibility]: /docs/organize-content/sharing#folder-visibility
+[ref-preferences-start-page]: /docs/preferences#start-page
+[ref-group-start-pages]: /admin/users-and-permissions/user-groups#start-pages
+[ref-system-groups]: /admin/users-and-permissions/user-groups#system-groups
 [ref-agent-spaces]: /admin/ai/multi-agent#spaces
 [ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-platform-api]: /api-reference/introduction
@@ -350,4 +419,5 @@ keys][ref-personal-api-keys].
 [ref-api-member-delete-group]: /api-reference/folder-members/remove-a-group-from-a-folder
 [ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys
 [ref-trash]: /docs/organize-content/trash
+[ref-labels]: /docs/organize-content/labels
 [ref-color-picker]: /docs/explore-analyze/charts/configuration/color-and-stacking#pick-a-color
