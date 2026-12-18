@@ -233,6 +233,11 @@ Creating a folder twice creates two folders, so step 2 is what makes the script
 safe to run again: it creates only the team spaces that are missing. Adding a
 member who already has the level changes nothing and succeeds.
 
+Step 4 needs **Full access** to the team space, and being an admin doesn't
+give it. The key's owner has it on the team spaces the script created. For a
+team space that someone else created or converted, step 4 fails with `403`
+until its owner gives the key's owner **Full access**.
+
 Members with **Full access** to a team space can add and change its members
 (step 4) with their own API key, once an admin [lets every user create API
 keys][ref-personal-api-keys].
