@@ -191,9 +191,9 @@ Deletes a folder permanently. For a folder that isn't in the Trash, the
 workbooks and explorations in it move to the workspace root, and lose the access
 that came from the folder and the folders above it. A folder that holds
 workbooks can't be deleted when your role can't create and edit them: the error
-names those workbooks. A folder that isn't in the Trash can't be deleted while
-it still holds folders: move or delete them first, and delete permanently, from
-the Trash, any subfolder that's in the Trash.
+names those workbooks. For a folder that isn't in the Trash, the command fails
+while the folder holds subfolders, including ones in the Trash. Move or delete
+them first, and delete any that are in the Trash permanently.
 
 ```bash
 cube folders delete DEPLOYMENT_ID FOLDER_ID

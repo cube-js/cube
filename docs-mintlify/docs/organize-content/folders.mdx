@@ -479,10 +479,10 @@ cube workspace move <deployment-id> --type FOLDER --id <folder-id> --folder <par
 
 Deleting a folder moves it to the [Trash][ref-trash] with everything inside it:
 its subfolders, workbooks with their dashboards, and explorations. They leave
-the workspace, search, and Favorites. Until someone restores it, everyone who
-could open the folder or anything inside it can only view it, read-only, from
-the Trash page or a link. So you can clear away a finished project's folder and
-still get it back whole, in its place, with its contents, nesting, and sharing.
+the workspace, search, and Favorites. Until someone restores it, everyone keeps
+read-only access to what they could open before, from the Trash page or a link.
+So you can clear away a finished project's folder and still get it back whole,
+in its place, with its contents, nesting, and sharing.
 
 To move a folder to the Trash, you need **Full access** to it, which gives you
 **Full access** to everything inside it. When the folder or its subfolders hold
@@ -501,10 +501,10 @@ workbooks in it or in its subfolders.
 </Frame>
 
 In the confirmation, the people who lose access are everyone who can open the
-folder or anything inside it, other than you: they keep only the read-only
-view above. The count leaves out admins, but in the Trash an admin sees the
-folder only when it, or something inside it, is shared with them. An empty folder that only you can open moves without
-asking. Either way, a notification offers **Undo**.
+folder or anything inside it, other than you. The count leaves out admins,
+though admins who can open the folder or anything inside it lose access the
+same way. An empty folder that only you can open moves without asking. Either
+way, a notification offers **Undo**.
 
 When the folder holds items you can't delete, such as workbooks your role
 doesn't let you edit, nothing moves, and a message lists those items.
@@ -518,17 +518,18 @@ Chat](/docs/explore-analyze/analytics-chat), the Excel or Google Sheets chat
 pane, or an MCP client. These move it to the Trash too.
 
 `cube folders delete` and the Platform API delete a folder permanently. To
-move the folder to the Trash as above instead, pass `trash=true` to the API
-request, from the CLI with `cube api`. Without `trash`, a folder
-that isn't in the Trash is deleted on its own, and its workbooks, dashboards,
-and explorations move to the workspace root. There, they lose the access that
-came from this folder and the folders above it. A folder that isn't in the
-Trash can't be deleted this way while it holds subfolders: move or delete them
-first, and delete permanently, from the Trash, any subfolder that's in the
-Trash. A folder that's already in the Trash
-is deleted permanently with everything inside it, subfolders included. The role
-rule above applies with or without `trash`: when it blocks the delete, the
-request fails and names the workbooks in the way.
+move it to the Trash as above instead, pass `trash=true` to the API request,
+from the CLI with `cube api`. Without `trash`:
+
+- A folder in the Trash is deleted with everything inside it.
+- A folder outside the Trash is deleted on its own. Its workbooks, dashboards,
+  and explorations move to the workspace root and lose the access that came
+  from this folder and the folders above it. The request fails while the folder
+  holds subfolders, including ones in the Trash. Move or delete them first, and
+  delete any that are in the Trash permanently.
+
+Either way, the role rule above applies: when it blocks the delete, the request
+fails and names the workbooks in the way.
 
 <Tabs>
   <Tab title="CLI">
@@ -536,7 +537,7 @@ request fails and names the workbooks in the way.
 ```bash
 # Move the folder to the Trash, with everything inside it
 cube api DELETE /api/v1/deployments/<deployment-id>/folders/<folder-id> -q trash=true
-# Delete the folder permanently; outside the Trash, its contents move to the workspace root
+# Delete the folder permanently
 cube folders delete <deployment-id> <folder-id>
 ```
 
