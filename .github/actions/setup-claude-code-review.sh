@@ -47,6 +47,7 @@ EOF
 # The opening comment of each resolved thread: what an earlier round asked for
 # and the wording it suggested. A finding that undoes one is churn, and the
 # unresolved listing above cannot show it, since a fixed thread is resolved.
+# The last reply tells an applied request from a withdrawn or declined one.
 gh alias set --clobber --shell list-resolved-review-threads "$(cat <<'EOF'
 gh api graphql \
   -f query='
@@ -60,7 +61,11 @@ gh api graphql \
               isResolved
               path
               originalLine
-              comments(first: 1) {
+              opening: comments(first: 1) {
+                totalCount
+                nodes { author { login } body }
+              }
+              closing: comments(last: 1) {
                 nodes { author { login } body }
               }
             }
@@ -72,7 +77,12 @@ gh api graphql \
   -F owner="$1" -F repo="$2" -F pr="$3" -F cursor="${4:-null}" \
   --jq '.data.repository.pullRequest.reviewThreads
         | {pageInfo, nodes: [.nodes[] | select(.isResolved)
-            | {id, path, originalLine, author: .comments.nodes[0].author.login, body: .comments.nodes[0].body}]}'
+            | {id, path, originalLine,
+               author: .opening.nodes[0].author.login, body: .opening.nodes[0].body,
+               replies: (.opening.totalCount - 1),
+               lastReply: (if .opening.totalCount > 1
+                 then {author: .closing.nodes[0].author.login, body: .closing.nodes[0].body}
+                 else null end)}]}'
 EOF
 )"
 

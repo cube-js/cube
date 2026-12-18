@@ -55,10 +55,12 @@ its `path:line`, with these exceptions, which go in the tracking comment:
   new text to note. List them under `Optional docs notes`, each with its
   `path:line` and the body, and count them apart from the rest in the headline
   ("1 medium, 3 optional docs notes").
-- A finding the threads step marked REVISIT, a low one included. List them under `Revisits an
-  earlier round`, each with the thread it revisits and one line on what the
-  earlier round asked for, so a human can decide. They don't count towards the
-  headline.
+- A finding the threads step marked REVISIT, a low one included. List them
+  under `Revisits an earlier round`, each with its `path:line`, the body and
+  the line the threads step returned on what the earlier round asked for, so a
+  human can decide. Count them in the headline too, apart from the rest
+  ("1 medium, 2 held back as revisits"): a round whose only findings are
+  revisits is not a clean one.
 
 General observations go in the tracking comment too.
 

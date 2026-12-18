@@ -11,15 +11,17 @@ thread, not the threads. So do the whole of this file in one `Task` subagent,
 launched after you have your findings and before you post any of them. Give it:
 
 - the repo and PR number, and your login — `claude` in CI
-- each finding you have, as `path:line` plus a sentence of the concern (the root
-  cause, enough that a duplicate is recognisable) — including findings you have
-  decided not to post inline, so that a thread still carrying one is not
-  resolved as stale
+- each finding you have, as its reviewer, criterion and severity, `path:line`
+  and a sentence of the concern (the root cause, enough that a duplicate is
+  recognisable) — including findings you have decided not to post inline, so
+  that a thread still carrying one is not resolved as stale. For a `[docs]`
+  finding add the text it objects to and the rewrite it suggests: the revisit
+  rule below tests both
 - this file's rules, and a request for exactly three things back: how many of
   your own threads the listing returned (0 when it came back empty), the thread
-  ids it resolved, and per finding POST, SKIP or REVISIT with the thread id
-  behind a SKIP or a REVISIT, and behind a POST that corrects an earlier
-  suggestion
+  ids it resolved, and per finding POST, SKIP or REVISIT. Behind a SKIP, the
+  thread id. Behind a REVISIT, and behind a POST that corrects an earlier
+  suggestion, the thread id and one line on what that thread asked for
 
 A round that posts nothing inline still launches it — whether you found nothing
 or judged none of it worth an inline comment. Stale-thread resolution is about
@@ -122,13 +124,23 @@ threads are resolved by now, so the listing above doesn't show them. Page
   gh list-resolved-review-threads cube-js cube <pr-number> [endCursor]
 
 to the end the same way. It returns each resolved thread's `id`, `path`,
-`originalLine`, and the `author` and `body` of its opening comment. Use only
-the threads whose `author` is you, together with your open threads from the
-first listing.
+`originalLine`, the `author` and `body` of its opening comment, the number of
+`replies` and the `lastReply`. Use only the threads whose `author` is you and
+that you recognise as output of an earlier review round — you may be running
+under a human's login — together with your open threads from the first listing.
 
-Mark a finding REVISIT, with the thread id, when it is a `[docs]` finding under
-`clarity`, `prose`, `consistency` or `conventions`, below **high**, and for
-some earlier thread of yours either holds:
+A thread counts only when its request was applied. Leave out one whose
+`lastReply` withdraws the finding or declines it, and for the rest check the
+page: the wording the thread suggested is there, or what it asked to remove is
+gone. A request nobody applied can't be revisited.
+
+Test for a duplicate first. Only a finding that would otherwise be POST can
+become a REVISIT, so each finding gets one verdict and the same one every
+round.
+
+Mark such a finding REVISIT when it is a `[docs]` finding under `clarity`,
+`prose`, `consistency` or `conventions`, below **high**, and for some earlier
+thread of yours either holds:
   - the text the finding mainly objects to is wording that thread suggested:
     the sentence it wants changed appears in the thread's rewrite. A thread
     often carries rewrites for a second page, so match on the page the wording
@@ -151,8 +163,8 @@ a human decides whether another change is worth a round.
 Every other finding is judged as before. An `accuracy`, `missing-docs`,
 `wiring` or `surfaces` finding, a **high** one, and any `[general]` or
 `[security]` finding stay POST even when they correct wording an earlier round
-suggested: wrong is wrong whoever wrote it. Report the thread id with such a
-POST, so the comment can say it corrects an earlier suggestion.
+suggested: wrong is wrong whoever wrote it. Report the thread with such a POST,
+so the comment can say it corrects an earlier suggestion.
 
 Resolving a thread and skipping a finding as its duplicate say opposite things
 about whether the concern is live, so no thread may end up in both lists. When

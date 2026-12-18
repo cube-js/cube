@@ -89,7 +89,8 @@ in scope, including ones from before the PR. This overrides the rule in
     "or" / "and" so the last item reads as part of the previous
   - A condition that reads broader or narrower than the cases next to it
   - A circular or empty definition
-  Give the rewritten sentence. Wording that is merely plain is not a finding.
+  Give the rewritten sentence, when one passes *Rewrites you suggest* below.
+  Wording that is merely plain is not a finding.
 - **Conventions** (`conventions`) — *Naming conventions* and the format rules
   in `docs-mintlify/CLAUDE.md`: product and plan naming, callout components,
   frontmatter, root-relative internal links, media hosts.
@@ -140,8 +141,10 @@ or a rare case: one asks for the exception wherever the rule is stated, the
 other moves it off the main path (*Edge cases on the main path*) and deletes
 the repeat. Settle it one way, every round:
 
-- The exception is stated in full once, in *Limitations* or the option's
-  reference entry.
+- The exception is stated in full once, in one of the places *Edge cases on
+  the main path* names: the option's reference entry, *Troubleshooting* or
+  *Limitations*. Any of the three the author picked stands; don't ask to move
+  it between them.
 - Every other statement of the rule carries a link to that place, and nothing
   more of the exception.
 - A statement of the rule that links there does not contradict it and is not a
@@ -149,6 +152,10 @@ the repeat. Settle it one way, every round:
 
 So never ask for an exception to be spelled out next to a rule that already
 links to it, and never ask for the linked statement to be cut.
+
+This covers what a reader meets only in an unusual combination of settings.
+Intended but surprising behaviour that every reader meets stays on the main
+path with its reason (*Bugs written as rules*); don't ask to move that.
 
 ## Extra report section
 
