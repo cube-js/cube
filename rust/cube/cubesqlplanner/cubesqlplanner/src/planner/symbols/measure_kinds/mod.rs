@@ -175,6 +175,12 @@ impl MeasureKind {
         self.is_state_form() || self.as_state().is_some()
     }
 
+    /// True when the kind aggregates the rows it reads straight into its final
+    /// value rather than into a mergeable state.
+    pub fn aggregates_rows_into_value(&self) -> bool {
+        self.row_combination() == RowCombination::Aggregate && !self.is_state_form()
+    }
+
     /// True for the form [`Self::as_state`] builds: the kind renders a
     /// mergeable intermediate state instead of its final value.
     pub fn is_state_form(&self) -> bool {

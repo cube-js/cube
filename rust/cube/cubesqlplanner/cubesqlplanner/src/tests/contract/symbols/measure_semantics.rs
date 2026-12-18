@@ -404,21 +404,25 @@ fn test_aggregation_forms() {
 struct RowReading {
     row_combination: RowCombination,
     is_state_form: bool,
+    aggregates_rows_into_value: bool,
 }
 
 const AGGREGATE: RowReading = RowReading {
     row_combination: RowCombination::Aggregate,
     is_state_form: false,
+    aggregates_rows_into_value: true,
 };
 
 const EXPRESSION: RowReading = RowReading {
     row_combination: RowCombination::Expression,
     is_state_form: false,
+    aggregates_rows_into_value: false,
 };
 
 const RANK: RowReading = RowReading {
     row_combination: RowCombination::Rank,
     is_state_form: false,
+    aggregates_rows_into_value: false,
 };
 
 const ROW_READINGS: &[(&str, RowReading)] = &[
@@ -443,6 +447,7 @@ const ROW_READINGS: &[(&str, RowReading)] = &[
         "as_state(base.count_distinct_approx)",
         RowReading {
             is_state_form: true,
+            aggregates_rows_into_value: false,
             ..AGGREGATE
         },
     ),
@@ -462,6 +467,11 @@ fn test_row_readings() {
             "is_state_form",
             measure_kind.is_state_form(),
             expected.is_state_form,
+        );
+        cells.eq(
+            "aggregates_rows_into_value",
+            measure_kind.aggregates_rows_into_value(),
+            expected.aggregates_rows_into_value,
         );
     });
 }

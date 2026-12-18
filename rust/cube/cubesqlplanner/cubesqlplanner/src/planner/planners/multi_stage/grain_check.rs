@@ -2,7 +2,6 @@ use crate::planner::collectors::has_multi_stage_members;
 use crate::planner::state::State;
 use crate::planner::symbols::deps::{collect_cube_refs, collect_deps, SymbolDeps};
 use crate::planner::GrainDeclaration;
-use crate::planner::MeasureKind;
 use crate::planner::MemberId;
 use crate::planner::MemberSymbol;
 use crate::planner::QueryProperties;
@@ -104,12 +103,7 @@ fn has_plain_measure_reading(member: &Rc<MemberSymbol>) -> Result<bool, CubeErro
             || ms.filter.is_some()
             || ms.time_shift.is_some()
     });
-    if has_directives
-        || !matches!(
-            measure.kind(),
-            MeasureKind::Aggregated(_) | MeasureKind::Count(_) | MeasureKind::MultipliedCount(_)
-        )
-    {
+    if has_directives || !measure.kind().aggregates_rows_into_value() {
         return Ok(false);
     }
     for dep in member.get_dependencies() {
