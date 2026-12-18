@@ -48,7 +48,14 @@ The table runs its query again with the new sort. When the result reaches the ta
 
 <Info>
 
-**Some tables sort only the rows they have fetched**, and download them in the query's order: a table with a dimension in **Columns** of its pivot or with **Measures** in **Rows**, a table whose query has a [period comparison][ref-period-comparison] or [fills in missing rows][ref-fill-missing-rows], a table from a [Source SQL tab][ref-source-sql], and a table whose report has a [Python script][ref-python-analysis]. To change which rows such a table shows, change the order in its workbook tab: with the [**Order & limit**][ref-sorting] button for a semantic query, or with `ORDER BY` in the SQL of a Source SQL tab. A table with a Python script shows the rows the script returns, in the script's order.
+**Some tables sort only the rows they have fetched.** They download those rows in the query's order and don't [page past the row limit][ref-row-limit-paging] to fetch more:
+
+- a table with a dimension in **Columns** of its pivot, or with **Measures** in **Rows**;
+- a table whose query has a [period comparison][ref-period-comparison] or [fills in missing rows][ref-fill-missing-rows];
+- a table from a [Source SQL tab][ref-source-sql];
+- a table whose report has a [Python script][ref-python-analysis].
+
+To change which rows such a table shows, change the order in its workbook tab: with the [**Order & limit**][ref-sorting] button for a semantic query, or with `ORDER BY` in the SQL of a Source SQL tab. A table with a Python script shows the rows the script returns, in the script's order.
 
 </Info>
 

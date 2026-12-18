@@ -277,7 +277,9 @@ A table pages only through the rows it has already fetched when it:
 A query that stops at the row limit in the **Results** table, such as one with a
 [period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
 or an [advanced semantic query](/docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries),
-stops at it here too.
+stops at it here too. So does a table from a
+[Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs) or a table whose report has a
+[Python script](/docs/explore-analyze/workbooks/python-analysis).
 
 A table with [grouped rows](#row-grouping), or with a dimension in **Columns** of its
 [pivot](#pivots), has a simpler pager: a **Page Size** picker, the rows on the page, such as
