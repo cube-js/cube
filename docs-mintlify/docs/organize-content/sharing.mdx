@@ -332,26 +332,25 @@ asks whether the copy keeps them. See
 
 ## Transferring ownership
 
-Each workbook has one owner, who starts as the user who created it. Users
-with **Full access** to a workbook and admins can hand it to another user.
-The option is not available in [signed embedding][ref-signed-embedding] or
-for a workbook in the [Trash][ref-trash].
+Hand a workbook to another user when its owner changes teams or leaves, so
+its dashboard and schedules keep a current owner. Users with **Full access**
+to a workbook and admins can transfer it. The option is not available in
+[signed embedding][ref-signed-embedding] or for a workbook in the
+[Trash][ref-trash].
 
 1. Open the workbook's menu in either of these places:
    - On the **Workspace** page, the row's action menu.
-   - The **Workbook actions** menu, the down arrow after the title, on the
-     workbook's tabs, in the dashboard builder or on the published dashboard
+   - The **Workbook actions** menu: the down arrow after the workbook's name
+     on its tabs, in the dashboard builder, or on its published dashboard
      (see [Rename, unpublish or move to the Trash][ref-workbook-menu]).
 2. Select **Transfer ownership**.
 3. In **New owner**, pick a user.
-4. Leave **Keep my Full access** selected to keep your access, or clear it.
-   When an admin transfers someone else's workbook, the checkbox reads
-   **Keep Full access for** and the owner's name.
+4. To let the previous owner keep access, leave the checkbox selected. It
+   reads **Keep my Full access** when you own the workbook, and
+   **Keep Full access for** and the owner's name when you don't.
 5. Click **Transfer**.
 
 {/* TODO: screenshot — Transfer ownership dialog with the New owner picker open, a user tagged Can only view, the list of what moves, and Keep my Full access selected */}
-
-A notification confirms with **Owner changed**.
 
 The **New owner** picker lists active users. A user who can't own the
 workbook is shown with a tag and can't be picked:
@@ -370,13 +369,12 @@ through a group, a folder, or the organization.
 ### What moves to the new owner
 
 The workbook, its published dashboard, and the previous owner's
-[schedules][ref-schedules] on that dashboard move to the new owner. The
-dialog lists what moves. Schedules that other users created stay theirs.
+[schedules][ref-schedules] on that dashboard move to the new owner. Schedules
+that other users created stay theirs.
 
 A schedule that moves runs with the new owner's data access from then on,
 and still delivers to the recipients the previous owner chose. A schedule
-that was running keeps running, and a paused one stays paused. The dialog
-says whose data access the schedules use before you confirm.
+that was running keeps running, and a paused one stays paused.
 
 [Automations][ref-automations] that use the dashboard and
 [report deliveries][ref-report-deliveries] to Google Sheets don't move with
@@ -385,11 +383,13 @@ the workbook. Each keeps its own owner. To become an automation's owner,
 
 ### Assigning an owner
 
-When a workbook's owner is deleted, the workbook has no owner, and its
-schedules stop running. Its menu then shows **Assign owner** in place of
+When a workbook's owner is deleted, the workbook has no owner. The schedules
+they created on its dashboard have no owner either, and stop running. The
+workbook's menu then shows **Assign owner** in place of
 **Transfer ownership**. Pick a user in **New owner** and click **Assign**.
-The workbook, its dashboard, and its stopped schedules move to that user.
-The schedules that weren't paused run again, with that user's data access.
+The workbook, its dashboard, and the schedules on that dashboard that have no
+owner move to that user. Those that weren't paused run again, with that
+user's data access. Schedules that other users created stay theirs.
 
 ## Requesting access
 
