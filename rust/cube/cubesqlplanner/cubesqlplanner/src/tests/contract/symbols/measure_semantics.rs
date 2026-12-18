@@ -514,6 +514,7 @@ const MEASURES: &[(&str, MeasureAnswers)] = &[
     (
         "base.rolling",
         MeasureAnswers {
+            is_rollup_additive: false,
             is_rolling_window: true,
             ..PLAIN_SUM
         },

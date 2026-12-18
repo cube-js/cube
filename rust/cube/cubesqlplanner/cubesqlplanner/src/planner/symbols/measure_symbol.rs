@@ -256,15 +256,12 @@ impl MeasureSymbol {
     }
 
     /// True when stored values of this measure re-aggregate into coarser
-    /// groups: an additive kind outside multi-stage, or a time-shift proxy of
-    /// such a measure. Does not look at the measure's own rolling window.
+    /// groups: an additive kind outside multi-stage and without a rolling
+    /// window, or a time-shift proxy of such a measure.
     pub fn is_rollup_additive(&self) -> bool {
-        match self.rollup_target() {
-            Some(target) => {
-                !target.is_multi_stage() && !target.is_cumulative() && target.kind.is_additive()
-            }
-            None => !self.is_multi_stage() && self.kind.is_additive(),
-        }
+        let target = self.rollup_target();
+        let measure = target.as_deref().unwrap_or(self);
+        !measure.is_multi_stage() && !measure.is_cumulative() && measure.kind.is_additive()
     }
 
     /// The kind whose roll-up rules a stored column of this measure follows.

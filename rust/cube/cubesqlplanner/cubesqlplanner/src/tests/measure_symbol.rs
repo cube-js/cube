@@ -178,6 +178,7 @@ fn measure_rolling_window_properties() {
     ));
     assert!(measure.is_rolling_window());
     assert!(measure.is_cumulative());
+    assert!(!measure.is_rollup_additive());
 }
 
 #[test]
