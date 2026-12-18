@@ -280,9 +280,8 @@ when you start and stop impersonating.
 
 When someone leaves your team or moves to another job, give their workbooks,
 schedules and folders to a colleague, so that someone can still manage them.
-On the user's page, **Content** shows how many of each they own, how many of
-their workbooks are published, and how many [report deliveries][ref-deliveries]
-they own.
+On the user's page, **Content** shows how many workbooks, schedules, folders
+and [report deliveries][ref-deliveries] they own.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d34c7801-26ec-4852-a34e-825a42bc65d6/-/format/auto/-/quality/smart/user-content-content-light.png" alt="Content section of a user's page, with the workbook count, the Report deliveries count and the Transfer content button" />
@@ -299,14 +298,15 @@ they own.
 </Frame>
 
 The transfer moves, in one step, the user's workbooks with their dashboards,
-including workbooks in the Trash, all of their schedules, and the folders they
-created. Schedules on the user's own workbooks keep running, with the new
-owner's data access. Schedules they set up on other people's dashboards move
-paused, because the new owner may not be able to open those dashboards.
+including workbooks in the Trash, all of their schedules, and their folders.
+Schedules on the user's own workbooks run with the new owner's data access
+from then on: a running one keeps running, and a paused one stays paused.
+Schedules they set up on other people's dashboards move paused, because the
+new owner may not be able to open those dashboards.
 
-The **Keep Full access** checkbox is on by default, so the user can still open
-and edit what they handed over. If their role can't edit workbooks, they keep view
-access instead. A deactivated user keeps nothing, so the option isn't there.
+The **Keep Full access** checkbox is on by default, so the user keeps **Full
+access** to the content, or **Can view** if their role can't edit workbooks. A
+deactivated user keeps nothing, so the option isn't there.
 
 You can pick a user who can open every deployment the content is in and whose
 role can edit workbooks. For anyone else, the picker shows why they can't take
@@ -427,8 +427,9 @@ When the user owns workbooks, schedules or folders, pick their **New owner**
 before you confirm. You're the default. The content moves as it does when you
 [hand it to someone else](#transfer-content). Pick **Leave without an owner**
 to delete the user without moving anything: their workbooks and folders stay
-without an owner, and their schedules stop. Their report deliveries become [orphaned][ref-delivery-statuses]
-either way.
+without an owner, and their schedules stop. You can
+[assign an owner][ref-assign-owner] to a workbook later. Their report
+deliveries become [orphaned][ref-delivery-statuses] either way.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a0d8d26d-a21b-4fe3-b325-7db7c7702019/-/format/auto/-/quality/smart/user-content-delete-light.png" alt="Delete user dialog with what moves to the new owner, the New owner picker and the Yes, delete this user button" />
@@ -491,6 +492,7 @@ of the SAML section.
 [ref-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-delivery-statuses]: /docs/explore-analyze/report-deliveries#statuses
 [ref-delivery-replace]: /docs/explore-analyze/automations/create
+[ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-api-create-user]: /api-reference/users-admin/create-user
 [ref-api-update-user]: /api-reference/users-admin/update-user
