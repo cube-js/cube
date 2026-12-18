@@ -46,9 +46,25 @@ author comment` or `not applicable`, earlier docs threads are addressed and it
 resolves them — it can't see that from the code at the thread's site.
 
 **5. Post** every finding the threads step marked POST as an inline comment at
-its `path:line`. A finding whose heading ends in `(outside diff)` has no diff
-line to anchor on: put it in the tracking comment, never on a line you pick
-for it. General observations go there too.
+its `path:line`, with these exceptions, which go in the tracking comment:
+
+- A finding whose heading ends in `(outside diff)` has no diff line to anchor
+  on. Never put it on a line you pick for it.
+- A `[docs]` finding at **low**. An inline thread reads as a change the author
+  owes, and wording notes on a page have no end: each fix gives the next round
+  new text to note. List them under `Optional docs notes`, each with its
+  `path:line` and the body, and count them apart from the rest in the headline
+  ("1 medium, 3 optional docs notes").
+- A finding the threads step marked REVISIT, a low one included. List them under `Revisits an
+  earlier round`, each with the thread it revisits and one line on what the
+  earlier round asked for, so a human can decide. They don't count towards the
+  headline.
+
+General observations go in the tracking comment too.
+
+When the threads step reported that a POST finding corrects wording an earlier
+round suggested, open its body, after the label line, with `Corrects wording
+an earlier review round suggested.`
 
 Start every finding, inline or in the tracking comment, with a label line
 naming the reviewer in square brackets, the criterion it reported the finding
@@ -100,5 +116,6 @@ review threads and check new findings against existing ones, following
 
 State the outcome inside the tracking comment's `<details>` — how many of your
 own threads the listing returned, and of those how many you resolved and how
-many you re-affirmed ("no prior threads" when the count is 0). A review silent
+many you re-affirmed ("no prior threads" when the count is 0), and how many
+findings were held back as REVISIT. A review silent
 on threads reads as one that skipped the step.
