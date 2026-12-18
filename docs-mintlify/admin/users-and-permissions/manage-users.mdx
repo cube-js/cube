@@ -1,6 +1,6 @@
 ---
 title: Manage users
-description: Invite people to your Cube account, give them roles, see Cube as one of them, and take away access when they leave.
+description: Invite people to your Cube account, give them roles, see Cube as one of them, hand their content to a colleague, and take away access when they leave.
 ---
 
 As an admin, you manage who can use your Cube account on the **Admin → Users**
@@ -314,9 +314,10 @@ the content.
 
 Report deliveries can't change owner, so they stay with the user. Once the user
 is deactivated or deleted, their deliveries become
-[orphaned][ref-delivery-statuses]. To keep one working, replace it with an
-[automation][ref-delivery-replace]. Click **Open in Scheduled tasks** to find
-the user's deliveries.
+[orphaned][ref-delivery-statuses]. Click **Open in Scheduled tasks** to find
+them. To keep one working, replace it with an
+[automation][ref-delivery-replace], then pause or delete the delivery, so both
+don't write to the spreadsheet.
 
 Automations and saved explorations don't move either. The user's automations
 stop running once they're deactivated or deleted, so
@@ -329,6 +330,10 @@ Deactivate a user when they leave your team or no longer need access. They
 can't sign in, and their open sessions end right away. Their account stays, so
 you can give access back later. A deactivated user stops counting as a
 [seat][ref-seats] from the next day.
+
+Their workbooks, schedules and folders stay theirs. To give them to a
+colleague, and to see what stops running, see
+[Hand a user's content to someone else](#transfer-content).
 
 To deactivate a user, open the actions menu in their row and select
 **Deactivate**, or click **Deactivate user** in the **Danger zone** on their
