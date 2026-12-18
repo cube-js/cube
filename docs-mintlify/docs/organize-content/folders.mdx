@@ -281,10 +281,11 @@ workspace root, which everyone sees, only admins can. An item you can't open
 stays hidden from you, even when it's pinned.
 
 Moving a pinned item to another folder or to the workspace root unpins it. So
-does deleting its folder in [Creator Mode][ref-trash-creator-mode], or with the
-CLI or the API without `trash`. An item that goes to the [Trash][ref-trash], on
-its own or with its folder, keeps its pin, so restoring it puts it back at the
-top.
+does deleting its folder without moving the folder to the Trash: in [Creator
+Mode][ref-trash-creator-mode], or with the CLI or the API without `trash` (in a
+bulk delete, without `trashFolders`). An item that goes to the
+[Trash][ref-trash], on its own or with its folder, keeps its pin, so restoring
+it puts it back at the top.
 [Search](#searching-your-workspace) ignores pins.
 
 ## Keeping favorite workbooks at hand {#favorites}
@@ -500,11 +501,10 @@ workbooks. The Viewer role can't.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8015f092-f939-4efe-bae0-97c446289e29/-/format/auto/-/quality/smart/folder-dialog-dark.png" alt="Move to Trash dialog saying that the Marketing folder goes with 5 workbooks and 1 folder, and that 3 people lose access until it is restored, with the Cancel and Move to Trash buttons" />
 </Frame>
 
-The confirmation counts everyone other than you, except admins, who can open
-the folder or anything inside it. It says they lose access: the folder leaves
-their workspace, search, and Favorites, though they can still open it read-only
-from the Trash page or a link until it's restored. An empty folder that only you
-can open moves without asking. Either way, a notification offers **Undo**.
+The confirmation counts the people other than you who can open the folder or
+anything inside it, and says they lose access. It leaves out admins, who can
+open any folder outside the Trash through their role. An empty folder that only
+you can open moves without asking. Either way, a notification offers **Undo**.
 
 When the folder holds items you can't delete, such as workbooks your role
 doesn't let you edit, nothing moves, and a message lists those items.

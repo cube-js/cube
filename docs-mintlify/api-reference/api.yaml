@@ -3178,9 +3178,9 @@ paths:
 
 
           Pass `trash=true` to move the folder to the Trash instead, with everything inside it:
-          sub-folders, workbooks with their dashboards, and explorations. They disappear from every
-          list until the folder is restored from the Trash, which brings back its place, contents
-          and sharing. Items inside that were already in the Trash stay there. Embedded sessions
+          sub-folders, workbooks with their dashboards, and explorations. They disappear from the
+          workspace listings until the folder is restored from the Trash, which brings back its
+          place, contents and sharing. Items inside that were already in the Trash stay there. Embedded sessions
           ignore `trash` and always delete.
 
 
