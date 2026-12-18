@@ -1,12 +1,12 @@
 ---
 title: Scalability
-description: Scale a Dedicated deployment to serve more queries and store more pre-aggregations by setting API instance auto-scaling limits, the number of Cube Store workers, and higher tiers.
+description: Scale a Cluster deployment to serve more queries and store more pre-aggregations by setting API instance auto-scaling limits, the number of Cube Store workers, and larger sizes.
 ---
 
-A [Dedicated or Multi-cluster deployment][ref-deployment-types] scales in two
+A [Cluster or Multi-cluster deployment][ref-deployment-types] scales in two
 ways. It can run more instances: Cube API instances serve more requests at
 once, and Cube Store workers store more pre-aggregations and build and query
-them faster. It can also run a higher tier, which gives each instance more
+them faster. It can also run a larger size, which gives each instance more
 throughput. You set all of these under **Settings → Configuration**, in the
 **Configuration flags** section:
 
@@ -18,14 +18,14 @@ throughput. You set all of these under **Settings → Configuration**, in the
 Click **Apply** to save a change. On a Multi-cluster deployment, each setting
 applies to each cluster.
 
-A Shared deployment runs one API instance and has no Cube Store worker
+A Single-instance deployment runs one API instance and has no Cube Store worker
 settings. On the Enterprise plan, you can [raise its deployment
-tier](#raise-throughput-with-a-higher-tier). To run more instances, [switch it
-to Dedicated][ref-switch-type].
+size](#raise-throughput-with-a-higher-tier). To run more instances, [switch it
+to Cluster][ref-switch-type].
 
 ## Set API instance auto-scaling limits {#auto-scaling-of-api-instances}
 
-Cube API instances serve requests to the APIs. A Dedicated deployment adds API
+Cube API instances serve requests to the APIs. A Cluster deployment adds API
 instances as the load grows and removes them as it falls, within the range you
 set with the **Cube API autoscaling limits** slider. The slider starts at 2 to
 10 instances, which is also the widest range you can set. On the Enterprise
@@ -36,10 +36,10 @@ example, if your dashboards send up to 40 requests per second, set the maximum
 to at least 8. A higher minimum keeps more instances running before a spike
 arrives, and you pay for them while they run.
 
-The Dedicated deployment rate includes 2 API instances. Each additional
+The Cluster deployment rate includes 2 API instances. Each additional
 instance, whether you set it as the minimum or auto-scaling adds it, consumes
 CCUs at the [Cube API Instance rate][ref-pricing-deployment-tiers] for the
-deployment's tier.
+deployment's size.
 
 ## Size Cube Store workers {#sizing-cube-store-workers}
 
@@ -58,28 +58,28 @@ while they hibernate. A worker resumes when a query needs a pre-aggregation or
 when a scheduled refresh runs.
 
 More workers don't raise the deployment's [Cube Store data processing
-quota][ref-cube-store-quota]. A higher [Cube Store Worker tier](#raise-throughput-with-a-higher-tier) does.
+quota][ref-cube-store-quota]. A larger [Cube Store Worker size](#raise-throughput-with-a-higher-tier) does.
 
-## Raise throughput with a higher tier
+## Raise throughput with a larger size {#raise-throughput-with-a-higher-tier}
 
-A higher tier gives each instance more CPU and memory, so it processes more
-data in the same time. Pick a tier in the **Configuration flags** section of
+A larger size gives each instance more CPU and memory, so it processes more
+data in the same time. Pick a size in the **Configuration flags** section of
 **Settings → Configuration**:
 
-- **Deployment Tier** sets the throughput of the deployment and its API
-  instances: **Standard** or **Performance M**, which has twice the throughput
-  and is required for the DAX API and MDX API.
-- **Cube Store Worker Tier** sets the throughput of each Cube Store worker:
-  **Standard** or **Performance M**, which has twice the throughput. Larger
-  tiers, up to **Performance XXXL** with 32 times the throughput, aren't
-  available on every account; [contact us][cube-contact-us] if you need one.
+- **Deployment Size** sets the throughput of the deployment and its API
+  instances: **Standard** or **Large**, which has twice the throughput and is
+  required for the DAX API and MDX API.
+- **Cube Store Worker Size** sets the throughput of each Cube Store worker:
+  **Standard** or **Large**, which has twice the throughput. Larger sizes, up
+  to **4X-Large** with 32 times the throughput, aren't available on every
+  account; [contact us][cube-contact-us] if you need one.
 
-{/* TODO: screenshot — Deployment Tier and Cube Store Worker Tier pickers in the Configuration flags section of Settings → Configuration */}
+{/* TODO: screenshot — Deployment Size and Cube Store Worker Size pickers in the Configuration flags section of Settings → Configuration */}
 
-Each tier consumes CCUs at its own rate, and the Performance M deployment tier
-is available on the Enterprise plan only. See [deployment
-tiers][ref-pricing-deployment-tiers] and [Cube Store Worker
-tiers][ref-cube-store-worker-tiers] for rates and plans.
+Each size consumes CCUs at its own rate, and the Large deployment size is
+available on the Enterprise plan only. See [deployment
+sizes][ref-pricing-deployment-tiers] and [Cube Store Worker
+sizes][ref-cube-store-worker-tiers] for rates and plans.
 
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types

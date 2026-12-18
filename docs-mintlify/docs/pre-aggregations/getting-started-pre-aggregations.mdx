@@ -258,8 +258,8 @@ strategy][ref-refresh-strategy] for examples.
 A refresh worker builds and rebuilds pre-aggregations in the background, so
 queries don't wait for a build:
 
-- In Cube, Dedicated and Multi-cluster deployments run a refresh worker for you.
-  A [Shared deployment][ref-shared] builds a pre-aggregation when a query needs
+- In Cube, Cluster and Multi-cluster deployments run a refresh worker for you.
+  A [Single-instance deployment][ref-shared] builds a pre-aggregation when a query needs
   it, and doesn't rebuild it when its refresh key changes: queries keep getting
   the data as of that build.
 - In Cube Core, your Cube instance does it in development mode. In production,
