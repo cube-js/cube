@@ -4,7 +4,7 @@
 
 use super::{kind, modifier_name, owned, strings, sym, Model};
 use crate::planner::symbols::transforms::{into_multiplied, measures_as_state};
-use crate::planner::symbols::MeasureRenderModifier;
+use crate::planner::symbols::{MeasureRenderModifier, SingleRow};
 use crate::planner::{MeasureSymbol, MemberSymbol};
 use crate::tests::contract::table::check_table;
 use std::rc::Rc;
@@ -215,6 +215,48 @@ fn test_kinds() {
                 .to_string(),
         );
     });
+}
+
+/// What the aggregate of each kind gives over a single row.
+const AGGREGATION_FORMS: &[(&str, SingleRow)] = &[
+    ("base.count", SingleRow::NotNullIndicator),
+    ("composite_pk.count", SingleRow::NotNullIndicator),
+    ("no_pk.count", SingleRow::NotNullIndicator),
+    ("base.count_sql", SingleRow::NotNullIndicator),
+    ("base.sum", SingleRow::Value),
+    ("base.avg", SingleRow::Value),
+    ("base.min", SingleRow::Value),
+    ("base.max", SingleRow::Value),
+    ("base.count_distinct", SingleRow::NotNullIndicator),
+    ("base.count_distinct_approx", SingleRow::NotNullIndicator),
+    ("base.number_agg", SingleRow::Value),
+    ("base.number", SingleRow::Value),
+    ("base.string", SingleRow::Value),
+    ("base.time", SingleRow::Value),
+    ("base.boolean", SingleRow::Value),
+    ("base.rank", SingleRow::Value),
+    ("into_multiplied(base.count)", SingleRow::NotNullIndicator),
+    (
+        "as_state(base.count_distinct_approx)",
+        SingleRow::NotNullIndicator,
+    ),
+];
+
+#[test]
+fn test_aggregation_forms() {
+    let mut model = Model::new("measure_semantics");
+    check_table(
+        "aggregation forms",
+        AGGREGATION_FORMS,
+        |row, single_row, cells| {
+            let measure = measure_form(&mut model, row);
+            cells.eq(
+                "on_single_row",
+                measure.kind().aggregate_wrap().on_single_row(),
+                *single_row,
+            );
+        },
+    );
 }
 
 /// What the measure as a whole answers, on top of its kind: a multi-stage

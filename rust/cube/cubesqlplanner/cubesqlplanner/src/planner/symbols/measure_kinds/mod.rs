@@ -26,6 +26,29 @@ pub enum AggregateWrap<'a> {
     CountDistinctApproxState,
 }
 
+/// What an aggregate gives over a single row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SingleRow {
+    /// The row's value itself.
+    Value,
+    /// 1 when the row's value is not NULL, NULL otherwise.
+    NotNullIndicator,
+}
+
+impl AggregateWrap<'_> {
+    /// The aggregate over a single row: counts give whether the value is
+    /// there, every other aggregate gives the value itself.
+    pub fn on_single_row(&self) -> SingleRow {
+        match self {
+            Self::Function("count")
+            | Self::CountDistinct
+            | Self::CountDistinctApprox
+            | Self::CountDistinctApproxState => SingleRow::NotNullIndicator,
+            Self::Function(_) | Self::PassThrough => SingleRow::Value,
+        }
+    }
+}
+
 /// Form of a measure's aggregation, classified from the data-model
 /// `type`.
 ///
