@@ -187,8 +187,8 @@ cube folders update DEPLOYMENT_ID FOLDER_ID --name "2027 planning"
 
 ### `folders delete`
 
-Deletes a folder. The workbooks and explorations in it move to the
-workspace root, and lose the access that came from the folder and the folders
+Deletes a folder that isn't in the Trash. The workbooks and explorations in it
+move to the workspace root, and lose the access that came from the folder and the folders
 above it. A folder that holds workbooks can't be deleted when your role can't
 create and edit them: the error names those workbooks. Neither can a folder that
 still holds folders: move or delete them first, and restore or permanently

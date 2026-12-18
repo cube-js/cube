@@ -16,13 +16,13 @@ Moving an item to the Trash, restoring it, and deleting it permanently need
 your [role][ref-roles] must also let you build workbooks, which the Viewer role
 doesn't. For a folder, you need **Full access** to the folder. Moving a folder
 to the Trash and deleting it permanently also need that role when the folder
-holds workbooks. See [Share content][ref-sharing].
+or its subfolders hold workbooks. See [Share content][ref-sharing].
 
 Deleting a folder through [Analytics Chat][ref-analytics-chat], the chat pane
 of the [Microsoft Excel][ref-excel] add-in or the [Google
 Sheets][ref-google-sheets] add-on, or the [MCP server][ref-mcp-server] moves it
 to the Trash too, and so does deleting an exploration through the MCP server.
-These deletes skip the Trash and are permanent:
+The following deletes skip the Trash and are permanent:
 
 - deleting in [Creator Mode](#creator-mode);
 - deleting a tab in a workbook, which you can
@@ -101,9 +101,9 @@ Trash](#opening-an-item-in-the-trash).
   whose workbook is in the Trash, until you restore it.
 
 A folder in the Trash takes everything inside it out of these places too, and
-all of the above applies to its contents. Everyone who could open the folder or
-anything inside it loses access until you restore it: they can open it and its
-contents only read-only, from the Trash page or a link. Its sharing is kept, so restoring the
+all of the above applies to its contents. Until someone restores it, everyone who
+could open the folder or anything inside it can only view it, read-only, from
+the Trash page or a link. Its sharing is kept, so restoring the
 folder gives them their access back.
 
 ## The Trash page
@@ -190,13 +190,15 @@ It needs the same access as moving the folder to the Trash. Without it, the
 row menu has no **Delete permanently…**, and the button in the bar is
 disabled.
 
-{/* TODO: screenshot — Delete permanently confirmation for a folder, with the counts of workbooks, folders, and explorations that go with it */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62b19eec-09ea-442e-b443-54c2f25b40a2/-/format/auto/-/quality/smart/trash-delete-folder-light.png" alt="Delete permanently dialog for the Marketing folder, saying that 4 workbooks and 1 folder go with it, with the Cancel and Delete permanently buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/976245b7-dd78-41eb-bf29-a79a46bbf0ec/-/format/auto/-/quality/smart/trash-delete-folder-dark.png" alt="Delete permanently dialog for the Marketing folder, saying that 4 workbooks and 1 folder go with it, with the Cancel and Delete permanently buttons" />
+</Frame>
 
 <Warning>
 
 Deleting permanently can't be undone. It deletes the item with its versions,
-comments, reviews, schedules, and alerts, a workbook with its tabs, and a
-folder with everything inside it.
+comments, reviews, schedules, and alerts, and a workbook with its tabs.
 
 </Warning>
 
@@ -216,8 +218,7 @@ restore it.
 </Frame>
 
 Clicking a folder's row on the Trash page opens the folder on the
-**Workspace** page, with **Workspace / Trash** before its name in the path, so
-you can check what's inside before you restore it or delete it. Nothing in it
+**Workspace** page, so you can check what's inside before you restore it or delete it. Nothing in it
 can be changed, moved, or shared until you restore the folder.
 
 <Frame>
@@ -225,9 +226,8 @@ can be changed, moved, or shared until you restore the folder.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5cd349ce-113a-46c0-be30-9dda871129b4/-/format/auto/-/quality/smart/trashed-folder-dark.png" alt="Marketing folder opened from the Trash, with Workspace / Trash / Marketing in the path, the banner In the Trash. Moved by Igor on Dec 18, 2026 with the Restore button, and its folder and workbooks listed" />
 </Frame>
 
-An item that went to the Trash with its folder opens read-only too. Its banner
-says it's in the Trash with that folder, and its button restores the whole
-folder: for a folder named Marketing, it reads **Restore Marketing**. That
+An item that went to the Trash with its folder opens read-only too. Its
+**Restore** button restores the whole folder: for a folder named Marketing, it reads **Restore Marketing**. That
 needs **Full access** to the folder.
 
 ## Creator Mode

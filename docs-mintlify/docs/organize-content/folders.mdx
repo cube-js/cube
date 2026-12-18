@@ -334,8 +334,8 @@ actions you can apply to all of them at once:
   **Undo**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/49d23584-5f4b-4deb-901e-1ec6d347c542/-/format/auto/-/quality/smart/bulk-bar-light.png" alt="Marketing folder on the Workspace page with the Campaigns folder and two workbooks selected, and the bar at the bottom showing 3 selected, Share, Move, Move to Trash and the close button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8cc993ce-d0ca-44d7-814a-6cf57a21f728/-/format/auto/-/quality/smart/bulk-bar-dark.png" alt="Marketing folder on the Workspace page with the Campaigns folder and two workbooks selected, and the bar at the bottom showing 3 selected, Share, Move, Move to Trash and the close button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/222a9079-0100-4c4f-9140-dd58f28f8405/-/format/auto/-/quality/smart/bulk-bar-v2-light.png" alt="Marketing folder on the Workspace page with the Campaigns folder and two workbooks selected, and the bar at the bottom showing 3 selected, Share, Move, Label, Move to Trash and the close button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2ed894cb-be84-4525-a370-584254e74d1e/-/format/auto/-/quality/smart/bulk-bar-v2-dark.png" alt="Marketing folder on the Workspace page with the Campaigns folder and two workbooks selected, and the bar at the bottom showing 3 selected, Share, Move, Label, Move to Trash and the close button" />
 </Frame>
 
 Click **✕** in the bar to clear the selection. If an action fails on some of
@@ -479,9 +479,9 @@ cube workspace move <deployment-id> --type FOLDER --id <folder-id> --folder <par
 
 Deleting a folder moves it to the [Trash][ref-trash] with everything inside it:
 its subfolders, workbooks with their dashboards, and explorations. They leave
-the workspace, search, and Favorites, and everyone who could open the folder or
-anything inside it loses access until you restore it: they can open it only
-read-only, from the Trash. So you can clear away a finished project's folder and still get it back
+the workspace, search, and Favorites. Until someone restores it, everyone who
+could open the folder or anything inside it can only view it, read-only, from
+the Trash page or a link. So you can clear away a finished project's folder and still get it back
 whole, in its place, with its contents, nesting, and sharing.
 
 To move a folder to the Trash, you need **Full access** to it, which gives you
@@ -500,11 +500,8 @@ workbooks in it or in its subfolders.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8015f092-f939-4efe-bae0-97c446289e29/-/format/auto/-/quality/smart/folder-dialog-dark.png" alt="Move to Trash dialog saying that the Marketing folder goes with 5 workbooks and 1 folder, and that 3 people lose access until it is restored, with the Cancel and Move to Trash buttons" />
 </Frame>
 
-The dialog counts the workbooks, folders, and explorations inside, and the
-people who lose access: everyone who can open the folder or anything inside it,
-except you and admins. When the folder or something inside it is shared
-with your whole organization, the dialog says that everyone in it loses access.
-An empty folder that only you can open moves without asking. Either way, a
+Everyone who can open the folder or anything inside it loses access, except you
+and admins. An empty folder that only you can open moves without asking. Either way, a
 notification offers **Undo**.
 
 When the folder holds items you can't delete, such as workbooks your role
@@ -520,9 +517,9 @@ pane, or an MCP client. These move it to the Trash too, with everything inside
 it, so you can restore it.
 
 The Cube CLI and the Platform API delete a folder permanently unless you pass
-`trash=true`, which moves it to the Trash as above. Without `trash`, only the
-folder itself is deleted, and its workbooks, dashboards, and explorations move
-to the workspace root. There, they lose the access that came from this folder
+`trash=true`, which moves it to the Trash as above. Without `trash`, a folder
+that isn't in the Trash is deleted on its own, and its workbooks, dashboards,
+and explorations move to the workspace root. There, they lose the access that came from this folder
 and the folders above it. A folder with subfolders, including subfolders in the
 Trash, can't be deleted this way. The role rule above applies with or without
 `trash`: when it blocks the delete, the request fails and names the workbooks in
