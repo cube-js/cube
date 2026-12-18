@@ -4,7 +4,7 @@
 
 use super::{kind, modifier_name, owned, strings, sym, wrap, Model};
 use crate::planner::symbols::transforms::{into_multiplied, measures_as_state};
-use crate::planner::symbols::{MeasureRenderModifier, SingleRow};
+use crate::planner::symbols::{MeasureRenderModifier, RowCombination, SingleRow};
 use crate::planner::{MeasureSymbol, MemberSymbol};
 use crate::tests::contract::table::check_table;
 use std::rc::Rc;
@@ -398,6 +398,57 @@ fn test_aggregation_forms() {
             );
         },
     );
+}
+
+/// How each kind turns the rows it reads into its value.
+struct RowReading {
+    row_combination: RowCombination,
+}
+
+const AGGREGATE: RowReading = RowReading {
+    row_combination: RowCombination::Aggregate,
+};
+
+const EXPRESSION: RowReading = RowReading {
+    row_combination: RowCombination::Expression,
+};
+
+const RANK: RowReading = RowReading {
+    row_combination: RowCombination::Rank,
+};
+
+const ROW_READINGS: &[(&str, RowReading)] = &[
+    ("base.count", AGGREGATE),
+    ("composite_pk.count", AGGREGATE),
+    ("no_pk.count", AGGREGATE),
+    ("base.count_sql", AGGREGATE),
+    ("base.sum", AGGREGATE),
+    ("base.avg", AGGREGATE),
+    ("base.min", AGGREGATE),
+    ("base.max", AGGREGATE),
+    ("base.count_distinct", AGGREGATE),
+    ("base.count_distinct_approx", AGGREGATE),
+    ("base.number_agg", AGGREGATE),
+    ("base.number", EXPRESSION),
+    ("base.string", EXPRESSION),
+    ("base.time", EXPRESSION),
+    ("base.boolean", EXPRESSION),
+    ("base.rank", RANK),
+    ("into_multiplied(base.count)", AGGREGATE),
+    ("as_state(base.count_distinct_approx)", AGGREGATE),
+];
+
+#[test]
+fn test_row_readings() {
+    let mut model = Model::new("measure_semantics");
+    check_table("row readings", ROW_READINGS, |row, expected, cells| {
+        let measure_kind = measure_form(&mut model, row).kind().clone();
+        cells.eq(
+            "row_combination",
+            measure_kind.row_combination(),
+            expected.row_combination,
+        );
+    });
 }
 
 /// What the measure as a whole answers, on top of its kind: a multi-stage

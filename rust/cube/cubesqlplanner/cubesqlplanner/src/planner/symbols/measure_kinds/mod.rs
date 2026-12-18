@@ -49,6 +49,17 @@ impl AggregateWrap<'_> {
     }
 }
 
+/// How a measure computes its value from the rows it reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowCombination {
+    /// Aggregates the rows of each group into one value.
+    Aggregate,
+    /// Evaluates an expression on each row, aggregating nothing.
+    Expression,
+    /// Ranks each row within its partition.
+    Rank,
+}
+
 /// Form of a measure's aggregation, classified from the data-model
 /// `type`.
 ///
@@ -130,6 +141,19 @@ impl MeasureKind {
 
     pub fn is_calculated(&self) -> bool {
         matches!(self, Self::Calculated(_))
+    }
+
+    /// How the kind computes its value from the rows it reads. `number_agg`
+    /// aggregates: its SQL holds the aggregates themselves.
+    pub fn row_combination(&self) -> RowCombination {
+        match self {
+            Self::Count(_)
+            | Self::MultipliedCount(_)
+            | Self::Aggregated(_)
+            | Self::AggregatedState(_) => RowCombination::Aggregate,
+            Self::Calculated(_) => RowCombination::Expression,
+            Self::Rank => RowCombination::Rank,
+        }
     }
 
     /// True if the kind's aggregation distributes over row union.

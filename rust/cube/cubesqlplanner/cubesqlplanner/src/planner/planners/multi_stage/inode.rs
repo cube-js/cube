@@ -10,12 +10,11 @@ use crate::planner::filter::BaseFilter;
 use crate::planner::filter::FilterItem;
 use crate::planner::filter::FilterOperator;
 use crate::planner::state::State;
-use crate::planner::symbols::{AggregateWrap, AggregationType};
+use crate::planner::symbols::{AggregateWrap, RowCombination};
 use crate::planner::Case;
 use crate::planner::CaseSwitchDefinition;
 use crate::planner::CaseSwitchItem;
 use crate::planner::InputId;
-use crate::planner::MeasureKind;
 use crate::planner::MeasureTimeShifts;
 use crate::planner::MemberId;
 use crate::planner::MemberSymbol;
@@ -318,13 +317,10 @@ impl<'a> InodeStagePlanner<'a> {
         registry: &mut StageRegistry,
     ) -> Result<(MultiStageInodeMember, bool), CubeError> {
         let inode = if let Ok(measure) = base_member.as_measure() {
-            let member_type = match measure.kind() {
-                MeasureKind::Rank => MultiStageInodeMemberType::Rank,
-                MeasureKind::Calculated(_) => MultiStageInodeMemberType::Calculate,
-                MeasureKind::Count(_)
-                | MeasureKind::MultipliedCount(_)
-                | MeasureKind::Aggregated(_)
-                | MeasureKind::AggregatedState(_) => MultiStageInodeMemberType::Aggregate,
+            let member_type = match measure.kind().row_combination() {
+                RowCombination::Rank => MultiStageInodeMemberType::Rank,
+                RowCombination::Expression => MultiStageInodeMemberType::Calculate,
+                RowCombination::Aggregate => MultiStageInodeMemberType::Aggregate,
             };
 
             let time_shift = measure.time_shift().cloned();
@@ -413,8 +409,8 @@ impl<'a> InodeStagePlanner<'a> {
             return false;
         };
         let outer_is_sum = matches!(
-            outer.kind(),
-            MeasureKind::Aggregated(a) if a.agg_type() == AggregationType::Sum
+            outer.kind().aggregate_wrap(),
+            AggregateWrap::Function("sum")
         );
         if !outer_is_sum {
             return false;
