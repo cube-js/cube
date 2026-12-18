@@ -3,7 +3,6 @@ use super::time_series::TimeSeriesStagePlanner;
 use super::{MultiStageQueryPlanner, PlanningScope, StageRef, StageRegistry};
 use crate::cube_bridge::base_query_options::FilterValue;
 use crate::logical_plan::*;
-use crate::planner::collectors::member_childs;
 use crate::planner::filter::FilterItem;
 use crate::planner::filter::FilterOperator;
 use crate::planner::state::State;
@@ -136,7 +135,7 @@ impl<'a> RollingWindowStagePlanner<'a> {
                 };
 
                 if !measure.is_multi_stage() {
-                    let childs = member_childs(&member, true)?;
+                    let childs = member.child_members(true);
                     let measures = childs
                         .iter()
                         .filter(|s| s.as_measure().is_ok())

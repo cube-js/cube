@@ -344,6 +344,90 @@ impl MemberSymbol {
         }
     }
 
+    /// The first member at or below this one that is owned by a cube,
+    /// following time dimensions to their base, `Ref`s to their target and
+    /// unowned members to their single dependency.
+    pub fn owned_by_cube_child(self: &Rc<Self>) -> Result<Rc<MemberSymbol>, CubeError> {
+        self.owned_by_cube_child_impl(&self.full_name())
+    }
+
+    fn owned_by_cube_child_impl(
+        self: &Rc<Self>,
+        origin_name: &str,
+    ) -> Result<Rc<MemberSymbol>, CubeError> {
+        match self.as_ref() {
+            Self::Dimension(dimension) => {
+                if dimension.owned_by_cube() {
+                    Ok(self.clone())
+                } else {
+                    self.owned_by_cube_child_of_single_dep(origin_name)
+                }
+            }
+            Self::TimeDimension(time_dimension) => time_dimension
+                .base_symbol()
+                .owned_by_cube_child_impl(origin_name),
+            Self::Measure(measure) => {
+                if measure.owned_by_cube() {
+                    Ok(self.clone())
+                } else {
+                    self.owned_by_cube_child_of_single_dep(origin_name)
+                }
+            }
+            Self::Ref(ref_symbol) => match ref_symbol.target_member() {
+                Some(target) => target.owned_by_cube_child_impl(origin_name),
+                None => self.owned_by_cube_child_of_single_dep(origin_name),
+            },
+            Self::MemberExpression(_) => Err(CubeError::internal(format!(
+                "Cannot find owned by cube child for member expression {}",
+                self.full_name()
+            ))),
+        }
+    }
+
+    fn owned_by_cube_child_of_single_dep(
+        &self,
+        origin_name: &str,
+    ) -> Result<Rc<MemberSymbol>, CubeError> {
+        let deps = self.get_dependencies();
+        if deps.len() == 1 {
+            deps[0].owned_by_cube_child_impl(origin_name)
+        } else {
+            Err(CubeError::internal(format!(
+                "Cannot find owned by cube child for {}",
+                origin_name
+            )))
+        }
+    }
+
+    /// The measures, dimensions and `Ref`s this member is built from, looking
+    /// through time dimensions and member expressions on the way. With
+    /// `resolve_references`, each one is replaced by its resolved reference chain.
+    pub fn child_members(&self, resolve_references: bool) -> Vec<Rc<MemberSymbol>> {
+        let mut childs = vec![];
+        for dep in self.get_dependencies() {
+            Self::collect_child_members(&dep, &mut childs);
+        }
+        if resolve_references {
+            childs
+                .into_iter()
+                .map(|child| child.resolve_reference_chain())
+                .collect()
+        } else {
+            childs
+        }
+    }
+
+    fn collect_child_members(node: &Rc<MemberSymbol>, childs: &mut Vec<Rc<MemberSymbol>>) {
+        match node.as_ref() {
+            Self::Measure(_) | Self::Dimension(_) | Self::Ref(_) => childs.push(node.clone()),
+            Self::TimeDimension(_) | Self::MemberExpression(_) => {
+                for dep in node.get_dependencies() {
+                    Self::collect_child_members(&dep, childs);
+                }
+            }
+        }
+    }
+
     pub fn as_time_dimension(&self) -> Result<Rc<TimeDimensionSymbol>, CubeError> {
         match self {
             Self::TimeDimension(d) => Ok(d.clone()),

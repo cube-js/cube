@@ -4,7 +4,6 @@ use super::SymbolFactory;
 use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::measure_definition::MeasureDefinition;
 use crate::cube_bridge::member_sql::MemberSql;
-use crate::planner::collectors::find_owned_by_cube_child;
 use crate::planner::naming;
 use crate::planner::symbols::measure_kinds::MeasureKind;
 use crate::planner::symbols::measure_symbol::MeasureOrderBy;
@@ -189,7 +188,7 @@ impl SymbolFactory for MeasureSymbolFactory {
                 if let Some(time_dimension) = &shift_ref.time_dimension {
                     let dimension = compiler
                         .add_dimension_evaluator_for(path.cube_id(), time_dimension.clone())?;
-                    let dimension = find_owned_by_cube_child(&dimension)?;
+                    let dimension = dimension.owned_by_cube_child()?;
                     if let Some(exists) = shifts.get(dimension.id()) {
                         if exists.interval != interval || exists.name != name {
                             return Err(CubeError::user(format!(

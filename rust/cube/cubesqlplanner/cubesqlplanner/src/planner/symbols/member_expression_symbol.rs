@@ -1,7 +1,6 @@
 use super::common::CompiledMemberPath;
 use super::deps::{self, symbol_deps, DepVisitor, DepVisitorMut, SymbolDeps};
 use super::MemberSymbol;
-use crate::planner::collectors::member_childs;
 use crate::planner::naming;
 use crate::planner::{CubeId, CubeTableSymbol, MemberId, SqlCall};
 use crate::utils::debug::DebugSql;
@@ -208,7 +207,7 @@ impl MemberExpressionSymbol {
     pub fn cube_names_if_dimension_only_expression(
         self: Rc<Self>,
     ) -> Result<Option<Vec<CubeId>>, CubeError> {
-        let childs = member_childs(&MemberSymbol::new_member_expression(self), true)?;
+        let childs = MemberSymbol::new_member_expression(self).child_members(true);
         if childs.iter().any(|s| !s.is_dimension()) {
             Ok(None)
         } else {
