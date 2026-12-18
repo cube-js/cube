@@ -239,12 +239,12 @@ Without an export bucket, building a pre-aggregation stored in Cube Store fails
 when its result is over 10 GB compressed: see
 [Response too large to return](#response-too-large-to-return).
 
-Read-only mode builds the same pre-aggregations with fewer permissions, so turn
-it off only if a build fails in read-only mode. `CUBEJS_DB_BQ_READ_ONLY=false`
-turns it off. Cube then writes each
+Read-only mode builds the same pre-aggregations with fewer permissions. Turning
+it off doesn't fix `Response too large to return`: configure an export bucket
+instead. `CUBEJS_DB_BQ_READ_ONLY=false` turns it off. Cube then writes each
 pre-aggregation to a table in a BigQuery dataset first, unless the
 pre-aggregation sets [`read_only: true`][ref-read-only]. With [multiple
-data sources][ref-multiple-data-sources], set it for each BigQuery data source,
+data sources][ref-multiple-data-sources], set the variable for each BigQuery data source,
 such as `CUBEJS_DS_ANALYTICS_DB_BQ_READ_ONLY=false`. Pre-aggregation builds
 over a [dedicated connection][ref-pre-aggregations-credentials] read
 `CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` instead, or
