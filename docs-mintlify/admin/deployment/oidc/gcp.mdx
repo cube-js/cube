@@ -225,8 +225,11 @@ account it impersonates. To skip the service account, use
     ```
 
     Cube writes pre-aggregation tables to BigQuery for a pre-aggregation
-    stored there, and for every pre-aggregation with read-only mode off. In
-    that case, if the pre-aggregations dataset already exists, also grant
+    stored there. With read-only mode off, it also writes them for the
+    others, except those that set
+    [`read_only: true`](/reference/data-modeling/pre-aggregations#read_only).
+    In that case, `roles/bigquery.user` lets Cube create the pre-aggregations
+    dataset. If the dataset already exists, also grant
     `roles/bigquery.dataEditor` on it:
 
     ```bash

@@ -113,7 +113,8 @@ Then grant each member `roles/bigquery.dataViewer` on each dataset your data
 model reads. That is enough for pre-aggregations stored in Cube Store,
 because Cube connects to BigQuery in [read-only mode][ref-bq-read-only] by
 default. Cube writes pre-aggregation tables to BigQuery for a pre-aggregation
-stored there, and for every pre-aggregation with read-only mode off. Where
+stored there. With read-only mode off, it also writes them for the others,
+except those that set [`read_only: true`][ref-pre-agg-read-only]. Where
 users build those, create the pre-aggregations dataset first, because
 `roles/bigquery.jobUser` can't, and grant `roles/bigquery.dataEditor` on it.
 A dataset role
@@ -340,6 +341,7 @@ pre-aggregation's builder could see, whoever runs it. Protect that data with
 
 [ref-support]: /admin/account-billing/support
 [ref-oidc]: /admin/deployment/oidc
+[ref-pre-agg-read-only]: /reference/data-modeling/pre-aggregations#read_only
 [ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-snowflake]: /admin/connect-to-data/data-sources/snowflake#oidc-workload-identity

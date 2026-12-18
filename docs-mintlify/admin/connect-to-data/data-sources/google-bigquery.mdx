@@ -236,15 +236,17 @@ it in memory.
 A pre-aggregation with [`external: false`][ref-external], the default for
 `original_sql`, is stored in BigQuery, and Cube builds it there.
 
-`CUBEJS_DB_BQ_READ_ONLY=false` turns read-only mode off, and Cube then writes
-each pre-aggregation to a table in a BigQuery dataset first. With [multiple
+`CUBEJS_DB_BQ_READ_ONLY=false` turns read-only mode off. Cube then writes each
+pre-aggregation to a table in a BigQuery dataset first, unless the
+pre-aggregation sets [`read_only: true`][ref-read-only]. With [multiple
 data sources][ref-multiple-data-sources], set it for each BigQuery data source,
 such as `CUBEJS_DS_ANALYTICS_DB_BQ_READ_ONLY=false`. Pre-aggregation builds
 with [separate credentials][ref-pre-aggregations-credentials] read
 `CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` instead, or
 `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a named data source.
 The `readOnly` option that [`driver_factory`][ref-driver-factory] returns takes
-precedence over these variables.
+precedence over these variables, and `read_only: true` on a pre-aggregation
+takes precedence over both.
 
 ### Batching
 
@@ -283,8 +285,9 @@ Cube connects to BigQuery over HTTPS, so SSL needs no configuration.
 ### Dataset was not found in location US
 
 Without a location, Cube creates the pre-aggregation dataset in the `US`
-multi-region. It creates the dataset for a pre-aggregation stored in BigQuery,
-and for every pre-aggregation with [read-only mode](#read-only-mode) off.
+multi-region. It creates the dataset for a pre-aggregation stored in BigQuery.
+With [read-only mode](#read-only-mode) off, it also creates it for the others,
+except those that set `read_only: true`.
 Building one from data in another location then fails with `Dataset was not
 found in location US`. Set **Location** in the
 connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
@@ -332,5 +335,6 @@ connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider
 [ref-oidc-token-configs]: /admin/deployment/oidc#token-configs
+[ref-read-only]: /reference/data-modeling/pre-aggregations#read_only
 [ref-pre-aggregations-credentials]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
 [ref-schema-ref-types-formats-countdistinctapprox]: /reference/data-modeling/measures#type
