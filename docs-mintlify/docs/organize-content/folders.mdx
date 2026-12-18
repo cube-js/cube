@@ -217,7 +217,7 @@ the [bulk actions](#working-with-several-items).
 To filter by owner through the Platform API, pass up to 100 user ids as
 `ownerIds` to [List workspace items][ref-api-list]. Unlike the **Owner**
 filter, it lists one folder, the root or `folderId`, and includes the folders
-those people created. To see your own id, run this in the [Cube
+those people own. To see your own id, run this in the [Cube
 CLI][ref-cli-users]:
 
 ```bash
@@ -230,10 +230,11 @@ The columns on the **Workspace** page show who owns each item, what you can do
 with it, and who else can open it. Use them to see whom to ask about an item,
 and to check its sharing without opening it.
 
-- **Owner** is the person who created the item or, for a workbook and its
-  dashboard, the user its ownership was
-  [transferred or assigned][ref-transfer-ownership] to. They have
-  **Full access** to it and get the [access requests][ref-requests] for it.
+- **Owner** is the person who created the item, unless its ownership moved:
+  a workbook can be [transferred or assigned][ref-transfer-ownership] to
+  another user, and an admin can [hand a user's workbooks and folders to
+  someone else][ref-transfer]. The owner has **Full access** to the item and
+  gets the [access requests][ref-requests] for it.
 - **Your access** is your [access level][ref-access-levels] on the item:
   **Full** for **Full access**, **Edit** for **Can edit**, or **View** for
   **Can view**. You need **Full** to select, move, share, or delete an item. A
@@ -571,7 +572,7 @@ To save into a folder from Explore, the [Microsoft Excel][ref-excel] add-in, or
 the [Google Sheets][ref-google-sheets] add-on, you need **Can edit** or **Full
 access** on the folder.
 
-The creator of a folder gets **Full access**. To share a folder and see how its
+The owner of a folder gets **Full access**. To share a folder and see how its
 contents inherit access, see [Share content][ref-sharing].
 
 ## Limitations
@@ -592,6 +593,7 @@ contents inherit access, see [Share content][ref-sharing].
 [ref-trash-page]: /docs/organize-content/trash#the-trash-page
 [ref-trash-creator-mode]: /docs/organize-content/trash#creator-mode
 [ref-sharing-several]: /docs/organize-content/sharing#sharing-several-items-at-once
+[ref-transfer]: /admin/users-and-permissions/manage-users#transfer-content
 [ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode#presentation
 [ref-certification]: /docs/organize-content/certification
 [ref-labels]: /docs/organize-content/labels

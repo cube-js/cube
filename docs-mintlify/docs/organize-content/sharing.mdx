@@ -32,7 +32,8 @@ to content they can't open or edit.
 
 The owner of an item always has **Full access**. The owner starts as the
 person who created the item, and a workbook's owner can change (see
-[Transferring ownership](#transferring-ownership)).
+[Transferring ownership](#transferring-ownership)). An admin can also
+[hand a user's workbooks, schedules and folders to someone else][ref-transfer].
 
 An access level on a workbook or an exploration never grants more than the
 user's [role][ref-roles] allows. A Viewer given **Can edit** on a workbook
@@ -384,9 +385,10 @@ the workbook. To become an automation's owner,
 
 ### Assigning an owner
 
-When a workbook's owner is deleted, the workbook has no owner. The schedules
-they created on its dashboard have no owner either, and stop running. The
-workbook's menu then shows **Assign owner** in place of
+A workbook has no owner when an admin deletes its owner and picks
+**Leave without an owner**, or deletes them along with other users or from a
+script. The schedules they created on its dashboard have no owner either, and
+stop running. The workbook's menu then shows **Assign owner** in place of
 **Transfer ownership**. Pick a user in **New owner** and click **Assign**.
 The workbook, its dashboard, and the schedules on that dashboard that have no
 owner move to that user. Those that weren't paused run again, with that
@@ -570,3 +572,4 @@ Requests aren't available to embedded users.
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-automations]: /docs/explore-analyze/automations
 [ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
+[ref-transfer]: /admin/users-and-permissions/manage-users#transfer-content
