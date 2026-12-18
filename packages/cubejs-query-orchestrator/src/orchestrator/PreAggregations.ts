@@ -1,6 +1,5 @@
 import R from 'ramda';
-import crypto from 'crypto';
-import { getEnv, LoggerFn, pausePromise, watermarkParamGroup, WatermarkScope } from '@cubejs-backend/shared';
+import { getEnv, LoggerFn, pausePromise, watermarkParamGroup, WatermarkScope, createKeyHash } from '@cubejs-backend/shared';
 
 import { BaseDriver, CreateTableIndex, InlineTable, QueuePriority, TableColumn, } from '@cubejs-backend/base-driver';
 import type { QueryDef, QueryKeyHash, TableQueryResult } from '@cubejs-backend/base-driver';
@@ -39,7 +38,7 @@ export function version(cacheKey: unknown) {
   let result = '';
 
   const hashCharset = 'abcdefghijklmnopqrstuvwxyz012345';
-  const digestBuffer = crypto.createHash('md5').update(JSON.stringify(cacheKey)).digest();
+  const digestBuffer = createKeyHash().update(JSON.stringify(cacheKey)).digest();
 
   let residue = 0;
   let shiftCounter = 0;
@@ -678,7 +677,7 @@ export class PreAggregations {
    * orphaned tables reads a snapshot's tables again only once they change.
    */
   protected refreshGroupTablesKey(snapshotKey: string, tables: string[]): string {
-    const hash = crypto.createHash('md5').update(JSON.stringify([snapshotKey, tables])).digest('hex');
+    const hash = createKeyHash().update(JSON.stringify([snapshotKey, tables])).digest('hex');
     return this.queryCache.getKey('SQL_PRE_AGGREGATIONS_REFRESH_GROUP_TABLES', hash);
   }
 
