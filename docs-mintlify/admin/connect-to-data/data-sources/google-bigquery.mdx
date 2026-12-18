@@ -238,8 +238,8 @@ A pre-aggregation with [`external: false`][ref-external], the default for
 Read-only mode builds the same pre-aggregations with fewer permissions. To
 build through BigQuery tables instead, set `CUBEJS_DB_BQ_READ_ONLY=false`, or `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY=false` for
 a [named data source][ref-multiple-data-sources]. Cube then writes each
-pre-aggregation stored in Cube Store to a BigQuery table first, unless it sets
-[`read_only: true`][ref-read-only]. See [`CUBEJS_DB_BQ_READ_ONLY`][ref-env-bq-read-only]
+pre-aggregation stored in Cube Store to a BigQuery table first, except one that
+sets [`read_only: true`][ref-read-only]. See [`CUBEJS_DB_BQ_READ_ONLY`][ref-env-bq-read-only]
 for dedicated connections and `driver_factory`.
 
 ### Batching
@@ -252,13 +252,8 @@ An export bucket speeds up building [large
 pre-aggregations][ref-caching-large-preaggs]: BigQuery exports each one to a
 Google Cloud Storage bucket, and Cube Store loads it from there.
 
-Give the service account the **Storage Object Admin** role on the bucket. In
-[read-only mode](#read-only-mode), the default, Cube exports the query results
-with [`EXPORT DATA`][bq-docs-export-data] and writes no table, so **BigQuery
-Data Viewer** is enough. With read-only mode off, Cube writes each
-pre-aggregation that doesn't set `read_only: true` to a table in BigQuery,
-exports the table and then drops it, so the service account also needs
-**BigQuery Data Editor**. Then set:
+Give the service account the **Storage Object Admin** role on the bucket. Then
+set:
 
 ```dotenv
 CUBEJS_DB_EXPORT_BUCKET=export_data_58148478376
@@ -295,7 +290,8 @@ table and then reads that table the same way. BigQuery [caps such a
 result][bq-docs-quotas-query] at 10 GB compressed, so a larger pre-aggregation
 fails with `Response too large to return`. Configure an [export
 bucket](#export-bucket): BigQuery then writes the result to the bucket, which
-has no such cap.
+has no such cap. With direct OIDC federation, set a **Service account email**
+first, since only a service account can sign the bucket's download URLs.
 
 ## Limitations
 
@@ -318,7 +314,6 @@ has no such cap.
 [bq-docs-locations]: https://cloud.google.com/bigquery/docs/locations
 [bq-docs-labels]: https://cloud.google.com/bigquery/docs/labels-intro
 [bq-docs-quotas-query]: https://cloud.google.com/bigquery/quotas#query_jobs
-[bq-docs-export-data]:
   https://cloud.google.com/bigquery/docs/reference/standard-sql/export-statements
 [bq-docs-approx-agg-fns]:
   https://cloud.google.com/bigquery/docs/reference/standard-sql/approximate_aggregate_functions

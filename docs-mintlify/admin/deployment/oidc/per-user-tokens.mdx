@@ -34,9 +34,7 @@ Your data source needs a user for each `sub` your config issues, with that
 person's own access. Where users build a pre-aggregation stored in the data
 source ([`external: false`](/reference/data-modeling/pre-aggregations#external)),
 they also need the right to create tables in the pre-aggregations dataset or
-schema (see [Work without a user](#work-without-a-user)). On BigQuery with
-[read-only mode][ref-bq-read-only] off, they need it for the other
-pre-aggregations too, except those that set `read_only: true`.
+schema (see [Work without a user](#work-without-a-user)).
 
 ### Snowflake
 
