@@ -6,9 +6,9 @@ description: Get back folders, workbooks, dashboards and explorations you delete
 When you delete a folder, a workbook or a saved exploration, or unpublish (take
 down) a dashboard, it goes to the **Trash**, so you can get it back if you
 change your mind. A folder goes there with everything inside it. Restoring an
-item brings back its versions, sharing, comments, reviews, schedules, and
-alerts, and a workbook's tabs, and the report deliveries and automations that
-use it run again. Items stay in the Trash until someone restores them or
+item brings back its versions, sharing, comments, reviews, schedules, alerts,
+and a workbook's tabs. The report deliveries and automations that use it run
+again. Items stay in the Trash until someone restores them or
 deletes them permanently.
 
 Moving an item to the Trash, restoring it, and deleting it permanently need
@@ -104,8 +104,9 @@ Trash](#opening-an-item-in-the-trash).
 A folder in the Trash takes everything inside it out of these places too, and
 all of the above applies to its contents. Until someone restores it, everyone who
 could open the folder or anything inside it can only view it, read-only, from
-the Trash page or a link. Its sharing is kept, so restoring the
-folder gives them their access back.
+the Trash page or a link. Admins are no exception: an admin sees a folder in
+the Trash only when it, or something inside it, is shared with them. Its
+sharing is kept, so restoring the folder gives everyone their access back.
 
 ## The Trash page
 
@@ -186,8 +187,9 @@ Items beyond the 500 the page lists stay: see [Limitations](#limitations).
 Deleting a folder permanently deletes everything inside it too, including the
 items inside it that went to the Trash on their own before the folder. The
 confirmation counts the workbooks, folders, and explorations that go with it.
-When you can't delete a folder, its row menu has no **Delete permanently…**,
-and the button in the bar is disabled.
+When you don't have **Full access** to a folder, or it holds workbooks and your
+role can't create and edit workbooks, its row menu has no **Delete
+permanently…**, and the button in the bar is disabled.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62b19eec-09ea-442e-b443-54c2f25b40a2/-/format/auto/-/quality/smart/trash-delete-folder-light.png" alt="Delete permanently dialog for the Marketing folder, saying that 4 workbooks and 1 folder go with it, with the Cancel and Delete permanently buttons" />
