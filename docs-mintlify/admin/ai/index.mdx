@@ -157,18 +157,13 @@ The runtime decides how the agent works through a question:
 
 - `plain`, the default, is optimized for speed and cost.
 - `reasoning` spends more time thinking before it answers.
-- `chassis` places query results inline in its answer, and shows the steps it
-  took as collapsed tool calls instead of its reasoning.
+- `chassis`, on Cube 1.8.45 or later, places query results between the
+  paragraphs of its answer. While it works, the chat shows the tool calls it
+  makes, collapsed, and no reasoning.
 
 ```yaml agents/config.yml
 runtime: reasoning
 ```
-
-The `runtime` you set applies in
-[Analytics Chat](/docs/explore-analyze/analytics-chat), and in chats through
-the [Chat API](/reference/embed-apis/chat-api), the
-[MCP server](/docs/integrations/mcp-server) and
-[Slack](/docs/integrations/slack).
 
 ## Memory
 
