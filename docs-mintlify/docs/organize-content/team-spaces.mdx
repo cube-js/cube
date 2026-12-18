@@ -105,37 +105,44 @@ You need **Full access** to the team space for each of them.
 ## Featuring a dashboard
 
 Each team space can feature one dashboard or app, such as the one the team
-opens first every morning. Its name shows as a link at the bottom of the team
-space's card and under the description in its header, and the link opens the
-published dashboard or app. In the list, the featured item keeps its place,
-with a flag after its name.
+opens first every morning. The featured item's name shows as a link at the
+bottom of the team space's card and under the team space's description in its
+header. The link opens the published dashboard or app. In the list, the
+featured item keeps its place, with a flag after its name.
 
-To feature an item, you need **Full access** to the team space, or be an
-admin. The item can be any workbook with a published dashboard or app inside
-the team space, at any depth.
+{/* TODO: screenshot — Marketing team space header with the Marketing overview link under the description, and the flag after Marketing overview in the list */}
 
-- In the item's action menu, select **Set as featured**. It replaces the team
-  space's current featured item. On the featured item, **Remove as featured**
-  clears it.
-- When the item sits in several team spaces you can feature in, such as
-  **Brand** inside **Marketing**, select **Feature in** and pick the team
-  space. A checkmark marks each team space that features the item; pick it
-  again to remove it there.
-- In the team space's action menu, select **Edit space** and pick the item
-  under **Featured**, or **None**.
+You can feature any workbook inside the team space, at any depth, whose
+dashboard or app is published. On other workbooks, **Set as featured** or
+**Feature in** is disabled until you publish the dashboard.
+
+To feature an item, you need **Full access** to the team space. Admins without
+it can still feature an item they can open, from the item's action menu, but
+not in **Edit space**.
+
+- When the item sits in one team space you can feature in, select **Set as
+  featured** in its action menu. It replaces the team space's current
+  featured item. On the featured item, **Remove as featured** clears it.
+- When it sits in several, such as **Brand** inside **Marketing**, select
+  **Feature in** and pick the team space. A checkmark marks each team space
+  that features the item. Pick a checked team space to remove the item from
+  it.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/dae1dd6f-caa6-43f8-a93f-fe54289ea6df/-/format/auto/-/quality/smart/team-space-feature-in-light.png" alt="Feature in submenu of a workbook's action menu, with a search field, listing the Marketing team space, which features Marketing overview, and the Brand team space, checked and featured here" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d4d21079-d3c4-4a21-a7a8-f92512ba3047/-/format/auto/-/quality/smart/team-space-feature-in-dark.png" alt="Feature in submenu of a workbook's action menu, with a search field, listing the Marketing team space, which features Marketing overview, and the Brand team space, checked and featured here" />
 </Frame>
 
-A workbook without a published dashboard can't be featured: publish its
-dashboard first.
+You can also choose the featured item in the team space's settings: in its
+action menu, select **Edit space** and pick the item under **Featured**, or
+**None** to clear it.
+
+{/* TODO: screenshot — Edit space dialog for the Marketing team space with the Featured picker open */}
 
 People who can't open the featured item don't see the link. When the item
-leaves the team space, moves to the Trash or is unpublished, the link
-disappears, and it comes back with the item. Converting a team space to a
-folder clears its featured item.
+leaves the team space, moves to the [Trash][ref-trash] or is unpublished, the
+link disappears. It comes back when the item returns to the team space, is
+restored from the Trash or is published again.
 
 ## Finding team spaces
 
@@ -177,6 +184,8 @@ change it, so ask the folder's owner to give you **Full access** first.
   folder**.
 
 The change takes effect at once, and the notification offers **Undo**.
+Converting a team space to a folder also clears its [featured
+item](#featuring-a-dashboard).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e099fa65-de66-44f1-8d79-834d366e841f/-/format/auto/-/quality/smart/convert-to-team-space-v2-light.png" alt="Workspace page with the Finance and Sales team space cards and the action menu of the Market research folder open, listing Share, Move, Rename, Convert to team space and Move to Trash" />
@@ -308,3 +317,4 @@ keys][ref-personal-api-keys].
 [ref-api-member-delete-user]: /api-reference/folder-members/remove-a-user-from-a-folder
 [ref-api-member-delete-group]: /api-reference/folder-members/remove-a-group-from-a-folder
 [ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys
+[ref-trash]: /docs/organize-content/trash
