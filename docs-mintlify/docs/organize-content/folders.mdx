@@ -292,15 +292,18 @@ it puts it back at the top.
 
 ## Keeping favorite workbooks at hand {#favorites}
 
-Star the workbooks and dashboards you open often to list them under
-**Favorites** in the sidebar, one click away from any page. Favorites are
-yours alone: starring a workbook doesn't change it for anyone else.
+Add the workbooks and dashboards you open often to your favorites to keep them
+one click away: they show under **Your favorites** on the page that
+**Workspace** in the sidebar opens, and under **Favorites** in the sidebar on
+any page. Favorites are yours alone: adding a workbook doesn't change it for
+anyone else.
 
-To star a workbook, click the star next to its name. The star is in the workbook
-header, in the header of its published dashboard, on its card under **For
-you** on Home, and on its row on the **Workspace** page, where it shows when you
-hover the row. Starring a dashboard stars its workbook. Click a filled star to
-take the workbook out of **Favorites**. You can star any workbook you can view.
+To add a workbook, click the star next to its name. The star is in the workbook
+header, in the header of its published dashboard, and on its card under **For
+you** on Home. On the **Workspace** page, it shows only when you hover the
+row, so the row's action menu also has **Add to favorites**. Adding a
+dashboard adds its workbook. To take a workbook out, click its filled star or
+select **Remove from favorites**. You can add any workbook you can view.
 Folders and explorations can't be favorites.
 
 <Frame>
@@ -308,13 +311,27 @@ Folders and explorations can't be favorites.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7e5a83de-a23b-4a19-9289-0ec756b0eb88/-/format/auto/-/quality/smart/workspace-favorites-dark.png" alt="Workspace page with the filled star next to Weekly signups, and the Favorites section in the sidebar listing Channel performance and Weekly signups" />
 </Frame>
 
-**Favorites** shows when the sidebar is expanded, and lists your favorites in
-the current deployment, the most recently created workbook first. Click a favorite to
-open its published dashboard, or the workbook when it has none. When you have
+**Favorites** in the sidebar shows when the sidebar is expanded. When you have
 more than five, click **Show all** to see the rest, and **Show less** to fold
-them again. To hide the list, click the **Favorites** heading. A workbook leaves
-the list when it goes to the [Trash][ref-trash], on its own or with its folder,
-or when you can no longer open it.
+them again. To hide the list, click the **Favorites** heading.
+
+**Your favorites** shows every favorite above the folders and workbooks of the
+page that **Workspace** in the sidebar opens: your [start page][ref-start-page],
+or the workspace root when you have none (see [Which team space
+opens][ref-which-team-space-opens]). No other folder shows it, so when you
+start in a team space, the root doesn't either. In **Your favorites**, hover a
+dashboard to read its description.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4a909d1b-b79e-457c-a5c7-15a97790d968/-/format/auto/-/quality/smart/workspace-your-favorites-light.png" alt="Marketing team space as the start page, with Your favorites listing four workbooks and dashboards, and the description of Campaign performance shown on hover" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6270a0de-8b99-4665-a5cb-2f2935971412/-/format/auto/-/quality/smart/workspace-your-favorites-dark.png" alt="Marketing team space as the start page, with Your favorites listing four workbooks and dashboards, and the description of Campaign performance shown on hover" />
+</Frame>
+
+Both lists hold your favorites in the current deployment, the most recently
+created workbook first. Click a favorite to open its published dashboard, or
+the workbook when it has none. A workbook leaves both lists when it goes to the
+[Trash][ref-trash], on its own or with its folder, or when you can no longer
+open it.
 
 ## Working with several items
 
@@ -484,9 +501,9 @@ cube workspace move <deployment-id> --type FOLDER --id <folder-id> --folder <par
 
 Deleting a folder moves it to the [Trash][ref-trash] with everything inside it:
 its subfolders, workbooks with their dashboards, and explorations. They leave
-the workspace, search, and Favorites. So you can clear away a finished
-project's folder and still get it back whole, in its place, with its contents,
-nesting, and sharing.
+the workspace, search, and your [favorites](#favorites). So you can clear away
+a finished project's folder and still get it back whole, in its place, with its
+contents, nesting, and sharing.
 
 Until someone restores the folder, people keep read-only access to what they
 could open before, from the Trash page or a link. Admins are the exception:
@@ -603,6 +620,8 @@ contents inherit access, see [Share content][ref-sharing].
 [ref-team-spaces]: /docs/organize-content/team-spaces
 [ref-team-spaces-finding]: /docs/organize-content/team-spaces#finding-team-spaces
 [ref-team-spaces-moving]: /docs/organize-content/team-spaces#moving-content-between-team-spaces
+[ref-start-page]: /docs/organize-content/team-spaces#start-page
+[ref-which-team-space-opens]: /docs/organize-content/team-spaces#which-team-space-opens
 [ref-api-create]: /api-reference/folders/create-a-folder
 [ref-api-update]: /api-reference/folders/update-a-folder
 [ref-api-delete]: /api-reference/folders/delete-a-folder
