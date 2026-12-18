@@ -72,7 +72,8 @@ pivot columns by that row's values, the totals row included.
 
 On a dashboard, viewers can sort a table from its column headers. A sort set in the
 dashboard builder is saved with the dashboard, and a viewer's sort lasts until they reload
-the page. See [Sorting a table](/docs/explore-analyze/dashboards/widgets/charts#sorting-a-table).
+the page. The table's query runs with the sort, so a table at its row limit shows the first
+rows of the new order. See [Sorting a table](/docs/explore-analyze/dashboards/widgets/charts#sorting-a-table).
 
 ## Pivots
 
@@ -271,8 +272,7 @@ A table pages only through the rows it has already fetched when it:
 
 - groups rows;
 - has a dimension in **Columns** of its pivot;
-- has **Measures** in **Rows**, as the [Vertical records](#pivot-presets) layout does;
-- was [sorted from its column headers](#sorting) on a dashboard.
+- has **Measures** in **Rows**, as the [Vertical records](#pivot-presets) layout does.
 
 A query that stops at the row limit in the **Results** table, such as one with a
 [period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)

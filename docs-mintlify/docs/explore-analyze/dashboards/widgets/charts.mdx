@@ -44,13 +44,15 @@ Sort a table chart on the dashboard to change its order without changing the wor
 
 **On a published dashboard**, viewers can click column headers to sort the table for themselves. Their sort lasts until they reload the page, and other viewers don't see it.
 
+The table runs its query again with the new sort. When the result reaches the tab's [row limit][ref-row-limit], the table shows the first rows of the new order, including rows it didn't show before, and [pages past the limit][ref-row-limit-paging] in that order. Downloaded CSV files keep the sorted order.
+
 <Info>
 
-**The sort applies only to the rows the table has fetched.** When the result reaches the tab's [row limit][ref-row-limit], a sorted table doesn't [page past it][ref-row-limit-paging]. To change which rows the chart shows, set the order with the tab's [**Order & limit**][ref-sorting] button in the workbook.
+**Some tables sort only the rows they have fetched**, and download them in the query's order: a table with a dimension in **Columns** of its pivot or with **Measures** in **Rows**, a table whose query has a [period comparison][ref-period-comparison] or [fills in missing rows][ref-fill-missing-rows], a table from a [Source SQL tab][ref-source-sql], and a table whose report has a [Python script][ref-python-analysis]. To change which rows such a table shows, change the order in its workbook tab: with the [**Order & limit**][ref-sorting] button for a semantic query, or with `ORDER BY` in the SQL of a Source SQL tab. A table with a Python script shows the rows the script returns, in the script's order.
 
 </Info>
 
-The sort doesn't apply to a table with [grouped rows][ref-row-grouping]. Downloaded CSV files keep the query's order.
+The sort doesn't apply to a table with [grouped rows][ref-row-grouping].
 
 ## Inspect, discuss or edit a published chart {#chart-menu}
 
@@ -208,3 +210,6 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-row-limit-paging]: /docs/explore-analyze/charts/chart-types/table#pagination
 [ref-sorting]: /docs/explore-analyze/workbooks/querying-data#sorting
 [ref-row-grouping]: /docs/explore-analyze/charts/chart-types/table#row-grouping
+[ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
+[ref-fill-missing-rows]: /docs/explore-analyze/workbooks/querying-data#filling-in-missing-rows
+[ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis
