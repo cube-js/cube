@@ -318,6 +318,11 @@ is deactivated or deleted, their deliveries become
 [automation][ref-delivery-replace]. Click **Open in Scheduled tasks** to find
 the user's deliveries.
 
+Automations and saved explorations don't move either. The user's automations
+stop running once they're deactivated or deleted, so
+[take over][ref-take-over] the ones that should keep running. Their saved
+explorations stay theirs, and are left without an owner when they're deleted.
+
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
 Deactivate a user when they leave your team or no longer need access. They
@@ -436,8 +441,9 @@ deliveries become [orphaned][ref-delivery-statuses] either way.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/86cbc0fb-3abf-4da1-95a9-222c450b2247/-/format/auto/-/quality/smart/user-content-delete-dark.png" alt="Delete user dialog with what moves to the new owner, the New owner picker and the Yes, delete this user button" />
 </Frame>
 
-Deleting several users at once, or from a script, never moves their content.
-[Hand it to someone else](#transfer-content) first.
+Deleting several users at once, or from a script, leaves their content without
+an owner, as **Leave without an owner** does. To give it a new owner,
+[hand it to someone else](#transfer-content) first.
 
 <Tabs>
   <Tab title="CLI">
@@ -493,6 +499,7 @@ of the SAML section.
 [ref-delivery-statuses]: /docs/explore-analyze/report-deliveries#statuses
 [ref-delivery-replace]: /docs/explore-analyze/automations/create
 [ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
+[ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-api-create-user]: /api-reference/users-admin/create-user
 [ref-api-update-user]: /api-reference/users-admin/update-user
