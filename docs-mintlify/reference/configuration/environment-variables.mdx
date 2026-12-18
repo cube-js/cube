@@ -1722,8 +1722,17 @@ datasets or tables in BigQuery. For those pre-aggregations, the service account
 then needs no **BigQuery Data Editor**. Set it to `false` to write each of them
 to a BigQuery table first, except those that set `read_only: true`. Turning it
 off doesn't fix `Response too large to return`: configure an export bucket
-instead. See
-[read-only mode][ref-bq-read-only].
+instead. See [read-only mode][ref-bq-read-only].
+
+With [multiple data sources][ref-bq-multiple-data-sources], set
+`CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY` for each named BigQuery data source.
+Pre-aggregation builds over a [dedicated
+connection][ref-bq-pre-aggregations-credentials] read
+`CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` instead, or
+`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a named data source.
+The `readOnly` option that [`driver_factory`][ref-bq-driver-factory] returns
+takes precedence over these variables, and `read_only: true` on a
+pre-aggregation takes precedence over both.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -4559,6 +4568,9 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-ds-athena]: /admin/connect-to-data/data-sources/aws-athena
 [ref-ds-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
 [ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
+[ref-bq-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-bq-pre-aggregations-credentials]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
+[ref-bq-driver-factory]: /reference/configuration/config#driver_factory
 [ref-ds-clickhouse]: /admin/connect-to-data/data-sources/clickhouse
 [ref-ds-databricks]: /admin/connect-to-data/data-sources/databricks-jdbc
 [ref-ds-dremio]: /admin/connect-to-data/data-sources#drivers-without-a-page

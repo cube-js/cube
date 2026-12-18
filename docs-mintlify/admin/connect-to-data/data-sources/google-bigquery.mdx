@@ -239,19 +239,13 @@ Without an export bucket, building a pre-aggregation stored in Cube Store fails
 when its result is over 10 GB compressed: see
 [Response too large to return](#response-too-large-to-return).
 
-Read-only mode builds the same pre-aggregations with fewer permissions. Turning
-it off doesn't fix `Response too large to return`: configure an export bucket
-instead. `CUBEJS_DB_BQ_READ_ONLY=false` turns it off. Cube then writes each
-pre-aggregation to a table in a BigQuery dataset first, unless the
-pre-aggregation sets [`read_only: true`][ref-read-only]. With [multiple
-data sources][ref-multiple-data-sources], set the variable for each BigQuery data source,
-such as `CUBEJS_DS_ANALYTICS_DB_BQ_READ_ONLY=false`. Pre-aggregation builds
-over a [dedicated connection][ref-pre-aggregations-credentials] read
-`CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` instead, or
-`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a named data source.
-The `readOnly` option that [`driver_factory`][ref-driver-factory] returns takes
-precedence over these variables, and `read_only: true` on a pre-aggregation
-takes precedence over both.
+Read-only mode builds the same pre-aggregations with fewer permissions. Turn it
+off only to keep building through BigQuery tables: set
+`CUBEJS_DB_BQ_READ_ONLY=false`, or `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY=false` for
+a [named data source][ref-multiple-data-sources]. Cube then writes each
+pre-aggregation stored in Cube Store to a BigQuery table first, unless it sets
+[`read_only: true`][ref-read-only]. See [`CUBEJS_DB_BQ_READ_ONLY`][ref-env-bq-read-only]
+for dedicated connections and `driver_factory`.
 
 ### Batching
 
@@ -267,8 +261,9 @@ Give the service account the **Storage Object Admin** role on the bucket. In
 [read-only mode](#read-only-mode), the default, Cube exports the query results
 with [`EXPORT DATA`][bq-docs-export-data] and writes no table, so **BigQuery
 Data Viewer** is enough. With read-only mode off, Cube writes each
-pre-aggregation to a table in BigQuery, exports the table and then drops it, so
-the service account also needs **BigQuery Data Editor**. Then set:
+pre-aggregation that doesn't set `read_only: true` to a table in BigQuery,
+exports the table and then drops it, so the service account also needs
+**BigQuery Data Editor**. Then set:
 
 ```dotenv
 CUBEJS_DB_EXPORT_BUCKET=export_data_58148478376
@@ -298,9 +293,10 @@ location of your datasets.
 
 ### Response too large to return
 
-Without an export bucket, Cube reads the result of each pre-aggregation stored
-in Cube Store from BigQuery without a destination table, whether [read-only
-mode](#read-only-mode) is on or off. BigQuery [caps such a
+Without an export bucket, Cube reads each pre-aggregation stored in Cube Store
+with a query that has no destination table. With [read-only
+mode](#read-only-mode) off, it first writes the pre-aggregation to a BigQuery
+table and then reads that table the same way. BigQuery [caps such a
 result][bq-docs-quotas-query] at 10 GB compressed, so a larger pre-aggregation
 fails with `Response too large to return`. Configure an [export
 bucket](#export-bucket): BigQuery then writes the result to the bucket, which
@@ -342,7 +338,7 @@ has no such cap.
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-cloud-conf-vpc]: /admin/deployment/dedicated
 [ref-external]: /reference/data-modeling/pre-aggregations#external
-[ref-driver-factory]: /reference/configuration/config#driver_factory
+[ref-env-bq-read-only]: /reference/configuration/environment-variables#cubejs_db_bq_read_only
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
