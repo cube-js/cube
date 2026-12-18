@@ -336,6 +336,126 @@ impl BaseRocksStoreFs {
         Ok(())
     }
 
+    /// Parses a bare local checkpoint directory name (e.g. "metastore-1700000000000") into its
+    /// millis component, given the store `name` prefix (e.g. "metastore"). Returns `None` if the
+    /// directory name doesn't match `"{name}-<millis>"`.
+    fn local_checkpoint_dir_snapshot_number(name: &str, dir_name: &str) -> Option<u128> {
+        let prefix = format!("{}-", name);
+        dir_name
+            .strip_prefix(prefix.as_str())
+            .and_then(|rest| u128::from_str(rest).ok())
+    }
+
+    /// Deletes stale local checkpoint directories that are siblings of `checkpoint_path`
+    /// (`checkpoint_path.parent()`), using the same `minimum_snapshots_count` /
+    /// `snapshots_lifetime` config as `delete_old_snapshots` uses for remote pruning. These local
+    /// directories are never read back on restart (`load_from_remote` always re-downloads into a
+    /// fresh directory), so it's safe to prune them; we keep them around only long enough to match
+    /// the remote retention window for operational consistency.
+    ///
+    /// Best-effort: listing/removal errors are logged and otherwise ignored so a single failure
+    /// never fails the checkpoint upload that triggered this call.
+    pub async fn delete_old_local_checkpoints(
+        &self,
+        checkpoint_path: &Path,
+    ) -> Result<(), CubeError> {
+        let Some(parent) = checkpoint_path.parent() else {
+            return Ok(());
+        };
+
+        let mut entries = match fs::read_dir(parent).await {
+            Ok(entries) => entries,
+            Err(e) => {
+                log::warn!(
+                    "Error listing local {} checkpoints dir '{}': {}",
+                    self.name,
+                    parent.display(),
+                    e
+                );
+                return Ok(());
+            }
+        };
+
+        let mut dirs = Vec::<(u128, PathBuf)>::new();
+        loop {
+            let next = match entries.next_entry().await {
+                Ok(next) => next,
+                Err(e) => {
+                    log::warn!(
+                        "Error reading local {} checkpoints dir '{}': {}",
+                        self.name,
+                        parent.display(),
+                        e
+                    );
+                    break;
+                }
+            };
+            let Some(entry) = next else {
+                break;
+            };
+
+            let is_dir = match entry.file_type().await {
+                Ok(t) => t.is_dir(),
+                Err(_) => false,
+            };
+            if !is_dir {
+                continue;
+            }
+
+            let file_name = entry.file_name();
+            if let Some(millis) =
+                Self::local_checkpoint_dir_snapshot_number(self.name, &file_name.to_string_lossy())
+            {
+                dirs.push((millis, entry.path()));
+            }
+        }
+
+        if dirs.is_empty() {
+            return Ok(());
+        }
+
+        let lifetime_ms = (self.snapshots_lifetime as u128) * 1000;
+        let min_snapshots_count: usize = Ord::max(1, self.minimum_snapshots_count as usize);
+        let cutoff_time_ms: u128 = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .saturating_sub(lifetime_ms);
+
+        // Newest first: keep the top `min_snapshots_count` unconditionally.
+        dirs.sort_by(|a, b| b.0.cmp(&a.0));
+
+        for (i, (millis, path)) in dirs.into_iter().enumerate() {
+            if i < min_snapshots_count {
+                continue;
+            }
+            if millis >= cutoff_time_ms {
+                continue;
+            }
+            // Never delete the checkpoint just created this round, even if it would otherwise be
+            // eligible (defensive; it is normally the most recent and thus already kept above).
+            if path == checkpoint_path {
+                continue;
+            }
+
+            log::info!(
+                "Deleting stale local {} checkpoint dir '{}'",
+                self.name,
+                path.display()
+            );
+            if let Err(e) = fs::remove_dir_all(&path).await {
+                log::warn!(
+                    "Error removing stale local {} checkpoint dir '{}': {}",
+                    self.name,
+                    path.display(),
+                    e
+                );
+            }
+        }
+
+        Ok(())
+    }
+
     pub async fn is_remote_metadata_exists(&self) -> Result<bool, CubeError> {
         let res = self
             .remote_fs
@@ -499,6 +619,8 @@ impl MetaStoreFs for BaseRocksStoreFs {
 
         self.delete_old_snapshots().await?;
 
+        self.delete_old_local_checkpoints(&checkpoint_path).await?;
+
         Ok(())
     }
     async fn load_metastore_logs(
@@ -592,3 +714,46 @@ impl MetaStoreFs for BaseRocksStoreFs {
 }
 
 crate::di_service!(BaseRocksStoreFs, [MetaStoreFs]);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_local_checkpoint_dir_snapshot_number() {
+        assert_eq!(
+            BaseRocksStoreFs::local_checkpoint_dir_snapshot_number("metastore", "metastore-123"),
+            Some(123)
+        );
+        assert_eq!(
+            BaseRocksStoreFs::local_checkpoint_dir_snapshot_number(
+                "cachestore",
+                "cachestore-456789"
+            ),
+            Some(456789)
+        );
+        // Wrong prefix.
+        assert_eq!(
+            BaseRocksStoreFs::local_checkpoint_dir_snapshot_number("metastore", "cachestore-123"),
+            None
+        );
+        // Non-numeric suffix.
+        assert_eq!(
+            BaseRocksStoreFs::local_checkpoint_dir_snapshot_number("metastore", "metastore-abc"),
+            None
+        );
+        // Related but distinct remote-style names should not match a bare dir name parser.
+        assert_eq!(
+            BaseRocksStoreFs::local_checkpoint_dir_snapshot_number(
+                "metastore",
+                "metastore-123-logs"
+            ),
+            None
+        );
+        // No suffix at all.
+        assert_eq!(
+            BaseRocksStoreFs::local_checkpoint_dir_snapshot_number("metastore", "metastore"),
+            None
+        );
+    }
+}
