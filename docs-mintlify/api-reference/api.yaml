@@ -3162,9 +3162,10 @@ paths:
 
 
           Set `isTeamSpace: true` to create a team space, with an optional `description` of up to
-          1,000 characters. Only admins create team spaces, at the workspace root or directly inside
-          another team space where they have **edit** access. The caller becomes the owner, with
-          **Full access**; add members with `PUT /folders/{folderId}/members`.
+          1,000 characters. Admins create team spaces at the workspace root, and directly inside a
+          team space where they have **edit** access. Anyone with **manage** access to a team space
+          creates team spaces directly inside it. The caller becomes the owner, with **Full
+          access**; add members with `PUT /folders/{folderId}/members`.
 
 
           Folders can be nested up to a fixed maximum depth; exceeding it returns `400`.
@@ -3259,9 +3260,10 @@ paths:
 
           Set `isTeamSpace` to `true` to convert a folder to a team space, or to `false` to convert
           a team space back to a folder. Converting changes nobody's access: a team space's members
-          are the people it's shared with. Only admins with **manage** access to the folder convert
-          it. A team space sits at the workspace root or directly inside another team space, and one
-          that holds team spaces can't be converted back.
+          are the people it's shared with. Converting needs **manage** access to the folder. At the
+          workspace root, only admins convert; inside a team space, anyone with **manage** access to
+          that team space does too. A team space sits at the workspace root or directly inside
+          another team space, and one that holds team spaces can't be converted back.
 
 
           Set `description` to describe a team space, up to 1,000 characters; an empty string clears
@@ -7220,6 +7222,8 @@ paths:
         content: >-
           Move a workbook, report, or folder to folderId (null for root). Source and destination
           permissions are checked, and a report's destination must be in the route deployment.
+          Only admins move a team space to the root; a non-admin moving one into a team space also
+          needs **manage** access to that team space.
   /api/v1/email:
     post:
       operationId: sendEmail
@@ -13931,7 +13935,9 @@ components:
               type: string
             - type: 'null'
         isTeamSpace:
-          description: 'Creates a team space: admins only, at the root or directly in a team space.'
+          description: >-
+            Creates a team space, at the root (admins only) or directly in a team space (admins,
+            and anyone with manage access to that team space).
           oneOf:
             - type: boolean
             - type: 'null'

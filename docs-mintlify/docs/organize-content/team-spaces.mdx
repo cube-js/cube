@@ -3,10 +3,10 @@ title: Team spaces
 description: Give each team its own place on the Workspace page, where its members get access to everything inside it.
 ---
 
-A team space is a folder that admins mark as a team's place on the
-**Workspace** page. You can use team spaces to give each team, such as
-Marketing or Finance, one place for its workbooks, dashboards, and
-explorations, and to see at a glance who works there. Team spaces show as
+A team space is a folder marked as a team's place on the **Workspace** page.
+You can use team spaces to give each team, such as Marketing or Finance, one
+place for its workbooks, dashboards, and explorations, and to see at a glance
+who works there and whom to ask for access. Team spaces show as
 cards above the other folders and come before them in search.
 
 The members of a team space are the people it's shared with. They get access
@@ -20,9 +20,10 @@ aren't the [agent spaces][ref-agent-spaces] that admins set up for the agent.
 
 ## Creating a team space
 
-Only admins can create team spaces. You can create one at the workspace root,
-or inside another team space where you have **Can edit** (see [Nesting team
-spaces](#nesting-team-spaces)).
+Only admins can create team spaces at the workspace root. Inside a team
+space, admins with **Can edit** on it can create team spaces too. So can its
+[leads](#leads) who have the Developer or Explorer [role][ref-roles], which
+creating any folder takes. See [Nesting team spaces](#nesting-team-spaces).
 
 1. Navigate to the **Workspace** page. To create the team space inside
    another one, open that team space.
@@ -101,15 +102,32 @@ take away what the team space gives. To keep an item from some members, move
 it out of every team space that gives them access (see [How inheritance
 works][ref-how-inheritance]).
 
+## Leads
+
+The leads of a team space are its members with **Full access**: its owner,
+the owners of the team spaces above it, and the users and groups given **Full
+access** to any of them. They are the people to ask for access to the team
+space or anything inside it, and [access requests][ref-who-gets-request] reach
+them. Leads manage the members, and they can [create](#creating-a-team-space)
+and [convert](#converting-folders-and-team-spaces) team spaces inside their
+team space.
+
+Hover over the leads in the team space's header, or move the keyboard focus to
+them, to see who they are: the groups by name, then the people. Everyone who
+sees the team space sees its leads, even when they can open only some of the
+items inside it and don't see its members.
+
 ## Opening a team space
 
 Click a team space's card to open it. Under the title, the header shows what
-the team space is for and who its members are. With **Full access**, you can
-click the members to open **Members**.
+the team space is for, and on the right its [leads](#leads) above its
+members, each as a row of avatars and a count. Hover over the members to see
+whom the team space is shared with. With **Full access**, you
+can click the leads or the members to open **Members**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a347ea51-60ba-435f-9654-ec861ed8da1e/-/format/auto/-/quality/smart/team-space-page-light.png" alt="Marketing team space with the Members button, its description and 2 members under the title, and the Brand team space card inside it" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/87f557bb-a308-4bff-97f0-46345aa2bfd1/-/format/auto/-/quality/smart/team-space-page-dark.png" alt="Marketing team space with the Members button, its description and 2 members under the title, and the Brand team space card inside it" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bf03942e-b46e-4ce1-8a56-4d36c3920128/-/format/auto/-/quality/smart/team-space-page-light.png" alt="Marketing team space with the Members button, its description under the title, 3 leads above 5 members as avatars on the right, and the Brand team space card inside it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3473437c-eaa9-48fc-9f3e-a6923e694422/-/format/auto/-/quality/smart/team-space-page-dark.png" alt="Marketing team space with the Members button, its description under the title, 3 leads above 5 members as avatars on the right, and the Brand team space card inside it" />
 </Frame>
 
 To open a team space's action menu, click the arrow next to its name in the
@@ -127,8 +145,11 @@ title, or right-click its card. The menu has:
   **Can edit** on it can use.
 - **Convert to folder**, see [Converting folders and team
   spaces](#converting-folders-and-team-spaces).
-- **Move** and **Move to Trash**, which work as for [moving][ref-moving-folders] and
-  [deleting][ref-deleting-folders] a folder.
+- **Move**, which works as for [moving a folder][ref-moving-folders], except
+  for where a team space can go and who can move it there (see [Nesting team
+  spaces](#nesting-team-spaces)).
+- **Move to Trash**, which works as for [deleting a
+  folder][ref-deleting-folders].
 
 You need **Full access** to the team space for the rest.
 
@@ -151,9 +172,9 @@ You can feature any workbook inside the team space, at any depth, whose
 dashboard or app is published. On other workbooks, **Set as featured** or
 **Feature in** is disabled until you publish the workbook's dashboard or app.
 
-To feature an item, you need **Full access** to the team space. Admins without
-it can still feature an item they can open, from the item's action menu, but
-not in **Edit space**.
+To feature an item, you need to be one of the team space's [leads](#leads).
+Admins who aren't leads can still feature an item
+they can open, from the item's action menu, but not in **Edit space**.
 
 - When the item sits in one team space you can feature in, select **Set as
   featured** in its action menu. The item replaces the team space's current
@@ -185,7 +206,9 @@ restored from the Trash or is published again.
 The **Workspace** page shows the team spaces at the workspace root as cards,
 above the list of folders and other content. Inside a team space, the team
 spaces it holds show as cards too. Cards come in alphabetical order, in up to
-two rows: click **See N more** under them to show the rest.
+two rows: click **See N more** under them to show the rest. Hover over the
+members on a card to see how many there are and whom the team space is shared
+with.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5fcc535c-ae11-43e1-a51c-81c239cc11f7/-/format/auto/-/quality/smart/team-space-cards-light.png" alt="Workspace page with the Finance, Marketing and Sales team space cards above the search box and the list with the Archive and Market research folders" />
@@ -270,9 +293,11 @@ Convert a folder that a team already uses into its team space, and a team
 space you no longer need back into a plain folder. Converting keeps the
 content and the sharing as they are, so nobody gains or loses access.
 
-Only admins can convert, and they also need **Full access** to the folder or
-team space. Being an admin lets you open any folder outside the Trash, but not
-convert it, so ask the folder's owner to give you **Full access** first.
+You need **Full access** to the folder or team space. At the workspace root,
+only admins can convert. Inside a team space, admins and that team space's
+[leads](#leads) can. Being an admin lets you open any folder outside the
+Trash, but not convert it, so ask the folder's owner to give you **Full
+access** first.
 
 - To convert a folder, open its action menu in the list or next to its name
   in the title, and select **Convert to team space**.
@@ -293,9 +318,11 @@ again after you undo.
 
 When you can't convert an item, its menu item is disabled and says why:
 
-- **Only admins can convert folders.** Ask an admin to convert it.
+- **Only admins can convert folders at the root.** Ask an admin to convert it.
 - **Only people with Full access can convert this folder.** Ask its owner for
   **Full access**.
+- **Only people with Full access on the team space can convert folders in
+  it.** Ask one of the team space's [leads](#leads) to convert it.
 - **Team spaces can only be at the root or in a team space.** Move the folder
   to the workspace root or into a team space first.
 - **Move or convert the team spaces inside first.** Move the team spaces it
@@ -312,7 +339,9 @@ space, for example a **Brand** team space inside **Marketing**. A plain
 folder can't hold a team space, even inside a team space.
 
 So when you move a team space, the **Move** dialog greys out plain folders,
-and you can pick only the workspace root or another team space.
+and you can pick only the workspace root or another team space. Only admins
+can move a team space to the workspace root, and anyone else needs **Full
+access** to the team space they move it into.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/af42a29b-5dbf-4784-b495-0e765768e754/-/format/auto/-/quality/smart/move-space-light.png" alt="Move folder dialog for the Finance team space, with the Market research and Archive folders greyed out and the Sales and Marketing team spaces available" />
@@ -393,6 +422,7 @@ keys][ref-personal-api-keys].
   [Creator Mode][ref-creator-mode].
 
 [ref-folders]: /docs/organize-content/folders
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-pinning]: /docs/organize-content/folders#pinning-items-to-the-top
 [ref-favorites]: /docs/organize-content/folders#favorites
 [ref-search]: /docs/organize-content/folders#searching-your-workspace
@@ -403,6 +433,7 @@ keys][ref-personal-api-keys].
 [ref-access-levels]: /docs/organize-content/sharing#access-levels
 [ref-how-inheritance]: /docs/organize-content/sharing#how-inheritance-works
 [ref-sharing-users]: /docs/organize-content/sharing#sharing-with-users-and-groups
+[ref-who-gets-request]: /docs/organize-content/sharing#who-gets-the-request
 [ref-folder-visibility]: /docs/organize-content/sharing#folder-visibility
 [ref-preferences-start-page]: /docs/preferences#start-page
 [ref-group-start-pages]: /admin/users-and-permissions/user-groups#start-pages
