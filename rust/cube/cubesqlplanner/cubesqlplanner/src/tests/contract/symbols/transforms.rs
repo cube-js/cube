@@ -6,7 +6,7 @@ use super::{case_form, kind, modifier_name, opt_syms, strings, sym, syms, QueryM
 use crate::planner::symbols::transforms::{
     mark_tz_converted_at_source, measure_over_reference, measures_as_state,
     measures_render_modifier, patch_measure, strip_rolling_window, substitute_by_name,
-    unroll_rolling, Specializer,
+    unroll_rolling, Specializer, SpecializerInputs,
 };
 use crate::planner::symbols::RollingWindow;
 use crate::planner::symbols::{MeasureRenderModifier, MultiStageProperties};
@@ -238,7 +238,11 @@ fn apply(
             let query = model.context().create_query_properties(&format!(
                 "dimensions:\n  - base.col\nfilters:\n  - member: base.switch\n    operator: equals\n    values:\n      - {switch_value}\n"
             ))?;
-            Specializer::for_query(&query, *plans_multi_stage).specialize(symbol)
+            Specializer::for_query(
+                SpecializerInputs::from_node(&query, &query),
+                *plans_multi_stage,
+            )
+            .specialize(symbol)
         }
     }
 }

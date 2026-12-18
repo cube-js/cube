@@ -1,8 +1,8 @@
 use super::super::deps::{symbol_deps, DepVisitor, DepVisitorMut, SymbolDeps};
+use super::QueryNodeContext;
 use crate::planner::filter::FilterItem;
-use crate::{
-    cube_bridge::{base_tools::BaseTools, member_sql::MemberSql, query_context::QueryContextData},
-    planner::{symbols::transforms::find_value_restriction, MemberSymbol, SqlCall},
+use crate::planner::{
+    symbols::transforms::find_value_restriction, MemberSymbol, QueryContextCondition, SqlCall,
 };
 use cubenativeutils::CubeError;
 use itertools::Itertools;
@@ -246,11 +246,11 @@ impl CaseSwitchDefinition {
     }
 }
 
-/// A `case.when` branch guarded by a QUERY_CONTEXT condition: a JS function the
-/// planner runs against the query node, not a row value.
+/// A `case.when` branch guarded by a QUERY_CONTEXT condition: checked against the query
+/// node, not a row value.
 #[derive(Clone)]
 pub struct CaseContextWhenItem {
-    pub condition: Rc<dyn MemberSql>,
+    pub condition: QueryContextCondition,
     pub sql: Rc<SqlCall>,
 }
 
@@ -275,21 +275,10 @@ symbol_deps! {
 }
 
 impl CaseContextDefinition {
-    /// The branch the node described by `query_context` takes: the first condition
-    /// that holds, else the `else` branch.
-    pub fn resolve(
-        &self,
-        cube_name: &str,
-        query_context: &QueryContextData,
-        base_tools: &dyn BaseTools,
-    ) -> Result<Rc<SqlCall>, CubeError> {
+    /// The branch `node` takes: the first condition that holds, else the `else` branch.
+    pub fn resolve(&self, node: &QueryNodeContext) -> Result<Rc<SqlCall>, CubeError> {
         for item in self.items.iter() {
-            let holds = base_tools.evaluate_query_context_condition(
-                item.condition.clone(),
-                cube_name.to_string(),
-                query_context.clone(),
-            )?;
-            if holds {
+            if item.condition.holds(node)? {
                 return Ok(item.sql.clone());
             }
         }

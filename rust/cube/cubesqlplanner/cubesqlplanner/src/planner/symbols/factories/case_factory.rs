@@ -6,7 +6,7 @@ use crate::planner::symbols::{
     Case, CaseContextDefinition, CaseContextWhenItem, CaseDefinition, CaseLabel,
     CaseSwitchDefinition, CaseSwitchItem, CaseSwitchWhenItem, CaseWhenItem,
 };
-use crate::planner::{Compiler, CubeId};
+use crate::planner::{Compiler, CubeId, QueryContextCondition};
 use cubenativeutils::CubeError;
 use std::rc::Rc;
 
@@ -86,8 +86,13 @@ fn build_case_context(
         .when()?
         .iter()
         .map(|item| -> Result<_, CubeError> {
+            let condition = QueryContextCondition::new(
+                item.context()?,
+                cube_id.target().to_string(),
+                compiler.base_tools().clone(),
+            );
             Ok(CaseContextWhenItem {
-                condition: item.context()?,
+                condition,
                 sql: compiler.compile_sql_call(cube_id, item.sql()?)?,
             })
         })

@@ -305,6 +305,10 @@ impl Compiler {
         }
     }
 
+    pub fn base_tools(&self) -> &Rc<dyn BaseTools> {
+        &self.base_tools
+    }
+
     pub fn model_cubes(&self) -> &Rc<ModelCubes> {
         &self.model_cubes
     }

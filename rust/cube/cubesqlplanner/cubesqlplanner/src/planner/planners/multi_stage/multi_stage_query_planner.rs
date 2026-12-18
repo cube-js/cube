@@ -6,7 +6,7 @@ use super::{check_multi_stage_stages, PlanningScope, StageRef, StageRegistry};
 use crate::logical_plan::*;
 use crate::planner::collectors::has_multi_stage_members;
 use crate::planner::state::State;
-use crate::planner::symbols::transforms::Specializer;
+use crate::planner::symbols::transforms::{Specializer, SpecializerInputs};
 use crate::planner::MemberSymbol;
 use crate::planner::{QueryAnalysis, QueryProperties};
 use cubenativeutils::CubeError;
@@ -163,8 +163,11 @@ impl MultiStageQueryPlanner {
         let member = member.resolve_reference_chain();
         // `filter: include` lets a stage filter a member the query around it does
         // not, so the member is specialized against this stage's own set.
-        let member =
-            Specializer::for_stage_member(&state, &self.query_properties).specialize(&member)?;
+        let member = Specializer::for_stage_member(SpecializerInputs::from_node(
+            &state,
+            &self.query_properties,
+        ))
+        .specialize(&member)?;
         let state = if member.is_dimension() {
             let mut new_state = state.as_ref().clone();
             new_state.remove_multistage_dimensions(registry.resolved_multi_stage_dimensions())?;
