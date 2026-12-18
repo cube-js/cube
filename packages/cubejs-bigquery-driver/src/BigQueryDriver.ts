@@ -12,7 +12,7 @@ import {
   Required,
 } from '@cubejs-backend/shared';
 import crypto from 'crypto';
-import { PassThrough, Readable, pipeline } from 'stream';
+import { pipeline } from 'stream';
 import R from 'ramda';
 import {
   BigQuery,
@@ -414,16 +414,31 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
     }
 
     const types = await this.dryRunColumnTypes(query, values);
-    const { rowStream } = await this.stream(query, values, options);
 
-    // pipe() doesn't forward errors, so the source error is passed on here, with the hint.
-    const hinted = new PassThrough({ objectMode: true });
-    rowStream.on('error', (e) => hinted.destroy(this.withReadOnlyResultHint(e)));
-    // A consumer that stops reading early still stops the BigQuery stream.
-    hinted.on('close', () => (rowStream as Readable).destroy());
-    rowStream.pipe(hinted);
+    // Run the job under the poll timeout, which cancels it in BigQuery when it
+    // runs too long, then stream its results.
+    const labels = this.buildQueryLabels(options);
+    const [job] = await this.bigquery.createQueryJob({
+      query,
+      params: values,
+      parameterMode: 'positional',
+      useLegacySql: false,
+      ...(labels ? { labels } : {}),
+    });
 
-    return { rowStream: hinted, types };
+    try {
+      await this.waitForJobResult(job, options, false);
+    } catch (e) {
+      throw this.withReadOnlyResultHint(e);
+    }
+
+    const rowStream = new HydrationStream();
+    // Not pipe(): pipeline() forwards source errors, and destroying rowStream stops the source.
+    pipeline(job.getQueryResultsStream({ wrapIntegers: true }), rowStream, () => {
+      // The error reaches consumers through rowStream's 'error' event
+    });
+
+    return { rowStream, types };
   }
 
   /**
