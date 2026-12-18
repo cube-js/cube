@@ -172,7 +172,13 @@ impl MeasureKind {
     /// that has one. Derived from [`Self::as_state`] so both answers cannot
     /// drift apart.
     pub fn is_stored_as_state(&self) -> bool {
-        matches!(self, Self::AggregatedState(_)) || self.as_state().is_some()
+        self.is_state_form() || self.as_state().is_some()
+    }
+
+    /// True for the form [`Self::as_state`] builds: the kind renders a
+    /// mergeable intermediate state instead of its final value.
+    pub fn is_state_form(&self) -> bool {
+        matches!(self, Self::AggregatedState(_))
     }
 
     pub fn measure_type_str(&self) -> &str {
