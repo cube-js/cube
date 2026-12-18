@@ -60,6 +60,13 @@ and the members of the team spaces above it are members too.
 Access that comes from a team space above shows in the dialog with that team
 space's name, and you change it there.
 
+With the API, you can [list the members][ref-api-members] of a team space or
+any folder, [add or change a member][ref-api-member-put], and remove a
+[user][ref-api-member-delete-user] or a [group][ref-api-member-delete-group].
+A member who gets access from a team space or folder above has
+`inheritedFrom`, which names it. As in **Members**, you change that access
+there: a lower level or a removal is refused with the name of that folder.
+
 Sharing a folder or an item inside a team space only adds access: it can't
 take away what the team space gives. To keep an item from some members, move
 it out of every team space that gives them access (see [How inheritance
@@ -149,6 +156,9 @@ When you can't convert an item, its menu item is disabled and says why:
 - **Move or convert the team spaces inside first.** Move the team spaces it
   holds out of it, or convert them to folders, first.
 
+With the API, [update the folder][ref-api-update] with `isTeamSpace` set to
+`true` or `false`.
+
 ## Nesting team spaces
 
 A team space sits at the workspace root or directly inside another team
@@ -190,11 +200,14 @@ provider its own team space with its group as members. Run it with an admin's
 [API key][ref-api-keys] that has **All deployments**, which listing groups
 requires.
 
-1. [List user groups][ref-api-groups] with `search` to find each group's `id`
-   by name. Groups that your identity provider syncs over SCIM have the same
-   names in Cube.
+1. [List user groups][ref-api-groups] with `search` set to the group's name,
+   and take the `id` of the group whose `name` matches exactly: `search`
+   matches any part of a name, so `Sales` also returns `Sales Ops`. Groups
+   that your identity provider syncs over SCIM have the same names in Cube.
 2. [List folders][ref-api-list-folders] with `teamSpace=true` to get the team
-   spaces that exist, at every depth.
+   spaces that exist, at every depth. Admins see every folder outside the
+   Trash, so the list has those team spaces, also ones that aren't shared with
+   the key's owner.
 3. For a department without a team space, [create a folder][ref-api-create]
    with `isTeamSpace` set:
 
@@ -214,19 +227,9 @@ Creating a folder twice creates two folders, so step 2 is what makes the script
 safe to run again: it creates only the team spaces that are missing. Adding a
 member who already has the level changes nothing and succeeds.
 
-Members with **Full access** to a team space can run steps 2 and 4 for it with
-their own API key. Creating and converting team spaces stays with admins.
-
-To convert a folder to a team space or back, [update the
-folder][ref-api-update] with `isTeamSpace`, as in [Converting folders and team
-spaces](#converting-folders-and-team-spaces).
-
-[List the members][ref-api-members] of a team space or any folder to review
-who has access. Each member has their `level`, and members who get it from a
-team space or folder above have `inheritedFrom`, which names it. As in
-**Members**, you change inherited access on the team space or folder it comes
-from: a lower level, or [removing][ref-api-member-delete] the member, is
-refused with the name of that folder.
+Members with **Full access** to a team space can add and change its members
+(step 4) with their own API key, once an admin [lets every user create API
+keys][ref-personal-api-keys].
 
 ## Limitations
 
@@ -254,4 +257,6 @@ refused with the name of that folder.
 [ref-api-update]: /api-reference/folders/update-a-folder
 [ref-api-members]: /api-reference/folder-members/list-folder-members
 [ref-api-member-put]: /api-reference/folder-members/add-or-change-a-folder-member
-[ref-api-member-delete]: /api-reference/folder-members/remove-a-group-from-a-folder
+[ref-api-member-delete-user]: /api-reference/folder-members/remove-a-user-from-a-folder
+[ref-api-member-delete-group]: /api-reference/folder-members/remove-a-group-from-a-folder
+[ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys
