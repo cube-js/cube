@@ -280,10 +280,11 @@ You need **Full access** to the folder to pin or unpin its items. At the
 workspace root, which everyone sees, only admins can. An item you can't open
 stays hidden from you, even when it's pinned.
 
-Moving a pinned item to another folder or to the workspace root unpins it, and
-so does any delete of its folder that moves the item to the root: in Creator
-Mode, or with the CLI or the API when the folder doesn't go to the Trash. An item that goes to the [Trash][ref-trash], on its own or with its
-folder, keeps its pin, so restoring it puts it back at the top.
+Moving a pinned item to another folder or to the workspace root unpins it. So
+does deleting its folder in [Creator Mode][ref-trash-creator-mode], or with the
+CLI or the API without `trash`. An item that goes to the [Trash][ref-trash], on
+its own or with its folder, keeps its pin, so restoring it puts it back at the
+top.
 [Search](#searching-your-workspace) ignores pins.
 
 ## Keeping favorite workbooks at hand {#favorites}
@@ -500,10 +501,8 @@ workbooks. The Viewer role can't.
 </Frame>
 
 The confirmation counts everyone other than you who can open the folder or
-anything inside it. Until the folder is restored, they can only view what they
-could open before, from the Trash page or a link. The count leaves out admins,
-though the same applies to admins who can open it. An empty folder that only you can open moves without asking. Either
-way, a notification offers **Undo**.
+anything inside it, except admins. An empty folder that only you can open moves
+without asking. Either way, a notification offers **Undo**.
 
 When the folder holds items you can't delete, such as workbooks your role
 doesn't let you edit, nothing moves, and a message lists those items.
@@ -515,6 +514,9 @@ folder, then move or delete what you don't need.
 You can also delete a folder through [Analytics
 Chat](/docs/explore-analyze/analytics-chat), the Excel or Google Sheets chat
 pane, or an MCP client. These move it to the Trash too.
+
+In [Creator Mode][ref-trash-creator-mode], deleting a folder skips the Trash:
+the folder is deleted, and its contents move to the workspace root.
 
 `cube folders delete` and the Platform API delete a folder permanently. To
 move it to the Trash as above instead, pass `trash=true` to the API request,
@@ -548,9 +550,6 @@ folder][ref-api-delete]). Add `?trash=true` to move the folder to the Trash.
 
   </Tab>
 </Tabs>
-
-To move several folders, workbooks, and explorations to the Trash in one
-request, see [Deleting with the CLI or the API][ref-trash-cli].
 
 ## Folder permissions
 
@@ -586,7 +585,7 @@ contents inherit access, see [Share content][ref-sharing].
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-trash]: /docs/organize-content/trash
 [ref-trash-page]: /docs/organize-content/trash#the-trash-page
-[ref-trash-cli]: /docs/organize-content/trash#deleting-with-the-cli-or-the-api
+[ref-trash-creator-mode]: /docs/organize-content/trash#creator-mode
 [ref-sharing-several]: /docs/organize-content/sharing#sharing-several-items-at-once
 [ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode#presentation
 [ref-certification]: /docs/organize-content/certification
