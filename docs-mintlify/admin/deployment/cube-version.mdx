@@ -10,8 +10,8 @@ environment runs. Staging and development [environments][ref-environments] run
 the newest version in the deployment's update channel.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-light.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-dark.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3ddf811c-708a-46fe-ba29-daf899ace8e6/-/format/auto/-/quality/smart/general-deployment-light.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bd6ba3ec-f818-4457-b26a-ce22307f6ed7/-/format/auto/-/quality/smart/general-deployment-dark.png" alt="Deployment section in Settings → General with the Name, Deployment ID and Type fields, the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
 </Frame>
 
 ## Update channels
@@ -85,7 +85,7 @@ log][ref-activity-log] shows a **Cube version update** entry with the previous
 and the new version, at the time you changed it, not when the deployment
 started to serve requests on the new version.
 
-On [Dedicated][ref-deployment-types-dedicated] and
+On [Cluster][ref-deployment-types-dedicated] and
 [Multi-cluster][ref-deployment-types-multi-cluster] deployments, instances that
 run the previous version keep serving requests until instances that run the
 new version are ready.
@@ -154,10 +154,10 @@ is on; see [resource consumption][ref-resource-consumption].
 If **Version** or **Auto-upgrade** is disabled in **Settings → General**, you
 can tell why from which controls are disabled:
 
-- **Version** and **Auto-upgrade** are disabled on a Shared deployment, and
-  **Update channel** isn't: Cube manages the version of the account's Shared
-  deployments. To keep a deployment on a pinned version, change its **Type** to
-  [Dedicated][ref-deployment-types-dedicated] in [**Settings →
+- **Version** and **Auto-upgrade** are disabled on a Single-instance deployment, and
+  **Update channel** isn't: Cube manages the version of the account's
+  Single-instance deployments. To keep a deployment on a pinned version, change its **Type** to
+  [Cluster][ref-deployment-types-dedicated] in [**Settings →
   General**][ref-general].
 - All three controls are disabled, with no upgrade button: on some accounts on
   the Free plan, Cube manages the version of every deployment, and the update

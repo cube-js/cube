@@ -318,7 +318,7 @@ Give it a deployment token config, which the `refreshWorker` branch of each
 example uses. For Snowflake, set the config's **Target env var** to
 `CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH`. For BigQuery, use the `GCP` token
 config and set up the deployment as the [GCP guide][ref-gcp-bigquery] shows.
-[Shared deployments][ref-deployment-types] and
+[Single-instance deployments][ref-deployment-types] and
 [staging and development environments][ref-environments] have no scheduled
 refresh, so there a user's query builds a missing or stale pre-aggregation with
 that user's token. All environments of a deployment share pre-aggregation

@@ -47,7 +47,7 @@ either: the Databricks and Snowflake drivers then read a credential from the
 environment instead.
 
 All users share pre-aggregations, whoever built them. The refresh worker
-builds them as the service account. [Shared deployments][ref-deployment-types]
+builds them as the service account. [Single-instance deployments][ref-deployment-types]
 and [staging and development environments][ref-environments] have no scheduled
 refresh, so there a user's query builds a missing or stale pre-aggregation
 with that user's token. All environments of a deployment share pre-aggregation

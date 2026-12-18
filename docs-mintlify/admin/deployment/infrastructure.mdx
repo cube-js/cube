@@ -24,8 +24,8 @@ set up for your account. You can't move a deployment to another region later:
 create a new deployment in that region instead.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region-light.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/infrastructure/create-deployment-region-dark.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4595a875-1f9c-43b5-9ffb-eaa30e1d844d/-/format/auto/-/quality/smart/create-deployment-region-light.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d3a68815-7152-4233-925d-92f3132f7201/-/format/auto/-/quality/smart/create-deployment-region-dark.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
 </Frame>
 
 ## Multi-tenant infrastructure {#shared-infrastructure}
@@ -69,11 +69,11 @@ your data sources and APIs. Cube sets it up in any region you choose. See
 cloud provider, including private connectivity.
 
 If your account has no single-tenant region yet, the wizard's first step shows
-a **Dedicated infrastructure\*** button under the region picker. Click it to see
+a **Single-tenant infrastructure\*** button under the region picker. Click it to see
 what single-tenant infrastructure includes and to contact Cube about it. Once
 Cube sets it up, its regions appear under **Select a region**.
 
-{/* TODO: screenshot — Create deployment step with the Dedicated infrastructure* button under the region picker */}
+{/* TODO: screenshot — Create deployment step with the Single-tenant infrastructure* button under the region picker */}
 
 The AI Engineer runs inside your VPC, with its own Postgres (in-cluster or a
 managed instance such as RDS). It calls a Cube-hosted LLM provider (Anthropic
@@ -81,8 +81,8 @@ by default) or [your own model][ref-byom].
 
 <div style={{ textAlign: "center" }}>
   <img
-    alt="High-level diagram of the single-tenant infrastructure option, including the dedicated AI Engineer, its Postgres, and the LLM provider"
-    src="https://static.cube.dev/diagrams/infrastructure-single-tenant-ai.png"
+    alt="High-level diagram of the single-tenant infrastructure option, including the AI Engineer in your VPC, its Postgres, and the LLM provider"
+    src="https://lgo0ecceic.ucarecd.net/f57fcc3e-cdda-4c72-8767-8dd7c45b6d6c/-/format/auto/-/quality/smart/infrastructure-single-tenant-ai-v2.png"
     style={{ border: "none" }}
     width="100%"
   />
@@ -112,8 +112,8 @@ data at rest stays on your side too.
 
 <div style={{ textAlign: "center" }}>
   <img
-    alt="High-level diagram of the single-tenant infrastructure with CSPS option, including the dedicated AI Engineer, the optional customer-provided Postgres, and the LLM provider"
-    src="https://static.cube.dev/diagrams/infrastructure-single-tenant-csps-ai.png"
+    alt="High-level diagram of the single-tenant infrastructure with CSPS option, including the AI Engineer in your VPC, the optional customer-provided Postgres, and the LLM provider"
+    src="https://lgo0ecceic.ucarecd.net/6034b841-ff38-4126-80c7-5f3fa15bc4c9/-/format/auto/-/quality/smart/infrastructure-single-tenant-csps-ai-v2.png"
     style={{ border: "none" }}
     width="100%"
   />

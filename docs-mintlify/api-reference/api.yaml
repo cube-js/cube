@@ -13846,7 +13846,7 @@ components:
           type: string
         template:
           description: >-
-            Deployment type: `single` (Shared, the default), `simpleCluster` (Dedicated) or
+            Deployment type: `single` (Single-instance, the default), `simpleCluster` (Cluster) or
             `multiCluster`. `simpleCluster` needs a paid plan.
           oneOf:
             - $ref: '#/components/schemas/CreateDeploymentInputTemplate'
