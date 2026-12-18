@@ -376,6 +376,8 @@ jobs:
           (!contains(env.CLOUD_DATABASES, matrix.database))
         env:
           DRIVERS_TESTS_CUBEJS_TRANSPILATION_NATIVE: false
+          # lts/v1.6: newer Cube Store releases change pre-aggregation snapshots
+          DRIVERS_TESTS_CUBESTORE_VERSION: v1.6.78
           DRIVERS_TESTS_CUBEJS_TESSERACT_SQL_PLANNER: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.use_tesseract_sql_planner) || matrix.use_tesseract_sql_planner }}
 
           # Athena
