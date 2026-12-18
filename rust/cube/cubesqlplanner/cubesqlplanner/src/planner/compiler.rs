@@ -251,15 +251,18 @@ impl Compiler {
         let sql_call = self.resolve_nested(&path, |compiler| {
             compiler.compile_sql_call(path.cube_id(), definition.sql()?)
         })?;
-        let alias = self.alias_for_member(&full_name).unwrap_or_else(|| {
-            naming::member_alias_name(&path.cube_id().to_string(), path.symbol_name(), &None)
-        });
         let cube_symbol = self.add_cube_table_evaluator(path.cube_id().clone(), vec![])?;
+        let aliases = naming::member_aliases(
+            path.symbol_name(),
+            self.alias_for_member(&full_name),
+            Some(&path.cube_id().to_string()),
+            &cube_symbol.alias(),
+        );
         let symbol = MemberExpressionSymbol::try_new_segment(
             cube_symbol,
             path.symbol_name().clone(),
             sql_call,
-            Some(alias),
+            Some(aliases),
             path.path().clone(),
         )?;
         let result = MemberSymbol::new_member_expression(symbol);

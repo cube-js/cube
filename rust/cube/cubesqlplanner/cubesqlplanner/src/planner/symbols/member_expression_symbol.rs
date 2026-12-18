@@ -76,7 +76,8 @@ impl MemberExpressionSymbol {
         path: Vec<CubeId>,
     ) -> Result<Rc<Self>, CubeError> {
         let id = MemberId::expression(cube.cube_id().clone(), name.clone());
-        Self::try_new_with_id(cube, id, name, expression, definition, alias, path)
+        let aliases = naming::member_aliases(&name, alias, None, &cube.alias());
+        Self::try_new_with_id(cube, id, name, expression, definition, aliases, path)
     }
 
     /// A `segments:` entry of the data model. It is declared there, so it is
@@ -86,17 +87,19 @@ impl MemberExpressionSymbol {
         cube: Rc<CubeTableSymbol>,
         name: String,
         sql_call: Rc<SqlCall>,
-        alias: Option<String>,
+        aliases: Option<(String, String)>,
         path: Vec<CubeId>,
     ) -> Result<Rc<Self>, CubeError> {
         let id = MemberId::member(cube.cube_id().clone(), name.clone());
+        let aliases =
+            aliases.unwrap_or_else(|| naming::member_aliases(&name, None, None, &cube.alias()));
         Self::try_new_with_id(
             cube,
             id,
             name,
             MemberExpressionExpression::SqlCall(sql_call),
             None,
-            alias,
+            aliases,
             path,
         )
     }
@@ -107,15 +110,21 @@ impl MemberExpressionSymbol {
         name: String,
         expression: MemberExpressionExpression,
         definition: Option<String>,
-        alias: Option<String>,
+        (alias, canonical_alias): (String, String),
         path: Vec<CubeId>,
     ) -> Result<Rc<Self>, CubeError> {
-        let alias = alias.unwrap_or_else(|| naming::alias_name(&name));
         let is_reference = match &expression {
             MemberExpressionExpression::SqlCall(sql_call) => sql_call.is_direct_reference(),
             MemberExpressionExpression::PatchedSymbol(_symbol) => false,
         };
-        let compiled_path = CompiledMemberPath::new(cube, id, name, alias, path);
+        let compiled_path = CompiledMemberPath::new_with_canonical_alias(
+            cube,
+            id,
+            name,
+            alias,
+            canonical_alias,
+            path,
+        );
         Ok(Rc::new(Self {
             compiled_path,
             expression,

@@ -1,4 +1,3 @@
-use crate::planner::naming;
 use crate::planner::{CubeId, CubeNameSymbol, CubeTableSymbol, MemberId};
 use std::rc::Rc;
 
@@ -15,17 +14,6 @@ pub struct CompiledMemberPath {
 }
 
 impl CompiledMemberPath {
-    pub fn new(
-        cube: Rc<CubeTableSymbol>,
-        id: MemberId,
-        name: String,
-        alias: String,
-        path: Vec<CubeId>,
-    ) -> Self {
-        let canonical_alias = naming::member_alias_name(&cube.alias(), &name, &None);
-        Self::new_with_canonical_alias(cube, id, name, alias, canonical_alias, path)
-    }
-
     pub fn new_with_canonical_alias(
         cube: Rc<CubeTableSymbol>,
         id: MemberId,
