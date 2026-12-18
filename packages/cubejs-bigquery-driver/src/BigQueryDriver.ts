@@ -443,9 +443,7 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
 
   /**
    * Without a destination table, BigQuery caps a query result at 10 GB compressed
-   * and fails larger ones with `responseTooLarge`. Only the export bucket avoids
-   * the cap: with read-only mode off, Cube still reads the temp table back with
-   * `SELECT *`, which has the same cap.
+   * and fails larger ones with `responseTooLarge`. Only the export bucket avoids the cap.
    */
   protected withReadOnlyResultHint<T>(e: T): T {
     const err = e as { message?: string, errors?: { reason?: string }[] } | null;

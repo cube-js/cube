@@ -31,11 +31,12 @@ Cube.
 ## Set up your data source
 
 Your data source needs a user for each `sub` your config issues, with that
-person's own access. Where users build pre-aggregations (see
-[Work without a user](#work-without-a-user)), they also need the right to
-create tables in the pre-aggregations dataset or schema. On BigQuery, they
-need it only when Cube writes pre-aggregation tables to BigQuery (see
-[read-only mode][ref-bq-read-only]).
+person's own access. Where users build a pre-aggregation stored in the data
+source ([`external: false`](/reference/data-modeling/pre-aggregations#external)),
+they also need the right to create tables in the pre-aggregations dataset or
+schema (see [Work without a user](#work-without-a-user)). On BigQuery with
+[read-only mode][ref-bq-read-only] off, they need it for the other
+pre-aggregations too, except those that set `read_only: true`.
 
 ### Snowflake
 
@@ -63,7 +64,7 @@ GRANT USAGE ON DATABASE <database> TO ROLE <role>;
 GRANT USAGE ON ALL SCHEMAS IN DATABASE <database> TO ROLE <role>;
 GRANT SELECT ON ALL TABLES IN DATABASE <database> TO ROLE <role>;
 
--- Only where users build pre-aggregations:
+-- Only where users build pre-aggregations stored in Snowflake (external: false):
 GRANT CREATE TABLE ON SCHEMA <database>.<pre-aggregations-schema> TO ROLE <role>;
 ```
 
