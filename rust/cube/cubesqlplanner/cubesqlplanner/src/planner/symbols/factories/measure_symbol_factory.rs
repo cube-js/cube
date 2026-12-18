@@ -168,7 +168,8 @@ impl SymbolFactory for MeasureSymbolFactory {
         let time_shifts = if let Some(time_shift_references) =
             &definition.static_data().time_shift_references
         {
-            let mut shifts: HashMap<MemberId, DimensionTimeShift> = HashMap::new();
+            // Kept in declaration order, so planning doesn't depend on map order.
+            let mut shifts: Vec<DimensionTimeShift> = vec![];
             let mut common_shift = None;
             let mut named_shift = None;
             for shift_ref in time_shift_references.iter() {
@@ -182,7 +183,8 @@ impl SymbolFactory for MeasureSymbolFactory {
                     let dimension = compiler
                         .add_dimension_evaluator_for(path.cube_id(), time_dimension.clone())?;
                     let dimension = dimension.owned_by_cube_child()?;
-                    if let Some(exists) = shifts.get(dimension.id()) {
+                    if let Some(exists) = shifts.iter().find(|s| s.dimension.id() == dimension.id())
+                    {
                         if exists.interval != interval || exists.name != name {
                             return Err(CubeError::user(format!(
                                 "Different time shifts for one dimension {} not allowed",
@@ -190,14 +192,11 @@ impl SymbolFactory for MeasureSymbolFactory {
                             )));
                         }
                     } else {
-                        shifts.insert(
-                            dimension.id().clone(),
-                            DimensionTimeShift {
-                                interval: interval.clone(),
-                                name: name.clone(),
-                                dimension: dimension.clone(),
-                            },
-                        );
+                        shifts.push(DimensionTimeShift {
+                            interval: interval.clone(),
+                            name: name.clone(),
+                            dimension: dimension.clone(),
+                        });
                     };
                 } else if let Some(name) = &shift_ref.name {
                     if named_shift.is_none() {
@@ -235,9 +234,7 @@ impl SymbolFactory for MeasureSymbolFactory {
             } else if let Some(ns) = named_shift {
                 Some(MeasureTimeShifts::Named(ns))
             } else {
-                Some(MeasureTimeShifts::Dimensions(
-                    shifts.into_values().collect_vec(),
-                ))
+                Some(MeasureTimeShifts::Dimensions(shifts))
             }
         } else {
             None
