@@ -265,30 +265,27 @@ impl MeasureKind {
     }
 
     /// How the kind wraps its inner SQL when rolled up from a
-    /// pre-aggregation. Counts and most aggregations roll up via
-    /// `sum`; `min` / `max` preserve themselves; calculated string /
-    /// time / boolean values roll up via `max`.
+    /// pre-aggregation: by its partial merge, except that a state stays a
+    /// state for the aggregation that merges it further. A kind whose
+    /// partials do not merge is read one to one from its rollup row, through
+    /// an aggregate that is the identity over a single row.
     pub fn pre_aggregate_wrap(&self) -> AggregateWrap<'_> {
-        match self {
-            Self::Count(_) | Self::MultipliedCount(_) => AggregateWrap::Function("sum"),
-            Self::AggregatedState(_) => AggregateWrap::CountDistinctApproxState,
-            Self::Aggregated(a) => match a.agg_type() {
-                AggregationType::CountDistinctApprox => AggregateWrap::CountDistinctApprox,
-                AggregationType::Min => AggregateWrap::Function("min"),
-                AggregationType::Max => AggregateWrap::Function("max"),
-                AggregationType::Sum
-                | AggregationType::Avg
-                | AggregationType::CountDistinct
-                | AggregationType::NumberAgg => AggregateWrap::Function("sum"),
-            },
+        if let Self::AggregatedState(_) = self {
+            return AggregateWrap::CountDistinctApproxState;
+        }
+        self.partial_merge().unwrap_or(match self {
             Self::Calculated(c) => match c.calc_type() {
                 CalculatedMeasureType::Number => AggregateWrap::Function("sum"),
                 CalculatedMeasureType::String
                 | CalculatedMeasureType::Time
                 | CalculatedMeasureType::Boolean => AggregateWrap::Function("max"),
             },
-            Self::Rank => AggregateWrap::Function("sum"),
-        }
+            Self::Count(_)
+            | Self::MultipliedCount(_)
+            | Self::Aggregated(_)
+            | Self::AggregatedState(_)
+            | Self::Rank => AggregateWrap::Function("sum"),
+        })
     }
 
     pub fn with_new_type(&self, new_type: &str) -> Result<Self, CubeError> {
