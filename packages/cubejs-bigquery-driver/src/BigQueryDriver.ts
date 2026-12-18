@@ -440,8 +440,9 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
     }
 
     e.message = `${e.message} The pre-aggregation is built in read-only mode, which reads the query result ` +
-      'without a destination table. Configure an export bucket (CUBEJS_DB_EXPORT_BUCKET), or set ' +
-      'CUBEJS_DB_BQ_READ_ONLY=false to build it through a table in BigQuery.';
+      'without a destination table. Configure an export bucket for this data source. Or turn read-only mode ' +
+      'off for it, unless the pre-aggregation sets read_only: true. See "Response too large to return" in the ' +
+      'Google BigQuery data source docs.';
     return e;
   }
 

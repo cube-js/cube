@@ -110,8 +110,8 @@ describe('BigQueryDriver.downloadQueryResults', () => {
 
     const error = await failed;
     expect(error.message).toContain('Response too large to return');
-    expect(error.message).toContain('CUBEJS_DB_EXPORT_BUCKET');
-    expect(error.message).toContain('CUBEJS_DB_BQ_READ_ONLY=false');
+    expect(error.message).toContain('Configure an export bucket for this data source');
+    expect(error.message).toContain('turn read-only mode off for it');
   });
 
   it('passes other stream errors on as they are', async () => {
@@ -151,7 +151,7 @@ describe('BigQueryDriver.downloadQueryResults', () => {
     }
 
     await expect(new TooLargeDriver().downloadQueryResults(SQL, [0], { highWaterMark: 1000 }))
-      .rejects.toThrow(/Response too large to return\..*CUBEJS_DB_BQ_READ_ONLY=false/);
+      .rejects.toThrow(/Response too large to return\..*turn read-only mode off/);
   });
 
   it('loads the rows into memory when the target doesn\'t import streams', async () => {

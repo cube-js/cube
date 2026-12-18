@@ -1718,9 +1718,10 @@ the project of the credentials.
 ### `CUBEJS_DB_BQ_READ_ONLY`
 
 Whether Cube builds pre-aggregations stored in Cube Store without creating
-datasets or tables in BigQuery, so the service account needs no **BigQuery
-Data Editor**. Set it to `false` to write each pre-aggregation to a BigQuery
-table first. See [read-only mode][ref-bq-read-only].
+datasets or tables in BigQuery. For those pre-aggregations, the service account
+then needs no **BigQuery Data Editor**. Set it to `false` to write each of them
+to a BigQuery table first, except those that set `read_only: true`. See
+[read-only mode][ref-bq-read-only].
 
 | Possible values | Default |
 | --------------- | ------- |
