@@ -487,7 +487,9 @@ app runs in it. That isn't a setting you can change in Cube Cloud. Contact the
   start a [drill-through][ref-drill-through]. Ask the agent to build filters
   into the app, or filter it from the embedding page with
   [`cube:action:set-filter`][ref-action-set-filter]. An app can be a
-  drill-through's target: the clicked values filter every report it reads.
+  drill-through's target: the clicked values filter every report it reads, and
+  a report that can't take one, such as a report on a view without one of the
+  chart's dimensions, fails to load.
 - **Alert when a metric changes** watches a chart widget on a published
   dashboard, so it can't watch a chart in an app.
 - A PDF holds up to 14,400 pixels of the app's height, about 18 slides of a
