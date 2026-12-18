@@ -1698,8 +1698,9 @@ The path to the JSON key file of a service account.
 ### `CUBEJS_DB_BQ_LOCATION`
 
 The [location][bq-docs-regional-locations] Cube runs BigQuery jobs in. Set it
-for datasets outside the US: without it, building a pre-aggregation fails with
-`Dataset was not found in location US`.
+when your datasets aren't in the `US` multi-region and Cube creates a
+pre-aggregation dataset in BigQuery. See [Dataset was not found in location
+US](/admin/connect-to-data/data-sources/google-bigquery#dataset-was-not-found-in-location-us).
 
 | Possible values                                   | Default |
 | ------------------------------------------------- | ------- |
@@ -1713,6 +1714,29 @@ the project of the credentials.
 | Possible values  | Default |
 | ---------------- | ------- |
 | A project ID     | None    |
+
+### `CUBEJS_DB_BQ_READ_ONLY`
+
+Whether Cube builds pre-aggregations stored in Cube Store without creating
+datasets or tables in BigQuery. For those pre-aggregations, the service account
+then needs no **BigQuery Data Editor**. Set it to `false` to write each of them
+to a BigQuery table first. Turning it
+off doesn't fix `Response too large to return`: configure an export bucket
+instead. See [read-only mode][ref-bq-read-only].
+
+With [multiple data sources][ref-bq-multiple-data-sources], a named BigQuery
+data source reads `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY` instead.
+Pre-aggregation builds over a [dedicated
+connection][ref-bq-pre-aggregations-credentials] read
+`CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` instead, or
+`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a named data source.
+The `readOnly` option that [`driver_factory`][ref-bq-driver-factory] returns
+takes precedence over these variables, and `read_only: true` on a
+pre-aggregation takes precedence over both.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
 
 ## Hive
 
@@ -4543,6 +4567,10 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-dev-mode]: /admin#development-mode
 [ref-ds-athena]: /admin/connect-to-data/data-sources/aws-athena
 [ref-ds-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
+[ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
+[ref-bq-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-bq-pre-aggregations-credentials]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
+[ref-bq-driver-factory]: /reference/configuration/config#driver_factory
 [ref-ds-clickhouse]: /admin/connect-to-data/data-sources/clickhouse
 [ref-ds-databricks]: /admin/connect-to-data/data-sources/databricks-jdbc
 [ref-ds-dremio]: /admin/connect-to-data/data-sources#drivers-without-a-page

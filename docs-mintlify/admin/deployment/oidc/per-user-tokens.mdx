@@ -31,9 +31,13 @@ Cube.
 ## Set up your data source
 
 Your data source needs a user for each `sub` your config issues, with that
-person's own access. Where users build pre-aggregations (see
-[Work without a user](#work-without-a-user)), they also need the right to
-create tables in the pre-aggregations dataset or schema.
+person's own access. Where users build a pre-aggregation (see
+[Work without a user](#work-without-a-user)) that Cube writes to the data
+source, they also need the right to create tables in the pre-aggregations
+dataset or schema.
+Cube writes a pre-aggregation there when it's stored in the data source
+([`external: false`](/reference/data-modeling/pre-aggregations#external)). On
+BigQuery it can write others too: see [BigQuery](#bigquery).
 
 ### Snowflake
 
@@ -61,7 +65,7 @@ GRANT USAGE ON DATABASE <database> TO ROLE <role>;
 GRANT USAGE ON ALL SCHEMAS IN DATABASE <database> TO ROLE <role>;
 GRANT SELECT ON ALL TABLES IN DATABASE <database> TO ROLE <role>;
 
--- Only where users build pre-aggregations:
+-- Only where users build pre-aggregations stored in Snowflake (external: false):
 GRANT CREATE TABLE ON SCHEMA <database>.<pre-aggregations-schema> TO ROLE <role>;
 ```
 
@@ -108,8 +112,13 @@ gcloud projects add-iam-policy-binding <project-id> \
 ```
 
 Then grant each member `roles/bigquery.dataViewer` on each dataset your data
-model reads. Where users build pre-aggregations, create the pre-aggregations
-dataset first, because `roles/bigquery.jobUser` can't, and grant
+model reads. That is enough for pre-aggregations stored in Cube Store,
+because Cube connects to BigQuery in [read-only mode][ref-bq-read-only] by
+default. With read-only mode off, Cube also writes pre-aggregations stored in
+Cube Store to BigQuery, except those that set
+[`read_only: true`][ref-pre-agg-read-only]. Where users build a pre-aggregation
+that Cube writes to BigQuery, create the pre-aggregations dataset first,
+because `roles/bigquery.jobUser` can't create it. Then grant
 `roles/bigquery.dataEditor` on it. A dataset role
 for a federated member goes in the dataset's access list, as in the
 [GCP guide][ref-gcp-direct]. Export the dataset's metadata:
@@ -128,7 +137,7 @@ keep the existing entries, because the update replaces the whole list:
 }
 ```
 
-For the pre-aggregations dataset, use `roles/bigquery.dataEditor` as the role.
+For a pre-aggregations dataset, use `roles/bigquery.dataEditor` as the role.
 Then apply the file:
 
 ```bash
@@ -334,6 +343,8 @@ pre-aggregation's builder could see, whoever runs it. Protect that data with
 
 [ref-support]: /admin/account-billing/support
 [ref-oidc]: /admin/deployment/oidc
+[ref-pre-agg-read-only]: /reference/data-modeling/pre-aggregations#read_only
+[ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-snowflake]: /admin/connect-to-data/data-sources/snowflake#oidc-workload-identity
 [ref-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider

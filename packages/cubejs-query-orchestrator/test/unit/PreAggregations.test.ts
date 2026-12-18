@@ -556,6 +556,97 @@ describe('PreAggregations', () => {
     });
   });
 
+  describe('read-only build from another pre-aggregation', () => {
+    class MockReadOnlySourceDriver extends MockDriver {
+      public readonly downloadedQueries: string[] = [];
+
+      public capabilities() {
+        return {};
+      }
+
+      public readOnly() {
+        return true;
+      }
+
+      public async downloadQueryResults(query: string) {
+        this.downloadedQueries.push(query);
+        return { rows: [] as unknown[], types: [] as TableStructure };
+      }
+    }
+
+    class MockCubeStoreDriver extends MockDriver {
+      public capabilities() {
+        return { streamImport: true };
+      }
+
+      public async uploadTableWithIndexes(table: string, columns: TableStructure) {
+        this.createTable(table, columns);
+      }
+    }
+
+    test('reads the original_sql pre-aggregation by its versioned table name', async () => {
+      const source = new MockReadOnlySourceDriver();
+      const cubeStore = new MockCubeStoreDriver();
+      const sourceFactory = async () => asDriver(source);
+      const preAggregations = new PreAggregations(
+        'TEST',
+        sourceFactory,
+        // eslint-disable-next-line @typescript-eslint/no-empty-function
+        () => {},
+        queryCache!,
+        {
+          queueOptions: async () => ({
+            executionTimeout: 1,
+            concurrency: 2,
+          }),
+          externalDriverFactory: async () => asDriver(cubeStore),
+        },
+      );
+
+      const preAggregation: Partial<PreAggregationDescription> = {
+        preAggregationsSchema: 'stb_pre_aggregations',
+        tableName: 'stb_pre_aggregations.orders_main',
+        dataSource: 'default',
+        external: true,
+        loadSql: ['CREATE TABLE stb_pre_aggregations.orders_main AS SELECT status FROM stb_pre_aggregations.orders_base GROUP BY 1', []],
+        sql: ['SELECT status FROM stb_pre_aggregations.orders_base GROUP BY 1', []],
+        invalidateKeyQueries: [],
+      };
+      const newVersionEntry = {
+        table_name: 'stb_pre_aggregations.orders_main',
+        structure_version: 'aaaa1111',
+        content_version: 'bbbb2222',
+        last_updated_at: 1600000000000,
+        naming_version: 2,
+      };
+      // The original_sql pre-aggregation this one is built from, as loaded before it
+      const builtFrom = [
+        ['stb_pre_aggregations.orders_base', { targetTableName: 'stb_pre_aggregations.orders_base_cccc3333_dddd4444_1600000000000' }],
+      ] as PreAggregationTableToTempTable[];
+
+      const loader = new PreAggregationLoader(
+        sourceFactory,
+        // eslint-disable-next-line @typescript-eslint/no-empty-function
+        () => {},
+        queryCache!,
+        preAggregations,
+        preAggregation as PreAggregationDescription,
+        builtFrom,
+        new PreAggregationLoadCache(sourceFactory, queryCache!, preAggregations, { dataSource: 'default' }),
+        { requestId: 'read-only-original-sql' },
+      );
+
+      await loader.refresh(newVersionEntry, [], asDriver<RefreshClient>(source));
+
+      expect(source.downloadedQueries).toEqual([
+        'SELECT status FROM stb_pre_aggregations.orders_base_cccc3333_dddd4444_1600000000000 GROUP BY 1',
+      ]);
+      // Read-only: nothing is created in the data source
+      expect(source.tables).toEqual([]);
+      expect(cubeStore.tables).toEqual([PreAggregations.targetTableName(newVersionEntry)]);
+    });
+  });
+
   describe('isPartitionExist', () => {
     test('initializes a missing data source queue before checking the job result', async () => {
       const preAggregations = new PreAggregations(

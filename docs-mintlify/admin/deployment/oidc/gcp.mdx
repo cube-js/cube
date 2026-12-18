@@ -50,7 +50,8 @@ before you run a command:
 - `<deployment-id>`: the number after `/d/` in your deployment's URL, such as
   `9` in `https://acme.cubecloud.dev/d/9`.
 - `<dataset>`: a BigQuery dataset that your data model reads, and
-  `<pre-aggregations-dataset>`: the dataset Cube writes pre-aggregations to.
+  `<pre-aggregations-dataset>`: the dataset Cube writes pre-aggregations to,
+  if it writes any to BigQuery.
 
 ## How GCP federation works
 
@@ -203,8 +204,7 @@ account it impersonates. To skip the service account, use
     ```
   </Step>
   <Step title="Grant BigQuery permissions">
-    Let the service account run queries, list datasets and create the
-    dataset for pre-aggregations:
+    Let the service account run queries and list datasets:
 
     ```bash
     gcloud projects add-iam-policy-binding <project-id> \
@@ -213,15 +213,26 @@ account it impersonates. To skip the service account, use
     ```
 
     Then grant `roles/bigquery.dataViewer` on each dataset that your data
-    model reads. If the pre-aggregations dataset already exists, also grant
-    `roles/bigquery.dataEditor` on it, so Cube can write pre-aggregation
-    tables there:
+    model reads. That is enough for pre-aggregations stored in Cube Store,
+    because Cube connects to BigQuery in [read-only
+    mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode)
+    by default:
 
     ```bash
     bq query --use_legacy_sql=false \
       'GRANT `roles/bigquery.dataViewer` ON SCHEMA `<project-id>.<dataset>`
        TO "serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com"'
+    ```
 
+    Cube writes pre-aggregation tables to BigQuery for pre-aggregations
+    stored there (`external: false`). With read-only mode off, it also writes
+    them for pre-aggregations stored in Cube Store, except those that set
+    [`read_only: true`](/reference/data-modeling/pre-aggregations#read_only).
+    For pre-aggregations that Cube writes to BigQuery, `roles/bigquery.user`
+    lets Cube create the pre-aggregations dataset. If the dataset already exists, also grant
+    `roles/bigquery.dataEditor` on it:
+
+    ```bash
     bq query --use_legacy_sql=false \
       'GRANT `roles/bigquery.dataEditor` ON SCHEMA `<project-id>.<pre-aggregations-dataset>`
        TO "serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com"'
@@ -310,9 +321,9 @@ gcloud projects add-iam-policy-binding <project-id> \
 ```
 
 Then grant the same member `roles/bigquery.dataViewer` on each dataset that
-your data model reads. If the pre-aggregations dataset already exists, also
-grant the member `roles/bigquery.dataEditor` on it, so Cube can write
-pre-aggregation tables there. To grant a dataset role to a `principalSet`
+your data model reads. If Cube writes pre-aggregation tables to BigQuery and
+the pre-aggregations dataset already exists, also grant the member
+`roles/bigquery.dataEditor` on it. To grant a dataset role to a `principalSet`
 member, add the member to the dataset's access list. Export the dataset's
 metadata:
 

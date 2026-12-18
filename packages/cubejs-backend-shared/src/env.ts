@@ -1540,6 +1540,19 @@ const variables: Record<string, (...args: any) => any> = {
   ),
 
   /**
+   * BigQuery read-only flag. In read-only mode Cube creates no datasets or
+   * tables to build pre-aggregations stored in Cube Store.
+   */
+  bigqueryReadOnly: ({
+    dataSource,
+    preAggregations,
+  }: DataSourceOpts) => (
+    get(keyByDataSource('CUBEJS_DB_BQ_READ_ONLY', dataSource, preAggregations))
+      .default('true')
+      .asBool()
+  ),
+
+  /**
    * BigQuery export bucket.
    * @deprecated
    */

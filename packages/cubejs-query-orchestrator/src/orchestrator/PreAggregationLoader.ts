@@ -17,7 +17,7 @@ import {
   UnloadOptions
 } from '@cubejs-backend/base-driver';
 import { DriverFactory } from './DriverFactory';
-import { PreAggTableToTempTableNames, QueryCache } from './QueryCache';
+import { PreAggTableToTempTableNames, QueryCache, QueryWithParams } from './QueryCache';
 import { ContinueWaitError } from './ContinueWaitError';
 import { withLargeStreamWarning } from './StreamObjectsCounter';
 import {
@@ -956,6 +956,19 @@ export class PreAggregationLoader {
   }
 
   /**
+   * The pre-aggregation's SELECT, reading the pre-aggregations it is built from
+   * by their versioned table names. Its SQL names them unversioned, as `loadSql`
+   * does, and no table by that name exists.
+   */
+  protected preAggregationSql(): QueryWithParams {
+    const [sql, params] = this.preAggregation.sql;
+    return [
+      QueryCache.replacePreAggregationTableNamesInSql(sql, this.preAggregationsTablesToTempTables),
+      params,
+    ];
+  }
+
+  /**
    * Strategy to copy pre-aggregation from source db (for read-only permissions) to external data
    */
   protected async refreshReadOnlyExternalStrategy(
@@ -964,7 +977,7 @@ export class PreAggregationLoader {
     saveCancelFn: SaveCancelFn,
     invalidationKeys: InvalidationKeys
   ) {
-    const [sql, params] = this.preAggregation.sql;
+    const [sql, params] = this.preAggregationSql();
     const targetTableName = this.targetTableName(newVersionEntry);
 
     const queryOptions = this.queryOptions(invalidationKeys, sql, params, targetTableName, newVersionEntry);
@@ -1160,7 +1173,7 @@ export class PreAggregationLoader {
    * prepares download data when temp table = false
    */
   protected async getTableDataWithoutTempTable(client: DriverInterface, table: string, saveCancelFn: SaveCancelFn, queryOptions: QueryOptions, externalDriverCapabilities: DriverCapabilities) {
-    const [sql, params] = this.preAggregation.sql;
+    const [sql, params] = this.preAggregationSql();
 
     let tableData: DownloadTableData;
 
