@@ -5,10 +5,10 @@ description: Get back folders, workbooks, dashboards and explorations you delete
 
 When you delete a folder, a workbook or a saved exploration, or unpublish (take
 down) a dashboard, it goes to the **Trash**, so you can get it back if you
-change your mind. Restoring it brings back its versions, sharing, comments,
-reviews, schedules, and alerts, and a workbook's tabs. A folder goes to the
-Trash with everything inside it. The report deliveries and automations that
-use an item run again. Items stay in the Trash until someone restores them or
+change your mind. A folder goes there with everything inside it. Restoring an
+item brings back its versions, sharing, comments, reviews, schedules, and
+alerts, and a workbook's tabs, and the report deliveries and automations that
+use it run again. Items stay in the Trash until someone restores them or
 deletes them permanently.
 
 Moving an item to the Trash, restoring it, and deleting it permanently need
@@ -31,7 +31,8 @@ The following deletes skip the Trash and are permanent:
   [Google Sheets][ref-google-sheets] add-on;
 - deleting with the [Cube CLI or the Platform
   API](#deleting-with-the-cli-or-the-api), except a folder, a workbook or an
-  exploration deleted with `trash=true`;
+  exploration deleted with `trash=true` (in a bulk delete, folders also need
+  `"trashFolders": true`);
 - [empty workbooks][ref-empty-workbooks], which Cube deletes a day after anyone
   last opened them.
 
@@ -72,9 +73,8 @@ The item moves right away, with no confirmation, and a notification offers
 To move a folder to the Trash, select **Move to Trash** in its row menu
 (**⋮**). It takes everything inside it along: subfolders, workbooks with their
 dashboards, and explorations. Cube first asks you to confirm, saying what goes
-with the folder and how many people lose access to it, which leaves them only a
-read-only view from the Trash. An empty folder that only you can open moves
-right away. Either way, a notification offers **Undo**.
+with the folder and how many people lose access to it. An empty folder that
+only you can open moves right away. Either way, a notification offers **Undo**.
 See [Deleting folders][ref-folders-delete].
 
 To move several items at once, select them and click **Move to Trash** in the
@@ -120,7 +120,7 @@ Trash that you can access, newest first, with these columns:
 - **Moved by** — who moved it to the Trash.
 - **Moved** — when.
 - **Location** — the folder it came from, or **Workspace** if it had none or
-  that folder was deleted.
+  that folder was deleted permanently.
 
 A folder has one row. What went to the Trash with it isn't listed on its own:
 click the folder's row to see it. You see a folder's row if you could open the
@@ -141,9 +141,9 @@ To get back a folder, a workbook or an exploration you deleted, or a dashboard
 you unpublished, open the [Trash page](#the-trash-page) and click **Restore**
 on its row. Right after the move, **Undo** in the notification does the same.
 Cube puts the item back where it was: in its folder, or at the workspace root
-if it had no folder or its folder was deleted. Cube then opens that folder, or
-the **Workspace** page for an item at the root, so you see the item in its
-place. A restored workbook brings its published dashboard back with it.
+if it had no folder or its folder was deleted permanently. Cube then opens that
+folder, or the **Workspace** page for an item at the root, so you see the item
+in its place. A restored workbook brings its published dashboard back with it.
 
 A restored folder comes back with everything that went to the Trash with it:
 its subfolders, workbooks, dashboards, and explorations, nested as they were,
@@ -187,9 +187,9 @@ Items beyond the 500 the page lists stay: see [Limitations](#limitations).
 Deleting a folder permanently deletes everything inside it too, including the
 items inside it that went to the Trash on their own before the folder. The
 confirmation counts the workbooks, folders, and explorations that go with it.
-It needs the same access as moving the folder to the Trash. Without it, the
-row menu has no **Delete permanently…**, and the button in the bar is
-disabled.
+Deleting a folder permanently needs the same access as moving it to the Trash.
+Without that access, the row menu has no **Delete permanently…**, and the
+button in the bar is disabled.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62b19eec-09ea-442e-b443-54c2f25b40a2/-/format/auto/-/quality/smart/trash-delete-folder-light.png" alt="Delete permanently dialog for the Marketing folder, saying that 4 workbooks and 1 folder go with it, with the Cancel and Delete permanently buttons" />
@@ -270,9 +270,9 @@ Pass `trash=true` to [Delete a folder][ref-api-delete-folder], [Delete a
 workbook][ref-api-delete-workbook] or [Delete report][ref-api-delete-report].
 To move several workbooks and explorations at once, pass `"trash": true` in
 the body of [Delete workspace items in bulk][ref-bulk-delete]. To move folders
-too, also pass `"trashFolders": true`. Each folder goes with everything inside
-it, and an item inside a folder of the same request goes with that folder. See
-[Working with several items][ref-folders-several].
+too, also pass `"trashFolders": true`. An item inside a folder of the same
+request goes with that folder. See [Working with several
+items][ref-folders-several].
 
   </Tab>
 </Tabs>

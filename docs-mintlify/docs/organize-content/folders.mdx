@@ -501,10 +501,9 @@ workbooks in it or in its subfolders.
 </Frame>
 
 In the confirmation, the people who lose access are everyone who can open the
-folder or anything inside it, other than you and admins. Until the folder is
-restored, they can only view it, read-only, in the Trash. An empty folder that
-only you can open moves without asking. Either way, a notification offers
-**Undo**.
+folder or anything inside it, other than you and admins: they keep only the
+read-only view above. An empty folder that only you can open moves without
+asking. Either way, a notification offers **Undo**.
 
 When the folder holds items you can't delete, such as workbooks your role
 doesn't let you edit, nothing moves, and a message lists those items.
@@ -521,11 +520,12 @@ it, so you can restore it.
 The Cube CLI and the Platform API delete a folder permanently unless you pass
 `trash=true`, which moves it to the Trash as above. Without `trash`, a folder
 that isn't in the Trash is deleted on its own, and its workbooks, dashboards,
-and explorations move to the workspace root. There, they lose the access that came from this folder
-and the folders above it. A folder with subfolders, including subfolders in the
-Trash, can't be deleted this way. The role rule above applies with or without
-`trash`: when it blocks the delete, the request fails and names the workbooks in
-the way.
+and explorations move to the workspace root. There, they lose the access that
+came from this folder and the folders above it. A folder with subfolders,
+including subfolders in the Trash, can't be deleted this way. A folder that's
+already in the Trash is deleted permanently with everything inside it. The role
+rule above applies with or without `trash`: when it blocks the delete, the
+request fails and names the workbooks in the way.
 
 <Tabs>
   <Tab title="CLI">
@@ -546,9 +546,7 @@ folder][ref-api-delete]). Add `?trash=true` to move the folder to the Trash.
   </Tab>
 </Tabs>
 
-For a folder that's already in the Trash, the same request without `trash`
-deletes it permanently with everything inside it. See [Deleting with the CLI or
-the API][ref-trash-cli].
+See [Deleting with the CLI or the API][ref-trash-cli].
 
 ## Folder permissions
 
