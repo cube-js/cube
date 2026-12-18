@@ -268,22 +268,13 @@ impl SymbolFactory for MeasureSymbolFactory {
 
         let kind = MeasureKind::from_type_str(measure_type_str, sql, pk_sqls)?;
 
-        let owned_by_cube = if is_multi_stage {
-            false
-        } else {
-            let mut owned = kind.is_owned_by_cube();
-            for sql in &measure_filters {
-                owned |= sql.is_owned_by_cube();
-            }
-            for sql in &measure_drill_filters {
-                owned |= sql.is_owned_by_cube();
-            }
-            if let Some(case) = &case {
-                owned |= case.is_owned_by_cube();
-            }
-            owned
-        };
-
+        let owned_by_cube = MeasureSymbol::is_owned_by_cube(
+            &kind,
+            case.as_ref(),
+            &measure_filters,
+            &measure_drill_filters,
+            is_multi_stage,
+        );
         let is_reference = !owned_by_cube
             && is_sql_is_direct_ref
             && kind.is_calculated()
