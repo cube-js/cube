@@ -20,10 +20,10 @@ aren't the [agent spaces][ref-agent-spaces] that admins set up for the agent.
 
 ## Creating a team space
 
-Admins create team spaces at the workspace root. Inside a team space, admins
-with **Can edit** on it create team spaces too, and so do its
-[leads](#leads) with the Developer or Explorer [role][ref-roles], which
-creating any folder takes (see [Nesting team spaces](#nesting-team-spaces)).
+Only admins can create team spaces at the workspace root. Inside a team
+space, admins with **Can edit** on it can create team spaces too. So can its
+[leads](#leads) who have the Developer or Explorer [role][ref-roles], which
+creating any folder takes. See [Nesting team spaces](#nesting-team-spaces).
 
 1. Navigate to the **Workspace** page. To create the team space inside
    another one, open that team space.
@@ -108,8 +108,9 @@ The leads of a team space are its members with **Full access**: its owner,
 the owners of the team spaces above it, and the users and groups given **Full
 access** to any of them. They are the people to ask for access to the team
 space or anything inside it, and [access requests][ref-who-gets-request] reach
-them. Leads manage the members, and they create and convert team spaces inside
-their team space.
+them. Leads manage the members, and they can [create](#creating-a-team-space)
+and [convert](#converting-folders-and-team-spaces) team spaces inside their
+team space.
 
 Hover over the leads in the team space's header, or move the keyboard focus to
 them, to see who they are: the groups by name, then the people. Everyone who
@@ -144,8 +145,11 @@ title, or right-click its card. The menu has:
   **Can edit** on it can use.
 - **Convert to folder**, see [Converting folders and team
   spaces](#converting-folders-and-team-spaces).
-- **Move** and **Move to Trash**, which work as for [moving][ref-moving-folders] and
-  [deleting][ref-deleting-folders] a folder.
+- **Move**, which works as for [moving a folder][ref-moving-folders], except
+  for where a team space can go and who can move it there (see [Nesting team
+  spaces](#nesting-team-spaces)).
+- **Move to Trash**, which works as for [deleting a
+  folder][ref-deleting-folders].
 
 You need **Full access** to the team space for the rest.
 
@@ -168,9 +172,9 @@ You can feature any workbook inside the team space, at any depth, whose
 dashboard or app is published. On other workbooks, **Set as featured** or
 **Feature in** is disabled until you publish the workbook's dashboard or app.
 
-To feature an item, you need **Full access** to the team space. Admins without
-it can still feature an item they can open, from the item's action menu, but
-not in **Edit space**.
+To feature an item, you need to be one of the team space's [leads](#leads).
+Admins who aren't leads can still feature an item
+they can open, from the item's action menu, but not in **Edit space**.
 
 - When the item sits in one team space you can feature in, select **Set as
   featured** in its action menu. The item replaces the team space's current
@@ -290,7 +294,7 @@ space you no longer need back into a plain folder. Converting keeps the
 content and the sharing as they are, so nobody gains or loses access.
 
 You need **Full access** to the folder or team space. At the workspace root,
-only admins can convert. Inside a team space, admins and the team space's
+only admins can convert. Inside a team space, admins and that team space's
 [leads](#leads) can. Being an admin lets you open any folder outside the
 Trash, but not convert it, so ask the folder's owner to give you **Full
 access** first.
