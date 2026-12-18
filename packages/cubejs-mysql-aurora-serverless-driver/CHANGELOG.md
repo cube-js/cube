@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
+
+### Bug Fixes
+
+- **mysql-aurora-serverless-driver:** Keep a literal ? in quoted SQL text ([#13184](https://github.com/cube-js/cube/issues/13184)) ([625fe37](https://github.com/cube-js/cube/commit/625fe37682d4e5fba07e144db8788c5864b3d323))
+
+### BREAKING CHANGES
+
+- **mysql-aurora-serverless-driver:** `AuroraServerlessMySqlDriver.query()` no longer converts
+  `?` placeholders, pass `:b0`, `:b1`, ... instead. A deployment that returns
+  this driver from `driverFactory` must use the `mysqlauroraserverless`
+  database type so that the matching dialect is picked.
+
 ## [1.6.78](https://github.com/cube-js/cube/compare/v1.6.77...v1.6.78) (2026-11-24)
 
 **Note:** Version bump only for package @cubejs-backend/mysql-aurora-serverless-driver

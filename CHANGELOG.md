@@ -3,6 +3,36 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
+
+### Bug Fixes
+
+- **backend-shared:** Return an empty time series for reversed date ranges ([#13263](https://github.com/cube-js/cube/issues/13263)) ([190e0e0](https://github.com/cube-js/cube/commit/190e0e04678c648ec8bc220290aaa949053090ad))
+- **cubesql:** Fix ARRAY_AGG(DISTINCT), keep late /v1/cubesql errors in stream ([#13213](https://github.com/cube-js/cube/issues/13213)) ([0097eab](https://github.com/cube-js/cube/commit/0097eab01c80dd7a742606d3d904824360f8ea46)), closes [#13031](https://github.com/cube-js/cube/issues/13031)
+- **cubestore-driver:** Format queries with Cube Store lexing rules ([#13182](https://github.com/cube-js/cube/issues/13182)) ([1d0153b](https://github.com/cube-js/cube/commit/1d0153ba9e39cc9f57f65c18546be9dd6e19ce2a))
+- **cubestore:** GCS - list_prefix infinite collection causing OOM, thanks @Xuxiaotuan ([#11381](https://github.com/cube-js/cube/issues/11381)) ([0c552fd](https://github.com/cube-js/cube/commit/0c552fd8cb586e909eec249f68c5acef0461120b))
+- **docker:** Don't move latest, jdk and non-avx tags on LTS patch releases (lts/v1.6) ([#13897](https://github.com/cube-js/cube/issues/13897)) ([6ad4088](https://github.com/cube-js/cube/commit/6ad4088ff521cbbbeedde444e90b3d45c19cbe56)), closes [#13896](https://github.com/cube-js/cube/issues/13896)
+- **mysql-aurora-serverless-driver:** Keep a literal ? in quoted SQL text ([#13184](https://github.com/cube-js/cube/issues/13184)) ([625fe37](https://github.com/cube-js/cube/commit/625fe37682d4e5fba07e144db8788c5864b3d323))
+- **schema-compiler:** Stop rollupJoin and rollupLambda from leaking memory through memoized references ([#12248](https://github.com/cube-js/cube/issues/12248)) ([3d3c5fd](https://github.com/cube-js/cube/commit/3d3c5fd9a55672e17ddfa8f4afcf83a5420fff4a))
+- **server-core:** Allow views whose join path crosses a cube with hidden join keys ([#13386](https://github.com/cube-js/cube/issues/13386)) ([379d3b5](https://github.com/cube-js/cube/commit/379d3b55e12f22c0b0021ad2e7d7fc296f066292))
+- **server-core:** Apply cube member-level access to members read directly next to a view ([#12690](https://github.com/cube-js/cube/issues/12690)) ([e78096e](https://github.com/cube-js/cube/commit/e78096eb6f7fba5ef8b41286458006299658efd7)), closes [#12726](https://github.com/cube-js/cube/issues/12726)
+- **server-core:** Prove conditional mask range bounds only on number dimensions ([#13017](https://github.com/cube-js/cube/issues/13017)) ([0b91bc3](https://github.com/cube-js/cube/commit/0b91bc36ca8c0900b83897d0afb9abf33c32f6dd)), closes [#12711](https://github.com/cube-js/cube/issues/12711)
+
+### Features
+
+- **cubestore:** Drop x86_64-apple-darwin (Intel macOS) builds ([#13474](https://github.com/cube-js/cube/issues/13474)) ([af9f4da](https://github.com/cube-js/cube/commit/af9f4da9c4b0c58fc9734d6d168f57433a614a19))
+- **cubestore:** Run Docker image as non-root cubestore user ([#12915](https://github.com/cube-js/cube/issues/12915)) ([8fd175e](https://github.com/cube-js/cube/commit/8fd175e9d154bf335553c2566572858a0448c3c1))
+- **mysql-driver:** Migrate driver to mysql2 library ([#13000](https://github.com/cube-js/cube/issues/13000)) ([bb83765](https://github.com/cube-js/cube/commit/bb83765d25d05e084cd054c92cf3a9734bb96a95))
+- **native:** Drop x86_64-apple-darwin builds ([#13473](https://github.com/cube-js/cube/issues/13473)) ([e9177cd](https://github.com/cube-js/cube/commit/e9177cd9025a098f0d919b86a03a9e24b1458753))
+- Replace sqlstring with shared SQL formatter ([#12742](https://github.com/cube-js/cube/issues/12742)) ([004fb1a](https://github.com/cube-js/cube/commit/004fb1ae1004c017b99a472da91d74ff17cda7b2))
+
+### BREAKING CHANGES
+
+- **mysql-aurora-serverless-driver:** `AuroraServerlessMySqlDriver.query()` no longer converts
+  `?` placeholders, pass `:b0`, `:b1`, ... instead. A deployment that returns
+  this driver from `driverFactory` must use the `mysqlauroraserverless`
+  database type so that the matching dialect is picked.
+
 ## [1.6.78](https://github.com/cube-js/cube/compare/v1.6.77...v1.6.78) (2026-11-24)
 
 ### Bug Fixes

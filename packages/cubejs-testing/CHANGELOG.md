@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
+
+### Bug Fixes
+
+- **server-core:** Apply cube member-level access to members read directly next to a view ([#12690](https://github.com/cube-js/cube/issues/12690)) ([e78096e](https://github.com/cube-js/cube/commit/e78096eb6f7fba5ef8b41286458006299658efd7)), closes [#12726](https://github.com/cube-js/cube/issues/12726)
+- **server-core:** Prove conditional mask range bounds only on number dimensions ([#13017](https://github.com/cube-js/cube/issues/13017)) ([0b91bc3](https://github.com/cube-js/cube/commit/0b91bc36ca8c0900b83897d0afb9abf33c32f6dd)), closes [#12711](https://github.com/cube-js/cube/issues/12711)
+
 ## [1.6.78](https://github.com/cube-js/cube/compare/v1.6.77...v1.6.78) (2026-11-24)
 
 ### Bug Fixes

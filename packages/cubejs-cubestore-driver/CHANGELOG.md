@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
+
+### Bug Fixes
+
+- **cubestore-driver:** Format queries with Cube Store lexing rules ([#13182](https://github.com/cube-js/cube/issues/13182)) ([1d0153b](https://github.com/cube-js/cube/commit/1d0153ba9e39cc9f57f65c18546be9dd6e19ce2a))
+
+### Features
+
+- Replace sqlstring with shared SQL formatter ([#12742](https://github.com/cube-js/cube/issues/12742)) ([004fb1a](https://github.com/cube-js/cube/commit/004fb1ae1004c017b99a472da91d74ff17cda7b2))
+
 ## [1.6.78](https://github.com/cube-js/cube/compare/v1.6.77...v1.6.78) (2026-11-24)
 
 **Note:** Version bump only for package @cubejs-backend/cubestore-driver

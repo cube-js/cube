@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
+
+### Features
+
+- **mysql-driver:** Migrate driver to mysql2 library ([#13000](https://github.com/cube-js/cube/issues/13000)) ([bb83765](https://github.com/cube-js/cube/commit/bb83765d25d05e084cd054c92cf3a9734bb96a95))
+
 ## [1.6.78](https://github.com/cube-js/cube/compare/v1.6.77...v1.6.78) (2026-11-24)
 
 **Note:** Version bump only for package @cubejs-backend/mysql-driver

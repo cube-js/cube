@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
+
+### Bug Fixes
+
+- **backend-shared:** Return an empty time series for reversed date ranges ([#13263](https://github.com/cube-js/cube/issues/13263)) ([190e0e0](https://github.com/cube-js/cube/commit/190e0e04678c648ec8bc220290aaa949053090ad))
+- **mysql-aurora-serverless-driver:** Keep a literal ? in quoted SQL text ([#13184](https://github.com/cube-js/cube/issues/13184)) ([625fe37](https://github.com/cube-js/cube/commit/625fe37682d4e5fba07e144db8788c5864b3d323))
+- **schema-compiler:** Stop rollupJoin and rollupLambda from leaking memory through memoized references ([#12248](https://github.com/cube-js/cube/issues/12248)) ([3d3c5fd](https://github.com/cube-js/cube/commit/3d3c5fd9a55672e17ddfa8f4afcf83a5420fff4a))
+- **server-core:** Allow views whose join path crosses a cube with hidden join keys ([#13386](https://github.com/cube-js/cube/issues/13386)) ([379d3b5](https://github.com/cube-js/cube/commit/379d3b55e12f22c0b0021ad2e7d7fc296f066292))
+- **server-core:** Apply cube member-level access to members read directly next to a view ([#12690](https://github.com/cube-js/cube/issues/12690)) ([e78096e](https://github.com/cube-js/cube/commit/e78096eb6f7fba5ef8b41286458006299658efd7)), closes [#12726](https://github.com/cube-js/cube/issues/12726)
+
+### Features
+
+- Replace sqlstring with shared SQL formatter ([#12742](https://github.com/cube-js/cube/issues/12742)) ([004fb1a](https://github.com/cube-js/cube/commit/004fb1ae1004c017b99a472da91d74ff17cda7b2))
+
+### BREAKING CHANGES
+
+- **mysql-aurora-serverless-driver:** `AuroraServerlessMySqlDriver.query()` no longer converts
+  `?` placeholders, pass `:b0`, `:b1`, ... instead. A deployment that returns
+  this driver from `driverFactory` must use the `mysqlauroraserverless`
+  database type so that the matching dialect is picked.
+
 ## [1.6.78](https://github.com/cube-js/cube/compare/v1.6.77...v1.6.78) (2026-11-24)
 
 **Note:** Version bump only for package @cubejs-backend/schema-compiler

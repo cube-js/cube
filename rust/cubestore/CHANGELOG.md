@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
+
+### Bug Fixes
+
+- **cubestore:** GCS - list_prefix infinite collection causing OOM, thanks @Xuxiaotuan ([#11381](https://github.com/cube-js/cube/issues/11381)) ([0c552fd](https://github.com/cube-js/cube/commit/0c552fd8cb586e909eec249f68c5acef0461120b))
+
+### Features
+
+- **cubestore:** Drop x86_64-apple-darwin (Intel macOS) builds ([#13474](https://github.com/cube-js/cube/issues/13474)) ([af9f4da](https://github.com/cube-js/cube/commit/af9f4da9c4b0c58fc9734d6d168f57433a614a19))
+- **cubestore:** Run Docker image as non-root cubestore user ([#12915](https://github.com/cube-js/cube/issues/12915)) ([8fd175e](https://github.com/cube-js/cube/commit/8fd175e9d154bf335553c2566572858a0448c3c1))
+
 ## [1.6.78](https://github.com/cube-js/cube/compare/v1.6.77...v1.6.78) (2026-11-24)
 
 ### Bug Fixes
