@@ -32,6 +32,7 @@ tags:
   - name: Databricks Metric View Integration
   - name: Snowflake Semantic View Sync
   - name: Folders
+  - name: Folder Members
   - name: Reports
   - name: External Documents
   - name: Workbooks
@@ -50,6 +51,7 @@ tags:
   - name: Agents
   - name: Users
   - name: Users Admin
+  - name: User Groups
   - name: API Keys
   - name: Roles
   - name: User Attributes
@@ -3061,6 +3063,15 @@ paths:
                 type: integer
               - type: 'null'
         - in: query
+          name: teamSpace
+          schema:
+            description: >-
+              `true` lists only team spaces, at every depth unless `parentId` is set; `false` lists
+              only plain folders.
+            oneOf:
+              - type: boolean
+              - type: 'null'
+        - in: query
           name: after
           schema:
             type: string
@@ -3096,9 +3107,14 @@ paths:
           been granted access to doesn't surface the folders above it.
 
 
-          This endpoint is not recursive — it returns a single level of the folder tree per call.
-          Use `parentId` to walk deeper, or `GET /folders/{folderId}/ancestors` to resolve a
-          breadcrumb path.
+          Except with `teamSpace=true`, this endpoint is not recursive — it returns a single level
+          of the folder tree per call. Use `parentId` to walk deeper, or `GET
+          /folders/{folderId}/ancestors` to resolve a breadcrumb path.
+
+
+          Pass `teamSpace=true` to list only team spaces. Without `parentId`, it lists every team
+          space the user can see, at any depth: each one's `parentId` says where it sits. Pass
+          `teamSpace=false` to list only plain folders.
 
 
           Results are returned in pages using cursor-based pagination: pass `first` to set the page
@@ -3142,6 +3158,12 @@ paths:
 
           Requires the **AI BI User** role (or higher). When `parentId` is set, the caller must
           additionally have **edit** or **manage** access to that parent folder.
+
+
+          Set `isTeamSpace: true` to create a team space, with an optional `description` of up to
+          1,000 characters. Only admins create team spaces, at the workspace root or directly inside
+          another team space where they have **edit** access. The caller becomes the owner, with
+          **Full access**; add members with `PUT /folders/{folderId}/members`.
 
 
           Folders can be nested up to a fixed maximum depth; exceeding it returns `400`.
@@ -3230,8 +3252,21 @@ paths:
         - Folders
       x-mint:
         content: >-
-          Update a folder's metadata — its `name` and/or its `position` among its siblings. Both
-          fields are optional; only the fields you send are changed.
+          Update a folder's metadata — its `name` and/or its `position` among its siblings — or make
+          it a team space. Every field is optional; only the fields you send are changed.
+
+
+          Set `isTeamSpace` to `true` to convert a folder to a team space, or to `false` to convert
+          a team space back to a folder. Converting changes nobody's access: a team space's members
+          are the people it's shared with. Only admins with **manage** access to the folder convert
+          it. A team space sits at the workspace root or directly inside another team space, and one
+          that holds team spaces can't be converted back.
+
+
+          Set `description` to describe a team space, up to 1,000 characters; an empty string clears
+          it. It requires **manage** access, and a team space: send `isTeamSpace: true` in the same
+          request to convert a folder and describe it. Renaming a team space also requires
+          **manage** access.
 
 
           This endpoint does **not** move a folder to a different parent. To re-parent a folder, use
@@ -3278,6 +3313,190 @@ paths:
 
           Requires visibility access to the target folder. Returns `404` if the folder does not
           exist or belongs to a different deployment.
+  /api/v1/deployments/{deploymentId}/folders/{folderId}/members:
+    get:
+      operationId: getFolderMembers
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: folderId
+          required: true
+          schema:
+            type: number
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FolderMembersListResponse'
+          description: ''
+      summary: List folder members
+      tags:
+        - Folder Members
+      x-mint:
+        content: >-
+          List the users and groups a folder or team space is shared with, and their levels: `VIEW`
+          (Can view), `EDIT` (Can edit) or `FULL` (Full access).
+
+
+          Each member's `level` is the highest they hold. `directLevel` is granted on this folder.
+          `inheritedLevel` comes from a folder above, named in `inheritedFrom`. When the folder is
+          shared with everyone in the organization, the list has a member with `type: organization`.
+          The owner of the folder has `isOwner: true` and Full access, and the owner of a folder
+          above has Full access inherited from it.
+
+
+          The list shows sharing, as the **Share** dialog does. It doesn't show admins, who see
+          every folder, access that comes from roles, or deactivated and external users.
+
+
+          Requires **read** access to the folder: a team space you see only on the way to something
+          inside it returns `403`. Returns `404` if the folder does not exist or belongs to a
+          different deployment.
+    put:
+      operationId: putFolderMember
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: folderId
+          required: true
+          schema:
+            type: number
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutFolderMemberInput'
+        description: PutFolderMemberInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FolderMember'
+          description: ''
+      summary: Add or change a folder member
+      tags:
+        - Folder Members
+      x-mint:
+        content: >-
+          Share a folder or team space with a user or a group, or change their level. Send `userId`
+          or `groupId`, and a `level`: `VIEW` (Can view), `EDIT` (Can edit) or `FULL` (Full access).
+          Find a group's id with `GET /api/v1/user-groups?search=`.
+
+
+          The call is safe to repeat: when the member already has the level, nothing changes and the
+          call succeeds. It returns the member as `GET /folders/{folderId}/members` lists them.
+
+
+          Sharing only adds access, so a level below what the member gets from a folder above is
+          refused with `400`, which names that folder. A higher level is allowed. Levels are per
+          member: access a user gets through a group or from everyone in the organization doesn't
+          count. A system group can only get `VIEW`.
+
+
+          Requires **manage** access (Full access) to the folder. Returns `400` if the user or the
+          group does not exist, or the user is deactivated or external, and `404` if the folder does
+          not exist or belongs to a different deployment.
+  /api/v1/deployments/{deploymentId}/folders/{folderId}/members/groups/{groupId}:
+    delete:
+      operationId: deleteFolderGroup
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: folderId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: groupId
+          required: true
+          schema:
+            type: number
+      responses:
+        '204':
+          description: The group has no direct level on the folder.
+      summary: Remove a group from a folder
+      tags:
+        - Folder Members
+      x-mint:
+        content: >-
+          Remove the level a group is granted directly on a folder or team space. Responds with `204
+          No Content`, also when the group has no level there and no access from elsewhere, so
+          cleaning up twice is safe.
+
+
+          Access that comes from a folder above can't be removed here: the request is refused with
+          `400`, which names that folder, also when the direct level was removed by an earlier call.
+
+
+          Requires **manage** access (Full access) to the folder. Returns `404` if the folder does
+          not exist or belongs to a different deployment.
+  /api/v1/deployments/{deploymentId}/folders/{folderId}/members/users/{userId}:
+    delete:
+      operationId: deleteFolderUser
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: folderId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: number
+      responses:
+        '204':
+          description: The user has no direct level on the folder.
+      summary: Remove a user from a folder
+      tags:
+        - Folder Members
+      x-mint:
+        content: >-
+          Remove the level a user is granted directly on a folder or team space. Responds with `204
+          No Content`, also when the user has no level there and no access from elsewhere, so
+          cleaning up twice is safe.
+
+
+          Access that comes from a folder above can't be removed here: the request is refused with
+          `400`, which names that folder, also when the direct level was removed by an earlier call.
+          Neither can the owner's Full access.
+
+
+          Requires **manage** access (Full access) to the folder. Returns `404` if the folder does
+          not exist or belongs to a different deployment.
   /api/v1/deployments/{deploymentId}/logs:
     get:
       operationId: logs
@@ -9121,6 +9340,49 @@ paths:
       summary: Update user attribute
       tags:
         - User Attributes
+  /api/v1/user-groups:
+    get:
+      operationId: listGroups
+      parameters:
+        - in: query
+          name: sortBy
+          schema:
+            description: Sort by group name A–Z.
+            oneOf:
+              - $ref: '#/components/schemas/GetUserGroupsQuerySortBy'
+              - type: 'null'
+        - in: query
+          name: search
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: after
+          schema:
+            type: string
+        - in: query
+          name: first
+          schema:
+            minimum: 1
+            type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserGroupsConnectionResponse'
+          description: ''
+      summary: List groups
+      tags:
+        - User Groups
+      x-mint:
+        content: >-
+          List user groups, newest first by default or alphabetically by name with `sortBy=name`.
+          The list is cursor-paginated via `first`/`after`. Pass `search` for a case-insensitive
+          substring match on the group name — pickers must use it rather than filtering a single
+          page client-side, which cannot reach groups beyond the first page on tenants with many
+          groups.
   /api/v1/users:
     post:
       operationId: createUser
@@ -9513,10 +9775,11 @@ paths:
           not open or has no branch left; when its branch moved past `headHash` (`code:
           "change_request_moved"`); when the merge conflicts (`"change_request_conflicting"`); or
           when the deploy branch moved after the merge was checked (`"merge_target_moved"`: review
-          again, then merge). `400` when the deployment turns merging off or its repository accepts
-          changes only through a pull request. `500` when Cube couldn't check how it merges: try
-          again. Only requests of automations the caller owns, or every one for admins and roles
-          granting `AutomationsManage` on the deployment; others get `404`.
+          again, then merge). `400` when the deployment turns merging off, or when its repository
+          accepts changes only through a pull request (`"change_request_pull_request_required"`).
+          `500` when Cube couldn't check how it merges: try again. Only requests of automations the
+          caller owns, or every one for admins and roles granting `AutomationsManage` on the
+          deployment; others get `404`.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/conflicts:
     get:
       operationId: getConflicts
@@ -13662,6 +13925,17 @@ components:
       type: object
     CreateFolderInput:
       properties:
+        description:
+          description: 'The team space''s description. Requires `isTeamSpace: true`.'
+          oneOf:
+            - maxLength: 1000
+              type: string
+            - type: 'null'
+        isTeamSpace:
+          description: 'Creates a team space: admins only, at the root or directly in a team space.'
+          oneOf:
+            - type: boolean
+            - type: 'null'
         name:
           maxLength: 255
           type: string
@@ -17788,12 +18062,18 @@ components:
           type: integer
         deploymentId:
           type: integer
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
         folderPath:
           items:
             $ref: '#/components/schemas/WorkspaceFolderPathEntry'
           type: array
         id:
           type: integer
+        isTeamSpace:
+          type: boolean
         name:
           type: string
         parentId:
@@ -17839,11 +18119,122 @@ components:
       required:
         - name
         - position
+        - isTeamSpace
         - id
         - deploymentId
         - createdAt
         - updatedAt
         - type
+      type: object
+    FolderMember:
+      properties:
+        directLevel:
+          description: The level granted on this folder, which you can change or remove here.
+          oneOf:
+            - $ref: '#/components/schemas/FolderMemberDirectLevel'
+            - type: 'null'
+        group:
+          description: Set when `type` is `group`.
+          oneOf:
+            - $ref: '#/components/schemas/FolderMemberGroup'
+            - type: 'null'
+        inheritedFrom:
+          description: The folder above that gives `inheritedLevel`.
+          oneOf:
+            - $ref: '#/components/schemas/FolderRef'
+            - type: 'null'
+        inheritedLevel:
+          description: The highest level from a folder above, which you change on that folder.
+          oneOf:
+            - $ref: '#/components/schemas/FolderMemberInheritedLevel'
+            - type: 'null'
+        isOwner:
+          description: The member created this folder, which gives Full access.
+          type: boolean
+        level:
+          $ref: '#/components/schemas/FolderMemberLevel'
+          description: The highest level the member holds on the folder, from any source.
+        type:
+          $ref: '#/components/schemas/FolderMemberType'
+        user:
+          description: Set when `type` is `user`.
+          oneOf:
+            - $ref: '#/components/schemas/FolderMemberUser'
+            - type: 'null'
+      required:
+        - type
+        - level
+        - isOwner
+      type: object
+    FolderMemberDirectLevel:
+      enum:
+        - VIEW
+        - EDIT
+        - FULL
+      type: string
+    FolderMemberGroup:
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
+    FolderMemberInheritedLevel:
+      enum:
+        - VIEW
+        - EDIT
+        - FULL
+      type: string
+    FolderMemberLevel:
+      enum:
+        - VIEW
+        - EDIT
+        - FULL
+      type: string
+    FolderMemberType:
+      enum:
+        - user
+        - group
+        - organization
+      type: string
+    FolderMemberUser:
+      properties:
+        email:
+          type: string
+        id:
+          type: integer
+        name:
+          oneOf:
+            - type: string
+            - type: 'null'
+      required:
+        - id
+        - email
+      type: object
+    FolderMembersListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/FolderMember'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - pageInfo
+      type: object
+    FolderRef:
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+        - id
+        - name
       type: object
     FolderType:
       enum:
@@ -18134,6 +18525,10 @@ components:
         - boolean
         - string_array
         - number_array
+      type: string
+    GetUserGroupsQuerySortBy:
+      enum:
+        - name
       type: string
     GetWorkspaceObjectsQueryOrderByDirection:
       enum:
@@ -19435,6 +19830,32 @@ components:
       required:
         - buildTriggered
       type: object
+    PutFolderMemberInput:
+      properties:
+        groupId:
+          description: The group to add or change. Set this or `userId`.
+          oneOf:
+            - minimum: 1
+              type: integer
+            - type: 'null'
+        level:
+          $ref: '#/components/schemas/PutFolderMemberInputLevel'
+          description: '`VIEW` (Can view), `EDIT` (Can edit) or `FULL` (Full access).'
+        userId:
+          description: The user to add or change. Set this or `groupId`.
+          oneOf:
+            - minimum: 1
+              type: integer
+            - type: 'null'
+      required:
+        - level
+      type: object
+    PutFolderMemberInputLevel:
+      enum:
+        - VIEW
+        - EDIT
+        - FULL
+      type: string
     PythonAnalysisFilteredRun:
       properties:
         at:
@@ -22597,6 +23018,17 @@ components:
       type: object
     UpdateFolderInput:
       properties:
+        description:
+          description: The team space's description. An empty string clears it.
+          oneOf:
+            - maxLength: 1000
+              type: string
+            - type: 'null'
+        isTeamSpace:
+          description: Converts the folder to a team space (`true`) or back (`false`). Nobody's access changes.
+          oneOf:
+            - type: boolean
+            - type: 'null'
         name:
           oneOf:
             - maxLength: 255
@@ -22659,6 +23091,7 @@ components:
             - type: string
             - type: 'null'
         threadId:
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
           type: string
         widgetId:
           type: string
@@ -23953,6 +24386,10 @@ components:
             - type: 'null'
         id:
           type: integer
+        isTeamSpace:
+          oneOf:
+            - type: boolean
+            - type: 'null'
         name:
           type: string
       required:

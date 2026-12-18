@@ -1038,6 +1038,16 @@
                 ]
               },
               {
+                "group": "Folder Members",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/folders/{folderId}/members",
+                  "PUT /api/v1/deployments/{deploymentId}/folders/{folderId}/members",
+                  "DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}/members/groups/{groupId}",
+                  "DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}/members/users/{userId}"
+                ]
+              },
+              {
                 "group": "Reports",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
@@ -1252,6 +1262,13 @@
                   "PUT /api/v1/users/{id}",
                   "DELETE /api/v1/users/{id}",
                   "GET /api/v1/users/{id}/roles"
+                ]
+              },
+              {
+                "group": "User Groups",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/user-groups"
                 ]
               },
               {

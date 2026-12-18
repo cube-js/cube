@@ -143,7 +143,6 @@ const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 const EXCLUDE_OPERATIONS = new Set([
   // Stray/incomplete admin routes.
   'DELETE /api/v1/groups/{id}',
-  'GET /api/v1/user-groups',
   // Chat history sits beside a preview export; keep its deletes out until it ships.
   'DELETE /api/v1/deployments/{deploymentId}/chat-history',
   'DELETE /api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}',
@@ -247,7 +246,7 @@ const TAG_ORDER = [
   'Data Model', 'Data Model Uploads', 'GitHub', 'GitHub Connection', 'dbt Sync',
   'Databricks Metric View Publication', 'Databricks Metric View Integration',
   'Snowflake Semantic View Sync',
-  'Folders', 'Reports', 'External Documents', 'Workbooks', 'Workbook Promotions', 'Dashboard Exports', 'Notifications', 'Email', 'Automations', 'Automation Capabilities', 'Automation Run Files', 'Automation Settings', 'Change Requests', 'Change Request Merging', 'Scheduled Tasks', 'Workspace', 'Agents', 'Metadata',
+  'Folders', 'Folder Members', 'Reports', 'External Documents', 'Workbooks', 'Workbook Promotions', 'Dashboard Exports', 'Notifications', 'Email', 'Automations', 'Automation Capabilities', 'Automation Run Files', 'Automation Settings', 'Change Requests', 'Change Request Merging', 'Scheduled Tasks', 'Workspace', 'Agents', 'Metadata',
   'Users', 'Users Admin', 'Groups', 'User Groups', 'API Keys', 'Roles',
   'User Attributes', 'User Attribute Values', 'Resource Policies', 'Tenant Settings',
   'OAuth Integrations', 'User OAuth Tokens', 'OIDC Token Configs',

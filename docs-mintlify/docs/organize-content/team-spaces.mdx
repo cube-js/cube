@@ -182,6 +182,52 @@ says how access changes for the folder or team space you picked:
 Dragging items onto a folder or a team space moves them without saying how
 access changes (see [Moving content into folders][ref-moving]).
 
+## Setting up team spaces with the API
+
+With the [Platform API][ref-platform-api], a script can create team spaces and
+add their members, for example to give each department in your identity
+provider its own team space with its group as members. Run it with an admin's
+[API key][ref-api-keys] that has **All deployments**, which listing groups
+requires.
+
+1. [List user groups][ref-api-groups] with `search` to find each group's `id`
+   by name. Groups that your identity provider syncs over SCIM have the same
+   names in Cube.
+2. [List folders][ref-api-list-folders] with `teamSpace=true` to get the team
+   spaces that exist, at every depth.
+3. For a department without a team space, [create a folder][ref-api-create]
+   with `isTeamSpace` set:
+
+   ```json
+   { "name": "Marketing", "isTeamSpace": true, "description": "Campaigns and launches" }
+   ```
+
+4. [Add or change a member][ref-api-member-put] of the team space with a
+   `groupId` or a `userId`, and a `level`: `VIEW` (**Can view**), `EDIT`
+   (**Can edit**), or `FULL` (**Full access**):
+
+   ```json
+   { "groupId": 42, "level": "EDIT" }
+   ```
+
+Creating a folder twice creates two folders, so step 2 is what makes the script
+safe to run again: it creates only the team spaces that are missing. Adding a
+member who already has the level changes nothing and succeeds.
+
+Members with **Full access** to a team space can run steps 2 and 4 for it with
+their own API key. Creating and converting team spaces stays with admins.
+
+To convert a folder to a team space or back, [update the
+folder][ref-api-update] with `isTeamSpace`, as in [Converting folders and team
+spaces](#converting-folders-and-team-spaces).
+
+[List the members][ref-api-members] of a team space or any folder to review
+who has access. Each member has their `level`, and members who get it from a
+team space or folder above have `inheritedFrom`, which names it. As in
+**Members**, you change inherited access on the team space or folder it comes
+from: a lower level, or [removing][ref-api-member-delete] the member, is
+refused with the name of that folder.
+
 ## Limitations
 
 - Team spaces aren't available in workspaces embedded with
@@ -200,3 +246,12 @@ access changes (see [Moving content into folders][ref-moving]).
 [ref-folder-visibility]: /docs/organize-content/sharing#folder-visibility
 [ref-agent-spaces]: /admin/ai/multi-agent#spaces
 [ref-creator-mode]: /embedding/iframe/creator-mode
+[ref-platform-api]: /api-reference/introduction
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-api-groups]: /api-reference/user-groups/list-groups
+[ref-api-list-folders]: /api-reference/folders/list-folders
+[ref-api-create]: /api-reference/folders/create-a-folder
+[ref-api-update]: /api-reference/folders/update-a-folder
+[ref-api-members]: /api-reference/folder-members/list-folder-members
+[ref-api-member-put]: /api-reference/folder-members/add-or-change-a-folder-member
+[ref-api-member-delete]: /api-reference/folder-members/remove-a-group-from-a-folder
