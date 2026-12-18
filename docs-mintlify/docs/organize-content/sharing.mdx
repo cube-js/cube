@@ -404,9 +404,8 @@ was not found.
 </Warning>
 
 When you need content that you can't open or can't edit, request access to
-it. The item's owner and the people given **Full access** on it directly get
-your request, and they can approve or decline it. See
-[Who gets the request](#who-gets-the-request).
+it. [Who gets the request](#who-gets-the-request) lists who can approve or
+decline it.
 
 ### Requesting access to an item you can't open
 
@@ -469,11 +468,31 @@ it to see when you sent the request.
 
 ### Who gets the request
 
-The request goes to the item's owner and to the users given **Full access**
-directly on the item, 10 people at most, starting with the owner. **Full access** through a group or a
-folder doesn't count. For a chat, only its owner gets the request. Each of
-them gets an [inbox][ref-inbox] notification. They also get an email, unless
-they turned off the **Access requests** switch in their
+Your request goes to up to 10 people who can approve it, starting with those
+closest to the item:
+
+1. The item's owner.
+2. The people with **Full access** on the item, directly or through a
+   [group][ref-groups].
+3. For each folder above the item, from the nearest up: the folder's owner and
+   the people with **Full access** on it, directly or through a group.
+
+**Full access** given to your whole organization doesn't count, because it
+names nobody in particular. For a workbook, people other than its owner whose
+[role][ref-roles] can't edit are skipped, because they can't share it.
+
+If nobody qualifies, for example because the owner was deactivated and nobody
+has **Full access**, the request goes to your organization's admins, and any of
+them can approve or decline it. A request for a chat goes only to its owner,
+because only the owner can share a chat. If the chat's owner was deactivated,
+nobody gets the request.
+
+To see who gets your request before you send it, hover over **Send**.
+
+{/* TODO: screenshot — Request access card with the pointer over Send, showing who will get the request */}
+
+Each recipient gets an [inbox][ref-inbox] notification. They also get an email,
+unless they turned off the **Access requests** switch in their
 [notification settings][ref-preferences-notifications].
 
 ### Approving or declining
