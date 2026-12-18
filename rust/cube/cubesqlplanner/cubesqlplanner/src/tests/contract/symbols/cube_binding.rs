@@ -106,7 +106,7 @@ const INSTANCES: &[(&str, Instance)] = &[
             cube_id: "base.via_sql_alias",
             is_joined: true,
             path: &["base", "base.via_sql_alias"],
-            cube_table_alias: "custom_alias",
+            cube_table_alias: "base__via_sql_alias",
             ..BASE
         },
     ),
@@ -116,7 +116,7 @@ const INSTANCES: &[(&str, Instance)] = &[
             cube_id: "sql_alias_cube.via_alias_from_sql_alias",
             is_joined: true,
             path: &["sql_alias_cube", "sql_alias_cube.via_alias_from_sql_alias"],
-            cube_table_alias: "sql_alias_cube__via_alias_from_sql_alias",
+            cube_table_alias: "custom_alias__via_alias_from_sql_alias",
             ..SQL_ALIAS_CUBE
         },
     ),
@@ -256,7 +256,7 @@ const ALIASES: &[(&str, Aliases)] = &[
     (
         "sql_alias_cube.seg",
         Aliases {
-            alias: "sql_alias_cube__seg",
+            alias: "custom_alias__seg",
             canonical_alias: "custom_alias__seg",
         },
     ),
@@ -278,7 +278,7 @@ const ALIASES: &[(&str, Aliases)] = &[
         "base.via_sql_alias.seg",
         Aliases {
             alias: "base__via_sql_alias__seg",
-            canonical_alias: "custom_alias__seg",
+            canonical_alias: "base__via_sql_alias__seg",
         },
     ),
     (
@@ -291,8 +291,8 @@ const ALIASES: &[(&str, Aliases)] = &[
     (
         "sql_alias_cube.via_alias_from_sql_alias.seg",
         Aliases {
-            alias: "sql_alias_cube__via_alias_from_sql_alias__seg",
-            canonical_alias: "sql_alias_cube__via_alias_from_sql_alias__seg",
+            alias: "custom_alias__via_alias_from_sql_alias__seg",
+            canonical_alias: "custom_alias__via_alias_from_sql_alias__seg",
         },
     ),
     (
@@ -320,14 +320,14 @@ const ALIASES: &[(&str, Aliases)] = &[
         "expr(base.via_sql_alias.col)",
         Aliases {
             alias: "expr",
-            canonical_alias: "custom_alias__expr",
+            canonical_alias: "base__via_sql_alias__expr",
         },
     ),
     (
         "expr(sql_alias_cube.via_alias_from_sql_alias.col)",
         Aliases {
             alias: "expr",
-            canonical_alias: "sql_alias_cube__via_alias_from_sql_alias__expr",
+            canonical_alias: "custom_alias__via_alias_from_sql_alias__expr",
         },
     ),
     (
