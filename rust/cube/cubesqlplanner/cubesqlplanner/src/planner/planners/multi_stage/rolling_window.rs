@@ -157,7 +157,10 @@ impl<'a> RollingWindowStagePlanner<'a> {
                     .unwrap_or_default();
                 let grain_include = grain.include.clone().unwrap_or_default();
 
-                let ungrouped = measure.is_rolling_window() && !measure.kind().is_additive();
+                // The window node recomputes a kind whose partials do not merge,
+                // so it needs the base rows, not per-bucket aggregates.
+                let ungrouped =
+                    measure.is_rolling_window() && measure.kind().partial_merge().is_none();
 
                 let mut time_dimensions = state
                     .time_dimensions()
