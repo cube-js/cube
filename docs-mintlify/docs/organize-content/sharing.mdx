@@ -31,9 +31,10 @@ to content they can't open or edit.
 | **Full access** | Full control, including who the content is shared with |
 
 The owner of an item always has **Full access**. The owner starts as the
-person who created the item, and a workbook's owner can change (see
-[Transferring ownership](#transferring-ownership)). An admin can also
-[hand a user's workbooks, schedules and folders to someone else][ref-transfer].
+person who created the item, and the owner of a workbook or an exploration
+can change (see [Transferring ownership](#transferring-ownership)). An admin
+can also [hand a user's workbooks, schedules and folders to someone
+else][ref-transfer].
 
 An access level on a workbook or an exploration never grants more than the
 user's [role][ref-roles] allows. A Viewer given **Can edit** on a workbook
@@ -298,6 +299,11 @@ subfolders these rules make visible. Owning a workbook, an exploration, or a
 dashboard doesn't count: it makes the folders above it visible only if it's
 also shared with you. See [Opening an item's folder][ref-folders-path].
 
+Admins see and can open every workbook, dashboard, and exploration outside the
+Trash, including those that aren't shared with them or have no owner. Apart
+from [transferring its ownership](#transferring-ownership), changing one still
+needs access to it.
+
 ### Duplicating shared content {#duplicates}
 
 A duplicate of a workbook or a dashboard doesn't get the original's sharing.
@@ -411,9 +417,10 @@ owner move to that user. Those that weren't paused run again, with that
 user's data access.
 
 A saved exploration has no owner when its owner is deleted, since
-[Transfer content][ref-transfer] doesn't move explorations. Its menu on the
-**Workspace** page shows **Assign owner** for admins and users with
-**Full access** to it. The new owner gets **Full access** to the exploration.
+[Transfer content][ref-transfer] doesn't move explorations. Admins see it on
+the **Workspace** page even when it isn't shared with them. Its menu there
+shows **Assign owner** for admins and users with **Full access** to it. The
+new owner gets **Full access** to the exploration.
 
 ## Requesting access
 

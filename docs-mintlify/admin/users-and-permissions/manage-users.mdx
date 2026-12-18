@@ -323,7 +323,8 @@ Automations and saved explorations don't move either. The user's automations
 stop running once they're deactivated or deleted, so
 [take over][ref-take-over] the ones that should keep running. Their saved
 explorations stay theirs, and are left without an owner when they're deleted.
-To give one a new owner, [assign an owner][ref-assign-owner] to it.
+To give one to someone else, [transfer its ownership][ref-transfer-exploration],
+or [assign an owner][ref-assign-owner] to it once the user is deleted.
 
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
@@ -438,9 +439,10 @@ When the user owns workbooks, schedules or folders, pick their **New owner**
 before you confirm. You're the default. The content moves as it does when you
 [hand it to someone else](#transfer-content). Pick **Leave without an owner**
 to delete the user without moving anything: their workbooks and folders stay
-without an owner, and their schedules stop. You can
-[assign an owner][ref-assign-owner] to a workbook later. Their report
-deliveries become [orphaned][ref-delivery-statuses] either way.
+without an owner, and their schedules stop. Either way, their saved
+explorations are left without an owner, and their report deliveries become
+[orphaned][ref-delivery-statuses]. You can [assign an owner][ref-assign-owner]
+to a workbook or an exploration later.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a0d8d26d-a21b-4fe3-b325-7db7c7702019/-/format/auto/-/quality/smart/user-content-delete-light.png" alt="Delete user dialog with what moves to the new owner, the New owner picker and the Yes, delete this user button" />
@@ -505,6 +507,7 @@ of the SAML section.
 [ref-delivery-statuses]: /docs/explore-analyze/report-deliveries#statuses
 [ref-delivery-replace]: /docs/explore-analyze/automations/create
 [ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
+[ref-transfer-exploration]: /docs/organize-content/sharing#explorations
 [ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-api-create-user]: /api-reference/users-admin/create-user
