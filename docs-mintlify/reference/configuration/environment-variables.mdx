@@ -1720,7 +1720,7 @@ the project of the credentials.
 Whether Cube builds pre-aggregations stored in Cube Store without creating
 datasets or tables in BigQuery. For those pre-aggregations, the service account
 then needs no **BigQuery Data Editor**. Set it to `false` to write each of them
-to a BigQuery table first, except those that set `read_only: true`. Turning it
+to a BigQuery table first. Turning it
 off doesn't fix `Response too large to return`: configure an export bucket
 instead. See [read-only mode][ref-bq-read-only].
 
