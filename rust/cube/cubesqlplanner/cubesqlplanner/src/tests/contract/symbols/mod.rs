@@ -93,14 +93,21 @@ pub fn sym(symbol: &Rc<MemberSymbol>) -> String {
 /// A measure kind as its measure type and the aggregate it renders with, so
 /// a table tells a count from its distinct form without matching on variants.
 pub fn kind(kind: &MeasureKind) -> String {
-    let wrap = match kind.aggregate_wrap() {
+    format!(
+        "{} · {}",
+        kind.measure_type_str(),
+        wrap(&kind.aggregate_wrap())
+    )
+}
+
+pub fn wrap(wrap: &AggregateWrap) -> String {
+    match wrap {
         AggregateWrap::PassThrough => "as is".to_string(),
         AggregateWrap::Function(function) => format!("{function}()"),
         AggregateWrap::CountDistinct => "count distinct".to_string(),
         AggregateWrap::CountDistinctApprox => "approx count distinct".to_string(),
         AggregateWrap::CountDistinctApproxState => "approx state".to_string(),
-    };
-    format!("{} · {}", kind.measure_type_str(), wrap)
+    }
 }
 
 /// Symbols as `sym` shows them, in the order given.

@@ -26,6 +26,29 @@ pub enum AggregateWrap<'a> {
     CountDistinctApproxState,
 }
 
+/// What an aggregate gives over a single row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SingleRow {
+    /// The row's value itself.
+    Value,
+    /// 1 when the row's value is not NULL, NULL otherwise.
+    NotNullIndicator,
+}
+
+impl AggregateWrap<'_> {
+    /// The aggregate over a single row: counts give whether the value is
+    /// there, every other aggregate gives the value itself.
+    pub fn on_single_row(&self) -> SingleRow {
+        match self {
+            Self::Function("count")
+            | Self::CountDistinct
+            | Self::CountDistinctApprox
+            | Self::CountDistinctApproxState => SingleRow::NotNullIndicator,
+            Self::Function(_) | Self::PassThrough => SingleRow::Value,
+        }
+    }
+}
+
 /// Form of a measure's aggregation, classified from the data-model
 /// `type`.
 ///
@@ -221,31 +244,44 @@ impl MeasureKind {
         }
     }
 
-    /// How the kind wraps its inner SQL when rolled up from a
-    /// pre-aggregation. Counts and most aggregations roll up via
-    /// `sum`; `min` / `max` preserve themselves; calculated string /
-    /// time / boolean values roll up via `max`.
-    pub fn pre_aggregate_wrap(&self) -> AggregateWrap<'_> {
+    /// How partial aggregates of this kind merge into the aggregate over all
+    /// their rows. A state form merges like its plain counterpart: into the final value.
+    pub fn partial_merge(&self) -> Option<AggregateWrap<'_>> {
         match self {
-            Self::Count(_) | Self::MultipliedCount(_) => AggregateWrap::Function("sum"),
-            Self::AggregatedState(_) => AggregateWrap::CountDistinctApproxState,
-            Self::Aggregated(a) => match a.agg_type() {
-                AggregationType::CountDistinctApprox => AggregateWrap::CountDistinctApprox,
-                AggregationType::Min => AggregateWrap::Function("min"),
-                AggregationType::Max => AggregateWrap::Function("max"),
-                AggregationType::Sum
-                | AggregationType::Avg
+            Self::Count(_) => Some(AggregateWrap::Function("sum")),
+            Self::Aggregated(a) | Self::AggregatedState(a) => match a.agg_type() {
+                AggregationType::CountDistinctApprox => Some(AggregateWrap::CountDistinctApprox),
+                AggregationType::Sum | AggregationType::Min | AggregationType::Max => {
+                    Some(AggregateWrap::Function(a.agg_type().as_str()))
+                }
+                AggregationType::Avg
                 | AggregationType::CountDistinct
-                | AggregationType::NumberAgg => AggregateWrap::Function("sum"),
+                | AggregationType::NumberAgg => None,
             },
+            Self::MultipliedCount(_) | Self::Calculated(_) | Self::Rank => None,
+        }
+    }
+
+    /// How the kind wraps its inner SQL when rolled up from a pre-aggregation.
+    /// A kind whose partials do not merge is read one to one from its rollup
+    /// row, so its wrap only has to be the identity over a single row.
+    pub fn pre_aggregate_wrap(&self) -> AggregateWrap<'_> {
+        if let Self::AggregatedState(_) = self {
+            return AggregateWrap::CountDistinctApproxState;
+        }
+        self.partial_merge().unwrap_or(match self {
             Self::Calculated(c) => match c.calc_type() {
                 CalculatedMeasureType::Number => AggregateWrap::Function("sum"),
                 CalculatedMeasureType::String
                 | CalculatedMeasureType::Time
                 | CalculatedMeasureType::Boolean => AggregateWrap::Function("max"),
             },
-            Self::Rank => AggregateWrap::Function("sum"),
-        }
+            Self::Count(_)
+            | Self::MultipliedCount(_)
+            | Self::Aggregated(_)
+            | Self::AggregatedState(_)
+            | Self::Rank => AggregateWrap::Function("sum"),
+        })
     }
 
     pub fn with_new_type(&self, new_type: &str) -> Result<Self, CubeError> {

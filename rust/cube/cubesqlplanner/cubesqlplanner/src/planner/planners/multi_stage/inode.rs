@@ -10,7 +10,7 @@ use crate::planner::filter::BaseFilter;
 use crate::planner::filter::FilterItem;
 use crate::planner::filter::FilterOperator;
 use crate::planner::state::State;
-use crate::planner::symbols::AggregationType;
+use crate::planner::symbols::{AggregateWrap, AggregationType};
 use crate::planner::Case;
 use crate::planner::CaseSwitchDefinition;
 use crate::planner::CaseSwitchItem;
@@ -406,9 +406,8 @@ impl<'a> InodeStagePlanner<'a> {
 
     /// Aggregate inode is window-path eligible when it has exactly one
     /// measure dep, the outer aggregation is `sum`, and the inner
-    /// aggregation rolls up as a sum (i.e. inner ∈ {sum, count}). This
-    /// is the narrow subset where `sum(sum(x)) OVER (...)` is a faithful
-    /// rollup — sum is associative and count rolls up as sum.
+    /// aggregation's partials merge by `sum`. This is the narrow subset
+    /// where `sum(sum(x)) OVER (...)` is a faithful rollup.
     fn is_window_path_eligible(base_member: &Rc<MemberSymbol>) -> bool {
         let Ok(outer) = base_member.as_measure() else {
             return false;
@@ -432,14 +431,10 @@ impl<'a> InodeStagePlanner<'a> {
         if computes_over_cumulative(dep) {
             return false;
         }
-        match inner.kind() {
-            MeasureKind::Count(_) => true,
-            MeasureKind::Aggregated(a) => a.agg_type() == AggregationType::Sum,
-            MeasureKind::MultipliedCount(_)
-            | MeasureKind::AggregatedState(_)
-            | MeasureKind::Calculated(_)
-            | MeasureKind::Rank => false,
-        }
+        matches!(
+            inner.kind().partial_merge(),
+            Some(AggregateWrap::Function("sum"))
+        )
     }
 
     /// Default child-generation path: for each measure or
