@@ -334,6 +334,10 @@ links. A drill-in link targets a dashboard by its [slug](#dashboard-slug). See
   allowFullScreen
 />
 
+To give viewers a menu of links on the dashboard itself, add a
+[Navigation][ref-navigation] widget: its items open other dashboards, by slug,
+and web pages, and switch between the tabs of the dashboard's tabs containers.
+
 ## Cross-filtering
 
 Turn on [cross-filtering][ref-cross-filtering] to let viewers of the published
@@ -349,14 +353,15 @@ dimension in the data model.
 ## Dashboard slug
 
 A **slug** is a short, stable name for a dashboard, such as `orders-detail`,
-that [dimension links][ref-dimension-links] and
-[drill-throughs][ref-drill-through] use to open it. Slugs are unique in a
-deployment and are resolved in the current deployment, so the same data model
-works across environments.
+that [dimension links][ref-dimension-links],
+[drill-throughs][ref-drill-through] and [Navigation][ref-navigation] items use
+to open it. Slugs are unique in a deployment and are resolved in the current
+deployment, so the same data model works across environments.
 
 To set it, open the dashboard in the builder, open the dashboard's options, and
 fill in **Slug**. You can also pick the dashboard as a target in a chart's
-drill-through dialog, which offers a slug for a dashboard you can edit.
+drill-through dialog or a Navigation item's settings, which offer a slug for a
+dashboard you can edit.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-light.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
@@ -365,9 +370,11 @@ drill-through dialog, which offers a slug for a dashboard you can edit.
 
 You can set up the data model and the dashboard in either order. A link to a
 slug that no dashboard has yet opens a not-found page, until a dashboard in the
-deployment takes that slug. If you clear or change a slug that links or
-drill-throughs use, the dashboard's options warn you and list them. The slug
-doesn't change the dashboard's own link.
+deployment takes that slug. A Navigation item pointing at such a slug stays
+disabled and shows the slug instead of a title until then. If you clear or
+change a slug that links, drill-throughs or Navigation items use, the
+dashboard's options warn you and list them. The slug doesn't change the
+dashboard's own link.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-widgets]: /docs/explore-analyze/dashboards/widgets
@@ -405,3 +412,4 @@ doesn't change the dashboard's own link.
 [ref-freshness]: /docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
+[ref-navigation]: /docs/explore-analyze/dashboards/widgets/navigation

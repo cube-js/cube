@@ -1,22 +1,25 @@
 ---
 title: Controls
-description: The controls that let dashboard viewers filter the data, switch granularities and fields, pick presets and add their own controls, and how each control shows, clears and resets.
+description: The controls that let dashboard viewers filter the data, switch granularities and fields, pick presets, move between tabs and dashboards and add their own controls, and how each control shows, clears and resets.
 ---
 
-Controls are widgets that let dashboard viewers change what's shown without leaving the dashboard. The dashboard builder offers four control types:
+Controls are widgets that let dashboard viewers change what's shown, or move to another tab, dashboard or web page. The dashboard builder offers five control types:
 
 - [Filter](/docs/explore-analyze/dashboards/widgets/filters) — Narrow the data shown on the dashboard
 - [Time granularity switcher](/docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher) — Change the granularity of time-based dimensions
 - [Field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) — Swap which dimension or measure the charts are built on
 - [Parent](/docs/explore-analyze/dashboards/widgets/parent-controls) — Re-point several other controls at once from a single dropdown
+- [Navigation](/docs/explore-analyze/dashboards/widgets/navigation) — Move viewers between tabs, to other dashboards or to web pages
 
 In the [dashboard builder][ref-workbooks], add a control from the **Controls** menu in the toolbar.
 
-{/* TODO: screenshot — the dashboard builder toolbar with the Controls menu open on Filter, Time granularity, Field switcher, Parent and Dynamic controls */}
+{/* TODO: screenshot — the dashboard builder toolbar with the Controls menu open on Filter, Time granularity, Field switcher, Parent, Navigation and Dynamic controls */}
 
 A [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget goes one step further: instead of placing a control yourself, you let viewers add their own filters, time granularity switchers and field switchers on the published dashboard. Viewers can also save the values they pick as presets of [parent controls of their own](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls).
 
 The first three each target a member from your semantic model, and apply the viewer's choice to every [chart][ref-charts] on the dashboard built on that member's semantic view, or, for a control placed in a tab, to every such chart in that tab ([Controls in a tab](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab)). Filters and time granularity switchers change *how a member is queried* — which rows come back, which buckets they fall into. A field switcher goes further and changes *which member is queried at all*. A parent control works one level up: it targets no member of its own and drives *other controls* instead. A filter can also [fill a parameter](/docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters) instead of targeting a member; it then reaches charts through their SQL.
+
+A Navigation changes no value of its own: it moves viewers between tabs, to other dashboards or to web pages, and can apply control values as it does so.
 
 ## Filter
 
@@ -127,6 +130,12 @@ presets. See [Parent controls][ref-parent-controls].
 Viewers can keep the values they pick as presets of parent controls that only
 they see. See [Viewers' own parent controls][ref-viewer-parent-controls].
 
+## Navigation
+
+A Navigation moves viewers between the tabs of a tabs container, to another
+dashboard or to a web page, drawn as tabs, buttons, a list or a dropdown. See
+[Navigation][ref-navigation].
+
 ## Dynamic controls
 
 A Dynamic controls widget lets viewers add their own controls on the published
@@ -150,7 +159,7 @@ dashboard][ref-dynamic-controls-promoting].
 
 ## Visibility
 
-Each control has a **Visibility** setting that determines how it appears on the published dashboard. The setting applies to all four control types.
+Filters, time granularity switchers, field switchers and parent controls each have a **Visibility** setting that determines how the control appears on the published dashboard. A Navigation has none: viewers always see it.
 
 | Visibility | Behavior on the published dashboard |
 |---|---|
@@ -208,9 +217,10 @@ tabs][ref-filters-in-different-tabs].
 
 ## Interaction with charts
 
-A control applies to every chart built on the same semantic view as its member,
-and you can change that per chart. See [Controls and charts][ref-controls-and-charts]
-to choose which charts a control reaches and to fix a chart it doesn't.
+A filter, time granularity switcher or field switcher applies to every chart
+built on the same semantic view as its member, and you can change that per
+chart. See [Controls and charts][ref-controls-and-charts] to choose which charts
+a control reaches and to fix a chart it doesn't.
 
 ### Controls in a tab {#controls-in-a-tab}
 
@@ -261,6 +271,7 @@ names exactly one semantic view. See [Charts on advanced queries][ref-advanced-q
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
 [ref-field-switcher-choosing]: /docs/explore-analyze/dashboards/widgets/switchers#choosing-what-it-switches
 [ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
+[ref-navigation]: /docs/explore-analyze/dashboards/widgets/navigation
 [ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-dynamic-controls-setup]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#setting-up-dynamic-controls
