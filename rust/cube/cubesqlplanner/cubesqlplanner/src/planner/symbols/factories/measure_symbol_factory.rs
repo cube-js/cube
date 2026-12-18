@@ -8,10 +8,9 @@ use crate::planner::naming;
 use crate::planner::symbols::measure_kinds::MeasureKind;
 use crate::planner::symbols::measure_symbol::MeasureOrderBy;
 use crate::planner::symbols::{
-    CompiledMemberPath, DimensionRemapping, DimensionTimeShift, MeasureSymbol, MeasureTimeShifts,
-    MemberSymbol, RefSymbol, RollingWindow, SymbolPath,
+    parse_time_shift_interval, CompiledMemberPath, DimensionRemapping, DimensionTimeShift,
+    MeasureSymbol, MeasureTimeShifts, MemberSymbol, RefSymbol, RollingWindow, SymbolPath,
 };
-use crate::planner::SqlInterval;
 use crate::planner::{Compiler, CubeId, MemberId};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
@@ -173,17 +172,11 @@ impl SymbolFactory for MeasureSymbolFactory {
             let mut common_shift = None;
             let mut named_shift = None;
             for shift_ref in time_shift_references.iter() {
-                let interval = match &shift_ref.interval {
-                    Some(raw) => {
-                        let mut iv = raw.parse::<SqlInterval>()?;
-                        if shift_ref.shift_type.as_deref().unwrap_or("prior") == "next" {
-                            iv = -iv;
-                        }
-
-                        Some(iv)
-                    }
-                    None => None,
-                };
+                let interval = shift_ref
+                    .interval
+                    .as_deref()
+                    .map(|raw| parse_time_shift_interval(raw, shift_ref.shift_type.as_deref()))
+                    .transpose()?;
                 let name = shift_ref.name.clone();
                 if let Some(time_dimension) = &shift_ref.time_dimension {
                     let dimension = compiler
