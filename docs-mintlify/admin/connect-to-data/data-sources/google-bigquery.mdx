@@ -15,9 +15,10 @@ pre-aggregations from them.
   Data Viewer** and **BigQuery Job User** roles. Cube connects to BigQuery in
   [read-only mode](#read-only-mode) by default, so these roles are enough to
   build pre-aggregations stored in Cube Store. To build a pre-aggregation
-  stored in BigQuery, or any pre-aggregation with read-only mode off, give the
-  service account **BigQuery Data Editor** instead of **BigQuery Data
-  Viewer**.
+  stored in BigQuery, give the service account **BigQuery Data Editor**
+  instead of **BigQuery Data Viewer**. With read-only mode off, it needs
+  **BigQuery Data Editor** for every pre-aggregation that doesn't set
+  `read_only: true`.
 - A way for Cube to authenticate: a [JSON key][google-cloud-docs-keys] for the
   service account; on Cube Core, [Application Default
   Credentials][google-cloud-docs-adc]; or, on the Enterprise plan, [OIDC
@@ -241,7 +242,7 @@ pre-aggregation to a table in a BigQuery dataset first, unless the
 pre-aggregation sets [`read_only: true`][ref-read-only]. With [multiple
 data sources][ref-multiple-data-sources], set it for each BigQuery data source,
 such as `CUBEJS_DS_ANALYTICS_DB_BQ_READ_ONLY=false`. Pre-aggregation builds
-with [separate credentials][ref-pre-aggregations-credentials] read
+over a [dedicated connection][ref-pre-aggregations-credentials] read
 `CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` instead, or
 `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a named data source.
 The `readOnly` option that [`driver_factory`][ref-driver-factory] returns takes
@@ -303,8 +304,8 @@ connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
   data source reads `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` and
   `CUBEJS_DS_<NAME>_DB_POLL_TIMEOUT` instead of the variables in the table.
   Raising `CUBEJS_DB_QUERY_TIMEOUT` doesn't let its jobs run past the `10m`
-  default, so set those variables for each named data source. Pre-aggregation builds with
-  [separate credentials][ref-pre-aggregations-credentials] read
+  default, so set those variables for each named data source. Pre-aggregation builds
+  over a [dedicated connection][ref-pre-aggregations-credentials] read
   `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` and
   `CUBEJS_PRE_AGGREGATIONS_DB_POLL_TIMEOUT`, or
   `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_*` for a named data source.
