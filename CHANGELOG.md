@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.45](https://github.com/cube-js/cube/compare/v1.8.44...v1.8.45) (2026-12-18)
+
+### Bug Fixes
+
+- **server-core:** Allow views whose join path crosses a cube with hidden join keys ([#13386](https://github.com/cube-js/cube/issues/13386)) ([0271ea2](https://github.com/cube-js/cube/commit/0271ea2aac38ff419f4a7d68ddb2f6984723c437))
+- **tesseract:** Count each shared dimension remap along its own join path ([#14036](https://github.com/cube-js/cube/issues/14036)) ([b5698a6](https://github.com/cube-js/cube/commit/b5698a674acb009f6fe9d1622285edf810419e3a))
+- **tesseract:** Give each view include's time series a unique name ([#14044](https://github.com/cube-js/cube/issues/14044)) ([97b2830](https://github.com/cube-js/cube/commit/97b2830ece13e959bd040ad77fdbf08a3af1a0e1))
+
+### Features
+
+- **schema-compiler:** Allow default filters on shared view dimensions ([#14047](https://github.com/cube-js/cube/issues/14047)) ([4711140](https://github.com/cube-js/cube/commit/47111406788e503f6e0522d51e4522074761c533))
+
 ## [1.8.44](https://github.com/cube-js/cube/compare/v1.8.43...v1.8.44) (2026-12-16)
 
 ### Bug Fixes
