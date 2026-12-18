@@ -374,7 +374,8 @@ With an export bucket, the data source writes the pre-aggregation to files in a
 cloud storage bucket, and Cube Store loads them from there. The data doesn't
 pass through Cube, so this strategy suits large pre-aggregations. When a
 batched pre-aggregation has more than 100,000 rows and the data source supports
-an export bucket, Cube logs a warning that suggests one.
+an export bucket, Cube logs a warning that suggests one. It doesn't log this
+warning for a build in read-only mode.
 
 ```mermaid actions={false}
 flowchart TB

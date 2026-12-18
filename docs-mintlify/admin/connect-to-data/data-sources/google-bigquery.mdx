@@ -26,7 +26,8 @@ pre-aggregations from them.
   grant the roles above to your deployment's federated principal instead of a
   service account.
 - The [location][bq-docs-locations] of your datasets, if they aren't in the
-  `US` multi-region.
+  `US` multi-region and Cube creates a pre-aggregation dataset (see
+  [Dataset was not found in location US](#dataset-was-not-found-in-location-us)).
 
 ## Setup
 
@@ -48,8 +49,9 @@ methods share these fields:
 
 - **Project ID**: the ID of the project that runs your BigQuery jobs.
 - **Location** (optional): the location of your datasets, such as `EU` or
-  `europe-west1`. Set it when your data isn't in the `US` multi-region (see
-  [Troubleshooting](#troubleshooting)).
+  `europe-west1`. Set it when your data isn't in the `US` multi-region and
+  Cube creates a pre-aggregation dataset (see [Dataset was not found in
+  location US](#dataset-was-not-found-in-location-us)).
 
 If your network limits which addresses can reach your data, allow Cube's IP
 addresses. The wizard lists them on the **Set up a database connection** step,
@@ -122,7 +124,7 @@ variables** page.
 | [`CUBEJS_DB_BQ_PROJECT_ID`](/reference/configuration/environment-variables#cubejs_db_bq_project_id) | The ID of the project that runs your BigQuery jobs | A valid Google Cloud project ID | ✅ |
 | [`CUBEJS_DB_BQ_KEY_FILE`](/reference/configuration/environment-variables#cubejs_db_bq_key_file) | The path to the service account's JSON key file | A path to a JSON key file | ❌ |
 | [`CUBEJS_DB_BQ_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_bq_credentials) | The service account's JSON key, encoded in Base64. Takes precedence over `CUBEJS_DB_BQ_KEY_FILE` | A Base64-encoded JSON key | ❌ |
-| [`CUBEJS_DB_BQ_LOCATION`](/reference/configuration/environment-variables#cubejs_db_bq_location) | The location where Cube runs jobs and creates the pre-aggregation dataset. Set it when your data isn't in the `US` multi-region | A [BigQuery location][bq-docs-locations], such as `EU` or `europe-west1` | ❌ |
+| [`CUBEJS_DB_BQ_LOCATION`](/reference/configuration/environment-variables#cubejs_db_bq_location) | The location where Cube runs jobs and creates the pre-aggregation dataset. Set it when your data isn't in the `US` multi-region and Cube creates a pre-aggregation dataset (see [Dataset was not found in location US](#dataset-was-not-found-in-location-us)) | A [BigQuery location][bq-docs-locations], such as `EU` or `europe-west1` | ❌ |
 | [`CUBEJS_DB_BQ_READ_ONLY`](/reference/configuration/environment-variables#cubejs_db_bq_read_only) | Whether Cube builds pre-aggregations stored in Cube Store without creating datasets or tables in BigQuery. See [Read-only mode](#read-only-mode). Default: `true` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The Google Cloud Storage bucket to use as an [export bucket](#export-bucket) | A bucket name, with or without `gs://` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The cloud storage of the export bucket. Must be `gcp` | `gcp` | ❌ |
@@ -234,10 +236,10 @@ it in memory.
 A pre-aggregation with [`external: false`][ref-external], the default for
 `original_sql`, is stored in BigQuery, and Cube builds it there.
 
-To turn read-only mode off, set `CUBEJS_DB_BQ_READ_ONLY=false`. With [multiple
+`CUBEJS_DB_BQ_READ_ONLY=false` turns read-only mode off, and Cube then writes
+each pre-aggregation to a table in a BigQuery dataset first. With [multiple
 data sources][ref-multiple-data-sources], set it for each BigQuery data source,
-such as `CUBEJS_DS_ANALYTICS_DB_BQ_READ_ONLY=false`. Cube then writes each
-pre-aggregation to a table in a BigQuery dataset first. Pre-aggregation builds
+such as `CUBEJS_DS_ANALYTICS_DB_BQ_READ_ONLY=false`. Pre-aggregation builds
 with [separate credentials][ref-pre-aggregations-credentials] read
 `CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` instead, or
 `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a named data source.

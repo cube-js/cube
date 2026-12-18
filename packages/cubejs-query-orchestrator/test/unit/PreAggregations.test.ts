@@ -570,7 +570,7 @@ describe('PreAggregations', () => {
 
       public async downloadQueryResults(query: string) {
         this.downloadedQueries.push(query);
-        return { rows: [], types: [] };
+        return { rows: [] as unknown[], types: [] as TableStructure };
       }
     }
 
