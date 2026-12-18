@@ -89,11 +89,11 @@ Each value is an `is` filter, except a date shown at a granularity, which is a `
 
 Drill-through works on published dashboards in Cube and on [embedded dashboards][ref-embedding], with private and signed embedding alike. An embedded dashboard opens the embedded target, inside the embed. In a signed embed, the item always opens the target in the same tab, **Cmd**/**Ctrl**+click included. In the dashboard builder, the version history and a review's preview, a click on a chart does what it does on a chart with no drill-through.
 
-The item is shown disabled, with the reason under its label, when it can't open the target:
+When the menu offers the item but it can't open the target, the item is shown disabled, with the reason under its label:
 
 | Item | Reason | When |
 |---|---|---|
-| **Open in …** | Loading the target dashboard | The target's title is still loading. The open menu shows the title as soon as it arrives, unless the target can't take the drill-through. |
+| **Open in …** | Loading the target dashboard | The target's title is still loading. The open menu shows the title as soon as it arrives, or drops the item when the target [can't take the drill-through](#when-the-target-cant-take-the-drill-through). |
 | **Open in** and the title | Drill-through doesn't apply to empty values | A value of the clicked point is empty (null). |
 | **Open in dashboard** | You don't have access to the target dashboard | The viewer can't open the target. In a signed embed, also when signed embedding isn't allowed on the target. |
 | **Open in dashboard** | Couldn't load the target dashboard | Any other error. |
@@ -115,7 +115,7 @@ When the dashboard opens, each chart with a drill-through checks the target's pu
 
 {/* TODO: screenshot — a chart header with the drill-through icon in the warning color and its tooltip "Drill-through unavailable: the target dashboard has no filter for Status" */}
 
-The check covers every dimension of the chart, not only those of the point you click: when the target has no filter for one column of a table, no cell of the table offers **Open in**. When a viewer uses a [field switcher][ref-field-switcher] to show a dimension the target has no filter for, the chart stops offering **Open in** and its icon warns, until they switch back. The rest of the menu stays, so a click on a data point still opens it, with **Copy value** and the other items that apply. While the check is still running, the icon reads "Drill-through enabled". An [app][ref-apps] target isn't checked for filters, only for being published.
+The check covers every dimension of the chart, not only those of the point you click: when the target has no filter for one column of a table, no cell of the table offers **Open in**. When a viewer uses a [field switcher][ref-field-switcher] to show a dimension the target has no filter for, the chart stops offering **Open in** and its icon warns, until they switch back. The rest of the menu stays, so a click on a data point still opens it, with **Copy value** and the other items that apply. While the check is still running, the icon reads "Drill-through enabled". An [app][ref-apps] target isn't checked for filters, only for being published. It opens with the values as filter parameters, which Cube applies to every report the app reads, as it applies an [embedding page's filters][ref-app-host-filters]: a report that can't take one fails to load instead of showing unfiltered numbers.
 
 To make the drill-through work again, open the chart's drill-through dialog in the dashboard builder. On a target you can edit, it enables the missing filters; on one you can only view, or one that requires review, it names the owner to ask. A target that was never published also needs publishing, since the dialog's **Save** changes only its draft. You can also pick another dashboard, or remove the drill-through.
 
@@ -182,6 +182,7 @@ When you take over a slug another dashboard holds, the dialog says that the char
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
 [ref-certification]: /docs/organize-content/certification
 [ref-apps]: /docs/explore-analyze/apps
+[ref-app-host-filters]: /docs/explore-analyze/apps/components#filters-from-the-embedding-page
 [ref-downloads]: /docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf
 [ref-dashboard-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-alerts]: /docs/explore-analyze/alerts

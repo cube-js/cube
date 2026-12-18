@@ -10,8 +10,9 @@ reports. Use an app for a guided story, a slide deck or a data tool that a
 
 A workbook shows one dashboard, either a standard dashboard or an app, and you
 can convert between the two. An app has no widgets, so features that work on
-widgets, such as dashboard controls, cross-filtering, drill-through and alerts,
-don't apply to it. See [Limitations](#preview-limitations).
+widgets, such as dashboard controls, cross-filtering and alerts, don't apply to
+it, and a chart in an app can't start a drill-through, though an app can be a
+drill-through's target. See [Limitations](#preview-limitations).
 
 <iframe
   width="100%"
@@ -481,10 +482,12 @@ app runs in it. That isn't a setting you can change in Cube Cloud. Contact the
 
 ## Limitations {#preview-limitations}
 
-- Dashboard [controls][ref-controls], [cross-filtering][ref-cross-filtering]
-  and [drill-through][ref-drill-through] work on widgets, so they don't apply to
-  an app. Ask the agent to build filters into the app, or filter it from the
-  embedding page with [`cube:action:set-filter`][ref-action-set-filter].
+- Dashboard [controls][ref-controls] and [cross-filtering][ref-cross-filtering]
+  work on widgets, so they don't apply to an app, and a chart in an app can't
+  start a [drill-through][ref-drill-through]. Ask the agent to build filters
+  into the app, or filter it from the embedding page with
+  [`cube:action:set-filter`][ref-action-set-filter]. An app can be a
+  drill-through's target: the clicked values filter every report it reads.
 - **Alert when a metric changes** watches a chart widget on a published
   dashboard, so it can't watch a chart in an app.
 - A PDF holds up to 14,400 pixels of the app's height, about 18 slides of a
