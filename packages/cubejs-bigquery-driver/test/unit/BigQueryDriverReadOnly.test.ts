@@ -165,12 +165,19 @@ describe('BigQueryDriver.downloadQueryResults', () => {
   it('adds a hint when an in-memory result is too large', async () => {
     class TooLargeDriver extends BigQueryDriverOpen {
       protected override async waitForJobResult(): Promise<QueryRowsResponse> {
-        throw new Error('Response too large to return.');
+        const e = new Error('Response too large to return.');
+        // Reading the stack fixes its text, as a library that logs the error would.
+        expect(e.stack).toContain('Response too large to return.');
+        throw e;
       }
     }
 
-    await expect(new TooLargeDriver().downloadQueryResults(SQL, [0], { highWaterMark: 1000 }))
-      .rejects.toThrow(/Response too large to return\..*Configure an export bucket/);
+    const error: Error = await new TooLargeDriver().downloadQueryResults(SQL, [0], { highWaterMark: 1000 }).then(() => {
+      throw new Error('expected a rejection');
+    }, (e) => e);
+    expect(error.message).toMatch(/Response too large to return\..*Configure an export bucket/);
+    // The loader logs the stack, so the hint has to be there too.
+    expect(error.stack).toContain('Configure an export bucket');
   });
 
   it('loads the rows into memory when the target doesn\'t import streams', async () => {

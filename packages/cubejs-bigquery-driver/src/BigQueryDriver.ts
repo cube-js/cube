@@ -453,9 +453,15 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
       return e;
     }
 
-    e.message = `${e.message} Without an export bucket, Cube reads the pre-aggregation's result without a ` +
+    const original = e.message;
+    e.message = `${original} Without an export bucket, Cube reads the pre-aggregation's result without a ` +
       'destination table, which BigQuery caps at 10 GB compressed. Configure an export bucket for this data ' +
       'source to build it. See "Response too large to return" in the Google BigQuery data source docs.';
+    // If something read the stack already, it keeps the old message, and the loader logs the stack.
+    if (typeof e.stack === 'string' && e.stack.includes(original)) {
+      e.stack = e.stack.replace(original, () => e.message);
+    }
+
     return e;
   }
 
