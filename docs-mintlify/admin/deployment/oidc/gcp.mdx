@@ -228,8 +228,8 @@ account it impersonates. To skip the service account, use
     stored there. With read-only mode off, it also writes them for the
     others, except those that set
     [`read_only: true`](/reference/data-modeling/pre-aggregations#read_only).
-    In that case, `roles/bigquery.user` lets Cube create the pre-aggregations
-    dataset. If the dataset already exists, also grant
+    For pre-aggregations that Cube writes to BigQuery, `roles/bigquery.user`
+    lets Cube create the pre-aggregations dataset. If the dataset already exists, also grant
     `roles/bigquery.dataEditor` on it:
 
     ```bash

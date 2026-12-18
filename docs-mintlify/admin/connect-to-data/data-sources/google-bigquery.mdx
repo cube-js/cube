@@ -15,10 +15,8 @@ pre-aggregations from them.
   Data Viewer** and **BigQuery Job User** roles. Cube connects to BigQuery in
   [read-only mode](#read-only-mode) by default, so these roles are enough to
   build pre-aggregations stored in Cube Store. To build a pre-aggregation
-  stored in BigQuery, give the service account **BigQuery Data Editor**
-  instead of **BigQuery Data Viewer**. With read-only mode off, it needs
-  **BigQuery Data Editor** for every pre-aggregation that doesn't set
-  `read_only: true`.
+  stored in BigQuery, or with read-only mode off, give the service account
+  **BigQuery Data Editor** instead of **BigQuery Data Viewer**.
 - A way for Cube to authenticate: a [JSON key][google-cloud-docs-keys] for the
   service account; on Cube Core, [Application Default
   Credentials][google-cloud-docs-adc]; or, on the Enterprise plan, [OIDC
@@ -286,12 +284,11 @@ Cube connects to BigQuery over HTTPS, so SSL needs no configuration.
 ### Dataset was not found in location US
 
 Without a location, Cube creates the pre-aggregation dataset in the `US`
-multi-region. It creates the dataset for a pre-aggregation stored in BigQuery.
-With [read-only mode](#read-only-mode) off, it also creates it for the others,
-except those that set `read_only: true`.
-Building one from data in another location then fails with `Dataset was not
-found in location US`. Set **Location** in the
-connection form, or `CUBEJS_DB_BQ_LOCATION`, to the location of your datasets.
+multi-region. It creates this dataset only for pre-aggregations it writes to
+BigQuery (see [Read-only mode](#read-only-mode)). Building one of them from data
+in another location then fails with `Dataset was not found in location US`.
+Set **Location** in the connection form, or `CUBEJS_DB_BQ_LOCATION`, to the
+location of your datasets.
 
 ## Limitations
 
