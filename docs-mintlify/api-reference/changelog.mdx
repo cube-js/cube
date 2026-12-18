@@ -9,6 +9,26 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-18" description="v0.38.0" tags={["Added","Changed","Fixed"]}>
+  ### Added
+
+  - `trash` on [`DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}`](/api-reference/folders/delete-a-folder): when `true`, the folder moves to the Trash with everything inside it: subfolders, workbooks with their dashboards, and explorations. They leave every list until the folder is restored, which brings back its place, contents and sharing. Items inside that were already in the Trash stay there. Embedded sessions ignore `trash` and delete the folder.
+  - `trashedAt`, `trashedById` and `trashedWithFolderId` on `Folder`: when and by whom a folder was moved to the Trash, or `null` while it's active, and, for a subfolder that went to the Trash with the folder above it, that folder's id. [`GET …/folders/{folderId}/ancestors`](/api-reference/folders/list-folder-ancestors) returns a trashed folder with `trashedAt` set.
+  - `trashedWithFolderId` on `Workbook` and `Report`: the folder a workbook or an exploration went to the Trash with, or `null` when it went on its own or is active. Restoring that folder brings it back.
+  - `trashFolders` on [`POST /api/v1/deployments/{deploymentId}/workspace/bulk-delete`](/api-reference/workspace/delete-workspace-items-in-bulk): with `trash: true`, it moves folders to the Trash too, each with everything inside it, and an item inside a folder of the same request goes with that folder and shares its outcome. Without it, a folder is deleted as before.
+  - `isTeamSpace` and `description` on `Folder`: whether the folder is a team space, and its description, or `null` when it has none. Both are read-only. `isTeamSpace` on `WorkspaceFolderPathEntry` marks a team space in a folder path.
+
+  ### Changed
+
+  - [`DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}`](/api-reference/folders/delete-a-folder) without `trash` on a folder in the Trash deletes it permanently with everything inside it, items inside that went to the Trash on their own included. An active folder is deleted as before; one whose subfolder is in the Trash answers `400`.
+  - [`GET /api/v1/deployments/{deploymentId}/folders`](/api-reference/folders/list-folders) leaves out folders in the Trash, and the workspace listings leave out everything inside them.
+  - [`POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge`](/api-reference/change-request-merging/approve-and-merge-a-change-request) answers `400` with `code: "change_request_pull_request_required"` when the deployment's repository accepts changes only through a pull request.
+
+  ### Fixed
+
+  - [`POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/ai-widget-thread`](/api-reference/workbooks/update-published-dashboard-ai-widget-thread) answers `400` and publishes nothing when `widgetId` names a widget whose type isn't `AI` (an Analysis widget), or when `threadId` isn't a UUID. Before, it wrote the thread into any widget with that id and accepted any string.
+</Update>
+
 <Update label="2026-12-17" description="v0.37.0" tags={["Added","Changed","Fixed"]}>
   ### Added
 

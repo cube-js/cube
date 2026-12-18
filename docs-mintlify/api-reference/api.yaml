@@ -3178,9 +3178,9 @@ paths:
 
 
           Pass `trash=true` to move the folder to the Trash instead, with everything inside it:
-          sub-folders, workbooks with their dashboards, and explorations. They disappear from the
-          workspace listings until the folder is restored from the Trash, which brings back its
-          place, contents and sharing. Items inside that were already in the Trash stay there. Embedded sessions
+          sub-folders, workbooks with their dashboards, and explorations. They disappear from every
+          list until the folder is restored from the Trash, which brings back its place, contents
+          and sharing. Items inside that were already in the Trash stay there. Embedded sessions
           ignore `trash` and always delete.
 
 
@@ -3188,7 +3188,7 @@ paths:
           everything inside it, including items inside that went to the Trash on their own.
 
 
-          Without `trash`, a folder outside the Trash must be empty of sub-folders: if it still has child
+          Without `trash`, an active folder must be empty of sub-folders: if it still has child
           folders, including ones in the Trash, the request is rejected with `400` — delete or move
           the sub-folders first. Content directly inside the folder (workbooks, dashboards, reports)
           is **not** deleted. It is detached, unpinned and returned to the workspace root.
@@ -6807,10 +6807,10 @@ paths:
 
           An empty `failed` array means the whole batch applied. Items are deleted one at a time in
           the order given, each in its own transaction, so **deletions are not rolled back** when a
-          later item fails — the response is the record of what was applied. Without `trashFolders`,
-          deleting a folder outside the Trash does not delete the workbooks, dashboards, and reports
-          directly inside it: they are detached and returned to the workspace root. A folder
-          already in the Trash is deleted permanently with everything inside it. Both match `DELETE
+          later item fails — the response is the record of what was applied. Unless it moves to the
+          Trash, deleting an active folder does not delete the workbooks, dashboards, and reports
+          directly inside it: they are detached and returned to the workspace root, and a folder
+          already in the Trash is deleted permanently with everything inside, matching `DELETE
           /folders/:folderId`.
 
 
@@ -9513,10 +9513,11 @@ paths:
           not open or has no branch left; when its branch moved past `headHash` (`code:
           "change_request_moved"`); when the merge conflicts (`"change_request_conflicting"`); or
           when the deploy branch moved after the merge was checked (`"merge_target_moved"`: review
-          again, then merge). `400` when the deployment turns merging off or its repository accepts
-          changes only through a pull request. `500` when Cube couldn't check how it merges: try
-          again. Only requests of automations the caller owns, or every one for admins and roles
-          granting `AutomationsManage` on the deployment; others get `404`.
+          again, then merge). `400` when the deployment turns merging off, or when its repository
+          accepts changes only through a pull request (`"change_request_pull_request_required"`).
+          `500` when Cube couldn't check how it merges: try again. Only requests of automations the
+          caller owns, or every one for admins and roles granting `AutomationsManage` on the
+          deployment; others get `404`.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/conflicts:
     get:
       operationId: getConflicts
@@ -17788,12 +17789,18 @@ components:
           type: integer
         deploymentId:
           type: integer
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
         folderPath:
           items:
             $ref: '#/components/schemas/WorkspaceFolderPathEntry'
           type: array
         id:
           type: integer
+        isTeamSpace:
+          type: boolean
         name:
           type: string
         parentId:
@@ -17839,6 +17846,7 @@ components:
       required:
         - name
         - position
+        - isTeamSpace
         - id
         - deploymentId
         - createdAt
@@ -22659,6 +22667,7 @@ components:
             - type: string
             - type: 'null'
         threadId:
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
           type: string
         widgetId:
           type: string
@@ -23953,6 +23962,10 @@ components:
             - type: 'null'
         id:
           type: integer
+        isTeamSpace:
+          oneOf:
+            - type: boolean
+            - type: 'null'
         name:
           type: string
       required:

@@ -1889,10 +1889,6 @@
       "destination": "/reference/core-data-apis/dax-api/ntlm"
     },
     {
-      "source": "/api-reference/workbooks/update-published-dashboard-ai-widget-thread",
-      "destination": "/api-reference/workbooks/update-workbook-dashboard"
-    },
-    {
       "source": "/api-reference/env-variables/get-env-variables",
       "destination": "/api-reference/env-variables/list-environment-variables-including-the-database-connection-settings"
     },
