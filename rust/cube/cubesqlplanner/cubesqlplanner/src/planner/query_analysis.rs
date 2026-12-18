@@ -7,7 +7,7 @@ use crate::planner::dimension_remap::{self, partition_by_dimension_remap};
 use crate::planner::filter::{FilterGroupOperator, FilterItem};
 use crate::planner::multi_fact_join_groups::{MeasuresJoinHints, MultiFactJoinGroups};
 use crate::planner::symbols::transforms;
-use crate::planner::{JoinTree, QueryNodeContext};
+use crate::planner::JoinTree;
 use cubenativeutils::CubeError;
 use itertools::Itertools;
 use std::cell::OnceCell;
@@ -68,9 +68,7 @@ impl QueryAnalysis {
             _ => (request, vec![]),
         };
         let specializer = transforms::Specializer::for_query(
-            request.dimensions_filters().clone(),
-            request.all_filter_items(),
-            QueryNodeContext::from_node(&request, &request),
+            transforms::SpecializerInputs::from_node(&request, &request),
             request.allow_multi_stage(),
         );
         let query = request.map_symbols(&|symbol| specializer.specialize(symbol))?;

@@ -39,6 +39,14 @@ pub fn get_filtered_values(symbol: &Rc<MemberSymbol>, filter: &Option<Filter>) -
     vec![]
 }
 
+/// What `Specializer` reads of the query node it specializes against.
+pub struct SpecializerInputs {
+    pub case_filters: Vec<FilterItem>,
+    /// A FILTER_PARAMS binding may name any filtered member, not only a dimension.
+    pub activity_filters: Vec<FilterItem>,
+    pub node_context: QueryNodeContext,
+}
+
 /// Specializes symbols against the query node that computes them: prunes
 /// `case` branches the node's filters rule out, picks the branch of a
 /// QUERY_CONTEXT case and marks which `FILTER_PARAMS` bindings they reach.
@@ -59,41 +67,25 @@ enum Reach {
 }
 
 impl Specializer {
-    pub fn for_query(
-        case_filters: Vec<FilterItem>,
-        filters: Vec<FilterItem>,
-        node_context: QueryNodeContext,
-        plans_multi_stage: bool,
-    ) -> Self {
-        Self::new(
+    pub fn for_query(inputs: SpecializerInputs, plans_multi_stage: bool) -> Self {
+        Self::new(inputs, Reach::ComputedHere { plans_multi_stage })
+    }
+
+    pub fn for_stage_member(inputs: SpecializerInputs) -> Self {
+        Self::new(inputs, Reach::OwnNode)
+    }
+
+    fn new(inputs: SpecializerInputs, reach: Reach) -> Self {
+        let SpecializerInputs {
             case_filters,
-            filters,
+            activity_filters,
             node_context,
-            Reach::ComputedHere { plans_multi_stage },
-        )
-    }
-
-    pub fn for_stage_member(
-        case_filters: Vec<FilterItem>,
-        filters: Vec<FilterItem>,
-        node_context: QueryNodeContext,
-    ) -> Self {
-        Self::new(case_filters, filters, node_context, Reach::OwnNode)
-    }
-
-    // A FILTER_PARAMS binding may name any filtered member, not only a
-    // dimension, so its activity is matched against the whole set.
-    fn new(
-        case_filters: Vec<FilterItem>,
-        filters: Vec<FilterItem>,
-        node_context: QueryNodeContext,
-        reach: Reach,
-    ) -> Self {
+        } = inputs;
         Self {
             case_filters,
             activity_filters: FilterItem::Group(Rc::new(FilterGroup {
                 operator: FilterGroupOperator::And,
-                items: filters,
+                items: activity_filters,
             })),
             reach,
             node_context,

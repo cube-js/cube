@@ -1,8 +1,20 @@
 use crate::planner::filter::{FilterGroupOperator, FilterItem};
+use crate::planner::symbols::transforms::SpecializerInputs;
 use crate::planner::{
     MemberSymbol, QueryNodeContext, QueryNodeFilter, QueryNodeTimeDimension, QueryProperties,
 };
 use std::rc::Rc;
+
+impl SpecializerInputs {
+    /// The inputs of the node planned at `state` within `query`.
+    pub fn from_node(state: &QueryProperties, query: &QueryProperties) -> Self {
+        Self {
+            case_filters: state.dimensions_filters().clone(),
+            activity_filters: state.all_filter_items(),
+            node_context: QueryNodeContext::from_node(state, query),
+        }
+    }
+}
 
 impl QueryNodeContext {
     /// The context of the node planned at `state`: its grain and filters, with the measures
