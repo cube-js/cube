@@ -156,7 +156,13 @@
                     ]
                   },
                   "docs/explore-analyze/dashboards/cross-filtering",
-                  "docs/explore-analyze/dashboards/drill-through",
+                  {
+                    "group": "Drill-through",
+                    "root": "docs/explore-analyze/dashboards/drill-through",
+                    "pages": [
+                      "docs/explore-analyze/dashboards/drill-through/troubleshooting"
+                    ]
+                  },
                   "docs/explore-analyze/dashboards/presentation-mode",
                   "docs/explore-analyze/dashboards/downloads",
                   "docs/explore-analyze/dashboards/styling",
