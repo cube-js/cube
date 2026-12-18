@@ -11,13 +11,17 @@ thread, not the threads. So do the whole of this file in one `Task` subagent,
 launched after you have your findings and before you post any of them. Give it:
 
 - the repo and PR number, and your login — `claude` in CI
-- each finding you have, as `path:line` plus a sentence of the concern (the root
-  cause, enough that a duplicate is recognisable) — including findings you have
-  decided not to post inline, so that a thread still carrying one is not
-  resolved as stale
+- each finding you have, as its reviewer, criterion and severity, `path:line`
+  and a sentence of the concern (the root cause, enough that a duplicate is
+  recognisable) — including findings you have decided not to post inline, so
+  that a thread still carrying one is not resolved as stale. For a `[docs]`
+  finding add the text it objects to and the rewrite it suggests: the revisit
+  rule below tests both
 - this file's rules, and a request for exactly three things back: how many of
   your own threads the listing returned (0 when it came back empty), the thread
-  ids it resolved, and per finding POST or SKIP with the thread id behind a SKIP
+  ids it resolved, and per finding POST, SKIP or REVISIT. Behind a SKIP, the
+  thread id. Behind a REVISIT, and behind a POST that corrects an earlier
+  suggestion, the thread id and one line on what that thread asked for
 
 A round that posts nothing inline still launches it — whether you found nothing
 or judged none of it worth an inline comment. Stale-thread resolution is about
@@ -30,9 +34,10 @@ The tracking comment is a top-level comment, not a thread: it never appears in
 the list below, and reading it tells you nothing about whether a thread is still
 live. The code at the site and the thread's own replies do.
 
-Four aliases are available; raw `gh api graphql` is not permitted:
+Five aliases are available; raw `gh api graphql` is not permitted:
 
   gh list-review-threads <owner> <repo> <pr> [thread-cursor]
+  gh list-resolved-review-threads <owner> <repo> <pr> [thread-cursor]
   gh show-review-thread <thread-id> [comment-cursor]
   gh reply-to-thread <thread-id> <body>
   gh resolve-thread <thread-id>
@@ -108,6 +113,58 @@ Report the skip so the review can note it in its top-level summary (e.g.
 "Re-affirmed N prior threads still apply"). Do not post a "still applies" reply
 on the thread — the unresolved state already says that, and a reply per round
 buries the concern under its own echoes.
+
+**Findings that revisit an earlier round:**
+
+The reviewers don't read earlier rounds, so one can object to wording an
+earlier round suggested, or ask for the reverse of what it asked for. The author
+applies it, the next round objects again, and the PR never converges. Those
+threads are resolved by now, so the listing above doesn't show them. Page
+
+  gh list-resolved-review-threads cube-js cube <pr-number> [endCursor]
+
+to the end the same way. It returns each resolved thread's `id`, `path`,
+`originalLine`, the `author` and `body` of its opening comment, the number of
+`replies` and the `lastReply`. Use only the threads whose `author` is you and
+that you recognise as output of an earlier review round — you may be running
+under a human's login — together with your open threads from the first listing.
+
+A thread counts only when its request was applied. Leave out one whose
+`lastReply` withdraws the finding or declines it, and for the rest check the
+page: the wording the thread suggested is there, or what it asked to remove is
+gone. A request nobody applied can't be revisited.
+
+Test for a duplicate first. Only a finding that would otherwise be POST can
+become a REVISIT, so each finding gets one verdict and the same one every
+round.
+
+Mark such a finding REVISIT when it is a `[docs]` finding under `clarity`,
+`prose`, `consistency` or `conventions`, below **high**, and for some earlier
+thread of yours either holds:
+  - the text the finding mainly objects to is wording that thread suggested:
+    the sentence it wants changed appears in the thread's rewrite. A thread
+    often carries rewrites for a second page, so match on the page the wording
+    landed on, not on the thread's `path`
+  - the finding asks for the reverse of what the thread asked for: to restore
+    what it had removed, move back what it had moved, shorten what it had
+    expanded, or spell out what it had turned into a link
+
+A finding that asks to add something new next to suggested wording — a sample,
+a missing step — objects to nothing the thread wrote and is not a REVISIT. When
+several threads match, report the latest.
+
+The criterion label does not decide alone. A finding that says the text
+disagrees with the code, and cites the code that shows it, is an `accuracy`
+finding whatever its label, and is judged as one below.
+
+A REVISIT finding is not posted inline. It goes in the tracking comment, where
+a human decides whether another change is worth a round.
+
+Every other finding is judged as before. An `accuracy`, `missing-docs`,
+`wiring` or `surfaces` finding, a **high** one, and any `[general]` or
+`[security]` finding stay POST even when they correct wording an earlier round
+suggested: wrong is wrong whoever wrote it. Report the thread with such a POST,
+so the comment can say it corrects an earlier suggestion.
 
 Resolving a thread and skipping a finding as its duplicate say opposite things
 about whether the concern is live, so no thread may end up in both lists. When
