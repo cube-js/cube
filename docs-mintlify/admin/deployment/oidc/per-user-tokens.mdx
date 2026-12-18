@@ -31,9 +31,10 @@ Cube.
 ## Set up your data source
 
 Your data source needs a user for each `sub` your config issues, with that
-person's own access. Where users build a pre-aggregation that Cube writes to
-the data source, they also need the right to create tables in the
-pre-aggregations dataset or schema (see [Work without a user](#work-without-a-user)).
+person's own access. Where users build a pre-aggregation (see
+[Work without a user](#work-without-a-user)) that Cube writes to the data
+source, they also need the right to create tables in the pre-aggregations
+dataset or schema.
 Cube writes a pre-aggregation there when it's stored in the data source
 ([`external: false`](/reference/data-modeling/pre-aggregations#external)). On
 BigQuery it can write others too: see [BigQuery](#bigquery).

@@ -128,8 +128,8 @@ variables** page.
 | [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The Google Cloud Storage bucket to use as an [export bucket](#export-bucket) | A bucket name, with or without `gs://` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The cloud storage of the export bucket. Must be `gcp` | `gcp` | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for a query to a data source, including a pre-aggregation build, before it stops waiting. Default: `10m` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
-| `CUBEJS_DB_POLL_TIMEOUT` | How long Cube waits for a BigQuery job to finish before it cancels the job. Set it lower than `CUBEJS_DB_QUERY_TIMEOUT` to cancel jobs sooner. A higher value doesn't let queries run longer. Default: the value of `CUBEJS_DB_QUERY_TIMEOUT` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
-| `CUBEJS_DB_POLL_MAX_INTERVAL` | The longest pause between two checks of a running job's status. Default: `5s` | A number of seconds, or a duration such as `1s` or `5s` | ❌ |
+| [`CUBEJS_DB_POLL_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_poll_timeout) | How long Cube waits for a BigQuery job to finish before it cancels the job. Set it lower than `CUBEJS_DB_QUERY_TIMEOUT` to cancel jobs sooner. A higher value doesn't let queries run longer. Default: the value of `CUBEJS_DB_QUERY_TIMEOUT` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
+| [`CUBEJS_DB_POLL_MAX_INTERVAL`](/reference/configuration/environment-variables#cubejs_db_poll_max_interval) | The longest pause between two checks of a running job's status. Default: `5s` | A number of seconds, or a duration such as `1s` or `5s` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10` | A valid number | ❌ |
 
 ## Set up OIDC workload identity federation

@@ -948,7 +948,7 @@ export class PreAggregationLoader {
 
       return queryOptions;
     } else {
-      const [sql, params] = this.preAggregationSql();
+      const [sql, params] = this.preAggregation.sql;
       const queryOptions = this.queryOptions(invalidationKeys, sql, params, targetTableName, newVersionEntry);
       this.logExecutingSql(queryOptions);
       return queryOptions;
