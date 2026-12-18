@@ -239,12 +239,7 @@ impl SymbolFactory for DimensionSymbolFactory {
             }
         };
 
-        let owned_by_cube = if is_multi_stage || kind.is_switch() {
-            false
-        } else {
-            kind.is_owned_by_cube()
-        };
-        let is_reference = !owned_by_cube
+        let is_reference = !DimensionSymbol::is_owned_by_cube(&kind, is_multi_stage)
             && !is_sub_query
             && is_sql_direct_ref
             && !kind.is_case()
