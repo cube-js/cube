@@ -349,9 +349,9 @@ bulk][ref-api-bulk-move]. [Delete workspace items in
 bulk][ref-api-bulk-delete] deletes folders, workbooks, and explorations
 permanently. Pass `"trash": true` to move workbooks and explorations to the
 Trash, and add `"trashFolders": true` to move folders there too, each with
-everything inside it. Without `trashFolders`, folders are deleted permanently,
-even with `"trash": true`, as [Deleting folders](#deleting-folders) describes
-for the Platform API without `trash`.
+everything inside it. Folders deleted without `trashFolders` are deleted as
+[Deleting folders](#deleting-folders) describes for the Platform API without
+`trash`.
 
 ## Moving content into folders
 
@@ -514,16 +514,16 @@ folder, then move or delete what you don't need.
 
 You can also delete a folder through [Analytics
 Chat](/docs/explore-analyze/analytics-chat), the Excel or Google Sheets chat
-pane, or an MCP client. These move it to the Trash too, with everything inside
-it, so you can restore it.
+pane, or an MCP client. These move it to the Trash too.
 
 The Cube CLI and the Platform API delete a folder permanently unless you pass
 `trash=true`, which moves it to the Trash as above. Without `trash`, a folder
 that isn't in the Trash is deleted on its own, and its workbooks, dashboards,
 and explorations move to the workspace root. There, they lose the access that
-came from this folder and the folders above it. A folder with subfolders,
-including subfolders in the Trash, can't be deleted this way. A folder that's
-already in the Trash is deleted permanently with everything inside it. The role
+came from this folder and the folders above it. A folder that isn't in the
+Trash can't be deleted this way while it holds subfolders, including subfolders
+in the Trash: move or delete them first. A folder that's already in the Trash
+is deleted permanently with everything inside it, subfolders included. The role
 rule above applies with or without `trash`: when it blocks the delete, the
 request fails and names the workbooks in the way.
 
