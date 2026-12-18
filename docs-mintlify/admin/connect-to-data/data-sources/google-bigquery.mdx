@@ -14,9 +14,10 @@ pre-aggregations from them.
 - A [service account][google-cloud-docs-service-accounts] with the **BigQuery
   Data Viewer** and **BigQuery Job User** roles. Cube connects to BigQuery in
   [read-only mode](#read-only-mode) by default, so these roles are enough to
-  build pre-aggregations stored in Cube Store. A pre-aggregation stored in
-  BigQuery, or read-only mode turned off, needs **BigQuery Data Editor**
-  instead of **BigQuery Data Viewer**.
+  build pre-aggregations stored in Cube Store. To build a pre-aggregation
+  stored in BigQuery, or any pre-aggregation with read-only mode off, give the
+  service account **BigQuery Data Editor** instead of **BigQuery Data
+  Viewer**.
 - A way for Cube to authenticate: a [JSON key][google-cloud-docs-keys] for the
   service account; on Cube Core, [Application Default
   Credentials][google-cloud-docs-adc]; or, on the Enterprise plan, [OIDC
@@ -225,23 +226,23 @@ strategies][ref-caching-using-preaggs-build-strats].
 ### Read-only mode
 
 Cube connects to BigQuery in read-only mode by default. For pre-aggregations
-stored in Cube Store, it creates no dataset or tables in BigQuery, so the
-service account needs only **BigQuery Data Viewer** and **BigQuery Job User**.
-Cube builds them with the export bucket if you configure one, and with
+stored in Cube Store, it creates no dataset or tables in BigQuery. Cube builds
+them with the export bucket if you configure one, and with
 batching otherwise: it streams the query result to Cube Store without holding
 it in memory.
 
-A pre-aggregation with [`external: false`][ref-external], which is the default
-for `original_sql`, is stored in BigQuery, so building it still needs
-**BigQuery Data Editor**.
+A pre-aggregation with [`external: false`][ref-external], the default for
+`original_sql`, is stored in BigQuery, and Cube builds it there.
 
 To turn read-only mode off, set `CUBEJS_DB_BQ_READ_ONLY=false`. With [multiple
 data sources][ref-multiple-data-sources], set it for each BigQuery data source,
 such as `CUBEJS_DS_ANALYTICS_DB_BQ_READ_ONLY=false`. Cube then writes each
-pre-aggregation to a table in a BigQuery dataset first, so the service account
-needs **BigQuery Data Editor**. The `readOnly` option that
-[`driver_factory`][ref-driver-factory] returns takes precedence over the
-variable.
+pre-aggregation to a table in a BigQuery dataset first. Pre-aggregation builds
+with [separate credentials][ref-pre-aggregations-credentials] read
+`CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` instead, or
+`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a named data source.
+The `readOnly` option that [`driver_factory`][ref-driver-factory] returns takes
+precedence over these variables.
 
 ### Batching
 

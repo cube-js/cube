@@ -328,9 +328,8 @@ one, otherwise batching when the data source supports it, otherwise simple.
 The page of each [data source][ref-config-db] lists the strategies it supports,
 its default, and which ones work with a read-only database user. Some data
 sources first write the pre-aggregation to a temporary table in the data
-source, so their user needs permission to create tables. Amazon Redshift and
-Google BigQuery do this by default, and Presto and Trino do it with an export
-bucket.
+source, so their user needs permission to create tables. Amazon Redshift does
+this by default, and Presto and Trino do it with an export bucket.
 
 ### Simple
 
