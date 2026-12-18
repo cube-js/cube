@@ -62,3 +62,19 @@ pub fn member_alias_name(cube_name: &str, name: &str, suffix: &Option<String>) -
 
     format!("{}__{}{}", alias_name(cube_name), member_alias, suffix)
 }
+
+/// A member's `(alias, canonical alias)`. The canonical alias ignores the query's
+/// override: it names the member's column in a pre-aggregation table.
+pub fn member_aliases(
+    name: &str,
+    alias_override: Option<String>,
+    alias_cube: Option<&str>,
+    canonical_cube: &str,
+) -> (String, String) {
+    let alias = alias_override.unwrap_or_else(|| match alias_cube {
+        Some(cube) => member_alias_name(cube, name, &None),
+        None => alias_name(name),
+    });
+    let canonical_alias = member_alias_name(canonical_cube, name, &None);
+    (alias, canonical_alias)
+}
