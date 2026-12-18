@@ -50,13 +50,13 @@ flowchart LR
 
 ## Prerequisites
 
-- A deployment of the Dedicated or Multi-cluster [type][ref-deployment-types].
-  Monitoring integrations aren't available on Shared deployments; to use them,
+- A deployment of the Cluster or Multi-cluster [type][ref-deployment-types].
+  Monitoring integrations aren't available on Single-instance deployments; to use them,
   [switch the deployment][ref-switch-deployment-type] to another type.
 - On some accounts, monitoring integrations work only on deployments that run on
   [single-tenant infrastructure][ref-infrastructure]. On other deployments, the
   **Monitoring integrations** page shows _This feature is available only for
-  deployments with dedicated infrastructure_; see
+  deployments with single-tenant infrastructure_; see
   [Troubleshooting](#dedicated-infrastructure-only).
 
 ## Guides
@@ -725,7 +725,7 @@ Cube checks `vector.toml` during each build and fails the build when the file:
 
 The build log names the problem. Fix the file and commit it again.
 
-### `This feature is available only for deployments with dedicated infrastructure` {#dedicated-infrastructure-only}
+### `This feature is available only for deployments with single-tenant infrastructure` {#dedicated-infrastructure-only}
 
 The **Monitoring integrations** page shows this message when your account can use
 monitoring integrations only on [single-tenant infrastructure][ref-infrastructure].

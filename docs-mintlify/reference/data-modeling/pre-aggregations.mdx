@@ -1247,8 +1247,8 @@ pre-aggregation. Defaults to `true` for `rollup` and `original_sql`. A
 On each run, the refresh worker checks the [`refresh_key`][self-refreshkey] of
 each partition, newest first, and rebuilds the partitions whose key changed.
 For a partitioned pre-aggregation, it covers the [build range][self-buildrange].
-Dedicated and Multi-cluster deployments in Cube run a refresh worker. A
-Shared deployment has none, so it builds a pre-aggregation only when a query
+Cluster and Multi-cluster deployments in Cube run a refresh worker. A
+Single-instance deployment has none, so it builds a pre-aggregation only when a query
 needs it (see [deployment types][ref-deployment-types]). In Cube Core
 production, run a refresh worker with
 [`CUBEJS_REFRESH_WORKER`](/reference/configuration/environment-variables#cubejs_refresh_worker)

@@ -40,7 +40,7 @@ field and click **Apply** to save it.
 - **Name**: rename the deployment. The same rules apply as when you [create
   it](/admin/deployment#creating-a-new-deployment).
 - **Deployment ID**: copy it to pass to the CLI or the API.
-- **Type**: Shared, Dedicated or Multi-cluster; see [deployment
+- **Type**: Single-instance, Cluster or Multi-cluster; see [deployment
   types][ref-deployment-types]. Changing it may cause downtime; see [switch a
   deployment's type][ref-switch-type].
 - **Update channel**, **Version** and **Auto-upgrade**: see [Cube
@@ -90,7 +90,7 @@ resources. Go to **Settings → Configuration**, change them in the
 on the deployment type and your plan, and for some flags on your account and
 region.
 
-{/* TODO: screenshot — Settings → Configuration, Configuration flags section of a Dedicated deployment */}
+{/* TODO: screenshot — Settings → Configuration, Configuration flags section of a Cluster deployment */}
 
 On every deployment type:
 
@@ -99,7 +99,7 @@ On every deployment type:
 - **Enable SQL API** (`enableCubeSql`): on by default. Turn it off to stop serving the [SQL
   API][ref-sql-api], which the DAX API and MDX API also need.
 - **Enable DAX API and MDX API** (`enableXmlaApi`): serve the [DAX API][ref-dax-api] and the [MDX
-  API][ref-mdx-api]. Needs the Performance M deployment tier.
+  API][ref-mdx-api]. Needs the Large deployment size.
 - **Token-based authentication in DAX API and MDX API**
   (`xmlaApiAuthTokenPolicy`): shown while the DAX
   API and MDX API are on. See [authentication][ref-dax-auth].
@@ -112,10 +112,10 @@ On every deployment type:
   [Snowflake semantic views][ref-snowflake-semantic-views] push.
 - **Enable Cloud Auth Integration** (`enableCloudAuth`): pass the Cube user's identity to the
   [security context][ref-cloud-auth].
-- **Deployment Tier** (`deploymentTier`): **Standard** or **Performance M**. See [deployment
-  tiers][ref-pricing-tiers].
+- **Deployment Size** (`deploymentTier`): **Standard** or **Large**. See [deployment
+  sizes][ref-pricing-tiers].
 
-On Dedicated deployments:
+On Cluster deployments:
 
 - **Warm-up pre-aggregations before deploying API** (`warmupMode`) and
   **Warm-up data model before deploying API** (`eagerModelCompilation`): see [warm-up][ref-warmup-page].
@@ -124,9 +124,9 @@ On Dedicated deployments:
 - **Enable auto-suspension (not recommended)** (`autoSuspend`) and
   **Auto-suspension threshold** (`autoSuspendTimeoutInMinutes`): see [auto-suspension][ref-auto-sus-config].
 - **Query History Tier** (`apmTier`): see [Query History tiers][ref-pricing-query-history].
-- **Cube Store Worker Tier** (`cubeStoreWorkerTier`): see [Cube Store Worker tiers][ref-pricing-cube-store].
+- **Cube Store Worker Size** (`cubeStoreWorkerTier`): see [Cube Store Worker sizes][ref-pricing-cube-store].
 
-On Shared deployments, **Enable instance keep-alive** (`keepAliveEnabled`) keeps the deployment
+On Single-instance deployments, **Enable instance keep-alive** (`keepAliveEnabled`) keeps the deployment
 running when it has no requests; see [resource
 consumption](/admin/deployment#resource-consumption).
 

@@ -69,11 +69,11 @@ your data sources and APIs. Cube sets it up in any region you choose. See
 cloud provider, including private connectivity.
 
 If your account has no single-tenant region yet, the wizard's first step shows
-a **Dedicated infrastructure\*** button under the region picker. Click it to see
+a **Single-tenant infrastructure\*** button under the region picker. Click it to see
 what single-tenant infrastructure includes and to contact Cube about it. Once
 Cube sets it up, its regions appear under **Select a region**.
 
-{/* TODO: screenshot — Create deployment step with the Dedicated infrastructure* button under the region picker */}
+{/* TODO: screenshot — Create deployment step with the Single-tenant infrastructure* button under the region picker */}
 
 The AI Engineer runs inside your VPC, with its own Postgres (in-cluster or a
 managed instance such as RDS). It calls a Cube-hosted LLM provider (Anthropic
@@ -81,7 +81,7 @@ by default) or [your own model][ref-byom].
 
 <div style={{ textAlign: "center" }}>
   <img
-    alt="High-level diagram of the single-tenant infrastructure option, including the dedicated AI Engineer, its Postgres, and the LLM provider"
+    alt="High-level diagram of the single-tenant infrastructure option, including the AI Engineer in your VPC, its Postgres, and the LLM provider"
     src="https://static.cube.dev/diagrams/infrastructure-single-tenant-ai.png"
     style={{ border: "none" }}
     width="100%"
@@ -112,7 +112,7 @@ data at rest stays on your side too.
 
 <div style={{ textAlign: "center" }}>
   <img
-    alt="High-level diagram of the single-tenant infrastructure with CSPS option, including the dedicated AI Engineer, the optional customer-provided Postgres, and the LLM provider"
+    alt="High-level diagram of the single-tenant infrastructure with CSPS option, including the AI Engineer in your VPC, the optional customer-provided Postgres, and the LLM provider"
     src="https://static.cube.dev/diagrams/infrastructure-single-tenant-csps-ai.png"
     style={{ border: "none" }}
     width="100%"

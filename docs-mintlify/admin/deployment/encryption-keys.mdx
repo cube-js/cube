@@ -13,7 +13,7 @@ meet compliance requirements.
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing), on
-[Dedicated][ref-dedicated] and [Multi-cluster][ref-multi-cluster] deployments.
+[Cluster][ref-dedicated] and [Multi-cluster][ref-multi-cluster] deployments.
 
 </Note>
 
@@ -32,13 +32,12 @@ after you add it.
   [permission](/admin/users-and-permissions/custom-roles#deployment-permissions).
 - The **Query data sources with SQL** permission, to
   [check which key a partition uses](#check-which-key-a-partition-uses).
-- The Performance M or higher
-  [Cube Store Worker tier](/admin/account-billing/pricing#cube-store-worker-tiers).
-  To switch from Standard,
-  change **Cube Store Worker Tier** in the deployment's
-  **Settings → Configuration**.
+- The Large or a larger
+  [Cube Store Worker size](/admin/account-billing/pricing#cube-store-worker-tiers).
+  To switch from Standard, change **Cube Store Worker Size** in the
+  deployment's **Settings → Configuration**.
 
-  {/* TODO: screenshot — Cube Store Worker Tier picker in Settings → Configuration */}
+  {/* TODO: screenshot — Cube Store Worker Size picker in Settings → Configuration */}
 
 ## How Cube Store uses the keys
 
