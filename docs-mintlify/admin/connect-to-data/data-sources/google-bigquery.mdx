@@ -235,6 +235,11 @@ it in memory.
 A pre-aggregation with [`external: false`][ref-external], the default for
 `original_sql`, is stored in BigQuery, and Cube builds it there.
 
+Batching reads the query result without a destination table, and BigQuery
+[caps such a result][bq-docs-quotas-query] at 10 GB compressed. A larger
+pre-aggregation fails with `Response too large to return`. Build it with the
+export bucket, or turn read-only mode off.
+
 `CUBEJS_DB_BQ_READ_ONLY=false` turns read-only mode off. Cube then writes each
 pre-aggregation to a table in a BigQuery dataset first, unless the
 pre-aggregation sets [`read_only: true`][ref-read-only]. With [multiple
@@ -310,6 +315,7 @@ location of your datasets.
 [bq]: https://cloud.google.com/bigquery
 [bq-docs-locations]: https://cloud.google.com/bigquery/docs/locations
 [bq-docs-labels]: https://cloud.google.com/bigquery/docs/labels-intro
+[bq-docs-quotas-query]: https://cloud.google.com/bigquery/quotas#query_jobs
 [bq-docs-export-data]:
   https://cloud.google.com/bigquery/docs/reference/standard-sql/export-statements
 [bq-docs-approx-agg-fns]:

@@ -12,7 +12,7 @@ import {
   Required,
 } from '@cubejs-backend/shared';
 import crypto from 'crypto';
-import { pipeline } from 'stream';
+import { PassThrough, Readable, pipeline } from 'stream';
 import R from 'ramda';
 import {
   BigQuery,
@@ -406,13 +406,43 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
     options: DownloadQueryResultsOptions
   ): Promise<DownloadQueryResultsResult> {
     if (!options.streamImport) {
-      return super.downloadQueryResults(query, values, options);
+      try {
+        return await super.downloadQueryResults(query, values, options);
+      } catch (e) {
+        throw this.withReadOnlyResultHint(e);
+      }
     }
 
     const types = await this.dryRunColumnTypes(query, values);
     const { rowStream } = await this.stream(query, values, options);
 
-    return { rowStream, types };
+    // pipe() doesn't forward errors, so the source error is passed on here, with the hint.
+    const hinted = new PassThrough({ objectMode: true });
+    rowStream.on('error', (e) => hinted.destroy(this.withReadOnlyResultHint(e)));
+    // A consumer that stops reading early still stops the BigQuery stream.
+    hinted.on('close', () => (rowStream as Readable).destroy());
+    rowStream.pipe(hinted);
+
+    return { rowStream: hinted, types };
+  }
+
+  /**
+   * Without a destination table, BigQuery caps a query result at 10 GB compressed
+   * and fails larger ones with `responseTooLarge`. Say how to build such a
+   * pre-aggregation: through the export bucket, or with read-only mode off.
+   */
+  protected withReadOnlyResultHint<T>(e: T): T {
+    const err = e as { message?: string, errors?: { reason?: string }[] } | null;
+    const tooLarge = err?.errors?.some((item) => item?.reason === 'responseTooLarge') ||
+      /response too large/i.test(err?.message ?? '');
+    if (!tooLarge || !(e instanceof Error)) {
+      return e;
+    }
+
+    e.message = `${e.message} The pre-aggregation is built in read-only mode, which reads the query result ` +
+      'without a destination table. Configure an export bucket (CUBEJS_DB_EXPORT_BUCKET), or set ' +
+      'CUBEJS_DB_BQ_READ_ONLY=false to build it through a table in BigQuery.';
+    return e;
   }
 
   public async unload(table: string): Promise<TableCSVData> {

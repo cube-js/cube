@@ -1,4 +1,4 @@
-import { PassThrough } from 'stream';
+import { PassThrough, Readable } from 'stream';
 import type { BigQuery, Job, QueryRowsResponse } from '@google-cloud/bigquery';
 import type { Query } from '@google-cloud/bigquery/build/src/bigquery';
 
@@ -92,6 +92,66 @@ describe('BigQueryDriver.downloadQueryResults', () => {
 
     await expect(driver.downloadQueryResults(SQL, [0], STREAM)).rejects.toThrow('Unrecognized name: amount');
     expect(driver.client.createQueryStream).not.toHaveBeenCalled();
+  });
+
+  it('adds a hint when a streamed result is too large', async () => {
+    const driver = new BigQueryDriverOpen();
+
+    const result = await driver.downloadQueryResults(SQL, [0], STREAM);
+    if (!('rowStream' in result)) {
+      throw new Error('Expected a stream');
+    }
+
+    const failed = new Promise<Error>((resolve) => result.rowStream.on('error', resolve));
+    driver.source.destroy(Object.assign(
+      new Error('Response too large to return. Consider specifying a destination table in your job configuration.'),
+      { errors: [{ reason: 'responseTooLarge' }] }
+    ));
+
+    const error = await failed;
+    expect(error.message).toContain('Response too large to return');
+    expect(error.message).toContain('CUBEJS_DB_EXPORT_BUCKET');
+    expect(error.message).toContain('CUBEJS_DB_BQ_READ_ONLY=false');
+  });
+
+  it('passes other stream errors on as they are', async () => {
+    const driver = new BigQueryDriverOpen();
+
+    const result = await driver.downloadQueryResults(SQL, [0], STREAM);
+    if (!('rowStream' in result)) {
+      throw new Error('Expected a stream');
+    }
+
+    const failed = new Promise<Error>((resolve) => result.rowStream.on('error', resolve));
+    driver.source.destroy(new Error('Quota exceeded'));
+
+    expect((await failed).message).toBe('Quota exceeded');
+  });
+
+  it('stops the BigQuery stream when the consumer destroys the returned stream', async () => {
+    const driver = new BigQueryDriverOpen();
+
+    const result = await driver.downloadQueryResults(SQL, [0], STREAM);
+    if (!('rowStream' in result)) {
+      throw new Error('Expected a stream');
+    }
+
+    const closed = new Promise((resolve) => driver.source.on('close', resolve));
+    (result.rowStream as Readable).destroy();
+    await closed;
+
+    expect(driver.source.destroyed).toBe(true);
+  });
+
+  it('adds a hint when an in-memory result is too large', async () => {
+    class TooLargeDriver extends BigQueryDriverOpen {
+      protected override async waitForJobResult(): Promise<QueryRowsResponse> {
+        throw new Error('Response too large to return.');
+      }
+    }
+
+    await expect(new TooLargeDriver().downloadQueryResults(SQL, [0], { highWaterMark: 1000 }))
+      .rejects.toThrow(/Response too large to return\..*CUBEJS_DB_BQ_READ_ONLY=false/);
   });
 
   it('loads the rows into memory when the target doesn\'t import streams', async () => {
