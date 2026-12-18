@@ -383,6 +383,16 @@ that was running keeps running, and a paused one stays paused.
 the workbook. To become an automation's owner,
 [take it over][ref-take-over].
 
+### Explorations
+
+A saved exploration changes owner the same way. On the **Workspace** page,
+open the exploration's action menu and select **Transfer ownership**. Users
+with **Full access** to the exploration and admins can transfer it. Only the
+exploration moves: report deliveries to Google Sheets that use it keep their
+owner. With **Keep my Full access** selected, the previous owner keeps
+**Full access** to the exploration, or **Can view** if their role can't edit
+explorations.
+
 ### Assigning an owner
 
 A workbook has no owner when an admin deletes its owner and picks
@@ -399,6 +409,11 @@ In the workbook's menu, **Assign owner** takes the place of
 The workbook, its dashboard, and the schedules on that dashboard that have no
 owner move to that user. Those that weren't paused run again, with that
 user's data access.
+
+A saved exploration has no owner when its owner is deleted, since
+[Transfer content][ref-transfer] doesn't move explorations. Its menu on the
+**Workspace** page shows **Assign owner** for admins and users with
+**Full access** to it. The new owner gets **Full access** to the exploration.
 
 ## Requesting access
 
