@@ -1,12 +1,12 @@
 ---
 title: Preferences
-description: Set your theme, language, time zone and notification emails, change your password, get a personal Core Data API token, and connect your own accounts to Cube.
+description: Set your theme, language, time zone, where Workspace opens and notification emails, change your password, get a personal Core Data API token, and connect your own accounts to Cube.
 ---
 
 The **Preferences** page holds the settings that apply only to you: how Cube
-looks, its language and time zone, which deployment it opens, which
-notifications also reach you by email, your password, and your personal token
-for connecting BI tools and scripts. To open it, click your name at the bottom
+looks, its language and time zone, which deployment it opens, where
+**Workspace** opens, which notifications also reach you by email, your
+password, and your personal token for connecting BI tools and scripts. To open it, click your name at the bottom
 of the sidebar and select **Preferences**. The settings sidebar on the left of
 the page also leads to [**Connected accounts**](#connected-accounts), where you
 connect your own accounts in other services.
@@ -84,15 +84,20 @@ for their viewers, see [embedding localization](/embedding/iframe/localization).
 
 ### Time zone
 
-Pick your own time zone under **Time zone**, in the **Appearance** section, so time dimensions split days at
-your midnight and `today` means your today. The picker appears only while your
-admin has [turned on user time zones](/admin/time-zones#turn-it-on) and allows
-[personal time zones](/admin/time-zones#personal-time-zone). Until you pick a
-time zone, your queries run in the account-wide time zone your admin set. If
-there's none, they run in the deployment's
-[default time zone](/docs/data-modeling/configuration#default-time-zone). The
-same applies while personal time zones aren't allowed. While user time zones
-are off, your queries run in the deployment's default time zone.
+Pick your own time zone under **Time zone**, in the **Appearance** section, so
+time dimensions split days at your midnight and `today` means your today. The
+picker appears only while your admin has [turned on user time
+zones](/admin/time-zones#turn-it-on) and allows [personal time
+zones](/admin/time-zones#personal-time-zone).
+
+Your queries run in:
+
+1. the time zone you picked, while user time zones are on and your admin
+   allows personal time zones;
+2. otherwise, while user time zones are on, the account-wide time zone your
+   admin set;
+3. otherwise, the deployment's [default time
+   zone](/docs/data-modeling/configuration#default-time-zone).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/time-zone-picker-light.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
@@ -135,6 +140,43 @@ starting a recording; the microphone icon in the message input still works.
 
 The section doesn't appear when an admin has
 [turned voice input off](/docs/explore-analyze/analytics-chat#turning-voice-input-off).
+
+## Choose where Workspace opens {#start-page}
+
+Your start page is the [team space][ref-team-spaces] that opens when you click
+**Workspace** in the sidebar, so you land where you work instead of at the
+workspace root. Each deployment has its own start page, so the **Start pages
+in Workspace** section has a picker for each deployment you can open. With one
+deployment, the section is **Start page in Workspace**, with one picker.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62d380ce-fa97-4770-ab6c-c6b51a54d658/-/format/auto/-/quality/smart/preferences-start-page-light.png" alt="Start page in Workspace section with the picker open, listing Workspace (default), Workspace, and the Finance, Marketing, Growth Marketing and Sales team spaces" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fca51f2c-6a9e-4ee5-aa5f-3221db647f49/-/format/auto/-/quality/smart/preferences-start-page-dark.png" alt="Start page in Workspace section with the picker open, listing Workspace (default), Workspace, and the Finance, Marketing, Growth Marketing and Sales team spaces" />
+</Frame>
+
+Each picker lists:
+
+- the default, which clears your choice: **Workspace** then opens the team
+  space an admin set for your groups, with the group named under it, or the
+  workspace root.
+- **Workspace**, the workspace root. Pick it to stay at the root even after an
+  admin sets a start page for your groups.
+- the team spaces you can open, in alphabetical order, each under the team
+  space that holds it.
+
+Your choice saves at once. You can also set a team space as your start page
+from its action menu (see [Team spaces][ref-team-space-start-page]).
+
+When your groups start in different team spaces, **Workspace** opens the root,
+and a warning icon next to the deployment's name lists those team spaces when
+you hover it. Pick one of them, or any other start page, to clear the
+warning.
+
+With more than three deployments, the section shows only the deployments where
+your start page matters: your [default deployment](#default-deployment), and
+the ones where you or your groups have a start page. Click **Show more** to see the rest.
+
+The section doesn't appear when you can't open the **Workspace** page.
 
 ## Notifications
 
@@ -307,3 +349,5 @@ When none of these sections applies to you, the settings sidebar has no
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-team-spaces]: /docs/organize-content/team-spaces
+[ref-team-space-start-page]: /docs/organize-content/team-spaces#start-page
