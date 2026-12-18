@@ -3188,7 +3188,7 @@ paths:
           everything inside it, including items inside that went to the Trash on their own.
 
 
-          Without `trash`, an active folder must be empty of sub-folders: if it still has child
+          Without `trash`, a folder outside the Trash must be empty of sub-folders: if it still has child
           folders, including ones in the Trash, the request is rejected with `400` — delete or move
           the sub-folders first. Content directly inside the folder (workbooks, dashboards, reports)
           is **not** deleted. It is detached, unpinned and returned to the workspace root.

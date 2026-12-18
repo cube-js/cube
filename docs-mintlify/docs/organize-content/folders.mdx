@@ -481,10 +481,14 @@ cube workspace move <deployment-id> --type FOLDER --id <folder-id> --folder <par
 
 Deleting a folder moves it to the [Trash][ref-trash] with everything inside it:
 its subfolders, workbooks with their dashboards, and explorations. They leave
-the workspace, search, and Favorites. Until someone restores it, everyone keeps
-read-only access to what they could open before, from the Trash page or a link.
-So you can clear away a finished project's folder and still get it back whole,
-in its place, with its contents, nesting, and sharing.
+the workspace, search, and Favorites. So you can clear away a finished
+project's folder and still get it back whole, in its place, with its contents,
+nesting, and sharing.
+
+Until someone restores the folder, people keep read-only access to what they
+could open before, from the Trash page or a link. Admins are the exception:
+their role doesn't reach into the Trash, so they keep only what's shared with
+them.
 
 To move a folder to the Trash, you need **Full access** to it, which gives you
 **Full access** to everything inside it. When the folder or its subfolders hold
@@ -502,9 +506,8 @@ workbooks. The Viewer role can't.
 </Frame>
 
 The confirmation counts the people other than you who can open the folder or
-anything inside it, and says they lose access. It leaves out admins, who can
-open any folder outside the Trash through their role. An empty folder that only
-you can open moves without asking. Either way, a notification offers **Undo**.
+anything inside it. It doesn't count admins. An empty folder that only you can
+open moves without asking. Either way, a notification offers **Undo**.
 
 When the folder holds items you can't delete, such as workbooks your role
 doesn't let you edit, nothing moves, and a message lists those items.
