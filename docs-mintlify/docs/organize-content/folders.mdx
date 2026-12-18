@@ -349,8 +349,9 @@ bulk][ref-api-bulk-move]. [Delete workspace items in
 bulk][ref-api-bulk-delete] deletes folders, workbooks, and explorations
 permanently. Pass `"trash": true` to move workbooks and explorations to the
 Trash, and add `"trashFolders": true` to move folders there too, each with
-everything inside it. Without `trashFolders`, a folder is deleted as described
-for the Platform API under [Deleting folders](#deleting-folders).
+everything inside it. Without `trashFolders`, folders are deleted permanently,
+even with `"trash": true`, as [Deleting folders](#deleting-folders) describes
+for the Platform API without `trash`.
 
 ## Moving content into folders
 
@@ -478,9 +479,9 @@ cube workspace move <deployment-id> --type FOLDER --id <folder-id> --folder <par
 
 Deleting a folder moves it to the [Trash][ref-trash] with everything inside it:
 its subfolders, workbooks with their dashboards, and explorations. They leave
-the workspace, search, and Favorites, and the people the folder is shared with
-lose access until you restore it: they can open it only read-only, from the
-Trash. So you can clear away a finished project's folder and still get it back
+the workspace, search, and Favorites, and everyone who could open the folder or
+anything inside it loses access until you restore it: they can open it only
+read-only, from the Trash. So you can clear away a finished project's folder and still get it back
 whole, in its place, with its contents, nesting, and sharing.
 
 To move a folder to the Trash, you need **Full access** to it, which gives you
@@ -500,8 +501,8 @@ workbooks in it or in its subfolders.
 </Frame>
 
 The dialog counts the workbooks, folders, and explorations inside, and the
-people who lose access: everyone other than you and admins who can open the
-folder or anything inside it. When the folder or something inside it is shared
+people who lose access: everyone who can open the folder or anything inside it,
+except you and admins. When the folder or something inside it is shared
 with your whole organization, the dialog says that everyone in it loses access.
 An empty folder that only you can open moves without asking. Either way, a
 notification offers **Undo**.

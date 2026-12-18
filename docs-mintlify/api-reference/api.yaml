@@ -3159,6 +3159,11 @@ paths:
           required: true
           schema:
             type: number
+        - in: query
+          name: trash
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
@@ -3172,12 +3177,21 @@ paths:
           Delete a folder from a deployment's workspace. Responds with `204 No Content` on success.
 
 
-          The folder must be empty of sub-folders: if it still has child folders, the request is
-          rejected with `400` — delete or move the sub-folders first.
+          Pass `trash=true` to move the folder to the Trash instead, with everything inside it:
+          sub-folders, workbooks with their dashboards, and explorations. They disappear from every
+          list until the folder is restored from the Trash, which brings back its place, contents
+          and sharing. Items inside that were already in the Trash stay there. Embedded sessions
+          ignore `trash` and always delete.
 
 
-          Content directly inside the folder (workbooks, dashboards, reports) is **not** deleted. It
-          is detached, unpinned and returned to the workspace root.
+          Without `trash`, a folder that is already in the Trash is deleted permanently with
+          everything inside it, including items inside that went to the Trash on their own.
+
+
+          Without `trash`, an active folder must be empty of sub-folders: if it still has child
+          folders, including ones in the Trash, the request is rejected with `400` — delete or move
+          the sub-folders first. Content directly inside the folder (workbooks, dashboards, reports)
+          is **not** deleted. It is detached, unpinned and returned to the workspace root.
 
 
           Requires **manage** access to the folder, and the right to delete everything inside it:
@@ -6772,7 +6786,12 @@ paths:
 
           - `trash` — optional. When `true`, workbooks and explorations (reports outside a workbook)
           move to the Trash, where they can be restored, instead of being deleted permanently.
-          Workbook tabs and folders are always deleted. Embedded sessions always delete permanently.
+          Workbook tabs are always deleted, and so are folders unless `trashFolders` is set.
+          Embedded sessions always delete permanently.
+
+          - `trashFolders` — optional, with `trash`. When `true`, folders move to the Trash too,
+          each with everything inside it, and an item inside a folder of the same request goes with
+          that folder and shares its outcome. Without it, folders are deleted as described below.
 
 
           **This endpoint is partially successful.** It returns `200` whenever the request itself is
@@ -6788,17 +6807,19 @@ paths:
 
           An empty `failed` array means the whole batch applied. Items are deleted one at a time in
           the order given, each in its own transaction, so **deletions are not rolled back** when a
-          later item fails — the response is the record of what was applied. Deleting a folder does
-          not delete the workbooks, dashboards, and reports directly inside it: they are detached
-          and returned to the workspace root, matching `DELETE /folders/:folderId`.
+          later item fails — the response is the record of what was applied. Unless it moves to the
+          Trash, deleting an active folder does not delete the workbooks, dashboards, and reports
+          directly inside it: they are detached and returned to the workspace root, and a folder
+          already in the Trash is deleted permanently with everything inside, matching `DELETE
+          /folders/:folderId`.
 
 
           Access is checked per item with the same rules as the per-type delete endpoints:
           **manage** access for a workbook or an exploration; **edit** access to its workbook for a
           workbook tab; and for a folder, **manage** access plus the right to delete each item
-          directly inside it. A folder that holds an item the caller can't delete, such as a
-          workbook their role can't edit, lands in `failed` with `403` naming those items, and stays
-          with its contents in place.
+          inside it. A folder that holds an item the caller can't delete, such as a workbook their
+          role can't edit, lands in `failed` with `403` naming those items, and stays with its
+          contents in place.
   /api/v1/deployments/{deploymentId}/workspace/bulk-move:
     post:
       operationId: bulkMoveWorkspaceObjects
@@ -12055,6 +12076,10 @@ components:
           minItems: 1
           type: array
         trash:
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        trashFolders:
           oneOf:
             - type: boolean
             - type: 'null'
@@ -17777,6 +17802,24 @@ components:
             - type: 'null'
         position:
           type: integer
+        trashedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+              type: string
+              format: date-time
+            - type: 'null'
+        trashedById:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        trashedWithFolderId:
+          oneOf:
+            - type: integer
+            - type: 'null'
         type:
           $ref: '#/components/schemas/FolderType'
         updatedAt:
@@ -19985,6 +20028,10 @@ components:
               format: date-time
             - type: 'null'
         trashedById:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        trashedWithFolderId:
           oneOf:
             - type: integer
             - type: 'null'
@@ -23569,6 +23616,10 @@ components:
                   type: string
             - type: 'null'
         trashedById:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        trashedWithFolderId:
           oneOf:
             - type: integer
             - type: 'null'
