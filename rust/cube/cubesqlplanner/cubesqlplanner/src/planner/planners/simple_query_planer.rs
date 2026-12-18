@@ -67,6 +67,7 @@ impl SimpleQueryPlanner {
                     .query_properties
                     .get_member_symbols(true, true, true, true, &vec![]),
                 join,
+                &self.query_tools,
             )?
         } else {
             vec![]

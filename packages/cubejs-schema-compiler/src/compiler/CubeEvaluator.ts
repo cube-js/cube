@@ -90,6 +90,7 @@ export type DimensionDefinition = {
   addGroupByReferences?: string[];
   filter?: MultiStageFilterDirective;
   links?: LinkDefinition[];
+  subQuery?: boolean;
 };
 
 export type TimeShiftDefinition = {
@@ -208,6 +209,8 @@ export class CubeEvaluator extends CubeSymbols {
   public byFileName: Record<string, CubeDefinitionExtended[]> = {};
 
   private isRbacEnabledCache: boolean | null = null;
+
+  protected hasSubQueryDimensionsCache: boolean | null = null;
 
   public constructor(
     protected readonly cubeValidator: CubeValidator
@@ -1077,6 +1080,15 @@ export class CubeEvaluator extends CubeSymbols {
 
   public isRbacEnabledForCube(cube: any): boolean {
     return cube.accessPolicy?.length;
+  }
+
+  public hasSubQueryDimensions(): boolean {
+    if (this.hasSubQueryDimensionsCache === null) {
+      this.hasSubQueryDimensionsCache = Object.values(this.evaluatedCubes).some(
+        cube => Object.values(cube.dimensions || {}).some(dimension => dimension.subQuery)
+      );
+    }
+    return this.hasSubQueryDimensionsCache;
   }
 
   public isRbacEnabled(): boolean {

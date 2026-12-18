@@ -1,4 +1,6 @@
-use crate::cube_bridge::base_query_options::{BaseQueryOptions, FilterValue, MaskedMemberItem};
+use crate::cube_bridge::base_query_options::{
+    BaseQueryOptions, FilterValue, MaskedMemberItem, SubQueryFilterItem,
+};
 use crate::cube_bridge::join_hints::JoinHintItem;
 use crate::cube_bridge::options_member::OptionsMember;
 use crate::logical_plan::PreAggregationUsage;
@@ -60,6 +62,7 @@ impl TestContext {
             Tz::UTC,
             None,
             None,
+            None,
             false,
             false,
             self.custom_sql_templates.clone(),
@@ -85,6 +88,7 @@ impl TestContext {
             Some(Tz::UTC.to_string()),
             false,
             false,
+            None,
             None,
             None,
         )?;
@@ -147,6 +151,7 @@ impl TestContext {
             self.schema.clone(),
             timezone,
             static_data.masked_members.clone(),
+            static_data.sub_query_filters.clone(),
             static_data.member_to_alias.clone(),
             static_data.export_annotated_sql,
             static_data
@@ -169,6 +174,7 @@ impl TestContext {
             schema,
             timezone,
             masked_members,
+            None,
             member_to_alias,
             export_annotated_sql,
             convert_tz_for_raw_time_dimension,
@@ -182,6 +188,7 @@ impl TestContext {
         schema: MockSchema,
         timezone: Tz,
         masked_members: Option<Vec<MaskedMemberItem>>,
+        sub_query_filters: Option<Vec<SubQueryFilterItem>>,
         member_to_alias: Option<std::collections::HashMap<String, String>>,
         export_annotated_sql: bool,
         convert_tz_for_raw_time_dimension: bool,
@@ -219,6 +226,7 @@ impl TestContext {
             export_annotated_sql,
             convert_tz_for_raw_time_dimension,
             masked_members,
+            sub_query_filters,
             member_to_alias,
         )?;
 
@@ -497,6 +505,7 @@ impl TestContext {
                 .convert_tz_for_raw_time_dimension(yaml_options.convert_tz_for_raw_time_dimension)
                 .member_to_alias(yaml_options.member_to_alias)
                 .masked_members(yaml_options.masked_members)
+                .sub_query_filters(yaml_options.sub_query_filters)
                 .timezone(yaml_options.timezone)
                 .build(),
         )
