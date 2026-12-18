@@ -244,10 +244,8 @@ impl MeasureKind {
         }
     }
 
-    /// How partial aggregates of this kind, each over its own set of rows,
-    /// merge into the aggregate over all those rows. `None` when they do not
-    /// merge and the aggregate has to be computed from the rows again. A state
-    /// form merges like its plain counterpart: into the final value.
+    /// How partial aggregates of this kind merge into the aggregate over all
+    /// their rows. A state form merges like its plain counterpart: into the final value.
     pub fn partial_merge(&self) -> Option<AggregateWrap<'_>> {
         match self {
             Self::Count(_) => Some(AggregateWrap::Function("sum")),
@@ -264,11 +262,9 @@ impl MeasureKind {
         }
     }
 
-    /// How the kind wraps its inner SQL when rolled up from a
-    /// pre-aggregation: by its partial merge, except that a state stays a
-    /// state for the aggregation that merges it further. A kind whose
-    /// partials do not merge is read one to one from its rollup row, through
-    /// an aggregate that is the identity over a single row.
+    /// How the kind wraps its inner SQL when rolled up from a pre-aggregation.
+    /// A kind whose partials do not merge is read one to one from its rollup
+    /// row, so its wrap only has to be the identity over a single row.
     pub fn pre_aggregate_wrap(&self) -> AggregateWrap<'_> {
         if let Self::AggregatedState(_) = self {
             return AggregateWrap::CountDistinctApproxState;
