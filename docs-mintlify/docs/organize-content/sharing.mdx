@@ -300,10 +300,7 @@ dashboard doesn't count: it makes the folders above it visible only if it's
 also shared with you. See [Opening an item's folder][ref-folders-path].
 
 Admins see and can open every workbook, dashboard, and exploration outside the
-Trash, including those that aren't shared with them or have no owner. Apart
-from [transferring or assigning its owner](#transferring-ownership), an admin
-can change one only with the [access level](#access-levels) that change needs,
-as any other user.
+Trash, including those that aren't shared with them or have no owner.
 
 ### Duplicating shared content {#duplicates}
 
@@ -397,9 +394,10 @@ To hand a saved exploration to another user, open its action menu on the
 **New owner** and click **Transfer**, as for a workbook. Users
 with **Full access** to the exploration and admins can transfer it. Only the
 exploration moves: report deliveries to Google Sheets that use it keep their
-owner. With **Keep my Full access** selected, the previous owner keeps
-**Full access** to the exploration, or **Can view** if their role can't edit
-explorations.
+owner. If you leave the previous owner's access selected
+(**Keep my Full access**, or **Keep Full access for** when you aren't the
+owner), they keep **Full access** to the exploration, or **Can view** if their
+role can't edit explorations.
 
 ### Assigning an owner
 
@@ -421,8 +419,8 @@ user's data access.
 A saved exploration has no owner when its owner is deleted, since
 [Transfer content][ref-transfer] doesn't move explorations. Admins see it on
 the **Workspace** page (see [Folder visibility](#folder-visibility)). Its menu
-there shows **Assign owner** for admins and users with **Full access** to it. The
-new owner gets **Full access** to the exploration.
+there shows **Assign owner** for admins and users with **Full access** to it.
+Pick a user in **New owner** and click **Assign**, as for a workbook.
 
 {/* TODO: screenshot — Assign owner dialog with the New owner picker and the Assign button */}
 
