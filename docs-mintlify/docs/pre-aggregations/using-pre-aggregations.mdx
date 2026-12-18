@@ -329,7 +329,9 @@ The page of each [data source][ref-config-db] lists the strategies it supports,
 its default, and which ones work with a read-only database user. Some data
 sources first write the pre-aggregation to a temporary table in the data
 source, so their user needs permission to create tables. Amazon Redshift does
-this by default, and Presto and Trino do it with an export bucket.
+this by default, Google BigQuery with [read-only
+mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode) off,
+and Presto and Trino with an export bucket.
 
 ### Simple
 

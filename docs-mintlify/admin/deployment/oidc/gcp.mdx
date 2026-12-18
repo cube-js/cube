@@ -224,9 +224,9 @@ account it impersonates. To skip the service account, use
        TO "serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com"'
     ```
 
-    Cube writes pre-aggregation tables to BigQuery for a pre-aggregation
-    stored there. With read-only mode off, it also writes them for the
-    others, except those that set
+    Cube writes pre-aggregation tables to BigQuery for pre-aggregations
+    stored there (`external: false`). With read-only mode off, it also writes
+    them for pre-aggregations stored in Cube Store, except those that set
     [`read_only: true`](/reference/data-modeling/pre-aggregations#read_only).
     For pre-aggregations that Cube writes to BigQuery, `roles/bigquery.user`
     lets Cube create the pre-aggregations dataset. If the dataset already exists, also grant

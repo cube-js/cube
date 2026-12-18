@@ -113,9 +113,9 @@ gcloud projects add-iam-policy-binding <project-id> \
 Then grant each member `roles/bigquery.dataViewer` on each dataset your data
 model reads. That is enough for pre-aggregations stored in Cube Store,
 because Cube connects to BigQuery in [read-only mode][ref-bq-read-only] by
-default. Cube writes pre-aggregation tables to BigQuery for a pre-aggregation
-stored there. With read-only mode off, it also writes them for the others,
-except those that set [`read_only: true`][ref-pre-agg-read-only]. Where
+default. Cube writes pre-aggregation tables to BigQuery for pre-aggregations
+stored there (`external: false`). With read-only mode off, it also writes them
+for pre-aggregations stored in Cube Store, except those that set [`read_only: true`][ref-pre-agg-read-only]. Where
 users build pre-aggregations that Cube writes to BigQuery, create the
 pre-aggregations dataset first, because
 `roles/bigquery.jobUser` can't, and grant `roles/bigquery.dataEditor` on it.

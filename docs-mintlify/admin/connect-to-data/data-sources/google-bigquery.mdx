@@ -235,13 +235,8 @@ it in memory.
 A pre-aggregation with [`external: false`][ref-external], the default for
 `original_sql`, is stored in BigQuery, and Cube builds it there.
 
-Without an export bucket, building a pre-aggregation stored in Cube Store fails
-when its result is over 10 GB compressed: see
-[Response too large to return](#response-too-large-to-return).
-
-Read-only mode builds the same pre-aggregations with fewer permissions. Turn it
-off only to keep building through BigQuery tables: set
-`CUBEJS_DB_BQ_READ_ONLY=false`, or `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY=false` for
+Read-only mode builds the same pre-aggregations with fewer permissions. To
+build through BigQuery tables instead, set `CUBEJS_DB_BQ_READ_ONLY=false`, or `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY=false` for
 a [named data source][ref-multiple-data-sources]. Cube then writes each
 pre-aggregation stored in Cube Store to a BigQuery table first, unless it sets
 [`read_only: true`][ref-read-only]. See [`CUBEJS_DB_BQ_READ_ONLY`][ref-env-bq-read-only]
