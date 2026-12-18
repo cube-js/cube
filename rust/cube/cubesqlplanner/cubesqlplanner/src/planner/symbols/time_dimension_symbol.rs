@@ -1,7 +1,6 @@
 use super::common::CompiledMemberPath;
 use super::deps::{self, symbol_deps};
 use super::MemberSymbol;
-use crate::planner::query_tools::QueryTools;
 use crate::planner::state::State;
 use crate::planner::time_dimension::Granularity;
 use crate::planner::{CubeId, GranularityHelper, MemberId, QueryDateTime, QueryDateTimeHelper};
@@ -337,12 +336,8 @@ impl TimeDimensionSymbol {
 
     /// Minimum granularity implied by the `date_range` bounds — the
     /// smallest unit that still fully contains both endpoints.
-    pub fn date_range_granularity(
-        &self,
-        query_tools: Rc<QueryTools>,
-    ) -> Result<Option<String>, CubeError> {
+    pub fn date_range_granularity(&self, tz: Tz) -> Result<Option<String>, CubeError> {
         if let Some(date_range) = &self.date_range {
-            let tz = query_tools.timezone();
             let from_date_str = QueryDateTimeHelper::format_from_date(&date_range.0, 3)?;
             let to_date_str = QueryDateTimeHelper::format_to_date(&date_range.1, 3)?;
             let start = QueryDateTime::from_date_str(tz, &from_date_str)?;
@@ -360,13 +355,10 @@ impl TimeDimensionSymbol {
     /// against a pre-aggregation. For predefined granularities or
     /// custom granularities not aligned with the requested date range,
     /// returns the minimum granularity needed to cover both.
-    pub fn rollup_granularity(
-        &self,
-        query_tools: Rc<QueryTools>,
-    ) -> Result<Option<String>, CubeError> {
+    pub fn rollup_granularity(&self, tz: Tz) -> Result<Option<String>, CubeError> {
         if let Some(granularity_obj) = &self.granularity_obj {
             if let Some(date_range) = &self.date_range {
-                let date_range_granularity = self.date_range_granularity(query_tools.clone())?;
+                let date_range_granularity = self.date_range_granularity(tz)?;
 
                 // For predefined granularities or custom granularities not aligned with date range,
                 // we need to return the minimum granularity
@@ -379,7 +371,7 @@ impl TimeDimensionSymbol {
                     let is_aligned = granularity_obj.is_aligned_with_date_range(
                         &from_date_str,
                         &to_date_str,
-                        query_tools.timezone(),
+                        tz,
                     )?;
 
                     if is_aligned {
@@ -396,7 +388,7 @@ impl TimeDimensionSymbol {
                 Ok(self.granularity.clone())
             }
         } else {
-            let date_range_granularity = self.date_range_granularity(query_tools.clone())?;
+            let date_range_granularity = self.date_range_granularity(tz)?;
             Ok(date_range_granularity)
         }
     }

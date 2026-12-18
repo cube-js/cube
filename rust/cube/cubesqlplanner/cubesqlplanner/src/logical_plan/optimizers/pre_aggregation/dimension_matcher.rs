@@ -370,7 +370,7 @@ impl<'a> DimensionMatcher<'a> {
         let granularity = if non_strict {
             time_dimension.granularity().clone()
         } else {
-            time_dimension.rollup_granularity(self.query_tools.clone())?
+            time_dimension.rollup_granularity(self.query_tools.timezone())?
         };
 
         // Demoted, i.e. the range needs a finer grain than this one.

@@ -464,13 +464,13 @@ const ROLLUPS: &[(&str, Rollup)] = &[
 #[test]
 fn test_rollup_granularity() {
     let model = QueryModel::new("time_dimensions");
-    let query_tools = model.state().query_tools().clone();
+    let timezone = model.state().query_tools().timezone();
     check_table("rollup granularity", ROLLUPS, |_, expected, cells| {
         let td =
             time_dimension(&model, expected.member).with_date_range(range(expected.date_range));
         cells.eq(
             "rollup_granularity",
-            td.rollup_granularity(query_tools.clone()).unwrap(),
+            td.rollup_granularity(timezone).unwrap(),
             owned(expected.rollup_granularity),
         );
     });
