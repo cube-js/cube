@@ -1,7 +1,6 @@
 use super::common::CompiledMemberPath;
 use super::deps::{self, symbol_deps};
 use super::MemberSymbol;
-use crate::planner::state::State;
 use crate::planner::time_dimension::Granularity;
 use crate::planner::{CubeId, GranularityHelper, MemberId, QueryDateTime, QueryDateTimeHelper};
 use chrono::Duration;
@@ -135,34 +134,17 @@ impl TimeDimensionSymbol {
         Ok(res)
     }
 
-    /// Returns a copy of the symbol with the granularity replaced;
-    /// the base symbol and date range are preserved.
-    pub fn change_granularity(
-        &self,
-        // FIXME: late compilation. `State` is threaded here only to reach the
-        // `Compiler` and (re)compile a granularity during planning. Once
-        // compilation happens in an early phase, this should take the
-        // already-resolved granularity and drop the `State`/`Compiler` dependency.
-        state: Rc<State>,
-        new_granularity: Option<String>,
-    ) -> Result<Rc<Self>, CubeError> {
-        let evaluator_compiler_cell = state.compiler().clone();
-        let mut evaluator_compiler = evaluator_compiler_cell.borrow_mut();
-
-        let new_granularity_obj = GranularityHelper::make_granularity_obj(
-            state.cube_evaluator().clone(),
-            &mut evaluator_compiler,
-            &self.base_symbol,
-            new_granularity.clone(),
-        )?;
-        let date_range_tuple = self.date_range.clone();
-        Ok(self.derive(
+    /// Returns a copy of the symbol at the given, already compiled
+    /// granularity; the base symbol and date range are preserved.
+    pub fn with_granularity(&self, granularity_obj: Option<Granularity>) -> Rc<Self> {
+        let granularity = granularity_obj.as_ref().map(|g| g.granularity().clone());
+        self.derive(
             self.base_symbol.clone(),
-            new_granularity.clone(),
-            new_granularity_obj.clone(),
-            date_range_tuple,
+            granularity,
+            granularity_obj,
+            self.date_range.clone(),
             None,
-        ))
+        )
     }
 
     /// Another form of the same time dimension — a different

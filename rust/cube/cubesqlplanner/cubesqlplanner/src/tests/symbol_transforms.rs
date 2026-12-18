@@ -49,9 +49,8 @@ fn tz_mark_survives_granularity_change() {
     let marked = marked.as_time_dimension().unwrap();
     assert!(marked.tz_converted_at_source());
 
-    let regranulated = marked
-        .change_granularity(ctx.query_tools().clone(), Some("month".to_string()))
-        .unwrap();
+    let month = ctx.compile_granularity(&marked, Some("month")).unwrap();
+    let regranulated = marked.with_granularity(month);
     assert!(
         regranulated.tz_converted_at_source(),
         "the mark must survive a granularity change"

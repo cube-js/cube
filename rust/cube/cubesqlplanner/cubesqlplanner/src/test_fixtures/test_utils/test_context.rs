@@ -16,6 +16,7 @@ use crate::planner::filter::Filter;
 use crate::planner::naming;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::state::State;
+use crate::planner::time_dimension::Granularity;
 use crate::planner::top_level_planner::TopLevelPlanner;
 use crate::planner::{CubeId, MemberSymbol, ModelContext, QueryModelContext, TimeDimensionSymbol};
 use crate::planner::{GranularityHelper, QueryProperties, QueryPropertiesCompiler, RequestOptions};
@@ -401,6 +402,20 @@ impl TestContext {
             granularity_obj,
             None,
         )))
+    }
+
+    /// `granularity` of the time dimension's base member, compiled as the planner does.
+    pub fn compile_granularity(
+        &self,
+        time_dimension: &TimeDimensionSymbol,
+        granularity: Option<&str>,
+    ) -> Result<Option<Granularity>, CubeError> {
+        GranularityHelper::make_granularity_obj(
+            self.query_tools.cube_evaluator().clone(),
+            &mut self.query_tools.compiler().borrow_mut(),
+            time_dimension.base_symbol(),
+            granularity.map(|g| g.to_string()),
+        )
     }
 
     pub fn evaluate_symbol(&self, symbol: &Rc<MemberSymbol>) -> Result<String, CubeError> {

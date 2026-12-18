@@ -459,8 +459,14 @@ impl<'a> RollingWindowStagePlanner<'a> {
             &period_granularity,
         )?;
 
-        let new_time_dimension_symbol = time_dimension_symbol
-            .change_granularity(self.query_tools.clone(), result_granularity.clone())?;
+        let result_granularity_obj = GranularityHelper::make_granularity_obj(
+            self.query_tools.cube_evaluator().clone(),
+            &mut self.query_tools.compiler().borrow_mut(),
+            time_dimension_symbol.base_symbol(),
+            result_granularity,
+        )?;
+        let new_time_dimension_symbol =
+            time_dimension_symbol.with_granularity(result_granularity_obj);
         let new_time_dimension = MemberSymbol::new_time_dimension(new_time_dimension_symbol);
         //We keep only one time_dimension in the leaf query because, even if time_dimension values have different granularity, in the leaf query we need to group by the lowest granularity.
         new_state.set_time_dimensions(vec![new_time_dimension.clone()]);

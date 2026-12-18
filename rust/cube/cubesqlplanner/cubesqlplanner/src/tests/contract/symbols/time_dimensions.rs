@@ -319,9 +319,12 @@ fn derive(model: &QueryModel, from: &str, steps: &[Step]) -> Rc<TimeDimensionSym
     for step in steps {
         td = match step {
             Step::WithDateRange(date_range) => td.with_date_range(range(*date_range)),
-            Step::ChangeGranularity(granularity) => td
-                .change_granularity(model.state().clone(), granularity.map(str::to_string))
-                .unwrap(),
+            Step::ChangeGranularity(granularity) => td.with_granularity(
+                model
+                    .context()
+                    .compile_granularity(&td, *granularity)
+                    .unwrap(),
+            ),
             Step::ReferenceMember => td
                 .reference_member()
                 .expect("a reference")
