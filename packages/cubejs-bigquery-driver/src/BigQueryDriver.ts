@@ -25,6 +25,8 @@ import { Bucket, Storage } from '@google-cloud/storage';
 import {
   BaseDriver,
   DatabaseStructure,
+  DownloadQueryResultsOptions,
+  DownloadQueryResultsResult,
   DownloadTableCSVData,
   DriverCapabilities,
   DriverInterface,
@@ -144,6 +146,7 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
         getEnv('bigqueryExportBucket', { dataSource, preAggregations }),
       location: getEnv('bigqueryLocation', { dataSource, preAggregations }),
       ...config,
+      readOnly: config.readOnly ?? getEnv('bigqueryReadOnly', { dataSource, preAggregations }),
       pollTimeout: (
         config.pollTimeout ||
         getEnv('dbPollTimeout', { dataSource, preAggregations }) ||
@@ -390,6 +393,26 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
     return {
       rowStream,
     };
+  }
+
+  /**
+   * Read-only builds into Cube Store come here when there is no export bucket.
+   * Stream the rows instead of loading them all into memory, and take the
+   * column types from a dry run, which BigQuery doesn't bill.
+   */
+  public override async downloadQueryResults(
+    query: string,
+    values: unknown[],
+    options: DownloadQueryResultsOptions
+  ): Promise<DownloadQueryResultsResult> {
+    if (!options.streamImport) {
+      return super.downloadQueryResults(query, values, options);
+    }
+
+    const types = await this.dryRunColumnTypes(query, values);
+    const { rowStream } = await this.stream(query, values, options);
+
+    return { rowStream, types };
   }
 
   public async unload(table: string): Promise<TableCSVData> {

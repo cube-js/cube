@@ -1714,6 +1714,17 @@ the project of the credentials.
 | ---------------- | ------- |
 | A project ID     | None    |
 
+### `CUBEJS_DB_BQ_READ_ONLY`
+
+Whether Cube builds pre-aggregations stored in Cube Store without creating
+datasets or tables in BigQuery, so the service account needs no **BigQuery
+Data Editor**. Set it to `false` to write each pre-aggregation to a BigQuery
+table first. See [read-only mode][ref-bq-read-only].
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
+
 ## Hive
 
 These variables configure the [Hive][ref-ds-hive] data source.
@@ -4543,6 +4554,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-dev-mode]: /admin#development-mode
 [ref-ds-athena]: /admin/connect-to-data/data-sources/aws-athena
 [ref-ds-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
+[ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
 [ref-ds-clickhouse]: /admin/connect-to-data/data-sources/clickhouse
 [ref-ds-databricks]: /admin/connect-to-data/data-sources/databricks-jdbc
 [ref-ds-dremio]: /admin/connect-to-data/data-sources#drivers-without-a-page

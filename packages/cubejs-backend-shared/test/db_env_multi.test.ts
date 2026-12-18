@@ -1487,6 +1487,24 @@ describe('Multiple datasources', () => {
     );
   });
 
+  test('getEnv("bigqueryReadOnly")', () => {
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(true);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(true);
+
+    process.env.CUBEJS_DB_BQ_READ_ONLY = 'false';
+    process.env.CUBEJS_DS_POSTGRES_DB_BQ_READ_ONLY = 'true';
+    process.env.CUBEJS_DS_WRONG_DB_BQ_READ_ONLY = 'false';
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(false);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(true);
+    expect(() => getEnv('bigqueryReadOnly', { dataSource: 'wrong' })).toThrow(
+      'The wrong data source is missing in the declared CUBEJS_DATASOURCES.'
+    );
+
+    delete process.env.CUBEJS_DB_BQ_READ_ONLY;
+    delete process.env.CUBEJS_DS_POSTGRES_DB_BQ_READ_ONLY;
+    delete process.env.CUBEJS_DS_WRONG_DB_BQ_READ_ONLY;
+  });
+
   test('getEnv("bigqueryExportBucket")', () => {
     process.env.CUBEJS_DB_BQ_EXPORT_BUCKET = 'default1';
     process.env.CUBEJS_DS_POSTGRES_DB_BQ_EXPORT_BUCKET = 'postgres1';
