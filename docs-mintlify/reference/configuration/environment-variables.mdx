@@ -1724,8 +1724,8 @@ to a BigQuery table first, except those that set `read_only: true`. Turning it
 off doesn't fix `Response too large to return`: configure an export bucket
 instead. See [read-only mode][ref-bq-read-only].
 
-With [multiple data sources][ref-bq-multiple-data-sources], set
-`CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY` for each named BigQuery data source.
+With [multiple data sources][ref-bq-multiple-data-sources], a named BigQuery
+data source reads `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY` instead.
 Pre-aggregation builds over a [dedicated
 connection][ref-bq-pre-aggregations-credentials] read
 `CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` instead, or

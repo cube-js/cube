@@ -35,8 +35,8 @@ person's own access. Where users build a pre-aggregation that Cube writes to
 the data source, they also need the right to create tables in the
 pre-aggregations dataset or schema (see [Work without a user](#work-without-a-user)).
 Cube writes a pre-aggregation there when it's stored in the data source
-([`external: false`](/reference/data-modeling/pre-aggregations#external)), and
-on BigQuery also when [read-only mode][ref-bq-read-only] is off.
+([`external: false`](/reference/data-modeling/pre-aggregations#external)). On
+BigQuery it can write others too: see [BigQuery](#bigquery).
 
 ### Snowflake
 

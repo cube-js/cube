@@ -290,8 +290,7 @@ table and then reads that table the same way. BigQuery [caps such a
 result][bq-docs-quotas-query] at 10 GB compressed, so a larger pre-aggregation
 fails with `Response too large to return`. Configure an [export
 bucket](#export-bucket): BigQuery then writes the result to the bucket, which
-has no such cap. With direct OIDC federation, set a **Service account email**
-first, since only a service account can sign the bucket's download URLs.
+has no such cap.
 
 ## Limitations
 
