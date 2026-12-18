@@ -3104,7 +3104,8 @@ paths:
           created it or a folder above or inside it, or has been granted access to something inside
           it (a sub-folder, workbook, exploration, or dashboard), in which case the ancestor folders
           are surfaced as navigation. A workbook, exploration, or dashboard the user owns but hasn't
-          been granted access to doesn't surface the folders above it.
+          been granted access to doesn't surface the folders above it. Admins see every folder
+          outside the Trash.
 
 
           Except with `teamSpace=true`, this endpoint is not recursive — it returns a single level
@@ -9380,9 +9381,7 @@ paths:
         content: >-
           List user groups, newest first by default or alphabetically by name with `sortBy=name`.
           The list is cursor-paginated via `first`/`after`. Pass `search` for a case-insensitive
-          substring match on the group name — pickers must use it rather than filtering a single
-          page client-side, which cannot reach groups beyond the first page on tenants with many
-          groups.
+          substring match on the group name: it searches every group, not only the current page.
   /api/v1/users:
     post:
       operationId: createUser

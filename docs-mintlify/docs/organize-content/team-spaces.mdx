@@ -63,9 +63,10 @@ space's name, and you change it there.
 With the API, you can [list the members][ref-api-members] of a team space or
 any folder, [add or change a member][ref-api-member-put], and remove a
 [user][ref-api-member-delete-user] or a [group][ref-api-member-delete-group].
-A member who gets access from a team space or folder above has
-`inheritedFrom`, which names it. As in **Members**, you change that access
-there: a lower level or a removal is refused with the name of that folder.
+In the list, a member who gets access from a team space or folder above has
+an `inheritedFrom` field that names that folder. As in **Members**, you change
+that access there: a lower level or a removal is refused with the folder's
+name.
 
 Sharing a folder or an item inside a team space only adds access: it can't
 take away what the team space gives. To keep an item from some members, move
@@ -198,16 +199,21 @@ With the [Platform API][ref-platform-api], a script can create team spaces and
 add their members, for example to give each department in your identity
 provider its own team space with its group as members. Run it with an admin's
 [API key][ref-api-keys] that has **All deployments**, which listing groups
-requires.
+requires. Team spaces belong to a deployment's workspace, so the folder
+requests take the deployment's ID, which [Get deployments][ref-api-deployments]
+lists.
+
+Both lists in the script come in pages: pass the previous response's
+`pageInfo.endCursor` as `after` until `pageInfo.hasNextPage` is `false`.
 
 1. [List user groups][ref-api-groups] with `search` set to the group's name,
    and take the `id` of the group whose `name` matches exactly: `search`
    matches any part of a name, so `Sales` also returns `Sales Ops`. Groups
    that your identity provider syncs over SCIM have the same names in Cube.
 2. [List folders][ref-api-list-folders] with `teamSpace=true` to get the team
-   spaces that exist, at every depth. Admins see every folder outside the
-   Trash, so the list has those team spaces, also ones that aren't shared with
-   the key's owner.
+   spaces that exist, at every depth. Because admins see every folder outside
+   the Trash, the list includes team spaces that aren't shared with the key's
+   owner.
 3. For a department without a team space, [create a folder][ref-api-create]
    with `isTeamSpace` set:
 
@@ -215,8 +221,8 @@ requires.
    { "name": "Marketing", "isTeamSpace": true, "description": "Campaigns and launches" }
    ```
 
-4. [Add or change a member][ref-api-member-put] of the team space with a
-   `groupId` or a `userId`, and a `level`: `VIEW` (**Can view**), `EDIT`
+4. [Add or change a member][ref-api-member-put] of the team space with the
+   group's `id` as `groupId`, and a `level`: `VIEW` (**Can view**), `EDIT`
    (**Can edit**), or `FULL` (**Full access**):
 
    ```json
@@ -252,6 +258,7 @@ keys][ref-personal-api-keys].
 [ref-platform-api]: /api-reference/introduction
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-api-groups]: /api-reference/user-groups/list-groups
+[ref-api-deployments]: /api-reference/deployments/get-deployments
 [ref-api-list-folders]: /api-reference/folders/list-folders
 [ref-api-create]: /api-reference/folders/create-a-folder
 [ref-api-update]: /api-reference/folders/update-a-folder
