@@ -413,10 +413,14 @@ closest to the item:
 3. For each folder above the item, from the nearest up: the folder's owner and
    the people with **Full access** on it, directly or through a group.
 
+**Full access** given to your whole organization doesn't count, because it
+names nobody in particular. For a workbook, people other than its owner whose
+[role][ref-roles] can't edit are skipped, because they can't share it.
+
 At most 10 people get the request. If nobody qualifies, for example because the
 owner was deactivated and nobody has **Full access**, the request goes to your
-organization's admins. A request for a chat goes only to its owner, because
-only the owner can share a chat.
+organization's admins, and any of them can approve or decline it. A request for
+a chat goes only to its owner, because only the owner can share a chat.
 
 To see who gets your request before you send it, hover over **Send**.
 

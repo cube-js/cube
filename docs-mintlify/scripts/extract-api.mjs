@@ -178,6 +178,7 @@ const EXCLUDE_OPERATIONS = new Set([
   'POST /api/v1/access-requests',
   'GET /api/v1/access-requests',
   'GET /api/v1/access-requests/mine',
+  'GET /api/v1/access-requests/recipients',
   'POST /api/v1/access-requests/{id}/approve',
   'POST /api/v1/access-requests/{id}/decline',
   'GET /api/v1/access-requests/{id}',
