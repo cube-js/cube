@@ -5,8 +5,8 @@ description: Invite people to your Cube account, give them roles, see Cube as on
 
 As an admin, you manage who can use your Cube account on the **Admin → Users**
 page. You invite people, give each of them a role that decides what they can
-do, and deactivate or delete their accounts when they no longer need access.
-Only admins can open this page.
+do, hand their content to someone else, and deactivate or delete their accounts
+when they no longer need access. Only admins can open this page.
 
 ## Find a user
 
@@ -276,6 +276,48 @@ impersonation** to go back to your own account.
 The admin pages are closed to you while you impersonate a user. When [Audit Log][ref-audit-log] is turned on, Cube records
 when you start and stop impersonating.
 
+## Hand a user's content to someone else {#transfer-content}
+
+When someone leaves your team or moves to another job, give their workbooks,
+schedules and folders to a colleague, so that someone can still manage them.
+On the user's page, **Content** shows how many of each they own, how many of
+their workbooks are published, and how many [report deliveries][ref-deliveries]
+they own.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d34c7801-26ec-4852-a34e-825a42bc65d6/-/format/auto/-/quality/smart/user-content-content-light.png" alt="Content section of a user's page, with the workbook count, the Report deliveries count and the Transfer content button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/99194a1d-e993-4b4c-8027-88c458495685/-/format/auto/-/quality/smart/user-content-content-dark.png" alt="Content section of a user's page, with the workbook count, the Report deliveries count and the Transfer content button" />
+</Frame>
+
+1. Click **Transfer content**.
+2. Under **New owner**, pick the user who takes the content.
+3. Click **Transfer**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/66e3e8b0-4a2f-4740-af4d-50bafeaa67c6/-/format/auto/-/quality/smart/user-content-transfer-light.png" alt="Transfer content dialog with the New owner picker, the Keep Full access checkbox and the Transfer button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/889f1625-5253-483b-b172-b20394332086/-/format/auto/-/quality/smart/user-content-transfer-dark.png" alt="Transfer content dialog with the New owner picker, the Keep Full access checkbox and the Transfer button" />
+</Frame>
+
+The transfer moves, in one step, the user's workbooks with their dashboards,
+including workbooks in the Trash, all of their schedules, and the folders they
+created. Schedules on the user's own workbooks keep running, with the new
+owner's data access. Schedules they set up on other people's dashboards move
+paused, because the new owner may not be able to open those dashboards.
+
+The **Keep Full access** checkbox is on by default, so the user can still open
+and edit what they handed over. If their role can't edit workbooks, they keep view
+access instead. A deactivated user keeps nothing, so the option isn't there.
+
+You can pick a user who can open every deployment the content is in and whose
+role can edit workbooks. For anyone else, the picker shows why they can't take
+the content.
+
+Report deliveries can't change owner, so they stay with the user. Once the user
+is deactivated or deleted, their deliveries become
+[orphaned][ref-delivery-statuses]. To keep one working, replace it with an
+[automation][ref-delivery-replace]. Click **Open in Scheduled tasks** to find
+the user's deliveries.
+
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
 Deactivate a user when they leave your team or no longer need access. They
@@ -381,6 +423,21 @@ users](#deactivating-and-reactivating-users).
   />
 </Frame>
 
+When the user owns workbooks, schedules or folders, pick their **New owner**
+before you confirm. You're the default. The content moves as it does when you
+[hand it to someone else](#transfer-content). Pick **Leave without an owner**
+to delete the user without moving anything: their workbooks and folders stay
+without an owner, and their schedules stop. Their report deliveries become [orphaned][ref-delivery-statuses]
+either way.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a0d8d26d-a21b-4fe3-b325-7db7c7702019/-/format/auto/-/quality/smart/user-content-delete-light.png" alt="Delete user dialog with what moves to the new owner, the New owner picker and the Yes, delete this user button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/86cbc0fb-3abf-4da1-95a9-222c450b2247/-/format/auto/-/quality/smart/user-content-delete-dark.png" alt="Delete user dialog with what moves to the new owner, the New owner picker and the Yes, delete this user button" />
+</Frame>
+
+Deleting several users at once, or from a script, never moves their content.
+[Hand it to someone else](#transfer-content) first.
+
 <Tabs>
   <Tab title="CLI">
 
@@ -431,6 +488,9 @@ of the SAML section.
 [ref-entra-id]: /admin/sso/microsoft-entra-id/scim
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-delivery-statuses]: /docs/explore-analyze/report-deliveries#statuses
+[ref-delivery-replace]: /docs/explore-analyze/automations/create
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-api-create-user]: /api-reference/users-admin/create-user
 [ref-api-update-user]: /api-reference/users-admin/update-user
