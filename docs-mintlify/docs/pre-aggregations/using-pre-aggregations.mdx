@@ -375,7 +375,7 @@ cloud storage bucket, and Cube Store loads them from there. The data doesn't
 pass through Cube, so this strategy suits large pre-aggregations. When a
 batched pre-aggregation has more than 100,000 rows and the data source supports
 an export bucket, Cube logs a warning that suggests one. It doesn't log this
-warning for a build that reads the query result directly, such as a
+warning for a read-only build, such as a
 pre-aggregation with [`read_only`](/reference/data-modeling/pre-aggregations#read_only)
 or one on [BigQuery in read-only
 mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode).
