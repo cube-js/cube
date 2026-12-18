@@ -182,7 +182,7 @@ impl PreAggregationOptimizer {
             measure
                 .peel_refs()
                 .as_measure()
-                .map_or(true, |measure| !measure.is_additive())
+                .map_or(true, |measure| !measure.is_rollup_additive())
         })
     }
 

@@ -479,7 +479,7 @@ fn test_row_readings() {
 /// What the measure as a whole answers, on top of its kind: a multi-stage
 /// measure, a rolling window and a time-shift proxy change the answers.
 struct MeasureAnswers {
-    is_additive: bool,
+    is_rollup_additive: bool,
     is_calculated: bool,
     is_rolling_window: bool,
     time_shift_proxy_target: Option<&'static str>,
@@ -487,7 +487,7 @@ struct MeasureAnswers {
 }
 
 const PLAIN_SUM: MeasureAnswers = MeasureAnswers {
-    is_additive: true,
+    is_rollup_additive: true,
     is_calculated: false,
     is_rolling_window: false,
     time_shift_proxy_target: None,
@@ -495,7 +495,7 @@ const PLAIN_SUM: MeasureAnswers = MeasureAnswers {
 };
 
 const NUMBER_OVER_SUM: MeasureAnswers = MeasureAnswers {
-    is_additive: false,
+    is_rollup_additive: false,
     is_calculated: true,
     rollup_kind: "number · as is",
     ..PLAIN_SUM
@@ -521,7 +521,7 @@ const MEASURES: &[(&str, MeasureAnswers)] = &[
     (
         "base.multi_stage",
         MeasureAnswers {
-            is_additive: false,
+            is_rollup_additive: false,
             ..PLAIN_SUM
         },
     ),
@@ -529,7 +529,7 @@ const MEASURES: &[(&str, MeasureAnswers)] = &[
     (
         "base.multi_stage_rolling",
         MeasureAnswers {
-            is_additive: false,
+            is_rollup_additive: false,
             is_rolling_window: true,
             ..PLAIN_SUM
         },
@@ -545,7 +545,7 @@ const MEASURES: &[(&str, MeasureAnswers)] = &[
     (
         "base.shifted_count_distinct",
         MeasureAnswers {
-            is_additive: false,
+            is_rollup_additive: false,
             rollup_kind: "countDistinct · count distinct",
             ..PLAIN_SUM
         },
@@ -569,7 +569,7 @@ const MEASURES: &[(&str, MeasureAnswers)] = &[
     (
         "base.shifted_rolling",
         MeasureAnswers {
-            is_additive: false,
+            is_rollup_additive: false,
             time_shift_proxy_target: Some(r#"Measure("base.rolling")"#),
             ..SHIFTED_SUM
         },
@@ -584,7 +584,11 @@ fn test_measures() {
     let mut model = Model::new("measure_semantics");
     check_table("measures", MEASURES, |member, expected, cells| {
         let measure = model.member(member).as_measure().unwrap();
-        cells.eq("is_additive", measure.is_additive(), expected.is_additive);
+        cells.eq(
+            "is_rollup_additive",
+            measure.is_rollup_additive(),
+            expected.is_rollup_additive,
+        );
         cells.eq(
             "is_calculated",
             measure.is_calculated(),

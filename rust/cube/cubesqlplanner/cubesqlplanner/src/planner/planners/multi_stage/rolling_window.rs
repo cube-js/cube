@@ -157,7 +157,7 @@ impl<'a> RollingWindowStagePlanner<'a> {
                     .unwrap_or_default();
                 let grain_include = grain.include.clone().unwrap_or_default();
 
-                let ungrouped = measure.is_rolling_window() && !measure.is_additive();
+                let ungrouped = measure.is_rolling_window() && !measure.kind().is_additive();
 
                 let mut time_dimensions = state
                     .time_dimensions()

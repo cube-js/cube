@@ -239,6 +239,8 @@ impl MeasureSymbol {
             .and_then(|m| m.time_shift.as_ref())
     }
 
+    /// True for a calculated kind (`number`, `string`, `time`, `boolean`),
+    /// multi-stage or not.
     pub fn is_calculated(&self) -> bool {
         self.kind.is_calculated()
     }
@@ -253,10 +255,10 @@ impl MeasureSymbol {
         &self.mask_sql
     }
 
-    /// True when the measure's aggregation distributes over row union
-    /// (sum-like). A time-shift proxy is additive when the plain measure it
-    /// reads is; a rolling window stores overlapping windows, which are not.
-    pub fn is_additive(&self) -> bool {
+    /// True when stored values of this measure re-aggregate into coarser
+    /// groups: an additive kind outside multi-stage, or a time-shift proxy of
+    /// such a measure. Does not look at the measure's own rolling window.
+    pub fn is_rollup_additive(&self) -> bool {
         match self.rollup_target() {
             Some(target) => {
                 !target.is_multi_stage() && !target.is_cumulative() && target.kind.is_additive()

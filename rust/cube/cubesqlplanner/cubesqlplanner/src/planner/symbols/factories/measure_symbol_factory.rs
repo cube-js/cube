@@ -274,7 +274,6 @@ impl SymbolFactory for MeasureSymbolFactory {
         let is_multi_stage = multi_stage.is_some();
 
         let kind = MeasureKind::from_type_str(measure_type_str, sql, pk_sqls)?;
-        let is_calculated = kind.is_calculated() && !is_multi_stage;
 
         let owned_by_cube = if is_multi_stage {
             false
@@ -294,7 +293,7 @@ impl SymbolFactory for MeasureSymbolFactory {
 
         let is_reference = !owned_by_cube
             && is_sql_is_direct_ref
-            && is_calculated
+            && kind.is_calculated()
             && !is_multi_stage
             && case.is_none()
             && measure_filters.is_empty()

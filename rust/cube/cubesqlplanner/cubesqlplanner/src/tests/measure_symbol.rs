@@ -30,7 +30,7 @@ fn measure_count_properties() {
     assert!(!measure.is_calculated());
     assert!(!measure.is_rolling_window());
     assert!(!measure.is_cumulative());
-    assert!(measure.is_additive());
+    assert!(measure.is_rollup_additive());
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn measure_sum_properties() {
     assert!(!measure.is_calculated());
     assert!(!measure.is_rolling_window());
     assert!(!measure.is_cumulative());
-    assert!(measure.is_additive());
+    assert!(measure.is_rollup_additive());
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn measure_avg_properties() {
     ));
     assert!(!measure.is_calculated());
     assert!(!measure.is_cumulative());
-    assert!(!measure.is_additive());
+    assert!(!measure.is_rollup_additive());
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn measure_min_properties() {
     ));
     assert!(!measure.is_calculated());
     assert!(!measure.is_cumulative());
-    assert!(measure.is_additive());
+    assert!(measure.is_rollup_additive());
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn measure_max_properties() {
     ));
     assert!(!measure.is_calculated());
     assert!(!measure.is_cumulative());
-    assert!(measure.is_additive());
+    assert!(measure.is_rollup_additive());
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn measure_count_distinct_properties() {
     ));
     assert!(!measure.is_calculated());
     assert!(!measure.is_cumulative());
-    assert!(!measure.is_additive());
+    assert!(!measure.is_rollup_additive());
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn measure_count_distinct_approx_properties() {
     ));
     assert!(!measure.is_calculated());
     assert!(!measure.is_cumulative());
-    assert!(measure.is_additive());
+    assert!(measure.is_rollup_additive());
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn measure_number_agg_properties() {
     ));
     assert!(!measure.is_calculated());
     assert!(!measure.is_cumulative());
-    assert!(!measure.is_additive());
+    assert!(!measure.is_rollup_additive());
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn measure_calculated_number_properties() {
     ));
     assert!(measure.is_calculated());
     assert!(!measure.is_cumulative());
-    assert!(!measure.is_additive());
+    assert!(!measure.is_rollup_additive());
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn measure_rank_properties() {
     assert!(matches!(measure.kind(), MeasureKind::Rank));
     assert!(!measure.is_calculated());
     assert!(!measure.is_cumulative());
-    assert!(!measure.is_additive());
+    assert!(!measure.is_rollup_additive());
 }
 
 #[test]
@@ -181,7 +181,7 @@ fn measure_rolling_window_properties() {
 }
 
 #[test]
-fn time_shift_proxy_of_additive_measure_is_additive() {
+fn time_shift_proxy_of_additive_measure_is_rollup_additive() {
     let ctx = ctx();
     for name in [
         "shifted_total",
@@ -196,7 +196,7 @@ fn time_shift_proxy_of_additive_measure_is_additive() {
         let m = ctx
             .create_measure(&format!("test_measures.{}", name))
             .unwrap();
-        assert!(m.as_measure().unwrap().is_additive(), "{}", name);
+        assert!(m.as_measure().unwrap().is_rollup_additive(), "{}", name);
     }
 }
 
@@ -235,7 +235,7 @@ fn time_shift_proxy_rolls_up_by_the_kind_of_the_measure_it_reads() {
 }
 
 #[test]
-fn multi_stage_measure_beyond_a_time_shift_proxy_is_not_additive() {
+fn multi_stage_measure_beyond_a_time_shift_proxy_is_not_rollup_additive() {
     let ctx = ctx();
     for name in [
         "multi_stage_total",
@@ -251,7 +251,7 @@ fn multi_stage_measure_beyond_a_time_shift_proxy_is_not_additive() {
         let m = ctx
             .create_measure(&format!("test_measures.{}", name))
             .unwrap();
-        assert!(!m.as_measure().unwrap().is_additive(), "{}", name);
+        assert!(!m.as_measure().unwrap().is_rollup_additive(), "{}", name);
     }
 }
 
