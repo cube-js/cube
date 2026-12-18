@@ -2,7 +2,7 @@
 //! row-multiplying join, merges from a stored state, and which render forms
 //! it can take.
 
-use super::{kind, modifier_name, owned, strings, sym, Model};
+use super::{kind, modifier_name, owned, strings, sym, wrap, Model};
 use crate::planner::symbols::transforms::{into_multiplied, measures_as_state};
 use crate::planner::symbols::{MeasureRenderModifier, SingleRow};
 use crate::planner::{MeasureSymbol, MemberSymbol};
@@ -217,28 +217,158 @@ fn test_kinds() {
     });
 }
 
-/// What the aggregate of each kind gives over a single row.
-const AGGREGATION_FORMS: &[(&str, SingleRow)] = &[
-    ("base.count", SingleRow::NotNullIndicator),
-    ("composite_pk.count", SingleRow::NotNullIndicator),
-    ("no_pk.count", SingleRow::NotNullIndicator),
-    ("base.count_sql", SingleRow::NotNullIndicator),
-    ("base.sum", SingleRow::Value),
-    ("base.avg", SingleRow::Value),
-    ("base.min", SingleRow::Value),
-    ("base.max", SingleRow::Value),
-    ("base.count_distinct", SingleRow::NotNullIndicator),
-    ("base.count_distinct_approx", SingleRow::NotNullIndicator),
-    ("base.number_agg", SingleRow::Value),
-    ("base.number", SingleRow::Value),
-    ("base.string", SingleRow::Value),
-    ("base.time", SingleRow::Value),
-    ("base.boolean", SingleRow::Value),
-    ("base.rank", SingleRow::Value),
-    ("into_multiplied(base.count)", SingleRow::NotNullIndicator),
+/// How the aggregate of each kind behaves over a single row, over partial
+/// aggregates and over a rollup column.
+struct AggregationForms {
+    on_single_row: SingleRow,
+    partial_merge: Option<&'static str>,
+    pre_aggregate_wrap: &'static str,
+}
+
+const AGGREGATION_FORMS: &[(&str, AggregationForms)] = &[
+    (
+        "base.count",
+        AggregationForms {
+            on_single_row: SingleRow::NotNullIndicator,
+            partial_merge: Some("sum()"),
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
+    (
+        "composite_pk.count",
+        AggregationForms {
+            on_single_row: SingleRow::NotNullIndicator,
+            partial_merge: Some("sum()"),
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
+    (
+        "no_pk.count",
+        AggregationForms {
+            on_single_row: SingleRow::NotNullIndicator,
+            partial_merge: Some("sum()"),
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
+    (
+        "base.count_sql",
+        AggregationForms {
+            on_single_row: SingleRow::NotNullIndicator,
+            partial_merge: Some("sum()"),
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
+    (
+        "base.sum",
+        AggregationForms {
+            on_single_row: SingleRow::Value,
+            partial_merge: Some("sum()"),
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
+    (
+        "base.avg",
+        AggregationForms {
+            on_single_row: SingleRow::Value,
+            partial_merge: None,
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
+    (
+        "base.min",
+        AggregationForms {
+            on_single_row: SingleRow::Value,
+            partial_merge: Some("min()"),
+            pre_aggregate_wrap: "min()",
+        },
+    ),
+    (
+        "base.max",
+        AggregationForms {
+            on_single_row: SingleRow::Value,
+            partial_merge: Some("max()"),
+            pre_aggregate_wrap: "max()",
+        },
+    ),
+    (
+        "base.count_distinct",
+        AggregationForms {
+            on_single_row: SingleRow::NotNullIndicator,
+            partial_merge: None,
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
+    (
+        "base.count_distinct_approx",
+        AggregationForms {
+            on_single_row: SingleRow::NotNullIndicator,
+            partial_merge: Some("approx count distinct"),
+            pre_aggregate_wrap: "approx count distinct",
+        },
+    ),
+    (
+        "base.number_agg",
+        AggregationForms {
+            on_single_row: SingleRow::Value,
+            partial_merge: None,
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
+    (
+        "base.number",
+        AggregationForms {
+            on_single_row: SingleRow::Value,
+            partial_merge: None,
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
+    (
+        "base.string",
+        AggregationForms {
+            on_single_row: SingleRow::Value,
+            partial_merge: None,
+            pre_aggregate_wrap: "max()",
+        },
+    ),
+    (
+        "base.time",
+        AggregationForms {
+            on_single_row: SingleRow::Value,
+            partial_merge: None,
+            pre_aggregate_wrap: "max()",
+        },
+    ),
+    (
+        "base.boolean",
+        AggregationForms {
+            on_single_row: SingleRow::Value,
+            partial_merge: None,
+            pre_aggregate_wrap: "max()",
+        },
+    ),
+    (
+        "base.rank",
+        AggregationForms {
+            on_single_row: SingleRow::Value,
+            partial_merge: None,
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
+    (
+        "into_multiplied(base.count)",
+        AggregationForms {
+            on_single_row: SingleRow::NotNullIndicator,
+            partial_merge: None,
+            pre_aggregate_wrap: "sum()",
+        },
+    ),
     (
         "as_state(base.count_distinct_approx)",
-        SingleRow::NotNullIndicator,
+        AggregationForms {
+            on_single_row: SingleRow::NotNullIndicator,
+            partial_merge: Some("approx count distinct"),
+            pre_aggregate_wrap: "approx state",
+        },
     ),
 ];
 
@@ -248,12 +378,23 @@ fn test_aggregation_forms() {
     check_table(
         "aggregation forms",
         AGGREGATION_FORMS,
-        |row, single_row, cells| {
+        |row, expected, cells| {
             let measure = measure_form(&mut model, row);
+            let measure_kind = measure.kind();
             cells.eq(
                 "on_single_row",
-                measure.kind().aggregate_wrap().on_single_row(),
-                *single_row,
+                measure_kind.aggregate_wrap().on_single_row(),
+                expected.on_single_row,
+            );
+            cells.eq(
+                "partial_merge",
+                measure_kind.partial_merge().map(|w| wrap(&w)),
+                owned(expected.partial_merge),
+            );
+            cells.eq(
+                "pre_aggregate_wrap",
+                wrap(&measure_kind.pre_aggregate_wrap()),
+                expected.pre_aggregate_wrap.to_string(),
             );
         },
     );

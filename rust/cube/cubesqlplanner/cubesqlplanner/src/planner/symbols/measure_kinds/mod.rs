@@ -244,6 +244,26 @@ impl MeasureKind {
         }
     }
 
+    /// How partial aggregates of this kind, each over its own set of rows,
+    /// merge into the aggregate over all those rows. `None` when they do not
+    /// merge and the aggregate has to be computed from the rows again. A state
+    /// form merges like its plain counterpart: into the final value.
+    pub fn partial_merge(&self) -> Option<AggregateWrap<'_>> {
+        match self {
+            Self::Count(_) => Some(AggregateWrap::Function("sum")),
+            Self::Aggregated(a) | Self::AggregatedState(a) => match a.agg_type() {
+                AggregationType::CountDistinctApprox => Some(AggregateWrap::CountDistinctApprox),
+                AggregationType::Sum | AggregationType::Min | AggregationType::Max => {
+                    Some(AggregateWrap::Function(a.agg_type().as_str()))
+                }
+                AggregationType::Avg
+                | AggregationType::CountDistinct
+                | AggregationType::NumberAgg => None,
+            },
+            Self::MultipliedCount(_) | Self::Calculated(_) | Self::Rank => None,
+        }
+    }
+
     /// How the kind wraps its inner SQL when rolled up from a
     /// pre-aggregation. Counts and most aggregations roll up via
     /// `sum`; `min` / `max` preserve themselves; calculated string /
