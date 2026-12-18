@@ -428,8 +428,9 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
 
   /**
    * Without a destination table, BigQuery caps a query result at 10 GB compressed
-   * and fails larger ones with `responseTooLarge`. Say how to build such a
-   * pre-aggregation: through the export bucket, or with read-only mode off.
+   * and fails larger ones with `responseTooLarge`. Only the export bucket avoids
+   * the cap: with read-only mode off, Cube still reads the temp table back with
+   * `SELECT *`, which has the same cap.
    */
   protected withReadOnlyResultHint<T>(e: T): T {
     const err = e as { message?: string, errors?: { reason?: string }[] } | null;
@@ -439,10 +440,9 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
       return e;
     }
 
-    e.message = `${e.message} The pre-aggregation is built in read-only mode, which reads the query result ` +
-      'without a destination table. Configure an export bucket for this data source. Or turn read-only mode ' +
-      'off for it, unless the pre-aggregation sets read_only: true. See "Response too large to return" in the ' +
-      'Google BigQuery data source docs.';
+    e.message = `${e.message} Without an export bucket, Cube reads the pre-aggregation's result without a ` +
+      'destination table, which BigQuery caps at 10 GB compressed. Configure an export bucket for this data ' +
+      'source to build it. See "Response too large to return" in the Google BigQuery data source docs.';
     return e;
   }
 

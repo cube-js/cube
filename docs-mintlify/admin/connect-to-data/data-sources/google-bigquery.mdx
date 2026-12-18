@@ -235,9 +235,8 @@ it in memory.
 A pre-aggregation with [`external: false`][ref-external], the default for
 `original_sql`, is stored in BigQuery, and Cube builds it there.
 
-Without an export bucket, a pre-aggregation over 10 GB compressed fails in this
-mode: see [Response too large to
-return](#response-too-large-to-return).
+Without an export bucket, a pre-aggregation over 10 GB compressed fails: see
+[Response too large to return](#response-too-large-to-return).
 
 `CUBEJS_DB_BQ_READ_ONLY=false` turns read-only mode off. Cube then writes each
 pre-aggregation to a table in a BigQuery dataset first, unless the
@@ -296,14 +295,13 @@ location of your datasets.
 
 ### Response too large to return
 
-In [read-only mode](#read-only-mode) without an export bucket, Cube reads the
-query result without a destination table. BigQuery [caps such a
+Without an export bucket, Cube reads each pre-aggregation's result from
+BigQuery without a destination table, whether [read-only
+mode](#read-only-mode) is on or off. BigQuery [caps such a
 result][bq-docs-quotas-query] at 10 GB compressed, so a larger pre-aggregation
 fails with `Response too large to return`. Configure an [export
-bucket](#export-bucket), which has no such cap. Or set
-`CUBEJS_DB_BQ_READ_ONLY=false` (or the variable for your data source, as in
-[read-only mode](#read-only-mode)), unless the pre-aggregation sets
-`read_only: true`.
+bucket](#export-bucket): BigQuery then writes the result to the bucket, which
+has no such cap.
 
 ## Limitations
 
