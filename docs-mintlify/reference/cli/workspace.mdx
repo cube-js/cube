@@ -187,20 +187,18 @@ cube folders update DEPLOYMENT_ID FOLDER_ID --name "2027 planning"
 
 ### `folders delete`
 
-Deletes a folder permanently. For a folder that isn't in the Trash, the
-workbooks and explorations in it move to the workspace root, and lose the access
-that came from the folder and the folders above it. A folder that holds
-workbooks can't be deleted when your role can't create and edit them: the error
-names those workbooks. For a folder that isn't in the Trash, the command fails
-while the folder holds subfolders, including ones in the Trash. Move or delete
-them first, and delete any that are in the Trash permanently.
+Deletes a folder permanently. A folder in the [Trash][ref-trash] is deleted
+with everything inside it. A folder outside the Trash is deleted on its own:
+its workbooks and explorations move to the workspace root and lose the access
+that came from the folder and the folders above it. The command fails while
+such a folder holds subfolders, including ones in the Trash: move or delete
+them first, and delete any in the Trash permanently. When the folder holds
+workbooks and your role can't create and edit them, the command fails and names
+those workbooks.
 
 ```bash
 cube folders delete DEPLOYMENT_ID FOLDER_ID
 ```
-
-For a folder that's already in the [Trash][ref-trash], the command deletes the
-folder permanently with everything inside it.
 
 <Warning>
 

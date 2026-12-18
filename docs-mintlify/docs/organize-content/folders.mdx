@@ -281,8 +281,8 @@ workspace root, which everyone sees, only admins can. An item you can't open
 stays hidden from you, even when it's pinned.
 
 Moving a pinned item to another folder or to the workspace root unpins it, and
-so does deleting its folder with the CLI or the API without `trash`, which moves
-the item to the root. An item that goes to the [Trash][ref-trash], on its own or with its
+so does any delete of its folder that moves the item to the root: in Creator
+Mode, or with the CLI or the API when the folder doesn't go to the Trash. An item that goes to the [Trash][ref-trash], on its own or with its
 folder, keeps its pin, so restoring it puts it back at the top.
 [Search](#searching-your-workspace) ignores pins.
 
@@ -487,23 +487,22 @@ in its place, with its contents, nesting, and sharing.
 To move a folder to the Trash, you need **Full access** to it, which gives you
 **Full access** to everything inside it. When the folder or its subfolders hold
 workbooks, your [role][ref-roles] must also be able to create and edit
-workbooks. The Viewer role can't, so a Viewer can move only a folder with no
-workbooks in it or in its subfolders.
+workbooks. The Viewer role can't.
 
 1. Open the folder's action menu.
 2. Select **Move to Trash**.
-3. Check what goes with the folder and who loses access, then click **Move to
-   Trash**.
+3. Check what goes with the folder and how many other people can open it, then
+   click **Move to Trash**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/89763425-c796-47d4-a655-ac3ac22ef592/-/format/auto/-/quality/smart/folder-dialog-light.png" alt="Move to Trash dialog saying that the Marketing folder goes with 5 workbooks and 1 folder, and that 3 people lose access until it is restored, with the Cancel and Move to Trash buttons" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8015f092-f939-4efe-bae0-97c446289e29/-/format/auto/-/quality/smart/folder-dialog-dark.png" alt="Move to Trash dialog saying that the Marketing folder goes with 5 workbooks and 1 folder, and that 3 people lose access until it is restored, with the Cancel and Move to Trash buttons" />
 </Frame>
 
-In the confirmation, the people who lose access are everyone who can open the
-folder or anything inside it, other than you. The count leaves out admins,
-though admins who can open the folder or anything inside it lose access the
-same way. An empty folder that only you can open moves without asking. Either
+The confirmation counts everyone other than you who can open the folder or
+anything inside it. Until the folder is restored, they can only view what they
+could open before, from the Trash page or a link. The count leaves out admins,
+though the same applies to admins who can open it. An empty folder that only you can open moves without asking. Either
 way, a notification offers **Undo**.
 
 When the folder holds items you can't delete, such as workbooks your role

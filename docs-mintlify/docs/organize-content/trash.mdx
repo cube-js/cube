@@ -13,10 +13,10 @@ deletes them permanently.
 
 Moving an item to the Trash, restoring it, and deleting it permanently need
 **Full access** to its workbook or exploration. For a workbook or a dashboard,
-your [role][ref-roles] must also let you build workbooks, which the Viewer role
-doesn't. For a folder, you need **Full access** to the folder. Moving a folder
-to the Trash and deleting it permanently also need that role when the folder
-or its subfolders hold workbooks. See [Share content][ref-sharing].
+your [role][ref-roles] must also let you create and edit workbooks, which the
+Viewer role doesn't. For a folder, you need **Full access** to the folder. When
+the folder or its subfolders hold workbooks, moving it to the Trash and deleting
+it permanently also need a role that can create and edit workbooks. See [Share content][ref-sharing].
 
 Deleting a folder through [Analytics Chat][ref-analytics-chat], the chat pane
 of the [Microsoft Excel][ref-excel] add-in or the [Google
@@ -73,7 +73,7 @@ The item moves right away, with no confirmation, and a notification offers
 To move a folder to the Trash, select **Move to Trash** in its row menu
 (**⋮**). It takes everything inside it along: subfolders, workbooks with their
 dashboards, and explorations. Cube first asks you to confirm, saying what goes
-with the folder and how many people lose access to it. An empty folder that
+with the folder and how many other people can open it. An empty folder that
 only you can open moves right away. Either way, a notification offers **Undo**.
 See [Deleting folders][ref-folders-delete].
 
@@ -104,8 +104,7 @@ Trash](#opening-an-item-in-the-trash).
 A folder in the Trash takes everything inside it out of these places too, and
 all of the above applies to its contents. Until someone restores it, everyone
 keeps read-only access to what they could open before, from the Trash page or a
-link. Admins are no exception: an admin sees a folder in
-the Trash only when it, or something inside it, is shared with them. Its
+link. An admin sees a folder in the Trash only when it, or something inside it, is shared with them. Its
 sharing is kept, so restoring the folder gives everyone their access back.
 
 ## The Trash page
@@ -123,8 +122,7 @@ Trash that you can access, newest first, with these columns:
 - **Location** — the folder it came from, or **Workspace** if it had none or
   that folder was deleted permanently.
 
-A folder has one row. What went to the Trash with it isn't listed on its own:
-click the folder's row to see it.
+A folder has one row. What went to the Trash with it isn't listed on its own.
 
 Type in the **Search Trash** box to find an item by name. It finds a folder by
 its own name, not by the names of the items inside it. Click a row to open the
