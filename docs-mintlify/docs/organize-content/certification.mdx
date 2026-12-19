@@ -136,11 +136,6 @@ and says who certified the dashboard and when. Cube asks in all these places:
 - When you save a [drill-through][ref-drill-through] that enables filters on a
   certified target dashboard, since saving then republishes the target.
 
-The [Workbook Agent][ref-workbook-agent] doesn't show this dialog. When it adds
-a drill-through whose target lacks a filter, it asks in the chat before it
-publishes the target with the new filter, and says that publishing can remove
-the target's certification.
-
 <Frame>
   <img
     className="block dark:hidden"
@@ -153,6 +148,11 @@ the target's certification.
     alt="Dashboard builder with the Publish and remove certification? dialog, which says who certified the dashboard and when, with Cancel and Publish buttons"
   />
 </Frame>
+
+The [Workbook Agent][ref-workbook-agent] doesn't show this dialog. When it adds
+a drill-through whose target lacks a filter, it asks in the chat before it
+publishes the target with the new filter, and says that publishing can remove
+the target's certification.
 
 Unpublishing a dashboard in the Cube console moves it to the [Trash][ref-trash]
 and keeps its certification, but the dashboard leaves the

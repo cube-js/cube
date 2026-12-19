@@ -27,13 +27,13 @@ Picking a dashboard shows, below the list, what it needs for this chart: its **S
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/drill-through/add-drill-through-dialog-light.png"
-    alt="Add drill-through dialog with Order details picked in the dashboard list and the Slug field filled with order-details"
+    src="https://lgo0ecceic.ucarecd.net/4b4ac329-6bc5-4f15-a1c9-1440c0ac5200/-/format/auto/-/quality/smart/drill-through-enable-filter-light.png"
+    alt="Add drill-through dialog with Order details picked in the dashboard list, the Slug field filled with order-details, and the Enable a filter for Status box checked"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/drill-through/add-drill-through-dialog-dark.png"
-    alt="Add drill-through dialog with Order details picked in the dashboard list and the Slug field filled with order-details"
+    src="https://lgo0ecceic.ucarecd.net/82903fc8-b6ef-47e7-b6e5-5ef0c09de5ba/-/format/auto/-/quality/smart/drill-through-enable-filter-dark.png"
+    alt="Add drill-through dialog with Order details picked in the dashboard list, the Slug field filled with order-details, and the Enable a filter for Status box checked"
   />
 </Frame>
 
@@ -63,6 +63,19 @@ You can also ask the [Workbook Agent][ref-workbook-agent] in the dashboard build
 ## Opening the target
 
 On the published dashboard, a chart with a drill-through shows the drill-through icon when you hover the chart, with the tooltip "Drill-through enabled", or in the warning color with the reason when the drill-through is [unavailable][ref-troubleshooting]. It is a button like the others in the chart's header: it sits after the freshness leaf and any notices, and before the chart's other buttons, such as **Explore**, **Download** and **⋮**. It only marks the chart: clicking it does nothing. On a touch screen, tap the chart to show the icon and those buttons. Over the bars, points, lines, areas and slices of such a chart the pointer is a hand, as on a chart with cross-filtering on, even where the dashboard has cross-filtering off.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/56cb15bc-9aa8-4118-9d85-e197186492ce/-/format/auto/-/quality/smart/drill-through-icon-light.png"
+    alt="Published dashboard with the drill-through icon in the header of Orders by status, before Explore, and its tooltip Drill-through enabled"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/e20d39b7-12a3-44d2-a762-771e5f6504cc/-/format/auto/-/quality/smart/drill-through-icon-dark.png"
+    alt="Published dashboard with the drill-through icon in the header of Orders by status, before Explore, and its tooltip Drill-through enabled"
+  />
+</Frame>
 
 Clicking a data point opens the chart's [value menu][ref-value-menu]; on a table, open the cell's [menu][ref-cell-menu] instead. On a chart with a drill-through whose target can take it, the menu lists **Open in** followed by the target dashboard's title in its first section, under the menu's title. **Drill down**, **Copy value**, the [cross-filter][ref-cross-filtering] items and the comment items (**Comment on this point** and **Comment on whole chart**) follow it. The **Open in** item appears even on a dashboard with cross-filtering off. Choose **Open in** to open the target in the same tab; **Cmd**+click (macOS) or **Ctrl**+click (Windows and Linux) on it opens the target in a new tab. The browser's **Back** button returns to the dashboard you came from, with its controls and cross-filters as you left them.
 
@@ -117,6 +130,19 @@ The target dashboard applies each value it arrives with, in this order:
 </Frame>
 
 A value that none of these take is dropped from the URL, and the dashboard shows the message "Unable to filter by" followed by the field's title, once for each such field. So does a value that the placed filters on its field can't apply. When the field has several filters, the value goes to the enabled ones with its condition, as described in [Several filters on one field][ref-several-filters], and the message shows when none of those can apply it: their **Allowed values** keep none of the value, or they can't take the value's condition, such as a [Top N][ref-top-n] value on a filter over a [calculated dimension][ref-calculated-dimensions]. The message shows even when a filter on the field with another condition could take the value. A filter whose [visibility][ref-visibility] is **Disabled** takes no value, so a field whose filters are all Disabled shows the message too. The message names a calculated dimension by its title. To make a dashboard a good target, place a filter, or allow a dynamic filter, on every dimension of the charts that drill through to it: a chart whose target lacks one offers no **Open in** item at all, as described in [When the target can't take the drill-through](#when-the-target-cant-take-the-drill-through).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/d09b2dd3-f9b1-49e7-a8a5-87498fbd5f6d/-/format/auto/-/quality/smart/unable-to-filter-light.png"
+    alt="Order details dashboard opened from a drill-through, with the message Unable to filter by Status above its City filter and Orders by city table"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/675fd539-4e1d-4e81-ac63-f0df38d9de48/-/format/auto/-/quality/smart/unable-to-filter-dark.png"
+    alt="Order details dashboard opened from a drill-through, with the message Unable to filter by Status above its City filter and Orders by city table"
+  />
+</Frame>
 
 The same applies to every link that opens a published dashboard with filter parameters, such as a `dashboard:` [link on a dimension][ref-dimension-links] or a link you write by hand. The target decides once, when it opens. [Downloads][ref-downloads], the print version, [dashboard deliveries][ref-dashboard-deliveries] and [alerts][ref-alerts] render the URL as it is, without these steps: a value that no control on the dashboard takes is left out, without a message. A download of a target you opened through a drill-through keeps the filters the drill-through added.
 
