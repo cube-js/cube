@@ -130,15 +130,44 @@ These endpoints act on the whole account, with no deployment to check the key
 against. They need a key with **All deployments** and reject any other key with
 `403 Forbidden`:
 
-- [getting an MCP server token](/docs/integrations/mcp-server/api-keys)
-- [exporting the audit log](/api-reference/audit-log/export-the-audit-log)
-- [managing users](/api-reference/users-admin/create-user): creating, updating,
-  and deleting users, and listing a user's roles
-- [managing roles](/api-reference/roles/list-custom-roles) and their assignments
-- [listing user groups](/api-reference/user-groups/list-groups)
-- [managing OIDC token configs](/api-reference/oidc-token-configs/list-oidc-token-configs)
-- [sending email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups)
-- [provisioning users and groups over SCIM](/api-reference/authentication#scim-api-apiscimv2)
+- **Users and access:**
+  - [users](/api-reference/users-admin/create-user): creating, updating and
+    deleting them, and listing a user's roles
+  - [your own settings](/api-reference/users/update-my-settings): updating them
+  - [roles](/api-reference/roles/list-custom-roles) and their assignments
+  - [user groups](/api-reference/user-groups/list-groups): listing them
+  - [user attributes](/api-reference/user-attributes/get-user-attributes) and
+    [their values](/api-reference/user-attribute-values/get-user-attribute-values)
+  - [SCIM](/api-reference/authentication#scim-api-apiscimv2): provisioning users
+    and groups
+  - [embed tenants](/api-reference/embed-tenants/list-embed-tenants), their users
+    and their groups
+  - API keys: [listing](/api-reference/api-keys/list-api-keys),
+    [getting](/api-reference/api-keys/get-api-key) and
+    [deleting](/api-reference/api-keys/delete-api-key) them
+  - [OIDC token configs](/api-reference/oidc-token-configs/list-oidc-token-configs)
+- **Account:**
+  - account settings: [getting](/api-reference/tenant-settings/get-tenant-settings)
+    and [updating](/api-reference/tenant-settings/update-tenant-settings) them
+  - automation settings:
+    [getting](/api-reference/automation-settings/get-automation-settings) and
+    [updating](/api-reference/automation-settings/update-automation-settings) them
+  - [regions](/api-reference/regions/list-regions): listing them
+  - [deployments](/api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build):
+    creating one
+  - [GitHub](/api-reference/github/whether-github-is-linked-plus-the-linkinstall-urls):
+    checking whether it's linked, and listing installations, repositories and
+    branches
+- **Tokens and exports:**
+  - [Usage Analytics token](/api-reference/usage-analytics/issue-a-cube-api-token-for-usage-analytics)
+  - [MCP server token](/docs/integrations/mcp-server/api-keys)
+  - [audit log](/api-reference/audit-log/export-the-audit-log): exporting it
+  - [email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups):
+    sending it
+
+A key limited to specific deployments can still [create API
+keys](/api-reference/api-keys/create-api-key), but each new key must be limited
+to deployments that the creating key covers.
 
 From the CLI or the API, set the scope with `deploymentIds`: a list of
 deployment IDs, which `cube deployments list` shows.
