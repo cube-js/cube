@@ -62,6 +62,53 @@ impl MeasuresJoinHintsBuilder {
 
         MeasuresJoinHints::from_base_hints(base_hints, member_paths, measures, None)
     }
+
+    /// Like `build`, with the hints of the measures that the time-shift
+    /// proxies among `measures` read, appended as a plain measure's own would
+    /// be. `None` unless every measure is such a proxy and they read one cube.
+    pub fn build_joined_from_leaves(
+        self,
+        measures: &[Rc<MemberSymbol>],
+    ) -> Result<Option<MeasuresJoinHints>, CubeError> {
+        if measures.is_empty() {
+            return Ok(None);
+        }
+        let mut leaves = Vec::new();
+        for measure in measures {
+            match time_shift_proxy_leaf(measure)? {
+                Some(leaf) => leaves.push(leaf),
+                None => return Ok(None),
+            }
+        }
+        if !leaves.iter().map(|leaf| leaf.cube_id()).all_equal() {
+            return Ok(None);
+        }
+        let mut hints = self.build(measures)?;
+        for leaf in leaves.iter() {
+            let leaf_hints = collect_join_hints(leaf)?;
+            hints.base_hints.extend(&leaf_hints);
+            hints.query_hints.extend(&leaf_hints);
+        }
+        Ok(Some(hints))
+    }
+}
+
+/// The measure a time-shift proxy, or a chain of them, reads; `None` for any
+/// other multi-stage measure and for a measure with no multi-stage member.
+fn time_shift_proxy_leaf(
+    measure: &Rc<MemberSymbol>,
+) -> Result<Option<Rc<MemberSymbol>>, CubeError> {
+    let mut current = measure.peel_refs();
+    let mut is_proxy = false;
+    while has_multi_stage_members(&current, true)? {
+        let target = current.as_measure().ok();
+        let Some(target) = target.and_then(|m| m.time_shift_proxy_target()) else {
+            return Ok(None);
+        };
+        current = target;
+        is_proxy = true;
+    }
+    Ok(is_proxy.then_some(current))
 }
 
 /// Join-hint context of a query split into:
@@ -922,6 +969,69 @@ mod tests {
         assert!(!groups.is_multi_fact());
         assert_eq!(groups.num_groups(), 1);
         assert!(groups.single_join().unwrap().is_some());
+    }
+
+    #[test]
+    fn test_join_multi_stage_measures_from_their_leaves() -> Result<(), CubeError> {
+        // `sales` joins `retail_calendar`, and `sales.amount_ly` is a
+        // multi-stage proxy of `sales.amount`.
+        let schema = MockSchema::from_yaml_file("common/integration_calendar_stored_shift.yaml");
+        let ctx = TestContext::new(schema)?;
+
+        let amount = ctx.create_symbol("sales.amount")?;
+        let amount_ly = ctx.create_symbol("sales.amount_ly")?;
+        let retail_date = ctx.create_symbol("retail_calendar.retail_date")?;
+
+        let builder = || {
+            MeasuresJoinHints::builder(&JoinHints::new())
+                .add_dimensions(std::slice::from_ref(&retail_date))
+        };
+        let date_path = |hints: MeasuresJoinHints| -> Result<Option<Vec<CubeId>>, CubeError> {
+            let groups = MultiFactJoinGroups::try_new(ctx.query_tools().clone(), hints)?;
+            Ok(groups
+                .resolve_join_path_for_dimension(&retail_date)
+                .cloned())
+        };
+        let calendar = CubeId::cube("retail_calendar");
+        let from_sales = Some(vec![CubeId::cube("sales"), calendar.clone()]);
+
+        assert_eq!(
+            date_path(builder().build(std::slice::from_ref(&amount_ly))?)?,
+            Some(vec![calendar])
+        );
+        assert_eq!(
+            date_path(
+                builder()
+                    .build_joined_from_leaves(std::slice::from_ref(&amount_ly))?
+                    .unwrap()
+            )?,
+            from_sales
+        );
+        // A plain measure already roots the tree.
+        assert!(builder()
+            .build_joined_from_leaves(&[amount.clone(), amount_ly.clone()])?
+            .is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn test_no_leaf_join_for_leaves_of_several_cubes() -> Result<(), CubeError> {
+        // `mf_demand` and `mf_visits` both join `mf_calendar`, not each other.
+        let schema =
+            MockSchema::from_yaml_file("common/integration_multi_fact_view_stored_shift.yaml");
+        let ctx = TestContext::new(schema)?;
+
+        let measures = [
+            ctx.create_symbol("mf_demand.amount_ly")?,
+            ctx.create_symbol("mf_visits.visits_ly")?,
+        ];
+        let report_date = ctx.create_symbol("mf_calendar.report_date")?;
+
+        let hints = MeasuresJoinHints::builder(&JoinHints::new())
+            .add_dimensions(std::slice::from_ref(&report_date))
+            .build_joined_from_leaves(&measures)?;
+        assert!(hints.is_none());
+        Ok(())
     }
 
     #[test]
