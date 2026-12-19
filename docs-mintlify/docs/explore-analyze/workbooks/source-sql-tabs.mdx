@@ -240,9 +240,11 @@ Viewer roles, see **No access to source SQL** in its place. To share a chart wit
   doesn't run as a whole in one tab. Run each part that ran in a data source or
   in Cube Store in its own tab. The parts Cube post-processes can't run in a
   Source SQL tab.
-- In results, a JSON or other structured value is cut to its first 100
-  characters. To see all of it, cast it to text in the query, such as
-  `payload::text` in Postgres.
+- In results, a structured value, such as a JSON object in Postgres or a
+  struct in DuckDB, shows only the value of its `type` key when it has one at
+  the top level, and only its `data` member when it has a top-level `data` key.
+  To see all of it, cast it to text in the query, such as `payload::text` in
+  Postgres.
 - If Cube can't read the deployment's row limits, for example on an older Cube
   version, a Source SQL tab returns up to 5,000 rows, and the **Row limit**
   popover shows 5,000 as the default and the maximum.
