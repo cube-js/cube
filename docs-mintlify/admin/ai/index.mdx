@@ -80,7 +80,7 @@ spelling against the table below.
 | `llm` | string or object | `auto` | The [LLM](#llm): `auto`, a predefined model name, or a [BYOM](/admin/ai/bring-your-own-model) reference. |
 | `small_llm` | string or object | `auto` | The [small LLM](/admin/ai/bring-your-own-model#small-llm) for short tasks: `auto`, `claude-haiku-5-5`, `gpt-6-luna`, or a BYOM reference. |
 | `embedding_llm` | string or object | `auto` | The [embedding model](#embedding-models): `auto`, a predefined model name, or a BYOM reference. |
-| `runtime` | string | `plain` | The [runtime](#runtime): `plain` or `reasoning`. |
+| `runtime` | string | `plain` | The [runtime](#runtime): `plain`, `reasoning` or `chassis`. |
 | `accessible_views` | array | _all views_ | Views the agent searches when it answers. Omitted or empty means all views. This guides the agent and isn't a security control: use [access policies](/docs/data-modeling/data-access-policies) to restrict data. |
 | `memory_mode` | string | `space` | How the agent [remembers](#memory) past chats: `space`, `user` or `disabled`. |
 | `query_timeout_seconds` | integer | _none_ (120 seconds in chat) | The [query timeout](#query-timeout) for the agent's SQL queries, from `1` to `600` seconds. |
@@ -153,10 +153,14 @@ Memories saved with one embedding model aren't found with another, so changing
 
 ## Runtime
 
-The runtime decides how the agent works through a question:
+The `runtime` property picks how the agent answers:
 
 - `plain`, the default, is optimized for speed and cost.
 - `reasoning` spends more time thinking before it answers.
+- `chassis`, on Cube 1.8.45 or later, is the newer runtime that succeeds `plain`
+  and `reasoning`. It places each
+  [result card](/docs/explore-analyze/analytics-chat#reading-a-query-result) in
+  the paragraph of the answer that discusses it.
 
 ```yaml agents/config.yml
 runtime: reasoning
