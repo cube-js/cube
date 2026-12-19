@@ -12,6 +12,18 @@ cubes:
         sql: "{CUBE}.target_id = {via_alias}.id"
         relationship: many_to_one
     dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
       - name: col
         type: string
         sql: col
@@ -111,6 +123,10 @@ cubes:
         sql: "{CUBE}.hop_id = {via_alias_2}.id"
         relationship: many_to_one
     dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
       - name: col
         type: string
         sql: col
@@ -120,10 +136,29 @@ cubes:
     measures:
       - name: count
         type: count
+    segments:
+      - name: segment_cube_ref
+        sql: "{CUBE}.col IS NOT NULL"
 
   - name: second_hop
     sql_table: second_hop
     dimensions:
+      - name: col
+        type: string
+        sql: col
+
+  # Reaches `base`, and the instances `base` declares, through a plain join.
+  - name: top
+    sql_table: top
+    joins:
+      - name: base
+        sql: "{CUBE}.base_id = {base}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
       - name: col
         type: string
         sql: col
