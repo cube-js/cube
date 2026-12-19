@@ -82,29 +82,10 @@ cube(`orders`, {
 
 </CodeGroup>
 
-[`query_rewrite`][ref-config-query-rewrite] adds the same filter to every query instead,
-so it fits when every query uses the cube it filters. Here, `orders.tenant_id` is a
-dimension on the tenant ID column:
+When a filter can't be written as an access policy, such as one that depends on the
+members a query selects, add it in code with [`query_rewrite`][ref-query-rewrite].
 
-```javascript
-module.exports = {
-  queryRewrite: (query, { securityContext }) => {
-    if (!securityContext.tenant_id) {
-      throw new Error("No tenant_id in the security context")
-    }
-
-    query.filters.push({
-      member: "orders.tenant_id",
-      operator: "equals",
-      values: [securityContext.tenant_id]
-    })
-
-    return query
-  }
-}
-```
-
-Either way, tenants share the data model, the database connections and the
+With a row filter, tenants share the data model, the database connections and the
 pre-aggregations. Include the tenant ID dimension in a pre-aggregation, so that it
 serves each tenant's filtered queries.
 
@@ -114,12 +95,24 @@ Return a different app ID for each tenant from
 [`context_to_app_id`][ref-config-ctx-to-appid]. Cube compiles and caches the data model
 once per app ID, so the data model can then differ by tenant:
 
-```javascript
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
+```
+
+```javascript title="JavaScript"
 module.exports = {
   contextToAppId: ({ securityContext }) =>
     `CUBE_APP_${securityContext.tenant_id}`
 }
 ```
+
+</CodeGroup>
 
 For example, if each tenant's tables are in a schema named after the tenant, read the
 tenant ID from [`COMPILE_CONTEXT`][ref-compile-context] in the data model:
@@ -143,18 +136,29 @@ cube(`orders`, {
 In YAML, the `safe` filter inserts the value as it is. Without it, a string
 value is inserted in quotes, and the YAML file fails to parse.
 
-Cube reads `COMPILE_CONTEXT` when it compiles the data model, so this value
-becomes part of the SQL as it is, not a query parameter like a `FILTER_PARAMS`
-value. Check it in [`extend_context`][ref-config-extend-ctx] and in what
-[`scheduled_refresh_contexts`][ref-config-refresh-ctx] returns, unless your
-backend takes it from a source users can't change (see [Tenant
-isolation](#tenant-isolation)).
+Cube doesn't escape a `COMPILE_CONTEXT` value for SQL: the value becomes part of
+the SQL as it is. So check the tenant ID as described in [Keep tenants' data
+safe](#tenant-isolation).
 
 To give tenants different data model files, return a repository for each tenant from
 [`repository_factory`][ref-config-repofactory]. Here, each tenant's files are in a
 folder named after the tenant:
 
-```javascript
+<CodeGroup>
+
+```python title="Python"
+from cube import config, file_repository
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
+
+@config('repository_factory')
+def repository_factory(ctx: dict) -> list[dict]:
+  return file_repository(f"model/{ctx['securityContext']['tenant_id']}")
+```
+
+```javascript title="JavaScript"
 const { FileRepository } = require("@cubejs-backend/server-core")
 
 module.exports = {
@@ -164,6 +168,8 @@ module.exports = {
     new FileRepository(`model/${securityContext.tenant_id}`)
 }
 ```
+
+</CodeGroup>
 
 For a complete example, see the recipe for [a data model per
 tenant][ref-recipe-data-model].
@@ -182,7 +188,24 @@ Return a connection for each tenant from [`driver_factory`][ref-config-driverfac
 and a different orchestrator ID for each tenant from
 [`context_to_orchestrator_id`][ref-config-ctx-to-orch-id]:
 
-```javascript
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_orchestrator_id')
+def context_to_orchestrator_id(ctx: dict) -> str:
+  return f"CUBE_DB_{ctx['securityContext']['tenant_id']}"
+
+@config('driver_factory')
+def driver_factory(ctx: dict) -> dict:
+  return {
+    'type': 'postgres',
+    'database': f"tenant_{ctx['securityContext']['tenant_id']}"
+  }
+```
+
+```javascript title="JavaScript"
 module.exports = {
   contextToOrchestratorId: ({ securityContext }) =>
     `CUBE_DB_${securityContext.tenant_id}`,
@@ -192,6 +215,8 @@ module.exports = {
   })
 }
 ```
+
+</CodeGroup>
 
 <Warning>
 
@@ -222,13 +247,25 @@ a tenant's queries can read another tenant's pre-aggregated data.
 ## Keep pre-aggregations per tenant
 
 To keep each tenant's pre-aggregations apart, build them in a schema of its own.
-Tenants with their own databases and the same data model need this for
-pre-aggregations in Cube Store: without it, they read each other's pre-aggregated
-data. Return a schema name for each tenant from
+Return a schema name for each tenant from
 [`pre_aggregations_schema`][ref-config-preagg-schema]. Cube resolves it once per app ID,
 so define [`context_to_app_id`][ref-config-ctx-to-appid] too:
 
-```javascript
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('context_to_app_id')
+def context_to_app_id(ctx: dict) -> str:
+  return f"CUBE_APP_{ctx['securityContext']['tenant_id']}"
+
+@config('pre_aggregations_schema')
+def pre_aggregations_schema(ctx: dict) -> str:
+  return f"pre_aggregations_{ctx['securityContext']['tenant_id']}"
+```
+
+```javascript title="JavaScript"
 module.exports = {
   contextToAppId: ({ securityContext }) =>
     `CUBE_APP_${securityContext.tenant_id}`,
@@ -237,12 +274,13 @@ module.exports = {
 }
 ```
 
+</CodeGroup>
+
 If you set [`cube_store_pre_aggregations_schema`][ref-config-cubestore-preagg-schema],
-make it a function of the security context in the configuration file. Or unset it,
-including `CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`, so that Cube Store uses
-`pre_aggregations_schema`. Cube doesn't start when `cube_store_pre_aggregations_schema`
-is a string and `pre_aggregations_schema` is a function, because one Cube Store schema
-would then hold every tenant's pre-aggregations.
+make it a function of the security context in the configuration file. Or unset both
+the option and `CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA`, so that Cube Store uses
+`pre_aggregations_schema`. Otherwise, Cube doesn't start: with a string, one Cube Store
+schema would hold every tenant's pre-aggregations.
 
 ## Refresh pre-aggregations for every tenant
 
@@ -255,9 +293,25 @@ ScheduledRefreshContexts` warning at startup.
 
 Return a security context for every tenant, with every claim that your
 configuration and data model read. Cube calls the function on every refresh run, so it
-picks up new tenants. Here, `listTenants` is your own function:
+picks up new tenants. Here, `list_tenants` and `listTenants` stand for your own
+function that lists your tenants:
 
-```javascript
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+@config('scheduled_refresh_contexts')
+async def scheduled_refresh_contexts() -> list[dict]:
+  tenants = await list_tenants()
+
+  return [
+    {'securityContext': {'tenant_id': tenant['id']}}
+    for tenant in tenants
+  ]
+```
+
+```javascript title="JavaScript"
 module.exports = {
   scheduledRefreshContexts: async () => {
     const tenants = await listTenants()
@@ -268,6 +322,8 @@ module.exports = {
   }
 }
 ```
+
+</CodeGroup>
 
 To build pre-aggregations in your tenants' time zones, also set
 [`scheduled_refresh_time_zones`][ref-config-refresh-tz].
@@ -287,10 +343,10 @@ keep it in check:
   drops the least recently used data models, and compiles one again when its tenant
   sends the next request.
 - Split tenants across several Cube deployments, and route each tenant's requests to
-  its own one. Give each deployment's refresh worker only its own tenants in
+  the deployment that serves it. Give each deployment's refresh worker only its own tenants in
   `scheduled_refresh_contexts`.
 
-## Tenant isolation
+## Keep tenants' data safe {#tenant-isolation}
 
 Cube isolates tenants within a deployment: each tenant can get its own compiled data
 model, database connections, query queue, cache and pre-aggregations, and the
@@ -306,30 +362,29 @@ You are responsible for everything that goes into a data model:
 - Write data model code yourself, never take it from tenants. That includes the files
   that `repository_factory` returns. Code can't be reliably sanitized, so never compile
   a data model that a tenant wrote.
-- Validate the data a data model is built from: input for definitions generated
-  [dynamically][ref-dynamic-data-models], and every security context value that goes
-  into SQL (directly or through `COMPILE_CONTEXT`), a database name or a file path,
-  such as the one passed to `repository_factory`. The only exception is a value that
-  your backend takes from a source users can't change, such as the tenant ID in your
-  user database.
-- Check each of these security context values in
-  [`extend_context`][ref-config-extend-ctx], which Cube calls on every API request
-  after it authenticates the request, and throw an error when the value isn't one of
-  your tenants or doesn't match a strict pattern, such as `^[a-zA-Z0-9_]+$`. The
-  refresh worker doesn't call `extend_context`, so leave out of what
+- Validate the input for data model definitions generated
+  [dynamically][ref-dynamic-data-models].
+- Validate every security context value that goes into SQL, such as through
+  `COMPILE_CONTEXT`, or into a database name or a file path, such as the one passed
+  to `repository_factory`. The only exception is a value that your backend takes from
+  a source users can't change, such as the tenant ID in your user database.
+- Check these security context values in [`extend_context`][ref-config-extend-ctx],
+  which Cube calls on every API request after it authenticates the request. Throw an
+  error when a value fails the check: for example, when it isn't one of your tenants,
+  or when it doesn't match a strict pattern such as `^[a-zA-Z0-9_]+$`.
+- The refresh worker doesn't call `extend_context`. So leave out of what
   [`scheduled_refresh_contexts`][ref-config-refresh-ctx] returns every context whose
-  value fails the same check. In YAML, leaving out `safe` doesn't make a value safe for SQL: without it, a string is only
-  wrapped in JSON quotes.
+  value fails the same check.
 
 If you need complete isolation between tenants, use a separate Cube deployment for
 each tenant.
 
 </Warning>
 
-## Multitenancy and multiple data sources
+## Combine with multiple data sources {#multitenancy-and-multiple-data-sources}
 
 Multitenancy serves different tenants from different data. When one data model reads
-from several databases, for every user, use [multiple data sources][ref-multi-data-src]
+from several databases for all users, use [multiple data sources][ref-multi-data-src]
 instead: each cube names its database with the [`data_source`][ref-cube-datasource]
 property. You can use both at once: `driver_factory` receives the data source name in
 `dataSource`, next to `securityContext`, so it can return a connection for each tenant
@@ -342,7 +397,7 @@ and data source.
 [ref-config-ctx-to-appid]: /reference/configuration/config#context_to_app_id
 [ref-config-extend-ctx]: /reference/configuration/config#extend_context
 [ref-config-ctx-to-orch-id]: /reference/configuration/config#context_to_orchestrator_id
-[ref-config-query-rewrite]: /reference/configuration/config#query_rewrite
+[ref-query-rewrite]: /docs/data-modeling/access-control/context#using-query_rewrite
 [ref-config-schema-version]: /reference/configuration/config#schema_version
 [ref-recipe-data-model]: /recipes/configuration/custom-data-model-per-tenant
 [ref-recipe-data-source]: /recipes/configuration/multiple-sources-same-schema
