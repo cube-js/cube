@@ -400,8 +400,8 @@ cube(`orders`, {
 ### `public`
 
 Whether the cube is listed in [`/v1/meta`][ref-meta], so that tools show it.
-Defaults to `true`. When [`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and
-in Playground, `/v1/meta` lists the cube either way, so you can test it. Set it
+Defaults to `true`. In [development mode][ref-dev-mode] and in Playground,
+`/v1/meta` lists the cube either way, so you can test it. Set it
 to `false` for a cube that only feeds [views][ref-views]: views can still include
 its members. The REST (JSON) API still runs queries to a hidden cube's members:
 to deny access, use [`access_policy`](#access_policy). To
@@ -900,7 +900,7 @@ of people can query.
 [ref-config-driverfactory]: /reference/configuration/config#driver_factory
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-views-visibility]: /docs/data-modeling/views#control-visibility
-[ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[ref-dev-mode]: /admin#development-mode
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
