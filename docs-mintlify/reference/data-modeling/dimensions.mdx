@@ -1500,6 +1500,7 @@ A granularity with `sql` instead of `interval` overrides a default granularity:
 `sql` maps each date to the start of its period, read from a precomputed column.
 This works in any cube and is most useful in [calendar
 cubes][ref-calendar-cubes], for custom calendars such as fiscal calendars.
+Rolling-window measures follow it only in a calendar cube.
 
 A granularity defined with `sql` must be named after a default granularity, in
 lowercase: `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`.

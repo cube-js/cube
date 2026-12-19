@@ -24,8 +24,8 @@ pub enum TimeSeriesDateRange {
 }
 
 /// Series points read off a calendar cube, each paired with the period it falls
-/// into. Bounds a `to_date` window whose granularity defines its own SQL, which
-/// no interval math can reproduce.
+/// into: for a series granularity or a `to_date` period that defines its own
+/// SQL, which no interval math can reproduce.
 pub struct CalendarPeriodSource {
     source: Rc<QueryPlan>,
     date_from_alias: String,

@@ -1,0 +1,9 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/calendar.rs
+expression: result
+---
+custom_calendar__date_val_month | calendar_orders__count_trailing_two_weeks
+--------------------------------+------------------------------------------
+2024-02-04 00:00:00+00          | NULL                                     
+2024-03-03 00:00:00+00          | 2                                        
+2024-04-07 00:00:00+00          | 3

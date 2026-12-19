@@ -101,6 +101,10 @@ cubes:
             interval: 2 week
             origin: "2025-01-01"
 
+          - name: fiscal_year
+            interval: 1 year
+            origin: "2024-02-04"
+
         time_shift:
           - interval: 1 month
             type: prior
@@ -186,6 +190,11 @@ cubes:
         sql: created_at
         type: time
 
+        # Overridden like a calendar's, on a cube that is not one.
+        granularities:
+          - name: week
+            sql: "date_trunc('week', {CUBE}.created_at)"
+
     measures:
       - name: count
         type: count
@@ -249,6 +258,22 @@ cubes:
         rolling_window:
           type: to_date
           granularity: month
+
+      - name: count_fiscal_year_to_date
+        type: count
+        rolling_window:
+          type: to_date
+          granularity: fiscal_year
+
+      - name: count_trailing_two_weeks
+        type: count
+        rolling_window:
+          trailing: 2 week
+
+      - name: count_trailing_month
+        type: count
+        rolling_window:
+          trailing: 1 month
 
 views:
   - name: calendar_orders_view
