@@ -924,6 +924,101 @@ describe('CubeApi cubeSql', () => {
   });
 });
 
+describe('CubeApi cubeSqlStream request headers', () => {
+  const streamBody = [
+    JSON.stringify({ schema: [{ name: 'status', column_type: 'String' }] }),
+    JSON.stringify({ data: [['completed']] }),
+  ].join('\n');
+
+  let fetchSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchSpy = vi.fn(async () => new Response(streamBody, { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const sentHeaders = (call: number): Record<string, string> => fetchSpy.mock.calls[call]?.[1]?.headers;
+
+  const drain = async (stream: AsyncGenerator<unknown>) => {
+    const chunks: unknown[] = [];
+    for await (const chunk of stream) {
+      chunks.push(chunk);
+    }
+    return chunks;
+  };
+
+  test('calls the token function when the stream is the first request', async () => {
+    const tokenFn = vi.fn(async () => 'fresh-token');
+    const cubeApi = new CubeApi(tokenFn, { apiUrl: 'http://localhost:4000/cubejs-api/v1' });
+
+    const chunks = await drain(cubeApi.cubeSqlStream('SELECT status FROM orders'));
+
+    expect(tokenFn).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(sentHeaders(0).Authorization).toBe('fresh-token');
+    expect(chunks).toEqual([
+      { type: 'schema', schema: [{ name: 'status', column_type: 'String' }] },
+      { type: 'data', data: [['completed']] },
+    ]);
+  });
+
+  test('calls the token function again for each stream', async () => {
+    const tokenFn = vi.fn()
+      .mockResolvedValueOnce('token-1')
+      .mockResolvedValueOnce('token-2');
+    const cubeApi = new CubeApi(tokenFn, { apiUrl: 'http://localhost:4000/cubejs-api/v1' });
+
+    await drain(cubeApi.cubeSqlStream('SELECT status FROM orders'));
+    await drain(cubeApi.cubeSqlStream('SELECT status FROM orders'));
+
+    expect(tokenFn).toHaveBeenCalledTimes(2);
+    expect(sentHeaders(0).Authorization).toBe('token-1');
+    expect(sentHeaders(1).Authorization).toBe('token-2');
+  });
+
+  test('throws the token function error without sending the request', async () => {
+    const cubeApi = new CubeApi(async () => {
+      throw new Error('token unavailable');
+    }, { apiUrl: 'http://localhost:4000/cubejs-api/v1' });
+
+    await expect(drain(cubeApi.cubeSqlStream('SELECT status FROM orders'))).rejects.toThrow('token unavailable');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test('keeps a string token', async () => {
+    const cubeApi = new CubeApi('static-token', { apiUrl: 'http://localhost:4000/cubejs-api/v1' });
+
+    await drain(cubeApi.cubeSqlStream('SELECT status FROM orders'));
+
+    expect(sentHeaders(0).Authorization).toBe('static-token');
+  });
+
+  test('sends baseRequestId from options as the request ID', async () => {
+    const cubeApi = new CubeApi('token', { apiUrl: 'http://localhost:4000/cubejs-api/v1' });
+
+    await drain(cubeApi.cubeSqlStream('SELECT status FROM orders', { baseRequestId: 'custom-request-id-123' }));
+
+    expect(sentHeaders(0)['x-request-id']).toBe('custom-request-id-123');
+  });
+
+  test('generates a distinct request ID per stream without baseRequestId', async () => {
+    const cubeApi = new CubeApi('token', { apiUrl: 'http://localhost:4000/cubejs-api/v1' });
+
+    await drain(cubeApi.cubeSqlStream('SELECT status FROM orders'));
+    await drain(cubeApi.cubeSqlStream('SELECT status FROM orders'));
+
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    expect(sentHeaders(0)['x-request-id']).toMatch(uuid);
+    expect(sentHeaders(1)['x-request-id']).toMatch(uuid);
+    expect(sentHeaders(0)['x-request-id']).not.toBe(sentHeaders(1)['x-request-id']);
+  });
+});
+
 describe('CubeApi with baseRequestId', () => {
   afterEach(() => {
     vi.clearAllMocks();
