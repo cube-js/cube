@@ -189,7 +189,13 @@
             "group": "Organize content",
             "pages": [
               "docs/organize-content/folders",
-              "docs/organize-content/team-spaces",
+              {
+                "group": "Team spaces",
+                "root": "docs/organize-content/team-spaces",
+                "pages": [
+                  "docs/organize-content/provisioning-team-spaces"
+                ]
+              },
               "docs/organize-content/labels",
               "docs/organize-content/sharing",
               "docs/organize-content/certification",

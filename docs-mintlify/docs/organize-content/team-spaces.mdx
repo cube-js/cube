@@ -6,12 +6,13 @@ description: Give each team its own place on the Workspace page, where its membe
 A team space is a folder marked as a team's place on the **Workspace** page.
 You can use team spaces to give each team, such as Marketing or Finance, one
 place for its workbooks, dashboards, and explorations, and to see at a glance
-who works there and whom to ask for access. Team spaces show as
-cards above the other folders and come before them in search.
+who works there and whom to ask for access.
 
 The members of a team space are the people it's shared with. They get access
 to everything inside it, the same way the contents of any folder inherit its
 [sharing][ref-inheritance]. Team spaces add no permissions of their own.
+Being an admin doesn't give you **Full access** to a team space either: ask one
+of its [leads](#leads) for it.
 
 A team space works like a folder otherwise. It can hold folders, workbooks,
 dashboards, explorations, and other team spaces, and you move, delete, and
@@ -32,8 +33,8 @@ aren't the [agent spaces][ref-agent-spaces] that admins set up for the agent.
 
 Only admins can create team spaces at the workspace root. Inside a team
 space, admins with **Can edit** on it can create team spaces too. So can its
-[leads](#leads) who have the Developer or Explorer [role][ref-roles], which
-creating any folder takes. See [Nesting team spaces](#nesting-team-spaces).
+[leads](#leads), if their [role][ref-roles] can create folders (Developer or
+Explorer). See [Nesting team spaces](#nesting-team-spaces).
 
 1. Navigate to the **Workspace** page. To create the team space inside
    another one, open that team space.
@@ -54,29 +55,21 @@ You become the team space's owner, with **Full access**. It opens with its
 
 ## Choosing an icon and a color
 
-A team space's icon and color tell it apart from the others: they show on its
-card, in its header and breadcrumbs, in search, and in the folder pickers of
-**Move** and **Save**. You pick them when you create a team space, or later
-in **Edit space**.
+A team space's icon and color tell it apart from the others wherever it shows,
+including search and the folder pickers of **Move** and **Save**. You pick them
+when you create a team space, or later in **Edit space**.
 
 Under **Icon**, the row starts with icons suggested for the team space. If AI
 is on for your account, the agent suggests them from the name and the
 description, in any language. Otherwise, Cube picks them by the words of the
-name. The row then lists icons for common teams, such as finance or support,
-and ends with **Team space (default)**. On a new team space, the best
-suggestion is selected until you pick one.
+name. The row ends with **Team space (default)**, the plain icon. On a new team
+space, the best suggestion is selected until you pick one.
 
 To find another icon, type in **Search icons**: the row shows the icons whose
 names or keywords match, in English. Press **Enter** to pick the best match.
 
-Once you pick an icon, it stays first in the row, ahead of the icons that
-searching or editing the name or the description brings up. In **Edit space**,
-the team space's current icon stays first the same way.
-
 **Color** opens the same [color picker][ref-color-picker] as a chart's colors.
-Its **Default** tile gives the color Cube picks from the team space's name. The
-card uses a tint of the color with the icon in a stronger shade, so the icon
-stays readable whatever you pick, in the light and the dark theme.
+Its **Default** tile gives the color Cube picks from the team space's name.
 
 ## Adding members
 
@@ -96,19 +89,41 @@ access** to it.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/26a64226-2dd0-4d93-a078-7ea7313dae0f/-/format/auto/-/quality/smart/team-space-members-dark.png" alt="Members of Marketing dialog with General access set to Only people invited, the owner with Full access and the Marketing team group with Can edit" />
 </Frame>
 
-**Members** is how a team space names its **Share** dialog, so it works as
-described in [Sharing with users and groups][ref-sharing-users]. The owner
-and the members of the team spaces above it are members too.
-Access that comes from a team space above shows in the dialog with that team
-space's name, and you change it there.
+**Members** is the team space's **Share** dialog, and works as described in
+[Sharing with users and groups][ref-sharing-users]. The owner and the members
+of the team spaces above it are members too. Access that comes from a team
+space above shows in the dialog with that team space's name, and you change it
+there.
 
-With the API, you can [list the members][ref-api-members] of a team space or
-any folder, [add or change a member][ref-api-member-put], and remove a
-[user][ref-api-member-delete-user] or a [group][ref-api-member-delete-group].
-In the list, a member who gets access from a team space or folder above has
-an `inheritedFrom` field that names that folder. As in **Members**, you change
-that access there: a lower level or a removal is refused with the folder's
-name.
+To manage the members of a team space or any folder from a script:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+# List the members
+cube api GET /api/v1/deployments/DEPLOYMENT_ID/folders/FOLDER_ID/members
+# Add a group, or change its access level
+cube api PUT /api/v1/deployments/DEPLOYMENT_ID/folders/FOLDER_ID/members -d '{"groupId": 42, "level": "EDIT"}'
+# Remove a user or a group
+cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/folders/FOLDER_ID/members/users/USER_ID
+cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/folders/FOLDER_ID/members/groups/GROUP_ID
+```
+
+  </Tab>
+  <Tab title="API">
+
+Call [List folder members][ref-api-members], [Add or change a folder
+member][ref-api-member-put], and remove a [user][ref-api-member-delete-user] or
+a [group][ref-api-member-delete-group].
+
+  </Tab>
+</Tabs>
+
+In the list, inherited access has an `inheritedFrom` field that names the
+folder it comes from. Change it there: a lower level or a removal is refused
+with the folder's name. To create a team space for each group in your identity
+provider, see [Provisioning team spaces][ref-provisioning].
 
 Sharing a folder or an item inside a team space only adds access: it can't
 take away what the team space gives. To keep an item from some members, move
@@ -132,11 +147,10 @@ items inside it and don't see its members.
 
 ## Opening a team space
 
-Click a team space's card to open it. Under the title, the header shows what
-the team space is for, and on the right its [leads](#leads) above its
-members, each as a row of avatars and a count. Hover over the members to see
-whom the team space is shared with. With **Full access**, you
-can click the leads or the members to open **Members**.
+Click a team space's card to open it. The header shows what the team space is
+for, and its [leads](#leads) and members. Hover over the members to see whom
+the team space is shared with. With **Full access**, click the leads or the
+members to open **Members**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bf03942e-b46e-4ce1-8a56-4d36c3920128/-/format/auto/-/quality/smart/team-space-page-light.png" alt="Marketing team space with the Members button, its description under the title, 3 leads above 5 members as avatars on the right, and the Brand team space card inside it" />
@@ -146,25 +160,22 @@ can click the leads or the members to open **Members**.
 To open a team space's action menu, click the arrow next to its name in the
 title, or right-click its card. The menu has:
 
-- **Set as my start page**, or **Remove as my start page** once it's set, which
-  anyone who can open the team space can use. See [Starting in a team
-  space](#start-page).
-- **Members** to add and change members.
-- **Edit space** to change the name, the description, the [icon and
-  color](#choosing-an-icon-and-a-color) and the [featured
-  item](#featuring-a-dashboard), and, for admins, the groups that start in the
+- **Set as my start page**, or **Remove as my start page** once it's set (see
+  [Starting in a team space](#start-page)).
+- **Members**, and **Edit space** to change the name, the description, the
+  [icon and color](#choosing-an-icon-and-a-color), the [featured
+  item](#featuring-a-dashboard) and, for admins, the groups that start in the
   team space.
-- **Label** to add [labels][ref-labels] to the team space, which anyone with
-  **Can edit** on it can use.
-- **Convert to folder**, see [Converting folders and team
-  spaces](#converting-folders-and-team-spaces).
-- **Move**, which works as for [moving a folder][ref-moving-folders], except
-  for where a team space can go and who can move it there (see [Nesting team
-  spaces](#nesting-team-spaces)).
-- **Move to Trash**, which works as for [deleting a
-  folder][ref-deleting-folders].
+- **Label** to add [labels][ref-labels].
+- **Convert to folder** (see [Converting folders and team
+  spaces](#converting-folders-and-team-spaces)).
+- **Move** and **Move to Trash**, which work as for [moving][ref-moving-folders]
+  and [deleting][ref-deleting-folders] a folder. Where a team space can go is in
+  [Nesting team spaces](#nesting-team-spaces).
 
-You need **Full access** to the team space for the rest.
+Anyone who can open the team space can set it as their start page, and anyone
+with **Can edit** on it can label it. The other items need **Full access** to
+the team space.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ba069764-b3e5-4ba6-84d7-8a09d727e342/-/format/auto/-/quality/smart/team-space-menu-v3-light.png" alt="Finance team space with its action menu open under the arrow next to its name, listing Set as my start page, Members, Edit space, Label, Convert to folder, Move and Move to Trash" />
@@ -173,23 +184,9 @@ You need **Full access** to the team space for the rest.
 
 ## Featuring a dashboard
 
-Each team space can feature one dashboard or app, such as the one the team
-opens first every morning. The featured item's name shows as a link at the
-bottom of the team space's card and under the team space's description in its
-header. The link opens the published dashboard or app. In the list, the
-featured item keeps its place, with a flag after its name.
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f07a9da9-91a9-42a0-ba65-3ef70e1871bd/-/format/auto/-/quality/smart/team-space-featured-light.png" alt="Marketing team space with the Marketing overview link under its description, and the flag after Marketing overview in the list between the Campaign performance and Web traffic workbooks" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b26c48cb-f31f-4d5f-8fac-39bd5fb0c848/-/format/auto/-/quality/smart/team-space-featured-dark.png" alt="Marketing team space with the Marketing overview link under its description, and the flag after Marketing overview in the list between the Campaign performance and Web traffic workbooks" />
-</Frame>
-
-You can feature any workbook inside the team space, at any depth, whose
-dashboard or app is published. On other workbooks, **Set as featured** or
-**Feature in** is disabled until you publish the workbook's dashboard or app.
-
-To feature an item, you need to be one of the team space's [leads](#leads).
-Admins who aren't leads can still feature an item
+Each team space can feature one dashboard or [app][ref-apps], such as the one
+the team opens first every morning. To feature one, you need to be one of the
+team space's [leads](#leads). Admins who aren't leads can still feature an item
 they can open, from the item's action menu, but not in **Edit space**.
 
 - When the item sits in one team space you can feature in, select **Set as
@@ -206,14 +203,24 @@ they can open, from the item's action menu, but not in **Edit space**.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d4d21079-d3c4-4a21-a7a8-f92512ba3047/-/format/auto/-/quality/smart/team-space-feature-in-dark.png" alt="Feature in submenu of a workbook's action menu, with a search field, listing the Marketing team space, which features Marketing overview, and the Brand team space, checked and featured here" />
 </Frame>
 
-You can also choose the featured item in the team space's settings: in its
-action menu, select **Edit space** and pick the item under **Featured**, or
-**None** to clear it.
+The featured item shows as a link at the bottom of the team space's card and
+under its description in the header, and opens the published dashboard or app.
+The link shows only to people who can open the item, while it's published and
+in the team space. So it's gone while the item is in the [Trash][ref-trash],
+moved out or unpublished, and comes back when you restore, move back or
+republish it. Converting the team space to a folder clears the featured item.
 
-People who can't open the featured item don't see the link. When the item
-leaves the team space, moves to the [Trash][ref-trash] or is unpublished, the
-link disappears. It comes back when the item returns to the team space, is
-restored from the Trash or is published again.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f07a9da9-91a9-42a0-ba65-3ef70e1871bd/-/format/auto/-/quality/smart/team-space-featured-light.png" alt="Marketing team space with the Marketing overview link under its description, and the flag after Marketing overview in the list between the Campaign performance and Web traffic workbooks" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b26c48cb-f31f-4d5f-8fac-39bd5fb0c848/-/format/auto/-/quality/smart/team-space-featured-dark.png" alt="Marketing team space with the Marketing overview link under its description, and the flag after Marketing overview in the list between the Campaign performance and Web traffic workbooks" />
+</Frame>
+
+In the list, the featured item keeps its place, with a flag after its name.
+
+You can also pick the item under **Featured** in **Edit space**, or **None** to
+clear it. You can feature the published dashboard or app of any workbook inside
+the team space, at any depth. Until a workbook's dashboard or app is published,
+**Set as featured** and **Feature in** are disabled on it.
 
 ## Finding team spaces
 
@@ -243,11 +250,15 @@ first in both the open folder's results and **Everywhere else**.
 
 ## Starting in a team space {#start-page}
 
-A start page is the team space that opens when you click **Workspace** in the
-sidebar, so you and your team land where you work. Each deployment has its
-own. The **Workspace** link above a team space's title always opens the root.
-Your start page lists [your favorites][ref-favorites] above its folders and
-workbooks, and the root then doesn't.
+A start page is where **Workspace** in the sidebar takes you: a team space, or
+the workspace root. Set a team space as your start page to land where you
+work, or [start a whole group there](#group-start-page). Each
+deployment has its own. The **Workspace** link above
+a team space's title always opens the root.
+
+Your start page shows [**Your favorites**][ref-favorites] above its folders and
+workbooks. When your start page is a team space, the workspace root doesn't
+show them.
 
 {/* TODO: video — setting a team space as your start page, choosing it in Preferences, and starting a group in a team space (GTM-395) */}
 
@@ -263,29 +274,29 @@ pick your start page for each deployment.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/32e79339-360d-4fa0-a753-587b239c61b5/-/format/auto/-/quality/smart/team-space-start-page-menu-dark.png" alt="Workspace team space cards with a home icon next to Sales, and the Marketing action menu open with Set as my start page first" />
 </Frame>
 
-### Setting a group's start page
+### Setting a group's start page {#group-start-page}
 
 Admins can choose where a group's members start, so a whole team lands in its
 team space. A group starts in at most one team space in each deployment, and
 only in a team space it's a member of. You need **Full access** to the team
-space to open **Edit space**, and being an admin doesn't give it to you.
+space to open **Edit space**.
 
 1. Open the team space's action menu and select **Edit space**.
-2. Under **Start page for groups**, search for a group and pick it. It's added
-   to the list under the search; click × next to a group to remove it. If a
-   group already starts in another team space, the search names it. Picking
-   the group moves its start page here.
+2. Under **Start page for groups**, pick a group. If it already starts in
+   another team space, the search names that team space, and picking the group
+   moves its start page here. To remove a
+   group, click × next to it.
 3. Click **Save**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f46221ca-334a-4d04-965f-67fb80133329/-/format/auto/-/quality/smart/edit-space-start-page-groups-light.png" alt="Edit space dialog for Sales with Name, Description, Featured, and Start page for groups listing Sales team" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9ef26575-3f5b-447e-be2d-cb582b2c6cdd/-/format/auto/-/quality/smart/edit-space-start-page-groups-dark.png" alt="Edit space dialog for Sales with Name, Description, Featured, and Start page for groups listing Sales team" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0baa97ea-85e7-43c7-9cd6-f5202dae9523/-/format/auto/-/quality/smart/edit-space-start-page-groups-v2-light.png" alt="Edit space dialog for Sales with Name, Description, Icon, Color, Featured set to None, and Start page for groups listing Sales team" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cfa15e91-1746-40b7-9bd4-424298b22651/-/format/auto/-/quality/smart/edit-space-start-page-groups-v2-dark.png" alt="Edit space dialog for Sales with Name, Description, Icon, Color, Featured set to None, and Start page for groups listing Sales team" />
 </Frame>
 
 You can also set a group's start page for each deployment on the group's page
 in **Admin → Groups** (see [User groups][ref-group-start-pages]).
-Groups from your identity provider can have a start page, and [system
-groups][ref-system-groups] can't.
+Any group can have a start page, including groups from your identity provider,
+except [system groups][ref-system-groups].
 
 ### Which team space opens
 
@@ -293,13 +304,14 @@ When you click **Workspace**, Cube opens:
 
 1. your own start page, if you picked one, including **Workspace** for the
    root in [Preferences][ref-preferences-start-page];
-2. otherwise, the team space your groups start in;
+2. otherwise, the team space your groups start in, if they all start in the
+   same one;
 3. otherwise, the workspace root.
 
-Without your own start page, if your groups start in different team spaces,
-**Workspace** opens the root, and [Preferences][ref-preferences-start-page]
-shows a warning so you can choose. A start page
-you can no longer open, such as a team space in the Trash or one you lost
+If you haven't picked a start page and your groups start in different team
+spaces, [Preferences][ref-preferences-start-page] shows a warning so you can
+pick one.
+A start page you can no longer open, such as a team space in the Trash or one you lost
 access to, is skipped. Restore the team space from the Trash, and it's the
 start page again.
 
@@ -311,26 +323,8 @@ content and the sharing as they are, so nobody gains or loses access.
 
 You need **Full access** to the folder or team space. At the workspace root,
 only admins can convert. Inside a team space, admins and that team space's
-[leads](#leads) can. Being an admin lets you open any folder outside the
-Trash, but not convert it, so ask the folder's owner to give you **Full
-access** first.
-
-- To convert a folder, open its action menu in the list or next to its name
-  in the title, and select **Convert to team space**.
-- To convert a team space, open its action menu and select **Convert to
-  folder**.
-
-The change takes effect at once, and the notification offers **Undo**.
-Converting a team space to a folder also clears its [featured
-item](#featuring-a-dashboard), and **Undo** doesn't bring it back: choose it
-again after you undo.
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c038ba6e-7e75-4e6d-8a32-a5a116895c72/-/format/auto/-/quality/smart/convert-to-team-space-v3-light.png" alt="Workspace page with the Finance and Sales team space cards and the action menu of the Market research folder open, listing Rename, Label, Convert to team space, Move, Share and Move to Trash, with Convert to team space highlighted" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/08a7fbc6-8572-462b-9bf8-fcfeea197c69/-/format/auto/-/quality/smart/convert-to-team-space-v3-dark.png" alt="Workspace page with the Finance and Sales team space cards and the action menu of the Market research folder open, listing Rename, Label, Convert to team space, Move, Share and Move to Trash, with Convert to team space highlighted" />
-</Frame>
-
-When you can't convert an item, its menu item is disabled and says why:
+[leads](#leads) can. When you can't convert an item, its menu item is disabled
+and says why:
 
 - **Only admins can convert folders at the root.** Ask an admin to convert it.
 - **Only people with Full access can convert this folder.** Ask its owner for
@@ -343,8 +337,36 @@ When you can't convert an item, its menu item is disabled and says why:
   holds out of it, or convert them to folders, first. Team spaces in the Trash
   don't count.
 
-With the API, [update the folder][ref-api-update] with `isTeamSpace` set to
-`true` or `false`.
+To convert a folder, open its action menu in the list or next to its name in
+the title, and select **Convert to team space**. To convert a team space, open
+its action menu and select **Convert to folder**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c038ba6e-7e75-4e6d-8a32-a5a116895c72/-/format/auto/-/quality/smart/convert-to-team-space-v3-light.png" alt="Workspace page with the Finance and Sales team space cards and the action menu of the Market research folder open, listing Rename, Label, Convert to team space, Move, Share and Move to Trash, with Convert to team space highlighted" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/08a7fbc6-8572-462b-9bf8-fcfeea197c69/-/format/auto/-/quality/smart/convert-to-team-space-v3-dark.png" alt="Workspace page with the Finance and Sales team space cards and the action menu of the Market research folder open, listing Rename, Label, Convert to team space, Move, Share and Move to Trash, with Convert to team space highlighted" />
+</Frame>
+
+The change takes effect at once, and the notification offers **Undo**.
+Converting a team space to a folder also clears its [featured
+item](#featuring-a-dashboard), and **Undo** doesn't bring it back: choose it
+again after you undo.
+
+From a script, set `isTeamSpace` to `true` or `false`:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube api PUT /api/v1/deployments/DEPLOYMENT_ID/folders/FOLDER_ID -d '{"isTeamSpace": true}'
+```
+
+  </Tab>
+  <Tab title="API">
+
+Call [Update a folder][ref-api-update] with `isTeamSpace` in the body.
+
+  </Tab>
+</Tabs>
 
 ## Nesting team spaces
 
@@ -381,55 +403,6 @@ says how access changes for the folder or team space you picked:
 Dragging items onto a folder or a team space moves them without saying how
 access changes (see [Moving content into folders][ref-moving]).
 
-## Setting up team spaces with the API
-
-With the [Platform API][ref-platform-api], a script can create team spaces and
-add their members, for example to give each department in your identity
-provider its own team space with its group as members. Run it with an admin's
-[API key][ref-api-keys] that has **All deployments**, which listing groups
-requires. Team spaces belong to a deployment's workspace, so the folder
-requests take the deployment's ID, which [Get deployments][ref-api-deployments]
-lists.
-
-Both lists in the script come in pages: pass the previous response's
-`pageInfo.endCursor` as `after` until `pageInfo.hasNextPage` is `false`.
-
-1. [List user groups][ref-api-groups] with `search` set to the group's name,
-   and take the `id` of the group whose `name` matches exactly: `search`
-   matches any part of a name, so `Sales` also returns `Sales Ops`. Groups
-   that your identity provider syncs over SCIM have the same names in Cube.
-2. [List folders][ref-api-list-folders] with `teamSpace=true` to get the team
-   spaces that exist, at every depth. Because admins see every folder outside
-   the Trash, the list includes team spaces that aren't shared with the key's
-   owner.
-3. For a department without a team space, [create a folder][ref-api-create]
-   with `isTeamSpace` set:
-
-   ```json
-   { "name": "Marketing", "isTeamSpace": true, "description": "Campaigns and launches" }
-   ```
-
-4. [Add or change a member][ref-api-member-put] of the team space with the
-   group's `id` as `groupId`, and a `level`: `VIEW` (**Can view**), `EDIT`
-   (**Can edit**), or `FULL` (**Full access**):
-
-   ```json
-   { "groupId": 42, "level": "EDIT" }
-   ```
-
-Creating a folder twice creates two folders, so step 2 is what makes the script
-safe to run again: it creates only the team spaces that are missing. Adding a
-member who already has the level changes nothing and succeeds.
-
-Step 4 needs **Full access** to the team space, and being an admin doesn't
-give it. The key's owner has it on the team spaces the script created. For a
-team space that someone else created or converted, step 4 fails with `403`
-until its owner gives the key's owner **Full access**.
-
-Members with **Full access** to a team space can add and change its members
-(step 4) with their own API key, once an admin [lets every user create API
-keys][ref-personal-api-keys].
-
 ## Limitations
 
 - Team spaces aren't available in workspaces embedded with
@@ -454,18 +427,13 @@ keys][ref-personal-api-keys].
 [ref-system-groups]: /admin/users-and-permissions/user-groups#system-groups
 [ref-agent-spaces]: /admin/ai/multi-agent#spaces
 [ref-creator-mode]: /embedding/iframe/creator-mode
-[ref-platform-api]: /api-reference/introduction
-[ref-api-keys]: /admin/account-billing/api-keys
-[ref-api-groups]: /api-reference/user-groups/list-groups
-[ref-api-deployments]: /api-reference/deployments/get-deployments
-[ref-api-list-folders]: /api-reference/folders/list-folders
-[ref-api-create]: /api-reference/folders/create-a-folder
 [ref-api-update]: /api-reference/folders/update-a-folder
 [ref-api-members]: /api-reference/folder-members/list-folder-members
 [ref-api-member-put]: /api-reference/folder-members/add-or-change-a-folder-member
 [ref-api-member-delete-user]: /api-reference/folder-members/remove-a-user-from-a-folder
 [ref-api-member-delete-group]: /api-reference/folder-members/remove-a-group-from-a-folder
-[ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys
 [ref-trash]: /docs/organize-content/trash
+[ref-provisioning]: /docs/organize-content/provisioning-team-spaces
+[ref-apps]: /docs/explore-analyze/apps
 [ref-labels]: /docs/organize-content/labels
 [ref-color-picker]: /docs/explore-analyze/charts/configuration/color-and-stacking#pick-a-color
