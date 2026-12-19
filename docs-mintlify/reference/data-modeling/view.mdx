@@ -388,8 +388,10 @@ view(`orders_view`, {
 ##### Operators
 
 Operators use the labels data consumers see in the workbook filter bar, except
-`top n` and `bottom n`, which the filter bar shows as `top` and `bottom`.
-Operators and values are case-insensitive and whitespace-tolerant.
+`top n` and `bottom n`, which the filter bar shows as `top` and `bottom`, and
+the period comparisons below, which it shows as `is` and `is not` on a whole
+week, month, quarter or year. Operators and values are case-insensitive and
+whitespace-tolerant.
 
 - Any member: `is`, `is not`, `is null`, `is not null`.
 - Strings: `contains`, `not contains`, `starts with`, `not starts with`,
@@ -402,10 +404,11 @@ Operators and values are case-insensitive and whitespace-tolerant.
   `{ member: status, operator: top n, value: 3, measure: count }`. The ranking
   is across the whole report; see the [Top N filter][ref-workbook-top-n].
 - Dates and times: `after`, `after or on`, `before`, `before or on`, `between`,
-  and the period comparisons `in the month`, `not in the month`,
-  `in the quarter`, `not in the quarter`, `in the year`, `not in the year`. A
-  period comparison takes any date inside the period, so `in the year` with
-  `2026-03-14` means all of 2026.
+  and the period comparisons `in the week`, `not in the week`, `in the month`,
+  `not in the month`, `in the quarter`, `not in the quarter`, `in the year`,
+  `not in the year`. A period comparison takes any date inside the period, so
+  `in the year` with `2026-03-14` means all of 2026, and the filter bar shows it
+  as `is` · `2026`. A week runs from Monday to Sunday.
 
 On a date or time member, `is` with a relative value is an equality at that
 value's grain, not a range — `is yesterday` matches yesterday only (e.g.
