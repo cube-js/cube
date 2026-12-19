@@ -79,7 +79,10 @@ what the cube or view holds and start editing it:
 For a cube or view in JavaScript or with Jinja, **Add** and **Edit** are
 unavailable: click **Show** to edit it in the IDE.
 
-{/* TODO: screenshot — Visual Model sidebar of a cube with the Add, Edit and Show buttons, the Members list and the Access policies list */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b55e4071-d56a-45b9-a889-7474d61e1552/-/format/auto/-/quality/smart/cube-sidebar-light.png" alt="Visual Model with the products cube selected, and its sidebar with the Add, Edit and Show buttons, the Members list and the marketing policy under Access policies" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a9f514d6-d574-4e6d-8a9e-2506697b8ad6/-/format/auto/-/quality/smart/cube-sidebar-dark.png" alt="Visual Model with the products cube selected, and its sidebar with the Add, Edit and Show buttons, the Members list and the marketing policy under Access policies" />
+</Frame>
 
 ## Add a cube
 
@@ -106,7 +109,10 @@ write the changes.
 description. Pick a **Table** ([`sql_table`][ref-sql-table]), or click
 **Switch to SQL mode** to define the cube with a SQL query ([`sql`][ref-sql]).
 
-{/* TODO: screenshot — cube dialog on the Details tab with the Table picker, the Switch to SQL mode link, and the Cube name, Title and Description fields */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3226a873-befe-4a74-b366-9c6134c496e8/-/format/auto/-/quality/smart/cube-details-tab-light.png" alt="Cube dialog on the Details tab with the Table field, the Switch to SQL mode link, and the Cube name, Title and Description fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fa0fc3c2-7b4c-447d-964d-5aa71e8ebe4c/-/format/auto/-/quality/smart/cube-details-tab-dark.png" alt="Cube dialog on the Details tab with the Table field, the Switch to SQL mode link, and the Cube name, Title and Description fields" />
+</Frame>
 
 **Dimensions** and **Measures** list the cube's members, one row each. In a row, you
 can set the name, **Title**, **SQL**, **Type** and **Format**. **SQL** suggests the
@@ -125,11 +131,9 @@ table's columns for a dimension, and the cube's dimensions for a measure.
   measure.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-model/edit-cube-dialog-light.png" alt="Cube dialog on the Dimensions tab with the Dimension, Title, SQL, Type and Format columns" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-model/edit-cube-dialog-dark.png" alt="Cube dialog on the Dimensions tab with the Dimension, Title, SQL, Type and Format columns" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6c525f27-dd1a-4e9e-bcef-013809bbc94d/-/format/auto/-/quality/smart/edit-cube-dialog-light.png" alt="Cube dialog on the Dimensions tab with the Dimension, Title, SQL, Type, Format, PK and Public columns, and the id dimension with PK on and Public off" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a6c94712-5aa9-48b4-96a4-912178ddee8f/-/format/auto/-/quality/smart/edit-cube-dialog-dark.png" alt="Cube dialog on the Dimensions tab with the Dimension, Title, SQL, Type, Format, PK and Public columns, and the id dimension with PK on and Public off" />
 </Frame>
-
-{/* TODO: screenshot — retake: the crop hides the PK and Public columns of the Dimensions tab */}
 
 **Relationships** holds the cube's joins (see [Join cubes](#join-cubes)).
 
@@ -145,7 +149,10 @@ To set options that the dialog doesn't show, click **Add with YAML** and write t
 member in YAML. If Visual Model can't load the table's columns, the dialog opens in
 YAML.
 
-{/* TODO: screenshot — Add Dimension dialog with the Column, Name, Title, Type and Format (optional) fields, the Primary key and Public? switches, and the Add with YAML button */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b80f02ae-ca83-4f68-8b38-5bb1329d6e2a/-/format/auto/-/quality/smart/add-dimension-dialog-light.png" alt="Add Dimension dialog with the Column, Name, Title, Type and Format (optional) fields, the Primary key and Public? switches, and the Add with YAML button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f9fbbb9a-c1a2-49b9-8cf2-cf1de01cc3ea/-/format/auto/-/quality/smart/add-dimension-dialog-dark.png" alt="Add Dimension dialog with the Column, Name, Title, Type and Format (optional) fields, the Primary key and Public? switches, and the Add with YAML button" />
+</Frame>
 
 ## Join cubes
 
@@ -153,21 +160,26 @@ To add or change a join:
 
 1. Click **Edit** in the cube's sidebar and go to the **Relationships** tab.
 2. Click **Relationship** under the list to add a join, or **Edit** in a join's row.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-modeler/relationships-tab-light.png" alt="Cube dialog on the Relationships tab with a many_to_one join to users and the Relationship button" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-modeler/relationships-tab-dark.png" alt="Cube dialog on the Relationships tab with a many_to_one join to users and the Relationship button" />
+   </Frame>
+
 3. Under **From**, pick the dimension of this cube. Under **To**, pick the other cube
    and its dimension.
 4. Pick the [**Relationship**][ref-relationship]: **One to many**, **Many to one** or
    **One to one**. For example, `orders` joins `users` on `orders.user_id` and
    `users.id` as **Many to one**: many orders belong to one user. Visual Model writes
    the join's SQL from your picks.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ef091354-9e29-454d-866f-81a7266f57fe/-/format/auto/-/quality/smart/edit-relationship-dialog-light.png" alt="Edit relationship dialog that joins line_items.product_id to products.id as Many to one, with the generated SQL" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3eca9436-26c3-4387-a32c-90b6f49c369c/-/format/auto/-/quality/smart/edit-relationship-dialog-dark.png" alt="Edit relationship dialog that joins line_items.product_id to products.id as Many to one, with the generated SQL" />
+   </Frame>
+
 5. Click **Save** in the relationship dialog, then **Save** in the cube dialog to
    write the join to the file.
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-modeler/relationships-tab-light.png" alt="Cube dialog on the Relationships tab with a many_to_one join to users and the Relationship button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-modeler/relationships-tab-dark.png" alt="Cube dialog on the Relationships tab with a many_to_one join to users and the Relationship button" />
-</Frame>
-
-{/* TODO: screenshot — Edit relationship dialog with From, To and its dimension, Relationship, and the generated SQL */}
 
 On the canvas, you can also:
 
@@ -184,17 +196,21 @@ The view dialog has two tabs:
 
 - **Details**: the **Base Cube** that the view starts from, the **View name**,
   **Title** and **Description**.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-model/add-view-dialog-light.png" alt="View dialog on the Details tab with the Base Cube, View name, Title and Description fields" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-model/add-view-dialog-dark.png" alt="View dialog on the Details tab with the Base Cube, View name, Title and Description fields" />
+  </Frame>
+
 - **Cubes**: the members the view takes from each cube. Select members one by one, or
   check **Include all**. Check **Prefix fields** to put the cube's name in front of
   its member names. To take members from another cube, click **Add Cube** and pick
   the cube and its **Join path**. A cube that no join path reaches can't be added.
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-model/add-view-dialog-light.png" alt="View dialog on the Details tab with the Base Cube, View name, Title and Description fields" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-model/add-view-dialog-dark.png" alt="View dialog on the Details tab with the Base Cube, View name, Title and Description fields" />
-</Frame>
-
-{/* TODO: screenshot — view dialog on the Cubes tab with a cube's member checkboxes, Include all, Prefix fields, the Join path picker and the Add Cube button */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ed43e627-3392-47b1-9b28-5d3b9783847d/-/format/auto/-/quality/smart/view-cubes-tab-light.png" alt="View dialog on the Cubes tab with members of the products cube checked, the Include all and Prefix fields checkboxes, the Join path picker and the Add Cube button" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc2eb104-0cf1-416a-8543-8d0ba6796e54/-/format/auto/-/quality/smart/view-cubes-tab-dark.png" alt="View dialog on the Cubes tab with members of the products cube checked, the Include all and Prefix fields checkboxes, the Join path picker and the Add Cube button" />
+  </Frame>
 
 Visual Model saves a new view to `views/<name>.yml` in your data model folder.
 
@@ -223,7 +239,10 @@ dialog:
 To remove a policy, click **Delete policy** in its dialog. For how the policies
 of several groups combine, see [How policies combine][ref-dap-evaluation].
 
-{/* TODO: screenshot — Edit access control policy dialog with the group picker, Conditions, Member-level access set to Allow some with members picked, and Row-level access with a filter */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/de08b1dc-3004-4968-aca0-2c767a75dda1/-/format/auto/-/quality/smart/access-policy-dialog-light.png" alt="Edit access control policy dialog for the marketing group with a condition, Member-level access set to Allow some with three members picked, and a Row-level access filter on product_category" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/570a65d2-c2d3-4c55-af9e-f02b27dab7ff/-/format/auto/-/quality/smart/access-policy-dialog-dark.png" alt="Edit access control policy dialog for the marketing group with a condition, Member-level access set to Allow some with three members picked, and a Row-level access filter on product_category" />
+</Frame>
 
 ## Edit in YAML {#yaml-mode}
 
