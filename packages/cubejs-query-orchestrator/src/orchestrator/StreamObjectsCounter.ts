@@ -1,10 +1,10 @@
 import stream, { pipeline, TransformCallback } from 'stream';
 import { displayCLIWarning } from '@cubejs-backend/shared';
 
-const THRESHOLD_LIMIT = 100_000;
+export const LARGE_STREAM_THRESHOLD = 100_000;
 
 export class LargeStreamWarning extends stream.Transform {
-  public constructor(preAggregationName: string, onWarning: (msg: string) => void) {
+  public constructor(preAggregationName: string, onWarning: (msg: string) => void, source?: NodeJS.ReadableStream) {
     let count = 0;
 
     super({
@@ -12,15 +12,25 @@ export class LargeStreamWarning extends stream.Transform {
       transform(row: unknown, encoding: BufferEncoding, callback: TransformCallback) {
         count++;
 
-        if (count === THRESHOLD_LIMIT) {
-          const msg = `The pre-aggregation "${preAggregationName}" has more than ${THRESHOLD_LIMIT} rows. Please consider using an export bucket.`;
+        if (count === LARGE_STREAM_THRESHOLD) {
+          const msg = `The pre-aggregation "${preAggregationName}" has more than ${LARGE_STREAM_THRESHOLD} rows. Please consider using an export bucket.`;
           displayCLIWarning(msg);
           onWarning(msg);
         }
 
         this.push(row);
         callback();
-      }
+      },
+      // pipeline() destroys the source only on this stream's 'close', a tick later.
+      // Callers release the source's query or connection right after destroying this stream.
+      destroy(error: Error | null, callback: (error: Error | null) => void) {
+        const readable = source as stream.Readable | undefined;
+        if (readable && typeof readable.destroy === 'function' && !readable.destroyed && !readable.readableEnded) {
+          readable.destroy(error ?? undefined);
+        }
+
+        callback(error);
+      },
     });
   }
 }
@@ -30,7 +40,7 @@ export function withLargeStreamWarning(
   preAggregationName: string,
   onWarning: (msg: string) => void
 ): LargeStreamWarning {
-  const warning = new LargeStreamWarning(preAggregationName, onWarning);
+  const warning = new LargeStreamWarning(preAggregationName, onWarning, rowStream);
 
   // Not pipe(): it doesn't forward source errors, so a mid-stream driver
   // error was left unhandled and crashed the process.
