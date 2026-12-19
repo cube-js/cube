@@ -118,11 +118,26 @@ the request shows as **Merged** as well.
 A request conflicts when its branch and the deploy branch changed the same
 lines. Cube checks this each time either branch changes.
 
-By default, the automation resolves conflicts on its own: when a change to
+By default, the automation resolves conflicts on its own. When a change to
 the deploy branch conflicts with one of its open requests, a run merges the
-deploy branch in and resolves the conflict. While that run works, the
-request shows **Fixing conflicts** instead of **Merge**. Each fix counts as
-a run of the automation. To resolve conflicts yourself instead, turn off
+deploy branch into the request's branch. It resolves each conflicted file so
+that both sides keep what they changed, and commits the result as one merge
+commit. While that run works, the request shows **Fixing conflicts** instead
+of **Merge**. Each fix counts as a run of the automation. On the **Overview**
+tab, you can see whether a run is fixing the conflicts, whether one will fix
+them, or whether fixing them is turned off.
+
+The run leaves the conflicts to you in two cases:
+
+- **The two sides want incompatible things.** When nothing says which side
+  wins, the run commits nothing and names the file and the reason in its
+  answer. Open the [run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
+  to read it.
+- **Too many files conflict.** The agent can't resolve more than 100
+  conflicted files, or more than 5 MB of their text. Resolve them
+  [in the IDE](/docs/data-modeling/dev-mode#updating-the-branch).
+
+To resolve conflicts yourself instead, turn off
 **Fix merge conflicts** in the automation's **Settings**. From code, set
 `limits.fixMergeConflicts` to `false` with
 [Update an automation](/api-reference/automations/update-an-automation)
