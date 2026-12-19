@@ -6,8 +6,9 @@ description: Keep pre-aggregations fresh, partition them for fast builds, inspec
 A pre-aggregation is a table of precomputed query results. Cube serves a query
 from a pre-aggregation that [matches][ref-matching-preaggs] it instead of
 querying the data source. This page covers what you do after you define one:
-decide when it refreshes, split it into partitions, inspect it in Cube Store,
-and choose how Cube builds and stores it. To speed up queries further, see
+serve queries only from pre-aggregations, decide when they refresh, split them
+into partitions, inspect them in Cube Store, and choose how Cube builds and
+stores them. To speed up queries further, see
 [Indexing pre-aggregations][ref-indexing]; to combine data sources, see
 [Joining pre-aggregations][ref-joining]. The [pre-aggregations
 reference][ref-schema-ref-preaggs] lists every parameter.
@@ -111,13 +112,13 @@ A `rollup` pre-aggregation without a `refresh_key` follows the
 [`refresh_key`][ref-cube-refresh-key] settings of the cubes whose members it
 includes:
 
-- If its own cube has no `refresh_key`, and none of these cubes has a `sql`
-  one, Cube rebuilds it every hour.
+- If its own cube has no `refresh_key`, Cube rebuilds it every hour, unless one
+  of these cubes has a `sql` refresh key.
 - Otherwise, Cube rebuilds it whenever the refresh key of any of these cubes
-  changes. A cube without a `refresh_key` uses its
-  [default refresh key][ref-cache-refresh-keys], which changes every 10
-  seconds, or every 2 minutes on Athena, BigQuery, Firebolt, Pinot, Presto,
-  Snowflake and Trino.
+  changes. A cube without a `refresh_key` uses its [default refresh
+  key][ref-cache-refresh-keys], which changes every 10 seconds, or every 2
+  minutes on Athena, BigQuery, Firebolt, Pinot, Presto, Snowflake and Trino.
+  On Databricks and Hive, Cube checks it no more often than every 2 minutes.
 
 So set `refresh_key` on a rollup that includes members of other cubes. An
 `original_sql` pre-aggregation without one uses its cube's refresh key, or the
@@ -295,7 +296,7 @@ To find out which index a query uses and where it spends time, run it with
 commands][ref-cubestore-sql-commands-explain] shows their output and how to
 read a query plan.
 
-## Pre-aggregations storage
+## Pre-aggregation storage {#pre-aggregations-storage}
 
 Cube stores `rollup` pre-aggregations in [Cube Store][ref-cube-store], which
 keeps them as Parquet files in [blob storage][ref-cube-store-storage] and loads
@@ -323,15 +324,18 @@ the joined rollup for partition pruning][ref-joining-pruning].
 ## Pre-aggregation build strategies
 
 When Cube builds a pre-aggregation in Cube Store, it moves the data from your
-data source in one of three ways. Cube uses an export bucket when you configure
-one, otherwise batching when the data source supports it, otherwise simple.
+data source in one of three ways. They differ in how much memory the build
+takes on the Cube instance and in which permissions it needs in the data
+source. Cube uses an export bucket when you configure one, otherwise batching
+when the data source supports it, otherwise simple.
+
 The page of each [data source][ref-config-db] lists the strategies it supports,
-its default, and which ones work with a read-only database user. Some data
-sources first write the pre-aggregation to a temporary table in the data
-source, so their user needs permission to create tables. Amazon Redshift does
-this by default, Google BigQuery with [read-only
-mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode) off,
-and Presto and Trino with an export bucket.
+its default, and which ones work in read-only mode, where Cube creates no
+tables in the data source. Some data sources first write the pre-aggregation to
+a temporary table in the data source, so their user needs permission to create
+tables. For example, Amazon Redshift does this by default, Google BigQuery with
+[read-only mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode)
+off, and Presto and Trino with an export bucket.
 
 ### Simple
 
@@ -355,8 +359,9 @@ flowchart TB
 ### Batching
 
 Cube streams the query result from the data source and uploads it to Cube Store
-as gzip-compressed CSV files of 262,144 rows each, so Cube doesn't hold the
-whole result in memory.
+as gzip-compressed CSV files, so Cube doesn't hold the whole result in memory.
+Each file holds 262,144 rows by default
+([`CUBEJS_BATCHING_ROW_SPLIT_COUNT`](/reference/configuration/environment-variables#cubejs_batching_row_split_count)).
 
 ```mermaid actions={false}
 flowchart TB
@@ -374,13 +379,7 @@ flowchart TB
 
 With an export bucket, the data source writes the pre-aggregation to files in a
 cloud storage bucket, and Cube Store loads them from there. The data doesn't
-pass through Cube, so this strategy suits large pre-aggregations. When a
-batched pre-aggregation has more than 100,000 rows and the data source supports
-an export bucket, Cube logs a warning that suggests one. It doesn't log this
-warning for a read-only build, such as a
-pre-aggregation with [`read_only: true`](/reference/data-modeling/pre-aggregations#read_only)
-or one on [BigQuery in read-only
-mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode).
+pass through Cube, so this strategy suits large pre-aggregations.
 
 ```mermaid actions={false}
 flowchart TB
@@ -414,16 +413,12 @@ retention rule for exported files would delete Cube Store's files too.
 
 A streaming pre-aggregation stays up to date as new data arrives: Cube Store
 subscribes to the data source and ingests new rows, instead of rebuilding the
-pre-aggregation on a schedule. The data source decides whether a
-pre-aggregation is streaming. Every pre-aggregation on a
+pre-aggregation on a schedule. Every pre-aggregation on a
 [ksqlDB](/admin/connect-to-data/data-sources/ksqldb) data source is streaming,
-and ksqlDB is the only data source that supports it. A ksqlDB rollup without
-the cube's primary key dimension or `read_only: true` makes Cube create a ksqlDB
-table on each build, so Cube needs permission to create and drop tables in
-ksqlDB. With the primary key dimension, Cube creates nothing in ksqlDB, but Cube
-Store keeps one row per event instead of one per group (see [Streaming
-pre-aggregations](/admin/connect-to-data/data-sources/ksqldb#streaming-pre-aggregations)).
-To combine streaming data with batch data, use [lambda
+and ksqlDB is the only data source that supports it. [Streaming
+pre-aggregations](/admin/connect-to-data/data-sources/ksqldb#streaming-pre-aggregations)
+on the ksqlDB page shows how to define one and which permissions Cube needs in
+ksqlDB. To combine streaming data with batch data, use [lambda
 pre-aggregations][ref-lambda-preaggs].
 
 ## Troubleshooting
@@ -460,13 +455,11 @@ A pre-aggregation build might fail with this error:
 Exceeded available storage space on worker <worker>: <used> GB out of <limit> GB allowed. Please consider changing pre-aggregations build range, reducing index count or pre-aggregations granularity.
 ```
 
-Cube Store can cap how much data each worker holds. When it writes data for a
-partition to a file, it first checks how much is stored for all the partitions
-on that partition's worker, and fails the write if that's over the limit. So
-the error is about everything on that worker, including old versions of
-pre-aggregations that Cube hasn't dropped yet, not about the size of the one
-being built. Rows that a stream holds in memory skip the check until they're
-written to a file.
+Cube Store can cap how much data each worker holds. The limit counts
+everything on the worker that stores the partition being written, including old
+versions of pre-aggregations that Cube hasn't dropped yet, so a small
+pre-aggregation can fail too. [Storage limits][ref-cubestore-storage-limits]
+explains what counts toward the limit.
 
 In Cube, the limit is set for you. When you run Cube Store yourself, there's no
 limit unless you set `CUBESTORE_MAX_DISK_SPACE_PER_WORKER_GB`. The same message
@@ -490,9 +483,8 @@ The space comes free once Cube has rebuilt the changed pre-aggregations and
 dropped their old versions; Cube Store notices it within a few minutes. In
 Cube, you can also add Cube Store workers to a Dedicated or Multi-cluster
 deployment, so that partitions are spread over more of them. When you run
-Cube Store yourself, you can raise the limit, too. [Storage limits][ref-cubestore-storage-limits]
-explains what counts toward the limit, and [Limits][ref-limits-storage] lists
-the fixes in Cube.
+Cube Store yourself, you can raise the limit, too. [Limits][ref-limits-storage]
+lists the fixes in Cube.
 
 [ref-config-db]: /admin/connect-to-data/data-sources
 [ref-schema-ref-preaggs]: /reference/data-modeling/pre-aggregations
