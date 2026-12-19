@@ -28,8 +28,8 @@ To start over from a reopened exploration, see
 [workspace][ref-folders].
 
 A new exploration opens on the [new tab page][ref-new-tab-page], the same one that
-starts a new workbook tab. Search across your data model, or pick a starting point on
-the **View groups**, **Views**, **Workbooks**, or **Source tables** tab.
+starts a new workbook tab. Search across your data model, or pick a starting point in
+the **View groups**, **Views**, **Workbooks**, or **Source tables** category.
 
 <Frame>
   <img
@@ -220,8 +220,26 @@ exploration is the same kind of object as a [report][ref-workbooks] in a workboo
 filed in a [folder][ref-folders] of your workspace instead. When you ask the agent in
 Analytics Chat to save a result without naming a workbook, it saves an exploration. So
 does the [MCP server][ref-mcp-server]'s `createReport` tool when you leave out
-`workbookId`. To save one from a script, use [`cube reports create`][ref-cli-reports]
-without a workbook, or [Create a report][ref-api-create-report].
+`workbookId`. To save one from a script, create a report without a workbook:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube reports create DEPLOYMENT_ID --folder FOLDER_ID --name "Monthly orders" \
+  --sql-query "SELECT DATE_TRUNC('month', orders.created_at) AS month, MEASURE(orders.count) AS order_count FROM orders GROUP BY 1"
+```
+
+See [`cube reports create`][ref-cli-reports] for its options.
+
+  </Tab>
+  <Tab title="API">
+
+Call [Create a report][ref-api-create-report] without `workbookId`. Pass `folderId` to
+file the exploration in a folder.
+
+  </Tab>
+</Tabs>
 
 To save a new exploration, click **Save**. In the **Save exploration** dialog, Cube
 suggests a name based on the query; keep it or type your own. Under **Folder**, pick
