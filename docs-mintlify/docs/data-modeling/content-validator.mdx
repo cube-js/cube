@@ -79,20 +79,31 @@ A broken reference is one of these:
 To narrow the list, search by report, workbook, task, field or error, or pick
 **Draft**, **Published** or **Scheduled tasks** next to **All**.
 
-If the scheduled tasks fail to load, a warning says they weren't checked. If
-some workbooks fail to load, their reports aren't checked. When the page has
-findings, the line above the table counts the workbooks that failed.
+If every reference resolves, the page shows *No broken references found*.
 
-If every reference resolves, the page shows *No broken references found*. Some
-content can still be unchecked: see [Limitations](#limitations).
+The result doesn't cover content the Content Validator couldn't check. The
+page tells you about most of it (see [Limitations](#limitations)):
+
+- **Workbooks that fail to load:** a warning above the result says how many,
+  and their reports aren't checked. Reload the page to validate again.
+- **Reports that couldn't be checked:** mostly reports with
+  [advanced semantic queries][ref-advanced-queries]. The line above the table
+  counts them. With no findings, a warning above *No broken references found*
+  gives the count.
+- **Scheduled tasks that fail to load:** a warning says they weren't checked.
 
 ## Finding broken dashboard links
 
 A dimension's [`dashboard` link][ref-dimension-links] points to a dashboard by
 its [slug][ref-dashboard-slug]. When no published dashboard in the deployment
 has the slug, the link opens a not-found page. The Content Validator lists
-such links in a warning above the table, each as the dimension and the slug it
-points to.
+such links in a warning above the result, each as the dimension and the slug
+it points to.
+
+The check covers every published dashboard in the deployment, including
+dashboards in workbooks you can't open, so a link to a dashboard you can't open
+isn't listed as broken. A dashboard in the Trash doesn't count. If the check fails, a warning
+says the links couldn't be checked.
 
 {/* TODO: screenshot — the Content Validator with the warning about data model dashboard links whose slug no dashboard holds */}
 
@@ -174,17 +185,11 @@ report is deleted, and validation runs again afterwards.
   parser can't fully read, such as a `WITH` clause, a join or a subquery. For
   these, the Content Validator checks only the views: every `FROM` and `JOIN`
   target that is neither a view nor a CTE of the query is flagged as a missing
-  view. It doesn't check their fields.
-- A report the parser can't fully read, and that has no missing view, is
-  neither flagged nor counted, so the page doesn't say it wasn't checked. Open
-  such reports yourself after a change that removes or renames members.
-- If some workbooks fail to load and the rest have no broken references, the
-  page shows *No broken references found* without saying that those workbooks
-  weren't checked. Reload the page to validate again.
-- Slugs are checked only against the dashboards you can access. A link to a
-  dashboard in a workbook that isn't shared with you is listed as broken too.
-  Before you change such a link, ask an admin to check whether a dashboard has
-  the slug.
+  view. It doesn't check their fields. A report with no missing view is counted
+  as not checked.
+- The page counts the reports it couldn't check but doesn't say which ones they
+  are. After a change that removes or renames members, open your reports that
+  use a `WITH` clause, a join or a subquery yourself.
 - If AI isn't turned on for your account, or you can't use the agent, the page
   checks reports only and doesn't say that scheduled tasks were skipped.
 
