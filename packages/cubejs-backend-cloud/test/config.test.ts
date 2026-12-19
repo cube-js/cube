@@ -32,6 +32,22 @@ test('envFile', async () => {
   expect(envFile).toEqual({ SOME_ENV_NAME: 'value' });
 });
 
+test('envFile does not echo an SSL value that is not an existing file', async () => {
+  const secret = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC/s3cr3tB0dy+AbCdEf';
+  await fs.writeFile(path.join(directory, '.env'), `CUBEJS_DB_SSL_KEY=${secret}`);
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+  try {
+    const config = new Config({ directory, home });
+    const envFile = await config.envFile(path.join(directory, '.env'));
+
+    expect(envFile).toEqual({ CUBEJS_DB_SSL_KEY: '' });
+    expect(warn).toHaveBeenCalledWith('Unable to resolve the file that CUBEJS_DB_SSL_KEY points to');
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 test('addAuthToken', async () => {
   const config = new Config({ directory, home });
   const auth = jwt.sign({ url: 'http://localhost:4200', deploymentId: '1' }, 'secret');
