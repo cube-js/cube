@@ -2124,7 +2124,7 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
   /**
    * The leading part of a join path that names cubes only, up to its first alias.
    */
-  protected joinPathBeforeAlias(path: string[]): string[] {
+  public joinPathBeforeAlias(path: string[]): string[] {
     const end = path.findIndex((segment, i) => i > 0 && this.joinAliasTarget(path[i - 1], segment));
     return end === -1 ? path : path.slice(0, end);
   }
