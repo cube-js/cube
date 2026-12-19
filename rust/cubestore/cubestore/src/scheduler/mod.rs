@@ -2,7 +2,7 @@ use crate::app_metrics;
 use crate::cluster::{pick_import_worker, pick_worker_by_ids, Cluster};
 use crate::config::{ConfigObj, RepartitionStrategy};
 use crate::metastore::chunks::chunk_file_name;
-use crate::metastore::job::{Job, JobStatus, JobType};
+use crate::metastore::job::{Job, JobStatus, JobType, SHARED_IMPORT_QUEUE};
 use crate::metastore::partition::partition_file_name;
 use crate::metastore::replay_handle::ReplayHandle;
 use crate::metastore::replay_handle::{
@@ -16,6 +16,9 @@ use crate::metastore::{
 };
 use crate::remotefs::RemoteFs;
 use crate::shared::deadline_queue::DeadlineQueue;
+use crate::store::bulk_partitioning::{
+    bulk_import_holds_compaction, bulk_import_root_table, is_bulk_import_table, BulkImports,
+};
 use crate::store::{ChunkStore, WALStore};
 use crate::util::lock::acquire_lock;
 use crate::util::time_span::warn_long_fut;
@@ -58,6 +61,7 @@ pub struct SchedulerImpl {
     // Short-TTL memo of the inactive parents still draining (range repartition), so the GC
     // loop doesn't re-scan the whole chunk table on every cycle just to gate their deletion.
     repartition_parents_cache: Mutex<Option<(Instant, Arc<HashSet<u64>>)>>,
+    bulk_imports: Arc<BulkImports>,
 }
 
 crate::di_service!(SchedulerImpl, []);
@@ -131,6 +135,7 @@ impl SchedulerImpl {
         remote_fs: Arc<dyn RemoteFs>,
         event_receiver: Receiver<MetaStoreEvent>,
         config: Arc<dyn ConfigObj>,
+        bulk_imports: Arc<BulkImports>,
     ) -> Self {
         let cancel_token = CancellationToken::new();
         let gc_queue = DeadlineQueue::new(config.gc_loop_interval(), cancel_token.clone());
@@ -162,6 +167,7 @@ impl SchedulerImpl {
             last_inactive_chunks_scan: Mutex::new(Instant::now()),
             import_placement_lock: Mutex::new(()),
             repartition_parents_cache: Mutex::new(None),
+            bulk_imports,
         }
     }
 
@@ -1077,10 +1083,30 @@ impl SchedulerImpl {
                                 .meta_store
                                 .get_partition(c.get_row().get_partition_id())
                                 .await?;
+                            // A bulk import root gets no tail chunks, so only a range that left
+                            // some of its chunks active (it failed, or lost a swap to an
+                            // overlapping range) needs a re-slice.
+                            let bulk_range_done =
+                                if bulk_import_root_table(&self.bulk_imports, &p).is_some() {
+                                    let end = match job.get_row().job_type() {
+                                        JobType::RepartitionRange(end) => *end,
+                                        _ => c.get_id(),
+                                    };
+                                    !self
+                                        .meta_store
+                                        .get_chunks_by_partition(p.get_id(), false)
+                                        .await?
+                                        .iter()
+                                        .any(|a| (c.get_id()..=end).contains(&a.get_id()))
+                                } else {
+                                    false
+                                };
                             // Re-slice the parent: drains any range whose job has not run
                             // yet and picks up a tail chunk that landed after the previous
                             // slicing (re-slicing is id-pinned, so existing ranges dedup).
-                            self.schedule_repartition_if_needed(&p).await?
+                            if !bulk_range_done {
+                                self.schedule_repartition_if_needed(&p).await?
+                            }
                         }
                         _ => panic!(
                             "Unexpected row reference: {:?}",
@@ -1287,6 +1313,10 @@ impl SchedulerImpl {
         &self,
         partition: &IdRow<Partition>,
     ) -> Result<(), CubeError> {
+        // Checked before reading the chunks: a held bulk import root's chunks carry key samples.
+        if bulk_import_holds_compaction(&self.bulk_imports, partition) {
+            return Ok(());
+        }
         let partition_id = partition.get_id();
         let all_chunks = self
             .meta_store
@@ -1391,17 +1421,21 @@ impl SchedulerImpl {
         &self,
         table_id: u64,
         locations: &[&String],
+        order_key: Option<u64>,
     ) -> Result<(), CubeError> {
         let empty = HashMap::new();
         for &l in locations {
             let node = pick_import_worker(self.config.as_ref(), table_id, l, &empty);
             let job = self
                 .meta_store
-                .add_job(Job::new(
-                    RowKey::Table(TableId::Tables, table_id),
-                    JobType::TableImportCSV(l.clone()),
-                    node.clone(),
-                ))
+                .add_job(
+                    Job::new(
+                        RowKey::Table(TableId::Tables, table_id),
+                        JobType::TableImportCSV(l.clone()),
+                        self.import_job_shard(l, &node),
+                    )
+                    .with_order_key(order_key),
+                )
                 .await?;
             if job.is_some() {
                 // TODO queue failover
@@ -1409,6 +1443,15 @@ impl SchedulerImpl {
             }
         }
         Ok(())
+    }
+
+    // A shared import still wakes `node`, but whichever worker is free first runs it.
+    fn import_job_shard(&self, location: &str, node: &str) -> String {
+        if self.config.shared_import_queue() && !Table::is_stream_location(location) {
+            SHARED_IMPORT_QUEUE.to_string()
+        } else {
+            node.to_string()
+        }
     }
 
     async fn schedule_table_import(
@@ -1429,7 +1472,7 @@ impl SchedulerImpl {
             .copied()
             .partition(|&l| !Table::is_stream_location(l));
 
-        self.schedule_import_jobs_hashed(table_id, &stream_locations)
+        self.schedule_import_jobs_hashed(table_id, &stream_locations, None)
             .await?;
 
         // Stream-only tables (the common reconcile path) have nothing left to place; skip the
@@ -1437,9 +1480,11 @@ impl SchedulerImpl {
         if csv_locations.is_empty() {
             return Ok(());
         }
+        // Bulk imports run table by table, so a time-out hits the tables created last.
+        let order_key = is_bulk_import_table(table.get_row()).then_some(table_id);
 
         if !self.config.load_aware_import_placement_enabled() {
-            self.schedule_import_jobs_hashed(table_id, &csv_locations)
+            self.schedule_import_jobs_hashed(table_id, &csv_locations, order_key)
                 .await?;
             return Ok(());
         }
@@ -1463,11 +1508,14 @@ impl SchedulerImpl {
                 let node = pick_import_worker(self.config.as_ref(), table_id, l, &counts);
                 let job = self
                     .meta_store
-                    .add_job(Job::new(
-                        RowKey::Table(TableId::Tables, table_id),
-                        JobType::TableImportCSV(l.clone()),
-                        node.clone(),
-                    ))
+                    .add_job(
+                        Job::new(
+                            RowKey::Table(TableId::Tables, table_id),
+                            JobType::TableImportCSV(l.clone()),
+                            self.import_job_shard(l, &node),
+                        )
+                        .with_order_key(order_key),
+                    )
                     .await?;
                 if job.is_some() {
                     *counts.entry(node.clone()).or_insert(0) += 1;
@@ -1552,13 +1600,19 @@ impl SchedulerImpl {
         p: &IdRow<Partition>,
     ) -> Result<(), CubeError> {
         let node = self.cluster.node_name_by_partition(p);
+        // Keyed like the rest of its bulk import, or an earlier table's compaction would queue
+        // behind the shuffles of later tables.
+        let order_key = self.bulk_imports.table_of_index(p.get_row().get_index_id());
         let job = self
             .meta_store
-            .add_job(Job::new(
-                RowKey::Table(TableId::Partitions, p.get_id()),
-                JobType::PartitionCompaction,
-                node.clone(),
-            ))
+            .add_job(
+                Job::new(
+                    RowKey::Table(TableId::Partitions, p.get_id()),
+                    JobType::PartitionCompaction,
+                    node.clone(),
+                )
+                .with_order_key(order_key),
+            )
             .await?;
         if job.is_some() {
             // TODO queue failover
@@ -1860,9 +1914,18 @@ mod tests {
         let meta_store: Arc<dyn MetaStore> = rocks;
         let mut cluster = MockCluster::new();
         cluster.expect_notify_job_runner().returning(|_| Ok(()));
+        cluster
+            .expect_node_name_by_partition()
+            .returning(|_| "worker0".to_string());
         let (tx, rx) = broadcast::channel(16);
-        let scheduler =
-            SchedulerImpl::new(meta_store.clone(), Arc::new(cluster), remote_fs, rx, config);
+        let scheduler = SchedulerImpl::new(
+            meta_store.clone(),
+            Arc::new(cluster),
+            remote_fs,
+            rx,
+            config,
+            BulkImports::new(),
+        );
         (meta_store, scheduler, tx)
     }
 
@@ -2066,6 +2129,174 @@ mod tests {
         // cleanup_test_metastore only removes the test-<name>-* dirs; the metastore's local
         // cache also uses the config data_dir (<name>-local-store), so clean that too.
         RocksMetaStore::cleanup_test_metastore("schedule_table_import_load_aware");
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
+    }
+
+    #[tokio::test]
+    async fn deleted_bulk_range_reslices_only_while_its_chunks_are_active() {
+        use crate::cluster::MockCluster;
+        use crate::metastore::Chunk;
+        use crate::table::{Row, TableValue};
+        let name = "deleted_bulk_range_reslices_only_while_its_chunks_are_active";
+        let config = Config::test(name);
+        let (remote_fs, rocks) = RocksMetaStore::prepare_test_metastore(name);
+        let meta_store: Arc<dyn MetaStore> = rocks;
+        let reslices = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let reslices_to_move = reslices.clone();
+        let mut cluster = MockCluster::new();
+        cluster.expect_schedule_repartition().returning(move |_| {
+            reslices_to_move.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        });
+        let (_tx, rx) = broadcast::channel(16);
+        let scheduler = SchedulerImpl::new(
+            meta_store.clone(),
+            Arc::new(cluster),
+            remote_fs,
+            rx,
+            config.config_obj(),
+            BulkImports::new(),
+        );
+
+        meta_store
+            .create_schema("s".to_string(), false)
+            .await
+            .unwrap();
+        let table_id = create_import_table(&meta_store, "bulk").await;
+        let index = meta_store.get_default_index(table_id).await.unwrap();
+        let root = meta_store
+            .get_active_partitions_by_index_id(index.get_id())
+            .await
+            .unwrap()
+            .remove(0);
+        let chunks = meta_store
+            .insert_chunks(
+                (0..4)
+                    .map(|_| Chunk::new(root.get_id(), 10, None, None, false))
+                    .collect(),
+            )
+            .await
+            .unwrap();
+        meta_store
+            .activate_chunks(
+                table_id,
+                chunks.iter().map(|c| (c.get_id(), Some(1))).collect(),
+                None,
+            )
+            .await
+            .unwrap();
+        meta_store
+            .split_partition_by_keys(root.get_id(), vec![Row::new(vec![TableValue::Int(5)])])
+            .await
+            .unwrap();
+        let _guard = scheduler.bulk_imports.track(table_id, vec![index.get_id()]);
+        let range_deleted = |first: usize, last: usize| {
+            MetaStoreEvent::DeleteJob(IdRow::new(
+                1,
+                Job::new(
+                    RowKey::Table(TableId::Chunks, chunks[first].get_id()),
+                    JobType::RepartitionRange(chunks[last].get_id()),
+                    "worker0".to_string(),
+                ),
+            ))
+        };
+
+        // A failed range leaves its chunks on the root, so they are sliced again.
+        scheduler.process_event(range_deleted(0, 1)).await.unwrap();
+        assert_eq!(reslices.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // A range that moved its chunks leaves nothing behind.
+        meta_store
+            .deactivate_chunks(vec![chunks[2].get_id(), chunks[3].get_id()])
+            .await
+            .unwrap();
+        scheduler.process_event(range_deleted(2, 3)).await.unwrap();
+        assert_eq!(reslices.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // One chunk still active anywhere in the range is enough to slice again.
+        meta_store
+            .deactivate_chunks(vec![chunks[0].get_id()])
+            .await
+            .unwrap();
+        scheduler.process_event(range_deleted(0, 1)).await.unwrap();
+        assert_eq!(reslices.load(std::sync::atomic::Ordering::SeqCst), 2);
+
+        RocksMetaStore::cleanup_test_metastore(name);
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
+    }
+
+    #[tokio::test]
+    async fn bulk_import_compaction_is_keyed_by_its_table() {
+        let name = "bulk_import_compaction_is_keyed_by_its_table";
+        let config = Config::test(name);
+        let (meta_store, scheduler) = test_scheduler(name, config.config_obj());
+        let _guard = scheduler.bulk_imports.track(7, vec![3]);
+        let bulk = IdRow::new(10, Partition::new(3, None, None, None));
+        let other = IdRow::new(11, Partition::new(4, None, None, None));
+        scheduler
+            .schedule_partition_to_compact(&bulk)
+            .await
+            .unwrap();
+        scheduler
+            .schedule_partition_to_compact(&other)
+            .await
+            .unwrap();
+
+        let keys = meta_store
+            .all_jobs()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|j| (j.get_row().row_reference().clone(), j.get_row().order_key()))
+            .collect::<HashMap<_, _>>();
+        assert_eq!(keys[&RowKey::Table(TableId::Partitions, 10)], Some(7));
+        assert_eq!(keys[&RowKey::Table(TableId::Partitions, 11)], None);
+
+        RocksMetaStore::cleanup_test_metastore(name);
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
+    }
+
+    #[tokio::test]
+    async fn shared_import_queue_takes_file_imports_but_not_streams() {
+        let name = "shared_import_queue_takes_file_imports";
+        let config = Config::test(name).update_config(|mut c| {
+            c.select_workers = (0..4).map(|i| format!("worker{}", i)).collect();
+            c.shared_import_queue = true;
+            c
+        });
+        let (meta_store, scheduler) = test_scheduler(name, config.config_obj());
+        meta_store
+            .create_schema("s".to_string(), false)
+            .await
+            .unwrap();
+
+        let table = create_import_table(&meta_store, "bar").await;
+        let file = "file.csv".to_string();
+        let stream = "stream:topic".to_string();
+        scheduler
+            .schedule_table_import(table, &[&file, &stream])
+            .await
+            .unwrap();
+
+        let shards = meta_store
+            .all_jobs()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|j| match (j.get_row().job_type(), j.get_row().status()) {
+                (JobType::TableImportCSV(l), JobStatus::Scheduled(shard)) => {
+                    Some((l.clone(), shard.clone()))
+                }
+                _ => None,
+            })
+            .collect::<HashMap<_, _>>();
+        assert_eq!(shards[&file], SHARED_IMPORT_QUEUE);
+        assert!(shards[&stream].starts_with("worker"));
+
+        RocksMetaStore::cleanup_test_metastore(name);
         let _ = fs::remove_dir_all(config.local_dir());
         let _ = fs::remove_dir_all(config.remote_dir());
     }
