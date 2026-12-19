@@ -646,6 +646,23 @@ class CubeApi {
     });
   }
 
+  // Shared by `load` and `subscribe`, so both send the same per-request options
+  protected queryRequestParams(query: unknown, options?: LoadMethodOptions | null): Record<string, unknown> {
+    const params: Record<string, unknown> = {
+      query,
+      queryType: 'multi',
+      signal: options?.signal,
+      baseRequestId: options?.baseRequestId,
+    };
+
+    // Left out when unset, so HTTP doesn't send `cache=undefined`
+    if (options?.cache) {
+      params.cache = options.cache;
+    }
+
+    return params;
+  }
+
   public load<QueryType extends DeeplyReadonly<Query | Query[]>>(
     query: QueryType,
     options?: LoadMethodOptions,
@@ -694,19 +711,8 @@ class CubeApi {
   public load<QueryType extends DeeplyReadonly<Query | Query[]>>(query: QueryType, options?: LoadMethodOptions, callback?: CallableFunction, responseFormat: ResponseFormat = 'default') {
     [query, options] = this.prepareQueryOptions(query, options, responseFormat);
 
-    const params: Record<string, unknown> = {
-      query,
-      queryType: 'multi',
-      signal: options?.signal,
-      baseRequestId: options?.baseRequestId,
-    };
-
-    if (options?.cache) {
-      params.cache = options.cache;
-    }
-
     return this.loadMethod(
-      () => this.request('load', params),
+      () => this.request('load', this.queryRequestParams(query, options)),
       (response: any) => this.loadResponseInternal(response, options),
       options,
       callback
@@ -767,13 +773,9 @@ class CubeApi {
     responseFormat: ResponseFormat = 'default'
   ): UnsubscribeObj {
     [query, options] = this.prepareQueryOptions(query, options, responseFormat);
+
     return this.loadMethod(
-      () => this.request('subscribe', {
-        query,
-        queryType: 'multi',
-        signal: options?.signal,
-        baseRequestId: options?.baseRequestId,
-      }),
+      () => this.request('subscribe', this.queryRequestParams(query, options)),
       (response: any) => this.loadResponseInternal(response, options),
       { ...options, subscribe: true },
       callback
