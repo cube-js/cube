@@ -10,8 +10,8 @@ Only admins can open this page.
 
 ## Find a user
 
-The user list shows everyone in your account with their email, status, role
-and last login. Search and filter it to find the users you need to act on,
+The user list shows everyone in your account with their email, status, role,
+groups and last login. Search and filter it to find the users you need to act on,
 such as everyone who hasn't signed in for 90 days, and export it to
 review the list outside Cube.
 
@@ -42,13 +42,13 @@ filter to clear it, or **Clear filters** to clear them all.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/27c47e5d-a9a8-4583-a48e-a0eab1509f14/-/format/auto/-/quality/smart/manage-users-user-list-filters-light.png"
-    alt="Users page with the search box, the Role, Status and Last login filters, the Export CSV and Invite users buttons, and the user list with each user's email, status, role and last login"
+    src="https://lgo0ecceic.ucarecd.net/8d3a7502-624a-4aba-bf7c-904c85339ecf/-/format/auto/-/quality/smart/manage-users-user-list-seats-light.png"
+    alt="Users page with the search box, the Role, Seat, Status and Last login filters, the Export CSV and Invite users buttons, and the user list with each user's email, status, role, seat, groups and last login"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/88efebcf-4431-4130-a3f3-5515057fd2a3/-/format/auto/-/quality/smart/manage-users-user-list-filters-dark.png"
-    alt="Users page with the search box, the Role, Status and Last login filters, the Export CSV and Invite users buttons, and the user list with each user's email, status, role and last login"
+    src="https://lgo0ecceic.ucarecd.net/0dd92589-d0ae-4e01-be51-fba784653424/-/format/auto/-/quality/smart/manage-users-user-list-seats-dark.png"
+    alt="Users page with the search box, the Role, Seat, Status and Last login filters, the Export CSV and Invite users buttons, and the user list with each user's email, status, role, seat, groups and last login"
   />
 </Frame>
 
@@ -224,9 +224,14 @@ Call [Assign a role to a user][ref-api-assign-role] with role `-3`, then
 
 ## Edit a user's settings
 
-On a user's page, you can change their name, add them to
-[groups][ref-groups], and set their [user attribute][ref-attributes] values,
-which access policies use to decide what data they see.
+To change a user's [groups][ref-groups], pick or clear groups in their
+**Groups** column on **Admin → Users**, or on their page. Cube saves the change
+right away. The column doesn't offer [system groups][ref-system-groups],
+because Cube manages their members.
+
+On a user's page, you can also change their name and set their [user
+attribute][ref-attributes] values, which access policies use to decide what
+data they see.
 
 <Frame>
   <img
@@ -446,6 +451,7 @@ of the SAML section.
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-attributes]: /admin/users-and-permissions/user-attributes
 [ref-groups]: /admin/users-and-permissions/user-groups
+[ref-system-groups]: /admin/users-and-permissions/user-groups#system-groups
 [ref-group-roles]: /admin/users-and-permissions/user-groups#assign-roles-to-a-group
 [ref-sso]: /admin/sso
 [ref-sso-advanced]: /admin/sso#advanced-settings
