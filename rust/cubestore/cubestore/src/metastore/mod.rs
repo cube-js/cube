@@ -2932,7 +2932,7 @@ impl MetaStore for RocksMetaStore {
                             if let Some((ref mut size, _)) =
                                 partitions_map.get_mut(&c.get_row().get_partition_id())
                             {
-                                *size = c.get_row().file_size().unwrap_or(0);
+                                *size += c.get_row().file_size().unwrap_or(0);
                             }
                         }
                         Ok(partitions_map)
@@ -2951,7 +2951,7 @@ impl MetaStore for RocksMetaStore {
                     .collect::<HashMap<String, u64>>();
 
                 for (_, (size, node)) in partitions_map.into_iter() {
-                    map.entry(node).and_modify(|s| *s += size).or_insert(0);
+                    map.entry(node).and_modify(|s| *s += size).or_insert(size);
                 }
 
                 *self.disk_space_cache.write().await = Some((map.clone(), SystemTime::now()));
@@ -7725,6 +7725,77 @@ mod tests {
         }
 
         assert!(true);
+        let _ = fs::remove_dir_all(store_path.clone());
+        let _ = fs::remove_dir_all(remote_store_path.clone());
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn used_disk_space_counts_partition_and_all_chunks() -> Result<(), CubeError> {
+        let config = Config::test("used_disk_space_counts_partition_and_all_chunks");
+        let store_path = env::current_dir()?.join("test-used-disk-space-local");
+        let remote_store_path = env::current_dir()?.join("test-used-disk-space-upstream");
+        let _ = fs::remove_dir_all(store_path.clone());
+        let _ = fs::remove_dir_all(remote_store_path.clone());
+        let remote_fs = LocalDirRemoteFs::new(Some(remote_store_path.clone()), store_path.clone());
+        {
+            let meta_store = RocksMetaStore::new(
+                store_path.join("metastore").as_path(),
+                BaseRocksStoreFs::new_for_metastore(remote_fs.clone(), config.config_obj()),
+                config.config_obj(),
+            )?;
+            meta_store.create_schema("foo".to_string(), false).await?;
+            let cols = vec![Column::new("name".to_string(), ColumnType::String, 0)];
+            meta_store
+                .create_table(
+                    "foo".to_string(),
+                    "bar".to_string(),
+                    cols,
+                    None,
+                    None,
+                    vec![],
+                    true,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    false,
+                    None,
+                )
+                .await?;
+            let root = meta_store.get_partition(1).await?;
+            let partition = meta_store
+                .create_partition(Partition::new_child(&root, None).set_file_size(1000)?)
+                .await?;
+            meta_store
+                .insert_chunks(vec![
+                    Chunk::new(partition.get_id(), 1, None, None, false)
+                        .set_uploaded(true)
+                        .set_file_size(10)?,
+                    Chunk::new(partition.get_id(), 2, None, None, false)
+                        .set_uploaded(true)
+                        .set_file_size(20)?,
+                ])
+                .await?;
+
+            let worker = config.config_obj().server_name().clone();
+            assert_eq!(
+                meta_store
+                    .get_used_disk_space_out_of_queue(Some(worker))
+                    .await?,
+                1030
+            );
+            assert_eq!(
+                meta_store.get_used_disk_space_out_of_queue(None).await?,
+                1030
+            );
+        }
         let _ = fs::remove_dir_all(store_path.clone());
         let _ = fs::remove_dir_all(remote_store_path.clone());
 
