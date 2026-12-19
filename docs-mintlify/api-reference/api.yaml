@@ -7221,9 +7221,9 @@ paths:
       x-mint:
         content: >-
           Move a workbook, report, or folder to folderId (null for root). Source and destination
-          permissions are checked, and a report's destination must be in the route deployment.
-          Only admins move a team space to the root; a non-admin moving one into a team space also
-          needs **manage** access to that team space.
+          permissions are checked, and a report's destination must be in the route deployment. Only
+          admins move a team space to the root; a non-admin moving one into a team space also needs
+          **manage** access to that team space.
   /api/v1/email:
     post:
       operationId: sendEmail
@@ -13936,8 +13936,8 @@ components:
             - type: 'null'
         isTeamSpace:
           description: >-
-            Creates a team space, at the root (admins only) or directly in a team space (admins,
-            and anyone with manage access to that team space).
+            Creates a team space, at the root (admins only) or directly in a team space (admins, and
+            anyone with manage access to that team space).
           oneOf:
             - type: boolean
             - type: 'null'
@@ -18065,6 +18065,10 @@ components:
       type: object
     Folder:
       properties:
+        color:
+          oneOf:
+            - type: string
+            - type: 'null'
         createdAt:
           oneOf:
             - format: date
@@ -18083,6 +18087,10 @@ components:
           items:
             $ref: '#/components/schemas/WorkspaceFolderPathEntry'
           type: array
+        icon:
+          oneOf:
+            - type: string
+            - type: 'null'
         id:
           type: integer
         isTeamSpace:
@@ -24393,9 +24401,17 @@ components:
       type: object
     WorkspaceFolderPathEntry:
       properties:
+        color:
+          oneOf:
+            - type: string
+            - type: 'null'
         hidden:
           oneOf:
             - type: boolean
+            - type: 'null'
+        icon:
+          oneOf:
+            - type: string
             - type: 'null'
         id:
           type: integer
