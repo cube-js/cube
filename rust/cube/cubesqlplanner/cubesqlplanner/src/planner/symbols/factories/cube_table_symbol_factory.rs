@@ -1,7 +1,6 @@
 use crate::cube_bridge::cube_definition::CubeDefinition;
 use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::member_sql::MemberSql;
-use crate::planner::naming;
 use crate::planner::symbols::CubeTableSymbol;
 use crate::planner::{Compiler, CubeId};
 use cubenativeutils::CubeError;
@@ -48,11 +47,7 @@ impl CubeTableSymbolFactory {
         } else {
             None
         };
-        let alias = if let Some(alias) = definition.static_data().sql_alias.clone() {
-            alias.clone()
-        } else {
-            naming::alias_name(&cube_id.to_string())
-        };
+        let alias = compiler.model_cubes().alias_base(&cube_id)?;
         Ok(CubeTableSymbol::new(
             cube_id,
             path,

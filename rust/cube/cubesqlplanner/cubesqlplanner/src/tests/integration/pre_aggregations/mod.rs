@@ -15,6 +15,7 @@ mod query_join_hints;
 mod rolling_non_additive;
 mod rollup_join_keys;
 mod rollup_join_usages;
+mod sql_alias_segments;
 mod sql_generation;
 mod ungrouped_gate;
 mod view_composite_measures;
