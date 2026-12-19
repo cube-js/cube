@@ -3076,8 +3076,12 @@ class ApiGateway {
   }
 
   public async subscribe({
-    query, context, res, subscribe, subscriptionState, queryType, apiType
+    subscribe, subscriptionState, ...request
+  }: QueryRequest & {
+    subscribe?: (state: { resultHash?: string }) => Promise<void>,
+    subscriptionState: () => Promise<{ resultHash?: string } | undefined | null>,
   }) {
+    const { query, context, res } = request;
     const requestStarted = new Date();
 
     try {
@@ -3090,14 +3094,13 @@ class ApiGateway {
       let error: any = null;
 
       if (!subscribe) {
-        await this.load({ query, context, res, queryType, apiType });
+        await this.load(request);
         return;
       }
 
       // TODO subscribe to refreshKeys instead of constantly firing load
       await this.load({
-        query,
-        context,
+        ...request,
         res: (message, opts) => {
           if (!Array.isArray(message) && 'error' in message && message.error) {
             error = { message, opts };
@@ -3105,8 +3108,6 @@ class ApiGateway {
             result = { message, opts };
           }
         },
-        queryType,
-        apiType,
       });
 
       const resultHash = result ? this.subscriptionResultHash(result) : undefined;
