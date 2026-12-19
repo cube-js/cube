@@ -69,14 +69,14 @@ The menu lists every widget type, in the toolbar's groups: **KPI** and **Charts*
 
 Where the widget lands depends on how you opened the menu:
 
-- **After a click**, the widget is added at its usual [size](#widget-size) with its top-left corner on the clicked cell, shifted left or up only as far as it takes to fit. Where its usual size doesn't fit, it's added at its minimum size instead.
+- **After a click**, the widget is added at its usual [size](#widget-size) with its top-left corner on the clicked cell, shifted left or up only as far as it takes to fit. Where its usual size doesn't fit, it's added at its minimum size instead. Where the rows above it in its columns are empty, a [spacer](/docs/explore-analyze/dashboards/widgets/layout#spacer) fills them, so the widget stays at the clicked row. A click in the empty space below the dashboard's widgets adds the widget at the top of that space, right under the lowest one.
 - **After a drag**, the widget fills the selected region exactly. A control is the exception: it takes the region's width at its own fixed height.
 - **A divider** always spans the full width of the board, or of the grid it goes into, at a height of one row. A click offers it only on a row with no widget in it, and a drag only when the region spans that full width; it then takes the region's top row.
 - **[Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls#setting-up-dynamic-controls)** always spans the full width of the board at a height of two rows, covering the clicked row. A click offers it only where those two rows have no widget in them, and a drag only when the region spans the full width and at least two rows; it then takes the region's top two rows.
 
-The widgets already on the board never move to make room. A type that can't go there is still listed, but disabled; hover it to see why — there isn't room for even its minimum size, the selected region is smaller than its minimum, the workbook has no KPI or chart report left to add, a container would go deeper than the [nesting limit](/docs/explore-analyze/dashboards/widgets/layout#nesting-containers), the dashboard already has a Dynamic controls widget, or Dynamic controls would go inside a container.
+A click never moves the widgets around that spot to make room. A grid or a tab the widget goes into grows to fit it instead, and what's below that container moves down. A type that can't go there is still listed, but disabled; hover it to see why — there isn't room for even its minimum size, the selected region is smaller than its minimum, the workbook has no KPI or chart report left to add, a container would go deeper than the [nesting limit](/docs/explore-analyze/dashboards/widgets/layout#nesting-containers), the dashboard already has a Dynamic controls widget, or Dynamic controls would go inside a container.
 
-The empty cells of a [grid](/docs/explore-analyze/dashboards/widgets/layout#grid) container work the same way, and a widget you add there takes the grid's own cells.
+The empty cells of a [grid](/docs/explore-analyze/dashboards/widgets/layout#grid) or a [tab](/docs/explore-analyze/dashboards/widgets/layout#tabs) work the same way, and a widget you add there takes that container's own cells.
 
 If a widget is selected, your first click on an empty cell only clears the selection; click again to open the menu. The canvas offers no highlight and no menu while the **Mobile (414px)** or **Tablet (768px)** device preview is chosen in the dashboard options; the **Desktop (1280px)** preview keeps it.
 
@@ -104,6 +104,7 @@ To work with several widgets at once, select them first:
 
 - **Click** a widget to select it.
 - **Shift-click** to add widgets to, or remove them from, the selection.
+- **Press <kbd>Esc</kbd>** to select the container around a selected widget ([Selecting and editing containers](/docs/explore-analyze/dashboards/widgets/layout#selecting-and-editing-containers)).
 - **Drag a marquee** — press on any empty part of the canvas and drag a rectangle over the widgets you want; every widget it touches is selected. Until the rectangle reaches a widget, the drag selects empty cells to [add a widget there](#adding-a-widget-at-a-spot-on-the-canvas) instead; it turns into a marquee as soon as it reaches one.
 
 <Frame>
