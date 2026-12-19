@@ -198,8 +198,8 @@ dashboard is shared with it):
 5. Click **Share**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9cd58c1b-f55c-4d15-9361-637c3e0a9704/-/format/auto/-/quality/smart/share-several-items-light.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the search field below" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3770f1fb-acac-4184-92b7-cd616c4e3892/-/format/auto/-/quality/smart/share-several-items-dark.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the search field below" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4b66154e-f40d-492a-bbd5-4094ec07e603/-/format/auto/-/quality/smart/share-several-items-v2-light.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the bar at the bottom showing 3 selected, Share, Move, Label and Move to Trash" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/df002a05-73d6-4515-817c-5110c328ac2b/-/format/auto/-/quality/smart/share-several-items-v2-dark.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the bar at the bottom showing 3 selected, Share, Move, Label and Move to Trash" />
 </Frame>
 
 You can also share several items with the
@@ -344,6 +344,8 @@ to a workbook and admins can transfer it. The option is not available in
 [signed embedding][ref-signed-embedding] or for a workbook in the
 [Trash][ref-trash].
 
+{/* TODO: video — transferring a workbook's ownership from its row menu (GTM-378) */}
+
 1. Open the workbook's menu in either of these places:
    - On the **Workspace** page, the row's action menu.
    - The **Workbook actions** menu: the down arrow after the workbook's name
@@ -380,7 +382,9 @@ that other users created stay theirs.
 
 A schedule that moves runs with the new owner's data access from then on,
 and still delivers to the recipients the previous owner chose. A schedule
-that was running keeps running, and a paused one stays paused.
+that was running keeps running, and a paused one stays paused. An
+[alert][ref-alerts-reset] that moves starts over, so its next check notifies
+if its condition holds.
 
 [Automations][ref-automations] that use the dashboard and
 [report deliveries][ref-report-deliveries] to Google Sheets don't move with
@@ -608,6 +612,7 @@ Requests aren't available to embedded users.
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-trash]: /docs/organize-content/trash
 [ref-schedules]: /docs/explore-analyze/dashboard-deliveries
+[ref-alerts-reset]: /docs/explore-analyze/alerts#when-an-alert-notifies
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-automations]: /docs/explore-analyze/automations
 [ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
