@@ -350,8 +350,6 @@ the earlier period of an exploration's [period comparison][ref-period-comparison
 under the exploration's chart says that the comparison may be incomplete and some previous
 values are empty.
 
-{/* TODO: screenshot — a published dashboard shown in Claude as an interactive view, with the Download menu of one chart open */}
-
 ### Downloads in the interactive views {#downloads-in-the-views}
 
 You download files with each view's own **Download** button. The agent can't start a
@@ -366,6 +364,11 @@ download.
   **CSV** first. When the view can't render the chart as an image, **PNG image**, **PDF**
   and **Print version** are disabled. Download the image from the exploration in Cube
   instead.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/924a1920-29c3-4488-9a95-8d5c0559a3ab/-/format/auto/-/quality/smart/mcp-dashboard-download-light.png" alt="Revenue review dashboard as an interactive view, by chart, with the Download menu of the Revenue by month chart open on CSV, PNG image and PDF" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/47672979-c77b-42e4-b6f2-7e0351f85dff/-/format/auto/-/quality/smart/mcp-dashboard-download-dark.png" alt="Revenue review dashboard as an interactive view, by chart, with the Download menu of the Revenue by month chart open on CSV, PNG image and PDF" />
+</Frame>
 
 **CSV** runs the chart's query again on the server, on the deployment and branch the view
 shows, and writes every row the query returns, up to 50,000. **CSV** is disabled while the
