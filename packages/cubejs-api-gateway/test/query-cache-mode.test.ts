@@ -4,13 +4,13 @@ import express from 'express';
 import request from 'supertest';
 import { testLogger, CacheMode } from '@cubejs-backend/shared';
 
-import { ApiGateway } from '../src';
+import { ApiGateway, ApiGatewayOptions } from '../src';
 import { SubscriptionServer } from '../src/ws/subscription-server';
 import { LocalSubscriptionStore } from '../src/ws/local-subscription-store';
 import { compilerApi, AdapterApiMock, DataSourceStorageMock } from './mocks';
 import { generateAuthToken } from './utils';
 
-const createGateway = () => {
+const createGateway = (options: Partial<ApiGatewayOptions> = {}) => {
   const adapterApi = new AdapterApiMock();
   const executeQuery = jest.spyOn(adapterApi, 'executeQuery');
   const gateway = new ApiGateway('secret', compilerApi, async () => adapterApi, testLogger, {
@@ -18,6 +18,7 @@ const createGateway = () => {
     dataSourceStorage: new DataSourceStorageMock(),
     basePath: '/cubejs-api',
     refreshScheduler: {},
+    ...options,
   });
 
   const cacheModes = () => executeQuery.mock.calls.map(([q]: any[]) => q.cacheMode);
@@ -69,6 +70,43 @@ describe('cache mode in the query object', () => {
         .expect(200);
 
       expect(cacheModes()).toEqual([expected]);
+    });
+  });
+
+  describe('with queryRewrite', () => {
+    const load = async (queryRewrite: ApiGatewayOptions['queryRewrite'], query: Record<string, unknown>) => {
+      const { gateway, cacheModes } = createGateway({ queryRewrite });
+      const res = jest.fn();
+
+      await gateway.load({
+        query,
+        context: { securityContext: {}, requestId: 'test-req' },
+        res,
+      });
+
+      expect(res.mock.calls[0][0]).not.toHaveProperty('error');
+      return cacheModes();
+    };
+
+    test('keeps query.cache when queryRewrite changes the query in place', async () => {
+      const queryRewrite = async (q) => {
+        q.limit = 10;
+        return q;
+      };
+
+      expect(await load(queryRewrite, { measures, cache: 'no-cache' })).toEqual(['no-cache']);
+    });
+
+    test('keeps query.cache when queryRewrite returns a new query object', async () => {
+      const queryRewrite = async (q) => ({ measures: q.measures });
+
+      expect(await load(queryRewrite, { measures, cache: 'no-cache' })).toEqual(['no-cache']);
+    });
+
+    test('applies the cache that queryRewrite sets', async () => {
+      const queryRewrite = async (q) => ({ ...q, cache: 'must-revalidate' });
+
+      expect(await load(queryRewrite, { measures, cache: 'no-cache' })).toEqual(['must-revalidate']);
     });
   });
 
