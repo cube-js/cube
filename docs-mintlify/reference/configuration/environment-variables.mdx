@@ -2819,7 +2819,8 @@ down][ref-sql-api-pushdown] to the data source. It's also the default of
 [`CUBESQL_REWRITE_CACHE`](#cubesql_rewrite_cache) and
 [`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`](#cubejs_allow_ungrouped_without_primary_key).
 If `true`, Cube also converts a `time` dimension that a query lists in
-`dimensions` to the query's [time zone][ref-query-timezone].
+`dimensions` to the query's [time zone][ref-query-timezone], unless the dimension
+sets [`local_time: true`](/reference/data-modeling/dimensions#local_time).
 
 | Possible values | Default |
 | --------------- | ------- |

@@ -238,6 +238,7 @@ export const driverToolsFixture = (): unknown => ({
   timeStampCast: () => 'ts',
   dateTimeCast: () => 'dt',
   inDbTimeZone: () => 'tz',
+  formatTimestamp: () => 'fmt',
   getAllocatedParams: () => [],
   shouldReuseParams: false,
   subtractInterval: () => 'd',
