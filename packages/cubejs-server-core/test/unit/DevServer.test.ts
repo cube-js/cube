@@ -98,3 +98,47 @@ describe('DevServer /playground/env', () => {
     expect(process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT).toEqual('false');
   });
 });
+
+describe('DevServer /playground/test-connection', () => {
+  const envBackup = { ...process.env };
+
+  beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+
+    // Restore in place: `getEnv` keeps a reference to the original `process.env` object
+    for (const key of Object.keys(process.env)) {
+      if (!(key in envBackup)) {
+        delete process.env[key];
+      }
+    }
+    Object.assign(process.env, envBackup);
+  });
+
+  test('restores the environment when driver creation fails', async () => {
+    process.env.CUBEJS_DB_HOST = 'original-host';
+    delete process.env.CUBEJS_DB_TYPE;
+    delete process.env.CUBEJS_DB_NAME;
+
+    const handler = initRoutes()['POST /playground/test-connection'];
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await handler({
+      body: {
+        variables: {
+          CUBEJS_DB_TYPE: 'not-a-driver',
+          CUBEJS_DB_HOST: 'request-host',
+          CUBEJS_DB_NAME: 'request-db',
+        },
+      },
+    }, res as unknown as Response);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(process.env.CUBEJS_DB_HOST).toEqual('original-host');
+    expect(process.env.CUBEJS_DB_TYPE).toBeUndefined();
+    expect(process.env.CUBEJS_DB_NAME).toBeUndefined();
+  });
+});
