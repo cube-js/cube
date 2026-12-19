@@ -1026,6 +1026,11 @@ export class PreAggregationLoader {
       isUnloadSupported: isDownloadTableCSVData(tableData)
     });
 
+    // A driver with unloadFromQuery streams only when no export bucket is configured
+    if (client.unloadFromQuery && 'rowStream' in tableData && tableData.rowStream) {
+      tableData.rowStream = this.withLargeStreamWarning(tableData.rowStream, queryOptions);
+    }
+
     try {
       await this.uploadExternalPreAggregation(tableData, newVersionEntry, saveCancelFn, queryOptions);
     } finally {
@@ -1033,6 +1038,19 @@ export class PreAggregationLoader {
     }
 
     await this.loadCache.fetchTables(this.preAggregation);
+  }
+
+  /**
+   * Suggests an export bucket once a streamed build passes the row threshold.
+   * Call it only for a driver that supports one.
+   */
+  protected withLargeStreamWarning(rowStream: NodeJS.ReadableStream, queryOptions: QueryOptions): NodeJS.ReadableStream {
+    return withLargeStreamWarning(rowStream, this.preAggregation.preAggregationId, (msg) => {
+      this.logger('Downloading external pre-aggregation warning', {
+        ...queryOptions,
+        error: msg
+      });
+    });
   }
 
   protected getUnloadOptions(): UnloadOptions {
@@ -1147,12 +1165,7 @@ export class PreAggregationLoader {
       );
 
       if (client.unload) {
-        tableData.rowStream = withLargeStreamWarning(tableData.rowStream, this.preAggregation.preAggregationId, (msg) => {
-          this.logger('Downloading external pre-aggregation warning', {
-            ...queryOptions,
-            error: msg
-          });
-        });
+        tableData.rowStream = this.withLargeStreamWarning(tableData.rowStream, queryOptions);
       }
     } else {
       tableData = await saveCancelFn(client.downloadTable(table, {
@@ -1190,12 +1203,7 @@ export class PreAggregationLoader {
       );
 
       if (client.unload) {
-        tableData.rowStream = withLargeStreamWarning(tableData.rowStream, this.preAggregation.preAggregationId, (msg) => {
-          this.logger('Downloading external pre-aggregation warning', {
-            ...queryOptions,
-            error: msg
-          });
-        });
+        tableData.rowStream = this.withLargeStreamWarning(tableData.rowStream, queryOptions);
       }
     } else {
       tableData = { rows: await saveCancelFn(client.query(sql, params, queryOptions)) };
