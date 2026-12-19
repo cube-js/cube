@@ -1701,3 +1701,120 @@ async fn test_timestamp_udfs_beyond_nanosecond_range() -> Result<(), CubeError> 
 
     Ok(())
 }
+
+#[tokio::test]
+async fn test_math_and_position_udfs() -> Result<(), CubeError> {
+    init_testing_logger();
+
+    insta::assert_snapshot!(
+        "math_and_position_udfs",
+        execute_query(
+            "SELECT
+                DEGREES(PI()) AS degrees,
+                RADIANS(180) AS radians,
+                SIGN(-2.5) AS sign_neg,
+                SIGN(0) AS sign_zero,
+                SIGN(7) AS sign_pos,
+                ATAN2(1, 1) AS atan2,
+                COT(1) AS cot,
+                WIDTH_BUCKET(5.35, 0.024, 10.06, 5) AS bucket,
+                WIDTH_BUCKET(0.5e308, -1.7e308, 1.7e308, 10) AS bucket_wide,
+                ATAN2(1, NULL) AS atan2_null,
+                POSITION('om' IN 'Thomas') AS position
+            "
+            .to_string(),
+            DatabaseProtocol::PostgreSQL
+        )
+        .await?
+    );
+
+    Ok(())
+}
+
+/// Runs the functions over rows of a subquery, not over literals the planner can fold
+#[tokio::test]
+async fn test_math_and_position_udfs_over_rows() -> Result<(), CubeError> {
+    init_testing_logger();
+
+    insta::assert_snapshot!(
+        "math_and_position_udfs_over_rows",
+        execute_query(
+            "SELECT
+                x,
+                DEGREES(x) AS degrees,
+                RADIANS(x) AS radians,
+                SIGN(x) AS sign,
+                ATAN2(x, 2) AS atan2,
+                COT(x) AS cot,
+                WIDTH_BUCKET(x, 0, 10, 5) AS bucket,
+                WIDTH_BUCKET(x, 10, 0, 5) AS bucket_reversed,
+                POSITION(s IN 'äbc') AS position
+            FROM (
+                SELECT -1.0 AS x, 'b' AS s
+                UNION ALL SELECT 0.0, ''
+                UNION ALL SELECT 2.0, 'c'
+                UNION ALL SELECT 10.0, 'z'
+                UNION ALL SELECT NULL, NULL
+            ) AS t
+            ORDER BY x NULLS LAST
+            "
+            .to_string(),
+            DatabaseProtocol::PostgreSQL
+        )
+        .await?
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_math_udf_errors() -> Result<(), CubeError> {
+    init_testing_logger();
+
+    for (query, error) in [
+        (
+            "SELECT WIDTH_BUCKET(x, 0, 10, 0) FROM (SELECT 1.0 AS x) t",
+            "count must be greater than zero",
+        ),
+        (
+            "SELECT WIDTH_BUCKET(x, 5, 5, 3) FROM (SELECT 1.0 AS x) t",
+            "lower bound cannot equal upper bound",
+        ),
+        (
+            "SELECT WIDTH_BUCKET(x, 0, 10, 3) FROM (SELECT CAST('NaN' AS DOUBLE PRECISION) AS x) t",
+            "operand, lower bound, and upper bound cannot be NaN",
+        ),
+        (
+            "SELECT WIDTH_BUCKET(x, 0, 1, 2147483647) FROM (SELECT 2.0 AS x) t",
+            "integer out of range",
+        ),
+        (
+            "SELECT WIDTH_BUCKET(x, 0, 10, 3000000000) FROM (SELECT 1.0 AS x) t",
+            "integer out of range",
+        ),
+        (
+            "SELECT DEGREES(x) FROM (SELECT 1e308 AS x) t",
+            "value out of range: overflow",
+        ),
+        (
+            "SELECT RADIANS(x) FROM (SELECT 1e-322 AS x) t",
+            "value out of range: underflow",
+        ),
+        (
+            "SELECT COT(x) FROM (SELECT CAST('Infinity' AS DOUBLE PRECISION) AS x) t",
+            "input is out of range",
+        ),
+    ] {
+        let result = execute_query(query.to_string(), DatabaseProtocol::PostgreSQL).await;
+        let message = result.expect_err(query).to_string();
+        assert!(
+            message.contains(error),
+            "{}: expected '{}', got '{}'",
+            query,
+            error,
+            message
+        );
+    }
+
+    Ok(())
+}
