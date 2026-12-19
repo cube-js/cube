@@ -12,8 +12,9 @@ that drive row-level security, and issue API keys. For the concepts, see
 [User attributes](/admin/users-and-permissions/user-attributes).
 
 When you run the `users`, `attributes`, `roles` or `api-keys` commands with an
-API key, use one that isn't scoped to specific deployments: a scoped key gets
-`403`.
+API key, use one with **All deployments**: a key limited to specific deployments
+gets `403`. Only `api-keys create` accepts such a key, under the rule in [Limit
+a key to some deployments](/admin/account-billing/api-keys#deployment-scope).
 
 ## Scoping a role to a deployment
 
