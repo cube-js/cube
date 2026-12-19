@@ -9068,3 +9068,32 @@ async fn test_wrapper_rejects_watermark_param_literal() {
         error
     );
 }
+
+/// A lateral join runs in post-processing over the cube scan: it is a correlated
+/// sub query, which the wrapper must not render into the pushed down SQL.
+#[tokio::test]
+async fn test_lateral_join_over_cube_stays_in_post_processing() {
+    init_testing_logger();
+
+    let query_plan = convert_select_to_query_plan(
+        "SELECT k.customer_gender, u.v, u.o \
+        FROM KibanaSampleDataEcommerce k \
+        LEFT JOIN LATERAL unnest(ARRAY[1, 2]) WITH ORDINALITY AS u(v, o) ON u.v > 1 \
+        WHERE k.customer_gender = 'female'"
+            .to_string(),
+        DatabaseProtocol::PostgreSQL,
+    )
+    .await;
+
+    let logical_plan = query_plan.as_logical_plan();
+    let plan = logical_plan.display_indent().to_string();
+    assert!(plan.contains("Subquery: types=[LeftLateral]"), "{}", plan);
+    if Rewriter::sql_push_down_enabled() {
+        let sql = logical_plan
+            .find_cube_scan_wrapped_sql_deep()
+            .wrapped_sql
+            .sql;
+        assert!(!sql.to_lowercase().contains("unnest"), "{}", sql);
+    }
+    query_plan.as_physical_plan().await.unwrap();
+}
