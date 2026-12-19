@@ -246,8 +246,7 @@ records from your configuration is **reconciliation**:
     On the **Agents** or **Agent spaces** page in Admin, pick the deployment. If any
     entry has no record available to the deployment, a status line next to the
     deployment picker counts the pending spaces and agents, and **Import from
-    YAML** opens the **Import agent spaces and agents from YAML** dialog,
-    which lists them. When nothing is pending, neither shows. The Semantic Model IDE
+    YAML** opens a dialog that lists them. When nothing is pending, neither shows. The Semantic Model IDE
     also shows **Reconcile agent configs** with the pending count, which opens
     the **Agents** page for that deployment.
 
@@ -308,7 +307,7 @@ deployment. A space's scope decides which deployments can use it:
 - **Per deployment:** the space is available to one deployment only.
 
 You choose the scope when you [reconcile](#reconciliation), under **Create
-agent spaces** in the **Import agent spaces and agents from YAML** dialog. To change it later, use the
+agent spaces** in the **Import from YAML** dialog. To change it later, use the
 **Scope** picker on the [space's page](#check-a-spaces-settings).
 
 <Frame>
@@ -481,7 +480,7 @@ and pick its **Scope**: **Global (all deployments)**, the default, or one
 deployment.
 
 A space created this way has no entry in the configuration and no agents.
-The **Import agent spaces and agents from YAML** dialog gives every space it creates the same scope,
+**Import all** gives every space it creates the same scope,
 so create a space by hand when one space needs a different scope from the rest.
 Then [link it](#link-an-existing-space-to-the-configuration) to a `spaces`
 entry, so reconciliation uses it instead of creating a space. Once linked, the

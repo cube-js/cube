@@ -250,11 +250,7 @@ suggestions:
 
 ## Limitations
 
-- Auto's `auto` space has no space page in **Admin → Agent spaces**, so you can't
-  delete Auto's memories in Cube. Every deployment of your account shares that
-  space. To keep Auto in a deployment from using them, set
-  `memory_mode: disabled` at the root of `agents/config.yml` in that
-  deployment. In a multi-agent setup, Auto takes no properties: set a default
-  agent and turn off **Let users choose Auto**, as
-  [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
-  describes.
+- Auto's `auto` space has no page in **Admin → Agent spaces**, so you can't
+  delete its query memories, which every deployment of your account shares.
+  To keep Auto from using them, see
+  [Memories](/admin/ai/memory-isolation#limitations).
