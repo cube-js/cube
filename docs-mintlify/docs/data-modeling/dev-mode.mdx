@@ -64,8 +64,27 @@ mode on the same branch again.
 To switch branches, use the branch picker in the top bar (see [Git
 integration][ref-ide-git]).
 
-To do this from a script, the Platform API can [enter][ref-api-enter-dev-mode]
-and [exit][ref-api-exit-dev-mode] development mode.
+To enter or exit development mode from a script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model dev-mode DEPLOYMENT_ID my-branch
+cube data-model exit-dev-mode DEPLOYMENT_ID
+```
+
+Replace `DEPLOYMENT_ID` with the ID in the deployment's URL. See
+[`data-model dev-mode`][ref-cli-dev-mode] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+See [Enter dev mode][ref-api-enter-dev-mode] and [Exit dev
+mode][ref-api-exit-dev-mode] in the API reference.
+
+</Tab>
+</Tabs>
 
 ## Save changes
 
@@ -197,8 +216,27 @@ first. In the popover:
 When you publish, production switches to the new data model once its build
 finishes.
 
-To do this from a script, the Platform API can [commit][ref-api-commit],
-[merge][ref-api-merge] and [publish][ref-api-merge-to-default] changes.
+To commit, merge or publish from a script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model commit DEPLOYMENT_ID -m "Add orders cube"
+cube data-model merge DEPLOYMENT_ID --branch my-branch
+cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch
+```
+
+See [Data model commands][ref-cli-data-model] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+See [Commit][ref-api-commit], [Merge into the parent branch][ref-api-merge] and
+[Merge into the deploy branch][ref-api-merge-to-default] in the API reference.
+
+</Tab>
+</Tabs>
 
 Changes that an automation makes to the data model don't go through this
 button: they arrive as [change requests][ref-change-requests], which you review
@@ -247,12 +285,30 @@ Commit or discard your changes first: **Pull from …** doesn't appear while you
 have saved changes that aren't committed, and it's disabled while you have
 unsaved edits.
 
-To do this from a script, use the Platform API's [pull][ref-api-pull] endpoint.
-
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-light.png" alt="IDE in dev mode with the Pull from button above the editor" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-dark.png" alt="IDE in dev mode with the Pull from button above the editor" />
 </Frame>
+
+To bring a branch up to date with new commits in its Git repository from a
+script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model pull DEPLOYMENT_ID --branch my-branch
+```
+
+See [Data model commands][ref-cli-data-model] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+See [Pull][ref-api-pull] in the API reference.
+
+</Tab>
+</Tabs>
 
 ## Resolve conflicts
 
@@ -332,3 +388,5 @@ Pick a branch to edit.
 [ref-api-merge]: /api-reference/data-model/merge-a-branch-into-its-parent-branch-git-flow-merge
 [ref-api-merge-to-default]: /api-reference/data-model/merge-a-branch-straight-into-the-deploy-default-branch
 [ref-api-pull]: /api-reference/data-model/pull-the-latest-for-a-branch-from-its-remote-and-rebuild-if-changed
+[ref-cli-dev-mode]: /reference/cli/data-model#data-model-dev-mode
+[ref-cli-data-model]: /reference/cli/data-model
