@@ -90,13 +90,14 @@ impl ContextProvider for TopicTableProvider {
         &self,
         name: TableReference,
     ) -> Result<Arc<dyn TableSource>, DataFusionError> {
+        // The select statement names the ksqlDB stream or table, which can differ from its
+        // Kafka topic (e.g., Confluent Cloud prefixes topics). It reads a single source, so
+        // any bare name resolves to the topic.
         match name {
-            TableReference::Bare { table } if table.as_ref() == self.topic => {
-                Ok(provider_as_source(Arc::new(self.clone())))
-            }
+            TableReference::Bare { .. } => Ok(provider_as_source(Arc::new(self.clone()))),
             _ => Err(DataFusionError::Plan(format!(
-                "Topic table {} is not found",
-                name
+                "Topic table {} is not found: the select statement for topic '{}' must name its table without a schema or catalog",
+                name, self.topic
             ))),
         }
     }
