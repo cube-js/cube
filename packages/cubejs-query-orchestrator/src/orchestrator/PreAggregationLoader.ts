@@ -1026,7 +1026,6 @@ export class PreAggregationLoader {
       isUnloadSupported: isDownloadTableCSVData(tableData)
     });
 
-    // A driver with unloadFromQuery streams only when no export bucket is configured
     if (client.unloadFromQuery && 'rowStream' in tableData && tableData.rowStream) {
       tableData.rowStream = this.withLargeStreamWarning(tableData.rowStream, queryOptions);
     }
