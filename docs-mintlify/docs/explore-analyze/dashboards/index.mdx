@@ -28,7 +28,7 @@ it. Click **Publish** in the dashboard builder to publish the current draft as a
 new **version**. Viewers always see the latest published version, never your
 draft.
 
-The button next to **Publish** opens the [revision history](#revision-history).
+The button next to **Publish** opens the [version history](#revision-history).
 It reads `v{N}` when the published version and your draft match, and **Draft**
 when you have unpublished changes.
 
@@ -42,31 +42,31 @@ While you edit, **Undo** and **Redo** step through your draft changes, and
 version. **Share** controls [who can open the dashboard](#share), and
 **Download** [downloads the draft][ref-builder-download]. Developers and admins
 can use the padlock to [check the dashboard under a security
-context][ref-security-context], as a given end user would see it.
+context][ref-security-context], as a given end user would see it. **View** opens
+the published dashboard.
 
 A dashboard can require [review][ref-reviews] before it's published. Then
 **Publish** reads **Request review**, and you can publish only after a reviewer
 approves the changes. While your draft matches the review, a **Review** button
-that opens it takes the place of **Draft**.
+that opens it takes the place of **Draft**. To turn review on, click the arrow
+next to **Publish** (see [Requiring review][ref-requiring-review]).
 
-To keep a dashboard's definition in Git and publish it from a pipeline, use the
-[Platform API][ref-platform-api] (see [Dashboards as code][ref-as-code]).
-Publishing over the API, with [Publish a dashboard][ref-publish-api], is the
-same operation as **Publish**.
+### Go back to an earlier version {#revision-history}
 
-### Revision history
+To go back to an earlier version, click the version button next to **Publish**
+to open the version history. Select the version to preview it, click **Restore
+this version**, and confirm with **Restore**. The version becomes your draft.
+Publish again to make it the live version.
 
-The revision history lists every published version and the current draft. Each
+<Warning>
+Work in the workbook that you haven't published is lost.
+</Warning>
+
+The version history lists every published version and the current draft. Each
 version shows its number, when it was published, by whom, and one line on what
-it changed: the widgets it added, updated or removed, a rearranged layout, a new
-title or description, or a changed setting, such as
-`Added Revenue by month · Cross-filtering turned on`. Cross-filtering, live
-refresh, the time zone, the agent and the theme are named with their new value;
-a change to any other setting reads **Updated dashboard settings**. Cube writes
-that line in each viewer's language. A few seconds after a publish, AI may
-replace it with a more detailed one, such as the edit inside a widget, written
-in the publisher's language. The draft's row says what publishing it would
-change.
+it changed, such as `Added Revenue by month · Cross-filtering turned on`. A few
+seconds after a publish, AI may replace that line with a more detailed one, in
+the publisher's language. The draft's row says what publishing it would change.
 
 <Frame>
   <img
@@ -81,10 +81,8 @@ change.
   />
 </Frame>
 
-To go back to an earlier version, select it to preview it, then click **Restore
-this version**. It becomes your draft. Publish again to make it the live
-version. The history also lists each [review][ref-reviews]'s revisions: select
-one to preview it, or click **Open review**.
+The history also lists each [review][ref-reviews]'s revisions: select one to
+preview it, or click **Open review**.
 
 ### What viewers see
 
@@ -93,8 +91,8 @@ the title, so viewers can open the folder the dashboard is in.
 
 A version chip in the header, such as `v3`, shows the live version. Viewers can
 open it to see when that version was published and what it changed, in the same
-words as the revision history, such as `Live refresh turned on, every 10
-minutes`. [Embedded dashboards][ref-embedded] have no version chip.
+words as the [version history](#revision-history), such as `Live refresh turned
+on, every 10 minutes`. [Embedded dashboards][ref-embedded] have no version chip.
 
 <Frame>
   <img
@@ -109,6 +107,52 @@ minutes`. [Embedded dashboards][ref-embedded] have no version chip.
   />
 </Frame>
 
+### Publish from a pipeline
+
+To publish a dashboard from a script or a CI/CD pipeline, publish its workbook's
+draft. It's the same operation as **Publish**, and a dashboard that [requires
+review][ref-requiring-review] can't be published this way.
+
+<Tabs>
+<Tab title="CLI">
+
+Run the [Cube CLI][ref-cli-publish] with an [API key][ref-cli-login] in the
+pipeline's environment:
+
+```bash
+CUBE_API_URL=https://TENANT.cubecloud.dev CUBE_API_KEY=sk-YOUR_API_KEY \
+  cube workbooks publish DEPLOYMENT_ID WORKBOOK_ID
+```
+
+`cube deployments list` prints the deployment ID, and
+`cube workspace list DEPLOYMENT_ID --type WORKBOOK --search NAME` prints the
+workbook ID.
+
+</Tab>
+<Tab title="API">
+
+Call [Publish a dashboard][ref-publish-api] with an [API key][ref-api-keys].
+The body repeats the workbook ID from the path and leaves out `config`, so the
+saved draft is published:
+
+```bash
+curl --request POST \
+  --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID/publish' \
+  --header 'Authorization: Bearer sk-YOUR_API_KEY' \
+  --header 'Content-Type: application/json' \
+  --data '{"workbookId": WORKBOOK_ID}'
+```
+
+[Get deployments][ref-get-deployments] returns the deployment ID, and [List
+workspace items][ref-list-workspace-items], with `types` set to `WORKBOOK` and
+`search` set to the workbook's name, returns the workbook ID.
+
+</Tab>
+</Tabs>
+
+To keep a dashboard's definition in Git and apply it to several deployments,
+see [Dashboards as code][ref-as-code].
+
 ## Share a dashboard {#share}
 
 To give stakeholders access, click **Share** in the dashboard header and add
@@ -119,8 +163,8 @@ at the same access level:
 - **Can view** lets them open the published dashboard.
 - **Can edit** also lets them edit the draft in the dashboard builder and
   publish it.
-- **Full access** also lets them change who the dashboard is shared with and
-  unpublish it.
+- **Full access** also lets them share, [deprecate](#workbook-menu), move,
+  delete and transfer the workbook, and unpublish the dashboard.
 
 An access level never grants more than the user's [role][ref-roles] allows. See
 [Sharing workbooks and dashboards][ref-sharing-workbooks] for the details.
@@ -183,37 +227,42 @@ copy of the dashboard with its own.
 A dashboard's existing refreshes, deliveries and alerts are listed on
 [Refreshes, deliveries and alerts][ref-schedules].
 
-## Rename, unpublish or move to the Trash {#workbook-menu}
+## Rename, transfer, unpublish or delete a dashboard {#workbook-menu}
 
 A published dashboard's title is its workbook's name. To rename it,
 double-click the title in the dashboard header, type the new name and press
-**Enter**, or press **Escape** to keep the old one. The dashboard takes the new name without a new publish, and Cube
-stops [naming the workbook][ref-workbook-names] for you.
+**Enter**, or press **Escape** to keep the old one. The dashboard takes the
+new name without a new publish, and Cube stops
+[naming the workbook][ref-workbook-names] for you.
 
 {/* TODO: video — renaming, unpublishing and moving to the Trash from a published dashboard's workbook menu */}
 
 For the workbook's other actions, click **Workbook actions**, the down arrow
-after the title. Users with the Viewer [role][ref-roles] don't have it.
+after the title. Users with the Viewer [role][ref-roles] don't have it. In the
+list below, parentheses give the access level on the workbook, or the role,
+that each action needs (see [Sharing][ref-sharing-workbooks]):
 
-- **View all** opens the workspace page.
-- **Create workbook** creates a new workbook and opens it.
-- **Rename** edits the title, as double-clicking it does.
-- **Duplicate** copies the workbook and opens the copy's published dashboard
-  (see [Duplicating workbooks][ref-duplicating-workbooks]).
-- **Transfer ownership** hands the workbook, its dashboard and the owner's
-  schedules on it to another user (see
-  [Transferring ownership][ref-transfer-ownership]). On a workbook that has no
-  owner, select **Assign owner** instead.
-- **Certify** marks the workbook and its dashboard as trusted content, and
-  **Remove certification** takes that back. Only admins have them (see
+- **View all** (**Can view**) opens the **Workspace** page.
+- **Create workbook** (**Can view**) creates a new workbook and opens it.
+- **Rename** (**Can edit**) edits the title, as double-clicking it does.
+- **Duplicate** (**Can view**) copies the workbook and opens the copy's published
+  dashboard (see [Duplicating workbooks][ref-duplicating-workbooks]).
+- **Transfer ownership** (**Full access**, or an admin) hands the workbook, its
+  dashboard and the owner's schedules on it to another user (see
+  [Transferring ownership][ref-transfer-ownership]). Automations that use the
+  dashboard stay with their owners. On a workbook that has no owner, select
+  **Assign owner** instead.
+- **Certify** (admins) marks the workbook and its dashboard as trusted content,
+  and **Remove certification** takes that back (see
   [Certifying workbooks and dashboards][ref-certification]).
-- **Deprecate…** marks a stale workbook and its dashboard as deprecated, with a
-  note and a link to the replacement. Only an admin can deprecate a certified
-  workbook (see [Certification and deprecation][ref-deprecation]).
-- **Unpublish dashboard** moves the dashboard to the [Trash][ref-trash] and
-  opens its workbook.
-- **Move workbook to Trash** moves the workbook and its dashboard to the
-  [Trash][ref-trash] and opens the workspace page.
+- **Deprecate…** (**Full access**) marks a stale workbook and its dashboard as
+  deprecated, with a note and a link to the replacement. Only an admin can
+  deprecate a certified workbook (see
+  [Certification and deprecation][ref-deprecation]).
+- **Unpublish dashboard** (**Full access**) moves the dashboard to the
+  [Trash][ref-trash] and opens its workbook.
+- **Move workbook to Trash** (**Full access**) moves the workbook and its dashboard
+  to the [Trash][ref-trash] and opens the **Workspace** page.
 
 {/* TODO: screenshot — Workbook actions menu in its current order and sections, with Transfer ownership; replaces the image below on this page and on the certification page */}
 
@@ -230,20 +279,26 @@ after the title. Users with the Viewer [role][ref-roles] don't have it.
   />
 </Frame>
 
-Each action needs an access level on the workbook (see
-[Sharing][ref-sharing-workbooks]). **Rename** needs **Can edit**, and
-**Unpublish dashboard** and **Move workbook to Trash** need **Full access**.
-**Duplicate**, **View all** and **Create workbook** need only **Can view**.
-**Transfer ownership** shows only to users with **Full access** and to admins.
-
 The same menu opens from the down arrow after the workbook's name on its tabs
 and in the dashboard builder. There, **Unpublish dashboard** keeps you on the
 workbook, so you can publish it again.
 
+To deprecate a workbook, click **Deprecate…** and fill in the optional fields.
+In **Replacement**, search for the workbook or dashboard that viewers should
+use instead. In **Note**, say why this one is deprecated, in up to 500
+characters. If some people can open this workbook but not the replacement, the
+dialog names them. With **Full access** to the replacement, you can also select
+**Copy sharing settings to the replacement**. Then click **Deprecate**. To
+change it later, click **Edit deprecation…** in the same menu. To undo it,
+click **Remove deprecation** in that dialog.
+
+{/* TODO: screenshot — Deprecate workbook dialog with a replacement picked and a note filled in */}
+
 Unpublishing and moving to the Trash happen right away, and a notification
 offers **Undo**. Until you restore it from the [Trash][ref-trash], the
-dashboard's link opens it read-only, and its [schedules][ref-schedules] and
-[alerts][ref-alerts] don't run. Unpublishing keeps the workbook and its draft:
+dashboard's link opens it read-only, its [schedules][ref-schedules] and
+[alerts][ref-alerts] don't run, and [automations][ref-automations] don't send
+it. Unpublishing keeps the workbook and its draft:
 publishing the workbook again brings the same dashboard back with its link,
 versions, sharing, comments, reviews, schedules and alerts.
 
@@ -285,7 +340,7 @@ widget.
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/oycWBU4bpzo"
-  title="Results freshness indicator in cube"
+  title="Results freshness indicator in Cube"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
@@ -299,17 +354,7 @@ dashboard's freshness leaf.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/edf4258a-e53d-4df9-aef3-cfebae4b72c6/-/format/auto/-/quality/smart/refresh-all-charts-dark.png" alt="Dashboard header with the freshness leaf open on Refresh all charts" />
 </Frame>
 
-To refresh it without clicking, see [Keep a dashboard current](#auto-refresh).
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/9GZ_BqJ06DI"
-  title="UI improvements for running queries and refreshing charts in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
+To refresh the dashboard without clicking, see [Keep a dashboard current](#auto-refresh).
 
 ## Linking between dashboards
 
@@ -382,8 +427,14 @@ doesn't change the dashboard's own link.
 [ref-apps]: /docs/explore-analyze/apps
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-builder-download]: /docs/explore-analyze/dashboards/downloads#download-from-the-dashboard-builder
-[ref-platform-api]: /api-reference/introduction#platform-api
+[ref-cli-publish]: /reference/cli/workspace#workbooks-publish
+[ref-cli-login]: /reference/cli#log-in
 [ref-publish-api]: /api-reference/workbooks/publish-a-dashboard
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-get-deployments]: /api-reference/deployments/get-deployments
+[ref-list-workspace-items]: /api-reference/workspace/list-workspace-items
+[ref-requiring-review]: /docs/explore-analyze/dashboards/reviews#requiring-review
+[ref-automations]: /docs/explore-analyze/automations
 [ref-as-code]: /docs/explore-analyze/dashboards/dashboards-as-code
 [ref-folder-path]: /docs/organize-content/folders#opening-an-items-folder
 [ref-embedded]: /embedding/iframe/dashboards
