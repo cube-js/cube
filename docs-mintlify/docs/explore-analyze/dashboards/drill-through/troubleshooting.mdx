@@ -14,7 +14,18 @@ When the target can't take the drill-through, the chart's points and cells offer
 | Drill-through unavailable: the target dashboard has no filter for Status | None of the steps in [How the target applies the values][ref-applies-values] can take one of the chart's dimensions, here **Status**. A filter whose visibility is **Disabled** doesn't count. When several dimensions lack one, the tooltip names each, separated by commas. |
 | Drill-through unavailable: the target dashboard isn't published or no longer exists | No published dashboard holds the slug: its slug was changed or cleared, it was never published, or it was deleted. |
 
-{/* TODO: screenshot — a chart header with the drill-through icon in the warning color and its tooltip "Drill-through unavailable: the target dashboard has no filter for Status" */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/86eab8bb-31fc-4621-9eb4-e20b81046493/-/format/auto/-/quality/smart/drill-through-unavailable-light.png"
+    alt="Published dashboard with the drill-through icon of Orders by status in the warning color and its tooltip Drill-through unavailable: the target dashboard has no filter for Status"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/6bf393c8-9086-408a-a5ef-3309b994182e/-/format/auto/-/quality/smart/drill-through-unavailable-dark.png"
+    alt="Published dashboard with the drill-through icon of Orders by status in the warning color and its tooltip Drill-through unavailable: the target dashboard has no filter for Status"
+  />
+</Frame>
 
 The check covers every dimension of the chart, not only those of the point you click: when the target has no filter for one column of a table, no cell of the table offers **Open in**. When a viewer uses a [field switcher][ref-field-switcher] to show a dimension the target has no filter for, the chart stops offering **Open in** and its icon warns, until they switch back. The rest of the menu stays, so a click on a data point still opens it, with **Copy value** and the other items that apply. While the check is still running, the icon reads "Drill-through enabled". An [app][ref-apps] target isn't checked for filters, only for being published.
 
@@ -37,6 +48,19 @@ When the menu offers the item but it can't open the target, the item is shown di
 | **Open in dashboard** | Couldn't load the target dashboard | Any other error. |
 | **Open in** and the title | Finding the rows of this Fiscal Year bucket | You clicked a bucket of a custom granularity, here **Fiscal Year**, and Cube is still asking the data source which rows it holds. The open menu enables the item as soon as they arrive. |
 | **Open in dashboard** | Couldn't find the rows of this Fiscal Year bucket | The data source couldn't say which rows the bucket holds. |
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/3a4de375-6f5c-4a7e-bd79-f5e9a0862672/-/format/auto/-/quality/smart/open-in-disabled-light.png"
+    alt="Value menu of the completed bar on Orders by status, with Open in dashboard disabled and the reason You don't have access to the target dashboard, above Break out by, Copy value and Filter dashboard by this point"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/797a9b13-cb12-4dc8-b3cb-c25630e25a1b/-/format/auto/-/quality/smart/open-in-disabled-dark.png"
+    alt="Value menu of the completed bar on Orders by status, with Open in dashboard disabled and the reason You don't have access to the target dashboard, above Break out by, Copy value and Filter dashboard by this point"
+  />
+</Frame>
 
 When the viewer can't open the target, or it couldn't be loaded, the drill-through icon is in the warning color too, and its tooltip gives the disabled item's reason after "Drill-through unavailable:", such as "Drill-through unavailable: you don't have access to the target dashboard".
 
