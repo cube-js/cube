@@ -167,12 +167,12 @@ function reads it like this:
   from an earlier turn in the replay, such as an interrupted run, is skipped.
 - **A chat answers one question at a time.** A question sent while the chat's
   turn is still running is queued. Its response has a `__queued__` line and no
-  answer, and the answer can stream on the earlier question's response, where
+  answer. Its answer may stream on the earlier question's response instead, and
   the function would return it as that question's answer. So the function sends
-  a chat one question at a time. It raises an exception on a `__queued__` line,
-  and on another question that reaches the turn, which arrives as a
-  `role: "user"` message after `__cutoff__`. Another process using the same chat
-  can still cause both.
+  a chat one question at a time. It raises an exception on a `__queued__` line.
+  It also raises one when another question reaches the turn: that question
+  arrives as a `role: "user"` message after `__cutoff__`. Another process using
+  the same chat can still cause both.
 
 See the [Chat API reference][ref-chat-api-response] for every field in the
 stream.
@@ -219,7 +219,7 @@ def ask_cube(
     return json.dumps({"answer": answer, "chat_id": chat_id})
 
 
-agent = create_agent("openai:gpt-5", tools=[ask_cube], context_schema=User)
+agent = create_agent("openai:gpt-5.4", tools=[ask_cube], context_schema=User)
 
 result = agent.invoke(
     {
