@@ -112,7 +112,7 @@ changes**, **Discard changes**, or **Go back** to the editor.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-dark.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
 </Frame>
 
-To save a file from a script, write it to your personal development branch:
+To save a file from a script:
 
 <Tabs>
 <Tab title="CLI">
@@ -269,8 +269,9 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch
 ```
 
 `merge` and `merge-to-default` send only what's committed to `my-branch`, so
-run `commit` first, then one of the two. See [Data model
-commands][ref-cli-data-model] in the CLI reference.
+run `commit` first, then one of the two. See [`data-model
+commit`][ref-cli-commit], [`data-model merge`][ref-cli-merge] and [`data-model
+merge-to-default`][ref-cli-merge-to-default] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -358,7 +359,7 @@ script:
 cube data-model pull DEPLOYMENT_ID --branch my-branch
 ```
 
-See [Data model commands][ref-cli-data-model] in the CLI reference.
+See [`data-model pull`][ref-cli-pull] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -452,6 +453,9 @@ Pick a branch to edit.
 [ref-api-merge-to-default]: /api-reference/data-model/merge-a-branch-straight-into-the-deploy-default-branch
 [ref-api-pull]: /api-reference/data-model/pull-the-latest-for-a-branch-from-its-remote-and-rebuild-if-changed
 [ref-cli-dev-mode]: /reference/cli/data-model#data-model-dev-mode
-[ref-cli-data-model]: /reference/cli/data-model
+[ref-cli-commit]: /reference/cli/data-model#data-model-commit
+[ref-cli-merge]: /reference/cli/data-model#data-model-merge
+[ref-cli-merge-to-default]: /reference/cli/data-model#data-model-merge-to-default
+[ref-cli-pull]: /reference/cli/data-model#data-model-pull
 [ref-cli-put]: /reference/cli/data-model#data-model-put
 [ref-api-put-files]: /api-reference/data-model/create-or-overwrite-data-model-source-files
