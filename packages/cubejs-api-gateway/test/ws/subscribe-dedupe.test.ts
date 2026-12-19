@@ -31,7 +31,7 @@ describe('ApiGateway.subscribe result dedupe', () => {
 
   const tick = () => gw.subscribe({
     query: {},
-    context: {},
+    context: { securityContext: {}, requestId: 'test-req' },
     res,
     subscribe,
     subscriptionState,
