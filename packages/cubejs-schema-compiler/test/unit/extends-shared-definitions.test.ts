@@ -205,6 +205,111 @@ views:
   });
 });
 
+describe('A calendar cube that another cube extends', () => {
+  const calendarSql = `SELECT d::date AS date, (d - interval '2 day')::date AS prior_date FROM generate_series('2024-01-01'::date, '2024-01-14'::date, interval '1 day') AS d`;
+
+  const model = (childCalendar = '') => `
+cubes:
+  - name: calendar_base
+    calendar: true
+    sql: SELECT CURRENT_DATE AS date, CURRENT_DATE AS prior_date
+    dimensions:
+      - name: date
+        sql: "{CUBE}.date"
+        type: time
+        primary_key: true
+        time_shift:
+          - name: previous_period
+            sql: "{CUBE}.prior_date"
+
+  - name: calendar
+    extends: calendar_base
+    ${childCalendar}
+    sql: ${calendarSql}
+
+  - name: calendar_grandchild
+    extends: calendar
+    sql: ${calendarSql}
+
+  - name: sales
+    sql: SELECT 1 AS id, '2024-01-01 10:00:00'::timestamp AS sale_at, 5 AS amount UNION ALL SELECT 2, '2024-01-02 10:00:00'::timestamp, 10
+    joins:
+      - name: calendar
+        relationship: many_to_one
+        sql: "{CUBE}.sale_at::date = {calendar.date}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: total
+        sql: amount
+        type: sum
+      - name: total_previous_period
+        multi_stage: true
+        type: number
+        sql: "{total}"
+        time_shift:
+          - name: previous_period
+`;
+
+  const compile = async (childCalendar = '') => {
+    const compilers = prepareYamlCompiler(model(childCalendar));
+    await compilers.compile();
+    return compilers;
+  };
+
+  const buildSql = async (childCalendar: string, useNativeSqlPlanner: boolean) => {
+    const compilers = await compile(childCalendar);
+    const [sql] = await compilers.createQuery(PostgresQuery, {
+      timezone: 'UTC',
+      useNativeSqlPlanner,
+      measures: ['sales.total', 'sales.total_previous_period'],
+      timeDimensions: [{
+        dimension: 'calendar.date',
+        granularity: 'day',
+        dateRange: ['2024-01-02', '2024-01-04'],
+      }],
+    }).buildSqlAndParams();
+    return sql;
+  };
+
+  it('carries calendar to extending cubes as their own property', async () => {
+    const compilers = await compile();
+
+    for (const name of ['calendar', 'calendar_grandchild']) {
+      const cube = compilers.cubeEvaluator.evaluatedCubes[name] as any;
+      expect(cube.calendar).toBe(true);
+      expect(Object.prototype.hasOwnProperty.call(cube, 'calendar')).toBe(true);
+    }
+  });
+
+  it('keeps an explicit calendar: false on the extending cube', async () => {
+    const compilers = await compile('calendar: false');
+
+    const cube = compilers.cubeEvaluator.evaluatedCubes.calendar as any;
+    expect(cube.calendar).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(cube, 'calendar')).toBe(true);
+  });
+
+  it('native planner applies the named time shift on a cube that extends a calendar cube', async () => {
+    const inherited = await buildSql('', true);
+    const explicit = await buildSql('calendar: true', true);
+    const disabled = await buildSql('calendar: false', true);
+
+    expect(inherited).toEqual(explicit);
+    expect(inherited).not.toEqual(disabled);
+  });
+
+  it('legacy planner treats the extending cube as a calendar', async () => {
+    const inherited = await buildSql('', false);
+    const explicit = await buildSql('calendar: true', false);
+
+    expect(inherited).toEqual(explicit);
+  });
+});
+
 describe('Pre-aggregations of a cube that another cube extends', () => {
   const model = `
 cubes:
