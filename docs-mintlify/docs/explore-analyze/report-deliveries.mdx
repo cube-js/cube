@@ -5,21 +5,23 @@ description: Find existing Google Sheets deliveries, run, pause, or delete them,
 
 <Warning>
 
-Google Sheets deliveries are currently in preview. Existing deliveries show only
-where the feature is active. Reach out to the
-[Cube support team](/admin/account-billing/support) to activate this feature for
-your account.
+Google Sheets deliveries are currently in preview. To see existing deliveries,
+or to use the **Deliver a report to Google Sheets** template, reach out to the
+[Cube support team](/admin/account-billing/support) to activate Google Sheets
+deliveries for your account.
 
 </Warning>
 
 <Note>
 
-Report deliveries can no longer be created, edited, resumed, or transferred
-to another owner. Create an [automation](/docs/explore-analyze/automations/create)
+Report deliveries can no longer be created, edited, or transferred to another
+owner. Create an [automation](/docs/explore-analyze/automations/create)
 from the **Deliver a report to Google Sheets** template instead. Cube is
 moving deliveries to [Automations](/docs/explore-analyze/automations) account
-by account; when it moves one, it pauses the original. Deliveries with several
-schedules or picked columns stay here.
+by account; when it moves one, it pauses the original. Cube doesn't move
+deliveries with several schedules or with picked or renamed columns. Replace
+each yourself, with one automation per schedule, from a report that returns
+only the columns you want.
 
 </Note>
 
@@ -101,13 +103,13 @@ either. Scheduled runs pick up again when you restore it.
 | Status | Meaning |
 | --- | --- |
 | **Active** | The last run succeeded, or none has run yet. |
-| **Failing** | The last run failed. The run history shows why. |
+| **Failing** | The last run failed. The run history shows why; see [Retries and failures](#retries-and-failures) for fixes. |
 | **Reconnect Google** | The owner's Google connection stopped working. Only the owner can [reconnect](#connect-a-google-account); otherwise, replace the delivery with an automation. |
 | **No spreadsheet access** | The owner's Google account can't open the spreadsheet: it was unshared, or the owner lost access. Give that account Editor access to the spreadsheet, and to the range the delivery writes to if that range is protected. |
 | **Orphaned** | The owner was deactivated or deleted. An admin can reactivate a deactivated owner. Otherwise, replace the delivery with an automation. |
 | **Paused** | Scheduled runs are stopped. |
-| **Pausing…** | Cube is saving your pause. It turns to **Paused** in a moment. |
-| **Running** | A run is in progress. Hover it to see when it started. A scheduled run that fires meanwhile is recorded as **Skipped**. |
+| **Pausing…** | Cube is saving your pause. |
+| **Running** | A run is in progress. A scheduled run that fires meanwhile is recorded as **Skipped**. |
 
 A **Failing**, **Reconnect Google**, or **No spreadsheet access** delivery
 keeps running on its schedule. The next run that succeeds returns it to **Active**, so after you fix
@@ -143,7 +145,11 @@ the inbox notification only.
 
 A delivery writes into a spreadsheet as its owner's Google account, from its
 start cell, in its [write mode](#write-modes): into its tab, or into a new tab
-on each run.
+on each run. An automation from the **Deliver a report to Google Sheets**
+template writes the same way, so *Connect a Google account*, *Write modes*,
+*What a run writes*, and the size, row, and query time
+[limitations](#limitations) apply to its runs too, with
+[a few differences](/docs/explore-analyze/automations/create#deliver-a-report-to-google-sheets).
 
 <Info>
 
@@ -157,10 +163,13 @@ add-on.
 
 Cube writes every run as the owner's Google account, so spreadsheet version
 history shows that account as the editor. An automation from the **Deliver a
-report to Google Sheets** template needs one too. Its spreadsheet step shows
+report to Google Sheets** template needs one too. Its spreadsheet input shows
 **Connect** until you connect an account, so click it there or follow the
 steps below. If Google stops accepting the connection, the owner's deliveries
-move to **Reconnect Google** on their next run, and only the owner can fix it.
+move to **Reconnect Google** on their next run.
+
+{/* TODO: screenshot — Connected accounts page, Google Sheets section with the reconnect hint and Reconnect button */}
+
 To connect or reconnect:
 
 1. Open **Connected accounts**, listed below **Preferences** in the settings
@@ -174,8 +183,6 @@ To connect or reconnect:
    account and lists its tabs. The test confirms that the account can open the
    spreadsheet, not that it can edit it, so make sure the account is an
    editor.
-4. After a reconnect, select **Run now** on the delivery. When the run
-   succeeds, the delivery returns to **Active**.
 
 <Frame>
   <img
@@ -190,8 +197,6 @@ To connect or reconnect:
   />
 </Frame>
 
-{/* TODO: screenshot — Connected accounts page, Google Sheets section with the reconnect hint and Reconnect button */}
-
 ### Write modes
 
 | Mode | What each run does |
@@ -201,7 +206,7 @@ To connect or reconnect:
 | **New tab** | Writes the result to a new tab named `<delivery name> YYYY-MM-DD HH:mm`, in the schedule's time zone (UTC without a schedule), from the start cell. The delivery's tab doesn't apply. |
 
 Append never removes duplicates. An append delivery keeps growing
-until it reaches [Google's cell limit](#limits).
+until it reaches [Google's cell limit](#limitations).
 
 ### What a run writes
 
@@ -243,6 +248,9 @@ rather than shifting the other columns.
 
 ## Retries and failures
 
+This section covers deliveries. To fix a failed automation run, see
+[Recover from a failed run](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
+
 Cube makes up to 5 attempts over about 7 minutes on temporary errors, such
 as Google or data source rate limits and unavailable services, before the run
 fails. A query cut off after 5 minutes isn't retried. A run that hasn't
@@ -252,29 +260,13 @@ Common failures:
 
 | Error | Fix |
 | --- | --- |
-| The owner's Google account can't open the spreadsheet | Give that account Editor access to the spreadsheet, and to the range the delivery writes to if that range is protected. |
+| The owner's Google account can't open the spreadsheet | See [**No spreadsheet access**](#statuses). |
 | Reconnect the delivery owner's Google account | The owner [reconnects](#connect-a-google-account) on **Connected accounts**. |
 | Writing would overwrite filled cells | Clear the cells next to the block. |
 | The query no longer returns a column (picked or renamed columns) | Restore the column in the report. |
 | The report's columns no longer match the header (append) | Restore the report's previous columns. |
 | The tab or the delivery's named range is missing | Restore the tab, or replace the delivery with an automation. |
 | Writing would take the spreadsheet over Google's cell limit | Delete unused tabs, rows, or columns. |
-
-## Limits
-
-- **Spreadsheet size**: Google caps a spreadsheet at 10,000,000 cells, counting the
-  full grid of every tab, empty cells included. A run that would exceed it fails
-  before writing.
-- **Rows**: deliveries have no row cap of their own. A run delivers what the report's
-  saved query returns, so the report's own [row limit][ref-row-limit] applies. To
-  deliver more rows, raise the report's row limit, and the deployment's maximum row
-  limit if needed.
-- **Query time**: the report's query must finish within 5 minutes, or the run fails.
-- **Timestamps on the sheet**: a run writes no "last updated" stamp into the
-  spreadsheet. Use the run history, or `lastRunAt` and `lastSuccessAt` in the API.
-- **Triggers**: a delivery runs on its schedule or on demand. It can't run
-  automatically after a pre-aggregation refresh; call the [API](#platform-api) from
-  your pipeline instead.
 
 ## Platform API
 
@@ -283,7 +275,7 @@ OAuth tokens need `report.read` for reads and `report.write` for changes.
 The API refuses embed tokens and returns `404` until Google Sheets deliveries
 are enabled for your account. See the
 [Report Deliveries reference][ref-api-deliveries] for request and response
-fields.
+fields. Paths are relative to `/api/v1/deployments/{deploymentId}`.
 
 | Method and path | Description |
 | --- | --- |
@@ -299,6 +291,23 @@ fields.
 [`PUT /report-deliveries/{id}`](/api-reference/report-deliveries/update-a-report-delivery),
 and [`POST /report-deliveries/{id}/resume`](/api-reference/report-deliveries/resume-a-paused-report-delivery)
 return `403`.
+
+## Limitations
+
+- **Spreadsheet size**: Google caps a spreadsheet at 10,000,000 cells, counting the
+  full grid of every tab, empty cells included. A run that would exceed it fails
+  before writing.
+- **Rows**: deliveries have no row cap of their own. A run delivers what the report's
+  saved query returns, so the report's own row limit applies. To deliver more
+  rows, raise the report's row limit. To go past the deployment's
+  [**Maximum row limit**][ref-row-limit], ask an admin to raise it.
+- **Query time**: the report's query must finish within 5 minutes, or the run fails.
+- **Timestamps on the sheet**: a run writes no "last updated" stamp into the
+  spreadsheet. Use the run history, or `lastRunAt` and `lastSuccessAt` in the API.
+- **Triggers**: a delivery runs on its schedule or on demand. It can't run
+  automatically after a pre-aggregation refresh. Call the [API](#platform-api)
+  from your pipeline, or use an automation with a
+  [webhook trigger](/docs/explore-analyze/automations/create#connect-a-webhook).
 
 [ref-cube-for-sheets]: /docs/integrations/google-sheets
 [ref-slack]: /docs/integrations/slack
