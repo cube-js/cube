@@ -61,8 +61,9 @@ models your agents run on and to pay your provider directly instead of using
 
 In [`agents/config.yml`](/admin/ai#configure-the-agent), reference a model by
 `name` or by `id`: in `llm` for the LLM, `small_llm` for the small LLM and
-`embedding_llm` for the embedding model. The ID is in the **ID** column of the
-**Models** page.
+`embedding_llm` for the embedding model. Each of your models has its ID in
+the **ID** column of the [**Models** page](#managing-models). Models that Cube
+hosts have no ID.
 
 ```yaml agents/config.yml
 llm:
@@ -97,9 +98,9 @@ uses. A reference that matches no model shows as
 ## Managing models
 
 To edit or delete one of your models, find it on the **Models** page, on the
-tab of its type. Set **Source** to **Your models** to hide the models Cube
-hosts. The same page lets you [restrict the models](/admin/ai#restricting-models)
-agents can use. From the row of one of your models, you can:
+tab of its type. Search for its name or ID, or set **Source** to
+**Your models** to hide the models Cube hosts. From the row of one of your
+models, you can:
 
 - **Edit** the model, for example to rotate a key. Leave a credential field
   blank to keep the stored value. Renaming the model breaks a YAML reference
@@ -110,7 +111,7 @@ agents can use. From the row of one of your models, you can:
   [Approved only](/admin/ai#how-models-are-checked), an `llm` on `auto` runs
   only on an approved model that Cube hosts.
 
-{/* TODO: screenshot — Models page with the model list and the Edit and Delete row actions */}
+{/* TODO: screenshot — Models page with one of your models, its ID, and the Edit and Delete row actions */}
 
 ## Small LLM
 
@@ -270,10 +271,12 @@ the Chat API's [`thinking` field][ref-chat-api-thinking].
 
 **Thinking effort** sets how much the model reasons. Higher effort is slower
 and uses more of your provider's tokens, so lower it to get faster, cheaper
-answers, or raise it for harder questions. A model with the **Enable thinking**
-toggle shows **Thinking effort** while thinking is on. [OpenAI](#openai)
-reasoning models and [Custom OpenAI-compatible](#custom-openai-compatible)
-models have no toggle and always show it.
+answers, or raise it for harder questions. Only models of the **LLM** type have
+this setting: [short tasks](#small-llm) don't use it. An LLM with the
+**Enable thinking** toggle shows **Thinking effort** while thinking is on.
+[OpenAI](#openai) reasoning models and
+[Custom OpenAI-compatible](#custom-openai-compatible) models have no toggle and
+always show it.
 
 <Frame>
   <img
@@ -302,8 +305,6 @@ a Claude model with budgeted thinking, they set a thinking budget of 2,048,
 
 [Thinking mode](#custom-anthropic-compatible) lists which Claude models use
 adaptive and which use budgeted thinking.
-
-**Thinking effort** applies only to the agent's LLM: short tasks don't use it.
 
 ### Anthropic
 
@@ -350,10 +351,8 @@ Requires a **Region**, a **Project ID** and one of two ways to authenticate:
 
 GCP Vertex AI serves Claude models and these Gemini models: Gemini 4 Carbon,
 Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 4 Argon and Gemini 3.8 Flash. With
-**Enable thinking** on, the agent's reasoning shows in the chat, and
-[**Thinking effort**](#extended-thinking) sets Gemini's thinking level. With
-**Enable thinking** off, Gemini still thinks, at its low level, and no
-reasoning shows.
+[**Enable thinking**](#extended-thinking) off, Gemini still thinks, at its low
+level, and no reasoning shows.
 
 ### Databricks
 
