@@ -356,6 +356,10 @@ const DROPPED_PROPS = {
   UserSettingsInput: ['notificationEmail'],
   // Apps are flag-gated: the dashboard kind only tells a classic dashboard from an app.
   EmbedDashboardBySlugResponse: ['kind'],
+  // A layout-version marker nothing reads or writes yet. Remove once the canvas model ships.
+  DashboardConfig: ['canvasModel'],
+  DashboardConfigInput: ['canvasModel'],
+  DashboardConfigDraftInput: ['canvasModel'],
   // Named Databricks Metric View publication targets and promotion are preview.
   DatabricksMetricViewIntegrationResponse: ['targetName'],
   DatabricksMetricViewIntegrationWithBuildsResponse: ['targetName'],
@@ -373,6 +377,9 @@ const DROPPED_PROPS = {
   DeploymentEnvironmentsListResponse: ['data', 'pagination'],
   DeploymentEnvironmentTokensListResponse: ['data', 'pagination'],
 };
+// Enum values of preview features, dropped from every enum that lists them. Remove once they ship.
+// Evals is in preview: its role actions stay out with its operations.
+const DROPPED_ENUM_VALUES = ['EvaluationsRead', 'EvaluationsRun', 'EvaluationsManage'];
 // Query and path parameters of preview features, by path fragment. Remove once they ship.
 const DROPPED_PARAMS = [
   // Named Databricks Metric View publication targets.
@@ -420,6 +427,25 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     console.error('Aborting: the accessPolicyMode sentence matched no description (reworded upstream?)');
     process.exit(1);
   }
+  {
+    let dropped = 0;
+    const dropEnumValues = (node) => {
+      if (Array.isArray(node)) return node.forEach(dropEnumValues);
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node.enum)) {
+        const before = node.enum.length;
+        node.enum = node.enum.filter((v) => !DROPPED_ENUM_VALUES.includes(v));
+        dropped += before - node.enum.length;
+      }
+      for (const v of Object.values(node)) dropEnumValues(v);
+    };
+    dropEnumValues(sch);
+    dropEnumValues(src.paths);
+    if (!dropped) {
+      console.error(`Aborting: DROPPED_ENUM_VALUES matched no enum (renamed upstream?)`);
+      process.exit(1);
+    }
+  }
   for (const { pathIncludes, name } of DROPPED_PARAMS) {
     let dropped = 0;
     for (const [key, ops] of Object.entries(src.paths)) {
@@ -464,7 +490,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       .replace(/for\s+one\s+publication\s+target\s+of\s+this\s+datasource/, 'for this datasource')
       .replace(/One\s+run\s+per\s+target\s+at\s+a\s+time;\s+a\s+second\s+start\s+while\s+one\s+is\s+active\s+returns\s+409\.\s+`target`\s+picks[^.]*\./, 'One run per integration at a time; a second start while one is active returns 409.')
       .replace(/\s*Any\s+target\s+of\s+the\s+datasource\s+answers,\s+so\s+no\s+`target`\s+is\s+needed\./, '')
-      .replace(/`publicId`,\s+title\s+and\s+`kind`\s+\(`CLASSIC`\s+or\s+`APP`\)/, '`publicId` and title');
+      .replace(/`publicId`,\s+title,\s+`kind`\s+\(`CLASSIC`\s+or\s+`APP`\)\s+and\s+/, '`publicId`, title and ');
   for (const ops of Object.values(src.paths)) {
     for (const m of METHODS) {
       if (typeof ops[m]?.description === 'string') ops[m].description = stripProse(ops[m].description);
@@ -483,6 +509,10 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['AgentEmailSkipped', 'reason', /`deliveryFailed`:\s+that\s+copy\s+failed\s+and\s+the\s+rest\s+went\s+out\./,
       '`deliveryFailed`: sending to this `email`, or to `count` members of this `group`, failed; the other copies went out.'],
     // `embedTenantName` isn't required: see the generate-session entry in OP_PROSE.
+    // An admin also needs edit access to the team space to create one inside it, as the
+    // Create a folder operation says.
+    ['CreateFolderInput', 'isTeamSpace', /directly\s+in\s+a\s+team\s+space\s+\(admins,\s+and\s+anyone\s+with\s+manage\s+access\s+to\s+that\s+team\s+space\)/,
+      'directly in a team space (admins with edit access to it, and anyone with manage access to it)'],
     ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
       'GenerateSession', prop, /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`\./, 'Requires `creatorMode: true`.',
     ]),
@@ -961,6 +991,7 @@ function hoistNullableMeta(node) {
     /notificationEmail|NotificationEmailUserSettingsInput/,
     /named publication target|publication target of this datasource|One run per target|`target` picks|no `target` is needed|`CLASSIC` or `APP`/,
     /promoteFromRunId|promotedFromRunId|EmbedDashboardBySlugResponseKind/,
+    new RegExp(DROPPED_ENUM_VALUES.join('|')),
   ].filter((re) => re.test(json));
   if (schemas.CreateDeploymentInputStarterProject?.enum?.includes('demo')) leaked.push('CreateDeploymentInputStarterProject: demo');
   for (const { pathIncludes, name } of DROPPED_PARAMS) {

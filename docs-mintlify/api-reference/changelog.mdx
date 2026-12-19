@@ -9,6 +9,26 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-19" description="v0.39.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - Folder and team space members: [`GET /api/v1/deployments/{deploymentId}/folders/{folderId}/members`](/api-reference/folder-members/list-folder-members) lists the users and groups a folder is shared with, and their levels. [`PUT …/folders/{folderId}/members`](/api-reference/folder-members/add-or-change-a-folder-member) adds a user or a group, or changes their level. [`DELETE …/folders/{folderId}/members/users/{userId}`](/api-reference/folder-members/remove-a-user-from-a-folder) and [`DELETE …/folders/{folderId}/members/groups/{groupId}`](/api-reference/folder-members/remove-a-group-from-a-folder) remove a direct grant. New schemas: `FolderMember`, `FolderMemberDirectLevel`, `FolderMemberGroup`, `FolderMemberInheritedLevel`, `FolderMemberLevel`, `FolderMemberType`, `FolderMemberUser`, `FolderMembersListResponse`, `FolderRef`, `PutFolderMemberInput`, `PutFolderMemberInputLevel`.
+    - Each member has `level`, the highest level they hold; `directLevel`, the level granted on this folder; and `inheritedLevel`, the level from the folder above that `inheritedFrom` names. The owner has `isOwner: true`.
+    - `PUT` takes `userId` or `groupId` and a `level` (`VIEW`, `EDIT` or `FULL`), and is safe to repeat. A level below one inherited from a folder above answers `400`, naming that folder. A system group can only get `VIEW`.
+    - `DELETE` answers `204`, also when there is no direct grant and no access from a folder above. When the user or group inherits access from a folder above, it answers `400` naming that folder, with or without a direct grant. Removing the owner also answers `400`.
+    - Listing needs read access to the folder; adding, changing and removing members need Full access.
+  - `teamSpace` on [`GET /api/v1/deployments/{deploymentId}/folders`](/api-reference/folders/list-folders): `true` lists only team spaces, and without `parentId` every team space the caller can see, at any depth. `false` lists only plain folders.
+  - `isTeamSpace` and `description` on `CreateFolderInput` ([`POST /api/v1/deployments/{deploymentId}/folders`](/api-reference/folders/create-a-folder)): create a team space with an optional description of up to 1,000 characters. Only admins create team spaces at the workspace root. Directly inside a team space, admins with edit access to it and anyone with Full access to it create them.
+  - `isTeamSpace` and `description` on `UpdateFolderInput` ([`PUT /api/v1/deployments/{deploymentId}/folders/{folderId}`](/api-reference/folders/update-a-folder)): convert a folder to a team space or back, and set or clear its description. Converting changes nobody's access and needs Full access; at the workspace root, only admins convert.
+  - `icon` and `color` on `Folder` and `WorkspaceFolderPathEntry`: a team space's icon and color, or `null` when it has none. Both are read-only.
+  - `widgets` on `EmbedDashboardBySlugResponse` ([`GET /api/v1/embed/deployments/{deploymentId}/dashboards/by-slug/{slug}`](/api-reference/embed/find-an-embeddable-dashboard-by-slug)): the published dashboard's widgets, so a link into it can be checked before it's offered.
+
+  ### Changed
+
+  - Renaming a team space with `PUT /api/v1/deployments/{deploymentId}/folders/{folderId}` needs Full access instead of edit access, and a blank name answers `400`. Renaming a plain folder is unchanged.
+  - [`POST /api/v1/deployments/{deploymentId}/workspace/move`](/api-reference/workspace/move-a-workspace-item): only admins move a team space to the workspace root, and a non-admin moving one into a team space needs Full access to that team space.
+</Update>
+
 <Update label="2026-12-18" description="v0.38.0" tags={["Added","Changed","Fixed"]}>
   ### Added
 
