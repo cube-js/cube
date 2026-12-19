@@ -115,10 +115,6 @@ A parameter holds a single value. There is no list type, so a parameter can't
 stand for the values of an `IN (…)` list. A **SQL expression** parameter can
 hold the whole condition instead, such as `status IN ('completed', 'shipped')`.
 
-In the UI, **Type** lists **Date and time** only when you edit a parameter
-that already has that type, so only the [API][ref-api-create-parameter] can
-create one.
-
 In the UI, changing the type resets the default. Through the
 [API][ref-api-update-parameter], the default stays as it was, and the update
 returns `400` if it isn't a valid value of the new type. Send a `defaultValue`
@@ -134,7 +130,8 @@ popover as a [date filter][ref-time-filter-values]:
   **Start of last month**.
 - **Relative** builds a date from a number and a unit, such as 3 months ago or
   the start of next quarter.
-- **Fixed** takes a specific date.
+- **Fixed** takes a specific date. For a **Date and time** parameter, it also
+  takes a time beside the date. Changing only the date keeps the time.
 
 {/* TODO: screenshot — Default value popover of a Date parameter in the Create parameter panel, open on the Presets tab with Today, 7 days ago and Start of last month */}
 
@@ -313,8 +310,9 @@ report's own value:
 - For a **String**, **Number** or **Boolean** parameter, enter the value and
   click **Apply**, or press Enter.
 - For a **Date** or **Date and time** parameter, the chip opens the date
-  popover with the **Presets**, **Relative** and **Fixed** tabs. Its footer
-  shows *Default: …*. A relative date is resolved again on every run, like a
+  popover with the **Presets**, **Relative** and **Fixed** tabs. For a **Date
+  and time** parameter, **Fixed** also takes a time. Its footer shows
+  *Default: …*. A relative date is resolved again on every run, like a
   relative default.
 - A **SQL expression** parameter's chip shows the default and is read-only. It
   has no **Apply** or **Reset to default**. To change the expression, [edit the
