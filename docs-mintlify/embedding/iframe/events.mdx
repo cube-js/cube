@@ -108,7 +108,7 @@ window.addEventListener("message", (event) => {
 | [`cube:event:dashboard-loaded`](#cube-event-dashboard-loaded) | Every widget on a published dashboard has loaded | `dashboard` |
 | [`cube:event:app-loaded`](#cube-event-app-loaded) | A Creator Mode workspace or folder page has loaded | `app` |
 | [`cube:event:download`](#cube-event-download) | The viewer downloads a widget or the dashboard | `dashboard` |
-| [`cube:event:drilldown`](#cube-event-drilldown) | The viewer drills down into a value | `dashboard` |
+| [`cube:event:drilldown`](#cube-event-drilldown) | The viewer drills down into a value or breaks it out | `dashboard` |
 | [`cube:event:ai-query`](#cube-event-ai-query) | The viewer sends a message to the agent | all |
 | [`cube:event:session-expiring`](#cube-event-session-expiring) | A signed session stops working in about 30 minutes | all |
 | [`cube:event:session-expired`](#cube-event-session-expired) | A signed session has stopped working | all |
@@ -259,20 +259,41 @@ iframe](/embedding/iframe/dashboards#sandboxed-iframe-downloads) without
 #### `cube:event:drilldown` {#cube-event-drilldown}
 
 Emitted when a viewer opens the menu of a chart value or a table cell and
-chooses **Drill down** to see the rows behind a measure. It fires only for a
-measure with [drill members](/reference/data-modeling/measures#drill_members).
-Drilling into a finer time granularity doesn't emit it.
+chooses **Drill down** to see the rows behind a measure, or picks a dimension
+under [**Break out by**](/docs/explore-analyze/charts/drilling-down#breaking-out-a-value)
+to split the value by it. **Drill down** emits it only for a measure with
+[drill members](/reference/data-modeling/measures#drill_members). Drilling into
+a finer time granularity doesn't emit it. **Break out by** shows only for a
+[private embedding](/embedding/iframe/auth/private) user who is an Explorer or
+above, or in [Creator Mode](/embedding/iframe/creator-mode), so other sessions
+never emit `kind: "breakout"`.
 
 | Field | Type | Description |
 | --- | --- | --- |
+| `kind` | `"measure" \| "breakout"` | `measure` for **Drill down**, `breakout` for **Break out by**. |
 | `member` | `string` | The full name of the measure, such as `orders.count`. |
-| `value` | `unknown` _(optional)_ | The value the viewer clicked, when the click carried one. |
+| `value` | `unknown` _(optional)_ | The value the viewer clicked, when the click carried one. A break-out has none. |
+| `dimension` | `string` _(optional)_ | The full name of the dimension a break-out splits the value by, such as `orders.status`. Present when `kind` is `breakout`. |
 | `widgetId` | `string` | The ID of the chart the widget shows, such as `37`. |
+
+A drill-down:
 
 ```json
 {
+  "kind": "measure",
   "member": "orders.count",
   "value": 1520,
+  "widgetId": "37"
+}
+```
+
+A break-out by status:
+
+```json
+{
+  "kind": "breakout",
+  "member": "orders.count",
+  "dimension": "orders.status",
   "widgetId": "37"
 }
 ```

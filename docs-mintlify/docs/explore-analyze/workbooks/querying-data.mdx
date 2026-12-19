@@ -339,7 +339,7 @@ shorter notice, which doesn't say which one, shows in three more places:
 
 - a workbook you preview in the [chat sidebar][ref-chat-sidebar], in the
   tooltip of a warning badge next to the row count;
-- a [drill-down][ref-table-drilling-down], above its table;
+- a [drill-down][ref-drilling-down], above its table;
 - an exploration in the [MCP server's interactive
   views][ref-mcp-interactive-views], under its chart.
 
@@ -354,7 +354,7 @@ comparison the new granularity doesn't offer, such as **Same period previous
 quarter** at week, is removed. On a dashboard, [time granularity
 switchers][ref-time-granularity-period-comparisons] remap comparisons the same
 way, for the current view only, and show one the granularity doesn't offer as
-an empty *n/a* column. A [time drill-down][ref-table-drilling-down] doesn't remap:
+an empty *n/a* column. A [time drill-down][ref-time-drill-down] doesn't remap:
 **Previous period** at year stays a 1-year comparison at month, and a
 comparison the finer granularity doesn't offer is dropped.
 
@@ -380,10 +380,9 @@ return these columns too.
 - **Rows per page:** pick 100, 200, 500 or 1,000 in the pager under the table.
   The row count sits on its left.
 - **Cell menu:** click a selected cell, or right-click any cell, for **Copy
-  value**, the [links][ref-dimension-links] the data model defines, and **Drill
-  down**. Drill down opens a dialog with the rows behind a value, or the value
-  at a finer time granularity. In that dialog, **Explore from here** opens its
-  query in Explore. See [Cell menu][ref-table-cell-menu] for every item.
+  value**, the [links][ref-dimension-links] the data model defines, and
+  [**Drill down** and **Break out by**][ref-drilling-down]. See
+  [Cell menu][ref-table-cell-menu] for every item.
 - **Copy cells:** select a cell or a range and press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>C</kbd>; see
   [Selecting and copying cells][ref-table-copy].
 
@@ -513,7 +512,8 @@ context][ref-asking-agent-security-context].
 [ref-security-context-testing]: /docs/explore-analyze/workbooks/security-context
 [ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql
 [ref-table-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
-[ref-table-drilling-down]: /docs/explore-analyze/charts/chart-types/table#drilling-down
+[ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
+[ref-time-drill-down]: /docs/explore-analyze/charts/drilling-down#drilling-into-a-finer-period
 [ref-table-chart]: /docs/explore-analyze/charts/chart-types/table
 [ref-table-copy]: /docs/explore-analyze/charts/chart-types/table#selecting-and-copying-cells
 [ref-table-pagination]: /docs/explore-analyze/charts/chart-types/table#pagination
