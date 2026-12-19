@@ -1,12 +1,15 @@
 ---
 title: Dashboard Agent
-description: Ask questions about a dashboard and its charts — and change its filters, time granularity, and other controls — using a conversational AI assistant docked alongside the dashboard.
+description: Ask questions about a dashboard and its charts, and change its filters, time granularity and other controls, using the AI agent docked beside a published or embedded dashboard.
 ---
 
-The Dashboard Agent is a conversational assistant docked as a panel on a
-[published or embedded dashboard][ref-dashboards]. Ask it questions in plain
-language about what's on the dashboard — and it answers using **live queries
-against your semantic model**, not just the numbers already rendered on screen.
+The Dashboard Agent is a chat docked beside a [published or embedded
+dashboard][ref-dashboards]. Ask it about what the dashboard shows, in plain
+language. It answers with live queries against your semantic model, so it can
+go further than the charts: break a number down by a dimension, re-aggregate a
+metric, pull a longer time range than a chart shows, or summarize trends across
+the dashboard. You can also ask it to change the dashboard's filters, time
+granularity and other controls for you.
 
 <iframe
   width="100%"
@@ -18,17 +21,14 @@ against your semantic model**, not just the numbers already rendered on screen.
   allowFullScreen
 />
 
-Because it queries the model directly, the agent can go beyond what a chart
-shows. It can drill into a single chart, re-aggregate a metric, break a number
-down by a dimension, pull a longer time range than the chart displays, and
-summarize trends across the dashboard.
+To build reports and dashboards inside a [workbook][ref-workbooks], use the
+[Workbook Agent][ref-workbook-agent] instead.
 
-It can also **apply filters, change the time granularity, swap a field
-switcher's member, and pick a parent control's preset** on the dashboard you're
-viewing — just ask in plain language (for example, _"filter to last 30 days"_
-or _"group by month"_). These changes affect only your own session and are
-never saved to the dashboard — see
-[Changing filters and controls](#changing-filters-and-time-granularity).
+## Opening the agent
+
+On a published dashboard, click **Open dashboard agent**, the round button in
+the bottom-right corner. The chat docks on the right; drag its edge to make it
+wider or narrower. To start a fresh conversation, click **New chat**.
 
 <Frame>
   <img
@@ -43,40 +43,20 @@ never saved to the dashboard — see
   />
 </Frame>
 
-<Note>
-  There are **two different agent surfaces** with different capabilities:
+On a page narrower than 920 pixels, the chat opens as a tray at the bottom of
+the page. Click **Expand chat** to make it fill the screen, and **Collapse
+chat** to shrink it back. **Close** keeps your conversation and any unsent
+message, so you can continue where you stopped.
 
-  - **Dashboard Agent** (this page) — for viewers of a published or embedded
-    dashboard: question-and-answer about what's on screen, plus changing your
-    own view of the controls. Depending on your access, it can also change the
-    dashboard — see [Changing the dashboard](#changing-the-dashboard).
-  - **[Workbook Agent][ref-workbook-agent]** — full authoring inside a
-    [workbook][ref-workbooks]: creating reports, building and editing
-    dashboards, and running analysis.
-</Note>
-
-## Opening the agent
-
-Open a published dashboard and toggle the agent panel from the dashboard header
-to start a conversation. Use **New chat** to start a fresh thread.
-
-The panel is docked to the right side of the dashboard and is **resizable** —
-drag its edge to give the conversation more or less room.
-
-When the page is less than 920 pixels wide, the agent opens as a tray at the
-bottom of the page instead. The tray takes three quarters of the screen height.
-Use **Expand chat** in the tray toolbar to make it fill the screen, and
-**Collapse chat** to shrink it back. **Close** closes the tray. The conversation
-and an unsent message stay, so you can continue where you stopped. When the page
-becomes wide again, the panel returns to the width you gave it.
+{/* TODO: screenshot — the chat as a tray on a narrow page, with Expand chat and Close in its toolbar */}
 
 ## Which agent answers
 
-In a deployment with [several agents][ref-multi-agent], the author picks the
-agent for each dashboard. In the dashboard builder, open the dashboard options
-and choose an **Agent** on the **Editing** tab. The first item follows the
-deployment's [default agent][ref-default-agent], or the **Auto** agent when no
-default is set.
+In a deployment with [several agents][ref-multi-agent], you choose the agent for
+each dashboard you author. In the dashboard builder, open the dashboard options
+and pick an **Agent** on the **Editing** tab. The first item follows the
+deployment's [default agent][ref-default-agent], or **Auto** when the deployment
+has no default.
 
 <Frame>
   <img
@@ -91,65 +71,59 @@ default is set.
   />
 </Frame>
 
-A chart can have its own agent: open the chart's settings menu, choose
-**Agent**, and pick one. A chart without its own agent uses the dashboard's.
-[Analysis][ref-analysis] widgets work the same way, with the agent picker next
-to the **Run** button.
+To give one chart its own agent, open the chart's menu in the dashboard
+builder, choose **Agent**, and pick one. A chart without its own agent uses the
+dashboard's.
 
-The chat starts on the dashboard's agent, and [**Ask a follow up
-question**][ref-chart-follow-up] on a chart starts a new chat on that chart's
-agent. The agent picker in the chat input lists that agent first, marked
-**recommended**. Viewers can switch to another agent for their own session;
-this never changes the dashboard.
+{/* TODO: screenshot — a chart's menu in the dashboard builder with the Agent submenu open on the list of agents */}
 
-If an agent no longer exists, Cube falls back from the chart's agent to the
-dashboard's agent, and then to the deployment's default agent (or Auto, when no
-default is set). The dashboard builder shows a warning where the deleted agent
-was selected.
+An [Analysis][ref-analysis] widget has its agent picker next to its **Run**
+button.
+
+A chat starts on the dashboard's agent. [**Ask a follow up
+question**][ref-chart-follow-up] on a chart starts a chat on that chart's agent.
+The agent picker in the chat input lists that agent first, marked
+**recommended**. Before you send the first message, you can switch to another
+agent for your own chat. This doesn't change the dashboard.
+
+When a chart's agent is deleted, the chart uses the dashboard's agent. When the
+dashboard's agent is deleted, the dashboard uses the deployment's default agent,
+or **Auto**. In the dashboard builder, a warning marks the picker, so you can
+choose another agent.
 
 ## Focusing on a specific chart
 
-<Note>
-  Chart-level follow-ups and attached-chart chips are **rolling out**. If you
-  don't see the **Ask a follow up question** action on a chart's menu yet, it
-  hasn't reached your deployment.
-</Note>
-
-To ask about one chart in particular, open that chart tile's menu (`⋮`) and
-choose **Ask a follow up question**. This starts a new chat with that chart
-**attached as context**, so your question is scoped to that chart's data.
-
-The attached chart appears as a **removable chip** in the chat input. To drop
-the chart's focus, remove the chip.
+To ask about one chart, open that chart's menu (`⋮`) and choose **Ask a follow
+up question**. A new chat starts with the chart attached, so your question is
+about that chart's data. The chart shows as a chip in the chat input; remove
+the chip to ask about the whole dashboard again.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/follow-up-chip-light.png" alt="Published dashboard with the Dashboard agent panel open and the Orders by state chart attached as a chip above a question in the chat input" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/follow-up-chip-dark.png" alt="Published dashboard with the Dashboard agent panel open and the Orders by state chart attached as a chip above a question in the chat input" />
 </Frame>
 
-When a chart is attached, the agent receives a read-only snapshot of it — the
-underlying SQL, the data, and the chart spec — along with the dashboard's
-**current filter and time-granularity state**. It uses this as context for
-answering and never edits the chart's definition. You can still ask it to change
-the dashboard's filters or time granularity — see
-[Changing filters and controls](#changing-filters-and-time-granularity).
+The agent knows the query and settings of every chart on the dashboard, and the
+current control values. The attached chart tells it which one you mean. Asking
+about a chart doesn't change the chart, and you can still ask the agent to
+change the dashboard's controls.
 
 ## Changing filters and controls {#changing-filters-and-time-granularity}
 
-Ask the agent, in plain language, to filter the dashboard, change a time
-granularity, switch a field, or set a parent control's preset, and it applies
-the change to the controls in front of you:
+Ask the agent to filter the dashboard, change a time granularity, switch a
+field or pick a preset, and it changes the controls in front of you, as if you
+had changed them by hand. The changes apply to your view only: other viewers
+keep seeing the author's defaults, and nothing is saved to the dashboard.
 
-- _"Filter this dashboard to orders with status completed."_
-- _"Show only the Outerwear category."_
-- _"Filter to the last 30 days."_
+For example:
+
+- _"Filter to the last 30 days, completed orders only."_
 - _"Group by month."_
 - _"Switch that chart to show profit instead of revenue."_ (a [field
   switcher][ref-field-switcher])
 - _"Set the region picker to EMEA."_ (a [parent control][ref-parent-control])
 - _"Filter the other charts to completed orders from the status chart."_ (a
   [cross-filter][ref-cross-filtering])
-- _"Reset the filter on the status chart."_ (that chart's cross-filter)
 - _"Reset the filters."_
 
 <iframe
@@ -162,141 +136,122 @@ the change to the controls in front of you:
   allowFullScreen
 />
 
-How it works and what to expect:
+On a published dashboard, the values go into the page's URL, as with controls
+you change by hand. You can bookmark or share the filtered view, and a reload
+keeps it, cleared filters included.
 
-- **Only controls on the dashboard can be changed, or added where the dashboard
-  lets viewers add them.** The agent can change a filter, time granularity,
-  field switcher, or parent control only when the dashboard has a matching
-  [control widget][ref-controls] for it. Where there is none, but the
-  dashboard's [Dynamic controls][ref-dynamic-controls] widget lets viewers add a
-  filter, time granularity switcher or field switcher on that field, the agent
-  adds that control to the widget with the value you asked for, as if you had
-  added it yourself. Where neither is the case, the agent leaves that field as
-  it is and tells you it couldn't change it, while the rest of your request
-  still applies. A control whose [visibility][ref-control-visibility] is
-  **Disabled** or **Hidden** also can't be changed. On a field with several
-  filters, the agent can change the field when any of them is **Visible**. The
-  value then lands on the field's enabled filters whose condition, such as `is`
-  or `contains`, matches the one the agent applies, Hidden ones included, or on
-  the first enabled filter when none matches, [as a link's
-  does][ref-several-filters].
-- **A control in a tab changes that tab's charts only.** The agent changes the
-  controls on the tabs you have open, never one in a tab you haven't opened,
-  and when it changes only controls [placed in a tab][ref-controls-in-a-tab],
-  it tells you which tab's charts changed. A field whose only control is in a
-  tab you haven't opened counts as a field with no control, as described above.
-  Where the agent can't add one, it tells you the control is on a tab you
-  haven't opened: open that tab and ask again.
-- **Time granularity stays within the control's allowed granularities.** If a
-  time-granularity control restricts which granularities viewers can pick, the
-  agent only chooses from that set, the
-  [custom granularities][ref-allowed-granularities] it allows included: asked
-  to *"show it by fiscal year"*, it sets the control to **Fiscal Year**. It
-  never applies a granularity the data model
-  [no longer defines][ref-granularities-no-longer-defined].
-- **A filter stays within its allowed operators.** If a time filter's
-  [**Allowed operators**](/docs/explore-analyze/dashboards/widgets/filters#allowed-operators)
-  leave out the operator your request needs, such as `between` for a range, the
-  agent leaves the filter as it is and tells you which operators it allows.
-- **A required filter keeps a value.** Asked to clear the filters, the agent
-  clears the others and leaves each [required filter][ref-required-filters] on
-  its value, together with any filter on the same field. It tells you which it
-  kept, and that you can switch a required filter to another value.
-- **A field switcher can only be set to one of its offered
-  members.** The agent picks from the same
-  [**Alternatives**][ref-field-switcher] a viewer could pick from by hand.
-- **A parent control can only be set to one of its defined presets** — the
-  agent can't invent a preset for a parent control the dashboard's author
-  placed, only choose among its presets. On a published dashboard it can also
-  save presets of [your own](#your-own-presets).
-- **Cross-filters need cross-filtering on.** The agent can set or remove a
-  chart's [cross-filter][ref-cross-filtering], or remove every cross-filter,
-  only on a dashboard with cross-filtering on; otherwise it tells you it's off.
-  Removing one chart's cross-filter leaves the other charts' cross-filters and
-  the controls as they are. A cross-filter it sets from a chart in a
-  [tab][ref-cross-filter-tabs] filters only that tab's charts, as one you set by
-  hand does, and the agent tells you which tab's charts changed. From a chart
-  alone in its tab it sets none, since that chart has no other chart to filter,
-  and offers only what the dashboard has instead, such as a chart outside the
-  tabs as the source.
-- **Changes apply to your session only.** They're applied the same way as
-  changing a control by hand: reflected in the dashboard's URL — so you can
-  share or bookmark the filtered view — but **not** saved to the dashboard. They
-  don't affect what other viewers see, and the author's saved defaults are left
-  untouched. A filter the agent clears is recorded in the URL as cleared, as
-  one you clear yourself is, so reloading the page keeps it empty instead of
-  bringing back its default. A preset you ask it to save is kept, for you
-  alone; see [Your own presets](#your-own-presets). The controls you added can
-  also be moved into the dashboard's draft; see [Promoting the controls you
-  added](#promoting-the-controls-you-added).
+The agent changes controls the same way on [embedded][ref-embedding]
+dashboards, with the two exceptions noted in [Your own
+presets](#your-own-presets) and [Promoting the controls you
+added](#promoting-the-controls-you-added).
 
-This works the same way on both published dashboards and
-[embedded][ref-embedding] dashboards, except your own presets, which only
-published dashboards have, and promoting the controls you added, which a
-dashboard embedded on its own doesn't offer. In [Creator
-Mode][ref-creator-mode], the agent promotes them wherever **Promote to
-dashboard** shows.
+### Which controls the agent can change
+
+The agent changes a filter, time granularity switcher, field switcher or parent
+control that the dashboard has for the field. If the dashboard has no control
+for a field, the agent adds one to the [Dynamic controls][ref-dynamic-controls]
+widget, provided the widget offers that field. Otherwise it tells you it left
+the field as it is, and applies the rest of your request.
+
+The agent can't change a control whose [visibility][ref-control-visibility] is
+**Disabled** or **Hidden**. If at least one of a field's filters is
+**Visible**, the agent can change that field. The value goes to the same filters
+a link would set; see [Several filters on one field][ref-several-filters].
+
+### Controls in tabs
+
+The agent changes the controls on the tabs you have open. A control [placed in a
+tab][ref-controls-in-a-tab] changes only that tab's charts, and the agent tells
+you which tab's charts changed. When a field's only control is on a tab you
+haven't opened, the agent treats the field as having no control. If it can't add
+one, it tells you to open that tab and ask again.
+
+### Values the agent picks from
+
+The agent picks only values a viewer could pick by hand:
+
+- A time granularity switcher takes only its [allowed
+  granularities][ref-allowed-granularities], custom ones included. Asked to
+  _"show it by fiscal year"_, the agent picks **Fiscal Year**. It never picks a
+  granularity the data model [no longer
+  defines][ref-granularities-no-longer-defined].
+- A filter takes only its [allowed operators][ref-allowed-operators].
+  When your request needs another one, such as `between` for a range, the agent
+  leaves the filter as it is and tells you which operators it allows.
+- A field switcher takes only one of its
+  [**Alternatives**][ref-field-switcher].
+- A parent control that the author placed takes only one of its presets.
+
+### Clearing filters
+
+Asked to clear the filters, the agent clears all but the [required
+filters][ref-required-filters]. Each required filter, and any other filter on
+the same field, keeps its value. The agent tells you which filters it kept;
+you can still ask it to set a required filter to another value.
+
+### Cross-filters
+
+On a dashboard with [cross-filtering][ref-cross-filtering] on, the agent can set
+a chart's cross-filter, remove one, or remove them all. Removing one chart's
+cross-filter leaves the other cross-filters and the controls as they are. When
+cross-filtering is off, the agent tells you so.
+
+A cross-filter set from a chart in a [tab][ref-cross-filter-tabs] filters only
+that tab's charts, as one you set by hand does. A chart alone in its tab has no
+other chart to filter, so the agent sets no cross-filter from it.
 
 ### Your own presets {#your-own-presets}
 
-On a published dashboard, the agent sees your own [parent
-controls][ref-viewer-parent-controls] beside the dashboard's, and picks their
-presets the same way. It can also save and rename them:
+On a published dashboard, the agent can use your own [parent
+controls][ref-viewer-parent-controls] as well as the author's, and can save and
+rename them. Embedded dashboards don't have your own parent controls.
 
-- _"Save these filters as a preset."_ The agent adds the values on screen as a
-  preset, to the parent control of yours you name, or else to a new one, with
-  the name you ask for, numbered when that name is taken. The parent control
-  shows the new preset as picked, and its settings don't open. When there is nothing to save, a toast says why:
-  _These values are already the defaults. Nothing to save._, or _These values
-  are already saved in_ and the name of your parent control that holds them.
-- _"Rename my Presets to EMEA views."_ or _"Rename Preset 2 to Q3."_ The agent
-  renames your parent control or one of its presets, as **Save** in its
-  settings would, and a reload shows the new name.
+- _"Save these filters as a preset."_ The agent saves the values on screen as a
+  preset with the name you ask for. It adds the preset to the parent control of
+  yours that you name, or to a new one. If a preset with that name exists, the
+  agent adds a number to the name. It doesn't save values that are already the
+  defaults or already saved, and tells you so.
+- _"Rename Preset 2 to Q3."_ The agent renames one of your parent controls or
+  presets, as **Save** in its settings would.
 
-It can't delete a preset or a parent control, since that can't be undone: use
-the parent control's ⚙ menu. Asked to save to or rename a parent control the
-dashboard's author placed, it changes nothing and tells you only your own
-presets can be changed.
+To delete a preset or a parent control, use the parent control's ⚙ menu. The
+agent doesn't delete them, since deleting can't be undone. It also doesn't save
+to or rename a parent control the author placed.
 
 ### Promoting the controls you added {#promoting-the-controls-you-added}
 
-If you can edit the dashboard's [workbook][ref-workbooks] and have added
-controls to its [Dynamic controls][ref-dynamic-controls] widget, ask the agent
-to _"Promote the controls I added to the dashboard"_. It does what the
-widget's [**Promote to dashboard**][ref-promote-added-controls] button does:
-the controls go into the dashboard's draft as placed controls, each with the
-value it holds on screen as its default, and the page opens the dashboard
-builder on that draft. The chat shows _Asked to promote the added controls_.
-Nothing is published.
+If you can edit the dashboard's [workbook][ref-workbooks], you can ask the agent
+to _"promote the controls I added to the dashboard"_. It does what **Promote to
+dashboard** in the [Dynamic controls][ref-promote-added-controls] widget does:
+the controls you added go into the dashboard's draft, each with its current
+value as its default, and the dashboard builder opens on the draft. Nothing is
+published until you publish the draft.
 
-The agent promotes only where that button shows. Elsewhere it changes nothing
-and tells you it can't promote the controls there.
+The agent can promote the controls only where the widget shows **Promote to
+dashboard**. On an [embedded][ref-embedding] dashboard, that is only in
+[Creator Mode][ref-creator-mode].
 
 ## Changing the dashboard
 
-What the agent does when you ask for a lasting change to the dashboard — add a
-chart, change a widget, rename the dashboard, but not your view of its
-controls — depends on your access to the dashboard's
-[workbook][ref-workbooks]:
+You can also ask the agent for a lasting change, such as adding a chart,
+changing a widget, or renaming the dashboard. What it does depends on your
+access to the dashboard's [workbook][ref-workbooks]:
 
-- **You can edit the workbook** (see [sharing][ref-sharing]). The agent makes
-  the change in the dashboard's draft. The published dashboard stays as it is
-  until the draft is published: the chat shows **Unpublished changes** with an
-  **Open in builder** button, where you can review and publish the change. The
-  agent can also publish when you ask it to, unless the dashboard requires
-  [review][ref-reviews]: then you request a review in the dashboard builder.
-- **You can't edit the workbook, but you can create workbooks** (for example,
-  you're an [Explorer][ref-roles] with **Can view** access). The agent makes you
-  your own copy of the dashboard, named _Copy of …_, and changes the copy. The
-  original dashboard stays as it is. The chat shows **Copy created** with an
-  **Open in builder** button. In the same chat, later changes go to the
-  same copy. You can also ask for a copy that keeps the controls you added
-  to the [Dynamic controls][ref-dynamic-controls] widget: the copy holds
-  them as controls of its own, placed as
-  [Duplicate][ref-duplicate-added-controls] places them.
-- **You can do neither.** The agent is read-only: it answers questions and
-  changes your own view of the controls, and it tells you that it can't change
-  the dashboard.
+- **You can edit the workbook** (see [sharing][ref-sharing]). The agent changes
+  the dashboard's draft, and the published dashboard stays as it is. Click
+  **Open in builder** in the chat to review and publish the change, or ask the
+  agent to publish it. A dashboard that requires a [review][ref-reviews] is
+  published through a review request in the builder.
+- **You can't edit the workbook but can create workbooks**, for example as an
+  [Explorer][ref-roles] with **Can view** access. The agent makes your own copy
+  of the dashboard, named _Copy of …_, and changes the copy. Click **Open in
+  builder** in the chat to open your copy. Later changes in the same chat go to
+  the same copy. Ask for a copy that keeps the controls you added to the
+  [Dynamic controls][ref-dynamic-controls] widget, and the copy holds them as
+  its own controls, placed as [Duplicate][ref-duplicate-added-controls] places
+  them.
+- **You can do neither.** The agent answers questions and changes your view of
+  the controls. It tells you it can't change the dashboard.
 
 <iframe
   width="100%"
@@ -308,81 +263,24 @@ controls — depends on your access to the dashboard's
   allowFullScreen
 />
 
-The agent on an [embedded][ref-embedding] dashboard is read-only: it can't
-edit or duplicate the dashboard. In [Creator Mode][ref-creator-mode], it can
-still [promote the controls you added](#promoting-the-controls-you-added)
-wherever **Promote to dashboard** shows.
+On an [embedded][ref-embedding] dashboard, the agent can't change or copy the
+dashboard.
 
 ## Attachments
 
-You can attach uploaded files to the conversation, and the agent can read their
-contents — text, PDF, ZIP, and image files are supported.
+You can attach files and images to a message, and the agent reads them with your
+question. Click **+** in the chat input, then **Add files or images**. On an
+embedded dashboard, the **+** menu doesn't offer it: drag the files onto the
+chat or paste the image instead. See [Attaching files][ref-attaching-files]
+for the keyboard shortcut and the limits on size and number.
 
-<Note>
-  Pasting an image directly from your clipboard into the chat may also be
-  supported. Confirm this in your deployment before relying on it.
-</Note>
-
-## What the Dashboard Agent can and can't do
-
-**It can:**
-
-- Answer questions about what's on the dashboard from the dashboard's own data
-- Run **read-only queries** against the semantic model to go deeper — drill
-  down, break a metric down by a dimension, or pull a longer time range than a
-  chart shows
-- Apply filters, change the time granularity, swap a field switcher's member,
-  and pick a parent control's preset on the dashboard you're viewing, for
-  controls that exist on the dashboard or that its [Dynamic
-  controls][ref-dynamic-controls] widget lets you add, and set or remove
-  [cross-filters][ref-cross-filtering] (your session only — see [Changing
-  filters and controls](#changing-filters-and-time-granularity))
-- Save the values on screen as a preset of your own parent control, and rename
-  your own parent controls and presets (see [Your own
-  presets](#your-own-presets))
-- Move the controls you added into the dashboard's draft, when you can edit
-  the dashboard (see [Promoting the controls you
-  added](#promoting-the-controls-you-added))
-- Explain how a metric or dimension is defined
-- Look up the values available for a dimension
-- Read the contents of [attachments](#attachments) you add to the chat
-
-**It can't:**
-
-- Save its control changes to the dashboard — they apply to your session only
-  and never change what other viewers see; controls it
-  [promotes](#promoting-the-controls-you-added) reach them only once you
-  publish the draft
-- Delete your own presets or parent controls
-- Send email, set up scheduled tasks, search the web, or run Python analysis
-
-**If the agent is read-only, it also can't:**
-
-- Edit the dashboard, or add/remove widgets
-- Create reports or workbooks
-- Change the data model
-
-See [Changing the dashboard](#changing-the-dashboard) for when the agent is
-read-only.
+{/* TODO: screenshot — Dashboard Agent chat input with the + menu open on Add files or images */}
 
 ## Limitations
 
-- **Control changes need a matching control widget.** The agent can change a
-  filter, time granularity, [field switcher][ref-field-switcher], or [parent
-  control][ref-parent-control] only when a corresponding control widget exists
-  on the dashboard, or add a filter, time granularity switcher or field switcher
-  where the dashboard's [Dynamic controls][ref-dynamic-controls] widget allows
-  it. Either way, the change applies to your session only — it is never saved to
-  the dashboard, short of [promoting](#promoting-the-controls-you-added) the
-  controls you added into its draft. If you ask it to change something with no
-  control on the dashboard, and none it can add, it tells you it couldn't make
-  that change instead of applying it.
-- **Read-only agent: no authoring.** For a viewer who can neither edit the
-  dashboard's workbook nor create workbooks, and on embedded dashboards, the
-  agent can't create reports, edit the saved dashboard, or change the data
-  model. See [Changing the dashboard](#changing-the-dashboard).
-- **Report search covers published reports only.** When the agent searches for
-  existing reports, it sees published reports.
+- The agent can't send email, set up scheduled tasks, search the web, or run
+  Python.
+- When the agent searches for existing reports, it finds only published ones.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-workbooks]: /docs/explore-analyze/workbooks
@@ -390,7 +288,7 @@ read-only.
 [ref-sharing]: /docs/organize-content/sharing
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
-[ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
+[ref-allowed-operators]: /docs/explore-analyze/dashboards/widgets/filters#allowed-operators
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
 [ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
@@ -407,6 +305,7 @@ read-only.
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-chart-follow-up]: #focusing-on-a-specific-chart
+[ref-attaching-files]: /docs/explore-analyze/analytics-chat#attaching-files
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
 [ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities
