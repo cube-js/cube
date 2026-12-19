@@ -400,10 +400,13 @@ cube(`orders`, {
 ### `public`
 
 Whether the cube is listed in [`/v1/meta`][ref-meta], so that tools show it.
-Defaults to `true`. When [`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and
-in Playground, `/v1/meta` lists the cube either way, so you can test it. Set it
+Defaults to `true`. In [development mode][ref-dev-mode] and in Playground,
+`/v1/meta` lists the cube either way, so you can test it. Set it
 to `false` for a cube that only feeds [views][ref-views]: views can still include
-its members. To deny access to a cube, use [`access_policy`](#access_policy). To
+its members. Outside development mode and Playground, a REST (JSON) API query
+that selects a hidden cube's measures or dimensions fails with `You requested
+hidden member`. A query that only filters by them still runs, so to deny
+access, use [`access_policy`](#access_policy). To
 list it only for some people, compute `public` from the security context, as
 shown for views in [Control who sees a view][ref-views-visibility].
 
@@ -572,7 +575,8 @@ behavior may still change.
 Groups of pre-aggregations that move to a new load together, so a dashboard
 never shows rollups from different loads. Queries read a group's tables as they
 were for one `watermark` value. They switch to a new value once every partition
-of the group is [current for](/docs/pre-aggregations/refresh-groups#which-tables-queries-read) it. See
+of the group is [ready for that
+value](/docs/pre-aggregations/refresh-groups#which-tables-queries-read). See
 [When queries read the latest tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)
 for the exceptions.
 
@@ -584,25 +588,21 @@ defines the group can join it: the group's `watermark` query runs in that data
 source.
 
 Each group has a `name` and a `watermark`. The `name` is an identifier unique
-within the cube (see [Limitations](#limitations) for the names it can't
-take). The watermark's `sql` returns how far the
-source data has got, such as the time of the last finished load. Give it a
-default with `COALESCE`, as in the example below, for when there's no load yet
-(see [Record a load before you deploy the
+within the cube; [Limitations](#limitations) lists the names it can't take. The
+watermark's `sql` returns how far the source data has got, such as the time of
+the last finished load. Give it a default with `COALESCE`, as in the example
+below, for when there's no load yet. [Record a load before you deploy the
 group](/docs/pre-aggregations/refresh-groups#record-a-load-before-you-deploy-the-group)
-for what the default costs).
+explains what the default costs.
 
 A cube that [extends](#extends) another inherits its groups, and a group it
-defines with the same name replaces the inherited one. If `orders_eu` extends
-`orders`, a group named alone, such as `nightly_load`, means
-`orders_eu.nightly_load` for the pre-aggregations of `orders_eu`. That holds in
-the [`refresh_group`](#refresh_group) of `orders_eu`, whether it inherits it or
-sets its own, and in the
-[`refresh_group`](/reference/data-modeling/pre-aggregations#refresh_group) of
-each of its pre-aggregations, including those it inherits from `orders`. To
-keep the pre-aggregations of `orders_eu` in the group of `orders`, write
-`orders.nightly_load` in each `refresh_group` that names the group: those of
-`orders` and `orders_eu`, and those of their pre-aggregations.
+defines with the same name replaces the inherited one. In the child cube and
+its pre-aggregations, a group name without a cube name means the child's own
+copy of the group, with its own watermark: if `orders_eu` extends `orders`,
+`nightly_load` means `orders_eu.nightly_load` there. To keep `orders_eu` and its
+pre-aggregations in the group of `orders`, write `orders.nightly_load` in every
+`refresh_group` that names the group, including those of `orders`: `orders_eu`
+inherits each one as written.
 
 `watermark.every` is an optional [interval](#interval) that sets how often the
 `watermark` query runs; a cron string and `timezone` aren't accepted. Without
@@ -702,9 +702,7 @@ can't read its watermark.
 
 In this example, the `returns` cube joins the `nightly_load` group of the
 `orders` cube and its own `refunds_sync` group, and its SQL reads the
-`refunds_sync` watermark. Its pre-aggregations join both groups. Queries read
-them at a consistent state only while both groups record the same tables for
-them; otherwise, queries read their latest tables:
+`refunds_sync` watermark. Its pre-aggregations join both groups:
 
 <CodeGroup>
 
@@ -882,9 +880,6 @@ of people can query.
 
 ## Limitations
 
-- `public: false` hides a cube from `/v1/meta`, but the REST (JSON) API still
-  runs queries to its members. To deny access, use
-  [`access_policy`](#access_policy).
 - A cron string without `timezone` is read in UTC, even when the query has a
   time zone. Intervals do follow the query's time zone. Set `timezone` on each
   cron `refresh_key`.
@@ -907,7 +902,7 @@ of people can query.
 [ref-config-driverfactory]: /reference/configuration/config#driver_factory
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-views-visibility]: /docs/data-modeling/views#control-visibility
-[ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[ref-dev-mode]: /admin#development-mode
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
