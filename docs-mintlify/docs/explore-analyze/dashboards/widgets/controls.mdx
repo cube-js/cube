@@ -160,7 +160,10 @@ Each control has a **Visibility** setting that determines how it appears on the 
 
 Set the visibility from the **Visibility** dropdown when editing the control. **Hidden** controls remain visible in the dashboard builder so editors can reconfigure them.
 
-{/* TODO: screenshot — a control's edit sidebar with the Visibility dropdown open on Visible, Hidden and Disabled */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/dd03bf97-a667-41de-bc8b-4fe4a821da50/-/format/auto/-/quality/smart/control-visibility-dropdown-light.png" alt="Configure filter sidebar with the Visibility dropdown open on Visible, Hidden and Disabled, each with its description" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1b6a1605-8484-4e99-8a39-0b7ec4272476/-/format/auto/-/quality/smart/control-visibility-dropdown-dark.png" alt="Configure filter sidebar with the Visibility dropdown open on Visible, Hidden and Disabled, each with its description" />
+</Frame>
 
 <Warning>
 To keep a Hidden control's value out of a downloaded file, download the dashboard with the **Snapshot** layout, which captures only what the published dashboard shows. The [print version][ref-print-version] states every control holding a value in the summary line under the dashboard title, or under its tab's heading for a control placed in a tab, Hidden ones included, because those values still filter the printed data. A value a Hidden control takes from a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), such as the viewer's region, therefore appears as text in the file.

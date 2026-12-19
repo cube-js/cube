@@ -431,7 +431,7 @@ the GitHub issue when there is one:
 ## Limitations
 
 - With the **Database** sort order, a filter offers only the first 100 values,
-  so **Last value of dimension** may not be the last one. Use the **Natural**
+  so **Last value** may not be the last one. Use the **Natural**
   sort order instead.
 - In a YAML model, `<feature>` can't do `<thing>`. Use the JavaScript form
   instead ([#<issue>](https://github.com/cube-js/cube/issues/<issue>)).
