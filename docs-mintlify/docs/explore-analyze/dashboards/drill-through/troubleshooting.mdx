@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting drill-through
-description: Find out why a chart offers no Open in item or a disabled one, or warns on its drill-through icon, and make the drill-through work again.
+description: Find out why a chart offers no Open in item or a disabled one, warns on its drill-through icon, or why its target shows Unable to filter by, and make the drill-through work again.
 ---
 
 A chart with a [drill-through][ref-drill-through] checks its target, on the published dashboard and in the dashboard builder. When the target can't take the drill-through, the chart [offers no **Open in** item](#the-chart-offers-no-open-in-item). When you can't open the target, or it couldn't be loaded, [the **Open in** item is disabled](#the-open-in-item-is-disabled). In both cases, the chart's drill-through icon is in the warning color, and its tooltip starts with "Drill-through unavailable:" and gives the reason.
@@ -33,10 +33,12 @@ To make the drill-through work again, open the chart's [drill-through dialog][re
 
 - **The target lacks a filter.** On a target you can edit, press **Save** to enable the missing filters. **Save** publishes them on the target at once. On one you can only view, or one that requires review, ask the owner that the dialog names to enable them.
 - **The target was never published.** On a target you can edit, press **Save** to add the missing filters to its draft, then publish the target. On one you can only view, or one that requires review, ask the owner that the dialog names to enable the filters and publish it.
-- **The target's slug was changed or cleared.** The dialog selects nothing. Pick the same dashboard again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one. On one you can only view, or one that requires review, ask the owner that the dialog names to set one.
+- **The target's slug was changed or cleared.** The dialog selects nothing. Pick the same dashboard again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one. On one you can only view, or one that requires review, ask the owner that the dialog names to set one. When the dashboard you are editing has since taken the slug, **Save** stays disabled, because a chart can't drill through to its own dashboard: pick another dashboard.
 - **The target was deleted.** Pick another dashboard, or press **Remove** to delete the drill-through.
 
 Storing the slug again, picking another dashboard and removing the drill-through change the dashboard you are editing, so viewers get them once you publish it.
+
+When the target is a published app that you converted back into a dashboard in its draft, and you can edit it, the dialog checks that draft as a dashboard instead of the published app. It shows a box for each dimension the draft can't take, and **Save** adds those filters to the draft without publishing it.
 
 The check covers every dimension of the chart, not only those of the point you click. So when the target has no filter for one column of a table, no cell of the table offers **Open in**. A [field switcher][ref-field-switcher] can also show a dimension the target has no filter for. Then the chart offers no **Open in** item until the viewer switches back. In both cases, the rest of the value menu stays, with **Copy value** and the other items that apply. To keep **Open in** for every field a switcher offers, place a filter, or allow a dynamic filter, for each of them on the target: see [How the target applies the values][ref-applies-values].
 
@@ -56,6 +58,17 @@ When the menu offers the item but it can't open the target, the item is disabled
 | Finding the rows of this Fiscal Year bucket | You clicked a bucket of a custom granularity, here Fiscal Year, and Cube is still asking the data source which rows it holds. | Nothing. The open menu enables the item as soon as the rows arrive. |
 | Couldn't find the rows of this Fiscal Year bucket | The data source couldn't say which rows the bucket holds. | Reload the dashboard to try again. |
 
+## The target shows Unable to filter by
+
+When the target dashboard opens with a value that it can't apply, it drops the value from the URL and shows "Unable to filter by" followed by the field's title, once for each such field. A value is dropped when none of the steps in [How the target applies the values][ref-applies-values] take it, or when the placed filters on its field can't apply it:
+
+- **The field has several filters.** The value goes to the enabled filters with its condition, as described in [Several filters on one field][ref-several-filters]. The message shows when none of those can apply it, even when a filter on the field with another condition could.
+- **The filter's allowed values exclude the value.** Its **Allowed values** keep none of what the link carries.
+- **The filter can't take the value's condition.** A drill-through carries only `is` and `between` values, so this comes from a [link you write by hand][ref-url-params], such as one with a [Top N][ref-top-n] value for a filter over a [calculated dimension][ref-calculated-dimensions]. Change the condition in the link.
+- **The filter is Disabled.** A filter whose [visibility][ref-visibility] is **Disabled** takes no value, so a field whose filters are all Disabled shows the message.
+
+To fix the other cases, give the target a filter on the field that can take the value: place one, enable a Disabled one, or widen the **Allowed values** of the filter that excludes the value.
+
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
 [ref-adding]: /docs/explore-analyze/dashboards/drill-through#adding-a-drill-through
 [ref-applies-values]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
@@ -63,3 +76,8 @@ When the menu offers the item but it can't open the target, the item is disabled
 [ref-apps]: /docs/explore-analyze/apps
 [ref-sharing]: /docs/organize-content/sharing#sharing-with-users-and-groups
 [ref-signed-embedding]: /embedding/iframe/dashboards#embed-with-signed-embedding
+[ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
+[ref-top-n]: /docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n
+[ref-calculated-dimensions]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimensions
+[ref-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
+[ref-url-params]: /docs/explore-analyze/dashboards/widgets/control-values-in-links
