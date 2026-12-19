@@ -51,6 +51,9 @@ made from the branch you're working on. Other users don't see them until you
 commit. Each change you save reloads the data model in your development
 environment, so its API serves the new version right away.
 
+In [Visual Model][ref-visual-model-save], your first save enters development mode
+for you.
+
 To exit, click **×** on **Dev mode** and confirm with **Exit**. Your
 development environment stops. The changes you saved but didn't commit stay on
 your personal development branch: you get them back when you enter development
@@ -220,12 +223,8 @@ The deploy branch requires a pull request when:
 Cube reads GitHub branch protection at most once a minute, so a rule you've
 just changed can take up to a minute to show.
 
-On a GitHub repository, you can also open the pull request from [Visual
-Model][ref-visual-model]: with a shared branch open outside development mode,
-pick **Open pull request to …** in the ⋮ menu. It reads **View pull request to
-…** once the pull request exists.
-
-{/* TODO: screenshot — Visual Model on a shared branch with the ⋮ menu open and Open pull request to … */}
+On GitHub, you can also open this pull request outside development mode: in
+[Visual Model][ref-visual-model-git], pick **Open pull request to …** in the ⋮ menu.
 
 ## Update the branch {#updating-the-branch}
 
@@ -304,7 +303,8 @@ Pick a branch to edit.
 [ref-production-branch-settings]: /admin/deployment/continuous-deployment#production-branch-settings
 [ref-ide-git]: /docs/data-modeling/data-model-ide#git-integration
 [ref-ide-reviewing]: /docs/data-modeling/data-model-ide#reviewing-changes
-[ref-visual-model]: /docs/data-modeling/visual-modeler
+[ref-visual-model-git]: /docs/data-modeling/visual-modeler#git-actions
+[ref-visual-model-save]: /docs/data-modeling/visual-modeler#save-and-publish-your-changes
 [ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-environments-dev]: /admin/deployment/environments#development-environments
 [ref-environments-endpoints]: /admin/deployment/environments#api-endpoints
