@@ -1,0 +1,9 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/multi_stage/calculated.rs
+expression: result
+---
+orders__category | orders__amount_grain_exclude_status_number
+-----------------+-------------------------------------------
+books            | 880.00                                    
+clothing         | 720.00                                    
+electronics      | 650.00

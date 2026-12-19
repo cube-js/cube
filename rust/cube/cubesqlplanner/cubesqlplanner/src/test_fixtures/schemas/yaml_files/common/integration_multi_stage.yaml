@@ -614,6 +614,58 @@ cubes:
                 keep_only:
                     - orders.status
 
+          # `number` measures with `grain`, `group_by` or `reduce_by`: the
+          # grain narrows their inner stage as it does for a `sum`.
+          - name: amount_grain_keep_only_status_number
+            type: number
+            sql: "{CUBE.total_amount}"
+            multi_stage: true
+            grain:
+                keep_only:
+                    - orders.status
+
+          - name: amount_grain_exclude_status_number
+            type: number
+            sql: "{CUBE.total_amount}"
+            multi_stage: true
+            grain:
+                exclude:
+                    - orders.status
+
+          - name: amount_group_by_status_number
+            type: number
+            sql: "{CUBE.total_amount}"
+            multi_stage: true
+            group_by:
+                - orders.status
+
+          - name: amount_reduce_status_number
+            type: number
+            sql: "{CUBE.total_amount}"
+            multi_stage: true
+            reduce_by:
+                - orders.status
+
+          - name: status_share_of_keep_only_number
+            type: number
+            sql: "1.0 * {CUBE.total_amount} / NULLIF({CUBE.amount_grain_keep_only_status_number}, 0)"
+            multi_stage: true
+
+          - name: amount_reduce_time_number
+            type: number
+            sql: "{CUBE.total_amount}"
+            multi_stage: true
+            reduce_by:
+                - orders.created_at
+
+          - name: avg_order_amount_keep_only_status_number
+            type: number
+            sql: "1.0 * {CUBE.total_amount} / NULLIF({CUBE.count}, 0)"
+            multi_stage: true
+            grain:
+                keep_only:
+                    - orders.status
+
           - name: amount_prev_month
             type: number
             sql: "{CUBE.total_amount}"
