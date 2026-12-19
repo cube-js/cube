@@ -46,11 +46,11 @@ Once an analysis has run, you can change its prompt or run it again from the wid
 
 ### Who sees a new analysis
 
-When someone who can edit the workbook clicks **Run** or **Refresh**, the new analysis replaces the one every viewer sees: right away on a published dashboard, and once you publish the draft in the builder. When anyone else does, the new analysis shows only in their own browser tab, and other viewers keep the published one. In an embed, only a [Creator Mode][ref-creator-mode] session publishes a run.
+When someone who can edit the workbook clicks **Run** or **Refresh** on the published dashboard, the new analysis replaces the one every viewer sees. In the builder, a run goes into the draft, and viewers see it once the dashboard is published. When anyone else clicks **Run** or **Refresh**, the new analysis shows only in their own browser tab, and other viewers keep the published one. In an embed, only a [Creator Mode][ref-creator-mode] session publishes a run.
 
 ### Keep an analysis up to date
 
-To update the analysis every viewer sees, someone who can edit the workbook [refreshes it on the published dashboard](#who-sees-a-new-analysis), or [points the widget at another thread](#show-another-thread). Refreshing the dashboard's charts doesn't re-run an analysis: **Refresh all charts** on the dashboard's [freshness][ref-freshness] leaf leaves every Analysis widget as it is.
+To update the analysis every viewer sees, someone who can edit the workbook [runs it again](#who-sees-a-new-analysis) on the published dashboard, or runs it in the builder and then publishes the dashboard. To publish the draft's analysis without the draft's other changes, [point the widget at the draft's thread](#show-another-thread). Refreshing the dashboard's charts doesn't re-run an analysis: **Refresh all charts** on the dashboard's [freshness][ref-freshness] leaf leaves every Analysis widget as it is.
 
 [Live refresh][ref-auto-refresh] is the exception. On a published dashboard, each live refresh also re-runs every Analysis widget that has already run, except where [nothing runs the widget](#control-what-viewers-see). The new analysis stays in that browser tab and isn't published.
 
