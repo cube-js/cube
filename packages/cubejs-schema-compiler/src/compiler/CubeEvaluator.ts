@@ -1,5 +1,6 @@
 /* eslint-disable no-restricted-syntax */
 import R from 'ramda';
+import moment from 'moment-timezone';
 
 import {
   AccessPolicyDefinition,
@@ -17,6 +18,7 @@ import {
   PreAggregationDefinitionOriginalSql,
   PreAggregationDefinitionRollup,
   type RefreshGroupDefinition,
+  type RefreshKeyDefinition,
   type SqlDefinition,
   type SqlFn,
   type ToString,
@@ -377,6 +379,9 @@ export class CubeEvaluator extends CubeSymbols {
    */
   public relativeDateFilterCubes: Set<string> = new Set();
 
+  /** Time zones named by `refresh_key.timezone` of cubes and pre-aggregations. */
+  public refreshKeyTimezones: Set<string> = new Set();
+
   public constructor(
     protected readonly cubeValidator: CubeValidator,
     protected readonly options: { internStrings?: boolean } = {},
@@ -384,8 +389,18 @@ export class CubeEvaluator extends CubeSymbols {
     super(true);
   }
 
+  /**
+   * The UTC offsets an `every` refresh key may inline for a query in `queryTimezone`. They change
+   * only at DST switches, so a cache of refresh key SQL keyed by them stays valid in between.
+   */
+  public refreshKeyUtcOffsets(queryTimezone?: string): number[] {
+    const timezones = queryTimezone ? [queryTimezone, ...this.refreshKeyTimezones] : [...this.refreshKeyTimezones];
+    return timezones.map(timezone => moment.tz(timezone).utcOffset());
+  }
+
   public compile(cubes: any[], errorReporter: ErrorReporter) {
     this.relativeDateFilterCubes = new Set();
+    this.refreshKeyTimezones = new Set();
     this.cubeRefreshGroups = {};
     this.refreshGroupMembersByPath = null;
     super.compile(cubes, errorReporter);
@@ -426,6 +441,20 @@ export class CubeEvaluator extends CubeSymbols {
       }
       // Member definitions resolved for references, a second copy of the members' strings
       internStringsDeep(this.symbols);
+    }
+
+    for (const cube of Object.values(this.evaluatedCubes)) {
+      const refreshKeys: (RefreshKeyDefinition | undefined)[] = [
+        cube.refreshKey,
+        ...Object.values(cube.preAggregations || {}).map(p => p.refreshKey),
+      ];
+
+      for (const refreshKey of refreshKeys) {
+        // The validator also accepts names moment has no data for: those render with offset 0
+        if (typeof refreshKey?.timezone === 'string' && moment.tz.zone(refreshKey.timezone)) {
+          this.refreshKeyTimezones.add(refreshKey.timezone);
+        }
+      }
     }
 
     this.byFileName = R.groupBy(v => v.fileName || v.name, validCubes);
