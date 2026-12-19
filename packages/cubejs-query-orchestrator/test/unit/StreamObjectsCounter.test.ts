@@ -72,4 +72,13 @@ describe('withLargeStreamWarning', () => {
 
     expect(source.destroyed).toBe(true);
   });
+
+  test('destroys the source in the same tick, before the caller releases its connection', () => {
+    const source = new Readable({ objectMode: true, read() { this.push({ id: 1 }); } });
+    const stream = withLargeStreamWarning(source, 'orders.main', () => undefined);
+
+    stream.destroy();
+
+    expect(source.destroyed).toBe(true);
+  });
 });
