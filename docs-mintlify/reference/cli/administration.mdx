@@ -253,6 +253,11 @@ plan](https://cube.dev/pricing).
 List an embed tenant's [tenant groups](/embedding/iframe/embed-tenants#groups),
 with their IDs and member counts. Needs the Admin role.
 
+For a name that has no embed tenant, the command lists no groups, so an empty
+list can also mean a mistyped name. Check the name with
+[List embed tenants](/api-reference/embed-tenants/list-embed-tenants):
+`cube api GET /api/v1/embed-tenants`.
+
 ```bash
 cube embed tenant groups acme-corp --first 50
 ```
@@ -281,6 +286,9 @@ cube api GET /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users
 cube api DELETE /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users --data '{"members": [{"externalId": "alice"}, {"externalId": "bob"}]}'
 cube embed tenant delete-group acme-corp GROUP_ID
 ```
+
+For a name that has no embed tenant, the command fails with
+`Embed tenant "<name>" not found`, with the name in lowercase.
 
 ## App configuration
 
