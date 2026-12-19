@@ -1004,6 +1004,17 @@ A shift takes either `interval` and `type`, or `name`. With `time_dimension`,
 the shift applies only when the query has that time dimension. Two or more
 shifts each need `time_dimension`, `interval` and `type`, and can't use `name`.
 
+<Warning>
+
+For year-over-year comparisons at `week` granularity, use `52 weeks` instead of
+`1 year`. Cube shifts each timestamp before truncating it to its week, and a year
+isn't a whole number of weeks, so a `1 year` shift puts prior-year values in the
+wrong weeks. A `52 weeks` shift keeps the week buckets aligned. In 53-week years it
+compares with the week 364 days earlier, which may not have the same week number.
+See [#9549](https://github.com/cube-js/cube/issues/9549).
+
+</Warning>
+
 <CodeGroup>
 
 ```yaml title="YAML"
