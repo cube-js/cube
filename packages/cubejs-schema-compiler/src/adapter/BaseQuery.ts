@@ -4045,6 +4045,9 @@ export class BaseQuery {
     }
   }
 
+  // A member that references this one, such as a view member, passes the mask
+  // through autoPrefixWithCubeName, which takes a bare word for a column, so
+  // NULL, TRUE and FALSE go in parentheses here and in defaultMaskSql.
   public memberMaskSql(cubeName: string, name: string, symbol: MemberSymbolDefinition): string {
     const { mask } = symbol;
     if (mask !== undefined && mask !== null) {
@@ -4055,8 +4058,6 @@ export class BaseQuery {
       if (typeof mask === 'number') {
         return `${mask}`;
       }
-      // Keywords go in parentheses: a view member renders its cube member
-      // through autoPrefixWithCubeName, which takes a bare word for a column.
       if (typeof mask === 'boolean') {
         return mask ? '(TRUE)' : '(FALSE)';
       }

@@ -86,7 +86,7 @@ views:
     );
 
     expect(tableNames).toEqual(['workers_by_gender']);
-    expect(sql).toMatch(/\(?NULL\)? "workers__gender"/);
+    expect(sql).toMatch(/\(NULL\) "workers__gender"/);
     expect(sql).not.toContain('"workers__gender" "workers__gender"');
   });
 
@@ -94,7 +94,7 @@ views:
     const { sql, tableNames } = buildQuery({ dimensions: ['workers.gender'] }, ['workers.gender']);
 
     expect(tableNames).toEqual(['workers_by_gender']);
-    expect(sql).toMatch(/\(?NULL\)? "workers__gender"/);
+    expect(sql).toMatch(/\(NULL\) "workers__gender"/);
     expect(sql).not.toContain('"workers__gender" "workers__gender"');
   });
 
@@ -102,6 +102,7 @@ views:
     const { sql, tableNames } = buildQuery({ dimensions: ['people.gender'] }, ['workers.gender']);
 
     expect(tableNames).toEqual(['workers_by_gender']);
+    expect(sql).toMatch(/\(NULL\) "people__gender"/);
     expect(sql).not.toContain('"workers__gender" "people__gender"');
   });
 
@@ -112,7 +113,7 @@ views:
     );
 
     expect(tableNames).toEqual(['workers_by_gender']);
-    expect(sql).toMatch(/\(?NULL\)? "people__gender"/);
+    expect(sql).toMatch(/\(NULL\) "people__gender"/);
     expect(sql).not.toContain('"workers__gender" "people__gender"');
   });
 
@@ -126,7 +127,7 @@ views:
     );
 
     expect(tableNames).toEqual(['workers_by_gender']);
-    expect(sql).toMatch(/\(?NULL\)? = \$1/);
+    expect(sql).toMatch(/\(NULL\) = \$1/);
     expect(sql).not.toContain('"workers__gender" = $1');
   });
 

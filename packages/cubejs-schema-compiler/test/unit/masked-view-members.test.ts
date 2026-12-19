@@ -1,9 +1,10 @@
 import { PostgresQuery } from '../../src/adapter/PostgresQuery';
 import { prepareYamlCompiler } from './PrepareCompiler';
 
-// A view member renders its cube member, so a mask an access policy puts on
-// the cube member has to render the same through the view as on the cube.
-describe('Masked members through a view', () => {
+// A member that references a masked member, such as a view member, renders the
+// mask. An access policy on the cube masks the cube member, also when the
+// query selects it through a view.
+describe('Masked members read through a reference', () => {
   const compilers = prepareYamlCompiler(`
 cubes:
   - name: secrets
@@ -15,6 +16,9 @@ cubes:
         primary_key: true
       - name: code
         sql: code
+        type: string
+      - name: code_ref
+        sql: "{code}"
         type: string
       - name: is_active
         sql: is_active
@@ -35,32 +39,14 @@ views:
           - is_verified
 `);
 
-  const maskBooleanEnv = 'CUBEJS_ACCESS_POLICY_MASK_BOOLEAN';
-  let savedMaskBoolean: string | undefined;
-
   beforeAll(async () => {
     await compilers.compile();
   });
 
-  beforeEach(() => {
-    savedMaskBoolean = process.env[maskBooleanEnv];
-    delete process.env[maskBooleanEnv];
-  });
-
-  afterEach(() => {
-    if (savedMaskBoolean === undefined) {
-      delete process.env[maskBooleanEnv];
-    } else {
-      process.env[maskBooleanEnv] = savedMaskBoolean;
-    }
-  });
-
-  // An access policy on the cube masks the cube member, also when the query
-  // selects it through the view.
-  const buildViewSql = (useNativeSqlPlanner: boolean, members: string[]) => {
+  const buildSql = (useNativeSqlPlanner: boolean, dimension: string, maskedMember: string) => {
     const query = compilers.createQuery(PostgresQuery, {
-      dimensions: members.map(member => `secrets_view.${member}`),
-      maskedMembers: members.map(member => ({ member: `secrets.${member}` })),
+      dimensions: [dimension],
+      maskedMembers: [{ member: maskedMember }],
       timezone: 'UTC',
       useNativeSqlPlanner,
     });
@@ -71,28 +57,45 @@ views:
     ['legacy planner', false],
     ['native planner', true],
   ])('%s', (_name, useNativeSqlPlanner) => {
-    it('renders NULL for a member with no mask', () => {
-      const sql = buildViewSql(useNativeSqlPlanner, ['code']);
+    it('renders NULL for a view member with no mask', () => {
+      const sql = buildSql(useNativeSqlPlanner, 'secrets_view.code', 'secrets.code');
 
       expect(sql).toMatch(/\(NULL\) "secrets_view__code"/);
       expect(sql).not.toContain('"secrets_view".');
     });
 
-    it('renders a boolean mask', () => {
-      const sql = buildViewSql(useNativeSqlPlanner, ['is_verified']);
+    it('renders the boolean mask of a view member', () => {
+      const sql = buildSql(useNativeSqlPlanner, 'secrets_view.is_verified', 'secrets.is_verified');
 
       expect(sql).toMatch(/\(FALSE\) "secrets_view__is_verified"/);
       expect(sql).not.toContain('"secrets_view".');
     });
 
-    it('renders the boolean default mask from the environment', () => {
-      process.env[maskBooleanEnv] = 'true';
+    it('renders NULL for a cube member that references a masked member', () => {
+      const sql = buildSql(useNativeSqlPlanner, 'secrets.code_ref', 'secrets.code');
 
-      const sql = buildViewSql(useNativeSqlPlanner, ['is_active']);
-
-      // Tesseract ignores the variable until it learns the default masks.
-      expect(sql).toMatch(useNativeSqlPlanner ? /\((TRUE|NULL)\) "secrets_view__is_active"/ : /\(TRUE\) "secrets_view__is_active"/);
-      expect(sql).not.toContain('"secrets_view".');
+      expect(sql).toMatch(/\(NULL\) "secrets__code_ref"/);
+      expect(sql).not.toContain('"secrets".NULL');
     });
+  });
+
+  // Tesseract doesn't read the default mask variables yet.
+  it('renders the boolean default mask of a view member on the legacy planner', () => {
+    const name = 'CUBEJS_ACCESS_POLICY_MASK_BOOLEAN';
+    const saved = process.env[name];
+    process.env[name] = 'true';
+
+    try {
+      const sql = buildSql(false, 'secrets_view.is_active', 'secrets.is_active');
+
+      expect(sql).toMatch(/\(TRUE\) "secrets_view__is_active"/);
+      expect(sql).not.toContain('"secrets_view".');
+    } finally {
+      if (saved === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = saved;
+      }
+    }
   });
 });
