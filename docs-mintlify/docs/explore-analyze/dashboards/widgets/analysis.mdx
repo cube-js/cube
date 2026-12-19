@@ -3,7 +3,7 @@ title: Analysis
 description: Run an AI analysis of the dashboard's data on demand and keep it on the dashboard for every viewer.
 ---
 
-Analysis widgets show an AI analysis of the data on the dashboard. Write a prompt, for example _"Summarize the key trends and call out anything unusual"_, and the configured [AI agent][ref-agents] writes a Markdown analysis of the dashboard as it is: the data behind every chart and the values of any active [controls][ref-controls]. Use it to put an executive summary at the top of a dashboard, call out anomalies and notable changes, explain the numbers to stakeholders who won't dig into the charts, or add a TL;DR to [dashboard deliveries][ref-deliveries], which carry the last published analysis.
+Analysis widgets show an AI analysis of the data on the dashboard. Write a prompt, for example _"Summarize the key trends and call out anything unusual"_, and the configured [AI agent][ref-agents] writes a Markdown analysis of the dashboard as it is: the data behind every chart and the values of any active [controls][ref-controls]. Use an Analysis widget to put an executive summary at the top of a dashboard, call out anomalies and notable changes, or explain the numbers to stakeholders who won't dig into the charts. A [dashboard delivery][ref-deliveries] shows the widget's last published analysis. For a summary of the data each delivery sends, turn on the delivery's [**Include AI summary**][ref-delivery-ai-summary] option.
 
 ## Add an Analysis widget
 
@@ -50,7 +50,7 @@ When someone who can edit the workbook clicks **Run** or **Refresh**, the new an
 
 ### Keep an analysis up to date
 
-An analysis changes only when someone runs it. **Refresh all charts** on the dashboard's [freshness][ref-freshness] leaf refreshes the charts and leaves every Analysis widget as it is.
+To update the analysis every viewer sees, someone who can edit the workbook [refreshes it on the published dashboard](#who-sees-a-new-analysis), or [points the widget at another thread](#show-another-thread). Refreshing the dashboard's charts doesn't re-run an analysis: **Refresh all charts** on the dashboard's [freshness][ref-freshness] leaf leaves every Analysis widget as it is.
 
 [Live refresh][ref-auto-refresh] is the exception. On a published dashboard, each live refresh also re-runs every Analysis widget that has already run, except where [nothing runs the widget](#control-what-viewers-see). The new analysis stays in that browser tab and isn't published.
 
@@ -126,6 +126,7 @@ Cube publishes a new version of the dashboard that changes only this widget, and
 [ref-feature-visibility]: /embedding/iframe/feature-visibility#ai
 [ref-downloads]: /docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf
 [ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
+[ref-delivery-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary
 [ref-cli-ai-thread]: /reference/cli/workspace#workbooks-ai-thread
 [ref-api-ai-thread]: /api-reference/workbooks/update-published-dashboard-ai-widget-thread
 [ref-api-get-workbook]: /api-reference/workbooks/get-workbook
