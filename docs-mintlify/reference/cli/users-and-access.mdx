@@ -11,9 +11,9 @@ that drive row-level security, and issue API keys. For the concepts, see
 [Custom roles](/admin/users-and-permissions/custom-roles) and
 [User attributes](/admin/users-and-permissions/user-attributes).
 
-When you run the `users`, `attributes`, `roles` or `api-keys` commands with an
-API key, use one with **All deployments**: a key limited to specific deployments
-gets `403`. Only `api-keys create` accepts such a key, under the rule in [Limit
+When you run the `users`, `attributes`, `roles`, `api-keys` or `scim` commands
+with an API key, use one with **All deployments**: a key limited to specific
+deployments gets `403`. Only `api-keys create` accepts such a key, under the rule in [Limit
 a key to some deployments](/admin/account-billing/api-keys#deployment-scope).
 
 ## Scoping a role to a deployment
@@ -358,12 +358,11 @@ cube api GET /api/v1/users/USER_ID/roles
 
 [API keys](/admin/account-billing/api-keys) authenticate scripts, CI jobs and
 integrations. Use one with the CLI through `--token` or `CUBE_API_KEY` (see
-[Log in](/reference/cli#log-in)).
+[Log in](/reference/cli#log-in)). Every `api-keys` command is for admins only.
 
 ### `api-keys list`
 
-List the API keys you can see, with their IDs and names. An admin sees every
-key in the account.
+List every API key in the account, with their IDs and names.
 
 ```bash
 cube api-keys list
