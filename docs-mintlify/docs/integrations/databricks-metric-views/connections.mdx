@@ -178,18 +178,30 @@ other data publishes without an error, so compare the target's **Preview** with 
 
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
 
-Publication can't use a connection that
-[`driver_factory`](/reference/configuration/config#driver_factory) in `cube.py` creates: **Preview**,
-**Test access** and runs have no user for the factory to act for. So every publication target of
-such a data source needs a service principal connection of its own, and the card requires its
-fields, without the **Use a separate connection** switch. Your users' queries keep going through
-`driver_factory`.
+To publish a data source that
+[`driver_factory`](/reference/configuration/config#driver_factory) in `cube.py` serves, give each
+of its publication targets a service principal connection of its own. **Preview**, **Test
+access** and runs have no user for the factory to act for, so they can't use the connection it
+creates. The card asks for the connection fields directly, without the **Use a separate
+connection** switch. Your users' queries keep going through `driver_factory`.
+
+You see **Set up Metric View sync for a cube.py data source** on **Settings → Data sources**
+when:
+
+- a cube uses the data source: it names it in `data_source`, or uses `default` by setting none;
+- for that data source, `driver_factory` returns a dict with `'type': 'databricks-jdbc'`;
+- Cube can connect to the SQL warehouse with that dict;
+- you have the **Edit data model** (`SchemaUpdate`) and **Query data sources with SQL**
+  (`SqlRunnerRead`) [permissions](/admin/users-and-permissions/custom-roles) on the deployment.
 
 1. In **Settings → Data sources**, select **Set up Metric View sync for a cube.py data source**.
    Enter the data source name your cubes set in `data_source` (`default` for cubes that set none),
    and select **Continue**.
 
-   {/* TODO: screenshot — Metric View sync for a cube.py data source dialog with the Data source name field and the Continue button. */}
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9f56144f-bc1a-4265-bb9b-e8d251e113b0/-/format/auto/-/quality/smart/factory-source-dialog-light.png" alt="Metric View sync for a cube.py data source dialog with the Data source name field and the Continue button" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/de949416-7fcc-49d0-8fe9-11b99a2b9581/-/format/auto/-/quality/smart/factory-source-dialog-dark.png" alt="Metric View sync for a cube.py data source dialog with the Data source name field and the Continue button" />
+   </Frame>
 2. In **Databricks Metric View sync**, under **Databricks connection**, enter the SQL warehouse's
    **Server hostname** and **HTTP path**, and the service principal's **OAuth client ID** and
    **OAuth client secret**. If a cube's `sql_table` uses a two-part `schema.table` name, also enter
@@ -200,7 +212,7 @@ fields, without the **Use a separate connection** switch. Your users' queries ke
      <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/databricks-connection-dark.png" alt="Databricks connection section of the Databricks Metric View sync card with the Server hostname, HTTP path, OAuth client ID, OAuth client secret and Default catalog fields" />
    </Frame>
 
-3. Save, then set up and run publication as in
+3. Select **Save settings**, then set up and run publication as in
    [Publish a view](/docs/integrations/databricks-metric-views#publish-a-view). **Preview** is
    available once the connection is saved.
 
