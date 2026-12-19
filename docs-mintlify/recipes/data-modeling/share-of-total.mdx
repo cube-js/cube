@@ -17,20 +17,16 @@ given revenue by brand, you want each brand's percentage of all revenue:
 
 You can get this in two places:
 
-- In Explore or a workbook report, add a
-  [calculated field](#using-calculated-fields). The data model doesn't change.
+- In Explore or a workbook report, add a calculated field. The data model
+  doesn't change.
 - In the [data model](#data-modeling), define a share measure. Every query can
   use it: the APIs, Explore, workbooks, dashboards and the agent.
 
-## Using calculated fields
+To add a share of total column with a
+[calculated field][ref-calculated-fields]:
 
-[Calculated fields][ref-calculated-fields] add columns to the results in
-Explore or in a workbook report, without changing the data model. To add a
-share of total column:
-
-1. Query a view by a dimension, with a measure. For example, query the
-   [`orders_transactions` view](#hide-the-total-measures-in-a-view) by
-   **Category**, with **Total Sale Price**.
+1. Query a view by a dimension, with a measure, such as **Category** with
+   **Total Sale Price**.
 2. Open the menu on the measure's column header.
 3. Choose **Calculations → % of total**.
 
@@ -342,10 +338,10 @@ cube(`order_items`, {
 
 </CodeGroup>
 
-With `exclude` on both total measures, a query by `category` and `brand`
-filtered to Patagonia returns 30% for `revenue_share`, Patagonia's share of all
-revenue, and `revenue_share_of_category` returns Patagonia's share of its
-category's revenue.
+With `exclude` on both total measures, a query by `brand` filtered to Patagonia
+returns 30% for `revenue_share`, Patagonia's share of all revenue. A query by
+`category` and `brand` with the same filter returns, for each category,
+Patagonia's share of that category's revenue in `revenue_share_of_category`.
 
 ### Hide the total measures in a view
 
@@ -403,12 +399,13 @@ ORDER BY 2 DESC
 
 ## Result
 
-Each category gets its revenue and its share of all revenue. The view lists the
-share measures but not the total measures:
+Each category gets its revenue and its share of all revenue. The view lists
+both share measures, **Revenue Share** and **Revenue Share of Category**, and
+not the total measures:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/recipes/data-modeling/share-of-total/result-light.png" alt="Explore with a semantic SQL query on the orders_transactions view: the members panel lists Total Sale Price and Revenue Share, and the results show the revenue share of each category" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/recipes/data-modeling/share-of-total/result-dark.png" alt="Explore with a semantic SQL query on the orders_transactions view: the members panel lists Total Sale Price and Revenue Share, and the results show the revenue share of each category" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7cc61640-dfb0-476c-915a-0665931595ea/-/format/auto/-/quality/smart/share-of-total-result-light.png" alt="Explore with a semantic SQL query on the orders_transactions view: the members panel lists ID, Brand, Category, Total Sale Price, Revenue Share and Revenue Share of Category, and the results show the revenue share of each category" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3282abba-670b-4cea-bf70-80380fbb88f8/-/format/auto/-/quality/smart/share-of-total-result-dark.png" alt="Explore with a semantic SQL query on the orders_transactions view: the members panel lists ID, Brand, Category, Total Sale Price, Revenue Share and Revenue Share of Category, and the results show the revenue share of each category" />
 </Frame>
 
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
