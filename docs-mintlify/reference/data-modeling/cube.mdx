@@ -403,8 +403,10 @@ Whether the cube is listed in [`/v1/meta`][ref-meta], so that tools show it.
 Defaults to `true`. In [development mode][ref-dev-mode] and in Playground,
 `/v1/meta` lists the cube either way, so you can test it. Set it
 to `false` for a cube that only feeds [views][ref-views]: views can still include
-its members. The REST (JSON) API still runs queries to a hidden cube's members:
-to deny access, use [`access_policy`](#access_policy). To
+its members. Outside development mode and Playground, a REST (JSON) API query
+that selects a hidden cube's measures or dimensions fails with `You requested
+hidden member`. A query that only filters by them still runs, so to deny
+access, use [`access_policy`](#access_policy). To
 list it only for some people, compute `public` from the security context, as
 shown for views in [Control who sees a view][ref-views-visibility].
 
