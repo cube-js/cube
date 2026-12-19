@@ -150,14 +150,14 @@ The menu lists, from top to bottom:
 - A title that names the clicked value: each dimension's title and value, then the measure's title and formatted value.
 - **Open in** and the target dashboard's title, on a published dashboard, on a chart with a [drill-through](/docs/explore-analyze/dashboards/drill-through) whose target [can take it](/docs/explore-analyze/dashboards/drill-through#when-the-target-cant-take-the-drill-through).
 - **Drill down**, when the measure has [`drill_members`](/reference/data-modeling/measures#drill_members) defined, and **Copy value**, which copies the raw (unformatted) value.
-- The [cross-filter](/docs/explore-analyze/dashboards/cross-filtering) items: **Filter dashboard by this point**, **Narrow filter to this point** and **Reset this filter**. On a chart in a tab, the first reads [**Filter tab by this point**](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs).
+- The [cross-filter](/docs/explore-analyze/dashboards/cross-filtering) items, on a published dashboard with cross-filtering on: **Filter dashboard by this point**, **Narrow filter to this point** and **Reset this filter**. On a chart in a tab, the first reads [**Filter tab by this point**](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs).
 - **Comment on this point** and **Comment on whole chart**, on a published dashboard with [comments](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point) on.
 
 Each item appears only where it applies. Some values get a shorter menu:
 
 - The **Other** slice of a pie chart, and a Sankey ribbon that touches a grouped **Other** node, offer only **Copy value**. They cover several members, so they have no title and no **Drill down**.
 - A KPI total with no dimension has no title.
-- A region of a region map offers the drill-through, comment and cross-filter items only, with no title and no **Copy value**, so it opens no menu where none of them applies.
+- A region of a region map offers only the drill-through, comment and cross-filter items, with no title and no **Copy value**. Where none of them applies, such as in a workbook or in Analytics Chat, a click on a region opens no menu.
 - A KPI value opens no menu while you edit a dashboard.
 
 Dragging across the plot of a chart whose horizontal axis is a date or a number [selects a range](/docs/explore-analyze/dashboards/cross-filtering#selecting-a-range), and the menu then has one item, **Filter dashboard by these points** (**Filter tab by these points** on a chart in a tab). Once a chart's cross-filter holds values rather than a dragged range, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click [adds a value](/docs/explore-analyze/dashboards/cross-filtering#adding-and-removing-values) to it without opening the menu.
