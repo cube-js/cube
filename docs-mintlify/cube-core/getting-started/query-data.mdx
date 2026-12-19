@@ -1,11 +1,12 @@
 ---
 title: Query data
-description: Run a query against the generated data model in Playground, then run the same query through the SQL API with psql and through the REST (JSON) API with curl.
+description: Run a query against the generated data model in Playground, run the same query through the SQL API with psql and through the REST (JSON) API with curl, then find the URLs and code to connect an app.
 ---
 
 In this step, you query the `orders` cube that you generated in the previous step.
 You build the query in Playground, then run it through the SQL API, which BI tools
-use, and through the REST (JSON) API, which apps use.
+use, and through the REST (JSON) API, which apps use. Last, you find the URLs and
+code to connect an app to Cube Core.
 
 ## Run a query in Playground
 
@@ -89,11 +90,11 @@ field of the response (other fields omitted):
 ## Connect an app
 
 To configure an app, copy the URLs of the REST (JSON) API, the GraphQL API and
-the WebSocket transport from the **Frontend Integrations** tab. The tab also
-shows code that connects to Cube Core with these URLs and a token that
-Playground issues, which expires a day after Cube Core starts. Outside
-development mode, every request needs a [token][ref-rest-auth] that your app
-generates.
+the WebSocket transport from the **Frontend Integrations** tab. When you
+configure the JavaScript SDK, drop the trailing `/load` from the REST (JSON) API
+URL: the SDK adds it to each request. The tab also shows code that connects to
+Cube Core with these URLs and a token that Playground issues. Outside development
+mode, every request needs a [token][ref-rest-auth] that your app generates.
 
 - The `curl` commands on the **Terminal** tab query a measure of your data
   model, `orders.count` in this tutorial. You can run them as they are, and then
