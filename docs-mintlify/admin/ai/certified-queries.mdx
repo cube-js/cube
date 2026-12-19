@@ -161,8 +161,8 @@ entry in the agent configuration, such as the space of an agent set up before
 the configuration existed, and not linked since. A linked space reads its
 certified queries from the data model alone, so queries added to it in the UI,
 such as before it was linked, are **Not used**. To see whether a space is
-linked, open it in **Admin → Spaces**: for a linked space, **Space config**
-names its entry. See [Reconciliation](/admin/ai/multi-agent#reconciliation) for how spaces are
+linked, open it in **Admin → Agent spaces**: for a linked space,
+**Agent space config** names its entry. See [Reconciliation](/admin/ai/multi-agent#reconciliation) for how spaces are
 linked.
 
 In a linked space, **Certified queries** opens the
@@ -170,7 +170,7 @@ In a linked space, **Certified queries** opens the
 to the space instead. From there, you can
 [move its UI queries into the data model](#moving-a-ui-query-into-the-data-model).
 
-{/* TODO: screenshot — a space's page in Admin → Spaces, with Space config naming its config entry and the Certified queries button */}
+{/* TODO: screenshot — a space's page in Admin → Agent spaces, with Agent space config naming its config entry and the Certified queries button */}
 
 In a space that isn't linked, click **Certified queries**. Click a query to
 edit it, or delete it from its row. To add one, click **Create certified
@@ -232,9 +232,9 @@ the question and description, the space and the status. For a query in its
 own file, it also shows who certified it and when: the author and the date of
 the commit that added the file. For a query added in the UI, it shows only the
 date, and for one in `agents/config.yml`, neither. Search by question,
-description, space or SQL, or narrow the list with the **Space** and **Status** filters.
+description, space or SQL, or narrow the list with the **Agent space** and **Status** filters.
 
-{/* TODO: screenshot — Certified content page, Queries tab, with the deployment picker, the Space and Status filters, and a Broken row */}
+{/* TODO: screenshot — Certified content page, Queries tab, with the deployment picker, the Agent space and Status filters, and a Broken row */}
 
 Cube checks the queries when you open the page, against the data model on the
 production branch. It reuses a **Valid** or **Broken** result for up to a day,
@@ -264,7 +264,7 @@ show their names when you hover them:
 - **Open in the data model**, next to the source of a query in the data model:
   open its file in the Semantic Model IDE. Fix the SQL, or delete the query,
   and merge the change.
-- **Edit in space**, next to the source of a query added in the UI to a space
+- **Edit in agent space**, next to the source of a query added in the UI to a space
   that isn't linked: open the space's **Certified queries** page to edit or
   delete it.
 

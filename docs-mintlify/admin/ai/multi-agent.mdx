@@ -10,7 +10,7 @@ with the rules, certified queries and memories of its space.
 
 Spaces and agents are declared in `agents/config.yml`, or in any other YAML file
 under `agents/`. Cube creates a record for each when you
-[reconcile](#reconciliation), and the **Agents** and **Spaces**
+[reconcile](#reconciliation), and the **Agents** and **Agent spaces**
 pages in Admin show them. Their properties there are read-only: you change them
 in the configuration. Admin sets only what the configuration doesn't hold, such
 as a space's [scope](#space-scope).
@@ -225,7 +225,7 @@ spaces:
 | Property | Type | Required | Description |
 | --- | --- | :---: | --- |
 | `name` | string | Yes | Unique identifier of the space. Agents and rule files refer to it by this name. |
-| `title` | string | No | The space's **Name** on its page in Admin. Defaults to `name`. The **Spaces** list can show another name: see [Space scope](#space-scope) and [Create a space](#create-a-space). |
+| `title` | string | No | The space's **Name** on its page in Admin. Defaults to `name`. The **Agent spaces** list can show another name: see [Space scope](#space-scope) and [Create a space](#create-a-space). |
 | `description` | string | No | What the space is for. |
 | `rules` | array | No | [Rules](/admin/ai/rules) of the space, listed inline. |
 | `certified_queries` | array | No | [Certified queries](/admin/ai/certified-queries) of the space, listed inline. |
@@ -243,10 +243,11 @@ records from your configuration is **reconciliation**:
     mode, Cube reads your branch, so you can reconcile before you merge.
   </Step>
   <Step title="Open Import from YAML">
-    On the **Agents** or **Spaces** page in Admin, pick the deployment. If any
+    On the **Agents** or **Agent spaces** page in Admin, pick the deployment. If any
     entry has no record available to the deployment, a status line next to the
     deployment picker counts the pending spaces and agents, and **Import from
-    YAML** opens a dialog that lists them. When nothing is pending, neither shows. The Semantic Model IDE
+    YAML** opens the **Import agent spaces and agents from YAML** dialog,
+    which lists them. When nothing is pending, neither shows. The Semantic Model IDE
     also shows **Reconcile agent configs** with the pending count, which opens
     the **Agents** page for that deployment.
 
@@ -254,7 +255,7 @@ records from your configuration is **reconciliation**:
   </Step>
   <Step title="Import them">
     In the dialog, choose the [space scope](#space-scope) under **Create
-    spaces** and press **Import all**. Cube creates the spaces first, then each
+    agent spaces** and press **Import all**. Cube creates the spaces first, then each
     agent in the space its `space` property names. The agents then show in the
     agent picker.
   </Step>
@@ -263,13 +264,13 @@ records from your configuration is **reconciliation**:
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/ai/multi-agent/import-from-yaml-light.png"
-    alt="Import spaces and agents from YAML dialog listing the store-managers and analytics-team spaces and the store-assistant and data-analyst agents, with Create spaces set to Per deployment and the Import all (4) button"
+    src="https://lgo0ecceic.ucarecd.net/8983cda1-8742-4651-8f7e-33c53e902252/-/format/auto/-/quality/smart/import-from-yaml-v2-light.png"
+    alt="Import agent spaces and agents from YAML dialog listing the store-managers and analytics-team spaces and the store-assistant and data-analyst agents, with Create agent spaces set to Per deployment and the Import all (4) button"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/ai/multi-agent/import-from-yaml-dark.png"
-    alt="Import spaces and agents from YAML dialog listing the store-managers and analytics-team spaces and the store-assistant and data-analyst agents, with Create spaces set to Per deployment and the Import all (4) button"
+    src="https://lgo0ecceic.ucarecd.net/446719bd-5127-4fc5-814f-a19d9790a220/-/format/auto/-/quality/smart/import-from-yaml-v2-dark.png"
+    alt="Import agent spaces and agents from YAML dialog listing the store-managers and analytics-team spaces and the store-assistant and data-analyst agents, with Create agent spaces set to Per deployment and the Import all (4) button"
   />
 </Frame>
 
@@ -307,7 +308,7 @@ deployment. A space's scope decides which deployments can use it:
 - **Per deployment:** the space is available to one deployment only.
 
 You choose the scope when you [reconcile](#reconciliation), under **Create
-spaces** in the **Import from YAML** dialog. To change it later, use the
+agent spaces** in the **Import agent spaces and agents from YAML** dialog. To change it later, use the
 **Scope** picker on the [space's page](#check-a-spaces-settings).
 
 <Frame>
@@ -328,7 +329,7 @@ deployments, typically development, staging and production fed from branches
 of one data model, and you don't want them to share what the space stores.
 A space created for one deployment is named after its entry's `title`, with
 the deployment's name in brackets, such as `Product (production)` and
-`Product (staging)`. The **Spaces** list shows that name. A global space gets
+`Product (staging)`. The **Agent spaces** list shows that name. A global space gets
 the bare `title`. On a space's page, **Name** shows the entry's `title`. Each
 space still matches the entry it was created from.
 
@@ -336,7 +337,7 @@ Reconciling again doesn't split a global space: it's already available to every
 deployment, so **Import all** creates nothing. To split one, re-scope it to a
 deployment on its page, then press **Import all** for the other deployments.
 
-A space with no scope stored shows as **Not scoped** in the Spaces list. Cube
+A space with no scope stored shows as **Not scoped** in the **Agent spaces** list. Cube
 infers its deployment from the agents in it. Set its scope on its page to make
 it definite.
 
@@ -454,20 +455,20 @@ Auto on, clear it.
 
 ## Managing spaces in Admin
 
-The **Spaces** page in Admin lists your spaces with their scope under
+The **Agent spaces** page in Admin lists your spaces with their scope under
 **Deployment**: **Global**, a deployment's name, or **Not scoped**. Pick a
 deployment to list only the spaces it can use.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/ai/multi-agent/spaces-v2-light.png"
-    alt="Spaces page in Admin filtered to one deployment, listing the store-managers (Multiple agents demo) and analytics-team (Multiple agents demo) spaces created for it"
+    src="https://lgo0ecceic.ucarecd.net/c43e81d6-b03a-427b-8f9e-747a53c221b7/-/format/auto/-/quality/smart/spaces-v3-light.png"
+    alt="Agent spaces page in Admin filtered to one deployment, listing the store-managers (Multiple agents demo) and analytics-team (Multiple agents demo) spaces created for it, with the Create agent space button"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/ai/multi-agent/spaces-v2-dark.png"
-    alt="Spaces page in Admin filtered to one deployment, listing the store-managers (Multiple agents demo) and analytics-team (Multiple agents demo) spaces created for it"
+    src="https://lgo0ecceic.ucarecd.net/e4c363ba-d584-4005-83a3-9a9b49b09579/-/format/auto/-/quality/smart/spaces-v3-dark.png"
+    alt="Agent spaces page in Admin filtered to one deployment, listing the store-managers (Multiple agents demo) and analytics-team (Multiple agents demo) spaces created for it, with the Create agent space button"
   />
 </Frame>
 
@@ -475,19 +476,19 @@ deployment to list only the spaces it can use.
 
 Spaces declared under `agents/` are created when you
 [reconcile](#reconciliation). You can also create a space by hand, with
-**Create space** on the Spaces page. Give it a **Name** that no other space has,
+**Create agent space** on the **Agent spaces** page. Give it a **Name** that no other space has,
 and pick its **Scope**: **Global (all deployments)**, the default, or one
 deployment.
 
 A space created this way has no entry in the configuration and no agents.
-The **Import from YAML** dialog gives every space it creates the same scope,
+The **Import agent spaces and agents from YAML** dialog gives every space it creates the same scope,
 so create a space by hand when one space needs a different scope from the rest.
 Then [link it](#link-an-existing-space-to-the-configuration) to a `spaces`
 entry, so reconciliation uses it instead of creating a space. Once linked, the
-**Spaces** list keeps the name you typed, and the **Name** field on the space's
+**Agent spaces** list keeps the name you typed, and the **Name** field on the space's
 page shows the entry's `title`.
 
-{/* TODO: screenshot — Create space dialog with the Name field and the Scope picker set to Global (all deployments) */}
+{/* TODO: screenshot — Create agent space dialog with the Name field and the Scope picker set to Global (all deployments) */}
 
 ### Check a space's settings {#check-a-spaces-settings}
 
@@ -500,12 +501,12 @@ space's certified queries; see [Certified queries](/admin/ai/certified-queries).
 
 A space that isn't linked to a `spaces` entry, such as one created by hand or
 before the configuration existed, can adopt an entry and keep its memories.
-Pick the entry under **Space config** on the space's page. When several
+Pick the entry under **Agent space config** on the space's page. When several
 deployments use the space, pick the deployment whose configuration to list
 under **Config deployment** first. You can link a space once: after that, the
 picker is locked.
 
-{/* TODO: screenshot — A space's page in Admin with the Scope picker, the YAML configuration section with Space config, the Context section, and the Danger zone with Delete memories and Delete space */}
+{/* TODO: screenshot — A space's page in Admin with the Scope picker, the YAML configuration section with Agent space config, the Context section, and the Danger zone with Delete memories and Delete agent space */}
 
 ### Delete memories {#delete-memories}
 
@@ -521,7 +522,7 @@ Auto's memories: see [Memories](/admin/ai/memory-isolation#limitations).
 
 ### Delete a space
 
-Delete a space with **Delete space** on its page. You can delete a space only
+Delete a space with **Delete agent space** on its page. You can delete a space only
 when no agents are in it: [delete its agents](#delete-an-agent) first. A space still declared under
 `agents/` reads as pending again, so **Import all** recreates it
 empty.

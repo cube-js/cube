@@ -49,7 +49,7 @@ The agent reads this configuration from the data model of its deployment. In
 development branch, so you can try a change before you merge it.
 
 In a [multi-agent setup](/admin/ai/multi-agent), **Admin → Agents** and
-**Admin → Spaces** show the properties each agent and space has in the
+**Admin → Agent spaces** show the properties each agent and space has in the
 configuration, read-only. To change one, edit the configuration. Admin sets
 only what the configuration doesn't hold, such as a space's
 [scope](/admin/ai/multi-agent#space-scope).
@@ -250,7 +250,7 @@ suggestions:
 
 ## Limitations
 
-- Auto's `auto` space has no space page in **Admin → Spaces**, so you can't
+- Auto's `auto` space has no space page in **Admin → Agent spaces**, so you can't
   delete Auto's memories in Cube. Every deployment of your account shares that
   space. To keep Auto in a deployment from using them, set
   `memory_mode: disabled` at the root of `agents/config.yml` in that
