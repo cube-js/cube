@@ -166,6 +166,17 @@ cubes:
           - interval: 1 week
             type: next
             timeDimension: base.other_time
+      - name: shift_per_dimension_reversed
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - interval: 1 week
+            type: next
+            timeDimension: base.other_time
+          - interval: 1 month
+            type: prior
+            timeDimension: base.col_time
       - name: shift_named_per_dimension
         type: number
         multi_stage: true

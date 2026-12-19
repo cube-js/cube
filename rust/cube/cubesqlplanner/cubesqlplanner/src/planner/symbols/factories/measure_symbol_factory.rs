@@ -8,10 +8,9 @@ use crate::planner::naming;
 use crate::planner::symbols::measure_kinds::MeasureKind;
 use crate::planner::symbols::measure_symbol::MeasureOrderBy;
 use crate::planner::symbols::{
-    CompiledMemberPath, DimensionRemapping, DimensionTimeShift, MeasureSymbol, MeasureTimeShifts,
-    MemberSymbol, RefSymbol, RollingWindow, SymbolPath,
+    parse_time_shift_interval, CompiledMemberPath, DimensionRemapping, DimensionTimeShift,
+    MeasureSymbol, MeasureTimeShifts, MemberSymbol, RefSymbol, RollingWindow, SymbolPath,
 };
-use crate::planner::SqlInterval;
 use crate::planner::{Compiler, CubeId, MemberId};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
@@ -169,27 +168,23 @@ impl SymbolFactory for MeasureSymbolFactory {
         let time_shifts = if let Some(time_shift_references) =
             &definition.static_data().time_shift_references
         {
-            let mut shifts: HashMap<MemberId, DimensionTimeShift> = HashMap::new();
+            // Kept in declaration order, so planning doesn't depend on map order.
+            let mut shifts: Vec<DimensionTimeShift> = vec![];
             let mut common_shift = None;
             let mut named_shift = None;
             for shift_ref in time_shift_references.iter() {
-                let interval = match &shift_ref.interval {
-                    Some(raw) => {
-                        let mut iv = raw.parse::<SqlInterval>()?;
-                        if shift_ref.shift_type.as_deref().unwrap_or("prior") == "next" {
-                            iv = -iv;
-                        }
-
-                        Some(iv)
-                    }
-                    None => None,
-                };
+                let interval = shift_ref
+                    .interval
+                    .as_deref()
+                    .map(|raw| parse_time_shift_interval(raw, shift_ref.shift_type.as_deref()))
+                    .transpose()?;
                 let name = shift_ref.name.clone();
                 if let Some(time_dimension) = &shift_ref.time_dimension {
                     let dimension = compiler
                         .add_dimension_evaluator_for(path.cube_id(), time_dimension.clone())?;
                     let dimension = dimension.owned_by_cube_child()?;
-                    if let Some(exists) = shifts.get(dimension.id()) {
+                    if let Some(exists) = shifts.iter().find(|s| s.dimension.id() == dimension.id())
+                    {
                         if exists.interval != interval || exists.name != name {
                             return Err(CubeError::user(format!(
                                 "Different time shifts for one dimension {} not allowed",
@@ -197,14 +192,11 @@ impl SymbolFactory for MeasureSymbolFactory {
                             )));
                         }
                     } else {
-                        shifts.insert(
-                            dimension.id().clone(),
-                            DimensionTimeShift {
-                                interval: interval.clone(),
-                                name: name.clone(),
-                                dimension: dimension.clone(),
-                            },
-                        );
+                        shifts.push(DimensionTimeShift {
+                            interval: interval.clone(),
+                            name: name.clone(),
+                            dimension: dimension.clone(),
+                        });
                     };
                 } else if let Some(name) = &shift_ref.name {
                     if named_shift.is_none() {
@@ -242,9 +234,7 @@ impl SymbolFactory for MeasureSymbolFactory {
             } else if let Some(ns) = named_shift {
                 Some(MeasureTimeShifts::Named(ns))
             } else {
-                Some(MeasureTimeShifts::Dimensions(
-                    shifts.into_values().collect_vec(),
-                ))
+                Some(MeasureTimeShifts::Dimensions(shifts))
             }
         } else {
             None
@@ -276,22 +266,13 @@ impl SymbolFactory for MeasureSymbolFactory {
         let kind = MeasureKind::from_type_str(measure_type_str, sql, pk_sqls)?;
         let is_calculated = kind.is_calculated() && !is_multi_stage;
 
-        let owned_by_cube = if is_multi_stage {
-            false
-        } else {
-            let mut owned = kind.is_owned_by_cube();
-            for sql in &measure_filters {
-                owned |= sql.is_owned_by_cube();
-            }
-            for sql in &measure_drill_filters {
-                owned |= sql.is_owned_by_cube();
-            }
-            if let Some(case) = &case {
-                owned |= case.is_owned_by_cube();
-            }
-            owned
-        };
-
+        let owned_by_cube = MeasureSymbol::is_owned_by_cube(
+            &kind,
+            case.as_ref(),
+            &measure_filters,
+            &measure_drill_filters,
+            is_multi_stage,
+        );
         let is_reference = !owned_by_cube
             && is_sql_is_direct_ref
             && is_calculated

@@ -333,20 +333,29 @@ impl MeasureSymbol {
     /// measures are never owned by a cube; otherwise ownership is the
     /// union of the kind, the measure filters and the `case` body.
     pub fn owned_by_cube(&self) -> bool {
-        if self.is_multi_stage() {
-            return false;
-        }
-        let mut owned = self.kind.is_owned_by_cube();
-        for sql in &self.measure_filters {
-            owned |= sql.is_owned_by_cube();
-        }
-        for sql in &self.measure_drill_filters {
-            owned |= sql.is_owned_by_cube();
-        }
-        if let Some(case) = &self.case {
-            owned |= case.is_owned_by_cube();
-        }
-        owned
+        Self::is_owned_by_cube(
+            &self.kind,
+            self.case.as_ref(),
+            &self.measure_filters,
+            &self.measure_drill_filters,
+            self.is_multi_stage(),
+        )
+    }
+
+    pub(super) fn is_owned_by_cube(
+        kind: &MeasureKind,
+        case: Option<&Case>,
+        measure_filters: &[Rc<SqlCall>],
+        measure_drill_filters: &[Rc<SqlCall>],
+        is_multi_stage: bool,
+    ) -> bool {
+        !is_multi_stage
+            && (kind.is_owned_by_cube()
+                || measure_filters.iter().any(|sql| sql.is_owned_by_cube())
+                || measure_drill_filters
+                    .iter()
+                    .any(|sql| sql.is_owned_by_cube())
+                || case.is_some_and(|case| case.is_owned_by_cube()))
     }
 
     pub fn is_reference(&self) -> bool {

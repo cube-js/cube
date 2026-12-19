@@ -1,7 +1,10 @@
 //! How a member is bound to a cube: the cube instance and join path, the names
 //! it is selected under, and whether reading it needs its cube in the join.
 
-use super::{strings, Model};
+use super::{strings, Model, QueryModel};
+use crate::cube_bridge::join_hints::JoinHintItem;
+use crate::planner::collectors::collect_join_hints;
+use crate::planner::planners::JoinTreeBuilder;
 use crate::planner::CubeRef;
 use crate::tests::contract::table::check_table;
 
@@ -476,6 +479,101 @@ fn test_ownership() {
                 .map(cube_ref)
                 .collect::<Vec<_>>(),
             strings(expected.cube_refs),
+        );
+    });
+}
+
+/// The join a member needs: the hints the join graph resolves, the joined
+/// instances the planner attaches on top of it, and the resulting join tree.
+struct Join {
+    graph_hints: &'static [&'static str],
+    joined: &'static [&'static str],
+    /// The root cube, then each joined cube in join order.
+    tree: &'static [&'static str],
+}
+
+const VIA_ALIAS_JOIN: Join = Join {
+    graph_hints: &["base"],
+    joined: &["base.via_alias"],
+    tree: &["base", "base.via_alias"],
+};
+
+const TOP_VIA_ALIAS_JOIN: Join = Join {
+    graph_hints: &["top -> base"],
+    joined: &["base.via_alias"],
+    tree: &["top", "base", "base.via_alias"],
+};
+
+// `{CUBE}` inside an instance is a cube ref whose path is the instance alone,
+// while the member's own hint carries the full path. Both must give the same join.
+const JOINS: &[(&str, Join)] = &[
+    ("base.via_alias.col", VIA_ALIAS_JOIN),
+    // The cube ref adds a second `base` hint: the same tree, but a different
+    // join-tree cache key than `base.via_alias.col`.
+    (
+        "base.via_alias.cube_ref",
+        Join {
+            graph_hints: &["base", "base"],
+            ..VIA_ALIAS_JOIN
+        },
+    ),
+    ("base.via_alias.segment_cube_ref", VIA_ALIAS_JOIN),
+    (
+        "base.via_alias.via_alias_2.col",
+        Join {
+            joined: &["base.via_alias", "base.via_alias.via_alias_2"],
+            tree: &["base", "base.via_alias", "base.via_alias.via_alias_2"],
+            ..VIA_ALIAS_JOIN
+        },
+    ),
+    ("top.base.via_alias.col", TOP_VIA_ALIAS_JOIN),
+    // Here the extra `base` hint sits next to the member's path; the tree stays
+    // the one the path gives.
+    (
+        "top.base.via_alias.cube_ref",
+        Join {
+            graph_hints: &["top -> base", "base"],
+            ..TOP_VIA_ALIAS_JOIN
+        },
+    ),
+    // A segment hints only its cube refs, so the plain-join prefix is lost, as
+    // it is for a segment of a plain cube; another member has to bring `top`.
+    ("top.base.via_alias.segment_cube_ref", VIA_ALIAS_JOIN),
+    (
+        "top.base.segment_cube_ref",
+        Join {
+            graph_hints: &["base"],
+            joined: &[],
+            tree: &["base"],
+        },
+    ),
+];
+
+fn graph_hint(hint: &JoinHintItem) -> String {
+    match hint {
+        JoinHintItem::Single(cube) => cube.clone(),
+        JoinHintItem::Vector(path) => path.join(" -> "),
+    }
+}
+
+#[test]
+fn test_join() {
+    let model = QueryModel::new("cube_binding");
+    check_table("join", JOINS, |member, expected, cells| {
+        let hints = collect_join_hints(&model.member(member)).unwrap();
+        let (graph_hints, joined) = hints.split_joined();
+        cells.eq(
+            "graph_hints",
+            graph_hints.iter().map(graph_hint).collect::<Vec<_>>(),
+            strings(expected.graph_hints),
+        );
+        cells.eq(
+            "joined",
+            joined
+                .iter()
+                .map(|cube| cube.to_string())
+                .collect::<Vec<_>>(),
+            strings(expected.joined),
         );
     });
 }
