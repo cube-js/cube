@@ -118,8 +118,8 @@ inside it out of these places too.
 These deletes skip the Trash and are permanent:
 
 - Deleting in a [Creator Mode][ref-creator-mode] embed, which has no Trash.
-  Deleting a workbook or unpublishing a dashboard there asks for a
-  confirmation. Deleting a folder there deletes only the folder, and its
+  Deleting a workbook or a folder, or unpublishing a dashboard, there asks for
+  a confirmation. Deleting a folder there deletes only the folder, and its
   contents move to the workspace root.
 - Deleting a tab in a workbook, which you can [undo in the
   workbook][ref-workbook-undo] instead. **Delete report** in the [Content
@@ -160,9 +160,9 @@ item.
 
 ## Restoring items
 
-Cube puts a restored item back in its folder and opens that folder. If the
-folder is gone, or the item had none, the item goes to the workspace root, and
-Cube opens the **Workspace** page. A team space goes back only into the
+Cube puts a restored item back in its folder and opens that folder. If that
+folder was deleted permanently, or the item had none, the item goes to the
+workspace root, and Cube opens the **Workspace** page. A team space goes back only into the
 workspace root or another team space.
 
 To restore an item, click **Restore** on its row on the [Trash
@@ -182,9 +182,9 @@ disabled while its folder is in the Trash: restore the folder, then the item.
 The same goes for a folder whose parent folder is in the Trash.
 
 To restore several items at once, select their rows and click **Restore** in
-the bar at the bottom. You stay on the Trash page. If the selection holds an
-item whose folder is in the Trash, select that folder too, and Cube restores
-the folder first.
+the bar at the bottom. You stay on the Trash page. **Restore** in the bar is
+disabled while the selection holds an item whose folder is in the Trash: select
+that folder too, and Cube restores the folder first.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/34e2643d-4578-4b5a-8aa6-ae1da6bf2f04/-/format/auto/-/quality/smart/trash-selected-light.png" alt="Trash page with two rows selected and the bar at the bottom showing 2 selected, Restore and Delete permanently" />
@@ -206,8 +206,8 @@ and the workbook's draft becomes its new version.
 
 ## Deleting permanently
 
-Anyone with **Full access** to an item can delete it permanently, whoever
-created it or moved it to the Trash: see [Prerequisites](#prerequisites).
+Who created an item or moved it to the Trash doesn't matter: to delete it
+permanently, you need what [Prerequisites](#prerequisites) lists.
 
 To delete an item for good, select **Delete permanently…** in its action menu
 (**⋮**), then confirm. To delete several items at once, select their rows and
