@@ -225,7 +225,7 @@ describe('HttpTransport', () => {
       await promise;
     });
 
-    test('should prioritize request signal over constructor signal', async () => {
+    test('should abort the request when either the request or the constructor signal aborts', async () => {
       const controller1 = new AbortController();
       const controller2 = new AbortController();
 
@@ -246,10 +246,12 @@ describe('HttpTransport', () => {
       // Wait for fetch to be called
       await Promise.resolve();
 
-      // Ensure fetch was called with the request signal, not the constructor signal
+      // Ensure fetch was called with a signal that follows both
       expect(mockedFetch).toHaveBeenCalledTimes(1);
-      expect(mockedFetch.mock.calls[0]?.[1]?.signal).toBe(controller2.signal);
-      expect(mockedFetch.mock.calls[0]?.[1]?.signal).not.toBe(controller1.signal);
+      const fetchSignal = mockedFetch.mock.calls[0]?.[1]?.signal as AbortSignal;
+      expect(fetchSignal.aborted).toBe(false);
+      controller1.abort();
+      expect(fetchSignal.aborted).toBe(true);
 
       await promise;
     });
