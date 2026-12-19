@@ -131,13 +131,16 @@ workbook ID.
 </Tab>
 <Tab title="API">
 
-Call [Publish a dashboard][ref-publish-api] with an [API key][ref-api-keys] and
-no body:
+Call [Publish a dashboard][ref-publish-api] with an [API key][ref-api-keys].
+The body repeats the workbook ID from the path and leaves out `config`, so the
+saved draft is published:
 
 ```bash
 curl --request POST \
   --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID/publish' \
-  --header 'Authorization: Bearer sk-YOUR_API_KEY'
+  --header 'Authorization: Bearer sk-YOUR_API_KEY' \
+  --header 'Content-Type: application/json' \
+  --data '{"workbookId": WORKBOOK_ID}'
 ```
 
 [Get deployments][ref-get-deployments] returns the deployment ID, and [List
@@ -160,7 +163,7 @@ at the same access level:
 - **Can view** lets them open the published dashboard.
 - **Can edit** also lets them edit the draft in the dashboard builder and
   publish it.
-- **Full access** also lets them share, [deprecate][ref-deprecation], move,
+- **Full access** also lets them share, [deprecate](#workbook-menu), move,
   delete and transfer the workbook, and unpublish the dashboard.
 
 An access level never grants more than the user's [role][ref-roles] allows. See
@@ -239,12 +242,12 @@ after the title. Users with the Viewer [role][ref-roles] don't have it. In the
 list below, parentheses give the access level on the workbook, or the role,
 that each action needs (see [Sharing][ref-sharing-workbooks]):
 
-- **View all** (Can view) opens the **Workspace** page.
-- **Create workbook** (Can view) creates a new workbook and opens it.
-- **Rename** (Can edit) edits the title, as double-clicking it does.
-- **Duplicate** (Can view) copies the workbook and opens the copy's published
+- **View all** (**Can view**) opens the **Workspace** page.
+- **Create workbook** (**Can view**) creates a new workbook and opens it.
+- **Rename** (**Can edit**) edits the title, as double-clicking it does.
+- **Duplicate** (**Can view**) copies the workbook and opens the copy's published
   dashboard (see [Duplicating workbooks][ref-duplicating-workbooks]).
-- **Transfer ownership** (Full access, or an admin) hands the workbook, its
+- **Transfer ownership** (**Full access**, or an admin) hands the workbook, its
   dashboard and the owner's schedules on it to another user (see
   [Transferring ownership][ref-transfer-ownership]). Automations that use the
   dashboard stay with their owners. On a workbook that has no owner, select
@@ -252,13 +255,13 @@ that each action needs (see [Sharing][ref-sharing-workbooks]):
 - **Certify** (admins) marks the workbook and its dashboard as trusted content,
   and **Remove certification** takes that back (see
   [Certifying workbooks and dashboards][ref-certification]).
-- **Deprecate…** (Full access) marks a stale workbook and its dashboard as
+- **Deprecate…** (**Full access**) marks a stale workbook and its dashboard as
   deprecated, with a note and a link to the replacement. Only an admin can
   deprecate a certified workbook (see
   [Certification and deprecation][ref-deprecation]).
-- **Unpublish dashboard** (Full access) moves the dashboard to the
+- **Unpublish dashboard** (**Full access**) moves the dashboard to the
   [Trash][ref-trash] and opens its workbook.
-- **Move workbook to Trash** (Full access) moves the workbook and its dashboard
+- **Move workbook to Trash** (**Full access**) moves the workbook and its dashboard
   to the [Trash][ref-trash] and opens the **Workspace** page.
 
 {/* TODO: screenshot — Workbook actions menu in its current order and sections, with Transfer ownership; replaces the image below on this page and on the certification page */}
