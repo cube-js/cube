@@ -13,9 +13,9 @@ to activate this feature for your account.
 
 By default, Cube publishes with the Databricks connection of the data source, from its environment
 variables. Give a [publication target](/docs/integrations/databricks-metric-views/targets) a
-connection of its own to publish to another workspace, or to publish a data source that
-`driver_factory` serves. Map catalog names when the other workspace sees your source tables under
-another catalog.
+connection of its own to publish to another workspace, or to publish a data source whose Databricks
+connection comes [only from `driver_factory`](#data-sources-served-by-driver_factory). Map catalog
+names when the other workspace sees your source tables under another catalog.
 
 Each connection is a Databricks service principal with an OAuth secret. To create one, see
 [OAuth machine-to-machine authentication](https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m)
@@ -178,18 +178,42 @@ other data publishes without an error, so compare the target's **Preview** with 
 
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
 
-Publication can't use a connection that
-[`driver_factory`](/reference/configuration/config#driver_factory) in `cube.py` creates: **Preview**,
-**Test access** and runs have no user for the factory to act for. So every publication target of
-such a data source needs a service principal connection of its own, and the card requires its
-fields, without the **Use a separate connection** switch. Your users' queries keep going through
-`driver_factory`.
+To publish a data source whose Databricks connection comes only from
+[`driver_factory`](/reference/configuration/config#driver_factory) in `cube.py`, give each of its
+publication targets a service principal connection of its own. **Preview**, **Test access** and
+runs have no user for the factory to act for, so they can't use the connection it creates. The
+card asks for the connection fields directly, without the **Use a separate connection** switch.
+Your users' queries keep going through `driver_factory`.
+
+Check the environment variables of that data source name before you start:
+
+- If they configure Databricks too, as in
+  [OAuth authentication](/admin/connect-to-data/oauth-authentication), publication uses that
+  connection. Follow [Publish a view](/docs/integrations/databricks-metric-views#publish-a-view)
+  instead.
+- If they configure another driver, remove them: the data source can't take a Databricks
+  connection until then.
+
+You see **Set up Metric View sync for a cube.py data source** on **Settings → Data sources**
+when all of these hold:
+
+- a cube uses the data source: it names it in `data_source`, or uses `default` by setting none;
+- for that data source, `driver_factory` returns a dict with `'type': 'databricks-jdbc'`;
+- Cube can connect to the SQL warehouse with the dict it returns for you;
+- you have these [permissions](/admin/users-and-permissions/custom-roles) on the deployment:
+  **Edit data model** (`SchemaUpdate`), **Query data sources with SQL** (`SqlRunnerRead`), and, to
+  open the page, **Manage secrets** (`SecretsManage`) or **Manage deployments (account-wide)**
+  (`DeploymentsManage`).
 
 1. In **Settings → Data sources**, select **Set up Metric View sync for a cube.py data source**.
    Enter the data source name your cubes set in `data_source` (`default` for cubes that set none),
    and select **Continue**.
 
-   {/* TODO: screenshot — Metric View sync for a cube.py data source dialog with the Data source name field and the Continue button. */}
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9f56144f-bc1a-4265-bb9b-e8d251e113b0/-/format/auto/-/quality/smart/factory-source-dialog-light.png" alt="Metric View sync for a cube.py data source dialog with the Data source name field and the Continue button" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/de949416-7fcc-49d0-8fe9-11b99a2b9581/-/format/auto/-/quality/smart/factory-source-dialog-dark.png" alt="Metric View sync for a cube.py data source dialog with the Data source name field and the Continue button" />
+   </Frame>
+
 2. In **Databricks Metric View sync**, under **Databricks connection**, enter the SQL warehouse's
    **Server hostname** and **HTTP path**, and the service principal's **OAuth client ID** and
    **OAuth client secret**. If a cube's `sql_table` uses a two-part `schema.table` name, also enter
@@ -200,9 +224,54 @@ fields, without the **Use a separate connection** switch. Your users' queries ke
      <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/databricks-connection-dark.png" alt="Databricks connection section of the Databricks Metric View sync card with the Server hostname, HTTP path, OAuth client ID, OAuth client secret and Default catalog fields" />
    </Frame>
 
-3. Save, then set up and run publication as in
-   [Publish a view](/docs/integrations/databricks-metric-views#publish-a-view). **Preview** is
-   available once the connection is saved.
+3. Fill in the rest of the card, including the **Target catalog** and **Target schema**, and select
+   **Save settings**. Then preview, test and publish as in
+   [Publish a view](/docs/integrations/databricks-metric-views#publish-a-view).
+
+From a script, which also works when you don't see the button, create the publication target with
+its `connection` and where to publish. This needs only the **Edit data model** (`SchemaUpdate`)
+permission. Replace `default` with the data source name, and set `DATABRICKS_CLIENT_SECRET` to the
+service principal's OAuth secret:
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    jq -n --arg secret "$DATABRICKS_CLIENT_SECRET" '{
+        connection: {host: "dbc-1234.cloud.databricks.com",
+          httpPath: "/sql/1.0/warehouses/1234567890abcdef",
+          clientId: "a1b2c3d4-0000-0000-0000-000000000000", clientSecret: $secret,
+          catalog: "main"}}' \
+      | cube dbx-mv target set DEPLOYMENT_ID default \
+          --enabled --catalog main --schema metrics \
+          --selection-mode selected --views orders,customers -d -
+    ```
+  </Tab>
+  <Tab title="API">
+    [Save the settings](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings)
+    with `expectedConfigurationVersion` set to `0`, which creates the target. Set `CUBE_API_URL` to
+    your tenant URL, `CUBE_API_KEY` to an [API key](/admin/account-billing/api-keys), and
+    `DEPLOYMENT_ID` to the deployment:
+
+    ```bash
+    set -euo pipefail
+
+    jq -n --arg secret "$DATABRICKS_CLIENT_SECRET" '{
+        expectedConfigurationVersion: 0,
+        enabled: true, targetCatalog: "main", targetSchema: "metrics",
+        selectionMode: "selected", viewNames: ["orders", "customers"],
+        connection: {host: "dbc-1234.cloud.databricks.com",
+          httpPath: "/sql/1.0/warehouses/1234567890abcdef",
+          clientId: "a1b2c3d4-0000-0000-0000-000000000000", clientSecret: $secret,
+          catalog: "main"}}' \
+      | curl --fail-with-body -X PUT -H "Authorization: Bearer $CUBE_API_KEY" \
+          -H 'Content-Type: application/json' --data-binary @- \
+          "$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/databricks-metric-view-integrations/default"
+    ```
+  </Tab>
+</Tabs>
+
+Then start a run as in
+[Publish from the CLI or the API](/docs/integrations/databricks-metric-views#publish-from-the-cli-or-the-api).
 
 <Warning>
 
@@ -212,6 +281,3 @@ Databricks driver prefers a data source's OAuth client variables over the per-us
 [Data sources served by `driver_factory`](/admin/connect-to-data/multiple-data-sources#data-sources-served-by-driver_factory).
 
 </Warning>
-
-If environment variables already configure a driver other than Databricks for that data source
-name, remove them first: the data source can't take a Databricks connection until then.
