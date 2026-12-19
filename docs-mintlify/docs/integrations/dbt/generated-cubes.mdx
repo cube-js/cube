@@ -216,19 +216,19 @@ See [Primary keys](/docs/integrations/dbt/pull-settings#primary-key-detection).
 - **Databricks cubes use `hive_metastore`:** set `CUBEJS_DB_DATABRICKS_CATALOG` to
   the Unity Catalog catalog your models are in.
 
-### A Git pull uses the wrong Trino catalog
+### A pull from the Git source uses the wrong Trino catalog {#a-git-pull-uses-the-wrong-trino-catalog}
 
-Check `CUBEJS_DB_PRESTO_CATALOG` first. If it's unset, check **Catalog** in
-the data source's connection form.
+The pull takes the catalog from `CUBEJS_DB_PRESTO_CATALOG` or, if it's unset,
+from **Catalog** in the data source's connection form. Change the one in effect
+to the catalog that holds your production models, then pull again.
 
-Table names without a catalog prefix, such as `sales.orders`, resolve in
-the new catalog. To keep a cube on its original catalog, include the catalog
-in `sql_table`, for example `sql_table: iceberg.sales.orders`. If you use an
-[export bucket](/admin/connect-to-data/data-sources/trino#export-bucket),
-check that the pre-aggregation schema exists in the new catalog.
-
-Then set the catalog to the one that holds your production models and pull
-again.
+Check your other cubes before you change it, because queries use the same
+catalog. A `sql_table` without a catalog, such as `sales.orders`, resolves in
+the new one. To keep a cube on its old catalog, such as `iceberg`, prefix its
+table: `sql_table: iceberg.sales.orders`. With an
+[export bucket](/admin/connect-to-data/data-sources/trino#export-bucket), Cube
+writes temporary export tables to the new catalog, so check that the
+pre-aggregation schema exists there.
 
 ### A query can't join two cubes in one direction
 
