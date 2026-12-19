@@ -25,6 +25,23 @@ To open Evals, select **Model** → **Evals** in the sidebar. The **Evals** tab
 lists eval runs, and the **Questions** tab lists the questions on your current
 branch.
 
+Three deployment permissions decide what you can do in Evals. Each includes
+the ones before it:
+
+- **View evaluations:** see eval runs and their results.
+- **Run evaluations:** also start eval runs.
+- **Manage evaluations:** also delete eval runs.
+
+Admins, the built-in Developer role and custom roles with **Full access** have
+**Manage evaluations**. Explorers and Viewers have none of them. To give
+someone else access, grant one in a
+[custom role](/admin/users-and-permissions/custom-roles#actions). To open Evals
+in Cube, you also need **View data model**, **Edit data model** or **Edit data
+model on dev branches** on the deployment. The role builder [raises a custom
+role to Developer](/admin/users-and-permissions/custom-roles#auto-bump-to-developer)
+for each of them. A role of a lower tier can still use Evals through the [CLI or the
+API](#run-evals-from-ci), which don't need a data model permission.
+
 ## Writing benchmark questions {#authoring-benchmark-questions}
 
 Questions are files in your [data model repository](/admin/ai#agent-configuration),
@@ -206,13 +223,20 @@ To set up the workflow:
 
 1. [Create an API key](/admin/account-billing/api-keys#create-an-api-key) and
    store it as the `CUBE_API_KEY` secret. The key acts with its owner's
-   permissions: **Edit data model** (`SchemaUpdate`) to start a run, and
-   **View data model** (`SchemaRead`) or **Edit data model** to read runs and
-   results (see
-   [deployment-scoped actions](/admin/users-and-permissions/custom-roles#deployment-scoped-actions)).
+   permissions: **Run evaluations** (`EvaluationsRun`) to start a run and read
+   it, or **View evaluations** (`EvaluationsRead`) to only read runs and
+   results.
 2. Store your tenant URL, such as `https://<tenant>.cubecloud.dev`, as the
    `CUBE_API_URL` variable, and the deployment ID, which
    `cube deployments list` shows, as `CUBE_DEPLOYMENT_ID`.
+
+The key doesn't need a data model permission, so CI can run evals without
+being able to change the model. Give the key's owner a [custom
+role](/admin/users-and-permissions/custom-roles) with **Access deployment** and
+**Run evaluations**. Developers who read the runs from the CLI or API need
+**View evaluations**. A key of a user who isn't an admin is a [personal
+key](/admin/account-billing/api-keys#personal-api-keys), so it works only
+while **Allow all users to create API keys** is on.
 
 The gate is all or nothing: there's no accuracy threshold, and a single
 question that doesn't return `pass` fails the job, `review` included. To keep
