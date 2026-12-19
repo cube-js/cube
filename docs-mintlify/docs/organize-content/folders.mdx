@@ -199,9 +199,9 @@ own work, to a teammate's, to content your company trusts, or to a topic:
   lists the workbooks, dashboards, and explorations left without an owner when
   their owner was deleted. A workbook or an exploration leaves that list once
   you [assign it an owner][ref-assign-owner].
-- **Labels** lists the workbooks, dashboards, folders and explorations that
-  have any of the [labels][ref-labels] you pick, from every folder you can
-  open. See [Finding content by label][ref-labels-finding].
+- **Labels** lists every workbook, dashboard, folder, and exploration you can
+  open that has any of the [labels][ref-labels] you pick, whatever folder it's
+  in. See [Finding content by label][ref-labels-finding].
 - **Certified** lists only the [certified][ref-certification] workbooks. On its
   own, it lists those directly in the open folder and hides folders and
   explorations, so turn it off to open a subfolder. With **Owner** or
@@ -370,9 +370,10 @@ actions you can apply to all of them at once:
 </Frame>
 
 Click **✕** in the bar to clear the selection. If an action fails on some of
-the items, a message names them, and the action still applies to the rest.
-When a selected folder holds items you can't delete, nothing in the selection
-moves to the Trash, and a message lists those items.
+the items, the rest still change. A notification names the items that failed,
+or says how many when there are many. **Move to Trash** is the exception: when
+a selected folder holds items you can't delete, nothing in the selection moves
+to the Trash, and a message lists those items.
 
 To share or move several items through the Platform API, see [Share
 workspace items in bulk][ref-api-bulk-share] and [Move workspace items in
