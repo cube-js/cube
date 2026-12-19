@@ -185,10 +185,10 @@ Show a published dashboard as an embedded view loads it for a user, including
 its widgets. Use it to check what an embed user gets before you ship. The
 command loads the dashboard as you, or, with `--token`, as the embed user the
 token belongs to. Needs no role, only access to the dashboard. As you, that
-means read access to its workbook. An embed user gets access from the session:
-to every dashboard, or only to one if the session named it in
-`publicDashboardId` (see [Generate
-Session](/reference/embed-apis/generate-session)).
+means read access to its workbook. An embed user can read every dashboard,
+unless each session you generated for their `externalId` passed
+[`publicDashboardId`](/api-reference/embed/generate-an-embed-session). Then
+they can read only the dashboards those sessions named.
 
 The command fails with `403` while signed embedding isn't allowed on the
 dashboard. A token from a [Creator Mode](/embedding/iframe/creator-mode)
