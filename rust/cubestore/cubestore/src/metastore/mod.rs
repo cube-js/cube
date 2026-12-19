@@ -2919,12 +2919,18 @@ impl MetaStore for RocksMetaStore {
                         let mut partitions_map: HashMap<u64, (u64, String)> = HashMap::new();
                         for p in PartitionRocksTable::new(db.clone()).scan_all_rows()? {
                             let p = p?;
+                            // A replaced partition's file is queued for deletion, so only
+                            // active partitions count. Inactive ones stay in the map so that
+                            // chunks not yet moved into their children still count.
+                            let row = p.get_row();
+                            let size = if row.is_active() {
+                                row.file_size().unwrap_or(0)
+                            } else {
+                                0
+                            };
                             partitions_map.insert(
                                 p.get_id(),
-                                (
-                                    p.get_row().file_size().unwrap_or(0),
-                                    node_name_by_partition(config.as_ref(), &p),
-                                ),
+                                (size, node_name_by_partition(config.as_ref(), &p)),
                             );
                         }
                         for c in ChunkRocksTable::new(db.clone()).scan_all_rows()? {
@@ -7727,6 +7733,101 @@ mod tests {
         assert!(true);
         let _ = fs::remove_dir_all(store_path.clone());
         let _ = fs::remove_dir_all(remote_store_path.clone());
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn used_disk_space_skips_split_partitions() -> Result<(), CubeError> {
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("used_disk_space_skips_split_partitions");
+        {
+            meta_store.create_schema("foo".to_string(), false).await?;
+            let cols = vec![Column::new("name".to_string(), ColumnType::String, 0)];
+            meta_store
+                .create_table(
+                    "foo".to_string(),
+                    "bar".to_string(),
+                    cols,
+                    None,
+                    None,
+                    vec![],
+                    true,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    false,
+                    None,
+                )
+                .await?;
+            let root = meta_store.get_partition(1).await?;
+
+            // Compact a chunk of the root partition into one 1000-byte partition.
+            let chunk = meta_store
+                .create_chunk(root.get_id(), 10, None, None, false)
+                .await?;
+            meta_store.chunk_uploaded(chunk.get_id()).await?;
+            let parent = meta_store
+                .create_partition(Partition::new_child(&root, None))
+                .await?;
+            meta_store
+                .swap_active_partitions(
+                    vec![(root, vec![chunk])],
+                    vec![(parent.clone(), 1000)],
+                    vec![(10, (None, None), (None, None))],
+                )
+                .await?;
+            assert_eq!(
+                meta_store.get_used_disk_space_out_of_queue(None).await?,
+                1000
+            );
+
+            // Split it into 400- and 600-byte partitions. The parent stays in the
+            // metastore, inactive, with its file size.
+            let left = meta_store
+                .create_partition(Partition::new_child(&parent, None))
+                .await?;
+            let right = meta_store
+                .create_partition(Partition::new_child(&parent, None))
+                .await?;
+            let parent = meta_store.get_partition(parent.get_id()).await?;
+            meta_store
+                .swap_active_partitions(
+                    vec![(parent.clone(), vec![])],
+                    vec![(left, 400), (right, 600)],
+                    vec![
+                        (4, (None, None), (None, None)),
+                        (6, (None, None), (None, None)),
+                    ],
+                )
+                .await?;
+            let parent = meta_store.get_partition(parent.get_id()).await?;
+            assert!(!parent.get_row().is_active());
+            assert_eq!(parent.get_row().file_size(), Some(1000));
+            assert_eq!(
+                meta_store.get_used_disk_space_out_of_queue(None).await?,
+                1000
+            );
+
+            // A chunk waiting to be repartitioned from the split parent still counts.
+            let chunk = meta_store
+                .create_chunk(parent.get_id(), 5, None, None, false)
+                .await?;
+            meta_store
+                .swap_chunks(vec![], vec![(chunk.get_id(), Some(50))], None)
+                .await?;
+            assert_eq!(
+                meta_store.get_used_disk_space_out_of_queue(None).await?,
+                1050
+            );
+        }
+        RocksMetaStore::cleanup_test_metastore("used_disk_space_skips_split_partitions");
 
         Ok(())
     }
