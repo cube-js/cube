@@ -34,17 +34,15 @@ the **View groups**, **Views**, **Workbooks**, or **Source tables** tab.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/explore/new-exploration-light.png"
-    alt="New exploration on the Explore page with the Views, Workbooks, and Source tables tabs and the Customers and Orders views"
+    src="https://lgo0ecceic.ucarecd.net/19eefd13-f9c0-43b0-a756-e9982aa631d8/-/format/auto/-/quality/smart/launchpad-search-light.png"
+    alt="New tab page of an exploration with order in the search box, the View groups, Views, Workbooks and Source tables categories with Workbooks disabled, and the Paste semantic SQL query and Ask Cube agent buttons"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/explore/new-exploration-dark.png"
-    alt="New exploration on the Explore page with the Views, Workbooks, and Source tables tabs and the Customers and Orders views"
+    src="https://lgo0ecceic.ucarecd.net/d7fc6748-f7ab-4cfd-b873-cff1784ba923/-/format/auto/-/quality/smart/launchpad-search-dark.png"
+    alt="New tab page of an exploration with order in the search box, the View groups, Views, Workbooks and Source tables categories with Workbooks disabled, and the Paste semantic SQL query and Ask Cube agent buttons"
   />
 </Frame>
-
-{/* TODO: screenshot — retake: the new tab page now has a View groups tab and the Paste semantic SQL query and Ask Cube agent buttons, which this image lacks */}
 
 To start from a query you already have, click **Paste semantic SQL query**, or open the
 menu next to it:
@@ -128,14 +126,13 @@ history. To undo a change, press **Cmd+Z** (macOS) or **Ctrl+Z**
 
 To clear the query and start over in the same view, click **Reset the report** next to
 the view's name at the top of the data pane. To start over in another view, click the
-view's name and pick a view. If the exploration has a query, Cube asks you to confirm
-before it clears it.
+view's name and pick a view. Switching clears the query, so you confirm it with
+**Switch**.
 
 ## Exploring with the agent
 
-The agent can build and change the exploration for you. Click the chat icon
-(**Show chat**) in the toolbar to open the chat next to the results; click it again
-(**Hide chat**) to close it. You can
+The agent can build and change the exploration for you. Click the chat icon in the
+toolbar to open the chat next to the results, and click it again to close it. You can
 also click **Ask Cube agent** on a new exploration, or **Fix in chat** when a query
 fails.
 
@@ -158,27 +155,27 @@ dashboard or in your application:
   **Generated SQL** tab with the SQL that Cube generates for your data source; see
   [Inspecting queries][ref-inspecting-queries].
 - **See if a pre-aggregation served it.** If you can open
-  [Query History][ref-query-history], hover over the leaf icon next to the result. Its
-  tooltip reads **Served from a pre-aggregation** when one did; see
+  [Query History][ref-query-history], hover over the leaf icon next to the result: you see
+  **Served from a pre-aggregation** when one served it; see
   [Result freshness and provenance][ref-freshness].
 - **See which pre-aggregation.** With the **Query data sources with SQL**
   permission, the **Generated SQL** tab names the pre-aggregation that serves
   each part of the query; see
   [Where each part runs][ref-where-each-part-runs].
-- **Query under a security context.** With the **Edit deployment** or **Manage
-  deployments (account-wide)** [permission][ref-custom-roles], which the Developer
-  and Admin roles have, click the padlock icon at the right of the header to
-  [apply a security context][ref-security-context]. Explore then shows the data that
-  users with that context, or the agent acting for them, would see.
+- **Query under a security context.** Click the padlock icon at the right of the
+  header to [apply a security context][ref-security-context]. Explore then shows the
+  data that users with that context, or the agent acting for them, would see. This
+  needs the **Edit deployment** or **Manage deployments (account-wide)**
+  [permission][ref-custom-roles], which Developers and Admins have.
 
 {/* TODO: screenshot — SQL panel in Explore with the Semantic SQL and Generated SQL tabs, and the freshness and pre-aggregation icons next to the result */}
 
 ## Querying source data
 
 You can also query your data sources directly with SQL, bypassing the
-semantic layer. Pick **Source SQL query** in the query type picker at the top
-of the data pane, or click **Query source data** in an exploration with no query yet.
-Querying source data requires the [**Query data sources with SQL**][ref-custom-roles] permission.
+semantic layer. This needs the [**Query data sources with SQL**][ref-custom-roles]
+permission. Pick **Source SQL query** in the query type picker at the top of the data
+pane, or click **Query source data** in an exploration with no query yet.
 
 <Frame>
   <img
@@ -194,18 +191,25 @@ Querying source data requires the [**Query data sources with SQL**][ref-custom-r
 </Frame>
 
 Source SQL in Explore works the same way as [Source SQL tabs][ref-source-sql-tabs] in
-workbooks, including querying [**Cube Store**][ref-source-sql-data-sources] to check
+workbooks, including querying [Cube Store][ref-source-sql-cube-store] to check
 what a pre-aggregation holds. A source SQL exploration can't be saved, converted to a
 workbook, or copied to the clipboard. To share one, use
-[**Copy shareable link**](#sharing-a-link). To keep a query, use a Source SQL tab in a
+[**Copy shareable link**](#sharing-an-exploration). To keep a query, use a Source SQL tab in a
 workbook.
 
-## Sharing a link
+## Sharing an exploration
 
-Click **Copy shareable link** in the header to copy a link to the exploration as it is
-now. Anyone in your account with access to the data can open it. The link opens a copy:
-what they change doesn't change your exploration, and what you change later doesn't
-reach them. Viewers open the link [read-only](#read-only-explorations).
+To share an exploration that others can come back to, [save it](#saving-explorations),
+then select **Share** in its row menu (**⋮**) on the **Workspace** page; see
+[Share content][ref-sharing]. They open the exploration itself, with the changes you
+save later.
+
+To share the exploration as it is now, click **Copy shareable link** in the header.
+Anyone in your account with access to the data can open the link. It opens an unsaved
+copy, even of a saved exploration: what they change doesn't change your exploration,
+and what you change later doesn't reach them. To keep the copy, they click **Save**,
+which saves it as a new exploration of their own. Viewers open the link
+[read-only](#read-only-explorations).
 
 {/* TODO: screenshot — Explore header with Copy shareable link, Save, Convert to workbook, and the security context padlock */}
 
@@ -216,9 +220,8 @@ exploration is the same kind of object as a [report][ref-workbooks] in a workboo
 filed in a [folder][ref-folders] of your workspace instead. When you ask the agent in
 Analytics Chat to save a result without naming a workbook, it saves an exploration. So
 does the [MCP server][ref-mcp-server]'s `createReport` tool when you leave out
-`workbookId`.
-
-{/* TODO: video — choosing a folder when saving an exploration (GTM-374) */}
+`workbookId`. To save one from a script, use [`cube reports create`][ref-cli-reports]
+without a workbook, or [Create a report][ref-api-create-report].
 
 To save a new exploration, click **Save**. In the **Save exploration** dialog, Cube
 suggests a name based on the query; keep it or type your own. Under **Folder**, pick
@@ -237,23 +240,37 @@ where the exploration goes, then click **Save**.
   />
 </Frame>
 
-Under **Folder**, you can pick any folder you can edit; the others are dimmed. The
-**Folder** field starts on **Workspace**, the root of your workspace, the first time
-you save. After that, it starts on the last folder you saved an exploration to in
-this deployment, or on **Workspace** if that folder is gone or you can't edit it.
+Under **Folder**, you can pick any folder you can edit. **Folder** starts on the last
+folder you saved an exploration to in this deployment. The first time you save, or when
+you can't save to that folder any more, it starts on **Workspace**, the root of your
+workspace.
 
 Once an exploration is saved:
 
 - **Save** updates it in place with your changes.
-- **Save as...**, in the menu next to **Save**, saves a copy under a new name. The
-  **Folder** field starts on the folder of the exploration you copy, or on **Workspace**
-  if that folder is gone or you can't edit it.
+- **Save as...**, in the menu next to **Save**, saves a copy under a new name. **Folder**
+  starts on the folder of the exploration you copy.
 - Click its name in the header to rename it.
 - **Time zone** in the header sets the time zone its queries use, when your account
   has [user time zones][ref-exploration-time-zone] turned on. It's saved as soon as
   you pick it.
-- To delete it, select **Move to Trash** in its row menu (**⋮**) on the
-  **Workspace** page. You can restore it from the [Trash][ref-trash].
+
+## Deleting an exploration
+
+To delete a saved exploration, select **Move to Trash** in its row menu (**⋮**) on the
+**Workspace** page. This needs **Full access** to the exploration. Right after the move,
+click **Undo** in the notification to get it back.
+
+To get it back later, open the [Trash page][ref-trash-page] from the top right of the
+**Workspace** page and click **Restore** on the exploration's row. Cube puts it back
+where it was. Until then, the exploration's link opens it
+[read-only](#read-only-explorations), and its report deliveries and automations don't
+run; see [Trash][ref-trash].
+
+To move an exploration to the Trash from the Cube CLI or the Platform API, see
+[Deleting with the CLI or the API][ref-trash-cli].
+
+{/* TODO: screenshot — row menu of a saved exploration on the Workspace page, with Move to Trash */}
 
 ## Converting to a workbook
 
@@ -261,7 +278,10 @@ To build a lasting analysis, such as a [dashboard][ref-dashboards], from your
 exploration, click **Convert to workbook**. Cube creates a [workbook][ref-workbooks]
 with the exploration as its first tab and opens it.
 
-## Copying to clipboard
+**Convert to workbook** isn't there for a source SQL exploration, for the Viewer role,
+or for an exploration in the Trash; see [Read-only explorations](#read-only-explorations).
+
+## Adding to an existing workbook
 
 To add the exploration to a workbook you already have, open the menu next to
 **Convert to workbook** and select **Copy to clipboard**.
@@ -286,28 +306,33 @@ paste the exploration as a new tab.
 
 To keep a spreadsheet up to date with the exploration's results, save the exploration,
 then create an [automation][ref-automations-create] from the
-**Deliver a report to Google Sheets** template. Google Sheets deliveries are a preview
-feature; see [Report deliveries][ref-report-deliveries].
+**Deliver a report to Google Sheets** template; see
+[Google Sheets destination][ref-report-deliveries]. This template is in preview: reach
+out to the [Cube support team][ref-support] to activate it for your account.
 
 ## Read-only explorations
 
-When you can open an exploration but can't save changes to it, **Read only** shows
-next to its name in the header:
+When you open an exploration but can't change or save it, one of these four causes is
+why. A link from **Copy shareable link** opens an unsaved copy, so for that link, the
+cause can only be the Viewer role or a source SQL query.
 
-- **With the Viewer role,** you see the result only. The data pane, the chat, **Save**,
-  and **Convert to workbook** are hidden.
-- **When you can't edit a saved exploration,** for example in a folder shared with you
-  as **Can view**, you can still change the query, but **Save** is disabled and the name
-  and **Time zone** can't be changed. To keep your changes, use **Save as...** to save
-  your own copy.
+- **You have the Viewer role.** You see the result only: the data pane, the chat,
+  **Save**, and **Convert to workbook** are hidden, and **Read only** shows next to the
+  exploration's name. To explore, ask an administrator for the Explorer role.
+- **You can't edit this saved exploration,** for example because it's in a folder
+  shared with you as **Can view**. **Read only** shows next to its name. You can still
+  change the query, but **Save** is disabled, and you can't rename the exploration or
+  change its **Time zone**. To keep your changes, select **Save as...** in the menu next
+  to **Save** to save your own copy.
+- **The exploration is in the Trash.** It opens under the **In the Trash** banner, with
+  the data pane, **Save**, and **Convert to workbook** hidden. With **Full access**,
+  click **Restore** in the banner to edit it again; see
+  [Opening an item in the Trash][ref-trash-open].
+- **It queries source data.** A [source SQL exploration](#querying-source-data) has no
+  **Save** or **Convert to workbook**. To keep the query, use a Source SQL tab in a
+  workbook.
 
 {/* TODO: screenshot — header of a saved exploration with the Read only marker next to its name */}
-
-An exploration in the [Trash][ref-trash] also opens read-only, under the **In the
-Trash** banner instead of the **Read only** marker. The data pane, **Save**, and
-**Convert to workbook** are hidden. With **Full access**, click **Restore** in the
-banner to edit it again; see
-[Opening an item in the Trash](/docs/organize-content/trash#opening-an-item-in-the-trash).
 
 {/* TODO: screenshot — saved exploration opened from the Trash, with the In the Trash banner and its Restore button */}
 
@@ -336,6 +361,8 @@ available**. Ask an administrator for the Explorer role.
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-folders]: /docs/organize-content/folders
 [ref-trash]: /docs/organize-content/trash
+[ref-trash-page]: /docs/organize-content/trash#the-trash-page
+[ref-trash-open]: /docs/organize-content/trash#opening-an-item-in-the-trash
 [ref-new-tab-page]: /docs/explore-analyze/workbooks#new-tab-page
 [ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
@@ -344,14 +371,19 @@ available**. Ask an administrator for the Explorer role.
 [ref-drill-down]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-ide]: /docs/data-modeling/data-model-ide#ide-header
 [ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
-[ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
+[ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
 [ref-freshness]: /docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance
-[ref-where-each-part-runs]: /docs/explore-analyze/workbooks/querying-data#where-each-part-runs
-[ref-security-context]: /docs/explore-analyze/workbooks/querying-data#applying-a-security-context
+[ref-where-each-part-runs]: /docs/explore-analyze/workbooks/semantic-sql#where-each-part-runs
+[ref-security-context]: /docs/explore-analyze/workbooks/security-context#applying-a-security-context
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
-[ref-source-sql-data-sources]: /docs/explore-analyze/workbooks/source-sql-tabs#data-sources
+[ref-source-sql-cube-store]: /docs/explore-analyze/workbooks/source-sql-tabs#checking-pre-aggregations-in-cube-store
 [ref-workbooks]: /docs/explore-analyze/workbooks
-[ref-mcp-server]: /docs/integrations/mcp-server
+[ref-mcp-server]: /docs/integrations/mcp-server/tools#dashboard-authoring
+[ref-cli-reports]: /reference/cli/workspace#reports-create
+[ref-api-create-report]: /api-reference/reports/create-a-report
+[ref-trash-cli]: /docs/organize-content/trash#deleting-with-the-cli-or-the-api
+[ref-support]: /admin/account-billing/support
 [ref-exploration-time-zone]: /admin/time-zones#exploration-time-zone
-[ref-report-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-report-deliveries]: /docs/explore-analyze/report-deliveries#google-sheets-destination
+[ref-sharing]: /docs/organize-content/sharing
 [ref-automations-create]: /docs/explore-analyze/automations/create
