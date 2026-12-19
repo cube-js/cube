@@ -222,12 +222,18 @@ To commit, merge or publish from a script:
 <Tab title="CLI">
 
 ```bash
+# Commit your saved changes to the branch you're working on
 cube data-model commit DEPLOYMENT_ID -m "Add orders cube"
+
+# Merge a shared branch into the branch it was created from
 cube data-model merge DEPLOYMENT_ID --branch my-branch
+
+# Publish a branch to the deploy branch. This deletes my-branch.
 cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch
 ```
 
-See [Data model commands][ref-cli-data-model] in the CLI reference.
+Run only the command you need: they are alternatives, not steps. See [Data
+model commands][ref-cli-data-model] in the CLI reference.
 
 </Tab>
 <Tab title="API">
