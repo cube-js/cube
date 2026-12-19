@@ -345,6 +345,11 @@ The views call more tools of their own, which clients don't offer to the model:
 `discardExplorationEdit` and `checkExplorationChanges`. Disabling one of them breaks the
 views that call it.
 
+When a row limit, an `OFFSET` or the deployment's [maximum row limit][ref-row-limit] cuts
+the earlier period of an exploration's [period comparison][ref-period-comparison], a line
+under the exploration's chart says that the comparison may be incomplete and some previous
+values are empty.
+
 {/* TODO: screenshot — a published dashboard shown in Claude as an interactive view, with the Download menu of one chart open */}
 
 ### Downloads in the interactive views {#downloads-in-the-views}
