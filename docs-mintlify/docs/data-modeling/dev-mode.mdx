@@ -64,7 +64,9 @@ mode on the same branch again.
 To switch branches, use the branch picker in the top bar (see [Git
 integration][ref-ide-git]).
 
-To enter or exit development mode from a script:
+To enter or exit development mode from a script, use the ID in the
+deployment's URL as `DEPLOYMENT_ID` and the shared branch to work on as
+`my-branch`:
 
 <Tabs>
 <Tab title="CLI">
@@ -74,9 +76,7 @@ cube data-model dev-mode DEPLOYMENT_ID my-branch
 cube data-model exit-dev-mode DEPLOYMENT_ID
 ```
 
-Replace `DEPLOYMENT_ID` with the ID in the deployment's URL, and `my-branch`
-with the shared branch to work on. See [`data-model dev-mode`][ref-cli-dev-mode]
-in the CLI reference.
+See [`data-model dev-mode`][ref-cli-dev-mode] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -111,6 +111,34 @@ changes**, **Discard changes**, or **Go back** to the editor.
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-light.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-dark.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
 </Frame>
+
+To save a file from a script, write it to your personal development branch:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model put DEPLOYMENT_ID model/cubes/orders.yml --file orders.yml
+```
+
+Without `--branch`, it writes to your personal development branch. See
+[`data-model put`][ref-cli-put] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+Send `PUT /build/api/v1/deployments/DEPLOYMENT_ID/data-model/files` ([Create
+or overwrite data-model source files][ref-api-put-files]) with each file's path
+and content:
+
+```json
+{ "files": [{ "path": "model/cubes/orders.yml", "content": "cubes: …" }] }
+```
+
+Without `branchName`, it writes to your personal development branch.
+
+</Tab>
+</Tabs>
 
 ## Test your changes {#finding-endpoints}
 
@@ -263,6 +291,8 @@ deploy branch][ref-api-merge-to-default]) with the branch:
 { "branchName": "my-branch" }
 ```
 
+Merging into the deploy branch deletes `my-branch`.
+
 </Tab>
 </Tabs>
 
@@ -339,8 +369,6 @@ with the branch:
 ```json
 { "branchName": "my-branch" }
 ```
-
-Without `branchName`, it pulls the deploy branch.
 
 </Tab>
 </Tabs>
@@ -425,3 +453,5 @@ Pick a branch to edit.
 [ref-api-pull]: /api-reference/data-model/pull-the-latest-for-a-branch-from-its-remote-and-rebuild-if-changed
 [ref-cli-dev-mode]: /reference/cli/data-model#data-model-dev-mode
 [ref-cli-data-model]: /reference/cli/data-model
+[ref-cli-put]: /reference/cli/data-model#data-model-put
+[ref-api-put-files]: /api-reference/data-model/create-or-overwrite-data-model-source-files
