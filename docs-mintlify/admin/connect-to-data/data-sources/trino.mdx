@@ -345,8 +345,9 @@ to a data source][ref-recipe-enable-ssl].
 If your own certificate authority signed the coordinator's certificate, set
 `CUBEJS_DB_SSL_CA` to the authority's certificate in PEM format, and
 `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. In Cube, paste the contents of
-the PEM file as the value. In Cube Core, set a path to the file, or put its
-contents in double quotes:
+the PEM file as the value. In Cube Core, set a path to the file that includes
+its directory, such as `/certs/ca.pem` or `./ca.pem`, or put its contents in
+double quotes:
 
 ```dotenv
 CUBEJS_DB_SSL_REJECT_UNAUTHORIZED=true
@@ -374,10 +375,11 @@ needs a publicly trusted certificate (see [Limitations](#limitations)).
 - Trino sees `nodejs-client` as the source. To change it, return `source` from
   `driver_factory`, not an `X-Trino-Source` header.
 - The [dbt integration](/docs/integrations/dbt#limitations) ignores
-  `CUBEJS_DB_SSL_CA`, and it verifies the coordinator's certificate even when
-  Cube doesn't. For dbt, give the coordinator a publicly trusted certificate
-  that matches its host name. Setting `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to
-  `false` turns verification off for both Cube and dbt.
+  `CUBEJS_DB_SSL_CA`. With `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` unset, dbt
+  verifies the coordinator's certificate and Cube doesn't. For dbt, give the
+  coordinator a publicly trusted certificate that matches its host name.
+  Setting `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `false` turns verification off
+  for both Cube and dbt.
 
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
