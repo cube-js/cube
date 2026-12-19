@@ -42,13 +42,11 @@ On a table chart and on the **Results** tab, **PNG** and **PDF** add a **Layout*
 
 {/* TODO: screenshot — Download settings dialog on PDF for the Results tab, with Layout on Print version and the Preview frame with its page count */}
 
-Cube renders PNG and PDF files on the server, the preview included.
+Cube renders PNG and PDF files on the server, the preview included. A report too large to send for rendering can't be downloaded as PNG or PDF: its preview fails, and **Download** shows a notice that suggests CSV instead. If the print version's PDF file would exceed the size limit, **Download** shows a notice that asks you to lower the report's [row limit](/docs/explore-analyze/workbooks/querying-data#limiting) and try again.
 
 - A PDF shows every page in a frame you can scroll, with the page count beside **Preview**.
 - If the preview is still being made, **Download** waits for it.
 - Any change that could change the file, such as the format, the layout or the report's results, makes a new preview. Switching back to a format, or reopening the dialog on the same report, shows the preview already made.
-- If the preview fails, click **Retry** in the frame. **Download** still works: Cube makes a new file when you click it.
-
-A report too large to send for rendering can't be downloaded as PNG or PDF: a notice suggests CSV instead. If the print version's PDF file would exceed the size limit, a notice asks you to lower the report's [row limit](/docs/explore-analyze/workbooks/querying-data#limiting) and try again.
+- If the preview fails for any other reason, click **Retry** in the frame. **Download** still works: Cube makes a new file when you click it.
 
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
