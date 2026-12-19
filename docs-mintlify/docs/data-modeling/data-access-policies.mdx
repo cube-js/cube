@@ -248,10 +248,10 @@ they match:
   [Masking across multiple policies](#masking-across-multiple-policies) and, for
   measures, [Conditional masking on measures](#conditional-masking-on-measures).
 - **A query fails** when it selects a member that no policy the user matches
-  grants. When it only filters by such a member, reads one through another
-  member, or joins on one (see
-  [Member access through views](#member-level-access)), it returns an empty
-  result. A query can also return no rows when its
+  grants. **It returns no data** when it reads such a member any other way: it
+  filters by it, selects a member whose `sql` references it, or joins on it (see
+  [Troubleshooting](#a-query-returns-no-data-although-a-policy-grants-its-members)
+  and [hidden join keys](#hidden-join-keys)). It also returns no data when its
   members' row filters don't overlap, as in the example below.
 
 #### Example: a user in two groups {#diagram-and-behavior}
@@ -280,53 +280,38 @@ The rows they get depend on the members they query:
 | `count` | `US` ∪ `EU` | `US` and `EU` rows |
 | `status`, `count`, `revenue` | `US` ∩ `EU` | none |
 
-The last query returns no rows rather than showing `status`, which the user may
-see only on US rows, next to EU rows.
+The last query returns no data rather than showing `status`, which the user
+may see only on US rows, next to EU rows.
 
 ### Member access through views {#member-level-access}
 
 When a user queries a view, the view's `member_level` decides which of its
-members they can query. The `member_level` of the cubes behind the view doesn't
-apply to those members, but each of those cubes that has access policies still
-requires the user to match one of them. When the user matches none, the query
-returns no rows.
+members they can query. Through a view, a cube's `member_level` doesn't hide
+the view's members. A view member that the cube's `member_level` leaves out
+shows a masked value when a cube policy the user matches lists it under
+`member_masking` (see [Data masking](#data-masking)), and its real value
+otherwise. The user must still match one of the cube's policies, or the query
+returns no data.
 
 On a cube, `public` and access policies both apply: a user can query a member
 only when both allow it. A view includes a cube's members whatever their
 `public` setting, as a SQL view returns the columns it selects whatever the
 column permissions of its tables are.
 
-A cube member that the same query reads directly, as a dimension, measure,
-segment or filter, is checked against the `member_level` of its cube.
+When a query also reads a cube member directly, not through a view, the
+`member_level` of its cube decides whether the user can query it.
 
-Join keys are the members that a join's `sql` references, such as
-`{customers.id}`. They are checked against the `member_level` of their cube,
-except in a join that a view in the query makes. That exception doesn't apply to
-a cube that the query also reads directly. A view makes a join when any of these
-is true:
-
-- the join is on the `join_path` that leads to a view member in the query;
-- the SQL of a view member in the query references a member of a cube that the
-  member's cube joins directly, or names the join path to it, such as
-  `{countries.continents.name}`: every join on that path counts;
-- the query reads members of both joined cubes through views.
-
-For example, a view includes `orders.number` and, through
-`join_path: orders.customers.regions`, `regions.city`. A query of both view
-members joins through `customers` with no grant on its join keys. Two queries
-need `customers` to grant its join keys, or they return no rows: one that reads
-`orders.number` and `regions.city` only directly, with no view member, and one
-of the two view members that also reads a member of a cube outside the view
-that `customers` joins.
-
-Join keys aren't checked in a join that defines an
-[`alias`](/reference/data-modeling/joins#alias) or in joins reached through
-one, nor when the join condition references columns, such as `{customers}.id`.
+A query through a view can still need a grant on the join keys of the cubes
+behind it: see [A query returns no data because of a hidden join
+key](#hidden-join-keys).
 
 ### Row filters through views {#row-level-access}
 
 When a user queries a view, Cube applies the row filters of the view and of the
-cubes behind it. It also applies the filters that `query_rewrite` adds.
+cubes behind it. It also applies the filters that `query_rewrite` adds. Inside a
+[subquery dimension](#subquery-dimensions), a view's row filters and
+`query_rewrite` filters apply only when the dimension sets
+`propagate_filters_to_sub_query`.
 
 <Info>
 
@@ -336,39 +321,40 @@ tables allows.
 
 </Info>
 
-Inside a [subquery dimension](#subquery-dimensions), only the row filters of
-the cubes the subquery reads apply: neither `query_rewrite` filters nor a
-view's filters do.
-
 ### Subquery dimensions
 
 A [subquery dimension][ref-subquery-dimensions] reads a measure of another cube
-in a subquery of its own. Access policies of the cubes the subquery reads apply
-inside it, whichever cube or view you query the dimension through:
+in a subquery of its own. The row filters and masks of the cubes the subquery
+reads apply inside it, whichever cube or view you query the dimension through.
 
-- Row filters restrict the rows the measure aggregates. With the
-  `users.order_count` dimension from the
-  [subquery dimensions example][ref-subquery-dimensions], a user who can see
-  only their tenant's orders gets, for each row of `users`, the count of those
-  orders, and `NULL` for a row with no such orders.
-- A member the subquery reads that the user has no member-level access to
-  leaves the query with no rows. When the dimension is queried through a view
-  that includes it, the view also grants the members its subquery reads; their
-  row filters still apply.
-- A masked member the subquery reads masks the whole dimension, even when the
-  member is masked only for some rows. The query returns the dimension's own
-  [`mask`][ref-ref-mask-dim] value, or the default mask for its type when it
-  has none (see [Data masking](#data-masking)).
+Through a view that includes the dimension, the view grants access to the
+members its subquery reads, as it does for its own members. A view's row
+filters and `query_rewrite` filters narrow the rows the measure aggregates only
+when the dimension sets
+[`propagate_filters_to_sub_query`][ref-ref-propagate-filters], which applies the
+query's filters inside the subquery. Without it, they apply to the query, not to
+the subquery. To narrow the rows the measure aggregates in every query, define
+the row filter on the cube the subquery reads.
 
-A [join alias][ref-join-alias] is the exception (see
-[Limitations](#limitations)).
+With the `users.order_count` dimension from the [subquery dimensions
+example][ref-subquery-dimensions], the policies of `orders` apply this way:
 
-Policies defined on a view and `query_rewrite` filters don't apply inside the
-subquery: they narrow the rows of the query, not the rows the measure
-aggregates. Define the row filters that must restrict the measure on the cube
-that defines it. A dimension with
-[`propagate_filters_to_sub_query`][ref-ref-propagate-filters] also applies the
-query's filters, `query_rewrite` ones included, inside its subquery.
+- **Row filters:** the row filters of `orders` narrow the orders the subquery
+  counts. A user who can see only their tenant's orders gets, for each row of
+  `users`, the count of that tenant's orders. A row with none of those orders
+  gets `NULL`, as a row with no orders at all does (see
+  [Subquery dimensions][ref-subquery-dimensions]).
+- **Member-level access:** when a user queries the dimension on `users` and
+  can't access a member the subquery reads, the query returns no data.
+- **Masking:** when the subquery reads a masked member, the whole dimension is
+  masked, even when the member is masked only for some rows. The dimension
+  returns its own [`mask`][ref-ref-mask-dim] value, or `NULL` when it has none.
+
+Reading the dimension through a [join alias][ref-join-alias] fails with an
+error when a row filter or a mask applies inside its subquery for the user. So
+does reading it through a view whose `join_path` uses the alias. Query the
+dimension through the cube that defines it, or through a view whose `join_path`
+reaches that cube without the alias.
 
 A rollup pre-aggregation stores a subquery dimension computed over all rows, so
 it doesn't serve a query whose user has row filters on a cube the subquery
@@ -679,33 +665,97 @@ view that includes it, as when you [hide cubes behind views][ref-mls-hide-cubes]
 or set `public: true` on it.
 
 In Cube Core development mode (`CUBEJS_DEV_MODE=true`), a query to a member that
-no policy grants returns an empty result, and the [`/v1/meta` endpoint][ref-meta] lists every member to
+no policy grants returns no data, and the [`/v1/meta` endpoint][ref-meta] lists every member to
 every user.
 
 ### A query returns no data although a policy grants its members
 
-A query also reads the members it filters by, the members that its members
-reference and the members that its join conditions reference (see
-[Member access through views](#member-level-access)), and the user needs access
-to those too. A `count` measure reads the
+A query also reads the members it filters by and the members that its members
+reference, and the user needs access to those too. A `count` measure reads the
 cube's primary key, and a measure with `sql: "{amount}"` reads the `amount`
-dimension. When one of them isn't granted, the query returns an empty result,
-so a `count` shows `0`.
+dimension. When one of them isn't granted, the query returns no data: no rows,
+or `0` for a query of only a `count`.
 
-Add those members to the policy's `member_level`. To keep them hidden instead:
-
-- For a member the query filters by, or one that its members reference, query
-  the cube's members through a view: on a view, its own `member_level` decides.
-- For a member that a join condition references, a view helps only when it
-  makes that join. Read the cubes on both sides of the join through a view, for
-  example by adding the joined cube to the view with a `join_path`. Then remove
-  from the query every direct read of the cube whose join key is hidden, or the
-  key is still checked against that cube's `member_level`.
+Add those members to the policy's `member_level`. To keep them hidden instead,
+query the cube's members through a view: on a view, its own `member_level`
+decides.
 
 A query to a view also returns no data when a cube behind the view has access
 policies and the user matches none of them. The view stays listed for the user
 in the [`/v1/meta` endpoint][ref-meta]. Add a policy for the user's group to
 that cube.
+
+### A query returns no data because of a hidden join key {#hidden-join-keys}
+
+A query also reads the join keys of the joins it makes: the members that a
+join's `sql` references, such as `customers.id` in
+`{CUBE.customer_id} = {customers.id}`. When no policy the user matches grants
+a join key, the query returns no data.
+
+To fix it, add the join key to the policy's `member_level`. To keep the key out
+of the data model that users see, also set `public: false` on it: joins ignore
+`public`. Primary keys have `public: false` already.
+
+You can also reference columns instead of members in the join, as in
+`{CUBE}.customer_id = {customers}.id`. A column reference reads no member, so
+there is nothing to check. Joins that define an [`alias`][ref-join-alias], and
+the joins reached through them, aren't checked either.
+
+Through a view, a join can skip the check. In this example, `orders` joins
+`customers`, and `customers` joins `regions` and `segments`. Each join's `sql`
+references members, and no `customers` policy the user matches grants the
+`customers` join keys. The view reaches `regions` through `customers`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes:
+          - number
+
+      - join_path: orders.customers.regions
+        includes:
+          - city
+```
+
+```javascript title="JavaScript"
+view(`orders_view`, {
+  cubes: [
+    {
+      join_path: orders,
+      includes: [`number`]
+    },
+    {
+      join_path: orders.customers.regions,
+      includes: [`city`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+| Query | Needs a grant on the join keys of `customers`? |
+| --- | --- |
+| `orders_view.number`, `orders_view.city` | No |
+| `orders.number`, `regions.city` | Yes |
+| `orders_view.number`, `orders_view.city`, `segments.label` | Yes, for the join of `customers` to `segments`, which no view member uses |
+
+A join doesn't need the grant when any of these holds:
+
+- The join is on the `join_path` of a view member in the query.
+- The query reads both joined cubes through views.
+- A view member in the query references a member of the joined cube in its
+  `sql`, as `{customers.name}` in an `orders` member does.
+- A view member in the query names a join path in its `sql`, such as
+  `{customers.regions.city}` in an `orders` member. No join on that path needs
+  the grant.
+
+In each case, the query needs the grant again when it also reads the cube with
+the hidden key directly, not through a view.
 
 ## Limitations
 
@@ -723,12 +773,19 @@ that cube.
   Postgres, when the query groups by a row filter member that is itself
   conditionally masked. Give every group full access to the members the row
   filter references, so they are never masked.
-- A query can't read a [subquery dimension](#subquery-dimensions) through a
-  [join alias][ref-join-alias], directly or through a view whose `join_path`
-  uses the alias, when access policies restrict the cubes its subquery reads
-  for the user; it fails with an error. Query the dimension through the cube
-  that defines it, or through a view whose `join_path` reaches that cube
-  without the alias.
+- Reading a [subquery dimension](#subquery-dimensions) through a
+  [join alias][ref-join-alias] fails with an error when a row filter or a mask
+  applies inside its subquery for the user. So does reading it through a view
+  whose `join_path` uses the alias. Query the dimension through the cube that
+  defines it, or through a view whose `join_path` reaches that cube without the
+  alias.
+- A row filter that reads a subquery dimension of its own cube fails its users'
+  queries with an error when the join to the cube the subquery reads
+  references a member of the row filter's cube other than its primary key,
+  such as `{products.sku}`. Reference the column instead, as in
+  `{products}.sku`.
+- A row filter on a measure fails every query with a subquery dimension that
+  reads that measure's cube. Filter by a dimension instead.
 
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-mls]: /docs/data-modeling/access-control/member-level-security

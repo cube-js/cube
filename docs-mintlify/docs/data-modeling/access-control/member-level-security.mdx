@@ -185,13 +185,14 @@ it.
 
 When a user queries a view, the view's `member_level` decides which of its
 members they can query. Through a view, a cube's `member_level` doesn't hide
-members: a member outside it shows its real value. A member that the cube's
-policy lists under `member_masking` is still [masked][ref-data-masking].
+members. A member outside it shows a [masked value][ref-data-masking] when the
+cube policy the user matches lists it under `member_masking`, and its real
+value otherwise.
 
 When a cube behind the view has access policies, the user must still match one
 of them, or the query returns no data. A query through a view can also need the
-cubes behind it to grant their join keys: see [Member access through
-views][ref-dap-views].
+cubes behind it to grant their join keys: see [A query returns no data because
+of a hidden join key][ref-dap-join-keys].
 
 ## Show masked values instead
 
@@ -202,5 +203,5 @@ To show a member's masked value, such as `***` or `-1`, instead of hiding it, us
 [ref-meta]: /api-reference/data/load-metadata
 [ref-cube-public]: /reference/data-modeling/cube#public
 [ref-data-masking]: /docs/data-modeling/data-access-policies#data-masking
-[ref-dap-views]: /docs/data-modeling/data-access-policies#member-level-access
+[ref-dap-join-keys]: /docs/data-modeling/data-access-policies#hidden-join-keys
 [ref-hidden-member]: /docs/data-modeling/data-access-policies#hidden-member
