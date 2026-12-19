@@ -1452,6 +1452,20 @@ responses, which such a user isn't allowed to do.
 | --------------- | ------- |
 | `true`, `false` | `false` |
 
+### `CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS`
+
+If `true`, filters compare `boolean` dimensions and measures without casting
+them, so ClickHouse can use the table's primary key to skip data, but filters on
+a `boolean` member over a `String` column fail. Set to `false` to cast the
+member to `Bool` in these filters too, so they also work over a `String` column
+that ClickHouse can read as booleans. Applies to the
+[Tesseract SQL planner](#cubejs_tesseract_sql_planner) only. See
+[Boolean dimensions and segments](/admin/connect-to-data/data-sources/clickhouse#boolean-dimensions-and-segments).
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
+
 ## Databricks
 
 These variables configure the [Databricks][ref-ds-databricks] data source.

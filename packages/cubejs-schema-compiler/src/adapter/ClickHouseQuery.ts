@@ -1,5 +1,6 @@
-import { escapeIdentifierBackslash, parseSqlInterval, splitSqlInterval } from '@cubejs-backend/shared';
-import { BaseQuery } from './BaseQuery';
+import { escapeIdentifierBackslash, getEnv, parseSqlInterval, splitSqlInterval } from '@cubejs-backend/shared';
+import { BaseQuery, type BaseQueryOptions } from './BaseQuery';
+import type { Compilers } from '../compiler/PrepareCompiler';
 import { BaseFilter } from './BaseFilter';
 import type { QueryFilterTreeItem } from './QueryTypes';
 import type { EvaluatedPreAggregationDefinition } from './PreAggregations';
@@ -72,6 +73,14 @@ class ClickHouseFilter extends BaseFilter {
 }
 
 export class ClickHouseQuery extends BaseQuery {
+  public readonly strictBooleanFilters: boolean;
+
+  public constructor(compilers: Compilers, options: BaseQueryOptions) {
+    super(compilers, options);
+
+    this.strictBooleanFilters = getEnv('clickhouseStrictBooleanFilters', { dataSource: this.dataSource });
+  }
+
   public newFilter(filter: QueryFilterTreeItem) {
     return new ClickHouseFilter(this, filter);
   }
@@ -344,6 +353,7 @@ export class ClickHouseQuery extends BaseQuery {
     templates.types.boolean = 'BOOL';
     templates.expressions.wrap_boolean_dimension = 'toBool({{ expr }})';
     templates.expressions.wrap_segment_select = 'toBool({{ expr }})';
+    templates.tesseract.bool_param_cast = 'toBool({{ expr }})';
     templates.types.timestamp = 'DATETIME';
     delete templates.types.time;
     // ClickHouse intervals have a distinct type for each granularity
@@ -360,6 +370,13 @@ export class ClickHouseQuery extends BaseQuery {
       '{% if not loop.last %} OR {% endif %}{% endfor %}){{ is_null_check }}';
     templates.filters.time_not_in = '({% for value in values %}({{ column }} < {{ value }} OR {{ column }} > {{ value }})' +
       '{% if not loop.last %} AND {% endif %}{% endfor %}){{ is_null_check }}';
+    // An IN set silently turns a String column against Bool values into no rows, or every row
+    if (this.strictBooleanFilters) {
+      templates.filters.boolean_in = templates.filters.time_in;
+      templates.filters.boolean_not_in = templates.filters.time_not_in;
+    } else {
+      templates.tesseract.bool_column_cast = 'toBool({{ expr }})';
+    }
 
     templates.statements.time_series_select = 'SELECT parseDateTimeBestEffort(dates.f) date_from, parseDateTimeBestEffort(dates.t) date_to \n' +
     'FROM (\n' +

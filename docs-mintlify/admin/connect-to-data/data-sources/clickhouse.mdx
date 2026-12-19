@@ -80,6 +80,7 @@ CUBEJS_DB_PASS=**********
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS instead of HTTP. Default: `false` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_CLICKHOUSE_READONLY`](/reference/configuration/environment-variables#cubejs_db_clickhouse_readonly) | Set to `true` if the user can't change settings, such as a user with `readonly = 1`. See [Read-only users](#read-only-users). Default: `false` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_CLICKHOUSE_COMPRESSION`](/reference/configuration/environment-variables#cubejs_db_clickhouse_compression) | If `true`, Cube compresses its requests and asks ClickHouse to compress responses. Responses stay uncompressed when `CUBEJS_DB_CLICKHOUSE_READONLY` is `true`. Default: `false` | `true`, `false` | ❌ |
+| [`CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS`](/reference/configuration/environment-variables#cubejs_db_clickhouse_strict_boolean_filters) | Set to `false` to filter `boolean` dimensions and measures over `String` columns. ClickHouse then can't use the table's primary key to skip data by `boolean` members. See [Boolean dimensions and segments](#boolean-dimensions-and-segments). Default: `true` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for ClickHouse to answer a request before it fails the query. In Cube, set it with **Query timeout** in [Model configuration](/docs/data-modeling/configuration#query-timeout). Default: `10m` | A number in seconds or a duration string, such as `30s` or `2h` | ❌ |
 | [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of open connections to ClickHouse. Cube reads it only when `driver_factory` returns options besides `type`. See [Connection pooling][ref-connection-pooling]. Default: `10` | A valid number | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `10` | A valid number | ❌ |
@@ -117,6 +118,13 @@ A `boolean` dimension over a `String` column has to hold values that ClickHouse
 can read as booleans, such as `true`/`false`, `1`/`0`, or `yes`/`no`.
 Otherwise, the query fails with `CANNOT_PARSE_BOOL`. For any other values,
 compare the column in the dimension's `sql`, e.g., `{CUBE}.status = 'active'`.
+
+A filter with `equals`, `notEquals`, `in`, or `notIn` on a `boolean` dimension
+or measure over a `String` column fails, because ClickHouse can't compare
+`String` with `Bool`. Compare the column in the member's `sql` as above, or set
+`CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS` to `false`. Filters then cast
+every `boolean` dimension and measure of the data source to `Bool`, and
+ClickHouse can't use the table's primary key to skip data by `boolean` members.
 
 ## Custom headers
 

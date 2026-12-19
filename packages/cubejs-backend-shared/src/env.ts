@@ -1595,6 +1595,20 @@ const variables: Record<string, (...args: any) => any> = {
       .asBool()
   ),
 
+  /**
+   * Tesseract compares a boolean member with `Bool` filter values without casting
+   * the member, keeping primary key pruning by it. When off, both sides go through
+   * `toBool`, which also accepts a `String` column ClickHouse can read as a boolean.
+   */
+  clickhouseStrictBooleanFilters: ({
+    dataSource,
+    preAggregations,
+  }: DataSourceOpts) => (
+    get(keyByDataSource('CUBEJS_DB_CLICKHOUSE_STRICT_BOOLEAN_FILTERS', dataSource, preAggregations))
+      .default('true')
+      .asBool()
+  ),
+
   /** ****************************************************************
    * Firebolt Driver                                                 *
    ***************************************************************** */
