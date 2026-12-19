@@ -1,5 +1,5 @@
 use super::{CubeId, JoinTree, ModelCubes, ParamsAllocator};
-use crate::cube_bridge::base_query_options::{FilterValue, MaskedMemberItem};
+use crate::cube_bridge::base_query_options::{DefaultMasks, FilterValue, MaskedMemberItem};
 use crate::cube_bridge::base_tools::BaseTools;
 use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::join_graph::JoinGraph;
@@ -69,6 +69,7 @@ pub struct QueryTools {
     timezone: Tz,
     convert_tz_for_raw_time_dimension: bool,
     masked_members: HashSet<String>,
+    default_masks: DefaultMasks,
     // Compiled mask filters keyed by member full path. Populated once by
     // `State` after the `Rc<QueryTools>` exists (the FilterCompiler needs it),
     // then read-only — the `RefCell` only carries the construction phase.
@@ -99,6 +100,7 @@ impl QueryTools {
         export_annotated_sql: bool,
         convert_tz_for_raw_time_dimension: bool,
         masked_members: Option<Vec<MaskedMemberItem>>,
+        default_masks: Option<DefaultMasks>,
         model_context: QueryModelContext,
     ) -> Result<Rc<Self>, CubeError> {
         let templates_render = model_context.sql_templates(false, || base_tools.sql_templates())?;
@@ -128,6 +130,7 @@ impl QueryTools {
             timezone,
             convert_tz_for_raw_time_dimension,
             masked_members: masked_set,
+            default_masks: default_masks.unwrap_or_default(),
             member_mask_filters: RefCell::new(HashMap::new()),
             sub_query_filters: RefCell::new(HashMap::new()),
             plan_sql_templates: RefCell::new(None),
@@ -162,6 +165,11 @@ impl QueryTools {
     /// building the unmasked reference tree for queries with no masking.
     pub fn has_masked_members(&self) -> bool {
         !self.masked_members.is_empty()
+    }
+
+    /// The `CUBEJS_ACCESS_POLICY_MASK_*` values, by member type.
+    pub fn default_masks(&self) -> &DefaultMasks {
+        &self.default_masks
     }
 
     pub fn member_mask_filter(&self, member_path: &str) -> Option<FilterItem> {

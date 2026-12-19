@@ -1,5 +1,5 @@
 use crate::cube_bridge::base_query_options::{
-    BaseQueryOptions, FilterValue, MaskedMemberItem, SubQueryFilterItem,
+    BaseQueryOptions, DefaultMasks, FilterValue, MaskedMemberItem, SubQueryFilterItem,
 };
 use crate::cube_bridge::join_hints::JoinHintItem;
 use crate::cube_bridge::options_member::OptionsMember;
@@ -70,6 +70,7 @@ impl TestContext {
             None,
             None,
             None,
+            None,
             false,
             false,
             self.custom_sql_templates.clone(),
@@ -102,6 +103,7 @@ impl TestContext {
             Some(Tz::UTC.to_string()),
             false,
             false,
+            None,
             None,
             None,
             None,
@@ -142,6 +144,16 @@ impl TestContext {
         )
     }
 
+    /// A dialect that spells boolean literals as MSSQL does.
+    pub fn new_with_bit_booleans(schema: MockSchema) -> Result<Self, CubeError> {
+        use crate::test_fixtures::cube_bridge::MockSqlTemplatesRender;
+        Self::new_with_custom_templates(
+            schema,
+            MockSqlTemplatesRender::default_templates_with_bit_booleans(),
+            true,
+        )
+    }
+
     #[allow(dead_code)]
     pub fn new_with_union_full_key_aggregate(schema: MockSchema) -> Result<Self, CubeError> {
         use crate::test_fixtures::cube_bridge::MockSqlTemplatesRender;
@@ -160,6 +172,7 @@ impl TestContext {
         Self::new_with_options_internal_ext(
             schema,
             Tz::UTC,
+            None,
             None,
             None,
             None,
@@ -216,6 +229,7 @@ impl TestContext {
             self.schema.clone(),
             timezone,
             static_data.masked_members.clone(),
+            static_data.default_masks.clone(),
             static_data.sub_query_filters.clone(),
             static_data.member_to_alias.clone(),
             static_data.export_annotated_sql,
@@ -249,6 +263,7 @@ impl TestContext {
             timezone,
             masked_members,
             None,
+            None,
             member_to_alias,
             export_annotated_sql,
             convert_tz_for_raw_time_dimension,
@@ -265,6 +280,7 @@ impl TestContext {
         schema: MockSchema,
         timezone: Tz,
         masked_members: Option<Vec<MaskedMemberItem>>,
+        default_masks: Option<DefaultMasks>,
         sub_query_filters: Option<Vec<SubQueryFilterItem>>,
         member_to_alias: Option<std::collections::HashMap<String, String>>,
         export_annotated_sql: bool,
@@ -311,6 +327,7 @@ impl TestContext {
             export_annotated_sql,
             convert_tz_for_raw_time_dimension,
             masked_members,
+            default_masks,
             sub_query_filters,
             member_to_alias,
             max_member_resolution_depth,
@@ -618,6 +635,7 @@ impl TestContext {
                 .convert_tz_for_raw_time_dimension(yaml_options.convert_tz_for_raw_time_dimension)
                 .member_to_alias(yaml_options.member_to_alias)
                 .masked_members(yaml_options.masked_members)
+                .default_masks(yaml_options.default_masks)
                 .sub_query_filters(yaml_options.sub_query_filters)
                 .timezone(yaml_options.timezone)
                 .build(),
