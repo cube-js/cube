@@ -33,8 +33,9 @@ aren't the [agent spaces][ref-agent-spaces] that admins set up for the agent.
 
 Only admins can create team spaces at the workspace root. Inside a team
 space, admins with **Can edit** on it can create team spaces too. So can its
-[leads](#leads), if their [role][ref-roles] can create folders (Developer or
-Explorer). See [Nesting team spaces](#nesting-team-spaces).
+[leads](#leads), if their [role][ref-roles] can create folders (Developer,
+Explorer, or a custom role that can create and edit workbooks). See [Nesting
+team spaces](#nesting-team-spaces).
 
 1. Navigate to the **Workspace** page. To create the team space inside
    another one, open that team space.
@@ -99,7 +100,7 @@ space above shows in the dialog with that team space's name, and you change it
 there.
 
 To manage the members of a team space or any folder from a script, you need
-ids. `cube deployments list` or [Get deployments][ref-api-deployments] shows
+IDs. `cube deployments list` or [Get deployments][ref-api-deployments] shows
 your deployment's, and `cube workspace list DEPLOYMENT_ID --search NAME`, or
 `search` in [List workspace items][ref-api-list], finds a team space or a
 folder by name. [List folder members][ref-api-members] returns the `id` of each
@@ -272,7 +273,7 @@ Your start page shows [**Your favorites**][ref-favorites] above its folders and
 workbooks. When your start page is a team space, the workspace root doesn't
 show them.
 
-{/* TODO: video — setting a team space as your start page, choosing it in Preferences, and starting a group in a team space (GTM-395) */}
+{/* TODO: video — setting a team space as your start page, choosing it in Preferences, and starting a group in a team space */}
 
 To make a team space your start page, open its action menu and select **Set
 as my start page**. A home icon then shows next to its name, on its card and in
@@ -364,7 +365,7 @@ item](#featuring-a-dashboard), and **Undo** doesn't bring it back: choose it
 again after you undo.
 
 From a script, set `isTeamSpace` to `true` or `false` (see [Adding
-members](#adding-members) for how to find the folder's id):
+members](#adding-members) for how to find the folder's ID):
 
 <Tabs>
   <Tab title="CLI">
@@ -423,9 +424,9 @@ access changes (see [Moving content into folders][ref-moving]).
 
 [ref-folders]: /docs/organize-content/folders
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
-[ref-pinning]: /docs/organize-content/folders#pinning-items-to-the-top
-[ref-favorites]: /docs/organize-content/folders#favorites
-[ref-search]: /docs/organize-content/folders#searching-your-workspace
+[ref-pinning]: /docs/organize-content/finding-content#pinning-items-to-the-top
+[ref-favorites]: /docs/organize-content/finding-content#favorites
+[ref-search]: /docs/organize-content/finding-content#searching-your-workspace
 [ref-moving]: /docs/organize-content/folders#moving-content-into-folders
 [ref-moving-folders]: /docs/organize-content/folders#moving-folders
 [ref-deleting-folders]: /docs/organize-content/folders#deleting-folders

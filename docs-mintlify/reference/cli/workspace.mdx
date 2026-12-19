@@ -193,8 +193,9 @@ its workbooks and explorations move to the workspace root and lose the access
 that came from the folder and the folders above it. The command fails while
 such a folder holds subfolders, including ones in the Trash: move or delete
 them first, and delete any in the Trash permanently. When the folder or its
-subfolders hold workbooks and your role can't create and edit them, the command
-fails and names those workbooks.
+subfolders hold workbooks and your role can't create and edit workbooks, the
+command fails and changes nothing. The error names up to five of those
+workbooks and counts the rest.
 
 ```bash
 cube folders delete DEPLOYMENT_ID FOLDER_ID
