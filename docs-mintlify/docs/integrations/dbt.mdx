@@ -65,7 +65,7 @@ Where the generated files go depends on how the pull starts:
 | --- | --- |
 | The IDE | Your development branch |
 | `cube dbt sync`, [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment), a repository webhook or Analytics Chat | A new review branch, named `dbt-sync/…` by default |
-| `cube dbt generate`, or [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment) with `"output": "files"` | No branch in Cube: the CLI writes the files to your working copy, and the API returns them for you to read |
+| `cube dbt generate`, or [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment) with `"output": "files"` | No branch in Cube: the CLI writes the files to your working copy, and with the API you [read them back](/api-reference/dbt-sync/get-the-files-generated-by-a-dbt-sync-that-did-not-commit-them) after the sync completes |
 
 dbt pull writes static cube files. To render cubes from a manifest each time the
 data model compiles instead, in Cube or Cube Core, see
@@ -76,11 +76,13 @@ data model compiles instead, in Cube or Cube Core, see
 - The deployment's default data source is **Snowflake**, **Amazon Redshift**,
   **PostgreSQL**, **Google BigQuery**, **Databricks**, **Amazon Athena**,
   **ClickHouse** or **Trino**.
-- On **Trino** with password or token authentication, the data source's
-  connection uses [SSL on the HTTPS port](/admin/connect-to-data/data-sources/trino#ssl)
-  and a publicly trusted certificate. dbt uses that connection for
+- On **Trino**, dbt uses the data source's connection only for
   [**Infer column types from dbt catalog**](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog)
   and for pushes validated with [**Compile** or **Build in a validation schema**](/docs/integrations/dbt/push#turn-on-push).
+  For these, password and token authentication need
+  [SSL on the HTTPS port](/admin/connect-to-data/data-sources/trino#ssl) and a
+  publicly trusted certificate, unless you turn verification off as described in
+  [Limitations](#limitations).
 - The dbt models are built in your warehouse by your production dbt job.
 - To pull or push in the IDE: the **Manage deployments (account-wide)**
   permission, which the Admin and Developer roles have.
