@@ -467,7 +467,7 @@ function parseInputMemberExpression(expression: unknown): InputMemberExpression 
 function normalizeQueryCacheMode(query: Query, cacheMode?: CacheMode): Query {
   // A query is normalized again after row-level security and `queryRewrite`,
   // by then without `cache`, so a `cacheMode` set by the first pass must stay.
-  query.cacheMode = cacheMode ?? query.cache ?? query.cacheMode ?? 'stale-if-slow';
+  query.cacheMode = cacheMode ?? (query.cache || query.cacheMode || 'stale-if-slow');
 
   query.cache = undefined;
 
