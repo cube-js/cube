@@ -10,8 +10,10 @@ run, so check the recipients first. To test a webhook,
 [send a test request](/docs/explore-analyze/automations/create#connect-a-webhook).
 
 You can start a run if you own the automation or have **Manage all
-automations**, and you also need **Access AI agents**. Runs you start use your
-data access.
+automations**. A run you start talks to the agent as you, so you also need
+the Explorer or Developer tier: one of your roles must have a
+[Base role](/admin/users-and-permissions/custom-roles#base-role) of Explorer
+or Developer. Runs you start use your data access.
 
 ## Inspect a run
 
@@ -44,20 +46,24 @@ A data model run can also open a
 If you don't own the automation and don't have **Manage all automations**, you
 see the list of runs, and a run you select shows **Run details are private**.
 
-A run that someone else started on your automation with **Run now** or the
-Platform API used their access. To see what the agent answered, you need **View
-all automations**, **Manage all automations** or **Access chat history**.
+The agent's conversation in a run belongs to the person whose data access the
+run used: the owner for a run that a schedule, event or webhook started, or
+whoever started it with **Run now** or the Platform API. Anyone else needs
+**Access chat history** to read it, even on their own automation or with
+**Manage all automations**. Without it, the run shows its details and
+artifacts, but not the conversation.
 
 ## Ask about a run
 
 On a finished agent run, ask a follow-up question in the box under the
 agent's answer, such as which data the agent used to reach a conclusion. The
-follow-up is your own chat, and you need **Access AI agents** to start one.
+follow-up is your own chat, so starting one needs the Explorer or Developer
+tier. On a run whose conversation belongs to someone else, you also need
+**Access chat history**.
 
 If the run used your data access, you can also ask the follow-up to send you a
-file by email or Slack, for example "Email me the dashboard as a PDF". A run
-that a schedule, event or webhook starts uses its owner's data access, and a
-run you start uses yours. Sending email also needs the agent's
+file by email or Slack, for example "Email me the dashboard as a PDF". Sending
+email also needs the agent's
 [email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user).
 To make or attach a file, you need **Download data**, and downloads must be
 [allowed for the account](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).

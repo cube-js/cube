@@ -66,7 +66,13 @@ automation. Administrators grant these permissions in
 
 Runs started by a schedule, an event in Cube, or a webhook use the owner's
 data access. Runs you start with **Run now** or the Platform API use your
-access.
+access. Starting a run with **Run now** and asking about a run also need the
+Explorer or Developer tier: one of your roles must have a
+[Base role](/admin/users-and-permissions/custom-roles#base-role) of Explorer
+or Developer.
+
+To read the agent's conversation in a run that used someone else's access, you
+need **Access chat history**, even with **Manage all automations**.
 
 ## Manage automations from code
 
