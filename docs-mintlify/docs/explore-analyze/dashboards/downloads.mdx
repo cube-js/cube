@@ -17,7 +17,7 @@ data downloads][ref-data-download-controls]).
 
 Open a published dashboard and click **Download** (the download icon) in the
 header. In a window narrower than 920 pixels, it is the **Download** item in the
-**More actions** menu (`⋮`). The **Download settings** dialog lets you choose:
+**More actions** menu (`⋮`). In the **Download settings** dialog, choose:
 
 - **Format**: **PNG** or **PDF**.
 - **Layout**: **Snapshot** is the dashboard as on your screen: the open tab, the
@@ -54,7 +54,7 @@ minutes, and the print version of a long table up to ten minutes.
 
 ### Download from the dashboard builder {#download-from-the-dashboard-builder}
 
-Download from the dashboard builder to get the **draft**, with its unpublished
+Download from the dashboard builder to get the draft, with its unpublished
 changes, whether or not the dashboard was ever published. The builder's header
 has the same **Download** button and dialog, and each chart on the canvas has
 its own [**Download** button](#download-a-single-chart).
@@ -73,7 +73,9 @@ Users who can only view the workbook can download the draft they see.
 ## Download a single chart {#download-a-single-chart}
 
 To download one chart, hover it and click its **Download** button, the download
-icon beside **⋮** at its top right. In the dialog, choose:
+icon beside **⋮** at its top right. You don't have to wait for the chart to
+load: Cube makes a PNG or PDF on its servers, and a CSV is saved once the rows
+arrive (see [CSV of a chart](#csv-of-a-chart)). In the dialog, choose:
 
 - **Format**: **CSV**, **PNG** or **PDF**. The dialog opens on **CSV**.
 - **Layout**, on a table with **PNG** or **PDF**: **Snapshot** is the table as on
@@ -91,12 +93,19 @@ CSV only. PNG and PDF need the published dashboard or the dashboard builder.
 
 ### CSV of a chart {#csv-of-a-chart}
 
-The CSV file holds the rows already loaded in the chart, up to its row limit. On
-a table you [paged past the limit][ref-table-pagination], it holds the first
-block only. With **CSV** picked, use **CSV settings** to choose the headers and
-the value format. The preview shows the file (see [Downloading results as
-CSV][ref-csv-settings]). **Download** waits until the chart's rows have loaded,
-for example while live refresh reloads them.
+The CSV file holds the rows loaded in the chart, up to its row limit. On a
+table you [paged past the limit][ref-table-pagination], it holds the first block
+only.
+With **CSV** picked, use **CSV settings** to choose the headers and the value
+format. The preview shows the file (see [Downloading results as
+CSV][ref-csv-settings]).
+
+You can click **Download** while the rows load, or while [live
+refresh][ref-live-refresh] reloads them. The dialog closes, and the file is
+saved with those rows once they arrive. If the chart fails
+to load or returns no rows, you get a message instead of a file. Downloading
+again before the rows arrive still saves one file, with the settings you picked
+last.
 
 <iframe
   width="100%"
@@ -152,10 +161,13 @@ each region:
 </Frame>
 
 The card lists the controls on the dashboard itself and those [placed in a
-tab][ref-controls-in-a-tab]: for a **Snapshot**, the tabs you have open, and for
-a **Print version**, each tabs container's default tab. With **Custom**, a
-**Print version** prints the controls in the other tabs at their defaults. A
-control in a tab has the tab's name in parentheses, such as
+tab][ref-controls-in-a-tab]:
+
+- **Snapshot:** the controls in the tabs you have open.
+- **Print version:** the controls in each tabs container's default tab. The
+  print version prints the controls in the other tabs at their defaults.
+
+A control in a tab has the tab's name in parentheses, such as
 **Status (Retail — EU)**. **Custom** is unavailable on a dashboard where no
 control takes a custom value, for example when its only controls are a [parent
 control][ref-parent] and a filter whose visibility is **Disabled**.
@@ -184,7 +196,7 @@ dashboard out again:
 - **Every other widget prints at full page width,** one below another, row by
   row from the top, and left to right within a row. That includes charts,
   tables, KPIs, text and Analysis widgets, and the widgets inside a [layout
-  container][ref-layout]. A tabs container prints **every** tab, in tab order.
+  container][ref-layout]. A tabs container prints every tab, in tab order.
 - **Each tab opens with a heading** that names it, and a line with the values
   that apply in that tab (see [How the control values
   read](#how-the-control-values-read)).
@@ -223,13 +235,18 @@ Order date between 2016-01-01 – 2016-03-31 · Grouping = Users City · Parent 
 - Your [cross-filters][ref-cross-filtering] follow the controls, each as its
   field's name and condition.
 
-A control [placed in a tab][ref-controls-in-a-tab], and the cross-filter of a
-[chart in a tab][ref-cross-filter-tabs], are stated under that tab's heading
-instead. That line also states a dashboard control whose value differs with the
-tab open, such as `Order status is shipped`, or `Order status has no value`
-where the tab clears it. A tab with no title is named **Tab** and its position,
-such as **Tab 2**. With tabs inside tabs, each tab has its own heading, and a
-value is stated under the innermost tab that holds its control or chart.
+Under each tab's heading, a line states the values that apply in that tab:
+
+- A control [placed in the tab][ref-controls-in-a-tab], and the cross-filter of
+  a [chart in the tab][ref-cross-filter-tabs], are stated there instead of
+  under the title.
+- A dashboard control whose value differs with the tab open is stated there
+  too, such as `Order status is shipped`, or `Order status has no value` where
+  the tab clears it.
+- With tabs inside tabs, each tab has its own heading. A value is stated under
+  the innermost tab that holds its control or chart.
+
+A tab with no title is named **Tab** and its position, such as **Tab 2**.
 
 ### Print a single table {#print-a-single-table}
 
@@ -260,12 +277,13 @@ Automations and the API print the whole dashboard only.
   one is being prepared, **Download** is unavailable for PNG and PDF on the
   dashboard and on its charts. A chart's dialog still shows its preview, and
   CSV stays available.
-- A print version that is too large to export isn't downloaded: a message asks
-  you to narrow the dashboard's filters.
+- A print version that is too large to export isn't downloaded. Narrow the
+  dashboard's filters and download it again.
 
 [ref-automations]: /docs/explore-analyze/automations
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-live-refresh]: /docs/explore-analyze/dashboards/presentation-mode#auto-refresh
 [ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
 [ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
