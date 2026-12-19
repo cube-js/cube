@@ -313,7 +313,7 @@ pub(super) fn filters_only_time_members(
 }
 
 /// The members a filter stands on, those of a group included.
-pub(super) fn filter_members(filter: &V1LoadRequestQueryFilterItem) -> HashSet<String> {
+pub(crate) fn filter_members(filter: &V1LoadRequestQueryFilterItem) -> HashSet<String> {
     let mut members = HashSet::new();
     let mut pending = vec![normalized_filter_json(filter, None, true)];
     while let Some(item) = pending.pop() {

@@ -390,6 +390,62 @@ In some cases, filtering can only be done during [post-processing][ref-queries-w
 Time dimension filters will be converted to time dimension date ranges whenever
 it's possible.
 
+With query pushdown, Cube generates the SQL for a cube table from a
+[regular query][ref-regular-queries] of its members. It moves some conditions
+of the `WHERE` into that regular query as filters and time dimension date
+ranges, so [rolling window][ref-rolling-window] and
+[time shift][ref-time-shift] measures take them into account. This applies to
+the `WHERE` of a query that selects from a cube table, including one that also
+joins a subquery. It doesn't apply to the `WHERE` of an outer query that selects
+from a subquery with `GROUP BY`. Cube moves a condition of one of these shapes
+when it is the whole `WHERE` or one of the conditions combined with `AND` at its
+top level:
+
+- a time dimension, or its `CAST(... AS TIMESTAMP)`, on either side of `<`,
+  `<=`, `>` or `>=`, or its `CAST(... AS DATE)` on the left side of one of them
+- `BETWEEN` on a time dimension column itself
+- a dimension that isn't a time dimension, on the left side of `=` or tested
+  with `IN`
+
+Each value a dimension is compared with, including `BETWEEN` bounds and `IN`
+list items, must not reference a column. A literal or an expression such as
+`NOW() - INTERVAL '30 day'` works. Other conditions stay in the SQL that runs
+in the data source.
+
+As without query pushdown, these conditions follow the rules of a regular
+query, not the rules of SQL. A date-only upper bound of `BETWEEN` covers that
+whole day, so `order_date BETWEEN '2024-04-01' AND '2024-06-30'` includes
+June 30. Bounds are truncated to milliseconds.
+
+Cube also moves `GROUP BY` keys into the regular query as time dimensions, so
+rolling window and time shift measures are computed per key. It does this when
+each key that reads a time dimension has one of these shapes, and no two such
+keys read the same time dimension:
+
+- `DATE_TRUNC` of the time dimension column, at any granularity from `second`
+  to `year`
+- `CAST(... AS DATE)` of the time dimension column, by day
+- `CAST(DATE_TRUNC(...) AS DATE)` of the time dimension column, at `day` or a
+  coarser granularity
+
+With `ROLLUP`, `CUBE` or `GROUPING SETS`, the keys stay in the SQL.
+
+A pushed-down query that reads a [rolling window measure][ref-rolling-window]
+and groups by a time dimension fails with a `Rolling window measures need each
+time dimension in GROUP BY to be grouped by a single DATE_TRUNC or CAST AS DATE
+key...` error unless it meets all of these:
+
+- It doesn't use `ROLLUP`, `CUBE` or `GROUPING SETS`.
+- If it filters any time dimension, each key that reads a time dimension has a
+  shape listed above, with one key per time dimension. For example, replace an
+  `EXTRACT` key with `DATE_TRUNC`.
+- Each time dimension it groups by is either not filtered or filtered only by
+  one date range: `BETWEEN` on the column, or exactly one lower and one upper
+  bound of the condition shapes above combined with a top-level `AND`. Any other
+  condition on it fails too. A single bound, such as
+  `order_date >= NOW() - INTERVAL '30 day'`, isn't a date range: add the other
+  bound.
+
 ## Ordering
 
 Without query pushdown, Cube tries to push down all `ORDER BY` statements into
@@ -469,6 +525,8 @@ If a query of yours has that shape, you can:
 [ref-data-model-concepts]: /docs/data-modeling/overview
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-measure-types]: /reference/data-modeling/measures#type
+[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
+[ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-query-default-limit]: /reference/core-data-apis/queries#row-limit
 [ref-env-db-query-limit]: /reference/configuration/environment-variables#cubejs_db_query_limit
 [ref-env-cubesql-stream-mode]: /reference/configuration/environment-variables#cubesql_stream_mode
