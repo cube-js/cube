@@ -74,14 +74,22 @@ cube data-model dev-mode DEPLOYMENT_ID my-branch
 cube data-model exit-dev-mode DEPLOYMENT_ID
 ```
 
-Replace `DEPLOYMENT_ID` with the ID in the deployment's URL. See
-[`data-model dev-mode`][ref-cli-dev-mode] in the CLI reference.
+Replace `DEPLOYMENT_ID` with the ID in the deployment's URL, and `my-branch`
+with the shared branch to work on. See [`data-model dev-mode`][ref-cli-dev-mode]
+in the CLI reference.
 
 </Tab>
 <Tab title="API">
 
-See [Enter dev mode][ref-api-enter-dev-mode] and [Exit dev
-mode][ref-api-exit-dev-mode] in the API reference.
+Send `POST /build/api/v1/deployments/DEPLOYMENT_ID/dev-mode` ([Enter dev
+mode][ref-api-enter-dev-mode]) with the branch to work on:
+
+```json
+{ "branchName": "my-branch" }
+```
+
+To exit, send `DELETE /build/api/v1/deployments/DEPLOYMENT_ID/dev-mode` ([Exit
+dev mode][ref-api-exit-dev-mode]).
 
 </Tab>
 </Tabs>
@@ -225,21 +233,35 @@ To commit, merge or publish from a script:
 # Commit your saved changes to the branch you're working on
 cube data-model commit DEPLOYMENT_ID -m "Add orders cube"
 
-# Merge a shared branch into the branch it was created from
+# Then merge that branch into the branch it was created from
 cube data-model merge DEPLOYMENT_ID --branch my-branch
 
-# Publish a branch to the deploy branch. This deletes my-branch.
+# Or publish it to the deploy branch instead. This deletes my-branch.
 cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch
 ```
 
-Run only the command you need: they are alternatives, not steps. See [Data
-model commands][ref-cli-data-model] in the CLI reference.
+`merge` and `merge-to-default` send only what's committed to `my-branch`, so
+run `commit` first, then one of the two. See [Data model
+commands][ref-cli-data-model] in the CLI reference.
 
 </Tab>
 <Tab title="API">
 
-See [Commit][ref-api-commit], [Merge into the parent branch][ref-api-merge] and
-[Merge into the deploy branch][ref-api-merge-to-default] in the API reference.
+To commit, send `POST /build/api/v1/deployments/DEPLOYMENT_ID/commit`
+([Commit][ref-api-commit]) with a message:
+
+```json
+{ "message": "Add orders cube" }
+```
+
+Then send `POST /build/api/v1/deployments/DEPLOYMENT_ID/merge` ([Merge into the
+parent branch][ref-api-merge]) or
+`POST /build/api/v1/deployments/DEPLOYMENT_ID/merge-to-default` ([Merge into the
+deploy branch][ref-api-merge-to-default]) with the branch:
+
+```json
+{ "branchName": "my-branch" }
+```
 
 </Tab>
 </Tabs>
@@ -311,7 +333,14 @@ See [Data model commands][ref-cli-data-model] in the CLI reference.
 </Tab>
 <Tab title="API">
 
-See [Pull][ref-api-pull] in the API reference.
+Send `POST /build/api/v1/deployments/DEPLOYMENT_ID/pull` ([Pull][ref-api-pull])
+with the branch:
+
+```json
+{ "branchName": "my-branch" }
+```
+
+Without `branchName`, it pulls the deploy branch.
 
 </Tab>
 </Tabs>
