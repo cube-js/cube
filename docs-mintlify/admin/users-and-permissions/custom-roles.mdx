@@ -64,9 +64,7 @@ they lose what it granted.
 
 Click **Create role**. Set the role's name, description and Base role on the
 left, and grant permissions on the cards on the right. Then click **Create**.
-
-When you edit a role, **Update** and **Discard** appear once you change
-something.
+When you edit a role, click **Update** to save your changes.
 
 <Frame>
   <img
@@ -269,16 +267,16 @@ adds later, or check the actions you need:
 | Data model  | View data model                     | Read data model files and dev branches, and see the data model's access policies in the [Access Policies viewer][ref-access-policies-viewer] and in [Visual Model][ref-visual-model]. **Edit data model** and **Edit data model on dev branches** also show access policies in both places. |
 | Data model  | Edit data model                     | Edit the data model on any branch, including the main branch: commit and merge to main, force-sync main, and start dev mode against main.                                  |
 | Data model  | Edit data model on dev branches     | Edit the data model only on branches other than main. Every write to the main branch, merging included, is refused.                                                       |
-| Data model  | Query data sources with SQL         | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks and the dashboard widgets based on them, the agent's SQL queries against data sources, [`runSourceQuery`][ref-mcp-server-run-source-query] on the MCP server, and the SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in Explore, workbooks and chat and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. Also needed to start a [Snowflake semantic view][ref-snowflake-semantic-views] push or pull, together with **Edit data model**, and to render Jinja templates when exporting to [Apache Ossie][ref-apache-ossie] or building [Databricks Metric Views][ref-databricks-metric-views]. |
+| Data model  | Query data sources with SQL         | Query data sources directly with SQL, and see the SQL that Cube generates for a query. See [Querying data sources with SQL](#querying-data-sources-with-sql). |
 | AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE and dashboards.                                                                                                       |
 | AI          | Create scheduled tasks              | Has no effect: scheduled tasks can't be created. Grant **Create automations** for recurring work. |
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
 | AI          | Manage all scheduled tasks          | Run, check, pause and delete existing scheduled tasks across the deployment. Also run, pause and delete [report deliveries][ref-report-deliveries-manage]. Each runs with its owner's access. |
 | AI          | Create automations                  | Create automations, from a template or from scratch. Without it, a user still sees and manages the automations they own. |
-| AI          | View all automations                | See every automation in the deployment and the list of its runs. To open another owner's runs, download their files or see their change requests, use **Manage all automations**. |
-| AI          | Manage all automations              | See every automation in the deployment, and run, pause, resume, delete and take over any of them and manage its webhook. Only the owner can edit an automation. Runs started by a schedule, an event in Cube or a webhook use the owner's data access. A run started with **Run now** or the Platform API uses the access of the person who started it. |
+| AI          | View all automations                | See every automation in the deployment and the list of its runs. See [Automation runs](#automation-runs). |
+| AI          | Manage all automations              | See every automation in the deployment, and run, pause, resume, delete and take over any of them and manage its webhook. Only the owner can edit an automation. See [Automation runs](#automation-runs). |
 | Monitoring  | Access query history                | View the deployment's query history, performance and traces.                                                                                                             |
-| Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. Also shows what the agent answered in a run of your own [automation][ref-automation-runs] that someone else started with **Run now** or the Platform API. In Cube, **View all automations** and **Manage all automations** show that answer too. On the [MCP server][ref-mcp-server-automation-runs], `readAutomationRun` returns the answer of a run that used someone else's access only with **Access chat history**. **View all automations** and **Manage all automations** don't count there. |
+| Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. See [Automation runs](#automation-runs). |
 | Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat and published dashboards; PNG or PDF files of dashboards, their charts and workbook reports; and the files that [automation runs][ref-automation-runs] produce. Another owner's run files also need **Manage all automations**. See [Data download controls][ref-data-download-controls]. |
 | Pre-aggregations | View pre-aggregations          | Open the [Pre-Aggregations][ref-pre-aggregations-page] page to view partitions, build history and build errors, without starting or cancelling builds.                    |
 | Pre-aggregations | Build pre-aggregations         | Open the Pre-Aggregations page, start builds (**Build all**, **Build N selected**) and cancel queued or running builds, and build with `buildPreAggregation` on the [MCP server][ref-mcp-server-pre-aggregations]. **Edit deployment** and **Manage deployments (account-wide)** also allow this. |
@@ -298,6 +296,45 @@ these actions (see [Base role](#base-role)).
     alt="Deployment policy card with Full access checked and the granular actions checked and disabled"
   />
 </Frame>
+
+#### Querying data sources with SQL
+
+**Query data sources with SQL** covers running SQL against a data source,
+seeing the SQL that Cube runs, and a few integrations:
+
+- Running SQL: source SQL in Explore, **Source SQL** tabs in workbooks and the
+  dashboard widgets based on them, the agent's SQL queries against data
+  sources, [`runSourceQuery`][ref-mcp-server-run-source-query] on the MCP
+  server, and the SQL Runner.
+- Seeing the SQL: the **Generated SQL** tab when [inspecting
+  queries][ref-inspecting-queries] in Explore, workbooks and chat and in
+  [dashboard charts][ref-inspecting-chart-queries], and the source tables and
+  data sources on the [**Lineage** tab][ref-chart-lineage].
+- Integrations: starting a [Snowflake semantic
+  view][ref-snowflake-semantic-views] push or pull, which also needs **Edit data
+  model**, and rendering Jinja templates when exporting to [Apache
+  Ossie][ref-apache-ossie] or building [Databricks Metric
+  Views][ref-databricks-metric-views].
+
+#### Automation runs
+
+Which [automation runs][ref-automation-runs] a user can open, and what they
+see in them, depends on who owns the automation and whose access the run uses:
+
+- **Your automation, run by someone else:** when someone else starts your
+  automation with **Run now** or the Platform API, the run uses their access.
+  To see what the agent answered in that run in Cube, you need **Access chat
+  history**, **View all automations** or **Manage all automations**.
+- **Another owner's runs:** **View all automations** lists them. To open them,
+  download their files or see their change requests, grant **Manage all
+  automations**.
+- **Whose access a run uses:** a run started by a schedule, an event in Cube or
+  a webhook uses the owner's data access. A run started with **Run now** or the
+  Platform API uses the access of the person who started it.
+- **On the MCP server:** [`readAutomationRun`][ref-mcp-server-automation-runs]
+  returns what the agent answered in a run that used someone else's access only
+  with **Access chat history**. **View all automations** and **Manage all
+  automations** don't count there.
 
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
@@ -327,10 +364,10 @@ these actions (see [Base role](#base-role)).
 
 A role can also hold policies on resources the role builder has no card for,
 such as workbooks, reports and agents. You grant these through the [CLI or
-API](#managing-roles-through-the-api). When a role holds such policies, the
+API][ref-cli-and-api]. When a role holds such policies, the
 role builder shows a notice above the deployment policies and keeps those
 policies when you save the role. To change them, [update the
-role](#managing-roles-through-the-api) through the CLI or API with all of its
+role][ref-cli-and-api-update] through the CLI or API with all of its
 policies, or click **Open in the legacy builder** in the notice.
 
 <Frame>
@@ -345,6 +382,8 @@ policies, or click **Open in the legacy builder** in the notice.
     alt="Deployment permissions of the role builder with the notice about one legacy policy and its Open in the legacy builder link, above an All deployments policy card"
   />
 </Frame>
+
+[ref-cli-and-api-update]: /admin/users-and-permissions/custom-roles/cli-and-api#reading-changing-and-removing-roles
 
 ## Examples
 
@@ -438,165 +477,11 @@ See [Manage users][ref-manage-users] for the user's other settings.
 
 ## Managing roles from the CLI or API {#managing-roles-through-the-api}
 
-Provision roles from a script or CI with the [Cube CLI][ref-cli-roles] or the
-[Platform API][ref-api-roles]. For example, a pipeline that creates a deployment
-can grant a team access to it in the same run. Only admins can use either.
-Authenticate with an admin's [account-wide API key][ref-api-auth]: a key scoped
-to specific deployments answers `403`.
+To provision roles and assign them from a script or CI, such as a pipeline that
+creates a deployment and grants a team access to it, use the Cube CLI or the
+Platform API. See [Managing custom roles from the CLI or API][ref-cli-and-api].
 
-The API takes a flat list of policies instead of the builder's cards:
-
-- One `Global` policy, with `"resources": ["All"]`, carries the Base role and
-  the [global permissions](#global-permissions), by their [API
-  names](#reference-action-catalog).
-- Each deployment policy card is one `Deployment` policy. Its `resources` hold
-  deployment ids as strings, or `"All"` for every deployment. `"actions": ["All"]`
-  is **Full access**.
-
-<Steps>
-  <Step title="Create the deployment">
-    <Tabs>
-      <Tab title="CLI">
-        ```bash
-        DEPLOYMENT_ID=$(cube deployments create --name analytics --region aws-us-east-1-2 | jq -r '.id')
-        ```
-      </Tab>
-      <Tab title="API">
-        [`POST /build/api/v1/deployments`][ref-api-create-deployment]
-      </Tab>
-    </Tabs>
-
-    You get the new deployment with its numeric `id`.
-  </Step>
-  <Step title="Create a role scoped to it">
-    Put the Base role and `SignIn` in the `Global` policy. The API adds neither,
-    so a user whose only role this is couldn't [sign in to the
-    console](#console-access).
-
-    <Tabs>
-      <Tab title="CLI">
-        ```bash
-        ROLE_ID=$(cube roles create \
-          --name team-analytics \
-          --data '{"policies": [{"resourceType": "Global", "actions": ["AIBIDevelop", "SignIn"], "resources": ["All"]}]}' \
-          --deployment "$DEPLOYMENT_ID" \
-          --action DeploymentRead \
-          --action SchemaRead | jq -r '.id')
-        ```
-      </Tab>
-      <Tab title="API">
-        [`POST /api/v1/roles`][ref-api-create-role] with:
-
-        ```json
-        {
-          "name": "team-analytics",
-          "policies": [
-            {
-              "resourceType": "Global",
-              "actions": ["AIBIDevelop", "SignIn"],
-              "resources": ["All"]
-            },
-            {
-              "resourceType": "Deployment",
-              "actions": ["DeploymentRead", "SchemaRead"],
-              "resources": ["1734"]
-            }
-          ]
-        }
-        ```
-      </Tab>
-    </Tabs>
-
-    You get the new role with its `id`.
-  </Step>
-  <Step title="Assign it">
-    Find the user's id among the holders of a role they hold, then assign
-    the role.
-
-    <Tabs>
-      <Tab title="CLI">
-        ```bash
-        cube api GET /api/v1/roles/-4/users   # -4 is the built-in Explorer role; use any role the user holds
-        USER_ID=42
-        cube roles assign "$ROLE_ID" "$USER_ID"
-        ```
-      </Tab>
-      <Tab title="API">
-        [`POST /api/v1/users`][ref-api-create-user] returns the user's `id`
-        when your script creates the user. For an existing user, take the id
-        from [`GET /api/v1/roles/{roleId}/users`][ref-api-role-holders],
-        called for a role they hold. Pass it to
-        [`PUT /api/v1/roles/{roleId}/users/{userId}`][ref-api-assign-role].
-      </Tab>
-    </Tabs>
-  </Step>
-</Steps>
-
-The API checks the request, not the role builder's rules:
-
-- **Base role:** not required. A role with no Base role is valid beside another
-  role that carries one. A user whose only role has none has no license tier and
-  can't sign in.
-- **Tier:** not checked against the actions when you save the role. A lower
-  tier gates features but not the actions a policy grants (see [Base
-  role](#base-role)). Send `AIBIDevelop` when the role grants any deployment
-  action outside the [eleven the role builder allows at any
-  tier](#auto-bump-to-developer), so the tier matches what the builder would
-  save. Otherwise, send the tier its holders need. The role builder shows the
-  tier you sent. If you then grant a Developer-only action in the builder, it
-  raises the tier to Developer.
-- **Policies:** a policy with no actions or no resources answers `400`. An
-  empty `policies` list is valid: the role grants nothing yet.
-- **Deployment ids:** a slug or a name answers `400`.
-- **Names:** the API reserves `Admin`, `Developer`, `Guest`, `AIBIDeveloper`,
-  `AIBIUser`, `AIBIViewer`, `D3User` and `EmbedUser`. `None` and `All` aren't
-  reserved. A name another role holds answers `409`.
-
-To read, change or remove roles and their assignments:
-
-| Task | CLI | API |
-| --- | --- | --- |
-| List your custom roles | `cube roles list` | [`GET /api/v1/roles`][ref-api-roles] |
-| Read a role | `cube roles get "$ROLE_ID"` | [`GET /api/v1/roles/{roleId}`][ref-api-get-role] |
-| List the users holding a role | — | [`GET /api/v1/roles/{roleId}/users`][ref-api-role-holders] |
-| List a user's roles | — | [`GET /api/v1/users/{userId}/roles`][ref-api-user-roles] |
-| Update a role | `cube roles update "$ROLE_ID" --data '…'` | [`PUT /api/v1/roles/{roleId}`][ref-api-update-role] |
-| Delete a role | `cube roles delete "$ROLE_ID"` | [`DELETE /api/v1/roles/{roleId}`][ref-api-delete-role] |
-| Take a role away from a user | `cube roles unassign "$ROLE_ID" "$USER_ID"` | [`DELETE /api/v1/roles/{roleId}/users/{userId}`][ref-api-unassign-role] |
-
-- **Updating** changes only the fields you send. Sending policies replaces all
-  of the role's policies, the Base role included, so read the role first and
-  send the full set. With the CLI, `--tier`, `--deployment` and policies in
-  `--data` each send policies.
-- **Assigning** and taking a role away are idempotent, so a script can re-run
-  them after a failure.
-- **Taking a role away** removes only a direct assignment. A user who holds the
-  role through a [user group][ref-user-groups] keeps it until you remove the
-  role from that group. `GET /api/v1/roles/{roleId}/users` and
-  `GET /api/v1/users/{userId}/roles` mark each role a user holds with `direct`
-  and `groupIds`, so you can tell the two apart ([example
-  response][ref-role-holders-example]).
-- Reading, updating and deleting a role work on your custom roles only: a
-  built-in role's id answers `404`. Listing a role's holders, assigning a role
-  and taking one away also work with built-in roles, by their [fixed
-  ids][ref-built-in-role-ids]. Admin is the exception: its id answers `404` when
-  you list its holders, and it can't be assigned this way.
-
-[ref-cli-roles]: /reference/cli/users-and-access#roles
-[ref-api-roles]: /api-reference/roles/list-custom-roles
-[ref-api-auth]: /api-reference/authentication
-[ref-api-create-role]: /api-reference/roles/create-a-custom-role
-[ref-api-get-role]: /api-reference/roles/get-a-custom-role
-[ref-api-update-role]: /api-reference/roles/update-a-custom-role
-[ref-api-delete-role]: /api-reference/roles/delete-a-custom-role
-[ref-api-role-holders]: /api-reference/roles/list-the-users-holding-a-role
-[ref-api-user-roles]: /api-reference/users-admin/list-a-users-roles
-[ref-role-holders-example]: /admin/users-and-permissions/roles-and-permissions#replacing-a-built-in-role
-[ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user
-[ref-api-unassign-role]: /api-reference/roles/remove-a-role-from-a-user
-[ref-api-create-user]: /api-reference/users-admin/create-user
-[ref-built-in-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
-[ref-api-create-deployment]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build
+[ref-cli-and-api]: /admin/users-and-permissions/custom-roles/cli-and-api
 
 ## Roles saved before a permission was added
 
@@ -613,71 +498,7 @@ the role.
 
 ## Reference: action catalog
 
-These are the actions the role builder shows, with the API names that the API
-accepts and the [audit log][ref-audit-log] shows. The API accepts more: actions
-the builder doesn't show, and policies on resource types it has no card for,
-such as `Report`, `Workbook`, `Agent` and `ChatThread`. See the `actions` and
-`resourceType` values of [`POST /api/v1/roles`][ref-api-create-role] for both
-full lists.
+The API name of each permission, which the CLI and the API take and the audit
+log shows, is in the [action catalog][ref-action-catalog].
 
-[ref-audit-log]: /admin/monitoring/audit-log
-
-### Base role actions (Global)
-
-See [Base role](#base-role) for what each tier licenses.
-
-| API name        | Label     |
-| --------------- | --------- |
-| `AIBIView`      | Viewer    |
-| `AIBIExplore`   | Explorer  |
-| `AIBIDevelop`   | Developer |
-
-### Global actions
-
-| API name                       | Label                             |
-| ------------------------------ | --------------------------------- |
-| `SignIn`                       | Sign in to the console            |
-| `AuditLogManage`               | Manage audit log                  |
-| `BillingRead`                  | View billing                      |
-| `ChartPalettesManage`          | Manage chart palettes             |
-| `DashboardThemesManage`        | Manage dashboard themes           |
-| `OAuthIntegrationsManage`      | Manage OAuth integrations         |
-| `OAuthIntegrationsIssueTokens` | Issue OAuth tokens                |
-| `McpToolsManage`               | Manage MCP server and connectors  |
-| `DeploymentsManage`            | Manage deployments (account-wide) |
-| `SendEmailToSelf`              | Send email to yourself            |
-| `SendEmailToWorkspaceMembers`  | Send email to workspace members   |
-
-### Deployment-scoped actions
-
-| API name                  | Label                                                       |
-| ------------------------- | ----------------------------------------------------------- |
-| `All`                     | Full access (every current and future deployment action)    |
-| `DeploymentRead`          | Access deployment                                           |
-| `DeploymentUpdate`        | Edit deployment                                             |
-| `DeploymentDelete`        | Delete deployment                                           |
-| `SecretsManage`           | Manage secrets                                              |
-| `SchemaRead`              | View data model                                             |
-| `SchemaUpdate`            | Edit data model                                             |
-| `SchemaUpdateDevBranches` | Edit data model on dev branches                             |
-| `SqlRunnerRead`           | Query data sources with SQL                                 |
-| `DeploymentAgentRead`     | Access AI agents                                            |
-| `ScheduledTasksCreate`    | Create scheduled tasks                                      |
-| `ScheduledTasksRead`      | View all scheduled tasks                                    |
-| `ScheduledTasksManage`    | Manage all scheduled tasks                                  |
-| `AutomationsCreate`       | Create automations                                          |
-| `AutomationsRead`         | View all automations                                        |
-| `AutomationsManage`       | Manage all automations                                      |
-| `APMRead`                 | Access query history                                        |
-| `ChatHistoryRead`         | Access chat history                                         |
-| `DownloadData`            | Download data                                               |
-| `PreAggregationRead`      | View pre-aggregations                                       |
-| `PreAggregationBuild`     | Build pre-aggregations                                      |
-
-## Limitations
-
-- The API has no lookup by name. To find a role's id, for example after `POST
-  /api/v1/roles` answers `409` because the role exists, page through `GET
-  /api/v1/roles` and match on `name`.
-- A deployment policy can keep the id of a deployment that has since been
-  deleted. The API accepts such an id, and it grants nothing.
+[ref-action-catalog]: /admin/users-and-permissions/custom-roles/cli-and-api#action-catalog
