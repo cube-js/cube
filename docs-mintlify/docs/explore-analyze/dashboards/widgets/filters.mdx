@@ -204,7 +204,7 @@ A parent control's preset set to [**Reset to default**](/docs/explore-analyze/da
 Moving the parent to a preset that sets or resets this filter gives it a value again. Until then, a parent preset set to **Clear** leaves a filter with a default resolved from the data empty: the default is not resolved again, and because the filter cannot be changed by hand, the viewer cannot fill it either. Its charts stay unfiltered while that preset is on.
 </Warning>
 
-A [faceted filter](#faceted-filters) resolves its default inside its facet scope, so the default is always a value its own value list offers, and it resolves again when a sibling filter changes. For a measure of another view, each sibling's condition is carried over to that view's matching dimension, and a condition with no match there leaves the filter with no value rather than resolving over rows its value list excludes. The warning icon described below names that case.
+A [faceted filter](#faceted-filters) resolves its default inside its facet scope, so the default is a value its own value list offers, and it resolves again when a sibling filter changes. A source on a [workbook field](#calculated-dimensions) is the exception: it narrows the value list but not the default, so a viewer can see a default the list no longer offers. For a measure of another view, each sibling's condition is carried over to that view's matching dimension, and a condition with no match there leaves the filter with no value rather than resolving over rows its value list excludes. The warning icon described below names that case.
 
 When the data gives no value, the filter applies none: the note after its title reads *No value applied*, and a warning icon on the title line says why:
 
@@ -274,6 +274,8 @@ When the next values fail to load, the ones already listed stay, and the bottom 
 
 The value list and its search group by the filter's dimension only, with no measure. A [rollup pre-aggregation][ref-pre-aggregations] serves them without querying the data source when its `dimensions` include the filter's dimension and every dimension that narrows the list. For a [faceted filter](#faceted-filters), that is the dimension of each source on the same semantic view, the dimension you [matched](#sources-on-another-semantic-view) each source on another view to, and, while its sources are left at **All**, the dimension of each cross-filter that reaches it. A date source narrows the list with a filter, not a time dimension, so its dimension goes under `dimensions` too, not only under `time_dimension`. See [Matching queries with pre-aggregations][ref-matching-pre-aggregations].
 
+A rollup can't serve the value list of a filter on a [workbook field](#calculated-dimensions), because the query that loads it computes the field. The same goes for a faceted list while a source on a workbook field holds a value.
+
 ## When the value list fails to load
 
 When the query behind a filter's value list fails, a warning sign appears inside the filter, left of its value. Hover it, or open the filter, to read *Couldn't load this filter's values:* followed by the reason; the open list shows that message instead of values. This applies whether the list failed when the dashboard opened or during a refresh, on a published dashboard and in the dashboard builder alike, and the sign goes away once the list loads. A dashboard refresh — with **Refresh** on the dashboard's [freshness][ref-data-freshness] leaf or by [live refresh][ref-auto-refresh] — in which only filter value lists failed reads **Couldn't load filter values** and points to the filter marked with the warning; when a chart's query fails too, it reads **Failed to refresh dashboard**.
@@ -285,7 +287,7 @@ When the query behind a filter's value list fails, a warning sign appears inside
 
 ## Faceted filters
 
-When a dashboard carries more than one filter, you can mark one as **faceted**. A faceted filter scopes its value list to what its siblings are set to — selecting a value in one filter narrows the options shown in the faceted one, so viewers only see combinations that exist in the data. A sibling on the same semantic view narrows it directly; one on another semantic view narrows it once you [match it to a dimension of this one](#sources-on-another-semantic-view).
+When a dashboard carries more than one filter, you can mark one as **faceted**. A faceted filter scopes its value list to what its siblings are set to — selecting a value in one filter narrows the options shown in the faceted one, so viewers only see combinations that exist in the data. A sibling on the same semantic view narrows it directly, whether it's on a dimension of the view or on a [workbook field](#calculated-dimensions); one on another semantic view narrows it once you [match it to a dimension of this one](#sources-on-another-semantic-view).
 
 For example, on a sales dashboard with a **Country** filter and a **City** filter, marking the City filter as faceted means selecting `United States` in the Country filter limits the City filter to U.S. cities only. Mark both and each narrows the other.
 
@@ -294,7 +296,7 @@ A faceted filter can take as a source any sibling, on its own semantic view or a
 - `is null`, `is not null`, `is empty` and `is not empty` carry no value and narrow as soon as they are set. Every other condition waits for a value, and until it has one it leaves the value list alone, just as it leaves the charts unfiltered.
 - A condition and value that together leave nothing to scope by narrow nothing either, as the warning below sets out.
 
-To pick which siblings a filter listens to, turn the **Facet** switch on in its edit sidebar: the source picker appears with it, reading **All**. The picker lists every other filter on the dashboard and greys out the ones it cannot use — a sibling whose condition cannot be used for faceting — with a tooltip saying so. A filter on another semantic view is selectable, and picking one adds a row under the picker for [matching it to a dimension of this filter's view](#sources-on-another-semantic-view). Left at **All**, the filter listens to every sibling on its own semantic view that the picker leaves selectable; picking entries narrows it to those. A filter you picked that later stops qualifying stays in the list with a warning icon rather than disappearing from it.
+To pick which siblings a filter listens to, turn the **Facet** switch on in its edit sidebar: the source picker appears with it, reading **All**. The picker lists every other filter on the dashboard and greys out the ones it cannot use — a sibling whose condition cannot be used for faceting — with a tooltip saying so. A filter on another semantic view is selectable, including one on a workbook field, and picking one adds a row under the picker for [matching it to a dimension of this filter's view](#sources-on-another-semantic-view). Left at **All**, the filter listens to every sibling on its own semantic view that the picker leaves selectable; picking entries narrows it to those. A filter you picked that later stops qualifying stays in the list with a warning icon rather than disappearing from it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-v2-light.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
@@ -345,6 +347,8 @@ A filter on one semantic view can narrow a faceted filter on another, once you s
 
 The match is pre-selected for you when the answer is unambiguous: a dimension of this view the model declares as the same underlying column, then one the dashboard already maps that control to for a chart, then one matching by name and type. Several equally good candidates count as no answer, as does one of a different data type, and the row then opens unmatched. Only the dimensions the scope can use are selectable: one of the same data type as the source's dimension, whose type can express the source's condition.
 
+The source's value is matched to that dimension exactly as the source holds it, so match a dimension that spells values the same way. A source on a [workbook field](#calculated-dimensions) holds the values the field computes: a field defined as `UPPER(status)` holds `COMPLETED`, so matched to a `status` dimension that holds `completed`, it empties the value list.
+
 Nothing is stored until you **Save**, and clearing a match or unchecking the source drops it from the dashboard: picking that source again suggests a match afresh rather than restoring the one you cleared.
 
 <Warning>
@@ -355,12 +359,19 @@ A source you picked but have not matched is not used for faceting, leaving the v
 
 A filter can also target a [workbook calculated dimension][ref-calculated-fields] on the selected semantic view. The dimension picker lists them under **Workbook fields**, after the view's own dimensions.
 
-Such a filter works like any other, with these differences:
+{/* TODO: video — faceting a filter on a workbook field, as a target and as a source (GTM-398) */}
+
+Such a filter works like any other, [faceting](#faceted-filters) included: you can turn **Facet** on for it and pick its sources, and other faceted filters can take it as a source. It differs in these ways:
 
 - It applies only to charts on its own semantic view. It doesn't appear in the [Controls mapping](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping) of a chart on another view, and on its own view you can exclude a chart from it but not remap it to another member.
 - It doesn't offer the [`top` and `bottom`](#top-n-and-bottom-n) conditions.
-- It can't be [faceted](#faceted-filters) or be a facet source, and its **Default value** can't be [resolved from the data](#defaults-resolved-from-the-data).
+- Its **Default value** can't be [resolved from the data](#defaults-resolved-from-the-data).
 - Cube computes the field at query time, so the filter doesn't use [pre-aggregations][ref-pre-aggregations] and can be slower. The filter settings say so.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b6baf779-3500-438f-be24-ef1b3acda7e8/-/format/auto/-/quality/smart/workbook-field-filter-facet-light.png" alt="Configure filter sidebar for a filter on a workbook field with the pre-aggregation note, the Facet switch on and Created at and Status picked as sources, next to the filter on the dashboard with its value list narrowed to COMPLETED" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/719d3d60-b761-4566-b266-8eb0bec53851/-/format/auto/-/quality/smart/workbook-field-filter-facet-dark.png" alt="Configure filter sidebar for a filter on a workbook field with the pre-aggregation note, the Facet switch on and Created at and Status picked as sources, next to the filter on the dashboard with its value list narrowed to COMPLETED" />
+</Frame>
 
 ### After a field's type changes {#calculated-dimension-type-change}
 
