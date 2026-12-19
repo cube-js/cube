@@ -69,13 +69,13 @@ Through the API,
 
 ## Get notified when it fails
 
-By default, a failing automation notifies its owner in Inbox and by email, and
-again when it works. To change that, open **If it fails** in the automation's
-form and select **Configure**:
+By default, an automation notifies its owner in Inbox and by email when it
+starts failing, and again when it works. To change who hears about it and how,
+open **If it fails** in the automation's form and select **Configure**:
 
 - **Notify** the people and Slack channels who should hear about it.
-- **By** picks how people hear about it: **Inbox**, **Email**, or **Slack DM**.
-  Each Slack channel gets one post.
+- **By** picks how those people hear about it: **Inbox**, **Email**, or
+  **Slack DM**. It doesn't apply to Slack channels: each one gets one post.
 - **Also tell them when it works again** sends a note after the next run that
   succeeds.
 - **Pause the automation after** a number of failures in a row pauses it until
@@ -85,6 +85,13 @@ form and select **Configure**:
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b12df14e-8f73-4268-95e7-991cbe192002/-/format/auto/-/quality/smart/automations-failure-light.png" alt="If it fails section of the automation form with Notify, By, Also tell them when it works again and Pause the automation after" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ef2e201a-5da1-4b94-95b7-fc0682b4dac7/-/format/auto/-/quality/smart/automations-failure-dark.png" alt="If it fails section of the automation form with Notify, By, Also tell them when it works again and Pause the automation after" />
 </Frame>
+
+To notify by Slack, [connect Slack](/docs/integrations/slack#setup) to your
+account first. Until then, **By** doesn't offer **Slack DM**, and you can't add
+a Slack channel. An admin can connect it from here: select **Add** next to
+**By**, then **Slack DM** under **Not connected**. Anyone else asks an admin.
+If Slack is disconnected later, Cube skips the Slack notices and still sends
+the ones in Inbox and by email.
 
 A run counts as failed when it fails or stops at its time or cost limit.
 Skipped and stopped runs don't count, and neither do runs that Cube couldn't
