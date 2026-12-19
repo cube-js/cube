@@ -1,12 +1,12 @@
 ---
 title: Billing
-description: Upgrade or cancel your plan, keep a payment method on file, pay invoices, and see what each deployment and service costs.
+description: Upgrade or cancel your plan, keep a payment method and billing address on file, pay invoices, and see what each deployment and service costs.
 ---
 
 The **Billing** pages are where admins manage the account's subscription,
-payment method and invoices, and see what the account costs. Use them to move to
-a paid plan, settle an unpaid invoice, or find which deployment drove up this
-month's bill.
+payment method, billing address and invoices, and see what the account costs.
+Use them to move to a paid plan, settle an unpaid invoice, or find which
+deployment drove up this month's bill.
 
 To open them, click **Admin** in the sidebar, then **Billing**. **Overview**
 holds your plan, AI token balance and payments. **Cost and usage** breaks down what
@@ -27,10 +27,12 @@ On the Free plan, click **Upgrade** under **Current plan**, or an **Upgrade**
 button on any feature your plan doesn't include. Then:
 
 1. Pick a plan and click **Upgrade** on its card.
-2. Under **Payment details**, enter a card, or keep the card already on file.
+2. Under **Payment details**, keep the card already on file, or enter your
+   organization's name, its [billing address](#billing-address) and a new
+   card. Stripe calculates tax on the subscription from the billing address.
 3. Click **Upgrade to &lt;plan&gt;**. The subscription starts right away.
 
-{/* TODO: screenshot — plan picker with the plan cards and their Upgrade buttons */}
+{/* TODO: screenshot — plan picker with the plan cards and their Upgrade buttons, and the Payment details step with the address and card fields */}
 
 On the on-demand payment plan, **Upgrade to &lt;plan&gt;** under **Current
 plan** moves you to the next plan up. Cube invoices your current plan up to
@@ -76,8 +78,47 @@ or **Edit payment method** under **Payment method**.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/da3f6373-a849-47c0-bfb1-fdba55bfdc8b/-/format/auto/-/quality/smart/billing-payment-method-dark.png" alt="Payment method section with the Add payment method button" />
 </Frame>
 
+Along with the card, you enter your organization's name and billing address.
+The form starts with the address on file, and saves any change to it with the
+card.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f921198c-7320-4c99-ae0a-4ceae3079a93/-/format/auto/-/quality/smart/billing-payment-method-form-light.png" alt="Add payment method dialog with the organization name and address fields above the card fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0c1dd988-4e85-4593-a885-967f4e484aca/-/format/auto/-/quality/smart/billing-payment-method-form-dark.png" alt="Add payment method dialog with the organization name and address fields above the card fields" />
+</Frame>
+
 Contract customers don't have this section: they change the card they pay
 invoices with through their account team or the [support team][ref-support].
+
+## Keep your billing address and email current {#billing-address}
+
+Stripe calculates tax from your billing address, so update it when your
+organization moves. You can also choose the email that gets your invoices and
+receipts. You'll find both under **Billing address**, below **Payment method**,
+once the account has a payment method or a billing address on file.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/22f6353a-9960-4b07-b7a1-3e41586fbd95/-/format/auto/-/quality/smart/billing-address-light.png" alt="Billing address section with the saved address, the email invoices are sent to, and the Edit billing address button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0061303c-e40d-4f5e-b587-6a42ead55e7c/-/format/auto/-/quality/smart/billing-address-dark.png" alt="Billing address section with the saved address, the email invoices are sent to, and the Edit billing address button" />
+</Frame>
+
+To change them, click **Add billing address** or **Edit billing address**. You
+don't need to enter your card again. Enter your organization's name and
+address. To get invoices and receipts at a specific email, such as your
+accounts payable team's, enter it under **Billing email**. Then click **Save**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2d1c08eb-8acf-4645-89de-ec819a522bc6/-/format/auto/-/quality/smart/billing-address-form-light.png" alt="Edit billing address dialog with the organization name, address fields, Billing email, and the Save and Cancel buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3f0426ba-9447-4850-a179-047776a555fc/-/format/auto/-/quality/smart/billing-address-form-dark.png" alt="Edit billing address dialog with the organization name, address fields, Billing email, and the Save and Cancel buttons" />
+</Frame>
+
+If Stripe can't verify the address for tax, neither form saves it. Check the
+postal code and the region, and save again. If you see a warning above the
+address on file, Stripe couldn't verify that address: fix it the same way.
+
+Contract customers don't have this section: their billing address comes from
+their contract. To change it, contact your account team or the [support
+team][ref-support].
 
 ## Pay invoices {#invoices}
 
