@@ -52,7 +52,7 @@ When someone who can edit the workbook clicks **Run** or **Refresh**, the new an
 
 An analysis changes only when someone runs it. **Refresh all charts** on the dashboard's [freshness][ref-freshness] leaf refreshes the charts and leaves every Analysis widget as it is.
 
-[Live refresh][ref-auto-refresh] is the exception. On a published dashboard, each live refresh also re-runs every Analysis widget that has already run. The new analysis stays in that browser tab and isn't published.
+[Live refresh][ref-auto-refresh] is the exception. On a published dashboard, each live refresh also re-runs every Analysis widget that has already run, except where [nothing runs the widget](#control-what-viewers-see). The new analysis stays in that browser tab and isn't published.
 
 ## Spot an outdated analysis
 
@@ -72,9 +72,9 @@ Viewers loading the published dashboard see the last published analysis without 
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-published-dark.png" alt="Analysis widget on a published dashboard showing its published analysis, with the freshness leaf shown on hover" />
 </Frame>
 
-A widget with no published analysis shows that it has none. If the widget has a prompt, viewers can click **Run** to run it. Otherwise, write and run the prompt in the builder, then publish.
+A widget with no published analysis shows that it has none. If the widget has a prompt, viewers can click **Run** to run it. Otherwise, someone who can edit the workbook has to write and run the prompt in the builder, then publish the dashboard.
 
-The widget shows its published analysis and can't be re-run in:
+Nothing runs the widget in these places, so it shows only its published analysis:
 
 - an embed with **Allow AI summary widgets in embeds** (`showAiWidgets`, see [Feature visibility][ref-feature-visibility]) turned off;
 - [PNG and PDF downloads][ref-downloads];
@@ -82,7 +82,7 @@ The widget shows its published analysis and can't be re-run in:
 
 ### Show another thread
 
-To publish the analysis from the draft without publishing the draft's other changes, point the published widget at the draft widget's AI thread. You can point it at any other thread the same way. Use a thread that an Analysis widget of this workbook created: a thread from [Analytics Chat][ref-analytics-chat] shows no analysis. Each run of an Analysis widget creates a thread, and the widget keeps that thread's ID in `threadId` in its configuration.
+To publish the analysis from the draft without publishing the draft's other changes, point the published widget at the draft widget's AI thread. Each run of an Analysis widget creates a thread, and the widget keeps that thread's ID in `threadId` in its configuration. You can use any thread that an Analysis widget of this workbook created, such as an earlier run's. Any other thread, such as one from [Analytics Chat][ref-analytics-chat], shows no analysis.
 
 <Tabs>
 
@@ -98,7 +98,16 @@ See [`workbooks ai-thread`][ref-cli-ai-thread] in the CLI reference for where to
 
 <Tab title="API">
 
-[Update the AI thread of a published Analysis widget][ref-api-ai-thread] takes the widget's `widgetId` and the `threadId`.
+Send `POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/ai-widget-thread` ([Update published dashboard AI widget thread][ref-api-ai-thread]):
+
+```json
+{
+  "widgetId": "WIDGET_ID",
+  "threadId": "THREAD_ID"
+}
+```
+
+To find the IDs, use [Get workbook][ref-api-get-workbook]. Analysis widgets are the widgets with `"type": "AI"` under `dashboardPublished`. A widget with a saved run holds that run's thread ID in `config.threadId`: under `dashboardDraft` for a run in the draft, and under `dashboardPublished` for the published dashboard.
 
 </Tab>
 
@@ -119,4 +128,5 @@ Cube publishes a new version of the dashboard that changes only this widget, and
 [ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-cli-ai-thread]: /reference/cli/workspace#workbooks-ai-thread
 [ref-api-ai-thread]: /api-reference/workbooks/update-published-dashboard-ai-widget-thread
+[ref-api-get-workbook]: /api-reference/workbooks/get-workbook
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
