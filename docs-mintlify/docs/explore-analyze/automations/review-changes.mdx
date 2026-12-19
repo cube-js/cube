@@ -3,11 +3,13 @@ title: Review change requests
 description: Review the data model changes that automations propose, then merge them into production or close them.
 ---
 
-An automation never edits your production data model directly. When its run
+An automation never edits your production data model directly. When a run
 changes the data model, it commits the changes to a branch of its own and
-opens a change request to merge that branch into the deploy branch. You
-review the changes, check that the data model compiles, and decide whether
-they go into production.
+opens a change request to merge that branch into the deploy branch. By
+default, each run opens its own request, so one automation can have several
+open at once, up to [its limit](#limit-how-many-requests-an-automation-opens).
+You review the changes, check that the data model compiles, and decide
+whether they go into production.
 
 The **Speed up slow queries**, **Fill missing descriptions** and **Clean up
 the data model** templates propose changes this way. So does any automation
@@ -153,6 +155,29 @@ deleted, or one whose branch already has another open request.
 Cube also closes a request for you when its branch is deleted, and when a
 run finishes and leaves the request with no changes.
 
+## Keep one change request up to date
+
+By default, a run opens a new request even when an open one changes the same
+part of the data model. To have runs add their commits to one open request
+instead, say so in the automation's
+[instructions](/docs/explore-analyze/automations/create#write-instructions-for-an-agent-run),
+for example:
+
+> Keep one change request up to date. If one is open, add your changes to it
+> instead of opening another.
+
+To hold the automation to one request even when its instructions don't say
+so, set **Open change requests** to 1 in its
+[Settings](#limit-how-many-requests-an-automation-opens).
+
+Before a run changes anything, it reads the automation's open requests. If an
+open request already makes the change, the run commits nothing, and its answer
+names that request.
+
+No run can commit to a merged or closed request, not even the run that opened
+it. To have runs continue a closed request,
+[reopen it](#close-or-reopen-a-change-request).
+
 ## Limit how many requests an automation opens
 
 When an automation reaches its limit of open change requests, its runs
@@ -197,3 +222,6 @@ with the deploy branch and your resolutions.
   request](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request),
   **Merge** fails with a general error. Use **Copy branch name** and open a
   pull request from that branch in your Git repository instead.
+- Cube checks the limit of open change requests when a run commits. Runs
+  that work at the same time can each open a request and leave the
+  automation over its limit. Close the requests you don't need.
