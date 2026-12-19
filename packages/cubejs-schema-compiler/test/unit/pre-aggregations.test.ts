@@ -2690,6 +2690,169 @@ cubes:
       });
     });
   });
+
+  describe('rollupLambda unionWithSourceData over a rollup without partitionGranularity', () => {
+    const ordersYaml = ({ mainPartition = '', lambda = '' }: { mainPartition?: string, lambda?: string }) => `
+cubes:
+  - name: orders
+    sql_table: public.orders
+
+    measures:
+      - name: count
+        type: count
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: created_at
+        sql: created_at
+        type: time
+
+    pre_aggregations:
+      - name: main
+        measures:
+          - count
+        time_dimension: created_at
+        granularity: day
+${mainPartition}
+      - name: partitioned
+        measures:
+          - count
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: month
+
+      - name: lambda
+        type: rollup_lambda
+${lambda}
+`;
+
+    const sourceDataError = /rollupLambda 'orders.lambda' has unionWithSourceData enabled, but its last rollup 'orders.main' has no partitionGranularity/;
+
+    it('rejects a YAML model at compile time', async () => {
+      const compilers = prepareYamlCompiler(ordersYaml({
+        lambda: `        union_with_source_data: true
+        rollups:
+          - orders.main`,
+      }));
+      await expect(compilers.compiler.compile()).rejects.toThrow(sourceDataError);
+    });
+
+    it('rejects a JS model at compile time', async () => {
+      const compilers = prepareJsCompiler(`
+        cube('orders', {
+          sql: \`SELECT * FROM public.orders\`,
+
+          preAggregations: {
+            lambda: {
+              type: \`rollupLambda\`,
+              unionWithSourceData: true,
+              rollups: [CUBE.main],
+            },
+            main: {
+              measures: [CUBE.count],
+              timeDimension: CUBE.created_at,
+              granularity: \`day\`,
+            },
+          },
+
+          measures: {
+            count: {
+              type: \`count\`,
+            },
+          },
+
+          dimensions: {
+            created_at: {
+              sql: \`created_at\`,
+              type: \`time\`,
+            },
+          },
+        });
+      `);
+      await expect(compilers.compiler.compile()).rejects.toThrow(sourceDataError);
+    });
+
+    it('rejects an unpartitioned last rollup after a partitioned one', async () => {
+      const compilers = prepareYamlCompiler(ordersYaml({
+        lambda: `        union_with_source_data: true
+        rollups:
+          - orders.partitioned
+          - orders.main`,
+      }));
+      await expect(compilers.compiler.compile()).rejects.toThrow(sourceDataError);
+    });
+
+    it('rejects an unpartitioned rollup inherited from an extended cube', async () => {
+      const compilers = prepareYamlCompiler(`${ordersYaml({
+        lambda: `        rollups:
+          - orders.main`,
+      })}
+  - name: orders_ext
+    extends: orders
+    pre_aggregations:
+      - name: lambda_ext
+        type: rollup_lambda
+        union_with_source_data: true
+        rollups:
+          - orders_ext.main
+`);
+      await expect(compilers.compiler.compile()).rejects.toThrow(
+        /rollupLambda 'orders_ext.lambda_ext' has unionWithSourceData enabled, but its last rollup 'orders_ext.main' has no partitionGranularity/
+      );
+    });
+
+    it('leaves a last rollup in another cube to query time', async () => {
+      const compilers = prepareYamlCompiler(`${ordersYaml({
+        lambda: `        rollups:
+          - orders.main`,
+      })}
+  - name: returns
+    sql_table: public.returns
+
+    measures:
+      - name: count
+        type: count
+
+    dimensions:
+      - name: created_at
+        sql: created_at
+        type: time
+
+    pre_aggregations:
+      - name: lambda
+        type: rollup_lambda
+        union_with_source_data: true
+        rollups:
+          - orders.main
+`);
+      await compilers.compiler.compile();
+      expect(compilers.cubeEvaluator.cubeFromPath('returns').preAggregations.lambda.unionWithSourceData).toEqual(true);
+    });
+
+    it('compiles when the last rollup is partitioned', async () => {
+      const compilers = prepareYamlCompiler(ordersYaml({
+        mainPartition: '        partition_granularity: day',
+        lambda: `        union_with_source_data: true
+        rollups:
+          - orders.main`,
+      }));
+      await compilers.compiler.compile();
+      expect(compilers.cubeEvaluator.cubeFromPath('orders').preAggregations.lambda.unionWithSourceData).toEqual(true);
+    });
+
+    it('compiles a lambda without unionWithSourceData over an unpartitioned rollup', async () => {
+      const compilers = prepareYamlCompiler(ordersYaml({
+        lambda: `        rollups:
+          - orders.main`,
+      }));
+      await compilers.compiler.compile();
+      expect(compilers.cubeEvaluator.cubeFromPath('orders').preAggregations.lambda.type).toEqual('rollupLambda');
+    });
+  });
 });
 
 describe('cubeStorePreAggregationsSchema', () => {
