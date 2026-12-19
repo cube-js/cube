@@ -261,6 +261,10 @@ export type CubeApiOptions = {
    * Transport implementation to use. [HttpTransport](#http-transport) will be used by default.
    */
   transport?: ITransport<any>;
+  /**
+   * HTTP method of requests to the REST API. By default, `GET`, or `POST` for a URL of 2,000 characters or longer.
+   * `meta` always uses `GET`, and the SQL API always uses `POST`.
+   */
   method?: TransportOptions['method'];
   headers?: TransportOptions['headers'];
   pollInterval?: number;
