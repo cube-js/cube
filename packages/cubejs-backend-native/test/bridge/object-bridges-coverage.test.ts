@@ -104,6 +104,7 @@ const BRIDGES: BridgeSpec[] = [
     name: 'cubeDefinition',
     expected: [
       'default_filters',
+      'direct_cubes',
       'is_calendar',
       'is_view',
       'join_map',

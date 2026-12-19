@@ -309,6 +309,7 @@ export type EvaluatedCube = {
   refreshKey?: CubeRefreshKey;
   refreshGroups?: RefreshGroupDefinition[];
   joinMap?: string[][];
+  directCubes?: string[];
   rewriteQueries?: boolean;
   sqlAlias?: string;
 };
