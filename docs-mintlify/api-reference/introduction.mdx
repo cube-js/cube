@@ -102,7 +102,10 @@ Configuration**:
 Then copy the **Endpoint** from the **Chat API** tab of **Settings → API
 credentials**, without the trailing `/chat/stream-chat-state`:
 
-{/* TODO: screenshot — Settings → API credentials, Chat API tab with the Endpoint field, with Cube token authentication turned on */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9e11d496-8984-4abc-8464-5d78731c931d/-/format/auto/-/quality/smart/api-credentials-chat-api-light.png" alt="Settings → API credentials page; the Chat API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/eaf4645f-64af-421b-a455-1a8bdd088d05/-/format/auto/-/quality/smart/api-credentials-chat-api-dark.png" alt="Settings → API credentials page; the Chat API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
 
 ```text
 https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}

@@ -55,11 +55,20 @@ pane, then click **Log in to Cube**.
 </Frame>
 
 In the window that opens, sign in to Cube if asked and click **Authorize**. The
-window closes by itself. If you have access to more than one deployment, choose
-the one to work with in the pane. To switch deployments later, click the deployment name at
-the top of the pane.
+window closes by itself.
 
-{/* TODO: screenshot — the Authorize Cube for Excel to access Cube window with the Cancel and Authorize buttons */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/272152cb-5f07-435e-8e7e-604ff2e73dd1/-/format/auto/-/quality/smart/excel-authorize-light.png" alt="Authorize Cube for Excel to access Cube window listing what the add-in will be able to do, with the Cancel and Authorize buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/122cbd52-8e74-422d-90c4-b6e31cb09f54/-/format/auto/-/quality/smart/excel-authorize-dark.png" alt="Authorize Cube for Excel to access Cube window listing what the add-in will be able to do, with the Cancel and Authorize buttons" />
+</Frame>
+
+If you have access to more than one deployment, choose the one to work with in the
+pane. To switch deployments later, click the deployment name at the top of the pane.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9d9aa392-5423-4a4d-a6fd-ebea2607b5ea/-/format/auto/-/quality/smart/excel-choose-deployment-light.png" alt="Choose deployment list in the Cube for Excel pane with a search field and six deployments" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2fa77643-0b81-4fb0-83a1-530c011e7d07/-/format/auto/-/quality/smart/excel-choose-deployment-dark.png" alt="Choose deployment list in the Cube for Excel pane with a search field and six deployments" />
+</Frame>
 
 To sign out, open the menu at the top right of the pane and click **Sign out**.
 
@@ -77,12 +86,18 @@ Cube workbooks. You can change or remove them.
 
 On the **Pivot** tab, click members to add them to **Rows** and **Measures**, or drag a member onto
 **Rows**, **Columns**, **Measures** or **Filters**. Drag members between zones to
-rearrange them, and click **×** to remove one. To filter by a member, choose
-**Filter** from its **⋮** menu, then set the value in the **Filters** tab. A
-filter without a value is greyed out and has no effect.
+rearrange them, and click **×** to remove one.
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/create-exploration-v2.png" alt="Cube for Excel pane with the Orders view in the member list and Status, Users City and Count in the Columns, Rows and Measures zones, next to the pivoted result on the sheet" />
+</Frame>
+
+To filter by a member, choose **Filter** from its **⋮** menu, then set the value
+in the **Filters** tab. A filter without a value is greyed out and has no effect.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8bf2a3e3-c50f-4667-891a-b2c9d0d31091/-/format/auto/-/quality/smart/excel-filters-tab-light.png" alt="Filters tab of the Cube for Excel pane with Users City filtered to Boston, Chicago and Denver, next to the filtered result on the sheet" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/27eda1f2-4389-4c92-bf24-049d84548259/-/format/auto/-/quality/smart/excel-filters-tab-dark.png" alt="Filters tab of the Cube for Excel pane with Users City filtered to Boston, Chicago and Denver, next to the filtered result on the sheet" />
 </Frame>
 
 Use the **Limit & Order** tab to sort the data and limit the number of rows.
@@ -118,7 +133,10 @@ choose **Delete exploration** from the editor's **⋮** menu. On a saved
 exploration, **Delete exploration** deletes it permanently for everyone who can
 see it: it doesn't go to the [Trash][ref-trash].
 
-{/* TODO: screenshot — the Save exploration step of the Cube for Excel pane with the folder picker open */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/08226f6d-ffff-48e9-b88d-90ee949b385e/-/format/auto/-/quality/smart/excel-save-exploration-light.png" alt="Save exploration dialog of the Cube for Excel pane with the name Orders in top cities and the Sales folder selected in the folder picker" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7c425354-dd93-45ab-9fd8-c9ab12e8d839/-/format/auto/-/quality/smart/excel-save-exploration-dark.png" alt="Save exploration dialog of the Cube for Excel pane with the name Orders in top cities and the Sales folder selected in the folder picker" />
+</Frame>
 
 ### Measure position and order
 
@@ -213,7 +231,10 @@ switch between them with the picker at the top of the pane.
 To place a saved exploration in this workbook, or place it again, open it, select
 the cell where it should start, and click **Run**.
 
-{/* TODO: screenshot — the Explorations library opened from Browse all explorations, with folders and the Locations tooltip on an exploration */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0a2fff26-5096-4538-8799-046a8c3f77ca/-/format/auto/-/quality/smart/excel-explorations-library-light.png" alt="Explorations library of the Cube for Excel pane open on the Sales folder, with the Weekly and Regional subfolders and a tooltip listing the Locations of Orders in top cities" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/acb60ff4-6f99-4039-a708-68e2d42ac67b/-/format/auto/-/quality/smart/excel-explorations-library-dark.png" alt="Explorations library of the Cube for Excel pane open on the Sales folder, with the Weekly and Regional subfolders and a tooltip listing the Locations of Orders in top cities" />
+</Frame>
 
 ### Refresh an exploration
 
@@ -257,9 +278,14 @@ somewhere else first to keep them.
 To show the filters behind the data on the sheet itself, turn on **Show applied
 filters in reports** in the [add-in settings](#change-add-in-settings). The
 add-in then adds a summary of active filters above the table and marks each
-filtered column with "(filtered)" in its header. It does this when it places an
+filtered column with (filtered) in its header. It does this when it places an
 exploration and on each **Refresh**, so refresh placed explorations to apply a
 change.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cea180db-a73f-4db9-a708-be05fe335f2a/-/format/auto/-/quality/smart/excel-applied-filters-on-sheet-light.png" alt="Placed exploration with the Active filters summary above the table and (filtered) in the Users City header, next to the Display tab of the Cube for Excel pane with Applied filters set to Show" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/870581b5-0760-49ce-900f-582fb1d5b1b2/-/format/auto/-/quality/smart/excel-applied-filters-on-sheet-dark.png" alt="Placed exploration with the Active filters summary above the table and (filtered) in the Users City header, next to the Display tab of the Cube for Excel pane with Applied filters set to Show" />
+</Frame>
 
 Until you change that switch, it follows the default an admin sets for everyone
 under **Admin → Settings → Spreadsheet add-ins**. It's off by default.
@@ -282,7 +308,10 @@ If a workbook shared with you holds a placement you can't access, select a cell
 in it. The pane names the exploration's owner, so you can ask them to share it.
 It doesn't show the exploration's title or data.
 
-{/* TODO: screenshot — the pane's note naming the owner of an exploration you can't access */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/01a5e1ed-9019-42d8-adf7-dc07f3f834d2/-/format/auto/-/quality/smart/excel-no-access-light.png" alt="Workbook home of the Cube for Excel pane with a note that the selected cells come from an exploration you don't have access to, naming its owner" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9eeea5c7-1cdc-4426-95a0-969add1d7aad/-/format/auto/-/quality/smart/excel-no-access-dark.png" alt="Workbook home of the Cube for Excel pane with a note that the selected cells come from an exploration you don't have access to, naming its owner" />
+</Frame>
 
 ## Change add-in settings
 
@@ -297,7 +326,10 @@ pane and click **Settings**.
   [default](#show-applied-filters-on-the-sheet). Click **Reset** to follow the
   default again.
 
-{/* TODO: screenshot — the add-in's Settings screen with the three switches and the Using the workspace default caption */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/709933e2-d7ac-4ec8-b14f-62a8ba78beec/-/format/auto/-/quality/smart/excel-settings-light.png" alt="Settings screen of the Cube for Excel pane with the Open exploration from the sheet, Go to the sheet when opening an exploration and Show applied filters in reports switches, and the Using the workspace default caption" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/af0b10e1-0d48-4d9b-8fcf-55d72c38c225/-/format/auto/-/quality/smart/excel-settings-dark.png" alt="Settings screen of the Cube for Excel pane with the Open exploration from the sheet, Go to the sheet when opening an exploration and Show applied filters in reports switches, and the Using the workspace default caption" />
+</Frame>
 
 ## Chat
 
@@ -349,6 +381,11 @@ history** permission can read them on **Monitoring → [Chat
 history][ref-chats-history]**. In Cube, they don't appear in **Recent chats** in
 the main sidebar or in a chat panel's **Chat history**, but the
 [search dialog][ref-analytics-chat-history] finds them.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c6839323-4c94-42e1-b475-c5dbd8fdf450/-/format/auto/-/quality/smart/excel-chat-history-light.png" alt="Chats list of the Cube for Excel pane with today's conversations" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3474cb73-9f22-414f-a712-f5802c175be3/-/format/auto/-/quality/smart/excel-chat-history-dark.png" alt="Chats list of the Cube for Excel pane with today's conversations" />
+</Frame>
 
 ## Limitations
 
