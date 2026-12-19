@@ -56,10 +56,43 @@ development environment stops. The changes you saved but didn't commit stay on
 your personal development branch: you get them back when you enter development
 mode on the same branch again.
 
-{/* TODO: screenshot — Exit development mode confirmation with the Don't show this message again checkbox and the Exit button */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/af2ecbfe-a78c-4364-835c-4ae84432a554/-/format/auto/-/quality/smart/exit-dev-mode-dialog-light.png" alt="Exit development mode confirmation with the Don't show this message again checkbox and the Cancel and Exit buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/91af6aa6-69d8-4ff9-ab99-019f4944b9ab/-/format/auto/-/quality/smart/exit-dev-mode-dialog-dark.png" alt="Exit development mode confirmation with the Don't show this message again checkbox and the Cancel and Exit buttons" />
+</Frame>
 
 To switch branches, use the branch picker in the top bar (see [Git
 integration][ref-ide-git]).
+
+To enter or exit development mode from a script, use the ID in the
+deployment's URL as `DEPLOYMENT_ID` and the shared branch to work on as
+`my-branch`:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model dev-mode DEPLOYMENT_ID my-branch
+cube data-model exit-dev-mode DEPLOYMENT_ID
+```
+
+See [`data-model dev-mode`][ref-cli-dev-mode] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+Send `POST /build/api/v1/deployments/DEPLOYMENT_ID/dev-mode` ([Enter dev
+mode][ref-api-enter-dev-mode]) with the branch to work on:
+
+```json
+{ "branchName": "my-branch" }
+```
+
+To exit, send `DELETE /build/api/v1/deployments/DEPLOYMENT_ID/dev-mode` ([Exit
+dev mode][ref-api-exit-dev-mode]).
+
+</Tab>
+</Tabs>
 
 ## Save changes
 
@@ -78,6 +111,34 @@ changes**, **Discard changes**, or **Go back** to the editor.
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-light.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-dark.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
 </Frame>
+
+To save a file from a script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model put DEPLOYMENT_ID model/cubes/orders.yml --file orders.yml
+```
+
+Without `--branch`, it writes to your personal development branch. See
+[`data-model put`][ref-cli-put] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+Send `PUT /build/api/v1/deployments/DEPLOYMENT_ID/data-model/files` ([Create
+or overwrite data-model source files][ref-api-put-files]) with each file's path
+and content:
+
+```json
+{ "files": [{ "path": "model/cubes/orders.yml", "content": "cubes: …" }] }
+```
+
+Without `branchName`, it writes to your personal development branch.
+
+</Tab>
+</Tabs>
 
 ## Test your changes {#finding-endpoints}
 
@@ -191,6 +252,51 @@ first. In the popover:
 When you publish, production switches to the new data model once its build
 finishes.
 
+To commit, merge or publish from a script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+# Commit your saved changes to the branch you're working on
+cube data-model commit DEPLOYMENT_ID -m "Add orders cube"
+
+# Then merge that branch into the branch it was created from
+cube data-model merge DEPLOYMENT_ID --branch my-branch
+
+# Or publish it to the deploy branch instead. This deletes my-branch.
+cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch
+```
+
+`merge` and `merge-to-default` send only what's committed to `my-branch`, so
+run `commit` first, then one of the two. See [`data-model
+commit`][ref-cli-commit], [`data-model merge`][ref-cli-merge] and [`data-model
+merge-to-default`][ref-cli-merge-to-default] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+To commit, send `POST /build/api/v1/deployments/DEPLOYMENT_ID/commit`
+([Commit][ref-api-commit]) with a message:
+
+```json
+{ "message": "Add orders cube" }
+```
+
+Then send `POST /build/api/v1/deployments/DEPLOYMENT_ID/merge` ([Merge into the
+parent branch][ref-api-merge]) or
+`POST /build/api/v1/deployments/DEPLOYMENT_ID/merge-to-default` ([Merge into the
+deploy branch][ref-api-merge-to-default]) with the branch:
+
+```json
+{ "branchName": "my-branch" }
+```
+
+Merging into the deploy branch deletes `my-branch`.
+
+</Tab>
+</Tabs>
+
 Changes that an automation makes to the data model don't go through this
 button: they arrive as [change requests][ref-change-requests], which you review
 and merge on the **Change requests** screen in the **Model** menu.
@@ -242,6 +348,31 @@ unsaved edits.
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-light.png" alt="IDE in dev mode with the Pull from button above the editor" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-dark.png" alt="IDE in dev mode with the Pull from button above the editor" />
 </Frame>
+
+To bring a branch up to date with new commits in its Git repository from a
+script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model pull DEPLOYMENT_ID --branch my-branch
+```
+
+See [`data-model pull`][ref-cli-pull] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+Send `POST /build/api/v1/deployments/DEPLOYMENT_ID/pull` ([Pull][ref-api-pull])
+with the branch:
+
+```json
+{ "branchName": "my-branch" }
+```
+
+</Tab>
+</Tabs>
 
 ## Resolve conflicts
 
@@ -315,3 +446,16 @@ Pick a branch to edit.
 [ref-generate-session]: /reference/embed-apis/generate-session
 [ref-deploy-with-cli]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-deploy-with-cli-dev-mode]: /admin/deployment/continuous-deployment#development-mode-with-cli-deployments
+[ref-api-enter-dev-mode]: /api-reference/data-model/enter-dev-mode-switch-to-a-branch
+[ref-api-exit-dev-mode]: /api-reference/data-model/exit-dev-mode
+[ref-api-commit]: /api-reference/data-model/commit-and-push-the-active-branchs-pending-changes
+[ref-api-merge]: /api-reference/data-model/merge-a-branch-into-its-parent-branch-git-flow-merge
+[ref-api-merge-to-default]: /api-reference/data-model/merge-a-branch-straight-into-the-deploy-default-branch
+[ref-api-pull]: /api-reference/data-model/pull-the-latest-for-a-branch-from-its-remote-and-rebuild-if-changed
+[ref-cli-dev-mode]: /reference/cli/data-model#data-model-dev-mode
+[ref-cli-commit]: /reference/cli/data-model#data-model-commit
+[ref-cli-merge]: /reference/cli/data-model#data-model-merge
+[ref-cli-merge-to-default]: /reference/cli/data-model#data-model-merge-to-default
+[ref-cli-pull]: /reference/cli/data-model#data-model-pull
+[ref-cli-put]: /reference/cli/data-model#data-model-put
+[ref-api-put-files]: /api-reference/data-model/create-or-overwrite-data-model-source-files
