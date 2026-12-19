@@ -13,6 +13,18 @@ Click the **Download** button (the download icon) in the report's toolbar. It op
 
 With **CSV** picked, the **CSV settings** under **Format** choose how the file is written, and a preview shows its first 5 rows, as the file will have them.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d32e8725-46e5-4c73-816a-2c1b68ba3bd0/-/format/auto/-/quality/smart/workbook-download-settings-csv-light.png" alt="A workbook tab's Download settings dialog with Format on CSV, the CSV settings and the preview of the file's first 5 rows" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1b7ff104-c87c-47f8-ada0-c10ddf620642/-/format/auto/-/quality/smart/workbook-download-settings-csv-dark.png" alt="A workbook tab's Download settings dialog with Format on CSV, the CSV settings and the preview of the file's first 5 rows" />
+</Frame>
+
+- **Headers** — **Column titles** (the default) or **Member names**.
+  - **Column titles** writes each column's title. On the **Chart** tab of a table chart, a column renamed in the chart settings keeps its new name. The **Show member names** setting of the data pane doesn't change the headers, so the same report gives the same file in every browser.
+  - **Member names** writes each member's name as the query returns it, without the cube or view name, for example `created_at.month`. To write `created_at` instead, turn off **Include granularity in time dimensions**, the switch under **Headers**. It applies to member names only, so it's disabled while **Column titles** is picked, and when no column has a granularity.
+- **Values** — **Formatted** (the default) writes values as the report shows them: a day-grain date is `2026-09-01`, and a currency measure keeps its separators and decimals. **Raw** writes them as the query returns them, for example `2026-09-01T00:00:00.000`.
+
+If two columns would get the same header, the dialog warns you and marks those columns in the preview. Empty values are written as empty fields.
+
 <iframe
   width="100%"
   height="400"
@@ -22,15 +34,6 @@ With **CSV** picked, the **CSV settings** under **Format** choose how the file i
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
-
-{/* TODO: screenshot — Download settings dialog on CSV, with Headers, Values and the preview */}
-
-- **Headers** — **Column titles** (the default) or **Member names**.
-  - **Column titles** writes each column's title. On the **Chart** tab of a table chart, a column renamed in the chart settings keeps its new name. The **Show member names** setting of the data pane doesn't change the headers, so the same report gives the same file in every browser.
-  - **Member names** writes each member's name as the query returns it, without the cube or view name, for example `created_at.month`. To write `created_at` instead, turn off **Include granularity in time dimensions**, the switch under **Headers**. It applies to member names only, so it's disabled while **Column titles** is picked, and when no column has a granularity.
-- **Values** — **Formatted** (the default) writes values as the report shows them: a day-grain date is `2026-09-01`, and a currency measure keeps its separators and decimals. **Raw** writes them as the query returns them, for example `2026-09-01T00:00:00.000`.
-
-If two columns would get the same header, the dialog warns you and marks those columns in the preview. Empty values are written as empty fields.
 
 The file holds only the rows of the [first block](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit), so the [row limit](/docs/explore-analyze/workbooks/querying-data#limiting) also limits the file. Columns hidden in the chart aren't written.
 
