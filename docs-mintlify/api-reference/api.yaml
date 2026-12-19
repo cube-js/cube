@@ -13936,8 +13936,8 @@ components:
             - type: 'null'
         isTeamSpace:
           description: >-
-            Creates a team space, at the root (admins only) or directly in a team space (admins, and
-            anyone with manage access to that team space).
+            Creates a team space, at the root (admins only) or directly in a team space (admins with
+            edit access to it, and anyone with manage access to it).
           oneOf:
             - type: boolean
             - type: 'null'

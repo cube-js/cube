@@ -490,7 +490,6 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       .replace(/for\s+one\s+publication\s+target\s+of\s+this\s+datasource/, 'for this datasource')
       .replace(/One\s+run\s+per\s+target\s+at\s+a\s+time;\s+a\s+second\s+start\s+while\s+one\s+is\s+active\s+returns\s+409\.\s+`target`\s+picks[^.]*\./, 'One run per integration at a time; a second start while one is active returns 409.')
       .replace(/\s*Any\s+target\s+of\s+the\s+datasource\s+answers,\s+so\s+no\s+`target`\s+is\s+needed\./, '')
-      .replace(/`publicId`,\s+title\s+and\s+`kind`\s+\(`CLASSIC`\s+or\s+`APP`\)/, '`publicId` and title')
       .replace(/`publicId`,\s+title,\s+`kind`\s+\(`CLASSIC`\s+or\s+`APP`\)\s+and\s+/, '`publicId`, title and ');
   for (const ops of Object.values(src.paths)) {
     for (const m of METHODS) {
@@ -510,6 +509,10 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['AgentEmailSkipped', 'reason', /`deliveryFailed`:\s+that\s+copy\s+failed\s+and\s+the\s+rest\s+went\s+out\./,
       '`deliveryFailed`: sending to this `email`, or to `count` members of this `group`, failed; the other copies went out.'],
     // `embedTenantName` isn't required: see the generate-session entry in OP_PROSE.
+    // An admin also needs edit access to the team space to create one inside it, as the
+    // Create a folder operation says.
+    ['CreateFolderInput', 'isTeamSpace', /directly\s+in\s+a\s+team\s+space\s+\(admins,\s+and\s+anyone\s+with\s+manage\s+access\s+to\s+that\s+team\s+space\)/,
+      'directly in a team space (admins with edit access to it, and anyone with manage access to it)'],
     ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
       'GenerateSession', prop, /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`\./, 'Requires `creatorMode: true`.',
     ]),
