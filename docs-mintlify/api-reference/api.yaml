@@ -14946,6 +14946,8 @@ components:
         - not_starts_with
         - ends_with
         - not_ends_with
+        - in_week
+        - not_in_week
         - in_month
         - not_in_month
         - in_quarter
@@ -14975,6 +14977,8 @@ components:
         - not_starts_with
         - ends_with
         - not_ends_with
+        - in_week
+        - not_in_week
         - in_month
         - not_in_month
         - in_quarter
