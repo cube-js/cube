@@ -267,8 +267,9 @@ everyone:
 - **Clearing goes in, resetting doesn't.** [Clearing][ref-clearing] a control
   writes the [empty form](#clearing-a-control) to the link. Resetting it
   removes its parameter, so the control opens as if nobody had changed it. A
-  filter that fills a SQL parameter is the exception: resetting it can write an
-  empty `p_`, as [SQL parameters](#sql-parameters) describes.
+  filter that fills a SQL parameter is the exception: resetting one that has a
+  published value writes an empty `p_`, as [SQL parameters](#sql-parameters)
+  describes.
 
 A parent control has no parameter of its own. When a viewer picks a preset, the
 link carries what the preset does to its [children][ref-parent-children]:
