@@ -53,10 +53,11 @@ sources:
   converts that exact file. It clones nothing and runs no dbt command, so it
   needs no repository credential and usually takes seconds rather than minutes.
 
-A pull never builds your dbt models. `dbt parse` doesn't query the warehouse, and a
-manifest upload runs no dbt at all. The generated cubes point at the tables your
-production dbt job builds, so those tables must exist before the cubes return
-data.
+A pull never builds your dbt models. `dbt deps` and `dbt parse` don't connect
+to the warehouse, so a pull connects to it only when
+[**Infer column types from dbt catalog**](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog)
+is on. The generated cubes point at the tables your production dbt job builds,
+so those tables must exist before the cubes return data.
 
 Where the generated files go depends on how the pull starts:
 
@@ -64,7 +65,7 @@ Where the generated files go depends on how the pull starts:
 | --- | --- |
 | The IDE | Your development branch |
 | `cube dbt sync`, [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment), a repository webhook or Analytics Chat | A new review branch, named `dbt-sync/…` by default |
-| `cube dbt generate`, or [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment) with `"output": "files"` | Your own working copy, with no branch in Cube |
+| `cube dbt generate`, or [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment) with `"output": "files"` | No branch in Cube: the CLI writes the files to your working copy, and with the API you [read them back](/api-reference/dbt-sync/get-the-files-generated-by-a-dbt-sync-that-did-not-commit-them) after the sync completes |
 
 dbt pull writes static cube files. To render cubes from a manifest each time the
 data model compiles instead, in Cube or Cube Core, see
@@ -75,12 +76,13 @@ data model compiles instead, in Cube or Cube Core, see
 - The deployment's default data source is **Snowflake**, **Amazon Redshift**,
   **PostgreSQL**, **Google BigQuery**, **Databricks**, **Amazon Athena**,
   **ClickHouse** or **Trino**.
-- On **Trino**, dbt needs a warehouse connection only for
+- On **Trino**, dbt connects to the data source only for
   [**Infer column types from dbt catalog**](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog)
   and for pushes validated with [**Compile** or **Build in a validation schema**](/docs/integrations/dbt/push#turn-on-push).
-  Password and token authentication require HTTPS for these operations.
-  [Enable SSL and set the HTTPS port](/admin/connect-to-data/data-sources/trino#ssl),
-  then check the [certificate requirements](#limitations).
+  For these, password and token authentication need
+  [SSL on the HTTPS port](/admin/connect-to-data/data-sources/trino#ssl).
+  dbt also verifies the certificate, so use a publicly trusted one or turn
+  verification off as described in [Limitations](#limitations).
 - The dbt models are built in your warehouse by your production dbt job.
 - To pull or push in the IDE: the **Manage deployments (account-wide)**
   permission, which the Admin and Developer roles have.
@@ -89,7 +91,7 @@ data model compiles instead, in Cube or Cube Core, see
   is enough for pulls.
 - For manifest uploads: a CI job that can run the
   [Cube CLI](/reference/cli/dbt) with an [API key](/admin/account-billing/api-keys).
-  The manifest must use dbt's manifest schema v7 or later.
+  The manifest must use dbt's manifest schema v7 or later (dbt 1.3 or later).
 
 ## Connect your dbt repository
 
@@ -124,20 +126,16 @@ expand **dbt project (optional)**.
 | **Repository URL** | The clone URL of the repository with your dbt project: `https://github.com/your-org/your-repo.git`, or `git@github.com:your-org/your-repo.git` for SSH. |
 | **Project path** | The folder with `dbt_project.yml`, relative to the repository root. Use `.` if it's the root. |
 | **Branch (optional)** | The branch Cube clones and webhooks track. Empty means the repository's default branch. |
-| **dbt target schema** | Required. The schema for models that don't declare one of their own. See [Models in several schemas](/docs/integrations/dbt/generated-cubes#models-in-several-schemas). |
+| **dbt target schema** | Required. The schema for models that don't declare one of their own. On Trino, the schema within the data source's catalog. See [Models in several schemas](/docs/integrations/dbt/generated-cubes#models-in-several-schemas). |
 | **dbt target (optional)** | The dbt target name the pull runs as, `dev` by default. Set it to your production target if your project picks schemas by target. |
 
 Cube generates its own `profiles.yml` for each pull from the data source's
 connection, so the target name doesn't have to exist in your repository.
 
-For [Trino](/admin/connect-to-data/data-sources/trino), the dbt profile uses
-the data source's catalog. Check that it holds your production models.
-`CUBEJS_DB_PRESTO_CATALOG` overrides **Catalog** in the connection form.
-In **dbt target schema**, enter the schema within that catalog.
-
-Cube also uses this catalog by default for queries and for temporary
-[export tables](/admin/connect-to-data/data-sources/trino#export-bucket).
-[Check existing cubes before changing it](/docs/integrations/dbt/generated-cubes#a-git-pull-uses-the-wrong-trino-catalog).
+On [Trino](/admin/connect-to-data/data-sources/trino), the dbt profile uses
+the data source's catalog, so check that it holds your production models. Cube
+also queries that catalog by default, so
+[check existing cubes before changing it](/docs/integrations/dbt/generated-cubes#a-git-pull-uses-the-wrong-trino-catalog).
 
 </Step>
 
@@ -232,26 +230,29 @@ it failed, and to get a sync's ID for the CLI or Cube support.
 
 To open it, edit the default data source in **Settings → Data sources** and
 expand **dbt project (optional) → Sync history**. It lists the last 20 syncs,
-newest first, each with its status, its trigger (**Manual**, **API**,
-**Webhook** or **AI agent** for Analytics Chat), the branch it wrote, its start time and its
-duration. A sync that wrote no branch, such as a webhook sync that found no
-changes, has none. **Unknown** status means Cube couldn't determine the outcome;
-it doesn't mean the sync failed.
+newest first. A sync's trigger says how it started:
 
-Click a row for its details: the **Sync ID** of every sync, the **dbt ref** of a
-sync pinned to a ref, the **Pushed branch** and **Commit** of a webhook sync, the
-**Failed step** and error of a failed sync, and how long each step took.
+- **Manual:** a pull from the IDE, which writes to your development branch.
+- **API:** the Cube CLI or the API.
+- **Webhook:** a push to your dbt repository.
+- **AI agent:** Analytics Chat.
+- **Unknown trigger:** Cube didn't record how the sync started.
+
+A sync that wrote no branch, such as a webhook sync that found no changes, has
+none in its row. **Unknown** status means Cube couldn't determine the outcome; it
+doesn't mean the sync failed. Click a row for its **Sync ID** and, for a failed
+sync, the step that failed and its error.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5ca266ba-79e2-43c5-8968-eed5469d810c/-/format/auto/-/quality/smart/dbt-sync-history-light.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its sync ID with a copy button, commit, failed step, error text and step durations" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4d74afec-6788-4a50-b901-1308b8528ece/-/format/auto/-/quality/smart/dbt-sync-history-dark.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its sync ID with a copy button, commit, failed step, error text and step durations" />
+</Frame>
 
 When a sync fails with an error that doesn't explain why, runs much longer than
 your syncs usually take, or ends as **Unknown**, copy its **Sync ID** with the
 button next to it and send it to the
 [Cube support team](/admin/account-billing/support), so they can find the sync's
 logs. For failures with a known cause, see [A pull fails](#a-pull-fails).
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1ab7a2ae-6104-4285-bd34-35760a8b6e1f/-/format/auto/-/quality/smart/dbt-sync-history-light.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its sync ID with a copy button, commit, failed step, error text and step durations" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f84798a6-a50f-4095-8ac0-88ec10127ac5/-/format/auto/-/quality/smart/dbt-sync-history-dark.png" alt="Sync history section of the dbt project card, with a failed webhook sync expanded to show its sync ID with a copy button, commit, failed step, error text and step durations" />
-</Frame>
 
 <Tabs>
 
@@ -359,9 +360,14 @@ The error names the cause:
 
 ### dbt can't connect to Trino over TLS
 
-Check that **SSL** is selected and **Port** is the Trino coordinator's HTTPS
-port. Check that the certificate matches **Hostname**. If Cube can connect
-but dbt reports a certificate error, check the [certificate authority](#limitations).
+If Cube connects but dbt reports a certificate error, dbt doesn't trust the
+certificate: by default, dbt verifies it and Cube doesn't. dbt can't use
+`CUBEJS_DB_SSL_CA`, so use a certificate from a publicly trusted authority that
+matches the coordinator's hostname. To keep a private certificate authority,
+turn verification off as described in [Limitations](#limitations).
+
+For any other connection error, check that **SSL** is selected and **Port** is
+the Trino coordinator's HTTPS port.
 
 If the TLS handshake fails during
 [catalog generation](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog),
@@ -393,14 +399,17 @@ under your dbt models folder made of whole folder names: `marts` and
 `marts/core` match those folders, but `mart` doesn't match `marts/`. Then adjust
 them in the [pull settings](/docs/integrations/dbt/pull-settings).
 
-The same error appears when **Model selector** or **Only pull marts** matches
-only ephemeral models, or only versions of a [versioned
-model](/docs/integrations/dbt/generated-cubes#versioned-models) that aren't the
-latest. `dbt ls` lists these models, but they get no cube. With **Model
-selector**, select the models built on the ephemeral ones, or the versioned
-model by its name, such as `dim_customers`. With **Only pull marts**, turn it
-off, or set **Marts folder** to a folder that also holds non-ephemeral models or
-the versioned model's latest version.
+The same error appears when the filters match only models that get no cube,
+although `dbt ls` lists them:
+
+- **Ephemeral models.** With **Model selector**, select the models built on
+  them. With **Only pull marts**, set **Marts folder** to a folder that also
+  holds non-ephemeral models, or turn the option off.
+- **Older versions of a [versioned
+  model](/docs/integrations/dbt/generated-cubes#versioned-models).** With
+  **Model selector**, select the model by its name, such as `dim_customers`.
+  With **Only pull marts**, set **Marts folder** to a folder that holds the
+  latest version, or turn the option off.
 
 ### The pull succeeded, but queries return no data
 
@@ -412,12 +421,14 @@ wrong, see
 
 ## Limitations
 
-- On **Trino**, dbt can't use `CUBEJS_DB_SSL_CA` to trust a private
-  certificate authority. For a verified connection, use a publicly trusted
-  certificate that matches the coordinator's hostname.
-  With `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` unset, only dbt verifies the
-  certificate. Setting it explicitly to `false` disables verification for
-  both Cube and dbt.
+- On **Trino**, dbt can't use `CUBEJS_DB_SSL_CA`, so it doesn't trust a
+  certificate from a private certificate authority. Use a publicly trusted
+  certificate that matches the coordinator's hostname. The only way to connect
+  through a private certificate authority is to set
+  `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `false` in
+  [**Settings → Environment variables**](/admin/deployment/settings#environment-variables).
+  Leaving it unset isn't enough: Cube then skips verification, but dbt doesn't.
+  Setting it to `false` leaves both Cube's and dbt's connections unverified.
 - A deployment has one dbt project connection. The Git source, webhooks and
   manual pulls use that project; bring other projects in as manifest uploads
   (see [Multiple dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)).
