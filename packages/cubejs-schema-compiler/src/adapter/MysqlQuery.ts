@@ -192,6 +192,15 @@ export class MysqlQuery extends BaseQuery {
     return `CONCAT(${strings.join(', ')})`;
   }
 
+  // The driver binds params client-side and replaces every `?`, even inside a string literal.
+  protected linkUrlLiteral(text: string): string {
+    if (!text.includes('?')) {
+      return this.escapeStringLiteral(text);
+    }
+    const parts = text.split('?').map((part) => this.escapeStringLiteral(part));
+    return `CONCAT(${parts.join(', CHAR(63 USING utf8mb4), ')})`;
+  }
+
   public unixTimestampSql(): string {
     return 'UNIX_TIMESTAMP()';
   }

@@ -4787,7 +4787,30 @@ export class BaseQuery {
    * chains for the most common characters.
    */
   public urlEncode(sql: string): string {
-    return `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(CAST(${sql} as TEXT), '%', '%25'), '&', '%26'), '=', '%3D'), '+', '%2B'), ' ', '%20')`;
+    return this.escapeUrlCharsSql(this.castToString(sql));
+  }
+
+  /**
+   * SQL for a link address: the base address followed by a query string with
+   * each param's URL-encoded value.
+   */
+  public linkUrl(baseSql: string, params: { key: string, value: string }[]): string {
+    return this.concatStringsSql([
+      baseSql,
+      ...params.flatMap(({ key, value }, idx) => [
+        // encodeURIComponent leaves `'` as is; encoding it keeps the key out of SQL quoting.
+        this.linkUrlLiteral(`${idx === 0 ? '?' : '&'}${encodeURIComponent(key).replace(/'/g, '%27')}=`),
+        this.urlEncode(value),
+      ]),
+    ]);
+  }
+
+  protected linkUrlLiteral(text: string): string {
+    return this.escapeStringLiteral(text);
+  }
+
+  protected escapeUrlCharsSql(stringSql: string): string {
+    return `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${stringSql}, '%', '%25'), '&', '%26'), '=', '%3D'), '+', '%2B'), ' ', '%20')`;
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -6156,10 +6179,7 @@ export class BaseQuery {
       this.parametrizedContextSymbolsValue = Object.assign({
         filterParams: this.filtersProxy(),
         filterGroup: this.filterGroupFunction(),
-        sqlUtils: {
-          convertTz: this.convertTz.bind(this),
-          urlEncode: this.urlEncode.bind(this)
-        },
+        sqlUtils: this.sqlUtilsForRust(),
         queryContext: CubeSymbols.queryContextUnavailable(),
         watermark: (cubeName: string, group: string) => this.watermarkParam(cubeName, group),
       }, R.map(
@@ -6179,6 +6199,7 @@ export class BaseQuery {
       sqlUtils: {
         convertTz: (field: string) => field,
         urlEncode: (sql: string) => sql,
+        linkUrl: (baseSql: string, params: { key: string, value: string }[]) => [baseSql, ...params.map(({ value }) => value)].join(' || '),
       },
       securityContext: CubeSymbols.contextSymbolsProxyFrom({}, allocateParam),
       queryContext: CubeSymbols.queryContextUnavailable(),
@@ -6193,7 +6214,8 @@ export class BaseQuery {
   public sqlUtilsForRust() {
     return {
       convertTz: this.convertTz.bind(this),
-      urlEncode: this.urlEncode.bind(this)
+      urlEncode: this.urlEncode.bind(this),
+      linkUrl: this.linkUrl.bind(this),
     };
   }
 
