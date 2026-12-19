@@ -10,10 +10,17 @@ import { LocalSubscriptionStore } from '../src/ws/local-subscription-store';
 import { compilerApi, AdapterApiMock, DataSourceStorageMock } from './mocks';
 import { generateAuthToken } from './utils';
 
+// The GraphQL endpoint caches its schema on the compiler API, which the shared mock lacks.
+const compilerApiWithGraphQL = async (...args: unknown[]) => ({
+  ...(await compilerApi(...args)),
+  getGraphQLSchema: () => undefined,
+  setGraphQLSchema: () => undefined,
+});
+
 const createGateway = (options: Partial<ApiGatewayOptions> = {}) => {
   const adapterApi = new AdapterApiMock();
   const executeQuery = jest.spyOn(adapterApi, 'executeQuery');
-  const gateway = new ApiGateway('secret', compilerApi, async () => adapterApi, testLogger, {
+  const gateway = new ApiGateway('secret', compilerApiWithGraphQL, async () => adapterApi, testLogger, {
     standalone: true,
     dataSourceStorage: new DataSourceStorageMock(),
     basePath: '/cubejs-api',
@@ -69,6 +76,28 @@ describe('cache mode in the query object', () => {
         .send({ query, ...(cache && { cache }) })
         .expect(200);
 
+      expect(cacheModes()).toEqual([expected]);
+    });
+  });
+
+  describe('GraphQL', () => {
+    test.each([
+      ['the cache argument', '(cache: "no-cache")', 'no-cache'],
+      ['no cache argument', '', 'stale-if-slow'],
+    ])('applies %s', async (_case, args, expected) => {
+      const { gateway, cacheModes } = createGateway();
+      const app = express();
+      app.use(express.json());
+      gateway.initApp(app);
+
+      const res = await request(app)
+        .post('/cubejs-api/graphql')
+        .set('Content-type', 'application/json')
+        .set('Authorization', generateAuthToken())
+        .send({ query: `query { cube${args} { foo { bar } } }` })
+        .expect(200);
+
+      expect(res.body.errors).toBeUndefined();
       expect(cacheModes()).toEqual([expected]);
     });
   });

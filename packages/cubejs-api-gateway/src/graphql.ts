@@ -709,7 +709,7 @@ export function makeSchema(metaConfig: any): GraphQLSchema {
             apiGateway.load({
               query,
               queryType: QueryTypeEnum.REGULAR_QUERY,
-              ...(query.cache ? { cache: query.cache } : {}),
+              ...(query.cache ? { cacheMode: query.cache } : {}),
               context: req.context,
               res: async (message) => {
                 if (message.error) {
